@@ -11,7 +11,7 @@ mod start_frame {
     /// things that are true of it rather than as the recipe that builds
     /// it: the local +Z is the unit tangent there, the origin is the
     /// spine point exactly, the unrolled local +X is the start frame
-    /// carried there by the sweep's own carry (`sweep_places`), and the
+    /// carried there (`sweep_places`), and the
     /// authored roll turns that +X about the tangent by exactly the
     /// authored angle.
     ///

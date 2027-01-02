@@ -1,5 +1,5 @@
 //! **A rim arc lying on a cylinder, beside a spline wall.** A cylinder
-//! `r = 0.5`, `z ∈ [0, 1]`, and a tube of the same section swept from its
+//! `r = 0.5`, `z ∈ [0, 1]`, and a tube of the same section lofted from its
 //! top: the tube's flat start cap sits flush on the cylinder's top disc,
 //! so each arc of the cap's rim lies on the cylinder's wall, and one of
 //! the arc's two faces is the tube's spline wall. The boolean reads the
@@ -25,7 +25,8 @@ use geom::NurbsCurve3;
 use geom_core::spline::KnotVector;
 use geom_core::{Arc2, Point2, Point3, Tol};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
-use sweep::{ExtrudeSide, Extrusion, extrude, sweep_body};
+use sweep::test_support::loft_along;
+use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{AtRestBody, BooleanError};
 
 use crate::common::normal_start_place;
@@ -74,11 +75,12 @@ fn spine(end: Point3<f64>) -> NurbsCurve3<f64> {
     NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap()
 }
 
-/// The circle swept along [`spine`] to `end`, at nine stations, cubic
+/// The circle lofted along [`spine`] to `end`, through `copies` of it, cubic
 /// along the spine.
-fn tube(end: Point3<f64>) -> AtRestBody<f64> {
+fn tube(end: Point3<f64>, copies: usize) -> AtRestBody<f64> {
     let path = spine(end);
-    let body = sweep_body::<f64>(&[circle()], normal_start_place(&path), &path, 9, 3, tol())
+    let place = normal_start_place(&path);
+    let body = loft_along::<f64>(&[circle()], place, &path, copies, 3, tol())
         .unwrap()
         .body;
     topo::test_support::finished("the tube", body, tol())
@@ -104,16 +106,18 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 ///
 /// At ε 1e-6 the union stops before the rim, in both orders: a bound's
 /// side charged for the other sector's curvature
-/// (`topo::BoundSideRead::SectorSideCurved`) is a bound, entered as one
-/// since PR 11189, so its margin reads as the enclosure `[1.471e-6, ∞)`
-/// (a value, `1.397e-6`, before PR 10554 tightened the curvature a lofted
-/// wall's chart cells bound, and `1.471e-6` until PR 11189). Its floor lies
+/// (`topo::BoundSideRead::SectorSideCurved`) is a bound, entered as one, so
+/// its margin reads as the enclosure `[3.977e-6, ∞)`. Its floor lies
 /// inside the band `[1e-6, 1e-5]`, and the read escalates `PierceCurvature`;
 /// asserted, floor and band. At the default ε and at 1e-12 the union
 /// passes that charge and stops at the description above.
+///
+/// The tube is lofted through five copies, whose walls leave the rim up to
+/// 1.2° off upright. Through nine it builds
+/// ([`the_cylinder_and_a_tube_through_nine_copies_are_one_body`]).
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
-    let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
+    let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0), 5), tol());
     let (reversed, _) = topo::test_support::with_vertex_pairs_reversed(union);
     let runs = [
         ("as read", "EdgeKey(11v3)", union()),
@@ -127,7 +131,7 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
             );
             assert_eq!(
                 in_band.as_deref(),
-                Some("≥ 1.471e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }"),
+                Some("≥ 3.977e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }"),
                 "{order}: at ε 1e-6 the sector side's curvature charge escalates at a bound \
                  whose floor is in band: {got:?}"
             );
@@ -181,7 +185,7 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
 /// without that reading: a pair is refused at a tangency of the surfaces.
 #[test]
 fn the_tubes_walls_stand_past_the_cylinders_face() {
-    let (a, b) = (cylinder(), tube(Point3::new(1.5, 0.0, 3.0)));
+    let (a, b) = (cylinder(), tube(Point3::new(1.5, 0.0, 3.0), 9));
     let kind = |body: &topo::Body<f64>, face| body.face_surface(face).unwrap().kind();
     let pairs: Vec<String> = topo::test_support::no_event_section_report(&a, &b, &[], tol())
         .expect("the section pass reads every pair")
@@ -199,15 +203,15 @@ fn the_tubes_walls_stand_past_the_cylinders_face() {
 }
 
 /// **The tube's sub-arc joints are edges, and smooth ones.** The tube
-/// sweeps one section, two half arcs, so every station holds its joints
-/// at one place on the section: the sweep cuts each half arc's wall
+/// lofts one section, two half arcs, so every copy holds its joints
+/// at one place on the section: the loft cuts each half arc's wall
 /// there, four quarter walls with no interior `u` knot, and the edge
 /// between two of them is a 180° wedge, the one-sided normals of its two
 /// walls agreeing along it. The same holds at the profile's own two
 /// vertices, where the half arcs meet tangent.
 #[test]
 fn the_tube_walls_sub_arc_joints_are_smooth_edges() {
-    let t = tube(Point3::new(1.5, 0.0, 3.0));
+    let t = tube(Point3::new(1.5, 0.0, 3.0), 9);
     let walls: Vec<_> = t
         .faces()
         .filter_map(|(k, _)| match t.face_surface(k) {
@@ -244,4 +248,35 @@ fn the_tube_walls_sub_arc_joints_are_smooth_edges() {
         }
     }
     assert_eq!(seams, 4, "four seams, each between two quarter walls");
+}
+
+/// **The cylinder and a tube through nine copies are one body.** The tube's
+/// walls leave the rim within 0.3° of upright, and the union holds all that
+/// the two hold: they share the top disc and nothing more. At ε 1e-6 it
+/// escalates on the pierce's curvature, as the tube through five does.
+#[test]
+fn the_cylinder_and_a_tube_through_nine_copies_are_one_body() {
+    let (a, b) = (cylinder(), tube(Point3::new(1.5, 0.0, 3.0), 9));
+    let union = topo::union(&a, &b, tol());
+    if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
+        assert!(
+            matches!(union, Err(BooleanError::Escalated(_))),
+            "{union:?}"
+        );
+        return;
+    }
+    let union = union.unwrap_or_else(|e| panic!("the union builds: {e:?}"));
+    let body = &union.body().expect("one body").body;
+    assert_eq!(
+        body.faces().count(),
+        8,
+        "two ends, two half walls, four quarters"
+    );
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a body", b, tol());
+    let (a, b, all) = (volume(&a), volume(&b), volume(body));
+    let off = (all.volume - a.volume - b.volume).abs();
+    assert!(
+        off <= all.volume_pad + a.volume_pad + b.volume_pad + 1e-12,
+        "{all:?} against {a:?} and {b:?}"
+    );
 }

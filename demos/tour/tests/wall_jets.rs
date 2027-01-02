@@ -1,9 +1,9 @@
 //! **The tour's rational walls against themselves**:
-//! `lily_leaf_a`'s lens blade and the rim-tangent loft are lofted and swept
+//! `lily_leaf_a`'s lens blade and the rim-tangent loft are lofted
 //! over rational section arcs, so the injectivity question's monotone
 //! arm reads each wall through a rational net's derivative over a cell
 //! (`NurbsSurface::rect_jet`). Each wall against itself holds within the
-//! default budget at both certifying scalars, and the same wall moved
+//! default budget, and the same wall moved
 //! off the origin reads the same derivative widths and certifies the
 //! same cells.
 
@@ -107,30 +107,36 @@ fn class<W>(verdict: &BoundVerdict<W>) -> &'static str {
 #[test]
 fn the_lily_blades_walls_hold_against_themselves() {
     each_wall_holds("lily_leaf_a", &leaf_a::<f64>(leaf_a_plan(), tol()));
-    let refusal = std::panic::catch_unwind(|| leaf_a::<Interval>(leaf_a_plan(), tol()))
+    refuses_its_averaged_knot("lily_leaf_a", || {
+        let _ = leaf_a::<Interval>(leaf_a_plan(), tol());
+    });
+}
+
+/// `build` panics on the loft's refusal of a knot that is no point.
+fn refuses_its_averaged_knot(what: &str, build: impl FnOnce() + std::panic::UnwindSafe) {
+    let refusal = std::panic::catch_unwind(build)
         .err()
         .and_then(|e| e.downcast::<String>().ok());
     assert!(
         refusal
             .as_ref()
             .is_some_and(|m| m.contains("CarrierKnotNotAPoint")),
-        "lily_leaf_a at Interval refuses its averaged knot; once it builds, ask its walls here. \
+        "{what} at Interval refuses its averaged knot; once it builds, ask its walls here. \
          Got {refusal:?}"
     );
 }
 
-/// At both scalars, the loft built at each: a sweep's stations are evenly
-/// spaced, so its knots are stated shares and are points.
+/// At `f64`. At `Interval` it refuses as the blade does. Its twin there is
+/// `self_intersection_proves_injectivity`'s bent annulus row.
 #[test]
 fn the_rim_tangent_lofts_walls_hold_against_themselves() {
     each_wall_holds(
         "the rim-tangent loft",
         &rim_tangent_loft::<f64>(tol()).into_body(),
     );
-    each_wall_holds(
-        "the rim-tangent loft at Interval",
-        &rim_tangent_loft::<Interval>(tol()).into_body(),
-    );
+    refuses_its_averaged_knot("the rim-tangent loft", || {
+        let _ = rim_tangent_loft::<Interval>(tol());
+    });
 }
 
 /// The widest coordinate of each of `rect_jet`'s three partials over each

@@ -1,5 +1,5 @@
 //! **Iso-curve extraction** for tensor-product NURBS surfaces (M6-3,
-//! the loft/sweep assembly's seam substrate).
+//! the loft assembly's seam substrate).
 //!
 //! A *clamped* surface's boundary iso-curves are **rows of its own
 //! control net, verbatim**: `S(0, v)` is the spline over `knots_v`

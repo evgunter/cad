@@ -74,3 +74,14 @@ That projects 1640–2000 s at 1e-12: the row is at the cap, and past it
 it reads TIMEOUT. PR 8805 starts it first in the 1e-12 legs (the
 longest-at-1e-12 override in `.config/nextest.toml`). That moves where
 it runs, not what it costs; the cost is this row's.
+
+## Which lofts meet it turns on how many sections they go through (LATHE, 2026-12-28)
+
+The fitted sweep is gone, and both fixtures that meet this description are lofts of placed copies now, whose sections sit at chord-length parameters. At ε 1e-9 the union refuses for some counts and builds for others, with the same `TransversalityTube` escalation (an enclosure about zero) wherever it refuses at a description:
+
+| union | refuses here | builds |
+|---|---|---|
+| the cylinder and the bent tube above | 5 copies at v-degree 3 (`11v3`, and `9v3` reversed); 9 at 2; 9 at 4 | 7 and 9 copies at 3, with the volume of the two |
+| the bottle's bulb and the loft tangent to its rim (`demos/tour/tests/common/rim_tangent_loft.rs`) | 13 and 14 copies at v-degree 3; 11 at 4 | 12 copies at 3 |
+
+Among the walls that lean off the bulb's rim there is no order in it: 1.06°, 1.30° and 1.35° refuse, and 1.72° builds. Each attempt on the bottle took about five minutes (four at once, opt 1).

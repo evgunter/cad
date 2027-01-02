@@ -2,7 +2,8 @@
 id: a-moved-arc-caps-edge-residual-is-wider-than-the-least-eps-at-interval
 kind: issue
 title: A swept arc prism's cap moved in at Interval refuses its edge's residual at the least ε, by rounding width alone
-status: open
+status: parked
+blocked_on: [a-loft-of-one-arc-twice-does-not-know-its-weights-are-one]
 opened: 2026-12-27
 priority: P3
 cost: M
@@ -33,8 +34,8 @@ Before PR 11808 the move itself refused at `Interval`, so no body that built sto
 
 ## Where it is pinned
 
-`a_swept_arc_prisms_cap_moves_in_at_interval` (`crates/sweep/tests/a_swept_arcs_walls_hold_one_column_of_weights.rs`) is pinned to this refusal at the least ε and asks for the move at every other.
+Nowhere now. The prism was built by the fitted sweep, which said of a copied arc that its weights are one column, and that door is gone (LATHE, 2026-12-28). A loft of the same prism refuses the move itself at `Interval`, so this residual is not reached until `a-loft-of-one-arc-twice-does-not-know-its-weights-are-one` closes. `a_lofted_arc_prisms_cap_does_not_move_at_interval_yet` (`crates/sweep/tests/a_lofted_arcs_walls_do_not_say_their_weights_are_one_yet.rs`) then asks for the move, and meets this at the least ε.
 
 ## Done when
 
-The cap's rows certify at the least ε, and the pin is gone.
+The cap's rows certify at the least ε.

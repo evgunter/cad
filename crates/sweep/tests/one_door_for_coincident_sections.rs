@@ -12,14 +12,10 @@
 
 use geom::NurbsCurve3;
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Interval, Point2, Point3, RANGE_RECOURSE, Tol, Vec3};
-use profile::RawLoop;
+use geom_core::{Affine3, Interval, Point3, RANGE_RECOURSE, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::test_support::{loft_prism_sections, stacked_at};
-use sweep::{
-    LoftError, PinnedSite, ProfileLoop, SkinError, loft_body, loft_geometry, loft_parameters,
-    sweep_body, sweep_geometry,
-};
+use sweep::{LoftError, PinnedSite, SkinError, loft_body, loft_geometry, loft_parameters};
 
 fn squares(n: usize) -> Vec<sweep::Section> {
     vec![loft_prism_sections()[0].clone(); n]
@@ -173,13 +169,12 @@ fn sections_apart_whose_parameterization_cannot_step_refuse_without_claiming_coi
     }
 }
 
-/// **A sweep whose two stations coincide refuses at its carry**, at
-/// `f64` and at `Interval`, and through every door that places
-/// stations. The path is closed, C¹ and non-planar, so with two
-/// stations its chord is zero, and the step's first reflection has no
-/// plane: the carry refuses before any section is placed.
+/// **Two stations of a path that coincide refuse at its carry**, at
+/// `f64` and at `Interval`. The path is closed, C¹ and non-planar, so
+/// with two stations its chord is zero, and the step's first reflection
+/// has no plane: the carry refuses before any place is made.
 #[test]
-fn a_sweep_whose_two_stations_coincide_refuses_at_its_carry() {
+fn two_stations_that_coincide_refuse_at_the_carry() {
     let tol = Tol::witness();
     let path = NurbsCurve3::new(
         KnotVector::clamped(
@@ -199,33 +194,17 @@ fn a_sweep_whose_two_stations_coincide_refuses_at_its_carry() {
     )
     .unwrap();
     let place = crate::common::normal_start_place(&path);
-    let profile = vec![ProfileLoop::polygon(
-        [(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)]
-            .iter()
-            .map(|&(x, y)| Point2::new(x, y)),
-    )];
     let coincide = SkinError::PathStationsCoincide { station: 1 };
     assert_eq!(
         sweep::sweep_places(place, &path, 2, tol).unwrap_err(),
         coincide,
         "sweep_places"
     );
-    match sweep_body::<f64>(&profile, place, &path, 2, 1, tol) {
-        Err(LoftError::Skin(e)) if e == coincide => {}
-        other => panic!("f64: expected the carry's refusal, got {other:?}"),
-    }
-    let lane_profile =
-        &sweep::test_support::lift_sections::<Interval>(core::slice::from_ref(&profile))[0];
-    let lane_place =
-        sweep::test_support::lift_places::<Interval>(&[place], geom_core::Tol::witness())[0];
-    match sweep_body::<Interval>(lane_profile, lane_place, &path, 2, 1, tol) {
-        Err(LoftError::Skin(e)) if e == coincide => {}
-        other => panic!("Interval: expected the carry's refusal, got {other:?}"),
-    }
+    let lane_place = sweep::test_support::lift_places::<Interval>(&[place], tol)[0];
     assert_eq!(
-        sweep_geometry(&profile, place, &path, 2, 1, tol).unwrap_err(),
+        sweep::sweep_places(lane_place, &path, 2, tol).unwrap_err(),
         coincide,
-        "sweep_geometry"
+        "sweep_places at Interval"
     );
 }
 

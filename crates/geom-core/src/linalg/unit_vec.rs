@@ -345,7 +345,8 @@ impl UnitVec3<f64> {
     /// structure, not a tolerance decision, and only at `f64`, where the
     /// number is all the scalar stands for: a scalar that stands for more
     /// (an enclosure, a tangent, a form in symbols) has no exact read off
-    /// one value. The path sweep's still step asks it.
+    /// one value. A path carry's still step asks it
+    /// (`sweep::sweep_places`).
     #[must_use]
     pub fn is_exactly(self, other: Self) -> bool {
         let (a, b) = (self.0, other.0);

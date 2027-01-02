@@ -57,3 +57,7 @@ door from an `OpenPath` to the curve that `sweep_geometry` and `sweep_body` take
 several legs cannot be reached. But it joins `NurbsCurve3`s, so the caller takes
 every leg out of the chain and converts it by `segment_curve` first. It still
 has no caller outside `geom`.
+
+## 2026-12-28 (LATHE)
+
+The fitted sweep is gone. The kernel's door that takes a curve is `sweep_places`, which gives a loft its planes along one, and the tour's narration, which made its curve this way, sweeps a turn of `path_sweep` instead.

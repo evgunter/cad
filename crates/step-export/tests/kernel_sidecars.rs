@@ -41,7 +41,7 @@
 //! `DInterval`.** The ring padded one representable step outward on
 //! every operation and the backend pads only where the operation is
 //! inexact, so `cut_cylinder`, `loft_prism`, `nonuniform_loft` and
-//! `swept_elbow` each carry a strictly SMALLER
+//! `lofted_elbow` each carry a strictly SMALLER
 //! `KERNEL_VOLUME_PAD_MM3` (by 1.0000001x, 5.33x, 4.51x and 1.93x)
 //! and none grew; each new enclosure is a SUBSET of the one it
 //! replaced, so every literal here still certifies the same true
@@ -58,13 +58,13 @@
 //! inside both pads. The other sixteen fixtures, and every census, are
 //! unchanged.
 //!
-//! **Re-pinned at `loft_prism`, `nonuniform_loft` and `swept_elbow`
+//! **Re-pinned at `loft_prism`, `nonuniform_loft` and `lofted_elbow`
 //! when `props::quad`'s `de_boor` began evaluating a node inside its
 //! span as the window's blossom** (every level
 //! `Certification::between`, the monotone corner met with its convex
 //! form and its sources' hull, where the affine step had carried each
 //! level's width forward). The pads fall by 1.93x, 1.73x and 3.95x;
-//! `nonuniform_loft`'s midpoint moves by two ulps and `swept_elbow`'s by
+//! `nonuniform_loft`'s midpoint moves by two ulps and `lofted_elbow`'s by
 //! one, and each new enclosure is a subset of the one it replaced.
 //! `loft_prism`'s midpoint stays on the exact 9e9. The censuses and the
 //! closed-form fixtures' volumes are unchanged.

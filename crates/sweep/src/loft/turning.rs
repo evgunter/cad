@@ -64,7 +64,7 @@ struct Sections<'a, T: Real> {
 }
 
 /// Why a loft's edges were not ended where their faces turn.
-struct Unparted {
+pub(super) struct Unparted {
     error: Box<LoftError>,
     /// The matches in order that may build where the one that folds does
     /// not ([`Sections::shifts`]), the likeliest first.
@@ -78,14 +78,17 @@ impl Unparted {
             shifts: Vec::new(),
         }
     }
+
+    /// The refusal, with no other match named.
+    pub(super) fn into_error(self) -> LoftError {
+        *self.error
+    }
 }
 
 /// **`build`'s loft with every edge ended where its faces turn**
 /// ([`Assembled::parted`]). Where the walls fold under a match in order,
 /// the refusal names another that builds: each that may is built, finished
-/// and all, and the first that does is named. `sections` counts each
-/// section's vertices, `[section][loop]`; empty where the match is not the
-/// caller's to change, as a path sweep's is not.
+/// and all, and the first that does is named.
 ///
 /// # Errors
 ///
@@ -94,7 +97,6 @@ pub(super) fn parted_or_offer<T: Decide + topo::AtRestPolicy>(
     build: impl Fn(&LoftMatch<T>) -> Result<Assembled<T>, LoftError>,
     places: &[SketchPlane<T>],
     matching: &LoftMatch<T>,
-    offers: bool,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let assembled = build(matching)?;
@@ -109,7 +111,6 @@ pub(super) fn parted_or_offer<T: Decide + topo::AtRestPolicy>(
         join,
         ..
     })) = &mut *error
-        && offers
     {
         let builds = |shift: &usize| {
             let offer = shifted(&rounds, places.len(), (*loop_index, *near), *shift);
@@ -163,7 +164,7 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
     /// turn, with the matches that may build in its place;
     /// [`LoftError::TurnUndecided`] where that is in the band; and a cut's
     /// own refusal.
-    fn parted(
+    pub(super) fn parted(
         self,
         places: &[SketchPlane<T>],
         matching: &LoftMatch<T>,

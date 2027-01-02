@@ -68,7 +68,7 @@
 //! review: `transform_rigid` (an isometry moves junctions and poles
 //! together), `split_edge` (its interiority gate is metred against
 //! the same band). **Named unmeasured**: blend/fillet, `shell`,
-//! `offset_charts_together`, `loft_body`/`sweep_body`,
+//! `offset_charts_together`, `loft_body`,
 //! `merge_faces` — and the door no certification fronts at all,
 //! direct Euler-operator assembly, which is why the guard exists and
 //! runs in release builds.

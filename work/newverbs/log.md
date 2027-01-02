@@ -946,6 +946,7 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 
 - 2027-01-02: the self-crossing check of a thread is built in EMBEDGATE's draft PR 12202, and their track is paused: our row is parked on it, and they have a note. I had sent a lane to measure it without looking for an open PR; look for one before a dispatch on shared ground. The lane takes the slow cut at 1e-6 instead (row back from FINETHREAD).
 
+- 2027-01-02: (LATHE) the fitted sweep `sweep_body` is gone. In `demos/tour/src/springs.rs` the left spring is a loft through 129 copies set along the helix, the screw beside it untouched, and its pins are measured again. `a-station-sweep-builds-one-region-of-several` closes with the door it was about.
 - 2027-01-02: **the review of PR 12418** found no wrong answer and no MAJOR. All ten MINORs are to be fixed. One goes past the unit: `bool()` of any verdict in Python is to raise, since `assert verdict` passes today for a claim that failed. The class behind F1: the viewer looks a body up by its node alone, and misses a member of a pattern.
 - 2027-01-02: one of the two reviews of PR 12428 is in, with no wrong body, and with one MAJOR that is beyond doubt (a bolt joins with the thread first and refuses as a kernel defect with the shank first). Its author works on that one while the other review runs, against the rule that the fixes follow the union of both: this finding cannot be argued down, and it reaches the other reviewer by nobody.
 

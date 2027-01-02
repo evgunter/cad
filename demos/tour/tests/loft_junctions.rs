@@ -2,7 +2,7 @@
 //! walls' charts** (D2's structural selector, `sweep::loft`): the lily's
 //! lens blade, the rim-tangent loft
 //! (`common::rim_tangent_loft`) and the square- and round-wire springs
-//! swept along a helix. Each edge between two spline walls is a shared row,
+//! lofted along a helix. Each edge between two spline walls is a shared row,
 //! and its contact mark is the class its certificate reads: a crease
 //! transverse, a smooth junction a tangency. Red where a junction is held
 //! on one wall, or marked against its class.

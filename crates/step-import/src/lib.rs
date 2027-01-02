@@ -174,12 +174,9 @@
 //! Spline sub-types the writer never emits (knots-implied
 //! `QUASI_UNIFORM_CURVE` and kin) refuse typed.
 //!
-//! **Coverage is bounded by what the writer can emit** (#207): the
-//! loft/sweep skin's chord-length fit drifts unit weights on any
-//! curved-path sweep or non-uniformly spaced loft, so those bodies
-//! refuse at BUILD time and no file of them exists to import. The
-//! round-trippable class today is uniformly-spaced lofts with polyline
-//! profiles (non-rational, full tier 3). Arc-bearing profiles export
+//! **Coverage is bounded by what the writer can emit.** Lofts with
+//! polyline profiles, evenly spaced or not and along a curve among them,
+//! round-trip non-rational at full tier 3. Arc-bearing profiles export
 //! and read, and their rational walls now have a volume quadrature
 //! that converges through interior knots — but it is a composite under
 //! a budget its caller states, so a large or strongly curved rational

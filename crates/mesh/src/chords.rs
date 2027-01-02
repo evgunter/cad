@@ -953,7 +953,7 @@ impl FaceLattice {
                 let cache = body.pcurve(hek).ok_or_else(|| {
                     refuse(
                         "NURBS-face half-edge carries no stored pcurve cache — caches mint at \
-                         loft/sweep assembly and STEP adoption; without one the chord \
+                         loft assembly and STEP adoption; without one the chord \
                          schedule has no certified UV step bound",
                     )
                 })?;

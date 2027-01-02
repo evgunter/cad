@@ -134,7 +134,7 @@ pub fn nurbs_patch_face<T: Decide>(
 /// **Certified NURBS-patch contributions** (M6-3 Leg C): the
 /// chart-normal volume flux `∫∫ S·(S_u×S_v) du dv` and the patch area
 /// `∫∫ |S_u×S_v| du dv` of a patch over the exact UV
-/// rectangle `rect = (u0, u1, v0, v1)` — the loft/sweep wall case,
+/// rectangle `rect = (u0, u1, v0, v1)` — the loft wall case,
 /// where the face's stored iso-line pcurves pin the trim region to a
 /// rectangle exactly.
 ///

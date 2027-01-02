@@ -47,13 +47,13 @@ mod tests {
 
     /// **The gap to `A·L` is discretization, not a volume error.** The
     /// stop caps the gap at [`COIL_GAP`]; a cap alone cannot tell a
-    /// skinning gap from a wrong volume, so this doubles the stations a
+    /// lofting gap from a wrong volume, so this doubles the copies a
     /// turn up to [`PER_TURN`] and asserts the gap stays negative (the
-    /// slabs fall short of the tube), shrinks at least at second order
+    /// loft falls short of the tube), shrinks at least at second order
     /// and lands under the cap: a volume bias of either sign larger than
     /// the cap reds it. The doubling stops at [`PER_TURN`]: past it the
-    /// gap meets the path's own shortfall from the helix, which no station
-    /// count moves.
+    /// gap meets the path's own shortfall from the helix, which no number of
+    /// copies moves.
     #[test]
     fn the_path_springs_volume_gap_converges_at_least_at_second_order() {
         let tol = Tol::witness();
@@ -76,10 +76,10 @@ mod tests {
             (-COARSE_GAP..0.0).contains(&coarse)
                 && (-COIL_GAP..0.0).contains(&fine)
                 && fine.abs() <= coarse.abs() / 4.0,
-            "the A·L gap went {coarse:.3e} -> {fine:.3e} on doubling the stations"
+            "the A·L gap went {coarse:.3e} -> {fine:.3e} on doubling the copies"
         );
     }
 
-    /// The cap on the gap at half [`PER_TURN`] stations a turn.
+    /// The cap on the gap at half [`PER_TURN`] copies a turn.
     const COARSE_GAP: f64 = 7e-5;
 }

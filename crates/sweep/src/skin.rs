@@ -1,23 +1,21 @@
-//! §10.3 skinned (lofted) and §10.4 swept NURBS surfaces — the
-//! DEFINITIONAL geometry behind the `Loft` and `Sweep` feature nodes
-//! (M5 PR 10; C11, The NURBS Book ch. 10).
+//! §10.3 skinned (lofted) NURBS surfaces — the DEFINITIONAL geometry
+//! behind the `Loft` feature node (C11, The NURBS Book ch. 10) — and the
+//! frames carried along a curve that a loft's sections may be placed on
+//! ([`sweep_places`]).
 //!
 //! # Q8, stated where the geometry is made
 //!
 //! **The produced NURBS *is* the definition.** The recipe (the
-//! sections, the path, the degrees) is PROVENANCE: it says how the
-//! surface was chosen, not what it approximates. There is no residual
-//! obligation to some "true" swept locus, no approximating-surface
-//! machinery, and no tolerance attached to the construction itself.
-//! Only DERIVED items — intersections with these walls, pcurves of
-//! non-iso edges — carry certificates, because only they make a claim
-//! about something other than themselves.
+//! sections, their placements, the degree) is PROVENANCE: it says how the
+//! surface was chosen, not what it approximates. No tolerance is attached
+//! to the construction itself. Only DERIVED items — intersections with
+//! these walls, pcurves of non-iso edges — carry certificates, because
+//! only they make a claim about something other than themselves.
 //!
-//! That is why §10.4's general sweep is honestly implemented as
-//! *instantiate and skin*: placing rigid copies of the profile along
-//! the path and skinning them does not approximate a swept surface,
-//! it DEFINES one. The Book presents the same construction; we simply
-//! decline to pretend the result is anything but itself.
+//! So a loft whose sections stand along a curve promises to pass through
+//! them, and nothing about the curve between them. The solid that a
+//! section covers as it is carried along a path is a sweep, and is not
+//! made here (`crates/sweep/README.md` `[sweep.frame]`).
 //!
 //! # Placement in this crate (M5 PR 10, numbered deviation 1)
 //!
@@ -27,8 +25,8 @@
 //! through a `SketchPlane` and a `geom_brep::SketchSegment`, so it
 //! depends on two layers ABOVE `geom` and cannot live below them. Of
 //! the crates that sit above both, `sweep` is the one whose subject
-//! this is — §10.3/§10.4 are sweep operations by name. The import list
-//! below is the check: nothing in it may be pushed down.
+//! this is. The import list below is the check: nothing in it may be
+//! pushed down.
 //!
 //! The produced payload is `geom::NurbsSurface`, so nothing about the
 //! surface type moved.
@@ -62,9 +60,9 @@
 //! gives a wall whose weights, knots and poles are functions of them
 //! too, and at an enclosure scalar a section over a box gives walls
 //! that enclose the box's family. The sines and cosines are `Real`'s,
-//! the pure-Rust `libm` D9 prescribes. A path sweep's path is `f64`
-//! data, a constant of the model: its stations' parameters
-//! (`v = i/(n − 1)`) and their rolls are selected in `f64`, and its
+//! the pure-Rust `libm` D9 prescribes. The curve that places are carried
+//! along is `f64` data, a constant of the model: its stations'
+//! parameters and their rolls are selected in `f64`, and its
 //! points, tangents and station frames are minted in the sections'
 //! scalar from the path read there (`PathCarry`).
 //!
@@ -77,8 +75,8 @@
 //! it stands for ([`SegmentError::ArcSweepUndecided`]). The knot algebra
 //! that makes sections compatible runs homogeneous at an enclosure
 //! scalar ([`make_compatible`], C6 S4), and its result enters through
-//! the same door. No topology decision is made here. A path sweep's
-//! decisions read their margins against the band through `k_stats`,
+//! the same door. No topology decision is made here. A path's carry
+//! reads its margins against the band through `k_stats`,
 //! under `PathCarryRead::Tangent`, `PathCarryRead::Chord` and `PathCarryRead::Turn`
 //! for the carry, and `PathCarryRead::StationRoll` and `PathCarryRead::StationStill`
 //! for each station minted ([`sweep_places`]); the raw `f64`
@@ -92,9 +90,7 @@ use crate::strut::{LoftMatch, MatchError, RimPiece, Struts, cut_sections, resolv
 use crate::swept::{EllipseUnbuilt, SweptKind, SweptSeg, sketch_segment, swept_segments};
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
-use geom::curves::fit::{
-    FitError, interpolate_columns_in, interpolate_columns_over, uniform_averaged_knots,
-};
+use geom::curves::fit::{FitError, interpolate_columns_in};
 use geom_brep::SketchSegment;
 use geom_core::Tol;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
@@ -155,7 +151,7 @@ impl core::fmt::Display for ArcSweepDecision {
     }
 }
 
-/// Which of a path sweep's decisions [`SkinError::PathUndecided`]
+/// Which of a path's decisions [`SkinError::PathUndecided`]
 /// names ([`sweep_places`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathDecision {
@@ -192,7 +188,7 @@ pub enum SegmentError {
     /// finite, positive distance from its centre, an arc between two
     /// points sweeping a full turn or more, or an arc back to its own
     /// start that is not one full turn. A section's validation decides
-    /// its segments' degeneracy under the band before a loft or sweep
+    /// its segments' degeneracy under the band before a loft
     /// converts them (`profile::validate`'s `profile::Gate::VertexSeparation`,
     /// `profile::Gate::SegmentStraightness` and `profile::Gate::ArcDiameterClearance`), and this
     /// arm names the same recourse those doors do.
@@ -246,13 +242,10 @@ impl core::fmt::Display for SegmentError {
 impl core::error::Error for SegmentError {}
 
 /// **Why one profile does not skin**, read off that profile alone: it
-/// names no place, and the door that knows where the profile is says
-/// where ([`Locus`]): a loft's section ([`SkinError::Section`]), a path
-/// sweep's one profile ([`SkinError::Profile`]). Each arm renders a
-/// whole sentence of its own; the wrapper puts its locus in front as a
-/// prepositional phrase ([`Locus`]'s Display), never as a subject the
-/// arm's words must continue, so an arm reads right under either
-/// wrapper whatever it opens on.
+/// names no place, and the loft that knows which section the profile is
+/// says so ([`SkinError::Section`]). Each arm renders a whole sentence of
+/// its own; the wrapper puts the section in front as a prepositional
+/// phrase, never as a subject the arm's words must continue.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProfileRefusal {
     /// The profile failed the profile crate's validation door — the
@@ -267,9 +260,7 @@ pub enum ProfileRefusal {
     Empty,
     /// A profile of several regions, or an island in a hole: a skin
     /// builds one region. Of a loft's sections, nothing says which region
-    /// of one goes with which of the next. A station sweep's one profile
-    /// leaves no such question, and there this is a limit
-    /// (`work/newverbs/a-station-sweep-builds-one-region-of-several.md`).
+    /// of one goes with which of the next.
     SeveralRegions {
         /// How many regions the profile holds.
         regions: usize,
@@ -293,35 +284,14 @@ impl core::fmt::Display for ProfileRefusal {
     }
 }
 
-/// **Where a [`ProfileRefusal`] happened**, as the skin's two doors know
-/// it, rendered as the phrase its wrapper opens on.
-enum Locus {
-    /// A loft's section, by index.
-    Section(usize),
-    /// A path sweep's one profile.
-    Swept,
-}
-
-impl core::fmt::Display for Locus {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Section(i) => write!(f, "in loft section {}", ordinal(*i)),
-            Self::Swept => f.write_str("in the path sweep"),
-        }
-    }
-}
-
 impl core::error::Error for ProfileRefusal {}
 
-/// Typed refusal of the §10.3/§10.4 constructions (closed enum, D4 ¶3).
+/// Typed refusal of the skinned constructions (closed enum, D4 ¶3).
 ///
-/// A refusal about one profile's own data is a [`ProfileRefusal`], and
-/// the door that knows which profile it is names it: a loft's section
-/// ([`SkinError::Section`], from [`loft_geometry`] and the loft body),
-/// a path sweep's one profile ([`SkinError::Profile`], from
-/// [`sweep_geometry`] and the sweep body). The flat arms are refusals
+/// A refusal about one section's own data is a [`ProfileRefusal`], and
+/// names its section ([`SkinError::Section`]). The flat arms are refusals
 /// across sections — counts, the match, the parameterization, the fit and
-/// the knot algebra — and the path's. The path sweep decides its
+/// the knot algebra — and the path's. The path's carry decides its
 /// station tangents, chords and fold-backs under the band
 /// ([`sweep_places`]), so [`SkinError::PathTangentVanishes`],
 /// [`SkinError::PathStationsCoincide`] and [`SkinError::PathFoldsBack`]
@@ -390,9 +360,6 @@ pub enum SkinError {
         /// Why.
         source: ProfileRefusal,
     },
-    /// The path sweep's one profile does not skin, for a reason read
-    /// off it alone.
-    Profile(ProfileRefusal),
     /// A section curve does not live on the unit parameter domain the
     /// compatibility pass requires (`[0, 1]`, clamped).
     DomainNotUnit {
@@ -453,7 +420,7 @@ pub enum SkinError {
         /// The station whose frame has no roll.
         station: usize,
     },
-    /// One of the path sweep's decisions at a station could not be
+    /// One of the path's decisions at a station could not be
     /// taken under the band ([`sweep_places`]).
     PathUndecided {
         /// The station where the decision escalated.
@@ -463,13 +430,15 @@ pub enum SkinError {
         /// The decision's own diagnostic.
         source: Indeterminate,
     },
-    /// A station's placement is not a finite number: the start frame
-    /// carried along the path overflowed.
+    /// The start plane of places carried along a path is not finite.
+    StartNotFinite,
+    /// A station's placement, carried along the path from a finite start
+    /// plane, overflowed.
     StationNotFinite {
-        /// The station whose placement overflowed.
+        /// The station whose placement is not finite.
         station: usize,
     },
-    /// The tolerance gave no band for the path sweep's decisions.
+    /// The tolerance gave no band for the path's decisions.
     Band(BandError),
     /// Whether control row `row` moves between the sections is not
     /// the same for every value they stand for: its chord-length total
@@ -507,18 +476,18 @@ pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-/// The lever a loft or path sweep refused over a value that is no point
-/// holds: the scalar it is evaluated in.
-const POINT_SCALAR_LEVER: &str = "evaluate the loft or sweep at a point scalar";
+/// The lever a loft refused over a value that is no point holds: the
+/// scalar it is evaluated in.
+const POINT_SCALAR_LEVER: &str = "evaluate the loft at a point scalar";
 
 /// The same lever in a segment's own words, which name no door: a
-/// segment converts alone ([`segment_curve`]) as well as inside a loft or
-/// path sweep, and its refusal names no loft.
+/// segment converts alone ([`segment_curve`]) as well as inside a loft,
+/// and its refusal names no loft.
 const SEGMENT_SCALAR_LEVER: &str = "evaluate at a point scalar";
 
 /// Whether a spline's refusal is over a value that is no point, or
-/// undecided over the values it stands for: the scalar the loft or path
-/// sweep is evaluated in decides it, whether the spline is one segment's
+/// undecided over the values it stands for: the scalar the loft is
+/// evaluated in decides it, whether the spline is one segment's
 /// curve ([`SegmentError::Structure`]) or what the skin built
 /// ([`SkinError::Structure`]).
 const fn scalar_limit(e: &SplineError) -> bool {
@@ -565,19 +534,19 @@ fn knot_edit_ending(e: &KnotAlgebraError) -> String {
     }
 }
 
-/// The recourse a path sweep's vanishing tangent ends with.
+/// The recourse a path's vanishing tangent ends with.
 const PATH_RECOURSE: &str = "smooth the path there";
 
-/// The recourse a path sweep's fold-back between two stations ends
+/// The recourse a path's fold-back between two stations ends
 /// with: closer stations cure a smooth fold, and only smoothing cures a
 /// kink that doubles back on itself.
 const FOLD_BACK_RECOURSE: &str = "smooth the path's kink there, or add stations";
 
-/// The recourse a path sweep's coincident stations end with.
+/// The recourse a path's coincident stations end with.
 const COINCIDENT_STATIONS_RECOURSE: &str = "change the station count so consecutive stations \
                                             are apart, or smooth the path there";
 
-/// The recourse a path sweep's undecided decision ends with.
+/// The recourse a path's undecided decision ends with.
 const PATH_UNDECIDED_RECOURSE: &str = "add stations, or smooth the path there";
 
 impl SkinError {
@@ -597,7 +566,6 @@ impl SkinError {
             | Self::PlacementCount { .. }
             | Self::NotCompatible { .. }
             | Self::Section { .. }
-            | Self::Profile(_)
             | Self::DomainNotUnit { .. }
             | Self::NoParameterStep { .. }
             | Self::BadDegree { .. }
@@ -606,6 +574,7 @@ impl SkinError {
             | Self::PathFoldsBack { .. }
             | Self::PathRollAlongTangent { .. }
             | Self::PathUndecided { .. }
+            | Self::StartNotFinite
             | Self::StationNotFinite { .. }
             | Self::Band(_)
             | Self::RowMotionUndecided { .. }
@@ -676,9 +645,8 @@ impl core::fmt::Display for SkinError {
                 ordinal(*section),
             ),
             Self::Section { section, source } => {
-                write!(f, "{}, {source}", Locus::Section(*section))
+                write!(f, "in loft section {}, {source}", ordinal(*section))
             }
-            Self::Profile(source) => write!(f, "{}, {source}", Locus::Swept),
             Self::DomainNotUnit { section, domain } => write!(
                 f,
                 "section {} lives on [{}, {}], not the unit domain the sections are \
@@ -735,9 +703,13 @@ impl core::fmt::Display for SkinError {
                     source.lever_ending(PATH_UNDECIDED_RECOURSE),
                 )
                 .fmt(f),
+            Self::StartNotFinite => f.write_str(
+                "the start plane holds a value that is not finite. Recourse: give it finite \
+                 values",
+            ),
             Self::StationNotFinite { station } => write!(
                 f,
-                "the profile's placement at station {station} is not a finite number. \
+                "the placement at station {station} is not a finite number. \
                  {RANGE_ENDING}"
             ),
             Self::Band(e) => write!(f, "{e}"),
@@ -1347,7 +1319,7 @@ pub fn skin<T: SpanLocate>(
         }
     }
     let params = skin_parameters(sections)?;
-    skin_with(sections, v_degree, &params, None, SectionWeights::Each)
+    skin_with(sections, v_degree, &params, SectionWeights::Each)
 }
 
 /// [`skin`] on an EXPLICIT v-parameterization — the entry a multi-wall
@@ -1369,7 +1341,7 @@ pub fn skin_on<T: SpanLocate>(
         return Err(SkinError::TooFewSections { have: k, need: 2 });
     }
     check_parameters(params, k)?;
-    skin_with(sections, v_degree, params, None, SectionWeights::Each)
+    skin_with(sections, v_degree, params, SectionWeights::Each)
 }
 
 /// The caller's parameterization of `sections` sections, checked by the
@@ -1383,44 +1355,39 @@ fn check_parameters<T: SpanLocate>(params: &[T], sections: usize) -> Result<(), 
     })
 }
 
-/// **What the sections of a wall hold of each other's weights**, by how
-/// they were made. Two sections' equal enclosures do not say that they are
-/// one weight, and a wall whose sections are known to hold one row says so
-/// itself ([`NurbsSurface::over_one_column`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SectionWeights {
-    /// Every section holds a copy of one row: a path sweep's one profile on
-    /// its stations, or a side beside corners, whose rows take the side's
-    /// ([`row`]).
+/// What is known of a wall's rows of weights, one for each section. Two
+/// sections' equal enclosures do not say that they are one weight, so a wall
+/// whose sections are known to hold one row says so itself
+/// ([`NurbsSurface::over_one_column`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SectionWeights {
+    /// Every section holds one row of weights.
     OneRow,
-    /// Each section's weights were computed from its own profile. Where they
-    /// are numbers they are compared.
+    /// Each section's were computed from its own profile. Where they are
+    /// numbers they are compared.
     Each,
 }
 
 impl SectionWeights {
-    /// What the rims of one strip hold: `self`, or one row where at most one
-    /// of them is a side.
-    fn of<T: Real>(self, rims: &[RimCurve<T>]) -> Self {
+    /// What a strip's `rims` say: one row where at most one of them is a
+    /// side, since the corners beside it take that side's ([`row`]).
+    fn of<T: Real>(rims: &[RimCurve<T>]) -> Self {
         if rims.iter().filter_map(RimCurve::side).nth(1).is_none() {
             Self::OneRow
         } else {
-            self
+            Self::Each
         }
     }
 }
 
 /// [`skin_on`] past its check of the caller's parameters: the body
 /// [`skin`] and the loft reach with parameters the kernel chose, so a
-/// refusal of the fit over them is the kernel's. `stated` is the v
-/// knots where the parameters are stated shares ([`stated_knots`]);
-/// otherwise the fit averages the parameters in `T`.
+/// refusal of the fit over them is the kernel's.
 fn skin_with<T: SpanLocate>(
     sections: &[NurbsCurve3<T>],
     v_degree: usize,
     params: &[T],
-    stated: Option<&Knots<T>>,
-    held: SectionWeights,
+    section_weights: SectionWeights,
 ) -> Result<NurbsSurface<T>, SkinError> {
     let k = sections.len();
     if k < 2 {
@@ -1449,11 +1416,10 @@ fn skin_with<T: SpanLocate>(
     // that are not numbers are one where they are one value in every
     // channel, which equal brackets are not shown to be; a row not shown
     // constant is solved with its weights.
-    let one_row = held == SectionWeights::OneRow;
     let constant: Vec<Option<T>> = (0..n)
         .map(|i| {
             let first = sections[0].held_weights()[i];
-            if one_row {
+            if section_weights == SectionWeights::OneRow {
                 return Some(first);
             }
             let ws: Option<Vec<f64>> = sections
@@ -1486,11 +1452,7 @@ fn skin_with<T: SpanLocate>(
             .collect()
     };
     let solve = |rows: &[Vec<T>]| {
-        match stated {
-            Some(knots) => interpolate_columns_over(params, knots.clone(), rows),
-            None => interpolate_columns_in(params, v_degree, rows),
-        }
-        .map_err(|e| SkinError::Fit(Built::new(e)))
+        interpolate_columns_in(params, v_degree, rows).map_err(|e| SkinError::Fit(Built::new(e)))
     };
     let (knots_v, solved) = solve(&rows(&constant))?;
     // Every lane solved with its weights: how a constant lane moves where
@@ -1512,7 +1474,8 @@ fn skin_with<T: SpanLocate>(
         );
         let by: Vec<T> = sections.iter().map(|s| s.held_weights()[i]).collect();
         for (iv, row) in solved.iter().enumerate() {
-            let (point, weight) = if let (Some(c), true) = (lane, one_row) {
+            let (point, weight) = if let (Some(c), SectionWeights::OneRow) = (lane, section_weights)
+            {
                 // One weight in every section leaves the points' solve.
                 (Point3::new(row[at], row[at + 1], row[at + 2]), *c)
             } else if let Some(c) = lane {
@@ -1545,7 +1508,7 @@ fn skin_with<T: SpanLocate>(
     }
     // Either is the `w > 0` door (and the count door). `new` sees one column
     // in weights that are numbers, or one symbol to a row.
-    if one_row {
+    if section_weights == SectionWeights::OneRow {
         NurbsSurface::over_one_column(knots_u, knots_v, control, sections[0].held_weights())
     } else {
         NurbsSurface::new(knots_u, knots_v, control, weights)
@@ -1554,12 +1517,11 @@ fn skin_with<T: SpanLocate>(
 }
 
 // ---------------------------------------------------------------------
-// §10.3/§10.4 as FEATURE geometry: the walls of a lofted body
+// §10.3 as FEATURE geometry: the walls of a lofted body
 // ---------------------------------------------------------------------
 
-/// The definitional geometry of a loft or a path sweep: one skinned
-/// wall from each strut to the next, plus the v-parameters the sections
-/// sit at.
+/// The definitional geometry of a loft: one skinned wall from each strut
+/// to the next, plus the v-parameters the sections sit at.
 ///
 /// The **struts are the u-direction's structure**: wall `[l][j]` runs
 /// across every section from loop `l`'s strut `j` to the next. Every
@@ -1583,8 +1545,7 @@ pub struct LoftGeometry<T: Real = f64> {
     pub sections: Vec<Vec<Vec<NurbsCurve3<T>>>>,
     /// **Each input section's canonical form**, in input order — the
     /// `ValidatedProfile` [`validate_sections`] decided at the door and
-    /// the walls were skinned from; a path sweep's one profile's, on
-    /// each station's plane. Kept for the same reason
+    /// the walls were skinned from. Kept for the same reason
     /// [`Self::sections`] is: the body assembly's end caps ARE section
     /// 0's and section `k − 1`'s profiles, so handing the decided form
     /// over is what makes the caps the walls' own sections rather than
@@ -1595,7 +1556,7 @@ pub struct LoftGeometry<T: Real = f64> {
     pub struts: Struts<T>,
 }
 
-/// One section of a loft or sweep: its loops in the profile
+/// One section of a loft: its loops in the profile
 /// vocabulary — outer boundary first, holes after, each a
 /// [`ProfileLoop`] (closed by construction; segment `j` runs from
 /// vertex `j` to vertex `(j + 1) mod n`, as the loop's segment `j`)
@@ -1809,8 +1770,8 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
 ///
 /// The walls interpolate their sections, so section `k` is the body's
 /// cross-section at `v = params[k]` for any parameters: the parameters
-/// shape only the surface between sections. A loft body's, and a path
-/// sweep's ([`sweep_geometry`]), are [`loft_parameters`].
+/// shape only the surface between sections. A loft body's are
+/// [`loft_parameters`].
 ///
 /// # The correspondence is the author's
 ///
@@ -1861,8 +1822,6 @@ pub fn loft_geometry<L: SectionLoop>(
         grid_rows(&compatible_strips(&curves)?)?,
         v_degree,
         params,
-        None,
-        curves.weights,
     )
 }
 
@@ -1941,7 +1900,7 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
 }
 
 /// **The one region a skin takes of a profile**: what [`sides`]
-/// reads of each loft section and of the station sweep's one profile.
+/// reads of each loft section.
 ///
 /// # Errors
 ///
@@ -1994,20 +1953,6 @@ pub(crate) fn section_sides<T: Real>(
         .enumerate()
         .map(|(i, s)| sides(s).map_err(|refusal| section_refusal(i, refusal)))
         .collect()
-}
-
-/// A path sweep's one profile's sides, on each of `stations` stations.
-///
-/// # Errors
-///
-/// [`SkinError::Profile`] of a profile that is no one region or has an
-/// ellipse arc.
-pub(crate) fn station_sides<T: Real>(
-    profile: &ValidatedProfile<T>,
-    stations: usize,
-) -> Result<Vec<Sides<T>>, SkinError> {
-    let one = sides(profile).map_err(SkinError::Profile)?;
-    Ok(vec![one; stations])
 }
 
 /// An ellipse arc in a section, in the words of the conversion that has
@@ -2130,23 +2075,14 @@ fn placed_curves<T: SpanLocate>(
         .collect()
 }
 
-/// The curves and corners of every section, `[section][loop][wall]`, and
-/// what the sections hold of each other's weights.
-pub(crate) struct SectionCurves<T: Real> {
-    sections: Vec<Vec<Vec<RimCurve<T>>>>,
-    /// Kept by [`compatible_strips`], which writes each section's curve on
-    /// the union of their knots: copies of one curve have one knot vector.
-    pub(crate) weights: SectionWeights,
-}
-
 /// A loft's section curves: each section's stretches
 /// ([`cut_sections`]) converted in its sketch coordinates and placed on
 /// its own plane, a refusal naming the section.
 pub(crate) fn loft_curves<T: SpanLocate>(
     stretches: &[Vec<Vec<RimPiece<T>>>],
     places: &[SketchPlane<T>],
-) -> Result<SectionCurves<T>, SkinError> {
-    let sections = stretches
+) -> Result<RimGrid<T>, SkinError> {
+    stretches
         .iter()
         .zip(places)
         .enumerate()
@@ -2155,43 +2091,11 @@ pub(crate) fn loft_curves<T: SpanLocate>(
                 .map(|c| placed_curves(&c, place))
                 .map_err(|e| section_refusal(i, ProfileRefusal::Segment(e)))
         })
-        .collect::<Result<_, _>>()?;
-    Ok(SectionCurves {
-        sections,
-        weights: SectionWeights::Each,
-    })
-}
-
-/// A path sweep's section curves: the one profile's stretches converted
-/// once in its sketch coordinates and placed on every station's plane.
-pub(crate) fn swept_curves<T: SpanLocate>(
-    profile: &[Vec<RimPiece<T>>],
-    places: &[SketchPlane<T>],
-) -> Result<SectionCurves<T>, SkinError> {
-    let sketch =
-        sketch_curves(profile).map_err(|e| SkinError::Profile(ProfileRefusal::Segment(e)))?;
-    Ok(SectionCurves {
-        sections: places.iter().map(|p| placed_curves(&sketch, p)).collect(),
-        weights: SectionWeights::OneRow,
-    })
-}
-
-/// **A path sweep's one profile on every station**: validation is 2-D
-/// (it reads its plane only for finiteness), so the canonical form
-/// validated on station 0 holds on every station's plane
-/// ([`ValidatedProfile::on_plane`]). The one home of this map, for
-/// [`sweep_geometry`] and the sweep body.
-pub(crate) fn on_stations<T: Real>(
-    validated: &ValidatedProfile<T>,
-    places: &[SketchPlane<T>],
-) -> Vec<ValidatedProfile<T>> {
-    places
-        .iter()
-        .map(|p| validated.clone().on_plane(*p))
         .collect()
 }
 
-/// What each section gives each strip, `[loop][wall][section]`.
+/// Sides and corners three levels deep: a loft's section curves
+/// `[section][loop][wall]`, or its strips `[loop][wall][section]`.
 pub(crate) type RimGrid<T> = Vec<Vec<Vec<RimCurve<T>>>>;
 
 /// Every strip's rims, its sides brought to one knot vector, from what
@@ -2199,9 +2103,8 @@ pub(crate) type RimGrid<T> = Vec<Vec<Vec<RimCurve<T>>>>;
 /// curve to bring there, and is written on the sides' knots with its row
 /// ([`row`]).
 pub(crate) fn compatible_strips<T: SpanLocate>(
-    curves: &SectionCurves<T>,
+    sections: &RimGrid<T>,
 ) -> Result<RimGrid<T>, SkinError> {
-    let sections = &curves.sections;
     let strip = |l: usize, wall: usize| {
         let rims = || sections.iter().map(move |s| &s[l][wall]);
         let sides: Vec<NurbsCurve3<T>> = rims().filter_map(RimCurve::side).cloned().collect();
@@ -2301,8 +2204,7 @@ fn strip_parameters<T: SpanLocate>(
     )
 }
 
-/// Skins every strip at `params` into the loft's geometry, over the
-/// `stated` v knots where the parameters are stated shares
+/// Skins every strip at `params` into the loft's geometry
 /// ([`skin_with`]).
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
@@ -2310,14 +2212,12 @@ fn skin_strips<T: SpanLocate>(
     strips: CurveGrid<T>,
     v_degree: usize,
     params: &[T],
-    stated: Option<&Knots<T>>,
-    held: SectionWeights,
 ) -> Result<LoftGeometry<T>, SkinError> {
     let walls = strips
         .iter()
         .map(|lp| {
             lp.iter()
-                .map(|strip| skin_with(strip, v_degree, params, stated, held).map(Arc::new))
+                .map(|strip| skin_with(strip, v_degree, params, SectionWeights::Each).map(Arc::new))
                 .collect()
         })
         .collect::<Result<_, _>>()?;
@@ -2408,35 +2308,6 @@ fn pin_strips<T: SpanLocate>(
     Ok(())
 }
 
-/// The v each section sits at: `shares` where the caller states them (a
-/// path sweep's station shares, structure, the same constants at every
-/// scalar) and otherwise [`loft_parameters`]' answer over the
-/// compatible strips.
-fn section_parameters<T: SpanLocate>(
-    strips: &RimGrid<T>,
-    shares: Option<StationShares>,
-) -> Result<Vec<T>, SkinError> {
-    match shares {
-        Some(shares) => Ok(shares.iter().map(T::share).collect()),
-        None => strip_parameters(&grid_rows(strips)?),
-    }
-}
-
-/// The v knots of a skin over stated shares: the averages of the shares
-/// (Book Eq. 9.8), each one share of its own
-/// ([`uniform_averaged_knots`]). The shares are a station count's
-/// fractions and read no value of the model, so their averages are
-/// structure, points at every scalar; a loft's chord-length parameters
-/// are read from its sections at `T`, and their averages are formed
-/// there ([`interpolate_columns_in`]). At `Sym` each stated knot is a
-/// literal.
-fn stated_knots<T: SpanLocate>(
-    shares: StationShares,
-    v_degree: usize,
-) -> Result<Knots<T>, SkinError> {
-    uniform_averaged_knots(shares.stations(), v_degree).map_err(|e| SkinError::Fit(Built::new(e)))
-}
-
 /// **The walls a loft body stands on**, `[loop][segment][slab]`, and the
 /// v each section sits at.
 ///
@@ -2455,9 +2326,6 @@ fn stated_knots<T: SpanLocate>(
 /// knot: the parameters still say where along the stack the skin puts
 /// each section ([`loft_geometry`]'s walls hold them).
 ///
-/// `held` is what the sections hold of each other's weights
-/// ([`SectionCurves`]).
-///
 /// `pinned(l, j, s)` is the loft door's verdict that loop `l`'s corner
 /// `j` is one world point in sections `s` and `s + 1`: every section of
 /// such a run holds the corner as its first section's stored point
@@ -2471,19 +2339,14 @@ fn stated_knots<T: SpanLocate>(
 /// [`skin_on`]'s past its parameter check, and [`pin_strips`]';
 /// [`compatible_strips`]' answer is the caller's to have taken.
 pub(crate) fn body_walls<T: SpanLocate>(
-    (mut strips, held): (RimGrid<T>, SectionWeights),
+    mut strips: RimGrid<T>,
     v_degree: usize,
-    shares: Option<StationShares>,
     pinned: &dyn Fn(usize, usize, usize) -> bool,
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
     columns: &[Vec<Vec<usize>>],
 ) -> Result<(WallGrid<T>, Vec<T>), SkinError> {
     pin_strips(&mut strips, pinned, joint, columns)?;
-    let params = section_parameters(&strips, shares)?;
-    let stated = shares
-        .filter(|_| !(v_degree == 1 && params.len() >= 3))
-        .map(|shares| stated_knots::<T>(shares, v_degree))
-        .transpose()?;
+    let params = strip_parameters(&grid_rows(&strips)?)?;
     let walls = strips
         .iter()
         .map(|lp| {
@@ -2493,11 +2356,11 @@ pub(crate) fn body_walls<T: SpanLocate>(
                         let any = strip.iter().find_map(RimCurve::side);
                         strip
                             .windows(2)
-                            .map(|pair| section_slab(pair, any, held))
+                            .map(|pair| section_slab(pair, any))
                             .collect()
                     } else {
                         let rows = strip_rows(strip)?;
-                        skin_with(&rows, v_degree, &params, stated.as_ref(), held.of(strip))
+                        skin_with(&rows, v_degree, &params, SectionWeights::of(strip))
                             .map(|w| vec![Arc::new(w)])
                     }
                 })
@@ -2519,9 +2382,8 @@ pub(crate) fn body_walls<T: SpanLocate>(
 fn section_slab<T: SpanLocate>(
     pair: &[RimCurve<T>],
     any: Option<&NurbsCurve3<T>>,
-    held: SectionWeights,
 ) -> Result<Arc<NurbsSurface<T>>, SkinError> {
-    let held = held.of(pair);
+    let section_weights = SectionWeights::of(pair);
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
@@ -2545,11 +2407,10 @@ fn section_slab<T: SpanLocate>(
         .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();
     let knots_u = lower.knot_values().clone();
-    match held {
-        SectionWeights::OneRow => {
-            NurbsSurface::over_one_column(knots_u, knots_v, control, lower.held_weights())
-        }
-        SectionWeights::Each => NurbsSurface::new(knots_u, knots_v, control, weights),
+    if section_weights == SectionWeights::OneRow {
+        NurbsSurface::over_one_column(knots_u, knots_v, control, lower.held_weights())
+    } else {
+        NurbsSurface::new(knots_u, knots_v, control, weights)
     }
     .map(Arc::new)
     .map_err(built)
@@ -2649,77 +2510,11 @@ pub fn loft_parameters<L: SectionLoop>(
 }
 
 // ---------------------------------------------------------------------
-// §10.4: the swept surface, by instantiate-and-skin
+// Frames carried along a curve, for a loft's sections to stand on
 // ---------------------------------------------------------------------
 
-/// **§10.4, the path sweep.** Places rigid copies of `profile` at
-/// `stations` points along `path` and skins them (Book §10.4's
-/// instantiate-and-skin; C11's scope box, verbatim: rigid profile,
-/// path-following, **no** variable sections and **no** scaling laws).
-///
-/// The stations are placed by the path's carry of `plane`
-/// ([`sweep_places`]; the law is `crates/sweep/README.md`
-/// `[sweep.frame]`), and station `i`'s section sits at
-/// `v = i / (stations − 1)`, the share of the path's parameter it was
-/// sampled at.
-///
-/// `plane` — the STARTING frame the rest is carried from — is the
-/// caller's: with no roll in mind, the world frame at the path's start
-/// turned onto the start tangent by the least turn
-/// (`RigidMotion::turned_onto`). A caller wanting a different roll
-/// composes a rotation about the tangent onto that frame; there is no
-/// second door.
-///
-/// Under Q8 the produced skin is not an approximation of a swept
-/// locus — it IS the sweep (crate-module docs).
-///
-/// # Errors
-///
-/// [`SkinError::Profile`] for a profile with no loops or one the
-/// profile door refuses (no segment past that door is refused by
-/// [`segment_curve`] at `f64`);
-/// [`SkinError::TooFewSections`] for `stations < 2`, every refusal
-/// [`sweep_places`] makes, [`SkinError::BadDegree`], and every refusal
-/// [`make_compatible`] and [`skin_on`] carry.
-pub fn sweep_geometry<L: SectionLoop>(
-    profile: &[L],
-    plane: SketchPlane<f64>,
-    path: &NurbsCurve3<f64>,
-    stations: usize,
-    v_degree: usize,
-    tol: Tol,
-) -> Result<LoftGeometry, SkinError> {
-    if profile.is_empty() {
-        return Err(SkinError::Profile(ProfileRefusal::Empty));
-    }
-    let carry = PathCarry::of(path, stations, tol)?;
-    let places = carry.place(plane)?;
-    check_degree(v_degree, places.len())?;
-    let (validated, _) = L::validate_recording(places[0], profile.to_vec(), tol)
-        .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
-    let stations = on_stations(&validated, &places);
-    let sides = station_sides(&validated, places.len())?;
-    let struts = resolve(&sides, &places, &LoftMatch::InOrder, v_degree, tol)?;
-    let one = cut_sections(&sides[..1], &struts);
-    let curves = swept_curves(&one[0], &places)?;
-    let compat = grid_rows(&compatible_strips(&curves)?)?;
-    // The carry's parameters are its station shares, `i / (stations −
-    // 1)`: exactly 0 and 1 at the ends and strictly ascending by
-    // construction, so they pass the fit's rule unchecked.
-    let shares = carry.params();
-    skin_strips(
-        stations,
-        struts,
-        compat,
-        v_degree,
-        &shares.iter().map(Share::get).collect::<Vec<_>>(),
-        Some(&stated_knots(shares, v_degree)?),
-        curves.weights,
-    )
-}
-
 geom_core::decisions! {
-    /// What a path sweep's carry decides at its stations.
+    /// What a path's carry decides at its stations.
     pub enum PathCarryRead {
         /// A station's tangent: the path's derivative has a direction.
         Tangent,
@@ -2756,8 +2551,6 @@ pub(crate) struct PathCarry {
     path: NurbsCurve3<f64>,
     /// Each station's selection.
     stations: Vec<Selected>,
-    /// The stations' shares of the path.
-    shares: StationShares,
     band: Band,
 }
 
@@ -2816,17 +2609,17 @@ impl PathCarry {
         stations: usize,
         tol: Tol,
     ) -> Result<Self, SkinError> {
-        let Some(shares) = StationShares::of(stations) else {
+        if stations < 2 {
             return Err(SkinError::TooFewSections {
                 have: stations,
                 need: 2,
             });
-        };
+        }
         let band = Band::linear(tol).map_err(SkinError::Band)?;
         let (lo, hi) = path.domain();
-        let at: Vec<f64> = shares
-            .iter()
-            .map(|s| (hi - lo).mul_add(s.get(), lo))
+        let gaps = stations - 1;
+        let at: Vec<f64> = (0..=gaps)
+            .map(|i| (hi - lo).mul_add(Share::of(i, gaps).get(), lo))
             .collect();
         let samples = at
             .iter()
@@ -2914,15 +2707,8 @@ impl PathCarry {
         Ok(Self {
             path: path.clone(),
             stations: selected,
-            shares,
             band,
         })
-    }
-
-    /// Each station's normalised path parameter, its share of the
-    /// path: the v its section sits at.
-    pub(crate) fn params(&self) -> StationShares {
-        self.shares
     }
 
     /// **Each station's rotation, minted at `T`**: its point on the path
@@ -2945,11 +2731,10 @@ impl PathCarry {
         let band = self.band;
         let structure = |e| SkinError::Structure(Built::new(e));
         // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   a path sweep's path (control net, knots, weights): f64 data, a constant of the model,
+        //   a carried path (control net, knots, weights): f64 data, a constant of the model,
         //   entering each lane its stations are minted at; and each station's roll reference,
         //   selected at f64 from that path alone (PathCarry::of), so a constant of the model as the
-        //   path is; and stated_knots: the averaged v knots of a path sweep's station shares, a
-        //   function of the station count alone
+        //   path is
         let path = NurbsCurve3::new(
             self.path
                 .knot_values()
@@ -2971,11 +2756,10 @@ impl PathCarry {
         let read = |station: usize, s: f64| read_tangent(&path, station, s, band);
         let frame = |station: usize, t: UnitVec3<T>, r: Vec3<f64>| {
             // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at
-            //   f64: a path sweep's path (control net, knots, weights): f64 data, a constant of the
+            //   f64: a carried path (control net, knots, weights): f64 data, a constant of the
             //   model, entering each lane its stations are minted at; and each station's roll
             //   reference, selected at f64 from that path alone (PathCarry::of), so a constant of
-            //   the model as the path is; and stated_knots: the averaged v knots of a path sweep's
-            //   station shares, a function of the station count alone
+            //   the model as the path is
             RigidMotion::from_aim_and_reference(
                 o,
                 t,
@@ -3010,16 +2794,13 @@ impl PathCarry {
     /// The carry minted at `T` and composed onto `plane`: station 0 is
     /// `plane` itself; station `i` is `plane` turned about the path's
     /// start point `p₀` by the station's rotation `Cᵢ`, then translated
-    /// onto the path — its origin `pᵢ + Cᵢ·(o − p₀)`. A `plane` that is
-    /// not finite is the profile's own fault, and no station's.
+    /// onto the path — its origin `pᵢ + Cᵢ·(o − p₀)`.
     pub(crate) fn place<T: Decide>(
         &self,
         plane: SketchPlane<T>,
     ) -> Result<Vec<SketchPlane<T>>, SkinError> {
         if !plane.is_finite() {
-            return Err(SkinError::Profile(ProfileRefusal::Invalid(
-                ProfileError::PlaneNotFinite,
-            )));
+            return Err(SkinError::StartNotFinite);
         }
         let stations = self.minted::<T>()?;
         let start = plane.frame();
@@ -3117,32 +2898,6 @@ fn still<T: Decide>(kept: UnitVec3<T>, t: UnitVec3<T>, selected: Vec3<f64>, band
         })
 }
 
-/// **The uniform shares of two or more stations along a path**:
-/// station `i` sits at `i` of the `gaps` between them, `0` and `1`
-/// exactly at the ends. The path's `f64` stations and the skin's v
-/// parameters read the one value each ([`Share`]). Held as the count of
-/// gaps, which is not zero: one station has no share of a path.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct StationShares {
-    gaps: NonZeroUsize,
-}
-
-impl StationShares {
-    /// The shares of `stations` stations, `None` for fewer than two.
-    fn of(stations: usize) -> Option<Self> {
-        NonZeroUsize::new(stations.checked_sub(1)?).map(|gaps| Self { gaps })
-    }
-
-    /// How many stations there are.
-    fn stations(self) -> usize {
-        self.gaps.get() + 1
-    }
-
-    fn iter(self) -> impl Iterator<Item = Share> {
-        (0..=self.gaps.get()).map(move |i| Share::of(i, self.gaps.get()))
-    }
-}
-
 /// The two path decisions that normalize a vector: the fold-back is
 /// a turn's margin, not a direction, so it has no arm here.
 #[derive(Clone, Copy)]
@@ -3174,24 +2929,27 @@ fn direction_refusal(e: UnitVec3Error, station: usize, which: PathDirection) -> 
     }
 }
 
-/// The rigid section planes of a §10.4 path sweep: `plane` carried
-/// along `path` to each of `stations` uniform shares of its parameter
-/// (`crates/sweep/README.md` `[sweep.frame]`). The body assembly
-/// ([`crate::sweep_body`]) and [`sweep_geometry`] place their stations
-/// here.
+/// **Planes for a loft's sections along a curve**: `plane` carried along
+/// `path` to each of `stations` uniform shares of its parameter, turning
+/// about no tangent (`crates/sweep/README.md` `[sweep.frame]`). A roll the
+/// author wants is composed about each plane's normal.
+///
+/// The loft of sections placed on them ([`crate::loft_body`]) passes
+/// through the sections and promises nothing about `path` between them. It
+/// is not the sweep of a section along `path`.
 ///
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`] for `stations < 2`,
-/// [`SkinError::Profile`] for a `plane` that is not finite,
 /// [`SkinError::Band`] for a tolerance with no band,
 /// [`SkinError::PathTangentVanishes`] naming the station whose
 /// tangent vanishes, [`SkinError::PathStationsCoincide`] the station
 /// that coincides with the one before it, [`SkinError::PathFoldsBack`]
 /// the station the path folds back into,
 /// [`SkinError::PathUndecided`] naming the station and decision that
-/// could not be taken, and [`SkinError::StationNotFinite`] for a
-/// station whose placement overflows.
+/// could not be taken, [`SkinError::StartNotFinite`] for a `plane`
+/// that is not finite, and [`SkinError::StationNotFinite`] for a station
+/// whose placement overflows.
 pub fn sweep_places<T: Decide>(
     plane: SketchPlane<T>,
     path: &NurbsCurve3<f64>,
@@ -3476,18 +3234,17 @@ mod section_weight_tests {
         let side = || RimCurve::Side(arc.clone());
         let above = || RimCurve::Side(arc.map_points(|p| p + up));
         let corner = || RimCurve::Corner(Point3::new(0.0, 0.0, 1.0).map(Interval::from_f64));
-        for (pair, held, one) in [
-            ([side(), corner()], SectionWeights::Each, true),
-            ([corner(), side()], SectionWeights::Each, true),
-            ([side(), above()], SectionWeights::Each, false),
-            ([side(), above()], SectionWeights::OneRow, true),
+        for (pair, one) in [
+            ([side(), corner()], true),
+            ([corner(), side()], true),
+            ([side(), above()], false),
         ] {
-            let slab = section_slab(&pair, None, held).unwrap();
+            let slab = section_slab(&pair, None).unwrap();
             assert!(
                 slab.point_weights().is_none(),
                 "an arc's weight is an interval"
             );
-            assert_eq!(slab.weights_constant().v, one, "{pair:?}, held as {held:?}");
+            assert_eq!(slab.weights_constant().v, one, "{pair:?}");
         }
     }
 }

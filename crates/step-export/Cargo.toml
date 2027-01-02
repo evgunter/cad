@@ -48,7 +48,7 @@ test-utils = { path = "../test-utils" }
 # trait's docs carry the argument); dev-only, so no shipped build of
 # this crate reaches it.
 profile = { path = "../profile", features = ["test-support"] }
-# `test-support` ON: the corpus swept elbow and the acceptance boxes
+# `test-support` ON: the corpus lofted elbow and the acceptance boxes
 # this crate exports are `sweep::test_support`'s rather than a per-crate
 # rebuild of the same constants (S52). That reaches `examples/` too,
 # which builds the committed corpus from the same `tests/common`

@@ -1,4 +1,4 @@
-//! LIB-U3 acceptance rows: the profile-vocabulary loft/sweep doors.
+//! LIB-U3 acceptance rows: the profile-vocabulary loft doors.
 //!
 //! Two things are pinned here that the migrated corpus cannot pin:
 //!

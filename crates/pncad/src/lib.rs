@@ -189,7 +189,8 @@ pub use step_export;
 pub use step_import;
 /// STL export, binary and ASCII.
 pub use stl;
-/// The four body operations: extrude, revolve, loft/sweep, fillet.
+/// The body operations: extrude, revolve, loft, the sweeps along a path
+/// and along a screw, and the blends.
 pub use sweep;
 // `topo` is NOT re-exported whole: its construction tier (the Euler
 // operators and the description setters) is the kernel's internal API.

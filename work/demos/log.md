@@ -13,3 +13,5 @@
 - 2026-12-26 — A PR of this track merges on two things: an independent review whose fixes are in, and a gate run on its own head that ran the tour (or the whole tour suite run locally on that head).
 - 2026-12-26 — The disk filled twice. A debug tour binary is some 650 MB, and each lane's target 6 to 13 GB: build with `CARGO_INCREMENTAL=0`, save a run's outputs and not its binary, and delete a lane's targets when its PR lands. The build slot is for compiling only; a built program runs outside it.
 - 2026-12-29 — From LOFTMATCH: the tour has a new stop, `springs`, on the montage after `duct_adapter`, and `projectbox` no longer carries a spring, nor its section a `cutaway_spring`. The right-hand spring is the tour's first sweep along a screw, and the gallery's `spring.pncad`. (LOFTMATCH)
+
+- 2027-01-02: (LATHE) `springs.rs`, which NEWVERBS wrote: the left spring was `sweep_body` along a helix, and that door is gone. It is a loft through 129 copies that `sweep_places` sets along the same helix, and its text says so. The screw beside it is as it was.

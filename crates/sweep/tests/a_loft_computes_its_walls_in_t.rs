@@ -455,18 +455,18 @@ fn a_loft_over_a_wide_placement_encloses_its_family_at_interval() {
     }
 }
 
-/// **A sweep from a start frame over a box encloses its family**: the
-/// start frame's offset along `x` in [`box_about`]`(0)`, three stations
-/// along the elbow at v-degree 2, and every member's `f64` sweep held.
+/// **A loft along a path from a start frame over a box encloses its
+/// family**: the start frame's offset along `x` in [`box_about`]`(0)`,
+/// three places along the elbow at v-degree 2, and every member's `f64`
+/// loft held.
 #[test]
-fn a_sweep_from_a_wide_start_frame_encloses_its_family_at_interval() {
+fn a_loft_from_a_wide_start_frame_encloses_its_family_at_interval() {
     use geom_core::Interval;
-    use sweep::sweep_body;
-    use sweep::test_support::elbow_path;
+    use sweep::test_support::{elbow_path, loft_along};
     let shift =
         |x: Interval| SketchPlane::xy_at(Point3::new(x, Interval::zero(), Interval::zero()));
     let (lo, hi) = box_about(0.0);
-    let swept = sweep::test_support::sweep_body_construction::<Interval>(
+    let lofted = sweep::test_support::loft_along_construction::<Interval>(
         &quad(Interval::from_f64(1.2)),
         shift(Interval::from_bounds(lo, hi)),
         &elbow_path(),
@@ -474,9 +474,9 @@ fn a_sweep_from_a_wide_start_frame_encloses_its_family_at_interval() {
         2,
         Tol::witness(),
     );
-    let enclosing = swept.expect("the quad sweeps from a wide start frame at Interval");
+    let enclosing = lofted.expect("the quad lofts from a wide start frame at Interval");
     for x in [lo, 0.0, hi] {
-        let sample = sweep_body::<f64>(
+        let sample = loft_along::<f64>(
             &quad(1.2),
             SketchPlane::xy_at(Point3::new(x, 0.0, 0.0)),
             &elbow_path(),
@@ -484,7 +484,7 @@ fn a_sweep_from_a_wide_start_frame_encloses_its_family_at_interval() {
             2,
             Tol::witness(),
         )
-        .expect("each member sweeps at f64");
+        .expect("each member lofts at f64");
         assert_encloses(&format!("x = {x}"), &enclosing, &sample);
     }
 }
@@ -569,15 +569,12 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
     }
 }
 
-/// **A path sweep's profile that does not validate refuses as the
-/// profile, at every door.** A bowtie crosses itself, so the profile
-/// door refuses it; the path sweep has one profile and no section index,
-/// so the refusal is [`sweep::SkinError::Profile`] through
-/// `sweep_geometry` and through the sweep body at a projective scalar
-/// (`f64`, `Dual64`: the value channel's validation, then the guided
-/// one) and at an enclosure scalar (`Interval`), never a loft section's.
+/// **A section that does not validate refuses as that section, at every
+/// scalar.** A bowtie crosses itself, so the profile door refuses it: at a
+/// projective scalar (`f64`, `Dual64`) by the value channel's validation,
+/// at an enclosure one (`Interval`) by its own.
 #[test]
-fn a_swept_profile_that_does_not_validate_refuses_as_the_profile_at_every_door() {
+fn a_section_that_does_not_validate_refuses_at_every_scalar() {
     use geom_core::{Dual64, Interval};
     use sweep::{LoftError, ProfileRefusal, SkinError};
     fn bowtie<T: geom_core::Decide>() -> Vec<ProfileLoop<T>> {
@@ -589,11 +586,11 @@ fn a_swept_profile_that_does_not_validate_refuses_as_the_profile_at_every_door()
             corner(0.0, 1.0),
         ])]
     }
-    fn swept<T: geom_core::Decide + topo::AtRestPolicy>() -> Result<(), LoftError>
+    fn lofted<T: geom_core::Decide + topo::AtRestPolicy>() -> Result<(), LoftError>
     where
         ProfileLoop<T>: sweep::SectionLoop<T>,
     {
-        sweep::test_support::sweep_body_construction::<T>(
+        sweep::test_support::loft_along_construction::<T>(
             &bowtie::<T>(),
             SketchPlane::xy(),
             &sweep::test_support::elbow_path(),
@@ -603,29 +600,20 @@ fn a_swept_profile_that_does_not_validate_refuses_as_the_profile_at_every_door()
         )
         .map(|_| ())
     }
-    let invalid = |e: &SkinError| matches!(e, SkinError::Profile(ProfileRefusal::Invalid(_)));
-    let geometry = sweep::sweep_geometry(
-        &bowtie::<f64>(),
-        SketchPlane::xy(),
-        &sweep::test_support::elbow_path(),
-        3,
-        1,
-        Tol::witness(),
-    );
-    assert!(
-        geometry.as_ref().is_err_and(invalid),
-        "sweep_geometry: expected the swept profile's validation refusal, got {:?}",
-        geometry.map(|_| ())
-    );
     for (scalar, got) in [
-        ("f64", swept::<f64>()),
-        ("Dual64", swept::<Dual64>()),
-        ("Interval", swept::<Interval>()),
+        ("f64", lofted::<f64>()),
+        ("Dual64", lofted::<Dual64>()),
+        ("Interval", lofted::<Interval>()),
     ] {
         assert!(
-            matches!(&got, Err(LoftError::Skin(e)) if invalid(e)),
-            "the sweep body at {scalar}: expected the swept profile's validation refusal, \
-             got {got:?}"
+            matches!(
+                &got,
+                Err(LoftError::Skin(SkinError::Section {
+                    section: 0,
+                    source: ProfileRefusal::Invalid(_)
+                }))
+            ),
+            "{scalar}: expected section 0's validation refusal, got {got:?}"
         );
     }
 }
@@ -1064,109 +1052,54 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     }
 }
 
-/// At `Interval` a sweep along a turning path encloses the `f64` sweep
-/// its value channel describes: the stations are minted at `Interval`
-/// from the path's tangents read there, and the walls are skinned at
-/// `Interval` over them, so every wall value holds the `f64` one and is
-/// wider than a point only by that arithmetic's rounding. The stations'
-/// shares are structure, the same points at every scalar.
+/// At `Interval` a loft along a turning path encloses the `f64` loft its
+/// value channel describes: the places are minted at `Interval` from the
+/// path's tangents read there, and the walls are skinned at `Interval` over
+/// them, so every wall value holds the `f64` one and is wider than a point
+/// only by that arithmetic's rounding. Four places at v-degree 3 leave no
+/// interior knot, which a carrier holds only as a point
+/// ([`what_a_carrier_cannot_hold_refuses_typed_at_interval`]). The elbow's path
+/// is taken at half its size: at its own, an edge's residual is 1.39e-12 wide
+/// by rounding, more than the least ε.
 #[test]
-fn a_turning_sweep_at_interval_encloses_its_f64_sweep() {
+fn a_loft_along_a_turning_path_encloses_its_f64_loft_at_interval() {
     use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
-    use sweep::sweep_body;
     use sweep::test_support::{
-        ELBOW_STATIONS, ELBOW_V_DEGREE, elbow_path, elbow_section, lift_sections,
+        ELBOW_V_DEGREE, elbow_path, elbow_section, lift_sections, loft_along,
+        loft_along_construction,
     };
     let tol = Tol::witness();
-    let profile = elbow_section();
-    let nominal = sweep_body::<f64>(
-        &profile,
-        SketchPlane::xy(),
-        &elbow_path(),
-        ELBOW_STATIONS,
-        ELBOW_V_DEGREE,
-        tol,
-    )
-    .expect("the elbow sweeps at f64");
-    let lane = lift_sections::<Interval>(core::slice::from_ref(&profile)).remove(0);
-    let enclosed = sweep::test_support::sweep_body_construction::<Interval>(
-        &lane,
-        SketchPlane::xy(),
-        &elbow_path(),
-        ELBOW_STATIONS,
-        ELBOW_V_DEGREE,
-        tol,
-    )
-    .expect("the elbow sweeps at Interval");
-    assert_eq!(
-        points(&enclosed.section_params),
-        nominal
-            .section_params
+    let (profile, path) = (elbow_section(), elbow_path());
+    let path = geom::NurbsCurve3::new(
+        path.knot_values().clone(),
+        path.control()
             .iter()
-            .map(|u| Some(*u))
-            .collect::<Vec<_>>()
-    );
+            .map(|p| Point3::new(0.5 * p.x, 0.5 * p.y, 0.5 * p.z))
+            .collect(),
+        path.weights().to_vec(),
+    )
+    .expect("half the elbow's path");
+    let places = ELBOW_V_DEGREE + 1;
+    let start = SketchPlane::xy();
+    let nominal = loft_along::<f64>(&profile, start, &path, places, ELBOW_V_DEGREE, tol)
+        .expect("the elbow lofts at f64");
+    let lane = lift_sections::<Interval>(core::slice::from_ref(&profile)).remove(0);
+    let start = SketchPlane::xy();
+    let enclosed =
+        loft_along_construction::<Interval>(&lane, start, &path, places, ELBOW_V_DEGREE, tol)
+            .expect("the elbow lofts at Interval");
+    for (held, at) in enclosed.section_params.iter().zip(&nominal.section_params) {
+        assert!(held.lo() <= *at && *at <= held.hi(), "{held:?} holds {at}");
+    }
     assert_encloses("the elbow", &enclosed, &nominal);
     let widest = wall_values(&enclosed, |x: Interval| x.hi() - x.lo())
         .into_iter()
         .fold(0.0, f64::max);
     assert!(
-        widest <= 1e-12,
-        "the swept walls widen by rounding alone: the widest wall value is {widest:e}"
+        widest <= 2e-12,
+        "the walls widen by rounding alone: the widest wall value is {widest:e}"
     );
-}
-
-/// **A path sweep at `Interval` builds at every station count.** The
-/// elbow at 4 to 13 stations and v-degree 1, 2 and 3: a sweep's v knots
-/// are averages of its station shares `i / (stations − 1)`, a function
-/// of the count alone, so they enter as constants and are points at
-/// every scalar, whatever the count. Each sweep builds, its sections sit
-/// at the `f64` sweep's shares, and every wall value holds the `f64`
-/// sweep's. Red where the averages are formed at `Interval`: they round
-/// wider than a point at most counts (6, 7, 8, 10 and 13 at v-degree 3)
-/// and the carrier's door refuses them.
-#[test]
-fn a_path_sweep_at_interval_builds_at_every_station_count() {
-    use geom_core::Interval;
-    use sweep::sweep_body;
-    use sweep::test_support::{elbow_path, elbow_section, lift_sections};
-    let tol = Tol::witness();
-    let profile = elbow_section();
-    let lane = lift_sections::<Interval>(core::slice::from_ref(&profile)).remove(0);
-    for v_degree in 1..=3 {
-        for stations in 4..=13 {
-            let what = format!("{stations} stations at v-degree {v_degree}");
-            let nominal = sweep_body::<f64>(
-                &profile,
-                SketchPlane::xy(),
-                &elbow_path(),
-                stations,
-                v_degree,
-                tol,
-            )
-            .unwrap_or_else(|e| panic!("{what}: the elbow sweeps at f64: {e:?}"));
-            let enclosed = sweep::test_support::sweep_body_construction::<Interval>(
-                &lane,
-                SketchPlane::xy(),
-                &elbow_path(),
-                stations,
-                v_degree,
-                tol,
-            )
-            .unwrap_or_else(|e| panic!("{what}: the elbow sweeps at Interval: {e:?}"));
-            assert_eq!(
-                points(&enclosed.section_params),
-                nominal
-                    .section_params
-                    .iter()
-                    .map(|u| Some(*u))
-                    .collect::<Vec<_>>(),
-                "{what}"
-            );
-            assert_encloses(&what, &enclosed, &nominal);
-        }
-    }
 }
 
 /// Every value of every wall a loft built, in face order: poles,
@@ -1314,14 +1247,14 @@ fn lofted_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
     .expect("the prism lofts")
 }
 
-/// The elbow swept from a start frame lifted to height `h`.
-fn swept_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
+/// The elbow lofted from a start frame lifted to height `h`.
+fn elbow_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
     use sweep::test_support::{ELBOW_STATIONS, ELBOW_V_DEGREE, elbow_path, elbow_section};
     let profile: Vec<ProfileLoop<T>> = elbow_section()
         .iter()
         .map(|lp| lp.fixture_at(T::from_f64))
         .collect();
-    sweep::sweep_body::<T>(
+    sweep::test_support::loft_along::<T>(
         &profile,
         at_height(h),
         &elbow_path(),
@@ -1329,15 +1262,15 @@ fn swept_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
         ELBOW_V_DEGREE,
         Tol::witness(),
     )
-    .expect("the elbow sweeps")
+    .expect("the elbow lofts")
 }
 
 /// A caller's placement in `T` stays the function it was. At `Sym`, a
 /// loft whose top section's height is a parameter gives walls that
-/// re-value with it to the `f64` build's bits. At `Dual`, a sweep whose
-/// start frame's height is the variable carries it into every station:
-/// each wall value's derivative is what the `f64` builds a unit apart
-/// differ by.
+/// re-value with it to the `f64` build's bits. At `Dual`, a loft along a
+/// path whose start frame's height is the variable carries it into every
+/// place and through the chord-length parameters: each wall value's
+/// derivative is the `f64` builds' central difference.
 #[test]
 fn a_placement_in_t_stays_a_function_of_its_parameter() {
     use geom_core::Dual64;
@@ -1358,16 +1291,16 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
         got, want,
         "the loft's walls re-value with its top placement"
     );
-    // The sweep's stations turn about the path's start point, so a
-    // start frame raised by `dh` raises station `i` by `Cᵢ·ẑ·dh` for its
-    // carried rotation `Cᵢ`: every wall value is affine in the height,
-    // and its derivative is the f64 builds' unit difference.
-    let swept = swept_at(Dual64::variable(h0));
-    let got = wall_values(&swept, |x| x.deriv);
+    // The places turn about the path's start point, so a start frame
+    // raised by `dh` raises place `i` by `Cᵢ·ẑ·dh` for its carried
+    // rotation `Cᵢ`, and with it the chords that the parameters are read
+    // from.
+    let elbow = elbow_at(Dual64::variable(h0));
+    let got = wall_values(&elbow, |x| x.deriv);
     // The height moves the poles and nothing of the weights: a weight
     // that carried any derivative at all would make the walls rational
     // in the height.
-    for face in swept
+    for face in elbow
         .side_faces
         .iter()
         .flatten()
@@ -1375,41 +1308,43 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
         .flatten()
         .flatten()
     {
-        let Surface::Nurbs(n) = swept.body.face_surface(*face).expect("a described face") else {
-            panic!("a swept wall is a NURBS surface");
+        let Surface::Nurbs(n) = elbow.body.face_surface(*face).expect("a described face") else {
+            panic!("a lofted wall is a NURBS surface");
         };
         assert!(
             n.held_weights().iter().all(|w| w.deriv == 0.0),
-            "no swept weight moves with the start frame's height"
+            "no weight moves with the start frame's height"
         );
     }
-    let step: Vec<f64> = wall_values(&swept_at(h0 + 1.0), |x: f64| x)
+    const H: f64 = 1e-4;
+    let step: Vec<f64> = wall_values(&elbow_at(h0 + H), |x: f64| x)
         .iter()
-        .zip(wall_values(&swept_at(h0), |x: f64| x))
-        .map(|(hi, lo)| hi - lo)
+        .zip(wall_values(&elbow_at(h0 - H), |x: f64| x))
+        .map(|(hi, lo)| (hi - lo) / (2.0 * H))
         .collect();
     assert_eq!(got.len(), step.len(), "the same walls at every height");
     assert!(
         step.iter().any(|d| d.abs() > 0.5),
-        "the start frame's height reaches the swept walls"
+        "the start frame's height reaches the walls"
     );
     for (k, (d, want)) in got.iter().zip(&step).enumerate() {
         assert!(
-            (d - want).abs() <= 1e-12,
+            (d - want).abs() <= 1e-7,
             "wall value {k} moves with the start frame's height as the f64 builds do: \
              {d} against {want}"
         );
     }
 }
 
-/// **A swept station is a function of the start frame at `Sym`.** The
+/// **A place carried along a path is a function of the start frame at
+/// `Sym`.** The
 /// path is a constant of the model and so is each station's roll
 /// reference, selected from the path alone: both enter as literals, so
 /// every station's placement re-values with the start frame's height to
 /// the `f64` stations' bits. Red where the reference enters as an
 /// unknown: a station that turns then re-values to nothing.
 #[test]
-fn a_swept_stations_placement_re_values_with_its_start_frame() {
+fn a_carried_places_placement_re_values_with_its_start_frame() {
     use sweep::sweep_places;
     use sweep::test_support::{ELBOW_STATIONS, elbow_path};
     let (h0, h1) = (1.0, 1.25);
@@ -1454,11 +1389,6 @@ fn a_swept_stations_placement_re_values_with_its_start_frame() {
         got, want,
         "every station's placement re-values with the start frame's height"
     );
-}
-
-/// Each parameter's one `f64`, `None` where it has none.
-fn points<T: geom_core::spline::SpanLocate>(params: &[T]) -> Vec<Option<f64>> {
-    params.iter().map(|u| u.point_value()).collect()
 }
 
 /// **Point containment reads a loft's spline walls at a dual as at

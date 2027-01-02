@@ -223,7 +223,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Revolve/VoidInsertion",
     "Skin/BadDegree",
     "Skin/DomainNotUnit",
-    "Skin/Profile/Invalid",
     "Skin/Section/Invalid",
     "Tube/DegenerateWindow",
     "Tube/FullRangeWindow",
@@ -842,18 +841,17 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
+            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
-            StationNotFinite, Band,
+            StartNotFinite, StationNotFinite, Band,
             RowMotionUndecided, ParametersInvalid, Fit, KnotAlgebra,
             Structure,
         ];
     }
 
     test_utils::f6_variants! {
-        /// `ProfileRefusal`'s arms, for the `Skin/Section/` and
-        /// `Skin/Profile/` rows.
+        /// `ProfileRefusal`'s arms, for the `Skin/Section/` rows.
         pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, SeveralRegions, Segment];
     }
 
@@ -1243,7 +1241,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             use sweep::{ProfileRefusal as S, SkinError as E};
             let mut levels = vec![level("SkinError", &**e)];
             match &**e {
-                E::Section { source, .. } | E::Profile(source) => {
+                E::Section { source, .. } => {
                     levels.push(level("ProfileRefusal", source));
                     match source {
                         S::Segment(segment) => levels.push(level("SegmentError", segment)),
@@ -1264,6 +1262,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | E::PathFoldsBack { .. }
                 | E::PathRollAlongTangent { .. }
                 | E::PathUndecided { .. }
+                | E::StartNotFinite
                 | E::StationNotFinite { .. }
                 | E::Band(_)
                 | E::RowMotionUndecided { .. }
@@ -4636,6 +4635,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 source: payloads::diag(),
             },
         ),
+        ("StartNotFinite", E::StartNotFinite),
         ("StationNotFinite", E::StationNotFinite { station: 2 }),
         ("Band", E::Band(payloads::band_error())),
         (
@@ -4690,17 +4690,9 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
     ];
     sources
         .into_iter()
-        .flat_map(|(n, source)| {
-            [
-                (
-                    format!("Section/{n}"),
-                    E::Section {
-                        section: 2,
-                        source: source.clone(),
-                    },
-                ),
-                (format!("Profile/{n}"), E::Profile(source)),
-            ]
+        .map(|(n, source)| {
+            let refused = E::Section { section: 2, source };
+            (format!("Section/{n}"), refused)
         })
         .collect()
 }

@@ -24,7 +24,7 @@
 //!
 //! The polyline-profile loft below is exactly that body — measured, all
 //! four of its walls carry unit weights throughout. It is kept because
-//! it is the shape every loft/sweep/skin scene in the tree actually
+//! it is the shape every loft/skin scene in the tree actually
 //! builds. The **arc-profile** loft beside it is the one that carries
 //! the argument: its walls are genuinely rational — measured, weights
 //! off 1 by up to 7.6e-2 — so a storage confusion would move its

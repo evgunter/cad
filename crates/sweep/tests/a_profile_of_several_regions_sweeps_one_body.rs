@@ -488,9 +488,8 @@ fn the_sweeps_build_several_regions_at_interval() {
     counts::<Interval>("path-swept", &t.body, 3, 22);
 }
 
-/// **A skin refuses several regions**, at a loft's section and at the
-/// station sweep's one profile, saying how many; an island counts, since
-/// it is a region.
+/// **A skin refuses several regions** at a loft's section, saying how
+/// many; an island counts, since it is a region.
 #[test]
 fn a_skin_refuses_a_profile_of_several_regions() {
     use sweep::{LoftError, ProfileRefusal, SkinError, loft_body};
@@ -516,19 +515,6 @@ fn a_skin_refuses_a_profile_of_several_regions() {
             })) if section == at => {}
             other => panic!("a section of two regions: {other:?}"),
         }
-    }
-    let path = geom::NurbsCurve3::new(
-        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        [0.0, 1.0]
-            .map(|z| geom_core::Point3::new(0.0, 0.0, z))
-            .to_vec(),
-        vec![1.0; 2],
-    )
-    .unwrap();
-    match sweep::sweep_body(&two, SketchPlane::xy(), &path, 3, 1, Tol::witness()) {
-        Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::SeveralRegions { regions: 2 }))) => {
-        }
-        other => panic!("a swept profile of two regions: {other:?}"),
     }
 }
 

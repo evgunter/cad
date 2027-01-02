@@ -103,7 +103,8 @@ pub fn axis_frame<S: Scalar>(
 }
 
 /// **The world xy frame at `origin` turned onto `dir` by the least
-/// turn**: a sweep's start placement, whose local +Z is the start
+/// turn**: the start placement of copies set along a
+/// curve, whose local +Z is the start
 /// tangent and whose roll is the world frame's, carried
 /// (`RigidMotion::turned_onto`). The direction's length is decided at
 /// the run's band.

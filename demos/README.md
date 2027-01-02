@@ -70,8 +70,8 @@ says how it is built and what its numbers are held to.
 | `torusvesselcup` | the same vessel, opened at its mouth |
 | `torusvesselquarter` | a quarter turn of the same vessel, hollowed, with a wall behind each flat side |
 | `s_duct` | a square swept along the two arcs of an S |
-| `twisted_duct` | a square swept along a twisted cubic, which no set of revolves can make |
-| `twisted_tube` | the same spine as a loft, whose sections also taper, roll and are hollow |
+| `twisted_duct` | a square lofted along a twisted cubic, which no set of revolves can make |
+| `twisted_tube` | a loft along the same spine, whose sections also taper, roll and are hollow |
 | `die` | 21 pockets cut one after another |
 | `table` | a top and four legs, whose faces touch |
 | `silhouette` | an intersection that looks like an H from one side and a T from another |
@@ -90,7 +90,7 @@ says how it is built and what its numbers are held to.
 | `bearingplate` | a motor bracket that somebody else drew, imported from its STEP file and drilled, and a bearing plate made to the measurements read off it |
 | `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
 | `duct_adapter` | a square duct joined to a round pipe, in one loft between unlike sections, each with its bore as a hole, so the wall's thickness is set in the section's plane |
-| `springs` | two springs of one square wire: swept along a helix, where the wire rolls against the axis, and swept along a screw, where it keeps a face to the axis |
+| `springs` | two springs of one square wire: lofted through copies set along a helix, where the wire rolls against the axis, and swept along a screw, where it keeps a face to the axis |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.

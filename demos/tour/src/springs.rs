@@ -1,19 +1,22 @@
 //! **Two square-wire springs**, of one wire, one coil and one climb, side
-//! by side: the two motions that a sweep carries a section by
+//! by side: the two ways that a section is carried
 //! (`crates/sweep/README.md` `[sweep.frame]` and `[sweep.screw]`).
 //!
-//! - **Along a path** ([`on_a_path`]): the wire follows a helix and turns
-//!   about no tangent, as a bar does that is bent into a coil and not
-//!   twisted. Against the coil's axis it rolls by `2π·sin α` a turn, `α`
-//!   the helix's angle. The sizes make that an eighth of a turn, so the
+//! - **Along a path** ([`on_a_path`]): a loft through copies of the wire
+//!   that are set along a helix and turn about no tangent, as a bar does
+//!   that is bent into a coil and not twisted. It follows the helix only at
+//!   its copies. The kernel has no sweep along a free curve
+//!   (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`),
+//!   which would follow it between them too. Against the coil's axis it
+//!   rolls by `2π·sin α` a turn, `α` the helix's angle. The sizes make that an eighth of a turn, so the
 //!   wire lies flat, stands on its corner a turn up, lies flat again, and
 //!   ends with the face that looked at the axis looking away from it.
-//! - **Along a screw** ([`document`]): the wire turns about the axis as it
-//!   climbs, so the face that looks at the axis does so all the way up.
+//! - **Along a screw** ([`document`]): a sweep. The wire turns about the
+//!   axis as it climbs, so the face that looks at the axis does so all the way up.
 //!   That is an ordinary spring. Its ends are cut square to the axis, as
 //!   a spring's are ground, so it stands on them.
 //!
-//! [`stop`] holds each to a volume that nothing of the sweep's is read
+//! [`stop`] holds each to a volume that nothing of the body's is read
 //! for, and reads the difference off the walls that were built: how far
 //! each stands from the axis ([`reaches`]), and the roll of the first
 //! wire's end ([`roll_at_the_top`]).
@@ -33,7 +36,7 @@ use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::prelude::{ConstructedLoop, circle_split};
 use pncad::profile::SketchPlane;
 use pncad::quantity::Length;
-use pncad::sweep::{LoftError, sweep_body};
+use pncad::sweep::{LoftError, LoftMatch, loft_body, sweep_places};
 use pncad::topo::{AtRestBody, Body, Settle, Stop};
 
 use crate::scalar::frame_across;
@@ -57,7 +60,8 @@ const HEIGHT: f64 = PITCH * TURNS as f64;
 pub const PATH_AXIS: (f64, f64) = (0.0, -0.075);
 const SCREW_AXIS: (f64, f64) = (0.0, 0.075);
 
-/// The first spring's stations a turn, and its helix's exact points a turn.
+/// The first spring's copies of its wire a turn, and its helix's exact
+/// points a turn.
 pub const PER_TURN: u32 = 32;
 
 /// The sine and the cosine of the helix's angle.
@@ -129,8 +133,8 @@ fn depth(tol: Tol) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// **The spring along a path**: `wire` swept along the [`helix`] at
-/// `per_turn` stations a turn.
+/// **The spring along a path**: a loft through copies of `wire`, `per_turn`
+/// a turn, set along the [`helix`] and turned about no tangent.
 // GAP (work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md): a
 // document's path stays in one plane, so this spring is the kernel's own
 // call and no document's.
@@ -140,9 +144,11 @@ pub fn on_a_path(
     tol: Tol,
 ) -> Result<AtRestBody<f64>, LoftError> {
     let path = helix(depth(tol));
-    let stations = usize::try_from(TURNS * per_turn + 1).expect("a station count");
+    let copies = usize::try_from(TURNS * per_turn + 1).expect("a count of copies");
     let place = SketchPlane::from_frame(start(&path, tol));
-    sweep_body(&[wire], place, &path, stations, 3, tol).map(|l| l.body)
+    let places = sweep_places(place, &path, copies, tol).map_err(LoftError::Skin)?;
+    let sections = vec![vec![wire]; copies];
+    loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 3, tol).map(|l| l.body)
 }
 
 fn zero(dimension: Dimension) -> Formula {
@@ -206,20 +212,20 @@ fn about_the_axis(area: f64) -> f64 {
 }
 
 /// How far the first spring falls short of [`along_the_helix`], relative:
-/// it is a stack of slabs between its stations.
+/// it is a loft, and cuts the corner a little between its copies.
 pub const COIL_GAP: f64 = 6e-6;
 
 /// How far the first spring's roll may be from the helix's (rad). The path
 /// is an interpolant, and its tangent at each end is about 1.3e-3 off the
-/// helix's; carrying the frame from station to station adds 1e-7.
+/// helix's; carrying the frame from copy to copy adds 1e-7.
 const ROLL_GAP: f64 = 1.5e-3;
 
-/// The volume (m³) and the area (m²) of the round-wire spring's own slabs,
+/// The volume (m³) and the area (m²) of the round-wire spring's own walls,
 /// by a quadrature that shares nothing with the kernel's
 /// (`tests/springs.rs`,
 /// `the_round_springs_own_quadrature_is_the_pinned_oracle`).
-pub const ROUND_V: f64 = 3.979_696_836_411_393e-4;
-pub const ROUND_A: f64 = 0.080_222_350_022_218_77;
+pub const ROUND_V: f64 = 3.979_696_829_871_35e-4;
+pub const ROUND_A: f64 = 0.080_222_349_929_202_96;
 
 /// A volume and an area as the kernel certifies them, each with its
 /// half-width.
@@ -443,20 +449,23 @@ pub fn stop(tol: Tol) -> TourStop {
         name: "springs",
         caption: "one wire: along a helix, along a screw".to_string(),
         montage: true,
-        story: "two springs of one square wire. The left one is swept along a helix, and turns \
-                about no tangent, as a bar bent into a coil: against the axis the wire rolls an \
+        story: "two springs of one square wire. The left one is a loft through 129 copies of the \
+                wire, set along a helix and turned about no tangent, as a bar bent into a coil: \
+                it follows the helix only at its copies, since the kernel has no sweep along a \
+                free curve. Against the axis the wire rolls an \
                 eighth of a turn each turn, flat, then on its corner, then flat, and ends with \
                 its inner face outward. The right one is swept along a screw, and is an \
                 ordinary spring: the wire keeps a face to the axis all the way up, and its ends \
                 are square to the axis, so it stands on them",
-        ops: "sweep::sweep_body(square, a 4-turn helix) -> the left one; a document: \
+        ops: "sweep::sweep_places(a 4-turn helix) -> sweep::loft_body(square, 129 times) -> the \
+              left one; a document: \
               Node::Profile (square beside the sketch's y) -> Node::Sweep(SweepMotion::Screw, \
               ScrewStance::Beside) -> Node::place, stood on z -> the right one",
         delta: 1e-3,
         note: Some(format!(
             "coil radius {COIL_R}, wire {side}, climb {PITCH} a turn, {TURNS} turns. LEFT: V \
              within {gap:.2e} (relative) of A x L, the length of the helix (gap cap \
-             {COIL_GAP:.0e}: it is slabs between stations); no wall keeps its distance from the \
+             {COIL_GAP:.0e}: it is a loft, on the helix only at its copies); no wall keeps its distance from the \
              axis; its wire ends rolled {deg:.1} deg, as 2 pi sin(alpha) a turn makes it. RIGHT: \
              V = {held:.6e} m^3, A x 2 pi R x turns, 0.8% less, since A is its section through \
              the axis; its inner wall stands {near:.2} from the axis from end to end and its \

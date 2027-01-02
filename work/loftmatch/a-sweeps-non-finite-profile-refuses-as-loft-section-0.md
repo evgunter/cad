@@ -1,13 +1,29 @@
 ---
 id: a-sweeps-non-finite-profile-refuses-as-loft-section-0
 kind: issue
-title: a path sweep refuses in a loft's words one layer up (LoftError, and two flat SkinError arms), naming sections, slabs and section indices a sweep does not have
+title: sweep_places refuses a count of 0 or 1 places as too few sections, which its caller has not given
 status: open
 opened: 2026-11-29
 priority: P3
-cost: M
+cost: E
 ---
 
+
+## What is left (2027-01-02)
+
+`sweep_places` (`crates/sweep/src/skin.rs`, `PathCarry::of`) asked for 0 or 1
+places refuses `SkinError::TooFewSections`: "1 sections were given and at
+least 2 are needed. Recourse: supply more sections". Its caller asked for
+places along a curve and has given no section. Its other refusals speak of
+stations.
+
+Done when that refusal names the places asked for, and its recourse asks for
+more of them.
+
+Everything below is about the fitted sweep along a path, which is gone
+(`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`). A
+section carried along a curve is a loft now, and its author did write the
+sections that the loft's refusals name.
 
 ## Finding
 

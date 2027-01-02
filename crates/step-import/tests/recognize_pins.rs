@@ -59,7 +59,7 @@ fn solid(text: &str, who: &str) -> (topo::Body<f64>, Vec<(u64, PromotedKind, f64
 }
 
 /// **The corpus-wide enumeration.** Exactly six promotions across the
-/// whole committed corpus — the six exactly-planar loft/sweep walls —
+/// whole committed corpus — the six exactly-planar loft walls —
 /// and none anywhere else: the analytic-surface fixtures carry no
 /// NURBS at all, and the curved NURBS walls (loft bulges, the
 /// nonuniform barrel) certify as no implemented kind and stay NURBS.
@@ -73,7 +73,7 @@ fn own_corpus_promotions_are_exactly_the_enumerated_planar_walls() {
             "loft_prism" | "nonuniform_loft" => {
                 &[(104, PromotedKind::Plane), (142, PromotedKind::Plane)]
             }
-            "swept_elbow" => &[(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
+            "lofted_elbow" => &[(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
             _ => &[],
         };
         let got: Vec<(u64, PromotedKind)> = promos.iter().map(|&(f, k, _)| (f, k)).collect();

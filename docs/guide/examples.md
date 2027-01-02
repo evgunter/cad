@@ -91,7 +91,7 @@ does, you can do. `demos/README.md` says more of each scene.
 
 | Module | What it shows |
 |---|---|
-| `skinned.rs` | lofts, a sweep along drawn arcs, and one fitted along a spline |
+| `skinned.rs` | lofts, two of them along a spline, and a sweep along drawn arcs |
 | `adapter.rs` | a hollow square-to-round duct, in one loft |
 | `tube.rs`, `tubewall.rs` | a tube from its radii, solid and hollow |
 | `lily.rs`, `klein.rs` | a flower, and a Klein bottle with a wall |

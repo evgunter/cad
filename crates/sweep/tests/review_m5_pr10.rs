@@ -18,7 +18,7 @@ use geom_core::{Band, Point2, Point3, Vec3};
 use profile::SketchPlane;
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::skin::{SkinError, make_compatible, segment_curve, skin_on, skin_parameters};
-use sweep::test_support::bulge_arc;
+use sweep::test_support::{bulge_arc, loft_along};
 
 fn ring() -> f64 {
     Band::linear(Tol::witness()).expect("band").zero()
@@ -295,7 +295,7 @@ fn small_rectangle() -> sweep::Section {
     ])]
 }
 
-/// **A half-turn arc sweeps, its end frame the start frame turned a
+/// **A half-turn arc carries its frame, its end frame the start frame turned a
 /// half turn about the arc's axis.** The semicircle's end tangent is
 /// its start tangent reversed, exactly. The frame is carried station
 /// to station, so no station reads the start tangent against a distant
@@ -305,8 +305,7 @@ fn small_rectangle() -> sweep::Section {
 /// two stations the chord is normal to both tangents, the case where
 /// the first reflection leaves the tangent where it was.
 #[test]
-fn a_half_turn_arc_sweeps_its_exact_tangents() {
-    use sweep::skin::sweep_geometry;
+fn a_half_turn_arc_carries_its_exact_tangents() {
     let path =
         segment_curve(bulge_arc(Point2::new(0.0, 0.0), Point2::new(0.0, 2.0), 1.0)).expect("path");
     let plane = start_plane(&path);
@@ -333,14 +332,12 @@ fn a_half_turn_arc_sweeps_its_exact_tangents() {
             "{stations} stations: the end frame sits on the path's end point, at {o:?}"
         );
     }
-    sweep_geometry(&small_rectangle(), plane, &path, 5, 2, Tol::witness())
-        .expect("the half turn skins");
-    sweep::sweep_body::<f64>(&small_rectangle(), plane, &path, 5, 2, Tol::witness())
-        .expect("the half turn sweeps a body");
+    loft_along::<f64>(&small_rectangle(), plane, &path, 5, 2, Tol::witness())
+        .expect("a rectangle lofts round the half turn");
 }
 
 /// **A path that folds back across its chord between two stations
-/// refuses there, and more stations sweep it.** The U-turn is a 270° arc over the top
+/// refuses there, and more stations carry it.** The U-turn is a 270° arc over the top
 /// and a 90° arc back down onto the line it left, as four rational
 /// quarter arcs, so its start tangent is exactly `+z`, its end tangent
 /// exactly `−z`, and its chord exactly along `−z`. At two stations the
@@ -348,7 +345,7 @@ fn a_half_turn_arc_sweeps_its_exact_tangents() {
 /// so the step's second reflection has no plane. Sampled at nine
 /// stations no step turns that far.
 #[test]
-fn a_half_turn_between_two_stations_refuses_and_more_stations_sweep_it() {
+fn a_half_turn_between_two_stations_refuses_and_more_stations_carry_it() {
     let r = 1.0;
     let on = [(0.0, 0.0), (r, r), (2.0 * r, 0.0), (r, -r), (0.0, -2.0 * r)];
     let centres = [(r, 0.0), (r, 0.0), (r, 0.0), (r, -2.0 * r)];
@@ -377,7 +374,7 @@ fn a_half_turn_between_two_stations_refuses_and_more_stations_sweep_it() {
             && text.contains("Recourse: smooth the path's kink there, or add stations"),
         "the fold-back names its stations and both cures: {text}"
     );
-    sweep::sweep_body::<f64>(&small_rectangle(), plane, &path, 9, 2, Tol::witness())
+    loft_along::<f64>(&small_rectangle(), plane, &path, 9, 2, Tol::witness())
         .expect("at nine stations no step folds back");
 }
 
@@ -488,7 +485,6 @@ fn the_station_step_owes_no_conditioning_and_builds_inside_its_old_band() {
 #[test]
 fn review_vanishing_tangent_refuses_typed() {
     use geom_core::spline::KnotVector;
-    use sweep::skin::sweep_geometry;
     // A degree-3 curve with a triple control point at the start: the
     // derivative there is exactly the zero vector.
     let path = NurbsCurve3::new(
@@ -502,13 +498,7 @@ fn review_vanishing_tangent_refuses_typed() {
         vec![1.0; 4],
     )
     .unwrap();
-    let profile: sweep::Section = vec![profile::ProfileLoop::polygon([
-        Point2::new(0.0, 0.0),
-        Point2::new(0.3, 0.0),
-        Point2::new(0.3, 0.2),
-        Point2::new(0.0, 0.2),
-    ])];
-    match sweep_geometry(&profile, SketchPlane::xy(), &path, 3, 2, Tol::witness()) {
+    match sweep::sweep_places(SketchPlane::<f64>::xy(), &path, 3, Tol::witness()) {
         Err(SkinError::PathTangentVanishes { station: 0 }) => {}
         other => panic!("a vanishing tangent must refuse at station 0, got {other:?}"),
     }
@@ -682,7 +672,7 @@ fn a_sub_tolerance_arc_lofts_as_a_line() {
     }
 }
 
-/// **Each of a path sweep's three decisions has an in-band twin a path
+/// **Each of a path's three decisions has an in-band twin a path
 /// reaches.** Every path is sized off the run's band `(ε, K·ε)`, so the
 /// margin it hands its decision lands at `ε·√K`, inside the band at
 /// every ε row:
@@ -847,14 +837,14 @@ fn the_carry_is_wangs_double_reflection_on_a_helix() {
     );
 }
 
-/// **The sweep does not depend on where the sketch origin sits.** The
+/// **A loft along a path does not depend on where the sketch origin sits.** The
 /// same square, written about a start frame moved `(0.37, −0.21)` in its
 /// own plane and shifted back by that much, places every profile point
 /// at the same world point at every station (to `1e-14`; measured
 /// 2.5e-16), and the walls' poles agree (to `1e-13`; measured 6.9e-16):
 /// the stations turn about the path's start point, not the sketch's.
 #[test]
-fn the_sweep_does_not_depend_on_where_the_sketch_origin_sits() {
+fn a_loft_along_a_path_does_not_depend_on_where_the_sketch_origin_sits() {
     let path = helix(1.5, 64, 0.5, 0.9);
     let plane = start_plane(&path);
     let f = plane.frame();
@@ -891,8 +881,8 @@ fn the_sweep_does_not_depend_on_where_the_sketch_origin_sits() {
             Point2::new(-0.05 + dx, 0.04 + dy),
         ])]
     };
-    let g0 = sweep::skin::sweep_geometry(&square(0.0, 0.0), plane, &path, n, 3, tol).unwrap();
-    let g1 = sweep::skin::sweep_geometry(&square(-a, -b), moved, &path, n, 3, tol).unwrap();
+    let g0 = crate::common::loft_along_geometry(&square(0.0, 0.0), plane, &path, n, 3).unwrap();
+    let g1 = crate::common::loft_along_geometry(&square(-a, -b), moved, &path, n, 3).unwrap();
     let poles = g0.walls[0]
         .iter()
         .zip(&g1.walls[0])

@@ -57,7 +57,7 @@ pub fn eps() -> f64 {
     Tol::witness().get().eps
 }
 
-/// A one-loop, four-line quad SECTION for the loft/sweep doors
+/// A one-loop, four-line quad SECTION for the loft doors
 /// (LIB-U3 profile vocabulary) — the crate's single copy of the
 /// formerly per-file `quad()` clones.
 pub fn quad(pts: [(f64, f64); 4]) -> sweep::Section {

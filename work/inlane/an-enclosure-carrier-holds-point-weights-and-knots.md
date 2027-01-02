@@ -281,8 +281,16 @@ when this lands. The `Interval` twin there is the sweep crate's lens
 loft (`lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`).
 Since PR 11808 a weight may be an interval. The blade now refuses for an
 averaged knot, `CarrierKnotNotAPoint { index: 1 }`. The second wall is now the
-tour's rim-tangent loft (`tests/common/rim_tangent_loft.rs`), a sweep, whose
-knots are stated: it builds at `Interval` and its walls hold there.
+tour's rim-tangent loft (`tests/common/rim_tangent_loft.rs`), which refuses
+for the same reason. `wall_jets.rs` pins both.
+
+**What this costs since 2027-01-02.** The fitted sweep along a curve stated
+its knots from a count of places, as points, so a section carried along a
+curve built at `Interval` at any count. That sweep is gone
+(`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`), and
+what replaces it is a loft, whose interior knots are averaged. So at
+`Interval` no section along a curve builds through more than 4 copies at
+degree 3 or 3 at degree 2. At degree 1 any count builds.
 
 ## Rows waiting on the door (PR 7292, 2026-11-22)
 

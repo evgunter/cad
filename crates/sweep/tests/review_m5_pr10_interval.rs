@@ -1,6 +1,6 @@
 //! M5 PR 10 — the blinded review's Interval-containment probe,
 //! ADOPTED into the PR (charter B): dense-grid containment on every
-//! loft wall AND on a path-swept wall, where the rotated frames
+//! loft wall AND on the walls of a loft along an arc, whose rotated frames
 //! exercise every affine component.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -11,11 +11,11 @@ use geom_core::scalar_map::Included as _;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Real};
 use profile::SketchPlane;
-use sweep::skin::{loft_geometry, loft_parameters, segment_curve, sweep_geometry};
+use sweep::skin::{loft_geometry, loft_parameters, segment_curve};
 use sweep::test_support::bulge_arc;
 
 use crate::common;
-use common::chain;
+use common::{chain, loft_along_geometry};
 use geom_core::Tol;
 
 fn contained(surface: &NurbsSurface<f64>, grid: usize) {
@@ -39,7 +39,7 @@ fn contained(surface: &NurbsSurface<f64>, grid: usize) {
 }
 
 #[test]
-fn review_interval_containment_dense_loft_and_sweep() {
+fn review_interval_containment_dense_lofts() {
     let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
     let sections = [chain(1.0), chain(1.6), chain(1.0)];
     let params = loft_parameters(
@@ -65,9 +65,8 @@ fn review_interval_containment_dense_loft_and_sweep() {
     // A curved path: rotated frames exercise every affine component.
     let path =
         segment_curve(bulge_arc(Point2::new(0.0, 0.0), Point2::new(3.0, 3.0), 0.4)).expect("path");
-    let swept = sweep_geometry(&chain(1.0), SketchPlane::xy(), &path, 5, 3, Tol::witness())
-        .expect("sweeps");
-    for wall in &swept.walls[0] {
+    let along = loft_along_geometry(&chain(1.0), SketchPlane::xy(), &path, 5, 3).expect("lofts");
+    for wall in &along.walls[0] {
         contained(wall, 64);
     }
 }

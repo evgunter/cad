@@ -218,7 +218,7 @@ fn a_screw_refuses_however_its_section_stands() {
 
 /// Whether `refused` is a section's segment that has no curve yet.
 fn is_unbuilt_section(refused: &SkinError) -> bool {
-    let (SkinError::Section { source, .. } | SkinError::Profile(source)) = refused else {
+    let SkinError::Section { source, .. } = refused else {
         return false;
     };
     matches!(
@@ -228,7 +228,7 @@ fn is_unbuilt_section(refused: &SkinError) -> bool {
 }
 
 #[test]
-fn a_loft_and_a_sweep_along_a_curve_refuse() {
+fn a_loft_refuses() {
     let tol = Tol::witness();
     let at = |z: f64| SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
     let read = |name: &str, got: Result<(), LoftError>| {
@@ -245,14 +245,6 @@ fn a_loft_and_a_sweep_along_a_curve_refuse() {
     let profiles = [validated(oval(0.0)), validated(oval(0.0))];
     let lofted = sweep::loft_profiles(&profiles, &sweep::LoftMatch::InOrder, 1, tol);
     read("loft_profiles", lofted.map(|_| ()));
-
-    let path = sweep::segment_curve(SketchSegment::Line(
-        geom_brep::SketchLine::through(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0))
-            .expect("two distinct points"),
-    ))
-    .expect("a straight path");
-    let swept = sweep::sweep_body(&[oval(0.0)], at(0.0), &path, 3, 1, tol);
-    read("sweep_body", swept.map(|_| ()));
 }
 
 #[test]

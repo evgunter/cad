@@ -123,3 +123,6 @@ Left elsewhere: a screw's walls mesh ten times as finely as the loft's
 (`work/newverbs/a-helix-is-meshed-along-its-straight-flank.md`), and a
 path that leaves its plane is in no document
 (`work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md`).
+
+2027-01-02 (LATHE): the fitted sweep along the helix is gone, and that spring
+is a loft through copies set along it. It rolls as before.

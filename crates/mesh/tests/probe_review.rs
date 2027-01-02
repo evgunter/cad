@@ -10,7 +10,7 @@ use topo::construction::Construct;
 
 use geom_core::Point2;
 use sweep::loft_body;
-// The corpus swept elbow is the kernel crate's fixture, not this
+// The corpus lofted elbow is the kernel crate's fixture, not this
 // suite's: the falsification rows below need the SAME solid the
 // skin-integrality bracket and the STEP fixture meter.
 use sweep::test_support::{loft_prism, loft_prism_at, lofted_cylinder};
@@ -65,8 +65,8 @@ fn z1_fixtures() -> [(&'static str, topo::AtRestBody<f64>); 5] {
             ),
         ),
         (
-            "swept_elbow",
-            sweep::test_support::swept_elbow_lofted(Tol::witness()).body,
+            "lofted_elbow",
+            sweep::test_support::elbow_loft(Tol::witness()).body,
         ),
         // Promoted from the Z1R frontier pin at M8-3: the rational
         // wall's arc cap rim now mints a stored pcurve
@@ -250,7 +250,7 @@ fn z2_a_detached_pcurve_is_minted_by_the_finish() {
 /// position bits; compare across two separate cargo invocations.
 #[test]
 fn z5_positions_hash_stamp() {
-    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
+    let body = sweep::test_support::elbow_loft(Tol::witness()).body;
     let m = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for p in &m.positions {

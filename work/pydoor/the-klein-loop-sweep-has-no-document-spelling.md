@@ -116,3 +116,10 @@ planar S, flipped with it (`TestSDuct`). What this row still holds is
   tangent, so a screw does not write it. That one and the twisted cubic of
   `twisted_duct` are what this row still holds: a path that leaves its
   plane.
+
+- 2027-01-02 (LATHE): the helix's spring and `twisted_duct` are lofts through
+  copies set along their curves, since the kernel has no sweep along a free
+  curve (`docs/KERNEL-VERBS.md`). Python can write such a loft, with each
+  copy's frame worked out by hand, so the audit's rows 21 to 23 and 59 are
+  YES\*. This row still holds a path that leaves its plane, which no scene
+  needs today.

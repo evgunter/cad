@@ -153,8 +153,8 @@
 //!   one least-turn mint (fork 270).
 //! - [`RigidMotion::least_turn_selected`] — the same mint's body and
 //!   pole verdict with no conditioning, for a turn that only selects
-//!   (a choice no claim consumes). Its callers, the path sweep's station
-//!   step and the chart a face's frame or a datum mints before what it
+//!   (a choice no claim consumes). Its callers, the station step of
+//!   `sweep::sweep_places` and the chart a face's frame or a datum mints before what it
 //!   carries is read, are held by `scripts/gates/least-turn-selected.sh`.
 //! - [`RigidMotion::turned_onto`] — a written frame turned about its
 //!   own origin by that minimal rotation, carrying its `w` onto a
@@ -2426,8 +2426,8 @@ impl<T: Decide> RigidMotion<T> {
     /// is consumed (the geom-core README, "Float rounding"); a turn whose
     /// rounding no claim consumes owes it none. Its callers:
     ///
-    /// - the path sweep's station step (`crates/sweep/README.md`
-    ///   `[sweep.frame]`): the step selects a station's roll as a reference
+    /// - the station step of `sweep::sweep_places`
+    ///   (`crates/sweep/README.md` `[sweep.frame]`): the step selects a station's roll as a reference
     ///   vector (fork 266), and each lane mints the station's frame from
     ///   the tangent read there, aimed along it, so nothing claims the
     ///   step's landing;

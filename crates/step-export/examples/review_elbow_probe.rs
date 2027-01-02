@@ -1,7 +1,6 @@
 //! REVIEW PROBE (not part of the tree's acceptance set): rebuilds the
-//! elbow exactly as the DELETED duplicate in `tests/m7_swept_elbow.rs`
-//! did at `main`, exports it with the fixture-writing options, and
-//! compares the bytes with the committed `swept_elbow.step`.
+//! elbow from its own constants, exports it with the fixture-writing
+//! options, and compares the bytes with the committed `lofted_elbow.step`.
 //!
 //! **This copy stays a copy, and that is the probe.** Every other
 //! construction of this body now delegates to `sweep::test_support`;
@@ -18,7 +17,7 @@ use profile::RawLoop;
 use geom_core::Tol;
 use geom_core::{Affine3, Arc2, Point2, Point3, Vec3};
 use step_export::{StepOptions, step_string};
-use sweep::{ProfileLoop, SketchSegment, sweep_body};
+use sweep::{LoftMatch, ProfileLoop, SketchSegment, loft_body, sweep_places};
 
 const R: f64 = 3.0;
 const H: f64 = 0.25;
@@ -46,16 +45,12 @@ fn duplicate_elbow(tol: Tol) -> topo::AtRestBody<f64> {
     })
     .expect("the elbow path is a well-formed quarter arc")
     .map_points(|p| place.transform_point(p));
-    sweep_body::<f64>(
-        &profile,
-        profile::SketchPlane::xy(),
-        &path,
-        STATIONS,
-        V_DEGREE,
-        tol,
-    )
-    .expect("the curved-path sweep body builds")
-    .body
+    let places = sweep_places(profile::SketchPlane::xy(), &path, STATIONS, tol)
+        .expect("the arc carries its start frame");
+    let sections = vec![profile; STATIONS];
+    loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, V_DEGREE, tol)
+        .expect("the elbow lofts")
+        .body
 }
 
 fn main() {
@@ -64,14 +59,14 @@ fn main() {
         std::process::exit(1)
     });
     let options = StepOptions {
-        product_name: "swept_elbow".to_owned(),
+        product_name: "lofted_elbow".to_owned(),
         uncertainty_m: Some(1e-9),
         ..StepOptions::default()
     };
     let elbow = duplicate_elbow(tol);
     let text = step_string(&elbow, &options, tol).expect("exports");
     let committed = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/swept_elbow.step"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lofted_elbow.step"),
     )
     .expect("committed fixture");
     println!(

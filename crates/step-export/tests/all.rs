@@ -65,8 +65,8 @@ mod m5_pr13_curved;
 mod m5_s11_same_sense;
 #[path = "m6_6_sense_gate.rs"]
 mod m6_6_sense_gate;
-#[path = "m7_swept_elbow.rs"]
-mod m7_swept_elbow;
+#[path = "m7_lofted_elbow.rs"]
+mod m7_lofted_elbow;
 #[path = "onb_wall_normal_census.rs"]
 mod onb_wall_normal_census;
 #[path = "orientation_oracle.rs"]

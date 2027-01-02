@@ -14,7 +14,7 @@ design: true
 v-degree 2 or 3 (`a_corner_pinned_through_three_sections_builds`,
 `crates/sweep/tests/pinned_corners_build.rs`;
 `a_corner_pinned_through_a_cubic_solve_stays_one_point`) and
-the partial revolve's hinge (`a_sweep_turning_about_a_profile_edge_builds_its_wedge`,
+the partial revolve's hinge (`a_loft_turning_about_a_profile_edge_builds_its_wedge`,
 `crates/sweep/tests/pinned_corners_at_the_loft_door.rs`) build walls
 whose rims run into the pinned vertex. The contact reader reads those
 rims against their caps piece by piece: every piece off the vertex is

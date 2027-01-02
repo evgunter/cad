@@ -72,7 +72,7 @@
 //!   72 positions and the same triangles, 4 and 10 rim points moved by at
 //!   most 3.3e-16 m.
 //! - trimmed on NURBS: `loft_prism` (walls of degree 1×2) and
-//!   `swept_elbow` (1×3), the described-NURBS lane with its
+//!   `lofted_elbow` (1×3), the described-NURBS lane with its
 //!   hull-derived certificate and its correction;
 //!   `pinned_wedge` and `corner_pinned_through_three`, walls with a
 //!   collapsed side, which the lane walks through its vertex. A
@@ -215,8 +215,8 @@ fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
             [1e-2, 3e-2],
         ),
         (
-            "swept_elbow",
-            sweep::test_support::swept_elbow_lofted(Tol::witness()).body,
+            "lofted_elbow",
+            sweep::test_support::elbow_loft(Tol::witness()).body,
             [3e-3, 1e-2],
         ),
         (
@@ -347,10 +347,10 @@ pub(crate) mod nurbs_bodies {
 /// corpus order. Taken on the tree that introduced this row; see the
 /// module docs for what moving one means.
 const GOLDEN: &[(&str, [u64; 2])] = &[
-    // Re-taken after PR 10790 (every frame a rotation): positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
+    // Re-taken after PR 10790 (every frame a rotation): positions identical (the elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     ("l_prism", [0x56fe_6d85_7e52_407c, 0x56fe_6d85_7e52_407c]),
-    // Re-taken after PR 10790: positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
+    // Re-taken after PR 10790: positions identical (the elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "holed_prism",
@@ -362,7 +362,7 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     // Re-taken when a turn's diagonal came to name its cosine once (`Mat3::rodrigues`): two positions within 5e-17 m,
     // the triangles the same.
     ("axis_wedge", [0x1243_d12b_1a89_28ca, 0xa594_ec71_1085_79ee]),
-    // Re-taken after PR 10790: positions identical (the swept elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
+    // Re-taken after PR 10790: positions identical (the elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
         "rounded_prism",
@@ -428,15 +428,10 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "corner_pinned_through_three",
         [0x7b37_2202_6d8f_4b56, 0x1a94_6288_e3af_c2a6],
     ),
-    // Re-taken after PR 9031 tightened the mint invariant: positions within
-    // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
-    // Re-taken after PR 10790: 666 and 259 positions within one rounding (1.1e-16 m), two triangles re-chosen.
-    // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
-    // Re-taken when a turn's diagonal came to name its cosine once (`Mat3::rodrigues`): 3,330 and 1,383 positions within
-    // 8.9e-16 m, four triangles re-chosen at δ 0.003.
+    // Taken when the elbow became a loft, its sections at chord-length parameters: another body, by up to 8 mm³ in 1.18 m³.
     (
-        "swept_elbow",
-        [0x7d01_a761_f6c2_4ff1, 0x63e9_6975_2988_8787],
+        "lofted_elbow",
+        [0xcc72_b842_493e_9cf1, 0x2310_fa51_01b7_e533],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.

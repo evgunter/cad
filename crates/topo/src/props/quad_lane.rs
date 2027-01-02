@@ -1217,7 +1217,7 @@ fn cap_about(
 /// **The NURBS-patch flux lane** (M6-3 Leg C; RATIONAL since
 /// M8-3): certified volume flux + area of a described NURBS face whose
 /// trim is a rectangle of its chart: four sides, each a run of iso
-/// images on one chart line placed at an exact value (every loft/sweep
+/// images on one chart line placed at an exact value (every loft
 /// wall: its seams and rims are the chart's boundary columns and rows).
 ///
 /// The rectangle is the lines the loop's images hold and their meets

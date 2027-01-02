@@ -7,9 +7,9 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > what a demo cannot do through the curated document surface is a
 > named gap, not a private exception.
 
-**Result: 54 of the 59 tour stops are authorable through Python today**
-— 47 outright, and 7 more only with a caveat the row states. 5 are
-blocked, each by a missing door.
+**Result: 58 of the 59 tour stops are authorable through Python today**
+— 47 outright, and 11 more only with a caveat the row states. 1 is
+blocked by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
 
@@ -45,9 +45,9 @@ There is one row for each stop of the tour, in the tour's order.
 | 18 | `snowman` | **YES** | — | — |
 | 19 | `lofts` | YES\* | — | no Python test builds the third loft, `twisted_loft`. The scene also reads back its lofts' parameters (`loft_parameters`), which Python cannot |
 | 20 | `s_duct` | **YES** | — | — |
-| 21 | `twisted_duct` | NO | G2 | the spine is a twisted cubic |
-| 22 | `twisted_duct_shadow_z` | NO | G2 | the same body |
-| 23 | `twisted_duct_shadow_y` | NO | G2 | the same body |
+| 21 | `twisted_duct` | YES\* | — | as row 48 |
+| 22 | `twisted_duct_shadow_z` | YES\* | — | the same body |
+| 23 | `twisted_duct_shadow_y` | YES\* | — | the same body |
 | 24 | `tube_along_arc` | **YES** | — | — |
 | 25 | `hollowring` | **YES** | — | through a profile with a hole, revolved |
 | 26 | `hollowelbow` | **YES** | — | — |
@@ -83,7 +83,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 56 | `soapdish` | YES\* | — | the pegs are one `Doc.grid`. The test writes the slots out one by one, since Python cannot repeat a loop inside a profile (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`) |
 | 57 | `duct_adapter` | **YES** | — | — |
 | 58 | `torusvesselquarter` | **YES** | — | — |
-| 59 | `springs` | NO | G2 | the spring swept along a screw is authored. The one beside it follows a helix |
+| 59 | `springs` | YES\* | — | the spring swept along a screw is authored. The one beside it is a loft through copies set along a helix, as row 48, and no Python test builds it |
 
 The rest is how the page is held true. A YES row is built by
 `crates/pncad-py/tests/test_north_star.py` and checked against the
@@ -156,7 +156,7 @@ assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met(
 
 | # | gap | stops | what is missing |
 |---|---|---|---|
-| G2 | **A sweep along a path that leaves its plane** | 4 | a document's path is a flat chain of lines and arcs. It cannot hold a helix or a spline (`work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md`) |
+| G2 | **A sweep along a path that leaves its plane** | 0 | a document's path is a flat chain of lines and arcs, so it cannot hold a spline. The kernel has no sweep along one either (`docs/KERNEL-VERBS.md`), and no scene needs it |
 | G17 | **Merging coplanar faces** | 0 | `Body::merge_coplanar_faces` is no node of a document. No scene needs it now that `Node.shell` opens a mouth |
 | G20 | **An imported body to model on** | 1 | a document cannot hold a STEP part, and an imported `Body` has no door to its faces and no boolean (`work/export/a-document-cannot-hold-an-imported-body.md`) |
 

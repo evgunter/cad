@@ -1,20 +1,19 @@
-# The SWEPT ELBOW (#210, on #207's fix): the corpus's first
-# CURVED-PATH sweep, and the first body whose walls APPROXIMATE rather
-# than reproduce a closed-form surface.
+# The LOFTED ELBOW (#210, on #207's fix): the corpus's loft along a
+# curve, and the first body whose walls APPROXIMATE rather than
+# reproduce a closed-form surface.
 #
-# A square profile of half-width h = 0.25 (four lines, unit weights, no
-# arc anywhere) swept along a 90° arc of radius R = 3 in the world
-# YZ plane -- 9 stations, skinned at v-degree 3. `sweep::sweep_body`
-# had ZERO successful callers anywhere in the tree before #207: every
-# curved path drives a chord-length station spacing, and the synthesized
-# weight channel's LU round-trip landed an ulp off 1.0 there, making the
-# walls bitwise RATIONAL, poisoning `speed_lower_bound`, and refusing
-# the body at assembly. Construction, constant for constant:
+# Nine copies of a square of half-width h = 0.25 (four lines, unit
+# weights, no arc anywhere), placed along a 90° arc of radius R = 3 in
+# the world YZ plane and lofted at v-degree 3. Before #207 no such body
+# was built: the chords between the copies are uneven, and the
+# synthesized weight channel's LU round-trip landed an ulp off 1.0 there,
+# making the walls bitwise RATIONAL, poisoning `speed_lower_bound`, and
+# refusing the body at assembly. Construction, constant for constant:
 # crates/sweep/tests/m7_skin_integral.rs (kernel-side ladder + Pappus
-# convergence) and crates/step-export/tests/m7_swept_elbow.rs (the wire
+# convergence) and crates/step-export/tests/m7_lofted_elbow.rs (the wire
 # says non-rational, four times).
 #
-# Census 6/12/8 is the sweep's own (extrude's topology with skinned
+# Census 6/12/8 is the loft's own (extrude's topology with skinned
 # geometry): 2 planar caps + 4 non-rational B_SPLINE_SURFACE_WITH_KNOTS
 # walls (degree 1x3); 8 exact line rims + 4 NURBS wall-wall seams; 4+4
 # corners. OCC keeps it.
@@ -24,21 +23,17 @@
 # **There is no closed form for this solid, and the sidecar says so.**
 #
 # The frame `sweep_places` builds for a planar arc is exactly the rigid
-# rotation about the arc's own axis, so the nine STATIONS lie exactly on
+# rotation about the arc's own axis, so the nine SECTIONS lie exactly on
 # the quarter torus of square cross-section whose Pappus volume is
 #   A * Rbar * theta = (2h)^2 * R * (π/2) = 0.375·π
 #                    = 1.1780972450961724 m³.
 # The WALLS, though, are the degree-3 v-interpolation THROUGH those nine
-# stations -- a polynomial approximation of circular motion, not the
+# sections -- a polynomial approximation of circular motion, not the
 # torus. So the torus is a CONVERGENCE reference, not this body's
-# volume: the measured relative gap is 1.03e-5 at 9 stations. The
-# stations sit at the path's parameter (crates/sweep/README.md
-# [sweep.frame]), and a rational quarter arc's parameter is not its arc
-# length, so the cubic through them fits the circular motion about 2.7x
-# worse than stations at their chord lengths did (3.84e-6). The
-# certified enclosure's PAD below is 1.79e-5 mm³ -- its HALF-width,
-# 1.5e-14 relative, more than EIGHT orders tighter than that gap -- so
-# nothing here is being absorbed by a loose pad.
+# volume: the measured relative gap is 3.84e-6 at 9 sections. The
+# certified enclosure's PAD below is its HALF-width, more than EIGHT
+# orders tighter than that gap -- so nothing here is being absorbed by a
+# loose pad.
 #
 # EXPECT_VOLUME_MM3 is therefore the kernel's OWN certified midpoint,
 # and the claim this oracle row makes is the one an external oracle can
@@ -48,10 +43,8 @@
 #
 # EXPECT_VOLUME_RTOL = 1e-7 -- the corpus's first non-default RTOL, and
 # the reason is measured, not guessed. Local FreeCAD 1.1.2 read back
-# 1178101795.21692 mm³ for this fixture's earlier solid (stations at
-# chord-length v), 22.82 mm³ / 1.94e-8 relative off the kernel's
-# 1178101772.4005454; the solid at the path parameter was not re-read
-# in FreeCAD when it was re-pinned. That is quadrature disagreement on a
+# 1178101795.21692 mm³ for this solid, 22.82 mm³ / 1.94e-8 relative off
+# the kernel's 1178101772.4005451. That is quadrature disagreement on a
 # degree-3 wall: the divergence integrand over a degree 1x3 patch has
 # v-degree beyond what GProp's default Gauss order integrates exactly,
 # which is why `loft_prism` and `nonuniform_loft` (degree 1x2, piecewise
@@ -74,12 +67,12 @@ KERNEL_SHELLS=1
 KERNEL_FACES=6
 KERNEL_EDGES=12
 KERNEL_VERTICES=8
-KERNEL_VOLUME_MM3=1178109327.166216
-KERNEL_VOLUME_PAD_MM3=1.5913196686293915E-5
+KERNEL_VOLUME_MM3=1178101772.4005451
+KERNEL_VOLUME_PAD_MM3=1.8829847306727804E-5
 EXPECT_SOLIDS=1
 EXPECT_SHELLS=1
 EXPECT_FACES=6
 EXPECT_EDGES=12
 EXPECT_VERTICES=8
-EXPECT_VOLUME_MM3=1178109327.1662157
+EXPECT_VOLUME_MM3=1178101772.4005451
 EXPECT_VOLUME_RTOL=1e-7

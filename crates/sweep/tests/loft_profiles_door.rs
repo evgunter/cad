@@ -283,8 +283,8 @@ fn a_dual_forms_value_channel_is_its_f64_form() {
 
 /// **A placement that is not finite refuses alike at every door that
 /// takes one**, before anything is decided on it: the loft's body and its
-/// two read-back doors name the section, and the path sweep's body and its
-/// two read-back doors the profile, whose starting plane it is.
+/// two read-back doors name the section, and the places carried along a
+/// path their first station, which it is.
 #[test]
 fn a_placement_that_is_not_finite_refuses_alike_at_every_door() {
     use profile::ProfileError::PlaneNotFinite;
@@ -322,19 +322,11 @@ fn a_placement_that_is_not_finite_refuses_alike_at_every_door() {
                 "loft door {door} at z = {z}: {got:?}"
             );
         }
-        let (one, start) = (section(1.0, 0.0), at(z));
-        let refused = [
-            sweep::sweep_body::<f64>(&one, start, &path, 3, 1, tol)
-                .map(drop)
-                .map_err(skin),
-            sweep::sweep_geometry(&one, start, &path, 3, 1, tol).map(drop),
-            sweep::sweep_places(start, &path, 3, tol).map(drop),
-        ];
-        for (door, got) in refused.into_iter().enumerate() {
-            assert!(
-                matches!(got, Err(SkinError::Profile(Invalid(PlaneNotFinite)))),
-                "sweep door {door} at z = {z}: {got:?}"
-            );
-        }
+        let got = sweep::sweep_places(at(z), &path, 3, tol).map(drop);
+        assert_eq!(
+            got,
+            Err(SkinError::StartNotFinite),
+            "places carried from z = {z}"
+        );
     }
 }

@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use sweep::test_support::{ball_poled, brick, finished, lofted_cylinder, stacked_at, swept_elbow};
+use sweep::test_support::{ball_poled, brick, finished, lofted_cylinder, lofted_elbow, stacked_at};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The square barrel: squares of half-width 1, 1.2 and 1 at `z` 0, 1 and
@@ -386,13 +386,13 @@ fn a_loft_and_a_block_less_each_other_unite_to_the_two() {
     }
 }
 
-/// **So do a lofted cylinder and a block or a ball, and a swept elbow and a
+/// **So do a lofted cylinder and a block or a ball, and a lofted elbow and a
 /// block.**
 #[test]
-fn a_swept_body_and_its_partner_less_each_other_unite_to_the_two() {
+fn a_lofted_body_and_its_partner_less_each_other_unite_to_the_two() {
     let tol = Tol::witness();
     let cylinder = finished("the cylinder", lofted_cylinder(2.0, tol), tol);
-    let elbow = finished("the elbow", swept_elbow(tol), tol);
+    let elbow = finished("the elbow", lofted_elbow(tol), tol);
     let ball = ball_poled(
         1.25,
         geom_core::Vec3::new(0.0, 0.0, 2.0),

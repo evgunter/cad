@@ -2,8 +2,9 @@
 id: a-station-sweep-builds-one-region-of-several
 kind: issue
 title: The station sweep refuses a profile of several regions, though each region could only pair with itself
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P2
 cost: M
 ---
@@ -33,3 +34,13 @@ No document reaches this door today: `Node::Sweep` builds by
 
 A word swept through stations is one body with a solid for each letter, and
 the *Not yet* on the station sweep in `crates/sweep/README.md` is gone.
+
+## Closed (2027-01-02, LATHE)
+
+The station sweep is gone
+(`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`). A
+sweep along a path builds every region (`path_sweep`), and what was fitted
+through placed copies is a loft, whose refusal of several regions has its
+reason. A sweep along a free curve, when one is built
+(`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`), sweeps
+every region too.

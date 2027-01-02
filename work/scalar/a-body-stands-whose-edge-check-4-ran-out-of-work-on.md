@@ -139,7 +139,7 @@ and `sweep` (13115 tests), each reading of check 4's once a test: 40 ended at
 
 Among the 6 are lofts whose tests hold that they build
 (`a_corner_pinned_through_three_sections_builds`,
-`a_sweep_turning_about_a_profile_edge_builds_its_wedge`), so a refusal of the
+`a_loft_turning_about_a_profile_edge_builds_its_wedge`), so a refusal of the
 spent cause refuses bodies that stand today. A piece whose arm is not read is
 halved to the end as well, so not every one of the 25 is a question that more
 work would answer: that is not told apart here. The slow tests were not counted.
@@ -151,7 +151,7 @@ and `sweep` (3125), every reading and not one a test:
   `sweep`. 11 stopped at `READS`: 4 edges each in
   `a_corner_pinned_through_three_sections_builds` and
   `a_corner_pinned_through_a_cubic_solve_stays_one_point`, and 3 in
-  `a_sweep_turning_about_a_profile_edge_builds_its_wedge`. 2 stopped at `DEPTH`,
+  `a_loft_turning_about_a_profile_edge_builds_its_wedge`. 2 stopped at `DEPTH`,
   one edge read twice in
   `a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`.
 - **More work answers none of the 13**: with `DEPTH` 16 and `READS` 40 000 they end

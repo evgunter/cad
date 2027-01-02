@@ -21,7 +21,8 @@
 //!    f64-first constructors
 //!    from [`crate::authoring`] so no literal needs `from_f64`.
 //! 2. **Author a profile** — the PATHS lattice, loops, sketch planes.
-//! 3. **Build a body** — extrude, revolve, loft/sweep, fillet.
+//! 3. **Build a body** — extrude, revolve, loft, fillet. The sweeps along a path
+//!    and along a screw are `pncad::sweep`'s.
 //! 4. **Combine** — the Boolean operations and their declarations.
 //! 5. **Validate** — tiers 1→2→3, the ladder as the journey.
 //! 6. **Measure** — mass properties.
@@ -437,11 +438,14 @@ pub use sweep::blend::{
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
 // `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
+// `LoftMatch` is an argument of `loft_body`, and `StrutEnd` what an author
+// writes its struts with. `sweep_places` gives the planes of a loft along a
+// curve.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
-    TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
-    tube_along_arc_hollow,
+    LoftMatch, Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind,
+    Seam, SideWall, StrutEnd, TubeError, TubeWindow, extrude, loft_body, revolve, sweep_places,
+    tube_along_arc, tube_along_arc_hollow,
 };
 
 // --- 4. Bodies and Booleans -----------------------------------

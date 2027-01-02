@@ -15,7 +15,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::{LoftError, LoopSegment, PinnedSite, loft_body, sweep_body};
+use sweep::test_support::loft_along;
+use sweep::{LoftError, LoopSegment, PinnedSite, loft_body};
 
 /// The 2×2 square, corner 0 at (−1, −1), counterclockwise.
 fn square() -> Vec<ProfileLoop<f64>> {
@@ -562,10 +563,10 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
     );
 }
 
-/// **A tight-bend tube sweeps whatever vertex its circle starts at, a
+/// **A tight-bend tube lofts whatever vertex its circle starts at, a
 /// ruled bend's arc that spans both sides of the bend ending where it
 /// turns.** A circle of
-/// radius up to 0.9 swept along a radius-1 quarter circle, its vertices
+/// radius up to 0.9 lofted along a radius-1 quarter circle, its vertices
 /// toward the bend's axis or 45° off it. At v-degree 1 the wall is ruled
 /// between stations and creases at the middle station: convex on the
 /// bend's outside, concave inside, smooth where the circle crosses the
@@ -573,7 +574,7 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
 /// to the inside (probed at r 0.3: `(n₁ × n₂)·τ̂` from −0.54 through 0 at
 /// the arc's middle to +0.54), so that side is parted there.
 #[test]
-fn a_tight_bend_tube_sweeps_from_any_start() {
+fn a_tight_bend_tube_lofts_from_any_start() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -594,7 +595,7 @@ fn a_tight_bend_tube_sweeps_from_any_start() {
         for shift in [0.0f64, 45.0] {
             let profile = circle(r, toward - shift.to_radians());
             for (stations, v) in [(3usize, 2usize), (5, 2), (3, 1)] {
-                let out = sweep_body::<f64>(&profile, place, &path, stations, v, tol);
+                let out = loft_along::<f64>(&profile, place, &path, stations, v, tol);
                 builds(
                     &out,
                     shift > 0.0 && (stations, v) == (3, 1),
@@ -662,7 +663,7 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
     }
 }
 
-/// **What a sweep reaches.** A sweep's stations are one profile moved
+/// **What a loft along a curve reaches.** Its sections are one profile moved
 /// rigidly along a path, so a corner is pinned only where the motion
 /// between two stations fixes it. A quarter circle of radius 1 turns
 /// every station about the circle's axis, and a rectangle with one edge
@@ -671,7 +672,7 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
 /// wedge. (Two stations that coincide are
 /// `one_door_for_coincident_sections`'s.)
 #[test]
-fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
+fn a_loft_turning_about_a_profile_edge_builds_its_wedge() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -701,8 +702,8 @@ fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
         at(0.5, 0.3),
         at(0.0, 0.3),
     ])];
-    let swept = sweep_body::<f64>(&profile, place, &path, 3, 2, tol)
-        .unwrap_or_else(|e| panic!("the swept wedge builds: {e}"));
+    let swept = loft_along::<f64>(&profile, place, &path, 3, 2, tol)
+        .unwrap_or_else(|e| panic!("the lofted wedge builds: {e}"));
     assert_eq!(
         swept.side_faces[0]
             .iter()
