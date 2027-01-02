@@ -68,6 +68,11 @@
 //! here assumes that it has. A span
 //! with no ends is held to the same at its seam, and has to close there.
 //!
+//! **Two lines are asked first which side of each the other's ends are on.** Each end that
+//! they do not share, past the band on one side of a line, leaves the pair no point but the
+//! vertex that they share, where both are said to end at it exactly. Where that is not
+//! shown, the carriers are read.
+//!
 //! **A refusal is read again from the spans.** The table's arms read two whole
 //! carriers. Those can be in the band of each other where neither span is, and
 //! then the pair refuses for a place that is on neither. So a refusal that found
@@ -94,9 +99,11 @@ use geom_core::{
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
 use super::pose::{
-    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, whether_one_left_open,
+    Coplanarity, Root, conic_of, one_curve_gap, parted_by_sides, read_first, shown_first,
+    whether_one_left_open,
 };
 use super::span::OwnEnd;
+use super::tangent::meeting;
 use super::{
     Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
     Parting, Span, SpanEnd,
@@ -610,6 +617,11 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// the shared vertices, whether the spans themselves stand apart past those**
     /// (module docs, "A refusal is read again from the spans").
     ///
+    /// **Two lines are asked before that which side of each the other's ends are on**
+    /// ([`parted_by_sides`]). It costs a tenth of the carriers' reading, and most pairs of
+    /// an outline are parted by it. Two lines so parted are one curve at no member, since
+    /// an end of the one is past the band of the other, so nothing is left to ask of them.
+    ///
     /// Two circles are asked the other way round first, and two spans either way round, so
     /// that which is named first seldom decides whether the two answer. It still may where
     /// one order leaves open a root of theirs beside a shared vertex: that is a meeting
@@ -631,6 +643,20 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
+        if arm == super::Arm::LineLine
+            && parted_by_sides([a, b], &self.vertices, Vec3::unit_z(), band)
+        {
+            let at = |&(x, y)| (a.end(x).1, Hit::End(x), Hit::End(y));
+            return Ok(Meetings {
+                shared: None,
+                points: (self.vertices.iter())
+                    .map(|pair| meeting((a, b), Root::Own, at(pair), band))
+                    .collect(),
+                beside: Box::default(),
+                undecided: None,
+                took_in: Box::default(),
+            });
+        }
         let read = geom_core::k_stats::sealed(|| {
             super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
         });

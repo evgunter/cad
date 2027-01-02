@@ -838,16 +838,126 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
     }
 }
 
+/// **Two lines that the reader clears over a box meet at no member of it**, but at the
+/// vertex that they share. Each end moves by itself, so the two turn over the box too.
+/// A half of them share a vertex. A third of the rest all but touch or cross, one's end up
+/// to four widths of the box off the other.
+///
+/// Red where one end's side alone is asked of two that share no end.
+#[test]
+fn two_lines_cleared_over_a_box_meet_at_no_member() {
+    let band = band();
+    let mut rng = fuzz::start("boxed-lines");
+    let (mut cleared, mut met) = (0, 0);
+    for n in 0..fuzz::scaled(40) {
+        let wide = [3.0 * band.zero(), 1e-3, 0.01, 0.1][rng.below(4)];
+        let mut point = || [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)];
+        let (a, b, mut c, d) = (point(), point(), point(), point());
+        if n % 3 == 0 {
+            let (t, off) = (rng.range(0.0, 1.0), rng.range(-4.0, 4.0) * wide);
+            let u = unit((b[1] - a[1]).atan2(b[0] - a[0]));
+            c = [
+                a[0] + t * (b[0] - a[0]) - off * u.1,
+                a[1] + t * (b[1] - a[1]) + off * u.0,
+            ];
+        }
+        let joined = n % 2 == 0;
+        let long = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) > 4.0 * wide;
+        let c = if joined { b } else { c };
+        if !(long(a, b) && long(c, d)) {
+            continue;
+        }
+        let ends: &[SharedEnds] = if joined {
+            &[SharedEnds::EndToStart]
+        } else {
+            &[]
+        };
+        let clear = in_session(|| {
+            let at = |p: [f64; 2], x, y| Point2::new(param(x, p[0], wide), param(y, p[1], wide));
+            let (a, b) = (at(a, "ax", "ay"), at(b, "bx", "by"));
+            let c = if joined { b } else { at(c, "cx", "cy") };
+            let one = built(a, b, Segment::Line, band)?;
+            let other = built(c, at(d, "dx", "dy"), Segment::Line, band)?;
+            let met = Lowered::of(&[vec![one, other]])
+                .spans([(0, 0), (0, 1)])
+                .and_then(|two| read(two, ends, band));
+            Some(matches!(met, Ok(Meeting::Clear)))
+        });
+        if clear != Some(true) {
+            continue;
+        }
+        cleared += 1;
+        for _ in 0..40 {
+            let mut moved = |p: [f64; 2]| p.map(|x| x + wide * [-1.0, 0.0, 1.0][rng.below(3)]);
+            let (a, b, d) = (moved(a), moved(b), moved(d));
+            let c = if joined { b } else { moved(c) };
+            let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+                cross((q[0] - p[0], q[1] - p[1]), (r[0] - p[0], r[1] - p[1]))
+            };
+            let crosses = if joined {
+                // They lie along each other.
+                side(a, b, d) == 0.0
+                    && dot((a[0] - b[0], a[1] - b[1]), (d[0] - b[0], d[1] - b[1])) > 0.0
+            } else {
+                side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0
+            };
+            assert!(
+                !crosses,
+                "cleared to ±{wide:e}, and {a:?} {b:?} meets {c:?} {d:?}: {}",
+                fuzz::replay()
+            );
+        }
+        met += usize::from(wide > 1e-4);
+    }
+    assert!(
+        met > 0,
+        "premise: some are cleared over a wide box, of {cleared}"
+    );
+}
+
+/// The outline `name` of the sizes `l` and `r`, turned, its place and both sizes known to
+/// `wide`.
+fn placed(name: &str, [l, r]: [f64; 2], wide: f64, turn: f64) -> Outline {
+    let p = [param("l", l, wide), param("r", r, wide)];
+    let (x, y) = (param("x", 0.2, wide), param("y", -0.3, wide));
+    let moved = |q: Point2<Lane>| Point2::new(q.x + x, q.y + y);
+    (turned(outline(name, &p), turn).into_iter())
+        .map(|(q, segment)| match segment {
+            Segment::Arc(a) => {
+                let centre = moved(a.centre);
+                (moved(q), Segment::Arc(Arc2 { centre, ..a }))
+            }
+            other => (moved(q), other),
+        })
+        .collect()
+}
+
+/// **A turned outline of lines is cleared over a box wide for its sides**: two of its
+/// sides that stand beside each other, and two that share a corner, by which side of the
+/// one the other's ends are on.
+///
+/// Red where that is not asked: the length of the offset between two turned sides is as
+/// wide as the sketch's place and its sizes together.
+#[test]
+fn turned_sides_known_to_a_wide_box_are_cleared() {
+    let band = band();
+    for (name, sizes, wide, turn) in [
+        ("rectangle", [0.2298, 0.0587], 0.024, 0.4),
+        ("L", [1.003_055, 0.411_104], 0.1, 1.008_387),
+        ("L", [1.343_836, 0.576_77], 0.1, 0.782_881),
+    ] {
+        let left = in_session(|| uncleared(&placed(name, sizes, wide, turn), band));
+        assert!(left.is_empty(), "{name} {sizes:?} ±{wide}: {left:?}");
+    }
+}
+
 /// **No outline that `seg` clears over a box is left open by the reader**, turned or along
 /// the axes, its place known as its sizes are. What the draws come to is printed by the
 /// outline and the width: how many were drawn, and how many each cleared, which
 /// `CAD_FUZZ_EFFORT` makes a table of.
 ///
-/// An L known to a tenth of a metre is not held to it: of those turned, some have two
-/// parallel sides or a corner of two lines that the reader leaves open
-/// (`work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`). Nor is
-/// any that is turned and known so at a zero finer than 1e-9, where a rounding of the
-/// turn's cosine over that box is past the escalation.
+/// None that is turned and known to a tenth of a metre is held to it at a zero finer than
+/// 1e-9, where a rounding of the turn's cosine over that box is past the escalation.
 #[test]
 fn an_outline_that_seg_clears_over_a_box_is_cleared() {
     let band = band();
@@ -867,19 +977,7 @@ fn an_outline_that_seg_clears_over_a_box_is_cleared() {
                 let (l, r) = (rng.range(1.0, 2.0), rng.range(0.25, 0.8));
                 let turn = [0.0, rng.range(0.0, PI)][rng.below(2)];
                 let (by_seg, by_reader) = in_session(|| {
-                    let p = [param("l", l, wide), param("r", r, wide)];
-                    let (x, y) = (param("x", 0.2, wide), param("y", -0.3, wide));
-                    let moved = |q: Point2<Lane>| Point2::new(q.x + x, q.y + y);
-                    let path = turned(outline(name, &p), turn);
-                    let path = (path.into_iter())
-                        .map(|(q, segment)| match segment {
-                            Segment::Arc(a) => {
-                                let centre = moved(a.centre);
-                                (moved(q), Segment::Arc(Arc2 { centre, ..a }))
-                            }
-                            other => (moved(q), other),
-                        })
-                        .collect();
+                    let path = placed(name, [l, r], wide, turn);
                     let (loops, n) = ([segments(&path, band)], path.len());
                     let lowered = Lowered::of(&loops);
                     let pairs = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
@@ -895,7 +993,7 @@ fn an_outline_that_seg_clears_over_a_box_is_cleared() {
                 *all += 1;
                 *seg += usize::from(by_seg);
                 *reader += usize::from(by_reader);
-                let past_it = wide == 0.1 && (name == "L" || turn != 0.0 && band.zero() < 1e-9);
+                let past_it = wide == 0.1 && turn != 0.0 && band.zero() < 1e-9;
                 assert!(
                     by_reader || !by_seg || past_it,
                     "{name} of {l} and {r} to ±{wide}, turned {turn}: {}",

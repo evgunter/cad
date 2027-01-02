@@ -1293,7 +1293,7 @@ use geom_core::{
 
 use super::parted::RunsBeside;
 use super::runs_along::Length;
-use super::span::{Members, Span, SpanEnd};
+use super::span::{Members, OwnEnd, Span, SpanEnd};
 use super::{Arm, BandEdge, Flank, MeetFault, Method, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
@@ -2737,6 +2737,59 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) ->
     let why = "a proof: two lines that this holds apart are not one line, and have no crossing on both spans, which is all the tilt offers";
     let row = EdgePairPose::Parallel;
     read_first(why, Ok(true), || shown_apart(row, floor, band))
+}
+
+/// **Whether two lines in the plane of normal `up` part for good, by the side of the one
+/// that the other's ends are on** (`EdgePairPose::Parallel`): each of them that is no
+/// `shared` end, past the band on one side. The whole of the one is then off the other's
+/// line, or has the end they share on it and no other point, as two lines that are not one
+/// have. That takes each line to end *at* the end they share, so where either is not said
+/// to ([`OwnEnd::Within`] of none), nothing is shown: two that stand a zero off it can
+/// cross far down the legs.
+///
+/// The distance off a line is signed here, read across the line's own chord. Over a box of
+/// a turned sketch [`Laid::offset`]'s length is wide, since each of its coordinates holds
+/// the sketch's place and every size; what the chord is not turned to cancels in this one.
+pub(super) fn parted_by_sides<T: Decide>(
+    spans: [&Span<'_, T>; 2],
+    shared: &[(SpanEnd, SpanEnd)],
+    up: Vec3<T>,
+    band: Band,
+) -> bool {
+    let (Ok(a), Ok(b)) = (line_ends(spans[0]), line_ends(spans[1])) else {
+        return false;
+    };
+    let at_it = |span: &Span<'_, T>, end| span.own_within(end) == OwnEnd::Within(0);
+    if !shared
+        .iter()
+        .all(|&(x, y)| at_it(spans[0], x) && at_it(spans[1], y))
+    {
+        return false;
+    }
+    let why = "a side of either line may show the pair apart, and the carriers are read whole where none does";
+    let off = |(p, q): Ends<T>, other: Ends<T>, held: [bool; 2]| {
+        let across = up.cross(q - p);
+        let length = (q - p).norm();
+        let sides: Vec<T> = [other.0, other.1]
+            .into_iter()
+            .zip(held)
+            .filter(|&(_, held)| !held)
+            .map(|(r, _)| across.dot(r - p) / length)
+            .collect();
+        let shown = |least: Option<T>| {
+            least.is_some_and(|least| {
+                let floor = DistanceFloor::of(least);
+                let row = EdgePairPose::Parallel;
+                read_first(why, Ok(true), || shown_apart(row, floor, band))
+            })
+        };
+        shown(sides.iter().copied().reduce(T::min))
+            || shown(sides.iter().map(|&s| T::zero() - s).reduce(T::min))
+    };
+    let ends = [SpanEnd::Start, SpanEnd::Stop];
+    let held_a = ends.map(|end| shared.iter().any(|&(x, _)| x == end));
+    let held_b = ends.map(|end| shared.iter().any(|&(_, y)| y == end));
+    off(a, b, held_b) || off(b, a, held_a)
 }
 
 /// Two lines as their arm reads them, and where the second's span lies along
