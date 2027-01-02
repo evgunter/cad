@@ -483,8 +483,8 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   (`work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
   within a hair of square to the cylinder, a round wire bored at its own middle
   among them (`work/finethread/a-rim-that-meets-a-cylinder-nearly-square-refuses.md`);
-- a cut that takes a window out of a wall, as a groove in a twisted bar does
-  (`work/finethread/a-cut-that-leaves-a-hole-in-a-wall-is-not-measured.md`);
+- a window in a long screw's wall in a time that does not grow with its turns
+  (`work/finethread/a-window-in-a-screws-wall-is-placed-by-the-walls-cells.md`);
 - a cylinder within some micrometres of a corner of the section, or that
   grazes a round wire
   (`work/finethread/a-cylinder-that-grazes-a-section-is-undecided.md`);

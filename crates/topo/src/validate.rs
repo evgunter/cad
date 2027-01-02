@@ -11480,7 +11480,7 @@ pub(crate) fn tier3_local_checks_marked<
     // (`crate::one_region`, which states the cuts, the readings and the
     // exemptions), past the faces check 6 refused for their orientation
     // (`orientation_refused`). A spline face's loops are read together, by
-    // the proof its volume rests on. On a plane the nesting arm above is
+    // one proof. On a plane the nesting arm above is
     // that statement's reading.
     // ------------------------------------------------------------------
     let inverted: Vec<FaceKey> = orientation_refused(&errors).collect();

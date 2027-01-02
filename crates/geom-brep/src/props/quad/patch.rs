@@ -281,13 +281,13 @@ impl ScrewPatch {
         centre: Option<geom_core::Point3<Interval>>,
     ) -> Option<Self> {
         let whole = [(true, (u0, u1, v0, v1))];
-        Self::stepped(net, &whole, perimeter, boundary_defect, centre)
+        Self::of_parts(net, &whole, perimeter, boundary_defect, centre)
     }
 
     /// [`Self::new`] for a region that is the sum of `parts`, each a
     /// rectangle taken (`true`) or given back.
     #[must_use]
-    pub fn stepped(
+    pub fn of_parts(
         net: &crate::ScrewNet,
         parts: &[(bool, ChartRectangle)],
         perimeter: f64,

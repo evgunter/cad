@@ -2,8 +2,9 @@
 id: a-cut-that-leaves-a-hole-in-a-wall-is-not-measured
 kind: issue
 title: A cut that takes a window out of a screw's wall is refused, since a wall with a hole in it is not measured
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 branch: finethread/holed-wall
@@ -34,3 +35,15 @@ A wall bounded by several loops of rows and columns is measured. Green's sum
 over all the loops' rows is the same sum. What it needs besides is that no two
 loops meet, and that each hole lies in the outer one, which one loop's own
 order does not say. A test holds a window's volume to a closed form.
+
+## Closed
+
+`topo::props::quad_lane`'s `screw_wall` (`stepped_wall` above) measures a wall of any number of
+loops of rows and columns. `region_parts` shows first that they bound one
+region, by comparing the lines, each one exact number: no loop meets itself
+or another, one holds all the rest and runs the other way round from them,
+and none of those holds another. Where that is not shown the wall is refused
+as before (`PropsError::ScrewWallHoled`).
+
+What is left is the time that two other readers of the same loops take on a
+long wall: `a-window-in-a-screws-wall-is-placed-by-the-walls-cells`.

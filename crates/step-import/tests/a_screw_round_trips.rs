@@ -175,3 +175,68 @@ fn a_spring_of_eight_turns_comes_back() {
         comes_back("a spring of eight turns", &spring(-2e-3, 8.0));
     }
 }
+
+/// A twisted bar 4.2 mm by 3.5 mm and 4 mm long, less a round bar of radius
+/// 1.9 mm from 1 mm to 2 mm up it: a window in each of its two nearer walls.
+fn windowed(climb: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let up = |h: f64| {
+        sweep::test_support::sketch_from_axes(
+            geom_core::Point3::new(0.0, 0.0, h),
+            geom_core::Vec3::unit_x(),
+            geom_core::Vec3::unit_y(),
+            tol,
+        )
+    };
+    let p = |x: f64, y: f64| Point2::new(x * 2.1e-3, y * 1.75e-3);
+    let across = start(p(-1.0, -1.0))
+        .line_to(p(1.0, -1.0), tol)
+        .and_then(|o| o.line_to(p(1.0, 1.0), tol))
+        .and_then(|o| o.line_to(p(-1.0, 1.0), tol))
+        .and_then(|o| o.line_to(Start, tol))
+        .unwrap();
+    let profile = ConstructedProfile::new(up(0.0), vec![across.into()])
+        .validate(tol)
+        .unwrap();
+    let section = ScrewSection::Across {
+        profile: &profile,
+        at: Point2::new(0.0, 0.0),
+    };
+    let turns = ScrewExtent::Turns(4.0e-3 / climb.abs());
+    let bar = screw_sweep(section, climb, turns, tol).unwrap().body;
+    let round = profile::circle(Point2::new(0.0, 0.0), 1.9e-3, tol).unwrap();
+    let round = ConstructedProfile::new(up(1.0e-3), vec![round.loop_])
+        .validate(tol)
+        .unwrap();
+    let along = sweep::Extrusion::straight(1.0e-3, sweep::ExtrudeSide::Along);
+    let tool = sweep::extrude(&round, along, tol).unwrap().body;
+    match topo::subtract(&bar, &tool, tol).unwrap() {
+        topo::BooleanResult::Body(left) => left.body,
+        topo::BooleanResult::Empty => panic!("nothing is left"),
+    }
+}
+
+/// **A wall with a window in it goes out to a file whole, and its import is
+/// refused by name**: in the file the wall is a spline of a degree that no lane
+/// measures with a hole in it
+/// (`work/curve/trimmed-lane-inner-rule-has-no-composite-arm.md`). Once one
+/// does, this is [`comes_back`].
+#[test]
+fn a_twisted_bar_with_windows_in_it_goes_out_and_is_refused_by_name() {
+    let tol = Tol::witness();
+    for climb in [10.0e-3, -10.0e-3] {
+        let body = windowed(climb);
+        let text =
+            step_export::step_string(&body, &step_export::StepOptions::default(), tol).unwrap();
+        // An outline is a `FACE_OUTER_BOUND`, so these are the windows.
+        assert_eq!(text.matches("FACE_BOUND(").count(), 2, "{climb}");
+        let Err(why) = import_step(&text, &ImportOptions::default(), tol) else {
+            panic!("{climb}: a windowed wall is measured as a spline, so it comes back");
+        };
+        let says = why.render();
+        assert!(
+            says.contains("more than one bound on a spline surface of degree 5"),
+            "{climb}: {says}"
+        );
+    }
+}

@@ -28,8 +28,16 @@ in `v`. A STEP-imported trimmed NURBS of degree ≥ 5 in `v` would reach it.
 **Our own files reach it now** (2026-12-27): a screw sweep's walls are written at
 degree 5 by 5, so a pocket in a thread's or a spring's flank refuses at import,
 at the face (`trimmed_lane_reads`, asked in `crates/step-import/src/entities.rs`).
-The kernel does not cut such a pocket yet, so the one file that showed it was
-made by hand.
+The kernel cuts such a pocket as well (2027-01-02): a round bar that begins and
+ends inside a twisted bar takes a window out of its walls, and the body is
+measured, checked, meshed and written to a file, which then does not come back.
+`a_twisted_bar_with_windows_in_it_goes_out_and_is_refused_by_name`
+(`crates/step-import/tests/a_screw_round_trips.rs`) holds that, and turns into a
+round trip with this row. Every image on that wall is a row or a column of its
+chart, so its region is a sum of rectangles of the net
+(`region_parts` in `crates/topo/src/props/quad_lane.rs`), each of which the
+rectangle lane reads at this degree: a shorter way than the arm below, for such
+a wall alone.
 
 What the arm would be: the inner integral by a composite rule with its
 own certified remainder (the midpoint rule's `h³/24·f_vv`, `f_vv` through

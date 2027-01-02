@@ -29,7 +29,7 @@ iso-line, which everything built so far leans on:
 - its image is a general curve on both charts (`KnownLine` and
   `Pcurve::iso_row` say an iso-line);
 - a wall that it cuts is no longer bounded by rows and columns, so the
-  volume of a cut wall (`quad_lane::stepped_wall`) needs its slanted part.
+  volume of a cut wall (`quad_lane::screw_wall`) needs its slanted part.
   Over a slanted trim the wall's volume is still an integral over `u` alone,
   since `h` is a function of `u`.
 
