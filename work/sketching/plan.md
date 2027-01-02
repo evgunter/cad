@@ -6,7 +6,7 @@ Build what Ev approved on PR 11481 (DESIGN `[sketches]`; W1 to W9 in
 | Row | What | Waits for |
 |---|---|---|
 | `a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant` | sketched and held numbers, and the drawing | nothing |
-| `equations-are-solved-along-a-path-from-a-witness-with-a-proof` | the solver, as a pure function | nothing |
+| `equations-are-solved-along-a-path-from-a-witness-with-a-proof` | the solver, as a pure function (`geom_core::homotopy`) | landed, PR 11573 |
 | `a-profile-states-relations-between-its-own-pieces` | relations, and what is loose or said twice | the first row, and SELFREF's reads of pieces |
 | `a-rough-profile-gives-its-pieces-without-judging-its-joints` | pieces of a rough profile | REPEAT's walk |
 | `a-sketch-has-no-constraint-solver` | evaluation solves a sketch | the four above |
