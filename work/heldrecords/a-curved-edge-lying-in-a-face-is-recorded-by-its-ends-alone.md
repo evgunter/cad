@@ -75,3 +75,17 @@ and the census names no more to record, and a record of the circle and the
 plate's top is refused (`ContactLane(NotCertifiable)`, "the census builds no
 curve-touch lane"). The refusal is loud, and the body has no way through until
 the confirm above is built. Measured by that PR's review.
+
+## 2026-12-26: a circle that touches a plane face is recorded and confirmed (TANG)
+
+A whole circle in a plane face is read at once (`census::point::lies_in_face`): it meets no edge of the face's boundary, its vertex is inside the face, and neither of its own two faces goes into the face's material. A face tangent to the plane along the circle is read by the `Tangent` table, material sides included. A plane, a cylinder, a cone or a sphere that leaves at an angle is read at one point, since it is turned about the circle's axis.
+
+The Boolean records such a circle where it glued one of the edge's own faces `Tangent` to the plane (`reduce::settle_in_face`). So a ring standing on its lowest circle passes tier 3 prime with the circle on record, and so does part of a ring that a cylinder or a cone cuts off there.
+
+**Still owed:**
+
+- an arc, which needs its span split into the runs the face holds, with each end backed;
+- an ellipse, and a circle on a torus or a spline that leaves the plane at an angle;
+- a circle neither of whose faces is glued to the plane, which the confirm reads and no Boolean records;
+- a closed edge in a curved face. Until it is recorded, the glue door leaves a touching circle unglued where a seam of one face rides it and the other face is curved (`glue::decided_glue`), so a ball in the hole of a ring whose parallel is on the circle refuses. Glued, its union builds at the right volume, with one vertex on record and tier 3 prime undecided;
+- the search, which finds no curved edge in a face.

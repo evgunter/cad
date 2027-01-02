@@ -23,3 +23,9 @@ Found by the review of PR 7905 (branch `tang/ball-on-brick-pole`) and filed by i
 ## What a fix owes
 
 A third place for the door's touch, on an edge of the sphere's face inside the partner's face: the sweep's edge–face record is the touch's, as the vertex's is at a pole, and the readers of the edge's two sides take the sphere outside the partner on the door's decision. Pin the seam pose at its closed forms: ∪ two solids with an edge–face point record, ∖ the operand, ∩ empty.
+
+## 2026-12-26: a touch along a seam is a different arm (TANG)
+
+A donut that touches a plane along a seam parallel builds now, and that arm does not answer this row. There the whole edge is the touch, and the door that glues a circle decided it already. Here the touch is one point of an edge that leaves the plane on both sides, and the point-touch door (`boolean/point_touch.rs`) has no place for it. What this row says a fix owes still stands.
+
+The same third place would serve a torus that touches a plane at a point of its seam meridian (the donut against `x ≥ 2.5`). That pose also needs the point touch of a torus and a plane, which has no closed form in the door or in the census (`secttorus/a-plane-touching-a-torus-off-its-seams-has-no-tangent-carrier`).

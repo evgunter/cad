@@ -192,11 +192,13 @@ impl GlueCensus {
 /// a core or a radius that does not read counts as holding):
 ///
 /// - **The crossing clause.** An edge of either operand stands within
-///   reach of the circle and is neither a rim riding the circle
-///   ([`crate::rim_wedge::rides`]), other than a seam of the glued
-///   carrier lying on it, nor an edge whose every face the
+///   reach of the circle and is neither an edge riding the circle
+///   ([`crate::rim_wedge::rides`]), nor an edge whose every face the
 ///   circle does not cut (a face on the glued face's carrier, or one
-///   ending on the circle, with a boundary edge riding it). The reach is
+///   ending on the circle, with a boundary edge riding it). A seam of the
+///   glued face's carrier that rides the circle counts as crossing it
+///   where the other face is curved: the touch is then that edge's, and
+///   no edge in a curved face is recorded whole. The reach is
 ///   one parting radius `ρ` ([`geom_brep::CoaxialTangent::parting`], the
 ///   radius the carriers part at across the circle, read from above), or
 ///   the second-order strip `2√(2ρm) + m` (`m` twice the band's
@@ -263,29 +265,30 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
                 .into_iter()
                 .any(|(_, curve)| riding(curve, rim))
     };
-    let own = |body: &Body<T>, e, glued: FaceKey, rim| {
+    let own = |body: &Body<T>, e, (glued, flat): (FaceKey, bool), rim| {
         body.edge(e).is_some_and(|edge| {
             let record = edge.record();
             let faces = [record.he_plus, record.he_minus].map(|h| body.face_of_half_edge(h));
-            let on_glued_carrier = faces.iter().all(|face| {
-                face.is_some_and(|face| {
-                    face == glued
-                        || matches!(
-                            carrier_pair_decided(body, face, body, glued, band),
-                            Ok(Ok(PairVerdict::One(_)))
-                        )
+            let seam = || {
+                faces.iter().all(|face| {
+                    face.is_some_and(|face| {
+                        face == glued
+                            || matches!(
+                                carrier_pair_decided(body, face, body, glued, band),
+                                Ok(Ok(PairVerdict::One(_)))
+                            )
+                    })
                 })
-            });
+            };
             let rides = edge
                 .certified()
                 .map(|curve| crate::rim_wedge::rides(curve, rim, band));
             match rides {
-                // A rim the circle runs along is the faces' own, save a
-                // seam of the glued carrier lying on the circle: it
-                // parts the glued face along the circle itself, where the
-                // parting is unbuilt
-                // (`work/tang/a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting.md`).
-                Some(Ok(true)) => !on_glued_carrier,
+                // An edge the circle runs along is the faces' own: a rim, or
+                // a seam that the glued face's carrier runs on past. On a
+                // curved face such a seam's touch has no record
+                // (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
+                Some(Ok(true)) => flat || !seam(),
                 // Off the circle: the faces' own where the circle cuts
                 // none of them.
                 Some(Ok(false)) => faces
@@ -305,7 +308,12 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
     };
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
         let circle = rim.around();
-        [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
+        let flat = |body: &Body<T>, face| {
+            body.proven_face(face).expect_described().kind() == geom::SurfaceKind::Plane
+        };
+        // Each face, and whether the one it touches is flat.
+        let faces = [(a, fa, flat(b, fb)), (b, fb, flat(a, fa))];
+        faces.into_iter().any(|(body, glued, flat)| {
             body.edges().any(|(e, _)| {
                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                 crate::cover::edge_cover(body, e).ok().is_none_or(|cover| {
@@ -313,7 +321,7 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
                         .nearest_about(&circle)
                         .ends()
                         .is_some_and(|x| x.lo() > reach)
-                }) && !own(body, e, glued, rim)
+                }) && !own(body, e, (glued, flat), rim)
             })
         })
     };

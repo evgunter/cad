@@ -3274,6 +3274,32 @@ fn tangency_certifies_side(parent: geom::SurfaceKind, partner: geom::SurfaceKind
     geom_brep::curve_kinds(parent, partner).iter().any(sided)
 }
 
+/// **The side of its partner's surface that each face glued `Tangent`
+/// stands on**, in operand keys, both ways round: the glue door's
+/// one-sided cover ([`GluedPairs::cover`]) for the stages past the
+/// reduction, which read the decision here and measure nothing. A pair
+/// whose cover names no side is not held.
+#[derive(Clone, Debug, Default)]
+pub(in crate::boolean) struct TangentSides(
+    std::collections::BTreeMap<(OperandFace, OperandFace), Sign>,
+);
+
+impl TangentSides {
+    /// The sign of `of`'s implicit residual ([`geom_brep::implicit_residual`])
+    /// all over `face`'s carrier but the curve the two touch along, each
+    /// face by its operand; `None` where the two are not glued `Tangent`,
+    /// or the glue holds no side.
+    pub(in crate::boolean) fn side(
+        &self,
+        face: (Operand, FaceKey),
+        of: (Operand, FaceKey),
+    ) -> Option<Sign> {
+        self.0
+            .get(&(tagged(face.0, face.1), tagged(of.0, of.1)))
+            .copied()
+    }
+}
+
 /// **What the one-sided cover certifies** about a parent face's carrier
 /// against a target face's: which closed side of the target's implicit
 /// residual ([`geom_brep::implicit_residual`]) holds it.
@@ -3818,6 +3844,34 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             .copied()
     }
 
+    /// The sides the glue holds its tangent pairs on, for the stages past
+    /// the reduction ([`TangentSides`]).
+    fn tangent_sides(&self) -> TangentSides {
+        TangentSides(
+            self.one_sided
+                .iter()
+                .filter_map(|(&(face, of), &side)| {
+                    let pair = if face.0 {
+                        (face.1, of.1)
+                    } else {
+                        (of.1, face.1)
+                    };
+                    match side {
+                        CoverSide::Off(side) if self.verified.tangent.contains_key(&pair) => {
+                            Some(((face, of), side))
+                        }
+                        _ => None,
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// Whether the glue glued the (operand-tagged) pair `Tangent`.
+    fn tangent_operand_pair(&self, x: (Operand, FaceKey), y: (Operand, FaceKey)) -> bool {
+        Self::key(x.0, x.1, y.0, y.1).is_some_and(|k| self.verified.tangent.contains_key(&k))
+    }
+
     /// **The locus the (operand-tagged) pair was glued `Tangent` along**,
     /// as a carrier: every point where the two faces' carriers meet, each
     /// carrier in one closed side of the other ([`Self::cover`]), so an
@@ -4237,6 +4291,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// one: the pairs the section certificates answer without their
     /// section, the touch being all of where they meet.
     pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
+    /// Which side of its partner's surface each face glued `Tangent`
+    /// stands on ([`TangentSides`]).
+    pub(in crate::boolean) tangent_sides: TangentSides,
     /// The crossed vertex pairs as they were read, which the join asks
     /// where ends are left loose ([`CrossedPairs::abstaining`]).
     pub(in crate::boolean) crossed: CrossedPairs<T>,
@@ -10318,6 +10375,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         .collect();
     let junction_contacts = declared.verified.junction.keys().copied().collect();
     let point_touches = declared.verified.point_touches.keys().copied().collect();
+    let tangent_sides = declared.tangent_sides();
 
     a.sweep_and_close();
     b.sweep_and_close();
@@ -10396,6 +10454,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         rest_contacts,
         junction_contacts,
         point_touches,
+        tangent_sides,
         crossed,
         coincident,
         riding,
