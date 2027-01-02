@@ -2,8 +2,9 @@
 id: a-rod-cut-by-a-rod-of-its-own-radius-does-not-re-import-its-pieces-touch-at-points
 kind: issue
 title: A rod cut by a rod of its own radius does not come back from our own STEP file: its two pieces touch at two points, and import records no contact
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 ---
@@ -33,3 +34,16 @@ touching bodies are parts that others drew. This one is a single result of ours.
 
 The body comes back with its contacts recorded, or the export says that it
 cannot state them. Held by a row in `crates/step-import/tests`.
+
+## Closed
+
+It comes back at 90 and 45 degrees at every ε row, as its two pieces. Import now takes a
+file's solids as the operands of a `⊔` and refuses nothing for how two of them meet
+(744c7be1784). It does not record the two touches: the census cannot decide them, and
+`StepImport::Solid`'s `findings` say so, each between the two pieces. Held by
+`a_rod_cut_by_a_rod_of_its_own_radius_comes_back`
+(`crates/step-import/tests/rods_of_nearly_one_radius_read_back.rs`), and by
+`round_solids_that_touch_come_back_with_the_touch_reported`.
+
+Our own subtraction records no touch on these bodies either
+(`records().rows()` is empty). It does where both rods have a seam at the touch.

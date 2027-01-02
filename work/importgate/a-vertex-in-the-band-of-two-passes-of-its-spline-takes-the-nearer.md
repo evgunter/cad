@@ -2,8 +2,9 @@
 id: a-vertex-in-the-band-of-two-passes-of-its-spline-takes-the-nearer
 kind: issue
 title: "import: an edge's vertex within the file's band of two passes of its spline takes the nearer one and says nothing"
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 ---
@@ -43,3 +44,33 @@ two vertices would read as ambiguous.
 A vertex that the file's band places on two passes refuses, naming the vertex
 and ε_in, with rows for a crossing, a hairpin, a cusp (one pass) and a closed
 spline with a vertex beside its start (one pass).
+
+## Closed
+
+`geometry::passes` finds every stretch of the curve at the vertex, by halving the curve
+down to pieces that its control points hold off the vertex or within the band's
+escalation of it. Two stretches are two passes where a piece between them is proved
+past that escalation, so a cusp is one. A closed curve's start is counted once.
+
+The edge runs forward, so each pass of its start before a pass of its end is a run of
+it. Where there is more than one, **the edge's own walls are asked**: a run with a point
+proved past the band's escalation off either wall is not the edge. One run left is
+taken. Where more are left the edge refuses, as `Refusal::TwoPasses`, which names the
+edge and the vertex and says to cut the curve to the edge's stretch. Where the walls
+deny every run, the edge is read from the nearest points and refused by its own miss.
+
+**What is still taken without a word.**
+
+- **A vertex at its own end of the domain is on that end**, though the curve passes it
+  again, where the walls hold that run. So "where more are left the edge refuses" does
+  not hold for it: a closed figure of eight that starts at its crossing is read from or
+  to its start.
+- An edge on one vertex is the whole of its curve.
+- A hairpin whose two sides lie within the band along the whole edge is a curve that
+  goes over itself (`runs_again`), and is handed on whole.
+- A second pass in the band, past its zero, is not refused.
+- A choice between runs that are all a few of the band long moves the edge by no more
+  than the band's escalation, and the nearest is taken.
+
+Rows in `crates/step-import/src/geometry.rs`, and whole prisms in
+`crates/step-import/tests/a_vertex_on_two_passes_of_its_spline.rs`.

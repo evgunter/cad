@@ -2,8 +2,9 @@
 id: rods-of-nearly-one-radius-crossing-do-not-re-import-from-our-own-step
 kind: issue
 title: Two rods of nearly one radius crossing do not come back from our own STEP file: the printed curve stands in band off the one import builds
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 ---
@@ -47,3 +48,12 @@ A printed curve near both walls is read as the edge itself.
 `crates/step-import/tests/rods_of_nearly_one_radius_read_back.rs` holds the union
 at r = 0.4999 at ε 1e-9 and 1e-6, and at 0.499 at 1e-6. The subtraction and the intersection have not been run
 since.
+
+## Closed
+
+The union, both subtractions and the intersection come back at r = 0.499 and 0.4999,
+at 90 and 45 degrees and every ε row, as the cells they went out with (measured; the
+row below holds 90 degrees). PR 11709 read a
+printed curve near both walls as the edge, and that answers the other operations too.
+Held by `every_result_of_rods_of_nearly_one_radius_comes_back`
+(`crates/step-import/tests/rods_of_nearly_one_radius_read_back.rs`).
