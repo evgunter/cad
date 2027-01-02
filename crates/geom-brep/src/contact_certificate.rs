@@ -59,23 +59,23 @@ pub(crate) type ContactRead<T> = Option<Result<Contact<T>, Indeterminate>>;
 
 /// A contact proved along the whole edge: the two of [`Contact`]'s answers
 /// that refuse no edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Met {
-    Crossing(Crossed),
+#[derive(Clone, Copy, Debug)]
+enum Met<T: Real> {
+    Crossing(Crossed<T>),
     Touching,
 }
 
-impl Met {
+impl<T: Real> Met<T> {
     /// What `read` proves, where it proves a class over the whole edge.
-    fn of<T>(read: &ContactRead<T>) -> Option<Self> {
+    fn of(read: &ContactRead<T>) -> Option<Self> {
         match read {
             Some(Ok(Contact::Crossing(crossed))) => Some(Self::Crossing(*crossed)),
             Some(Ok(Contact::Touching)) => Some(Self::Touching),
-            Some(Ok(Contact::Mixed { .. } | Contact::Crossings { .. }) | Err(_)) | None => None,
+            Some(Ok(Contact::Mixed { .. } | Contact::Crossings) | Err(_)) | None => None,
         }
     }
 
-    fn contact<T>(self) -> Contact<T> {
+    fn contact(self) -> Contact<T> {
         match self {
             Self::Crossing(crossed) => Contact::Crossing(crossed),
             Self::Touching => Contact::Touching,
@@ -97,8 +97,24 @@ struct Reading<T: Real> {
     span: (T, T),
     reach: HeldReach<T>,
     band: Band,
-    met: Met,
+    met: Met<T>,
     recorded: Replayable,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> Met<T> {
+    /// Whether `other` is the same answer, how far its faces part by its
+    /// stored number.
+    fn stored_numbers_equal<U: Real>(&self, other: &Met<U>) -> bool {
+        match (self, other) {
+            (Self::Touching, Met::Touching) => true,
+            (Self::Crossing(a), Met::Crossing(b)) => {
+                let parted = [format!("{:?}", a.parted), format!("{:?}", b.parted)];
+                a.sign == b.sign && a.short == b.short && parted[0] == parted[1]
+            }
+            _ => false,
+        }
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -122,7 +138,7 @@ impl<T: Real> ContactCertificate<T> {
             && n(span) == n(&theirs.span)
             && n(reach) == n(&theirs.reach)
             && *band == theirs.band
-            && *met == theirs.met
+            && met.stored_numbers_equal(&theirs.met)
             && *recorded == theirs.recorded
     }
 }
@@ -567,7 +583,7 @@ mod support_rows {
         };
         let lazy = ReachBounds::lazy(lever(0.5), &cover);
         let (met, held) = kinds(support([&ball, &wall], lazy));
-        assert_eq!(met, Some(Met::Touching));
+        assert!(matches!(met, Some(Met::Touching)), "{met:?}");
         assert_eq!(held, cover.1.get() == 0, "held where no cover was asked");
         assert!(cover.1.get() > 0, "the premise: a touch asks the cover");
         let (met, held) = kinds(support([&ball, &wall], below));

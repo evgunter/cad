@@ -865,11 +865,11 @@ pub enum ReplaceFaceError<T: Real> {
         /// The scaffolded edge.
         edge: EdgeKey,
     },
-    /// **A moved edge the pair it lies on under-determined reads its
-    /// two moved faces at a corner at one station and smoothly at its
-    /// neighbour**, re-asked the must-carry rule after the move: the
-    /// two bracket an in-band point the schedule did not sample, so the
-    /// edge is certifiable as neither (D2's mixed edge).
+    /// **The readings of a moved edge that the pair it lies on
+    /// under-determined disagree** ([`geom_brep::MixedStations`]), re-asked
+    /// the must-carry rule after the move: a convex corner along one part of
+    /// it and a concave one along another, say, so the edge is certifiable
+    /// as no one class (D2's mixed edge).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     MixedEdge {

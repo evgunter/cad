@@ -81,8 +81,8 @@ fn a_straight_lofts_finish_logs_alike_at_every_scalar() {
 /// metre, so the two walls beside it are flush at their strut's start. The
 /// middle section stands at a `v` of the loft's own
 /// ([`sweep::loft_parameters`]), and a `middle` of `0.2·v²`, solved for,
-/// turns the walls as `v²`. Red where an end is read one order at a time,
-/// and order one's rejection stays on the log beside order two's answer.
+/// turns the walls as `v²`. Red where what order one leaves undecided there
+/// goes on the log beside the crease.
 #[test]
 fn a_joint_opening_at_its_second_order_logs_no_escalation() {
     let tol = Tol::witness();
@@ -127,9 +127,9 @@ fn a_joint_opening_at_its_second_order_logs_no_escalation() {
     let _finished = topo::test_support::finished("the loft", body, tol);
     let log = bracket.finish();
     assert!(log.escalations.is_empty(), "{:?}", log.escalations);
-    let read = geom_brep::ContactRead::EndOrder.erased();
+    let read = geom_brep::ContactRead::Crossing.erased();
     assert!(
         log.verdicts.iter().any(|v| v.predicate == read),
-        "no end is read"
+        "no crease is read along an edge"
     );
 }

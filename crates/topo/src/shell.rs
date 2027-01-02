@@ -751,8 +751,7 @@ pub enum ShellError<T: Real> {
     /// A wall seam the rim surgery shortens to the cavity's corner,
     /// stored as the pair its two faces under-determine, reads mixed
     /// over its kept stretch when the must-carry rule is asked again
-    /// ([`geom_brep::reask_pair`]): a corner at one station and smooth
-    /// at its neighbour, or readings of the seam that disagree.
+    /// ([`geom_brep::reask_pair`]): its readings along the seam disagree.
     RimSeamMixed {
         /// The seam.
         edge: EdgeKey,
@@ -4498,9 +4497,9 @@ mod rim_seam_rows {
     /// maps to rather than a body that reaches it.
     #[test]
     fn a_mixed_rim_seam_refuses_naming_its_stations() {
-        let stations = geom_brep::MixedStations::Class {
-            transverse: 3,
-            smooth: 4,
+        let stations = geom_brep::MixedStations::Sign {
+            convex: 3,
+            concave: 4,
         };
         let refusal: ShellError<f64> =
             rim_seam_refusal(EdgeKey::default(), geom_brep::PairRefusal::Mixed(stations));

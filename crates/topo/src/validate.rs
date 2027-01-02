@@ -1511,25 +1511,23 @@ pub enum ValidationError {
     /// wrap, declared or derived alike — the prefer-intrinsic rule with
     /// teeth (D2). The rule reads the description's form, not who
     /// stated the locus, and reads it at the ε the body was built at.
-    /// Enforced only when the dihedral
-    /// pass classified **every** interior sample definitely Transverse:
+    /// Enforced only where the edge reads a crease (C7):
     /// definitely-smooth edges, a seam between two faces of one surface
     /// among them, keep their conventional descriptions (the D2
     /// conventional split). A wrap edge (one surface), an edge beside a
     /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
     /// and an escalated dihedral (which reports nothing where the faces run
     /// on, and [`ValidationError::SliverDihedral`] where they do not) fall
-    /// outside the rule. A
-    /// sample set that is neither is [`ValidationError::MixedDihedral`].
+    /// outside the rule. An
+    /// edge whose crease changes sign is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
         /// The definitely-transverse edge.
         edge: EdgeKey,
     },
-    /// Tier 3, check 4: an edge's two faces read definitely transverse
-    /// at one interior station and definitely smooth at its neighbour,
-    /// or a convex corner at one and a concave one at its neighbour (D2's
+    /// Tier 3, check 4: an edge's two faces meet at a convex corner along
+    /// one part of it and at a concave one along another (D2's
     /// mixed edge). The signed dihedral is continuous along the edge, so
-    /// the two bracket an in-band point the schedule did not sample: the
+    /// it passes through the band between them: the
     /// edge is certifiable as neither a corner nor a smooth join,
     /// whatever its description. Along a tangency, the stations' material
     /// pairings or ends can also differ ([`geom_brep::MixedStations`]),
@@ -7877,14 +7875,15 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    runs from the edge's middle, never the edge's own length). The
 ///    same per-edge
 ///    classifications feed the **prefer-intrinsic enforcement** (D2;
-///    ratified 2026-07-19, M2 PR 4 fix pass): an edge classifying
-///    definitely Transverse at every interior sample must carry an
+///    ratified 2026-07-19, M2 PR 4 fix pass): an edge
+///    that reads a crease (C7) must carry an
 ///    `Intersection` description
 ///    ([`ValidationError::TransverseNotIntrinsic`]); definitely-smooth
 ///    edges keep conventional descriptions, `Seam` edges are exempt by
 ///    kind, and an escalated edge whose faces do not run on reports only
-///    its `SliverDihedral`. An edge transverse at one station and smooth at
-///    its neighbour is refused ([`ValidationError::MixedDihedral`]).
+///    its `SliverDihedral`. An edge convex along one part and concave along
+///    another is refused ([`ValidationError::MixedDihedral`]); one that is
+///    smooth along a part is the crease that the rest of it is.
 ///    A vertex where two edges of opposite turn meet alone, between the
 ///    same two faces, is asked how the faces stand there, and one where
 ///    they do not lie flat is refused ([`ValidationError::TurnFolds`],
@@ -10452,7 +10451,7 @@ pub(crate) fn tier3_local_checks_marked<
         //
         // A spline face (`Nurbs`, or `Approx` through its fit) is read
         // off its chart's jet at the edge's image on it (C7): what its
-        // stations prove, a sign or class that changes between them, a
+        // stations prove, a sign that changes between them, a
         // lamina, an escalation, is found as an analytic face's is. A
         // class they agree on is the edge's only where it is proved over
         // the whole of it: by the contact reader

@@ -46,8 +46,6 @@ joins again to one edge, at ε = 1e-9, 1e-6 and 1.37e-12.
   oppose, with the bend signed, and the readers that ask for a class.
 - A row between two spline walls
   (`a-row-between-two-spline-walls-is-still-asked-how-they-meet`).
-- An edge whose class varies along it
-  (`an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on`).
 - A circle on a spindle torus, which has no row to state
   (`a-spindle-chart-has-no-pcurve-lane`).
 - An operation that meets the joint itself still asks how its walls stand, and

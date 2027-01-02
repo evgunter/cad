@@ -27,7 +27,10 @@ use crate::{Body, EdgeKey, FaceKey, LoopKey, LoopRole, VertexKey};
 /// on through it tangentially, or turn back on each other there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoopJointKind {
-    /// The walls meet at a crease: the loop turns there.
+    /// The walls meet at a crease, so the loop turns at the vertex. *Not
+    /// yet* told apart: a crease whose walls lie flat at the vertex itself
+    /// (C7), where the loop runs on
+    /// (`work/embedsmooth/a-loop-joint-reads-a-crease-that-is-flat-at-its-vertex-as-a-corner.md`).
     Corner,
     /// The walls meet at a seam: the loop runs on smoothly.
     Tangent,

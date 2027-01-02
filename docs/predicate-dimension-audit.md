@@ -3985,17 +3985,20 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F85")`.**
 
 - **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
-  its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
-  ends' (`classify`, `end_read`), whether halving it could settle it
-  (`unread_throughout`), which factor touches (`factor_touch`), one
-  decision of all the pieces that does not decide (`take_all`), and which way
-  the faces leave a piece, or one point of it that may show a turn
+  its pieces read, `geom-brep/src/contact.rs`: a piece's reading
+  (`classify`), whether halving it could settle a length it leaves open
+  (`unread_throughout`), which factor is zero by an identity or touches
+  (`with_zeros`, `factor_touch`), one decision of all the pieces that does
+  not decide (`most_parted`, `all_touch`), how a folded stretch opens
+  from an end of the edge (`contact::fold`), which hands its refusal back, and
+  which way the faces leave a piece, or one point of it that may show a turn
   (`decide_side`).
 
-  **Kind: search.** The pieces that are kept are decided again in the
-  caller's frame, in their own order (`record`), and one left undecided is
-  the refusal. The one decision of them all is dropped only since the first
-  piece's reading is recorded in its place.
+  **Kind: search.** The most the faces part to a side is decided again in the
+  caller's frame, and so is a touch, and a piece left undecided is the
+  refusal (`record_undecided`). The one decision of them all is dropped only
+  since the first piece's is recorded in its place. How far the faces lean
+  the other way is on no record, being a bound that every piece meets.
 
   **Carried as `k_stats::Sealed::dropped_under("F86")`.**
 

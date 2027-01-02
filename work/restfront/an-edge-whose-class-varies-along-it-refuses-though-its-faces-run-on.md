@@ -2,11 +2,13 @@
 id: an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on
 kind: issue
 title: An edge that reads a corner at one station and a tangency at another refuses, though its faces run on
-status: open
+status: closed
 opened: 2026-12-24
 priority: P3
 cost: M
 refs: [a-joint-a-hair-off-tangent-refuses-the-body]
+closed: 2027-01-02
+pr: 10403
 ---
 
 `crates/topo/README.md` ("How the wedge at an edge is read") says of faces
@@ -29,3 +31,11 @@ for either. `EdgeClass::Open` says that already, so the change is
 ones and `changes` keeping only the change of convexity, with the rows of
 `crates/geom-brep/src/edge_wedge.rs` that pin `Mixed(Class)` at rest turned
 round. A change of convexity stays refused here: it is a vertex's.
+
+## Closed
+
+By PR 10403. A crease is two lengths of the whole edge (C7), so a corner at
+one station and a tangency at another are one class: `MixedStations::Class` is
+gone, and `WedgeWalk::stations_differ` keeps only the change of convexity.
+Where the whole edge's reading does not prove the crease, check 4 keeps the
+edge `EdgeClass::Open` as its faces run on.

@@ -742,9 +742,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::TouchStraddle => {
                 "whether an edge's faces touch along all of the edge at every reach of it"
             }
-            R::EndOrder => {
-                "whether an edge's faces part one way from an end of the edge where they meet flush"
+            R::Opens => {
+                "whether an edge's folded faces open steadily from an end of the edge where they \
+                 come close"
             }
+            R::LiesFlat => "whether an edge's faces lie flat to each other where they come close",
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
             R::ScrewCrossing => {
@@ -6454,12 +6456,12 @@ pub enum BooleanError {
         /// carrier.
         fitted: bool,
     },
-    /// A seam of the result read smooth at its witness reads its two
-    /// faces meeting at a corner at one station and smoothly at its
-    /// neighbour: the dihedral passes through the ambiguous band between
-    /// them, at a point no station read, so the seam is certifiable as
-    /// neither a corner nor a smooth join (D2's mixed edge). Or it reads
-    /// a corner at every station, refuting the smooth reading at its
+    /// A seam of the result read smooth at its witness is a crease whose
+    /// sign changes inside it, a convex corner on one side of a point and a
+    /// concave one on the other: the dihedral passes through the ambiguous
+    /// band between them, so the seam is certifiable as neither a corner nor
+    /// a smooth join (D2's mixed edge). Or it reads
+    /// a crease along the whole of it, refuting the smooth reading at its
     /// witness. Or the seam's contact reader decides over the whole seam a
     /// class its stations do not read ([`geom_brep::MixedStations::Contrary`]):
     /// two readings C7 makes one disagree.
@@ -6471,8 +6473,8 @@ pub enum BooleanError {
     MixedSeam {
         /// The seam, diagnostic only: the result is never returned.
         edge: EdgeKey,
-        /// The two stations that disagree; `None` where every station
-        /// reads a corner.
+        /// The readings that disagree; `None` where the whole seam is one
+        /// crease.
         stations: Option<geom_brep::MixedStations>,
     },
     /// A smooth seam of the result reads smooth at every station of the
@@ -8790,8 +8792,8 @@ impl BooleanError {
             }
             Self::MixedSeam { stations: None, .. } => write!(
                 f,
-                "a seam of the result reads smooth at its witness but a corner at every \
-                 station along it. Recourse: {}",
+                "a seam of the result reads smooth at its witness but a corner along it as \
+                 a whole. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
             Self::SeamUnspanned { diag, spent } => write!(
@@ -11756,8 +11758,11 @@ enum RimGlue<T: Real> {
 /// length ([`crate::rim_wedge::Touch::at_points_alone`]).
 ///
 /// **What the crease is for.** A face leaves the rim along the other face's
-/// backward direction, and only the other operand's own wedge, below π, puts
-/// that direction outside its material. At a point where the two faces' arcs
+/// backward direction, and only the other operand's own wedge there, no more
+/// than π to within ε at the edge's lever (C7: a convex edge may come flat
+/// along a part of itself, or lean past it by that much), keeps that
+/// direction out of its material but for ε, which is the coincidence the rim
+/// is glued on. At a point where the two faces' arcs
 /// abut, that wedge runs along the other's arc and nowhere beside this face.
 /// A reader that needs the material there refuses, since a third face of the
 /// other operand meets it (`sectors::junction_lump`).
@@ -14838,9 +14843,9 @@ mod tests {
             },
             BooleanError::MixedSeam {
                 edge: EdgeKey::default(),
-                stations: Some(geom_brep::MixedStations::Class {
-                    transverse: 3,
-                    smooth: 4,
+                stations: Some(geom_brep::MixedStations::Sign {
+                    convex: 3,
+                    concave: 4,
                 }),
             },
             BooleanError::MixedSeam {
@@ -15192,22 +15197,15 @@ mod tests {
                 assert!(!message.contains(word), "{word}: {message}");
             }
         }
-        for stations in [
-            MixedStations::Class {
-                transverse: 1,
-                smooth: 2,
-            },
-            MixedStations::Sign {
-                convex: 1,
-                concave: 2,
-            },
-        ] {
-            let message = mixed_seam(stations).render(geom_brep::recourse::Reading::Build);
-            assert!(
-                message.ends_with(&format!("Recourse: {}", refusal_routes::SEAM_WEDGE.lever)),
-                "{message}"
-            );
-        }
+        let message = mixed_seam(MixedStations::Sign {
+            convex: 1,
+            concave: 2,
+        })
+        .render(geom_brep::recourse::Reading::Build);
+        assert!(
+            message.ends_with(&format!("Recourse: {}", refusal_routes::SEAM_WEDGE.lever)),
+            "{message}"
+        );
     }
 
     /// A message string broken across source lines keeps its line

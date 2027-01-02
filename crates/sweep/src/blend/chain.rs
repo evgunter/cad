@@ -266,9 +266,9 @@ pub struct Link<T: Real, B = EdgeBlend<T>, S = EdgeSite> {
     pub blend: B,
     /// The link's convexity verdict.
     pub convexity: Convexity,
-    /// The margin that verdict was decided from, kept whole: the sign
-    /// the edge's wedge fold decided at its first station
-    /// (`geom_brep::WedgeRead::Sign`) on a crease, and on a knife link, whose
+    /// The margin that verdict was decided from, kept whole: on a crease,
+    /// how far the edge's faces part by its wedge fold, a bound from below
+    /// (`geom_brep::WedgeVerdict::Crease`), and on a knife link, whose
     /// faces meet smoothly, the end its convexity came from
     /// (`geom_brep::WedgeRead::CuspSide`).
     /// The chain's sign-consistency check refuses on a link whose

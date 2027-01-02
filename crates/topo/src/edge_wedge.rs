@@ -304,9 +304,14 @@ pub(crate) enum EdgeAtRest {
 
 /// **An edge at rest**, levered at a `reach` the caller has read for the
 /// edge already (check 4 reads every edge's once): its [`edge_wedge`],
+/// but that a crease whose faces come short of the band along some of its
+/// edge is one here only where they lie flat there or open from a vertex
+/// ([`geom_brep::WedgeWalk::opens_where_folded`]), and is
+/// [`geom_brep::WedgeVerdict::InBand`] else, which no other reader of the
+/// class asks;
 /// or, where the class is undecided
 /// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces run on along
-/// the whole edge, [`EdgeAtRest::Open`]. A class or sign that changes along
+/// the whole edge, [`EdgeAtRest::Open`]. A crease's sign that changes along
 /// the edge is decided on both sides of the change, and refuses, whether the
 /// stations read past the change or one lands on it
 /// ([`geom_brep::WedgeWalk::stations_differ`]).
@@ -325,7 +330,21 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
 ) -> Option<EdgeAtRest> {
     use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
-    let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
+    let verdict = sealed(|| {
+        let verdict = verdict_of(body, &read, reach, band, Role::Choice);
+        let geom_brep::WedgeVerdict::Crease {
+            convexity,
+            short: true,
+            ..
+        } = verdict
+        else {
+            return verdict;
+        };
+        match read.walk.opens_where_folded(convexity, reach, band) {
+            Ok(()) => verdict,
+            Err(cause) => geom_brep::WedgeVerdict::InBand(cause),
+        }
+    });
     let open = verdict.look().is_undecided()
         && sealed(|| read.walk.runs_on(reach, band) && !read.walk.stations_differ(reach, band))
             .superseded();

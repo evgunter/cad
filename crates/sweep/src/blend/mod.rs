@@ -2418,8 +2418,8 @@ pub enum BlendError {
         /// Meters; positive = convex. This is the link's OWN
         /// classified margin, the one its convexity was decided from
         /// when the link resolved (`chain::Link::convexity_margin`):
-        /// `((n₊ × n₋)·τ̂)·arm` under `geom_brep::WedgeRead::Sign` at the
-        /// fold's first station on a crease, and on a knife link the end's
+        /// `((n₊ × n₋)·τ̂)·arm` under `geom_brep::WedgeRead::Sign`, a bound
+        /// from below of the most it is along the edge, on a crease, and on a knife link the end's
         /// levered sagitta under `geom_brep::WedgeRead::CuspSide` (a cusp convex, a slit
         /// concave) — the reading whose sign is the disagreement,
         /// carried from the decision rather than re-derived at the
@@ -2954,8 +2954,7 @@ pub enum KnifeRefusal {
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> &'static str {
     match stations {
         geom_brep::MixedStations::Sign { .. } => FILLET3_WEDGE_TURN_RECOURSE,
-        geom_brep::MixedStations::Class { .. }
-        | geom_brep::MixedStations::Turn { .. }
+        geom_brep::MixedStations::Turn { .. }
         | geom_brep::MixedStations::Fold { .. }
         | geom_brep::MixedStations::Pairing { .. }
         | geom_brep::MixedStations::End { .. }
@@ -4429,9 +4428,9 @@ mod recourse_tests {
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
-                wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Class {
-                    transverse: 1,
-                    smooth: 2,
+                wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Sign {
+                    convex: 1,
+                    concave: 2,
                 }),
             },
             BlendError::WedgeUnsettled {

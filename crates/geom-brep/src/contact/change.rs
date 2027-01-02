@@ -9,7 +9,7 @@
 //! the whole edge ([`crate::WedgeWalk::each_change`]), or at the end of a
 //! piece that was cut there ([`crate::WedgeWalk::stands_at`]).
 //!
-//! A change lies between two pieces of the cover ([`super::explore`])
+//! A change lies between two pieces of the cover ([`explore`])
 //! that are decided crossings of opposite sign, and nothing decided a
 //! crossing between them. Its place is where the sine, a polynomial on
 //! the row's knot span, passes through zero there: bisected to a dyadic
@@ -34,8 +34,9 @@ use crate::EdgeEnd;
 use crate::dihedral::decide_magnitude;
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, EdgeSpans,
-    HeldImage, Piece, PieceRead, PosedRow, classify, explore, norm_bounds, row_pieces, touch,
+    Along, BVec, Bern, ContactArms, ContactRead, Directions, END_DEPTH, EdgeSpans, HeldImage, Open,
+    Piece, PieceRead, PosedRow, READS, Reading, SIDE_DEPTH, classify, in_rounds, norm_bounds,
+    row_pieces, touch, unread_throughout,
 };
 
 /// How many times a bracket is halved: a place within `2^-52` of its knot
@@ -94,7 +95,7 @@ pub(crate) struct ChangeThere<T: Real> {
     /// The two faces there, the plus face first.
     pub(crate) faces: [NormalThere<T>; 2],
     /// The end of the edge it is closer to than a class is read
-    /// ([`DEPTH`]).
+    /// ([`SIDE_DEPTH`]).
     pub(crate) beside: Option<EdgeEnd>,
 }
 
@@ -154,7 +155,7 @@ pub(crate) fn faces_at_end<T: Decide>(
     end: EdgeEnd,
     band: Band,
 ) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match row_pieces(faces, carrier, span, super::Asked::Contact, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
@@ -232,7 +233,122 @@ struct Turn<T: Real> {
     answer: Result<ChangeThere<T>, Indeterminate>,
 }
 
+/// **The pieces of a row's cover, each read**, in the edge's order, every
+/// decision taken aside: which places there are is a selection, and the class
+/// check 4 reads is recorded there.
+///
+/// A piece that could still be a crossing, or a touch, is halved as
+/// [`super::decide_cover`] halves it, and one at an end of the edge on to
+/// [`END_DEPTH`], which alone goes on past [`READS`] reads in all. A pairing
+/// need not be the edge's, so it is at no end of it.
+fn explore<T: Decide>(
+    first: Vec<Piece<T>>,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> Vec<(Piece<T>, PieceRead)> {
+    let last = first.iter().map(|p| p.origin).max();
+    let at_an_end = |p: &Piece<T>| {
+        p.open.is_none()
+            && ((p.origin == 0 && p.num == 0)
+                || (Some(p.origin) == last && p.num + 1 == 1_u64 << p.depth))
+    };
+    let reading = |piece: &Piece<T>| {
+        let got = aside(piece, arms, band);
+        let PieceRead::Undecided(Open { cause, .. }) = got else {
+            return (got, false);
+        };
+        let deepest = if at_an_end(piece) {
+            END_DEPTH
+        } else {
+            SIDE_DEPTH
+        };
+        let sides: Vec<NonzeroSign> = [NonzeroSign::Positive, NonzeroSign::Negative]
+            .into_iter()
+            .filter(|&side| !got.within(side))
+            .collect();
+        let again = piece.depth < deepest
+            && norm_bounds(piece).is_ok()
+            && (cause.margin.is_invalid()
+                || !(sides.is_empty() || unread_throughout(piece, &sides, arms, None, band)));
+        (got, again)
+    };
+    let allowed = READS.saturating_sub(first.len());
+    let mut read = in_rounds(
+        first,
+        allowed,
+        reading,
+        at_an_end,
+        |piece, got| {
+            let invalid = matches!(
+                got,
+                PieceRead::Undecided(Open { cause, .. }) if cause.margin.is_invalid()
+            );
+            piece.halves(piece.asks && invalid)
+        },
+        Piece::start,
+    );
+    settle_open(&mut read, band);
+    read
+}
+
+/// **The pairings that the edge may not hold, settled** ([`Piece::open`]): of
+/// a cut's two readings the first whose every piece reads the class of the
+/// pieces beside it stands, and the other is no part of the edge. Where
+/// neither does, both are left undecided, so a turn may hide there.
+fn settle_open<T: Decide>(read: &mut Vec<(Piece<T>, PieceRead)>, band: Band) {
+    let same = |a: PieceRead, b: PieceRead| match (a, b) {
+        (PieceRead::Crossing(a), PieceRead::Crossing(b)) => a == b,
+        (PieceRead::Touching, PieceRead::Touching) => true,
+        _ => false,
+    };
+    let mut cuts: Vec<usize> = Vec::new();
+    for (piece, _) in read.iter() {
+        if let Some(Reading { cut, .. }) = piece.open
+            && !cuts.contains(&cut)
+        {
+            cuts.push(cut);
+        }
+    }
+    for cut in cuts {
+        let of = |piece: &Piece<T>, laid| piece.open == Some(Reading { cut, laid });
+        let stands = |laid: bool| {
+            let mut pieces = (0..read.len()).filter(|&k| of(&read[k].0, laid)).peekable();
+            pieces.peek().is_some()
+                && pieces.all(|k| {
+                    let beside = [
+                        read[..k].iter().rev().find(|(p, _)| p.open.is_none()),
+                        read[k + 1..].iter().find(|(p, _)| p.open.is_none()),
+                    ];
+                    beside.iter().any(Option::is_some)
+                        && beside
+                            .iter()
+                            .flatten()
+                            .all(|(_, got)| same(*got, read[k].1))
+                })
+        };
+        match [false, true].into_iter().find(|&laid| stands(laid)) {
+            Some(laid) => read.retain(|(piece, _)| !of(piece, !laid)),
+            None => {
+                let open = PieceRead::Undecided(Open {
+                    cause: crate::dihedral_side::unread(ContactRead::RowOrder, band),
+                    within: [false; 2],
+                });
+                for (piece, got) in read.iter_mut() {
+                    if of(piece, false) || of(piece, true) {
+                        *got = open;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// What [`changes_over`] and [`crossing_beside`] read, `None` as the first.
+///
+/// A change is where the directions of the faces turn, so a crossing beside
+/// it is read by its angle alone: how little of a wall there is where it
+/// narrows ([`super::WallRun`]) says whether the piece past the change is a
+/// crease, which is its class's question and not where the change lies.
 ///
 /// # Errors
 ///
@@ -247,7 +363,7 @@ fn turns_along<T: Decide>(
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, super::Asked::Contact, band)?;
     let along = EdgeSpans::of(carrier, span)?;
     let narrower = |stretch| {
         let reach = faces.map(|face| reach_over(face, span, stretch, band));
@@ -261,14 +377,17 @@ fn turns_along<T: Decide>(
 }
 
 fn turns_of<T: Decide>(
-    first: Vec<Piece<T>>,
+    mut first: Vec<Piece<T>>,
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
 ) -> Turns<T> {
+    for piece in &mut first {
+        piece.runs.clear();
+    }
     let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let first_cuts = first.clone();
-    let read = explore(first, arms, None, END_DEPTH, band).into_iter();
+    let read = explore(first, arms, band).into_iter();
     let read = read.map(|piece| asked(piece, edge, arms, band)).collect();
     let (pieces, untold) = told(read, edge, arms, band);
     let mut turns = Turns {
@@ -464,7 +583,7 @@ impl<T: Decide> Told<'_, T> {
         let mut finer = Vec::with_capacity(between.len() + reads / 2);
         for (whole, halved) in between.into_iter().zip(halved) {
             match whole.got {
-                PieceRead::Undecided(cause) if halved => {
+                PieceRead::Undecided(Open { cause, .. }) if halved => {
                     let halves = whole
                         .piece
                         .halves(whole.piece.asks && cause.margin.is_invalid());
@@ -813,7 +932,7 @@ fn place<T: Decide>(
     let origins = first_cuts.iter().map(|cut| cut.origin);
     let (first, last) = (origins.clone().min()?, origins.max()?);
     // The part of a cut nearer its end than a class is read.
-    let nearest = 1_u64 << (HALVINGS - u32::from(DEPTH));
+    let nearest = 1_u64 << (HALVINGS - u32::from(SIDE_DEPTH));
     first_cuts
         .iter()
         .filter(|cut| cut.open.is_none() && (from.0..=to.0).contains(&cut.origin))
@@ -899,7 +1018,7 @@ pub(crate) fn place_at<T: Decide>(
     place: ChangePlace,
     band: Band,
 ) -> Option<Result<T, Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match row_pieces(faces, carrier, span, super::Asked::Contact, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };

@@ -942,6 +942,10 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// the joints asked after the pairs put back the keys before: no row or
 /// verdict differs, and not the filter (`dropped=1` held on both).
 ///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when an
+/// edge that is a crease as a whole came to record that and its sign, and none
+/// of its stations (C7): the stations' rows left the vector.
+///
 /// `min_clearance_neck`'s full key moved, and not the filter
 /// (`dropped=1` held, its certifying key and `plain_distance` unmoved),
 /// when a cap's name came to say its region (`Cap(end, region)`): its

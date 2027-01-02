@@ -874,9 +874,9 @@ promises. Here is how each is checked.
 - Where the normals agree and the class is undecided, check 4 keeps for
   the edge that its faces run on and that its turn is not told
   (`EdgeClass::Open`). It is no tangency, and the embedding question
-  concedes no zero rate beside it. *Not yet* where one station reads a
-  corner and another a tangency, which refuses
-  (`work/restfront/an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on.md`).
+  concedes no zero rate beside it. A corner at one station and a tangency
+  at another is one class, a crease's or an open edge's; a convex corner
+  and a concave one are two, and refuse.
 - *Not yet*: the class, and the thickness of a blade or a slit, are read
   at the farther face's run and by the angle alone
   (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,

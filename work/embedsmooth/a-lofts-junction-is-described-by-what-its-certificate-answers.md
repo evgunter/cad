@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-23
 priority: P1
 cost: M
-blocked_on: [a-rows-certificate-and-the-check-at-rest-read-its-contact-over-different-lengths, a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps, an-unread-edge-is-left-unmarked-not-refused-at-rest]
+blocked_on: [a-rows-certificate-and-the-check-at-rest-read-its-contact-over-different-lengths, an-unread-edge-is-left-unmarked-not-refused-at-rest]
 ---
 
 `state_junction` (`crates/sweep/src/loft.rs`) first states a junction as the row of both its walls. Where that description's certificate refuses (`ContactTurns`, `NotTransverse`, or an escalated `Transversality`), it writes the junction again as a curve of one wall. So a certificate's verdict selects a construction, which `crates/geom-core/README.md` forbids in those words.
@@ -43,7 +43,7 @@ The demo tour's 33 lofts (skinned, klein, project box, teapot, lily) state every
 | A square with a fifth vertex leaving a side's middle as `0.05·v²`, v-degree 3 | `ContactUndecided` | valid, unmarked | the second |
 
 1. **The row's certificate levers the contact at the edge's own extent and at no other arm** (`row_contact` in `crates/geom-brep/src/row_contact.rs` passes `extent` as both the crossing's arm and the touch's reach). The fold at rest levers a crossing at the reach of the wedge folded with each chart's curvature arm (`WedgeWalk::crossing_arm`), and a touch at the wedge's reach. So the two decide one junction differently: the 1e-9 rod reads smooth at rest and 1.7e-9 m, in band, at the certificate. A sine between ε and 10ε over the edge's length has no class there at any depth.
-2. **A crease that closes at an end whose first order leans the other way by less than ε as a distance** (2.7e-10 m here, from the skin's chord-length parameters). C7 calls it a crease. The reader concedes lower orders only where they are within the band as a sine, and it halves 10 times at most.
+2. **A crease that closes at an end whose first order leans the other way by less than ε as a distance** (2.7e-10 m here, from the skin's chord-length parameters). C7 calls it a crease. When the census was taken the reader conceded lower orders only where they were within the band as a sine, and halved 10 times at most. Since PR 10403 it reads the lean over the whole edge and halves 31 times, and what is left is a lean past ε at the reach that is within it as a distance.
 
 The first is the smaller step, and it alone does not close the row: some of those junctions are unmarked at rest too, so the fold cannot read them either. With an unread junction the certificate has to answer something other than a refusal, or the reader has to read it (`an-unread-edge-is-left-unmarked-not-refused-at-rest`).
 

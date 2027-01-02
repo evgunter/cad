@@ -1,16 +1,17 @@
 ---
 id: a-contact-reads-mixed-by-how-its-cover-was-cut
 kind: issue
-title: A contact's record, and whether it reads Mixed, turns on how the reader cut and ordered its pieces, so a box and its member can part with nothing left open
-status: open
+title: A touch along a cone's ruling is recorded by whichever factor decides it first, so a box and its member can part with nothing left open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
 refs: [a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps]
+closed: 2027-01-02
+pr: 10403
 ---
 
-Found on the draws of PR 10533 and by its review. The PR cures the same fault
-for a crossing and leaves these. Main has them too: the PR changes no answer.
+Found on the draws of PR 10533 and by its review.
 
 ## What
 
@@ -33,19 +34,15 @@ how the cover was cut.
 
 ## Measured
 
-250,000 drawn covers of one or two pieces, each read over a box and at one
-member of it, with no ruling and norms of one. The coefficients are drawn
-about the band's edges, so the rates are not a body's. Pairs whose records
-differ with nothing left open:
+6,000 drawn covers of one or two pieces, a quarter of them each about ε, the
+band's edge and unity, each read over a box and at two members, over a cone's
+ruling or none. Pairs with nothing left open on either side:
 
-| Box / member | Drawn | Differ, nothing open |
+| Both read | Over a ruling, differ | No ruling, differ |
 |---|---|---|
-| crossing / crossing | 15,821 | 0 |
-| touching / touching | 23,753 | 0 |
-| a jump of sign / the same | 300 | 0 |
-| mixed / mixed | 26,966 | 5,416 |
-| mixed / crossing | 68 | 68 |
-| mixed / a jump of sign | 277 | 194 |
+| a crease | 0 of 2,104 | 0 of 1,364 |
+| a touch | 128 of 1,876 | 0 of 136 |
+| mixed | 0 of 110 | 0 of 98 |
 
 One of the mixed / crossing pairs, on one piece at an arm and norms near one:
 the sine's coefficients are zero twice, then about 1e-8 for three, then about
@@ -65,26 +62,16 @@ of 132 pairs over a ruling differ, and none of 11 with no ruling. One of the
 
 ## What it costs
 
-Read from the code, none of it run on a document.
+Read from the code, none of it run on a document. The node stands, and
+`resolve::vdiff` finds the two runs parted with nothing left open. The leaf is
+refused and not split. **No document was seen to do so.**
 
-- **Where both read a touch and their records differ**, the node stands, and
-  `resolve::vdiff` finds the two runs parted with nothing left open. The leaf
-  is refused and not split.
-- **Where the box says `Mixed`**, it turns on who asked. Check 4 refuses the
-  edge (`edge_wedge`, `WedgeRefusal::Mixed`). A node that fails so is split
-  (`drive::classify_replay` answers `Bisect`), unless its record turned.
-- **A loft catches it and goes on.** `state_junction`
-  (`crates/sweep/src/loft.rs`) reads `CertifyError::ContactTurns` as
-  `OneWall::ContactTurns` and states the junction as one wall's image. So a
-  box may describe a junction otherwise than its witness does. Not traced:
-  whether check 4 stops that body.
+## Closed
 
-**No document was seen to do any of these.**
-
-## Before building
-
-EMBEDSMOOTH's
-`a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`
-rewrites this reader's ends on a ruling of Ev's (PR 9884): a station in an
-end's approach refutes nothing. That may cure the class; run the draws again
-after it.
+A touch's record was cured first (2026-12-26): it is one question and records
+its answer alone. PR 10403 took the rest. A crease's sign is two lengths of
+the whole edge (C7), each recorded as one decision, so neither the class nor
+the record turns on the cover's cuts, and no end is read by its order.
+`contact`'s row
+`a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms` draws
+both, creases and touches.

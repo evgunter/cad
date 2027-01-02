@@ -16,7 +16,7 @@
 //! products are taken in enclosures of the grown vectors.
 
 use geom_core::bracket_mid;
-use geom_core::interval::certified_hi;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Bounds, Interval, Real, Vec3};
 
 use super::measure::{FirstSpan, at, derived};
@@ -36,8 +36,30 @@ pub struct StrutCrossing {
     /// `(n × n')·S_s`, with `n` and `n'` the two charts' normals: its sign
     /// is the crossing's.
     pub turned: Interval,
-    /// The most that the sine between the normals is.
+    /// The least that the sine between the normals is, in magnitude.
+    pub sine_inf: f64,
+    /// The most that it is.
     pub sine_sup: f64,
+}
+
+/// How a wall crosses a plane along any of its rows, over the whole row
+/// ([`ScrewNet::along_row`]), or a cylinder along a column of it
+/// ([`ScrewNet::along_column`]).
+#[derive(Clone, Copy, Debug)]
+pub struct IsoCrossing {
+    /// `(n_wall × n)` along the row, `S_u`, or along the column, `S_s`: its
+    /// sign is the crossing's.
+    pub turned: Interval,
+    /// A bound from below of the sine between the normals, in magnitude: over
+    /// every point of the edge, and at the point of it where it is greatest.
+    pub sine_inf: (f64, f64),
+}
+
+/// The least that the sine is, in magnitude, of which `turned` is the
+/// product with the lengths of `over`.
+fn least_sine(turned: Interval, over: [V; 3]) -> f64 {
+    let [a, b, c] = over.map(Vec3::norm);
+    certified_lo(turned.abs() / (a * b * c)).max(0.0)
 }
 
 /// A section and its derivative at an end.
@@ -147,6 +169,7 @@ impl ScrewNet {
         let turned = n.cross(m).dot(s);
         Some(StrutCrossing {
             turned,
+            sine_inf: least_sine(turned, [n, m, s]),
             sine_sup: self.strut_sine(other, &turn, ((q, d), (p, c)), (n, m, s)),
         })
     }
@@ -184,12 +207,12 @@ impl ScrewNet {
     }
 
     /// **The crossing of the wall with a cylinder about its axis along a
-    /// column** `u`: an enclosure of `(n_wall × n)·S_s` over the whole column,
+    /// column** `u`, over the whole column, where its sine is one all along,
     /// `n` the cylinder's normal, outward. `apart` is above how far the two
     /// axes stand apart over the wall's heights. `None` where a number that
     /// it needs is not finite, or `u` is off the chart.
     #[must_use]
-    pub fn along_column(&self, u: f64, apart: f64) -> Option<Interval> {
+    pub fn along_column(&self, u: f64, apart: f64) -> Option<IsoCrossing> {
         let (q, d) = self.section_at(u)?;
         let turn = self.turn();
         let (s_u, s_s) = (self.along_section(&turn, d), self.along_screw(&turn, q));
@@ -199,8 +222,13 @@ impl ScrewNet {
         let twice = point(apart) * Interval::integer(2);
         let lean = certified_hi(twice / far + twice / self.of.rise.abs() + point(self.skew));
         let n = grown(Vec3::new(q.0 / far, q.1 / far, Interval::zero()), lean);
-        let turned = s_u.cross(s_s).cross(n).dot(s_s);
-        turned.ends().map(|_| turned)
+        let wall = s_u.cross(s_s);
+        let turned = wall.cross(n).dot(s_s);
+        let sine = least_sine(turned, [wall, n, s_s]);
+        turned.ends().map(|_| IsoCrossing {
+            turned,
+            sine_inf: (sine, sine),
+        })
     }
 
     /// The section and its derivative at `u`.
@@ -214,11 +242,11 @@ impl ScrewNet {
     }
 
     /// **The crossing of the wall with a plane of normal `n` along any of
-    /// its rows**: an enclosure of `(n_wall × n)·S_u` over the whole row,
-    /// the same for every row, and wide where `n` is not along the axis.
+    /// its rows**, over the whole row, the same for every row, and wide
+    /// where `n` is not along the axis.
     /// `None` where a number that it needs is not finite.
     #[must_use]
-    pub fn along_row(&self, n: Vec3<Interval>) -> Option<Interval> {
+    pub fn along_row(&self, n: Vec3<Interval>) -> Option<IsoCrossing> {
         let frame = &self.of.screw.frame;
         let axial = n.dot(frame.axis());
         // What of `n` lies across the axis turns with the row, so every
@@ -226,13 +254,25 @@ impl ScrewNet {
         let across = size((n.dot(frame.u_ref()), n.dot(frame.v_ref()))) + self.skew;
         let side = Interval::from_bounds(-across, across);
         let n = Vec3::new(side, side, axial);
-        let mut out: Option<(f64, f64)> = None;
+        let mut out: Option<[(f64, f64); 2]> = None;
         for (s_u, s_s) in self.partials() {
-            let turned = s_u.cross(s_s).cross(n).dot(s_u).ends()?;
-            out = Some(out.map_or((turned.lo(), turned.hi()), |(lo, hi)| {
-                (lo.min(turned.lo()), hi.max(turned.hi()))
-            }));
+            let wall = s_u.cross(s_s);
+            let turned = wall.cross(n).dot(s_u);
+            let sine = least_sine(turned, [wall, n, s_u]);
+            let ends = turned.ends()?;
+            out = Some(out.map_or(
+                [(ends.lo(), ends.hi()), (sine, sine)],
+                |[(lo, hi), (least, most)]| {
+                    [
+                        (lo.min(ends.lo()), hi.max(ends.hi())),
+                        (least.min(sine), most.max(sine)),
+                    ]
+                },
+            ));
         }
-        out.map(|(lo, hi)| Interval::from_bounds(lo, hi))
+        out.map(|[(lo, hi), sine_inf]| IsoCrossing {
+            turned: Interval::from_bounds(lo, hi),
+            sine_inf,
+        })
     }
 }

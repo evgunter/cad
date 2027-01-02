@@ -10,9 +10,12 @@
 use super::{SCALAR, Scalar as T};
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use crate::construction::{FaceSurface, MefSite, MevSite};
-use crate::{Body, FaceKey};
+use crate::{Body, EulerOpError, FaceKey};
 use geom::{Curve3, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, EqualCylinderSection, FaceSense, SurfacePair};
+use geom_brep::{
+    CertCheck, CertifyError, EdgeCurveSpec, EdgeDescriptionSpec, EqualCylinderSection, FaceSense,
+    SurfacePair,
+};
 use geom_core::test_support::{RawEnds as _, fixture};
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -77,12 +80,15 @@ fn directed(pair: (SurfacePair, bool), c: &Curve3<T>, (from, to): (f64, f64)) ->
 }
 
 /// The lens and its wall, `B`'s wall and cap.
+#[derive(Debug)]
 struct CutLens {
     body: Body<T>,
     walls: [FaceKey; 2],
 }
 
-fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
+/// The lens cut at `h`, its edges stated as loci of the pair where `on_pair`
+/// and as sections of it else, or the edge door's refusal of one of them.
+fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> Result<CutLens, EulerOpError> {
     let tol = Tol::witness();
     let (s, c) = theta.sin_cos();
     let wall = |axis: Vec3<T>, u: Vec3<T>| Surface::Cylinder {
@@ -140,16 +146,14 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
         .unwrap();
     let ka = body.add_surface(sa);
     let pair = (SurfacePair::new(ka, kb), on_pair);
-    let a = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            p1,
-            directed(pair, &e1, (q, t1)),
-            tol,
-        )
-        .unwrap();
+    let a = body.mev(
+        MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+        p1,
+        directed(pair, &e1, (q, t1)),
+        tol,
+    )?;
     let rim = Curve3::circle(
         Point3::new(fixture(0.0), fixture(0.0), fixture(h)),
         v(0.0, 0.0, 1.0),
@@ -158,21 +162,19 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
     );
     let kc = body.add_surface(cap.clone());
     let turn = |p: Point3<T>| mid(p.y).atan2(mid(p.x));
-    let b = body
-        .mev(
-            MevSite::Fan {
-                he1: a.he_minus,
-                he2: a.he_minus,
-            },
-            p2,
-            directed(
-                (SurfacePair::new(ka, kc), on_pair),
-                &rim,
-                (turn(p1), turn(p2)),
-            ),
-            tol,
-        )
-        .unwrap();
+    let b = body.mev(
+        MevSite::Fan {
+            he1: a.he_minus,
+            he2: a.he_minus,
+        },
+        p2,
+        directed(
+            (SurfacePair::new(ka, kc), on_pair),
+            &rim,
+            (turn(p1), turn(p2)),
+        ),
+        tol,
+    )?;
     body.mef(
         MefSite::Chords {
             he1: b.he_minus,
@@ -184,8 +186,7 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
             sense: FaceSense::ALONG,
         },
         tol,
-    )
-    .unwrap();
+    )?;
     let holds = |body: &Body<T>, from, to| {
         let all: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
         all.into_iter()
@@ -228,8 +229,7 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
             sense: FaceSense::ALONG,
         },
         tol,
-    )
-    .unwrap();
+    )?;
     let walls = [holds(&body, vn, v1), holds(&body, vn, v2)];
     let top = body
         .faces()
@@ -246,18 +246,25 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
         }
     }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    CutLens { body, walls }
+    Ok(CutLens { body, walls })
 }
 
-/// The crossing angles and radii the rows cut the lens at.
-const SHAPES: [(f64, f64); 6] = [
-    (1.0, core::f64::consts::FRAC_PI_2),
-    (1.0, 1.0),
-    (1.0, 0.3),
-    (3.0, core::f64::consts::FRAC_PI_2),
-    (3.0, 1.0),
-    (3.0, 0.3),
+/// The radii the rows cut the lens at, and its crossing angles, each with the
+/// least of [`BANDS`] at which the two arcs out of the node, as sections of
+/// the walls, are creases the edge door certifies: the walls part past the
+/// band along the arcs themselves, which the walls' angle there says and the
+/// parting over the cap does not.
+const RADII: [f64; 2] = [1.0, 3.0];
+const ANGLES: [(f64, f64); 4] = [
+    (1.65, 0.5),
+    (core::f64::consts::FRAC_PI_2, 0.9),
+    (1.0, 0.95),
+    (0.3, 30.0),
 ];
+
+/// How many bands apart the two walls stand at most, over the cap: under one
+/// and past one.
+const BANDS: [[f64; 4]; 2] = [[0.2, 0.5, 0.9, 0.95], [1.5, 3.0, 30.0, 300.0]];
 
 /// The cap's height at which the two walls stand `bands` bands apart at
 /// most, over the cap: `h²/2r` at every crossing angle.
@@ -265,61 +272,106 @@ fn height(r: f64, bands: f64) -> f64 {
     (2.0 * r * bands * band().escalate()).sqrt()
 }
 
-/// **A lens whose two walls stand within the band of each other is refused
-/// before the embedding question is asked**: cut where they part by half a
-/// band, nine tenths, one and a half and three at most, at each of
-/// [`SHAPES`]. The arcs the walls share are no section the edge door
-/// certifies, the walls' angle along them times their run being in the
-/// band; and stated as loci of the pair instead, tier 3 refuses the body at
-/// those edges, their dihedral in the band or no intrinsic edge. The
-/// pencil at the node holds no parting to a length, so this is what keeps
-/// such a lens from being read `Embedded`. Red if one passes tier 3.
-#[test]
-fn a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs() {
-    for (r, theta) in SHAPES {
-        for bands in [0.5, 0.9, 1.5, 3.0] {
-            let what = format!("{SCALAR}, r {r}, θ {theta}, {bands} bands apart");
-            let h = height(r, bands);
-            let section = std::panic::catch_unwind(|| cut_lens(r, theta, h, false));
-            assert!(section.is_err(), "{what}: the arcs are certified sections");
-            let lens = cut_lens(r, theta, h, true);
-            let tier_3 = crate::geometric(&lens.body, Tol::witness()).map(|_| ());
-            let at_an_arc = |e: &crate::ValidationError| {
-                matches!(
-                    e,
-                    crate::ValidationError::SliverDihedral { .. }
-                        | crate::ValidationError::TransverseNotIntrinsic { .. }
-                )
-            };
+/// The lens of sections cut at `bands`, or `None` where the edge door refuses
+/// its first arc, as it has to below `certified`: undecided whether the walls
+/// cross along it, at one of its samples.
+fn sections(r: f64, theta: f64, bands: f64, certified: f64) -> Option<CutLens> {
+    let what = format!("{SCALAR}, r {r}, θ {theta}, {bands} bands apart");
+    match cut_lens(r, theta, height(r, bands), false) {
+        Ok(lens) => {
+            assert!(bands >= certified, "{what}: the arcs certify");
+            Some(lens)
+        }
+        Err(refused) => {
+            assert!(bands < certified, "{what}: {refused:?}");
             assert!(
-                matches!(&tier_3, Err(found) if found.iter().any(at_an_arc)),
-                "{what}: {tier_3:?}"
+                matches!(
+                    refused,
+                    EulerOpError::DescriptionUncertified {
+                        error: CertifyError::Escalated {
+                            check: CertCheck::Transversality,
+                            ..
+                        },
+                        ..
+                    }
+                ),
+                "{what}: {refused:?}"
             );
+            None
+        }
+    }
+}
+
+/// **A lens whose two walls nowhere part past the band is refused before
+/// the embedding question is asked**: cut where they part by a fifth of a
+/// band to nearly one at most, at each of [`RADII`] and [`ANGLES`]. The arcs
+/// the walls share are no sections the edge door certifies, or, where they
+/// are creases, the cap's two edges leave each of its corners along one ray
+/// to within the band, and tier 3 cannot say how: `TiedVertexUnread` at both.
+/// That is the one check that reads the lens too thin, since each arc is a
+/// crease whose folded faces open from the node. Stated as loci of the pair
+/// instead, the arcs are refused as no intrinsic edges, or as dihedrals in
+/// the band. The pencil at the node holds no parting to a length, so this is
+/// what keeps such a lens from being read `Embedded`. Red if one passes
+/// tier 3.
+#[test]
+fn a_lens_cut_short_in_the_band_is_refused_before_it_is_embedded() {
+    use crate::ValidationError as V;
+    for r in RADII {
+        for (theta, certified) in ANGLES {
+            for bands in BANDS[0] {
+                let what = format!("{SCALAR}, r {r}, θ {theta}, {bands} bands apart");
+                let refused = |lens: &CutLens| {
+                    let tier_3 = crate::geometric(&lens.body, Tol::witness());
+                    tier_3.map(|_| ()).expect_err(&what)
+                };
+                if let Some(lens) = sections(r, theta, bands, certified) {
+                    let found = refused(&lens);
+                    let tied = |e: &&V| matches!(e, V::TiedVertexUnread { .. });
+                    assert_eq!(found.iter().filter(tied).count(), 2, "{what}: {found:?}");
+                    let of_an_edge =
+                        |e: &V| matches!(e, V::SliverDihedral { .. } | V::MixedDihedral { .. });
+                    assert!(!found.iter().any(of_an_edge), "{what}: {found:?}");
+                }
+                let found = refused(&cut_lens(r, theta, height(r, bands), true).expect(&what));
+                let at_an_arc = |e: &V| {
+                    matches!(
+                        e,
+                        V::SliverDihedral { .. } | V::TransverseNotIntrinsic { .. }
+                    )
+                };
+                assert!(found.iter().any(at_an_arc), "{what}: {found:?}");
+            }
         }
     }
 }
 
 /// **A lens cut short past the band is embedded**: the walls, and the whole
-/// body, cut where the walls part by thirty and three hundred bands at
-/// most, at each of [`SHAPES`]. Red if the pencil holds the parting at
-/// the node to a length the cut takes away.
+/// body, cut where the walls part by one and a half to three hundred bands at
+/// most, at each of [`RADII`] and [`ANGLES`] whose arcs the edge door
+/// certifies there ([`sections`]). Red if the pencil holds the parting
+/// at the node to a length the cut takes away.
 #[test]
 fn a_lens_cut_short_past_the_band_is_embedded() {
-    for (r, theta) in SHAPES {
-        for bands in [30.0, 300.0] {
-            let lens = cut_lens(r, theta, height(r, bands), false);
-            let of = crate::geometric(&lens.body, Tol::witness()).expect("tier 3 passes");
-            let all = lens.body.faces().map(|(k, _)| k).collect();
-            for faces in [lens.walls.to_vec(), all] {
-                let budgets = Budgets {
-                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                    max_cell_pairs: 65_536,
+    for r in RADII {
+        for (theta, certified) in ANGLES {
+            for bands in BANDS[1] {
+                let Some(lens) = sections(r, theta, bands, certified) else {
+                    continue;
                 };
-                let got = crate::clearance::embedded(&of, faces, band(), budgets).verdict;
-                assert!(
-                    matches!(got, Embedding::Embedded),
-                    "{SCALAR}, r {r}, θ {theta}, {bands} bands apart: {got:?}"
-                );
+                let of = crate::geometric(&lens.body, Tol::witness()).expect("tier 3 passes");
+                let all = lens.body.faces().map(|(k, _)| k).collect();
+                for faces in [lens.walls.to_vec(), all] {
+                    let budgets = Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    };
+                    let got = crate::clearance::embedded(&of, faces, band(), budgets).verdict;
+                    assert!(
+                        matches!(got, Embedding::Embedded),
+                        "{SCALAR}, r {r}, θ {theta}, {bands} bands apart: {got:?}"
+                    );
+                }
             }
         }
     }

@@ -1933,10 +1933,16 @@ mod tests {
             let held = net
                 .along_row(axis.map(Interval::from_f64))
                 .expect("a plane square to the axis");
+            let (least, most) = held.sine_inf;
+            let held = held.turned;
+            let mut greatest: f64 = 0.0;
             for i in 0..=20 {
                 for v in [0.0, 0.41] {
                     let (n, jet) = normal(fit, f64::from(i) / 20.0, v);
                     let turned = n.cross(axis).dot(jet.du) * net.spans().1;
+                    let sine = (long(n.cross(axis)) / long(n)).abs();
+                    assert!(least > 0.0 && least <= sine, "{name}: {least:e} {sine:e}");
+                    greatest = greatest.max(sine);
                     assert!(
                         holds(held, turned, 1e-9 * turned.abs()),
                         "{name}: {held:?} {turned:e}"
@@ -1950,7 +1956,10 @@ mod tests {
             let beside = net.along_row(
                 Vec3::new(2.0, 1.0, -2.0).map(Interval::from_f64) / Interval::from_f64(3.0),
             );
-            assert!(beside.is_none_or(|x| x.ends().is_none_or(|e| e.lo() < 0.0 && e.hi() > 0.0)));
+            assert!(most <= greatest * 1.01, "{name}: {most:e} {greatest:e}");
+            assert!(
+                beside.is_none_or(|x| x.turned.ends().is_none_or(|e| e.lo() < 0.0 && e.hi() > 0.0))
+            );
         }
     }
 
@@ -2422,10 +2431,14 @@ mod tests {
                     noisy || !bare_holds,
                     "{name}: no distance is off the clean net's"
                 );
-                let row = net.along_row(axis.map(Interval::from_f64)).expect("a row");
+                let row = net
+                    .along_row(axis.map(Interval::from_f64))
+                    .expect("a row")
+                    .turned;
                 let bare = clean
                     .along_row(axis.map(Interval::from_f64))
-                    .expect("a row");
+                    .expect("a row")
+                    .turned;
                 let mut seen = false;
                 for i in 0..=40 {
                     for j in 0..=40 {

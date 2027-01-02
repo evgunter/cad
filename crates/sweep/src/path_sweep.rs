@@ -291,8 +291,7 @@ pub enum PathSweepError {
         /// The rim's wedge's escalation, whole.
         escalation: geom_brep::WedgeEscalation,
     },
-    /// A cap rim reads a crease at one station and smooth at its
-    /// neighbour.
+    /// The readings of a cap rim's wedge disagree along it.
     SmoothJoinRefuted {
         /// The rim.
         edge: EdgeKey,

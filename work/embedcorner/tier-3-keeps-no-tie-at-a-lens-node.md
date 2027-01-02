@@ -55,12 +55,10 @@ What the unit makes true:
   (`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`,
   whose reading this is). It shares its form with the link's lens reading
   (`link::second_order`) and does not make a second one.
-- Where a rim is a shared crease, tier 3 takes the sign of check 4's
-  closing reading (`geom_brep::contact::end_read`, kept with its end as
-  `Tier3Facts::closes`) and does not decide that number again. It
-  is the crease's sign to within ε, as a distance between the faces, and
-  not the sine's derivative at the vertex, nor the order that they close at
-  (`geom_brep::contact::CreaseCloses`).
+- Where a rim is a shared crease, the side is read at the vertex, once, and
+  compared with the crease's sign. Check 4 reads the crease's sign over the
+  whole edge, to within ε as a distance between the faces, and keeps nothing
+  of its ends (`Tier3Facts`).
 - `injective::pencil` and its one-arc form keep the factors' signs and the
   rest within ε, look the fact up, hold the side they prove to it, and lose
   every rate levered at an extent. With no fact the question refuses,

@@ -199,6 +199,8 @@ fn a0_alone() -> SymRules {
 /// After its box, each certification asks the one length the edge's line
 /// carrier stores against the rounding reach (`geom_brep::SessionBoxRead::StoredReach`):
 /// 464/601 → 464/625.
+/// Then an edge that is a crease as a whole records that and its sign, and
+/// none of its stations (C7): 464/625 → 464/469.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;

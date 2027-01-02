@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-23
 priority: P1
 cost: M
-blocked_on: [10099, a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps]
+blocked_on: [10099]
 ---
 
 

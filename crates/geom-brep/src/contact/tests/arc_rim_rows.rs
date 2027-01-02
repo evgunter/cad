@@ -198,8 +198,15 @@ fn read_stated<T: Decide + Debug>(pair: [&Rim; 2], ends: (T, T), r: T) -> (Strin
             .unwrap()
             .unwrap()
     });
-    let got = net_pieces(&edge, &rows[0], Partner::Row(&rows[1]), span, band())
-        .and_then(|cover| decide_cover(cover, arms, None, band()));
+    let got = net_pieces(
+        &edge,
+        &rows[0],
+        Partner::Row(&rows[1]),
+        span,
+        Asked::Contact,
+        band(),
+    )
+    .and_then(|cover| decide_cover(cover, arms, None, band()));
     said(got, &bracket.finish())
 }
 
@@ -212,7 +219,7 @@ fn said<T: Decide + Debug>(
         Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
         Ok(Contact::Touching) => "Touching".to_owned(),
         Ok(Contact::Mixed { .. }) => "Mixed".to_owned(),
-        Ok(Contact::Crossings { .. }) => "Crossings".to_owned(),
+        Ok(Contact::Crossings) => "Crossings".to_owned(),
         Err(cause) => format!("undecided on {:?}", cause.predicate),
     };
     let decided = log
@@ -413,8 +420,8 @@ fn an_arc_rims_forms_run_with_the_edge() {
 /// part of its walls' row reads as all of it does, one that ends within the
 /// band past a joint of either wall reads its crease, and a crease that
 /// closes at an end is one, on whichever side. Red where a stretch before a
-/// joint beside the vertex is read by itself, or a closing end is not read
-/// one order down.
+/// joint beside the vertex refutes the crease, or a point within the band at
+/// an end does.
 #[test]
 fn an_arc_ends_at_its_vertices() {
     let e = band().zero();
@@ -562,16 +569,13 @@ fn a_class_of_two_walls_along_an_arc_holds_about_it() {
 
 /// Two walls that rise `0.2` from an arc of angle `rows[k].0` in `rows[k].1`
 /// sub-arcs, one sliding by `slide` along it as it goes and one by `-slide`, the
-/// second leaning out by `lean`: they lie in one cone's band but for the
-/// lean.
+/// second leaning out so that its far row is `lean` off the first's cone:
+/// they lie in one cone's band but for the lean.
 fn sliding(rows: [(f64, usize); 2], slide: f64, lean: f64) -> [Rim; 2] {
+    let height = 0.2;
     [
-        Rim::of(rows[0].0, rows[0].1, [0.0, slide, 0.2]),
-        Rim::of(
-            rows[1].0,
-            rows[1].1,
-            [0.2 * lean.sin(), -slide, 0.2 * lean.cos()],
-        ),
+        Rim::of(rows[0].0, rows[0].1, [0.0, slide, height]),
+        Rim::of(rows[1].0, rows[1].1, [lean, -slide, height]),
     ]
 }
 
@@ -716,7 +720,15 @@ fn a_map_that_turns_back_reads_no_class() {
         let rows = [stated_row(&wall, ends, 1.0), stated_row(&later, ends, 1.0)];
         let carrier = unit(1.0);
         let edge = EdgeSpans::of(&carrier, ends).unwrap();
-        let pieces = net_pieces(&edge, &rows[0], Partner::Row(&rows[1]), ends, band()).unwrap();
+        let pieces = net_pieces(
+            &edge,
+            &rows[0],
+            Partner::Row(&rows[1]),
+            ends,
+            Asked::Contact,
+            band(),
+        )
+        .unwrap();
         let pairings: Vec<_> = pieces.iter().filter(|p| p.open.is_some()).collect();
         assert!(!pairings.is_empty(), "the joints' order is open");
         let read = pairings
@@ -742,8 +754,15 @@ fn a_short_arcs_run_is_its_length() {
     let carrier = unit(r);
     let edge = EdgeSpans::of(&carrier, (0.0, angle)).unwrap();
     let [one, other] = walls.map(|wall| stated_row(&wall, (0.0, angle), r));
-    let got = net_pieces(&edge, &one, Partner::Row(&other), (0.0, angle), band())
-        .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
+    let got = net_pieces(
+        &edge,
+        &one,
+        Partner::Row(&other),
+        (0.0, angle),
+        Asked::Contact,
+        band(),
+    )
+    .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
     assert!(matches!(got, Ok(Contact::Crossing(_))), "{got:?}");
 }
 
