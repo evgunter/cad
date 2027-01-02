@@ -2724,9 +2724,8 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). It does not say that a general carrier has an
-/// image on its chart: that is [`unprojected`]'s question. A spline operand's pair is the plane ×
-/// NURBS lane's ([`plane_nurbs_limbs`]).
+/// ([`analytic_rung3`]). A spline operand's pair is the plane × NURBS
+/// lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
@@ -2736,30 +2735,6 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// edge, as limb 2 read it against each operand ([`crate::BandReading`]), in
 /// the operands' order.
 pub type CarrierOff = [crate::OffBy; 2];
-
-/// **Whether `kind` is an analytic kind on whose chart no general carrier
-/// has an image yet**: its parallels and its meridians are imaged in closed
-/// form, and the projected lane, which any other carrier needs, is not
-/// written on it. The lane's doors ask this before they read a margin, so
-/// their refusal names the kind. `false` for a spline, which the spline
-/// lanes read, and for an elliptic cylinder, whose images are the round
-/// cylinder's that it is the stretch of (`pcurve_cache::projected`'s
-/// `lane_of`). Matched exhaustively so a new kind decides here.
-#[must_use]
-pub const fn unprojected(kind: geom::SurfaceKind) -> bool {
-    match kind {
-        geom::SurfaceKind::Spheroid => true,
-        geom::SurfaceKind::Plane
-        | geom::SurfaceKind::Cylinder
-        | geom::SurfaceKind::EllipticCylinder
-        | geom::SurfaceKind::Cone
-        | geom::SurfaceKind::Sphere
-        | geom::SurfaceKind::Torus
-        | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
-        | geom::SurfaceKind::Approx => false,
-    }
-}
 
 /// **The between-samples certificate of a rung-3 carrier between two
 /// ANALYTIC surfaces** — C2's limbs, the edge certificate's own (C2:

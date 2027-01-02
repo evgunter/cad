@@ -165,7 +165,8 @@ pub(crate) fn spline_trim(
 /// **Where `n` passes `p`** at the file's band, one parameter a pass, read
 /// from every stop of the walk ([`crate::chart::walk`]) that is no further
 /// from `p` than the stops beside it. Two of them are one pass where the curve
-/// halfway between them is at `p` too.
+/// halfway between them is at `p` too: named twice, a pass of a closed curve's
+/// vertex would be a run from itself to itself, the shortest there is.
 ///
 /// It is a reading and no certificate: a pass that the walk steps over is not
 /// found, and the edge is then its stretch between its vertices' nearest points.
@@ -370,6 +371,26 @@ mod tests {
     use crate::interpret::{AgreesAt, FileBand, Reading, Refusal};
     use geom::Curve3;
     use geom_core::{Point3, Vec3};
+
+    /// **A pass between two stops of the walk is one pass**, where both are as
+    /// near to the point.
+    #[test]
+    fn a_pass_between_two_stops_is_named_once() {
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ends = [0.0, 1.0].map(|x| Point3::new(x, 0.0, 0.0));
+        let line = geom::NurbsCurve3::new(knots, ends.to_vec(), vec![1.0; 2]).unwrap();
+        let whole = Curve3::Nurbs(std::sync::Arc::new(line.clone()));
+        let walk = crate::chart::walk(&whole, line.domain());
+        let [a, b] = [walk[1], walk[2]];
+        let middle = geom::mid_param(a, b);
+        let p = line.eval(middle);
+        assert_eq!(line.eval(a).distance(p), line.eval(b).distance(p));
+        let found = super::passes(&line, p, FileBand::test(1e-9));
+        assert!(
+            matches!(found[..], [t] if (t - middle).abs() < 1e-9),
+            "{found:?}"
+        );
+    }
 
     /// **A whole turn or more is told from a curve that goes over itself.**
     /// A helix of two turns is run as far as its vertices stand, all of it
