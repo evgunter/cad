@@ -4,7 +4,7 @@ kind: issue
 title: main red (fuzz): a circle nearly along a cone's parallel crosses it and the crossing is not met, seed 0x60f75ce347ed6018
 status: dispatched
 opened: 2026-12-27
-priority: P0
+priority: P3
 cost: M
 branch: oneround/circle-cone-missed-crossing
 ---
@@ -46,4 +46,4 @@ the row moves to ONEROUND, whose PR 11711 owns both, at the band its filer
 gave it. Not from nearpoint: no nearpoint PR touches `cone_end_rows` or the
 conic roots it reads.
 
-**Band (ONEROUND, 2027-01-02).** P0: a live wrong answer.
+**Traced (ONEROUND, 2027-01-02): the answer is right, and the test misreads it.** The reader answers one `Touch` at 3.1416346. Two true roots stand beside it, 3.1408426 and 3.1424267, and between them the circle dips 0.48 ε past the cone, which at the zero band is a touch. The test's judge, `conic_oracle::settled_outside`, lets an inside meeting account for one true root only, so the second reads as not met. The judge is mended, the seed becomes a row that asserts the touch, and a search of near-coaxial conics looks for a real miss. P3.
