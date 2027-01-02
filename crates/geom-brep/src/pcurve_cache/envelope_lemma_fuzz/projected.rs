@@ -2514,7 +2514,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     };
     let hull = lane
         .projected_hull(
-            &image,
+            (&image, (0, image.pieces() - 1)),
             net,
             &cylinder,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
@@ -2563,7 +2563,7 @@ fn an_uncertified_sector_bound_escalates() {
     };
     let hull = lane
         .projected_hull(
-            &image,
+            (&image, (0, image.pieces() - 1)),
             net,
             &torus,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
@@ -2633,7 +2633,7 @@ fn the_hull_lane_reads_an_uncertified_control_as_escalating() {
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
     let hull = lane
         .projected_hull(
-            &image,
+            (&image, (0, image.pieces() - 1)),
             &corrupt,
             &torus,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
@@ -2689,7 +2689,7 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
     image.carrier = FramedCarrier::Net(Arc::new(corrupt.clone()));
     let hull = lane
         .projected_hull(
-            &image,
+            (&image, (0, image.pieces() - 1)),
             &corrupt,
             &cylinder,
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),

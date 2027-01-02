@@ -2893,7 +2893,8 @@ impl<T: Real> Pcurve<T> {
 #[derive(Clone, Debug)]
 pub(crate) struct ProjectedHull {
     /// Per piece of the stored image, in order: the lower bound of
-    /// `x′`, and of the tube's `X′` (`+∞` off a torus).
+    /// `x′`, and of the tube's `X′` (`+∞` off a torus). NaN, which passes no
+    /// check, at a piece that the edge does not meet.
     pub(crate) pieces: Vec<PieceHull>,
     /// Per part of the re-derived twin net (each knot span cut into
     /// equal parts, and at the caller's cuts): its parameter
@@ -4990,7 +4991,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 }
                 _ => apex_cuts(image, &twin_net, band),
             };
-            let hull = lane.projected_hull(image, &twin_net, surface, parts, &cuts)?;
+            let hull = lane.projected_hull((image, (lo, hi)), &twin_net, surface, parts, &cuts)?;
             for &k in &met {
                 hull_sector::<T>(&hull.pieces[k], k, &image.chart, image.positivity(), band)?;
             }
