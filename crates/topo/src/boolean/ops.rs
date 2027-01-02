@@ -256,12 +256,9 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// The face pairs those coincidences glue, in their order
     /// ([`GlueVerdict`]).
     pub verdicts: Vec<GlueVerdict<T>>,
-    /// **The face pairs the op decided on one carrier and found meeting
-    /// nowhere**, A's face then B's: no coincidence, so none of
-    /// [`Self::verdicts`] and no row. An edge of either face lies on the
-    /// other's carrier all the same, which a step of an n-ary fold needs
-    /// where that edge also bounds a face that does meet the other's.
-    pub unmet: Vec<(FaceKey, FaceKey)>,
+    /// The kernel's own note to a step of an n-ary fold
+    /// ([`super::OneCarrierUntouched`]).
+    pub one_carrier_untouched: super::OneCarrierUntouched,
     /// Per face of [`Self::body`], and per discard row of
     /// [`Self::naming`], exactly the operand faces whose area it holds,
     /// operand A at place 0 and B at place 1, read from the naming's
@@ -1222,6 +1219,34 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+impl<T: AtRestPolicy> BooleanBody<T> {
+    /// **The result's face pairs read back to other operands**, each face
+    /// through `read`: its verdicts, and its pairs on one carrier that never
+    /// touch. [`Self::coincidences`] is read back first. Where two pieces of
+    /// one face were read apart they are one face here, and a face touches
+    /// where any piece of it does, so a pair that a row holds is no longer
+    /// one that never touches.
+    pub(super) fn respell_face_pairs(
+        &mut self,
+        read: impl Fn(Operand, FaceKey) -> Result<FaceKey, BooleanError>,
+    ) -> Result<(), BooleanError> {
+        for v in &mut self.verdicts {
+            (v.a, v.b) = (read(Operand::A, v.a)?, read(Operand::B, v.b)?);
+        }
+        let mut pairs = BTreeSet::new();
+        for &(a, b) in &self.one_carrier_untouched.0 {
+            pairs.insert((read(Operand::A, a)?, read(Operand::B, b)?));
+        }
+        for row in &self.coincidences {
+            if let Some(pair) = row.face_pair() {
+                pairs.remove(&pair);
+            }
+        }
+        self.one_carrier_untouched.0 = pairs.into_iter().collect();
+        Ok(())
+    }
+}
+
 /// [`boolean_op_with`], its coincidences `given` where they are a fold
 /// step's of the n-ary door ([`super::nary`]): `Some` makes its glued pairs
 /// the operation's only coincidences, and it decides none of its own.
@@ -1690,7 +1715,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let substituted = connected.fates.substituted.clone();
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
-    let unmet = red.unmet.clone();
+    let one_carrier_untouched = super::OneCarrierUntouched(red.one_carrier_untouched.clone());
     let tangent_partings = red.tangent_partings.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
@@ -1893,7 +1918,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &point_touches,
             &tangent_partings,
         ),
-        unmet,
+        one_carrier_untouched,
         coincidences,
     }))
 }
@@ -2469,16 +2494,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // cut operands ([`crate::coincidence`]), through the one
         // door ([`spell`]).
         respell_through_cuts(&mut out.coincidences, cuts)?;
-        for (fa, fb) in &mut out.unmet {
-            *fa = cuts[0].input_face(*fa);
-            *fb = cuts[1].input_face(*fb);
-        }
-        // One piece of a cut face can meet where another does not.
-        let rows = &out.coincidences;
-        out.unmet
-            .retain(|&pair| rows.iter().all(|row| row.face_pair() != Some(pair)));
-        out.unmet.sort_unstable();
-        out.unmet.dedup();
+        out.respell_face_pairs(|operand, face| Ok(cuts[operand.index()].input_face(face)))?;
         // The output stage closed every cut, so no row reads a cut
         // as an edge. A row's edge is the cut operand's edge the
         // classified piece lies on, never a piece the join split off
@@ -10460,7 +10476,9 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &red.point_touches,
                     &red.tangent_partings,
                 ),
-                unmet: red.unmet.clone(),
+                one_carrier_untouched: super::OneCarrierUntouched(
+                    red.one_carrier_untouched.clone(),
+                ),
                 coincidences,
             }))
         }
@@ -10832,7 +10850,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             &red.point_touches,
             &red.tangent_partings,
         ),
-        unmet: red.unmet.clone(),
+        one_carrier_untouched: super::OneCarrierUntouched(red.one_carrier_untouched.clone()),
         coincidences,
     }))
 }

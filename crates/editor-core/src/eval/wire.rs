@@ -5664,7 +5664,7 @@ fn in_member_space(
         (a, b) => unreachable!(
             "fold step {step} decided {:?} between cells made of several member \
              cells ({a:?}, {b:?}), though a step runs with the pairwise verdicts given and \
-             decides no carrier pair itself",
+             glues no carrier pair of its own",
             row.relation
         ),
     };
@@ -5768,7 +5768,7 @@ fn saying_so(
 /// every member order, and the edge pieces each judgement classified are
 /// the senses the node's vertices read (N2, [`names::UnionPairSenses`]).
 /// **One verdict per carrier pair**: the kernel gives each step the
-/// verdicts on the member it joins, and the step decides no carrier pair
+/// verdicts on the member it joins, and the step glues no carrier pair
 /// of its own; the member faces each face holds are the last step's
 /// holdings ([`topo::NaryStep::holdings`], which [`names::UnionFold`]
 /// reads). A refusal only a step raises
@@ -8030,7 +8030,7 @@ mod union_row_tests {
     /// no step decides, since a step runs with the pairwise verdicts
     /// given, so one that would be rewritten is a kernel bug.
     #[test]
-    #[should_panic(expected = "decides no carrier pair itself")]
+    #[should_panic(expected = "glues no carrier pair of its own")]
     fn a_fold_row_on_a_face_made_of_two_panics() {
         let union = RecipeNodeId::new(0, 9);
         let own = VarId::new(1, 9);

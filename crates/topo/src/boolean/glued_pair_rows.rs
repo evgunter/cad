@@ -1141,15 +1141,16 @@ fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
 }
 
 /// **A fold step reads a pair it is told of over its own two faces**
-/// ([`super::Given::unmet`]): a fact handed on is where to look, and is not
-/// what is held. A post stands in the notch of a U, tilted by a fifth of ε a
+/// ([`super::Given::one_carrier_untouched`]): a fact handed on is where to
+/// look, and is not what is held. A post stands in the notch of a U, tilted by a fifth of ε a
 /// unit about the edge its base has in the U's ground plane. Beside a U three
 /// units long the two bases are on one carrier, and the step holds them so,
 /// with nothing glued. The same post beside a U sixty units long, whose far
 /// end is past the band from the post's plane, is told the same and holds
-/// nothing; nor does it of a post raised into the band, or past it.
+/// nothing; nor does it of a post raised into the band, or past it. Each is
+/// read with either body first, since the reading is over both faces.
 #[test]
-fn a_step_holds_an_unmet_pair_only_over_the_faces_it_was_read_over() {
+fn a_step_holds_a_told_pair_only_over_its_own_two_faces() {
     let u = |long: f64| {
         let sides = [
             (0.0, 0.0),
@@ -1202,21 +1203,66 @@ fn a_step_holds_an_unmet_pair_only_over_the_faces_it_was_read_over() {
         ("raised past the band", 3.0, 2.0 * far, false),
     ] {
         let (u, post) = (u(long), post(raised));
-        let told = (base(&u), base(&post));
-        let given = Glue::of(
-            &super::BooleanInputs::default(),
-            [&u, &post],
-            Some(super::Given {
-                glued: Vec::new(),
-                unmet: vec![told],
-            }),
-        );
-        let decls = glue::decided_glue(&indexed(&u), &indexed(&post), &given, band()).unwrap();
-        let held: Vec<_> = decls.pairs.iter().map(|p| (p.a, p.b)).collect();
-        assert_eq!(held, if holds { vec![told] } else { Vec::new() }, "{what}");
-        assert!(
-            decls.pairs.iter().all(|p| p.one_carrier_glue().is_none()),
-            "{what}: a pair told of is glued nowhere"
-        );
+        for (x, y) in [(&u, &post), (&post, &u)] {
+            let told = (base(x), base(y));
+            let given = Glue::of(
+                &super::BooleanInputs::default(),
+                [x, y],
+                Some(super::Given {
+                    glued: Vec::new(),
+                    one_carrier_untouched: vec![told],
+                }),
+            );
+            let decls = glue::decided_glue(&indexed(x), &indexed(y), &given, band()).unwrap();
+            let held: Vec<_> = decls.pairs.iter().map(|p| (p.a, p.b)).collect();
+            assert_eq!(held, if holds { vec![told] } else { Vec::new() }, "{what}");
+            assert!(
+                decls.pairs.iter().all(|p| p.one_carrier_glue().is_none()),
+                "{what}: a pair told of is glued nowhere"
+            );
+        }
+    }
+}
+
+/// **A pair whose pieces touch and do not is one that touches**
+/// (`BooleanBody::respell_face_pairs`): the tool is a slab whose top is flush
+/// with a cube's and a bar that parts that top beside the cube, so one piece
+/// of the slab's top touches the cube's top and the other does not. Read back
+/// to the tool's own faces the two pieces are one face, on a row, and no pair
+/// that never touches.
+#[test]
+fn two_pieces_of_a_tools_face_read_back_to_one_pair_and_its_row() {
+    let square = |lo: f64, hi: f64| [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
+    let body = |sides: &[(f64, f64)], lo, hi| {
+        finished("a prism", prism_z::<f64>(sides, lo, hi, tol()).body, tol())
+    };
+    let cube = body(&square(0.0, 1.0), 0.0, 1.0);
+    let slab = body(&square(-0.5, 3.0), 0.5, 1.0);
+    let bar = [(-1.0, 3.4), (4.0, -1.6), (4.0, -1.2), (-1.0, 3.8)];
+    let bar = body(&bar, 0.7, 1.5);
+    let mut tool = crate::Assembled::<f64>::new();
+    for piece in [&slab, &bar] {
+        tool.graft_finished(piece, None, tol()).unwrap();
+    }
+    let tool = crate::finish_assembled(tool, tol()).unwrap().body;
+    let crate::BooleanResult::Body(cut) = crate::subtract(&cube, &tool, tol()).unwrap() else {
+        unreachable!("half the cube is left")
+    };
+    let rowed: Vec<_> = cut
+        .coincidences
+        .iter()
+        .filter_map(|r| r.face_pair())
+        .collect();
+    assert!(
+        !rowed.is_empty(),
+        "the premise: the flush tops are on a row"
+    );
+    let untouched = &cut.one_carrier_untouched.0;
+    assert!(
+        untouched.iter().all(|pair| !rowed.contains(pair)),
+        "{untouched:?} beside the rows {rowed:?}"
+    );
+    for v in &cut.verdicts {
+        assert!(rowed.contains(&(v.a(), v.b())), "a verdict beside its row");
     }
 }

@@ -12,9 +12,9 @@
 //! joins, read through the face lineage the door advances from its own
 //! steps' naming ([`MemberLineage`]), and decides no coincidence of its
 //! own; it carries the accumulation's records and the joining member's.
-//! It is told as well which pairs a judgement found on one carrier and
-//! meeting nowhere, which no verdict holds: these it reads again, over the
-//! faces that it holds itself ([`super::Given::unmet`]).
+//! It is told as well which pairs the judgements found on one carrier and
+//! never touching, and confirms each over the faces that it holds itself
+//! ([`super::Given::one_carrier_untouched`]).
 //! Two members are one pair: their one step is the judgement.
 //!
 //! Each step publishes its [`Holdings`] in member faces: exactly the
@@ -610,26 +610,41 @@ struct Judged<T: Real> {
     /// Each carrier pair that a judgement glued.
     verdicts: Vec<PairVerdict<T>>,
     /// Each pair of member faces that a judgement decided on one carrier
-    /// and found meeting nowhere ([`BooleanBody::unmet`]).
-    unmet: Vec<[MemberFace; 2]>,
+    /// and that never touch ([`super::Given::one_carrier_untouched`]).
+    one_carrier_untouched: Vec<[MemberFace; 2]>,
 }
 
 impl<T: Real> Default for Judged<T> {
     fn default() -> Self {
         Self {
             verdicts: Vec::new(),
-            unmet: Vec::new(),
+            one_carrier_untouched: Vec::new(),
         }
     }
 }
 
-/// The unmet pairs of `body`, a judgement of members `a` and `b`, as member
-/// faces.
-fn unmet_of<T: AtRestPolicy>(
-    body: &BooleanBody<T>,
-    (a, b): (usize, usize),
-) -> impl Iterator<Item = [MemberFace; 2]> + '_ {
-    body.unmet.iter().map(move |&(fa, fb)| [(a, fa), (b, fb)])
+impl<T: Real> Judged<T> {
+    /// Takes in what `body`, the judgement at `judgement` of members `a` and
+    /// `b`, decided between them.
+    fn take_in(&mut self, body: &BooleanBody<T>, (a, b): (usize, usize), judgement: usize)
+    where
+        T: AtRestPolicy,
+    {
+        self.verdicts
+            .extend(body.verdicts.iter().map(|verdict| PairVerdict {
+                a,
+                b,
+                faces: (verdict.a(), verdict.b()),
+                decision: verdict.decision(),
+                row: Some(JudgedRow {
+                    judgement,
+                    row: verdict_row(&body.coincidences, verdict, (a, b)),
+                }),
+            }));
+        let pairs = body.one_carrier_untouched.0.iter();
+        self.one_carrier_untouched
+            .extend(pairs.map(|&(fa, fb)| [(a, fa), (b, fb)]));
+    }
 }
 
 /// **The n-ary union, intersect or subtract of `members`, in their
@@ -930,19 +945,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             };
             body.lost = super::LostRegions::none();
             let place = judgements.len();
-            judged.unmet.extend(unmet_of(&body, (a, b)));
-            judged
-                .verdicts
-                .extend(body.verdicts.iter().map(|verdict| PairVerdict {
-                    a,
-                    b,
-                    faces: (verdict.a(), verdict.b()),
-                    decision: verdict.decision(),
-                    row: Some(JudgedRow {
-                        judgement: place,
-                        row: verdict_row(&body.coincidences, verdict, (a, b)),
-                    }),
-                }));
+            judged.take_in(&body, (a, b), place);
             judgements.push(NaryJudgement { a, b, body });
         }
     }
@@ -981,7 +984,12 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
         };
         let given = judged.zip(handed.as_ref()).map(|(judged, handed)| Given {
             glued: handed.iter().map(|(pair, _)| pair.clone()).collect(),
-            unmet: unmet_pairs(&judged.unmet, member, &lineage, acc),
+            one_carrier_untouched: untouched_pairs(
+                &judged.one_carrier_untouched,
+                member,
+                &lineage,
+                acc,
+            ),
         });
         let inputs = BooleanInputs::of(acc, members[member].body);
         let stepped = boolean_op_given(
@@ -1439,7 +1447,7 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         verdicts,
         // A step asks for one only of an edge that comes to the other
         // member, and no edge does where the two stand apart.
-        unmet: _,
+        one_carrier_untouched: _,
         holdings: _,
         lost: _,
         // Asked for only at the vertex of an edge class or of an unread
@@ -1592,19 +1600,19 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
         .collect())
 }
 
-/// **The unmet pairs that the step joining `member` is told of**: for each
-/// of `unmet` with a face of `member`'s, that face and every face of the
-/// accumulation whose lineage holds the other. A pair that is glued as well,
-/// by a verdict on another member face the accumulation face descends from,
-/// is the glue's, and the glue door leaves it out here.
-fn unmet_pairs<T: Real>(
-    unmet: &[[MemberFace; 2]],
+/// **The pairs that the step joining `member` is told are on one carrier and
+/// never touch**: for each of `untouched` with a face of `member`'s, that face
+/// and every face of the accumulation whose lineage holds the other. One can
+/// be glued as well, by a verdict on another member face that the
+/// accumulation's face descends from; the glue door leaves it out.
+fn untouched_pairs<T: Real>(
+    untouched: &[[MemberFace; 2]],
     member: usize,
     lineage: &MemberLineage,
     acc: &Body<T>,
 ) -> Vec<(FaceKey, FaceKey)> {
     let mut told = BTreeSet::new();
-    for &[x, y] in unmet {
+    for &[x, y] in untouched {
         let (at, (_, joining)) = match (x.0 == member, y.0 == member) {
             (true, _) => (y, x),
             (_, true) => (x, y),
@@ -1632,7 +1640,8 @@ fn unmet_pairs<T: Real>(
 ///
 /// Where a restated row's pair holds no judged row: a record's meaning
 /// records no row. In debug builds, where a face-pair row restates no
-/// given pair: a step decides no carrier pair of its own.
+/// given pair: a step records a row of a carrier pair for a given one alone,
+/// and none for a pair that it was told never touches.
 fn restated_rows<T: geom_brep::ScalarLanes>(
     rows: &[crate::Coincidence],
     given: &[Handed<T>],
@@ -1706,8 +1715,8 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 ///
 /// Every solid of the tool is a member, in the tool's solid order, and
 /// the fold ([`cut_by_material`]) unites each joined group. Each step is
-/// given a verdict on every carrier pair of the group, so it decides none of
-/// its own: a seat's from its record, and any other pair's from the union of
+/// given a verdict on every carrier pair of the group that touches, so it
+/// decides none of its own: a seat's from its record, and any other pair's from the union of
 /// the two, one that overlaps outside `target` alone or only touches among
 /// them. A record within one solid rides with its member.
 ///
@@ -1912,21 +1921,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 continue;
             }
             let step = pair_union::<T>(&[member(i)?.clone(), member(j)?.clone()], sweep, tol)?;
-            let united = &step.body;
-            let of = (local(i), local(j));
-            judged.unmet.extend(unmet_of(united, of));
-            judged
-                .verdicts
-                .extend(united.verdicts.iter().map(|verdict| PairVerdict {
-                    a: local(i),
-                    b: local(j),
-                    faces: (verdict.a(), verdict.b()),
-                    decision: verdict.decision(),
-                    row: Some(JudgedRow {
-                        judgement: 0,
-                        row: verdict_row(&united.coincidences, verdict, (i, j)),
-                    }),
-                }));
+            judged.take_in(&step.body, (local(i), local(j)), 0);
             // The union that judged a group's one pair is its fold.
             folded = (places.len() == 2).then_some(step);
         }
@@ -2321,6 +2316,11 @@ mod tests {
                     "{}: the fold decides no carrier pair: {:?}",
                     pose.label,
                     step.body.coincidences
+                );
+                assert!(
+                    step.body.one_carrier_untouched.0.is_empty(),
+                    "{}: a seat, which records no row, touches",
+                    pose.label
                 );
             }
         }

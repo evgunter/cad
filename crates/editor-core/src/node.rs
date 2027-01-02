@@ -2347,9 +2347,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// whose boxes meet are evaluated as the two-member union of just
     /// those two, so two members that touch glue or refuse exactly as a
     /// pair boolean's operands do, in every member order, and for a
-    /// contact a third member covers too. The fold reads each carrier
-    /// pair's verdict from that judgement, through its faces' member
-    /// lineage, and decides none of its own.
+    /// contact a third member covers too. The fold reads from that
+    /// judgement which faces are on one carrier, through its faces' member
+    /// lineage, and adds none of its own.
     Union {
         /// The members, in fold order (D9: the order is the list's, and
         /// the list is data).

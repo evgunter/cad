@@ -481,6 +481,15 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// The face pairs that `body`'s operation decided on one carrier and
+    /// that never touch, A's face then B's.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn one_carrier_untouched<T: crate::props::AtRestPolicy>(
+        body: &crate::BooleanBody<T>,
+    ) -> &[(crate::FaceKey, crate::FaceKey)] {
+        &body.one_carrier_untouched.0
+    }
+
     /// **The side a face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):
     /// `Ok(sign)` where it decides a side, else why not

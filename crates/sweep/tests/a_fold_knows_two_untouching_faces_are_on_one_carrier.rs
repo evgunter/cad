@@ -17,6 +17,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{extruded, finished, sketch_at};
 use sweep::{Revolution, RevolveAxis, revolve};
+use topo::test_support::one_carrier_untouched;
 use topo::{AtRestBody, Body, NaryMember, NaryOp, NaryRun, SweepStrategy};
 
 use crate::mate2_common::{boolean_body, collar_of, peg_of, volume, walls_at};
@@ -146,7 +147,10 @@ fn a_peg_in_its_bore_unites_beside_a_third_body() {
     for deg in [20.0, 60.0] {
         let members = [collar(0.5), peg(0.5, deg, 0.5, 2.0), cube()];
         let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
-        assert!(!pair.unmet.is_empty(), "{deg}: two walls never meet");
+        assert!(
+            !one_carrier_untouched(&pair).is_empty(),
+            "{deg}: two walls never meet"
+        );
         let want = volume(&pair.body) + 1.0;
         assert!(
             (want - (2.5 * PI + 1.0)).abs() < 1e-9 * want,
@@ -174,7 +178,10 @@ fn a_cone_plug_in_its_seat_unites_beside_a_third_body() {
     let want = volume(&seat) + volume(&plug) + 1.0;
     let members = [seat, plug, cube()];
     let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
-    assert!(!pair.unmet.is_empty(), "two walls never meet");
+    assert!(
+        !one_carrier_untouched(&pair).is_empty(),
+        "two walls never meet"
+    );
     unites_in_every_order("a cone plug", &members, (want, 1e-12 * want), 2);
 }
 
@@ -217,7 +224,9 @@ fn a_peg_just_past_the_band_is_not_read_on_the_bores_carrier() {
                 let walls = [judged.a, judged.b].map(|m| walls_at(&members[order[m]], 0.5));
                 let on_walls = |a, b| walls[0].contains(&a) && walls[1].contains(&b);
                 assert!(
-                    !judged.body.unmet.iter().any(|&(a, b)| on_walls(a, b))
+                    !one_carrier_untouched(&judged.body)
+                        .iter()
+                        .any(|&(a, b)| on_walls(a, b))
                         && !judged.body.verdicts.iter().any(|v| on_walls(v.a(), v.b())),
                     "off by {off}, {order:?}: a wall of each on one carrier"
                 );
@@ -270,4 +279,16 @@ fn a_tool_of_a_peg_in_its_bore_and_a_bar_through_both_cuts_its_material() {
         let v = volume(&boolean_body(cut).body);
         assert!((v - want).abs() <= 1e-9 * want, "{deg}: {v}, want {want}");
     }
+}
+
+/// **A face of the accumulation made of two members' faces**: two collars
+/// stacked, their bores' seams in line, and the peg through both. Where the
+/// collars are joined first, each bore face is one of each, and the peg's
+/// opposite face never touches either.
+#[test]
+fn a_peg_through_two_bores_that_merged_unites() {
+    let upper = at_rest("the upper collar", collar_of(0.5, 1.5, 0.0, 2.0, 1.0));
+    let members = [collar(0.5), upper, peg(0.5, 60.0, 0.5, 3.0)];
+    let want = 4.75 * PI;
+    unites_in_every_order("two collars", &members, (want, 1e-12 * want), 1);
 }

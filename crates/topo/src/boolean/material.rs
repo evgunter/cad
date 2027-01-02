@@ -1527,21 +1527,16 @@ impl<T: geom_core::Real> Through<T> {
             Cell::Edge(e) => Cell::Edge(self.edge(e)),
             Cell::Face(f) => Cell::Face(self.face(f)),
         });
-        for v in &mut out.verdicts {
-            v.b = match self.read(Cell::Face(v.b)) {
-                Some((Cell::Face(f), None, _)) => f,
-                _ => return Err(unread()),
-            };
-        }
-        for (_, b) in &mut out.unmet {
-            *b = match self.read(Cell::Face(*b)) {
-                Some((Cell::Face(f), None, _)) => f,
-                _ => return Err(unread()),
-            };
-        }
         for row in &mut out.coincidences {
             self.respell(row, tool)?;
         }
+        out.respell_face_pairs(|operand, face| match operand {
+            Operand::A => Ok(face),
+            Operand::B => match self.read(Cell::Face(face)) {
+                Some((Cell::Face(f), None, _)) => Ok(f),
+                _ => Err(unread()),
+            },
+        })?;
         out.holdings = self.holdings(&out.holdings, held_lost.into_iter());
         if out
             .holdings

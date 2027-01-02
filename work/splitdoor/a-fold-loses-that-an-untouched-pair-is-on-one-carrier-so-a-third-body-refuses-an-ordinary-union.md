@@ -50,11 +50,12 @@ The cause is as read above, and it was shown by a run. It is wider than the
 parted pairs: a pair that the glue door does glue, and whose faces never meet,
 loses its row to `glue::touched` and its verdict with it.
 
-The judgement now publishes each pair that it found on one carrier and that
-never meets (`BooleanBody::unmet`). A step is told of those pairs, and it
-**reads each again over its own two faces** before it holds the pair as on one
-carrier (`glue::decided_glue`). So nothing that a judgement read is acted on
-over a face that it did not read. The fold of a cut's tool does the same.
+The judgement now hands on each pair that it decided on one carrier and that
+never touches (`BooleanBody::one_carrier_untouched`). A step is told of those
+pairs, and it **confirms each over its own two faces** before it holds the
+pair as on one carrier (`glue::confirmed`). It adds none. So nothing that a
+judgement read is acted on over a face that it did not read. The fold of a
+cut's tool does the same.
 
 Pinned by `crates/sweep/tests/a_fold_knows_two_untouching_faces_are_on_one_carrier.rs`
-and by `boolean::glued_pair_rows::a_step_holds_an_unmet_pair_only_over_the_faces_it_was_read_over`.
+and by `boolean::glued_pair_rows::a_step_holds_a_told_pair_only_over_its_own_two_faces`.

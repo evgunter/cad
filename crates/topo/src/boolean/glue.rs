@@ -219,11 +219,8 @@ impl GlueCensus {
 /// hold an earlier member's edge that the judgement giving the circle
 /// never read.
 ///
-/// The step decides no other coincidence. It does read each pair that a
-/// judgement found on one carrier and never meeting ([`super::Given::unmet`]),
-/// where the boxes of the step's own two faces meet, over those two faces:
-/// decided on one carrier, the pair is held as the fact that it is
-/// (`Glued::Parted`), and otherwise it is left to the stage that meets it.
+/// The step decides no other coincidence, and confirms the pairs it was told
+/// are on one carrier and never touch ([`confirmed`]).
 ///
 /// # Errors
 ///
@@ -372,32 +369,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             _ => false,
         };
-        let mut held = Vec::new();
-        let asked: BTreeSet<_> = decls.unmet.iter().copied().collect();
-        if !asked.is_empty() {
-            for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {
-                if !asked.contains(&(fa, fb)) || declared(fa, fb) {
-                    continue;
-                }
-                read_candidate(GLUE_PAIRS, place, || {
-                    match carrier_pair_decided(a, fa, b, fb, band) {
-                        // Clear, as a pair shown apart is below.
-                        Ok(Ok(PairVerdict::One(verdict))) => {
-                            held.push(GluedPair::parted(fa, fb, verdict));
-                            (CandidateRead::Clear, ())
-                        }
-                        Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds)) => {
-                            (CandidateRead::Clear, ())
-                        }
-                        Ok(
-                            Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_))
-                            | Err(_),
-                        )
-                        | Err(_) => (CandidateRead::Unread, ()),
-                    }
-                });
-            }
-        }
+        let held = confirmed((a_held, b_held), decls, band);
         if held.is_empty() && !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
@@ -774,6 +746,52 @@ fn coincidence_site(
         C::CylinderAxesMeet => (Relation::AxesMeet, Site::CrossingCylinders),
         C::ConeApex | C::SphereThroughApex | C::TorusThroughApex => return None,
     })
+}
+
+/// **The pairs a fold step was told are on one carrier and never touch**
+/// ([`super::Given::one_carrier_untouched`]), each held as that fact
+/// (`Glued::Parted`) where the step's own two faces, their boxes meeting,
+/// read on one carrier. Any other is left to the stage that meets it. A pair
+/// that is glued as well is the glue's.
+///
+/// The reading rarely says no: a pair that the crossing layer asks about
+/// shares an edge with a touching pair of the same two surfaces, and where
+/// that edge's two faces are on one record the n-ary door has put all of them
+/// on one before its first step. So it is there for faces that are not.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's pair search over
+// the certified face boxes; reads no bracket of its own
+fn confirmed<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    (a_held, b_held): (&Indexed<'_, T>, &Indexed<'_, T>),
+    decls: &Glue<T>,
+    band: Band,
+) -> Vec<GluedPair<T>> {
+    let mut told: BTreeSet<_> = decls.one_carrier_untouched.iter().copied().collect();
+    for glued in &decls.pairs {
+        told.remove(&(glued.a, glued.b));
+    }
+    let mut held = Vec::new();
+    if told.is_empty() {
+        return held;
+    }
+    let (a, b) = (a_held.body(), b_held.body());
+    for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {
+        if !told.contains(&(fa, fb)) {
+            continue;
+        }
+        read_candidate(GLUE_PAIRS, place, || {
+            match carrier_pair_decided(a, fa, b, fb, band) {
+                // Clear, as a pair that the door shows apart is.
+                Ok(Ok(PairVerdict::One(verdict))) => {
+                    held.push(GluedPair::parted(fa, fb, verdict));
+                    (CandidateRead::Clear, ())
+                }
+                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds)) => (CandidateRead::Clear, ()),
+                Ok(Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_)) | Err(_))
+                | Err(_) => (CandidateRead::Unread, ()),
+            }
+        });
+    }
+    held
 }
 
 /// **The face-pair rows whose faces meet**: each row deciding faces
