@@ -243,6 +243,34 @@ impl ProfilePieces {
         }
     }
 
+    /// **A path's pieces**, as [`Self::publish`] pairs a profile's: its
+    /// one chain, each leg by the piece the replay recorded for it and
+    /// each corner by the leg that starts there.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::publish`].
+    #[track_caller]
+    pub(crate) fn of_path(
+        record: &profile::ReplayStructure,
+        written: &crate::LoopWrittenAt,
+        ids: &[Vec<StepId>],
+    ) -> Self {
+        let [steps] = ids else {
+            unreachable!("a path has {} id lists, one for its one chain", ids.len())
+        };
+        let (legs, corners) = (record.pieces.iter())
+            .map(|piece| written.piece(steps, piece))
+            .map(|leg| (leg.clone().into(), leg.start()))
+            .unzip();
+        Self {
+            vertices: vec![corners],
+            edges: vec![legs],
+            reversed: vec![false],
+            joined: std::collections::BTreeMap::new(),
+        }
+    }
+
     /// **A kernel-built section's pieces** — a tube's: loop 0 the outer
     /// circle and loop 1 a hollow tube's bore, each of `counts[l]`
     /// pieces, named structurally under the node that builds them.
@@ -409,6 +437,17 @@ impl ProfilePieces {
                 })
             })
     }
+}
+
+/// **The path node's evaluated value**: the chain its program draws, and
+/// the piece every leg and corner of it is, which a sweep that reads the
+/// path as its section names its walls by.
+#[derive(Debug, Clone)]
+pub struct PathValue<T: geom_core::Real> {
+    /// The chain.
+    pub chain: profile::PlanarChain<T>,
+    /// Its legs' pieces, as loop 0.
+    pub pieces: ProfilePieces,
 }
 
 /// The profile node's evaluated value: the validated (canonical)

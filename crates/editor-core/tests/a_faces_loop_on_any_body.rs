@@ -20,9 +20,9 @@ use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
     FaceLoopFault, FaceLoopKind, Formula, Frame, LoftMatch, LoftSection, LoopProgram, Node,
-    NodeErrorKind, OnFace, Operand, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, ResolveError, RoleSeg,
-    RunCtx, StableName, StepId, Took,
+    NodeErrorKind, OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram,
+    ProfileVertexRef, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution,
+    ResolveError, RoleSeg, RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
 };
 use geom_core::{Decide, Point3, Real, Tol};
 use topo::AtRestPolicy;
@@ -34,7 +34,7 @@ use crate::a_faces_loop_as_a_reader_meets_it::{
 use crate::a_profile_holds_its_faces_own_loop::{
     Held, OUTLINE, draw, hole, hole_of, names, near, raised, refused, step_of, volume,
 };
-use crate::fixture::{against, ang, insert, len, len2, revolve_about, slid};
+use crate::fixture::{against, ang, insert, len, len2, revolve_about, scl, slid};
 
 fn drawn_profile(doc: ProfileDoc, loops: Vec<Held>) -> (ProfileDoc, RecipeNodeId) {
     let program = ProfileProgram {
@@ -336,9 +336,11 @@ fn a_closed_circle_runs_along_a_path_and_through_a_loft() {
     let (doc, profile) = draw(&part.doc, part.node, end, part.held(end, true)).unwrap();
     let (doc, path) = a_bent_path(doc);
     let along_it = Node::Sweep {
-        profile: profile.into(),
-        path: path.into(),
-        heading: ang(0.0),
+        section: profile.into(),
+        motion: SweepMotion::Path {
+            path: path.into(),
+            heading: ang(0.0),
+        },
     };
     let (doc, along) = insert(doc, along_it);
     let rings = [1.0, 0.8].map(|r| circle([0.0; 2], len(r)).into()).to_vec();
@@ -369,6 +371,38 @@ fn a_closed_circle_runs_along_a_path_and_through_a_loft() {
     // Two legs of two circles, and one slab of them.
     assert_eq!(walls(along), [2; 4]);
     assert_eq!(walls(onto), [1; 4]);
+}
+
+/// **A closed circle is coiled along a screw**: a spring's wire off a turned
+/// rod's end, its halves a tie as they are in an extrude.
+#[test]
+fn a_closed_circle_is_coiled_along_a_screw() {
+    let part = turned(false);
+    let end = &part.ends[0];
+    let (doc, profile) = draw(&part.doc, part.node, end, part.held(end, false)).unwrap();
+    let still = Formula::zero(editor_core::Dimension::Angle);
+    let axis = Pose2Def::moved(SketchAxis::Y, [len(4.0), len(0.0)], still);
+    let coil = Node::Sweep {
+        section: profile.into(),
+        motion: SweepMotion::Screw {
+            stance: ScrewStance::Beside { axis: axis.into() },
+            climb: len(3.0),
+            turns: scl(0.5),
+        },
+    };
+    let (doc, wire) = insert(doc, coil);
+    let ev = run(&doc);
+    // Pappus's, since the climb runs along the section.
+    let (coiled, exact) = (volume(&ev, wire), PI * PI * 4.0);
+    assert!(
+        (coiled - exact).abs() < 1e-3 * exact,
+        "{coiled} against {exact}"
+    );
+    let over = |of: fn(&RoleSeg) -> bool| ties(&ev, wire, of);
+    assert_eq!(over(|s| matches!(s, RoleSeg::Lateral(_))), [2]);
+    assert_eq!(over(|s| matches!(s, RoleSeg::LateralEdge(_))), [2]);
+    assert_eq!(over(|s| matches!(s, RoleSeg::RimEdge(..))), [2; 2]);
+    assert_eq!(over(|s| matches!(s, RoleSeg::CapVertex(..))), [2; 2]);
 }
 
 /// **What is built on a turned pipe's end joins it**: the elbow that leaves

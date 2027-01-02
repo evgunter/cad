@@ -81,6 +81,8 @@ pub enum NodeErrorClass {
     Loft,
     /// [`NodeErrorKind::PathSweep`].
     PathSweep,
+    /// [`NodeErrorKind::ScrewSweep`].
+    ScrewSweep,
     /// [`NodeErrorKind::MissingInput`].
     MissingInput,
     /// [`NodeErrorKind::UnresolvedRead`].
@@ -273,6 +275,7 @@ impl NodeErrorKind {
             Self::Skin { .. } => C::Skin,
             Self::Loft(_) => C::Loft,
             Self::PathSweep(_) => C::PathSweep,
+            Self::ScrewSweep(_) => C::ScrewSweep,
             Self::MissingInput { .. } => C::MissingInput,
             Self::UnresolvedRead { .. } => C::UnresolvedRead,
             Self::LoftStrut { .. } => C::LoftStrut,
