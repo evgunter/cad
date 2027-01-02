@@ -2583,7 +2583,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             )
         },
         // A draft passes no pair by.
-        slid: &std::collections::BTreeSet::new(),
+        passed: &|_| false,
         wanted: Wanted::ShownApart,
     };
     crate::faces_moved_apart::faces_moved_apart(staged, &moved, band, tol).map_err(|found| {

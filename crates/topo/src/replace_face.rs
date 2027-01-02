@@ -4746,7 +4746,7 @@ pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     // it is levered by, until `read_ends` reads the corners.
     //
     // The feet are of the old points carried with a closed curve's centre.
-    let by = crate::offset_derive::centre_moved((old, (t0, t1)), &carrier, band).feet_by();
+    let by = crate::offset_derive::centre_moved((old, (t0, t1)), &carrier, band);
     let (t0, t1) = match (&carrier, over, &refused) {
         (_, Some(over), _) => over,
         (Curve3::Nurbs(spline), None, None) => spline.knot_values().domain(),
