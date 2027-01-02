@@ -1,7 +1,7 @@
 //! Reviewer's probes. They print, and most assert nothing.
 #![allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
 use super::*;
-use crate::{Profile, ProfileLoop, SketchPlane};
+use crate::{Profile, ProfileLoop, RawLoop as _, SketchPlane};
 use std::collections::BTreeMap;
 use test_utils::fuzz::Rng;
 
