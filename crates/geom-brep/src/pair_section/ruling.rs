@@ -152,8 +152,8 @@ fn off_a_zero(at: f64, width: f64) -> impl Iterator<Item = f64> {
 }
 
 /// The least share of a cell that a cut at a band's edge takes off it
-/// ([`Sweeper::split`]): an end nearer the band than that is at its edge.
-// work-bound: construction — each such cut shortens its cell by this share
+/// ([`Sweeper::split`]), so that each such cut shortens its cell: an end nearer
+/// the band than that is at its edge.
 const EDGE_SHARE: f64 = 1.0 / 64.0;
 
 /// **The last place that `decides` from `end`, which does, toward `blind`**,
@@ -625,7 +625,7 @@ impl<T: Real> Cell<T> {
             sin,
             half_width: (ends[1] - ends[0]) * T::from_f64(0.5),
             middle: {
-                let (s, c) = ((ends[0] + ends[1]) * T::from_f64(0.5)).sin_cos();
+                let (s, c) = geom::mid_param(ends[0], ends[1]).sin_cos();
                 (c, s)
             },
         }
@@ -3269,7 +3269,8 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
             let near = last_decided(end, cell.mid(), |at| self.discriminant_reads(at));
             (0..SETTLE)
                 .rev()
-                .map(|halvings| near + (end - near) * 0.5f64.powi(halvings as i32))
+                .map(|halvings| 0.5f64.powi(halvings as i32))
+                .map(|share| near + (end - near) * share)
                 .find(|&at| self.discriminant_reads(at) && self.sides_read(at))
                 .unwrap_or(near)
         };
