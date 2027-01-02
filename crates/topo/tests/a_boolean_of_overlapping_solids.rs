@@ -610,6 +610,42 @@ fn a_cut_by_pieces_that_overlap_and_rest_builds_in_every_order() {
     }
 }
 
+/// **A cut does not turn on the order of its tool's pieces where they only
+/// rest on each other**: `b` stands on `a`, and `c` closes the gap from `b` to
+/// `d`, so `b`'s underside goes on as `c`'s, flush across their seat. In each
+/// order the cut is the rule's, with as many faces as the cut by the pieces'
+/// union. Red where the fold that unites the pieces is given their seats alone
+/// and not how the walls beside a seat lie: the step that joins `b` to `a` and
+/// `c`, which do not touch, then leaves a face inside out.
+#[test]
+fn a_cut_by_four_pieces_at_rest_builds_in_every_order() {
+    let a = [(3.0, 4.0), (1.0, 3.0), (1.0, 3.0)];
+    let b = [(0.0, 4.0), (1.0, 2.0), (3.0, 4.0)];
+    let c = [(0.0, 1.0), (2.0, 3.0), (3.0, 4.0)];
+    let target = [(-1.0, 5.0), (0.0, 5.0), (0.0, 5.0)];
+    let faces = |cut: &BooleanResult<f64>| match cut {
+        BooleanResult::Body(out) => out.body.faces().count(),
+        BooleanResult::Empty => 0,
+    };
+    for (d, foot) in [("a tall d", 1.0), ("a low d", 3.0)] {
+        let pieces = [a, b, c, [(0.0, 2.0), (3.0, 4.0), (foot, 4.0)]];
+        let united = pieces[1..].iter().fold(brick(&pieces[0]), |acc, next| {
+            match op(BooleanOp::Union, &acc, &brick(next)).expect("the pieces unite") {
+                BooleanResult::Body(out) => out.body,
+                BooleanResult::Empty => unreachable!("a union of bricks holds each"),
+            }
+        });
+        let by_union = op(BooleanOp::Subtract, &brick(&target), &united).expect("the cut builds");
+        for tool in orders(&pieces) {
+            let what = format!("{d}, {tool:?}");
+            let cut = op(BooleanOp::Subtract, &brick(&target), &bricks(&tool))
+                .unwrap_or_else(|e| panic!("{what}: refused: {e:?}"));
+            assert_by_the_rule(&what, BooleanOp::Subtract, (&[target], &tool), &cut);
+            assert_eq!(faces(&cut), faces(&by_union), "{what}: its faces");
+        }
+    }
+}
+
 /// **A touch whose cell a union divided is still the tool's**: two bricks that
 /// overlap, inside a block, and a wedge whose corner lies on an edge of one that
 /// their union divides. The cavity they leave and the wedge's touch at that

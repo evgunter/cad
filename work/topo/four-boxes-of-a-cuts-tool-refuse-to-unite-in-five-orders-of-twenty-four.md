@@ -34,8 +34,30 @@ P1: a refusal that calls itself a defect, on boxes, by the order of the parts.
 
 ## Why
 
-Not traced. In each of the five, `a` and `c` are united before `b`, which joins them.
-The text is `crates/topo/src/validate.rs`'s, and the fold is the one that `[topo.cut-material]` (`crates/topo/README.md`) describes.
+Measured at the kernel's own door (`crates/topo`, no document), at ε 1e-9 and
+1e-6.
+
+**It refused, and main cured it after this row was filed.** On main at
+`0e107374317`, just before the row, the same five orders refuse, and the same
+seven with the low `d`. At `f563aab9b16` all 24 build, of both. The cure is
+`2650ee2a8c5`, "The fuse of a cut's tool is told how the walls beside a seat
+lie", in PR 11556. It merged on the day that the row was filed, for two plates
+with rounded corners. **With that one change taken out of
+`f563aab9b16`, the same five and seven orders refuse again**, at both ε, with
+the same finding (`LoopRoleInverted`). So it is the cause and no accident of
+another change.
+
+**The cause.** A cut unites its tool's parts first, two at a time, and no step
+decides anything itself: how every two parts stand is read beforehand
+(`tool_parts`, `crates/topo/src/boolean/nary.rs`). For two parts with a seat on
+record, only the seat was handed on. But `b` and `c` are also flush: the
+underside of `c` goes on from the underside of `b`, in one plane, across their
+seat. The step that joined them was not told so.
+
+**Where the five part from the other nineteen.** In each, `a` and `c`, which
+do not touch, are both united before `b` joins them. That holds of eight orders,
+and no other order refuses. Of the eight, acbd builds with either `d`, and dacb
+and dcab build with the tall one. Why those do is not traced yet.
 
 ## Done when
 
