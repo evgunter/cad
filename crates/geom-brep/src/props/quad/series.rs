@@ -85,7 +85,7 @@ fn size(g: &TaylorRows<CARRIED>, w: &TaylorRows<CARRIED>) -> f64 {
 }
 
 /// The panels an integral of a `G` of `degree` starts from (module docs).
-pub(super) fn least_panels(degree: usize) -> usize {
+fn least_panels(degree: usize) -> usize {
     degree.next_power_of_two()
 }
 

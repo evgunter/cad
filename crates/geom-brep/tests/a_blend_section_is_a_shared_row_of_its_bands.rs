@@ -428,7 +428,7 @@ fn a_cone_generator_on_one_nappe_certifies_as_crossing() {
 
 /// A generator through the apex, or ending on it, refuses on the cone as
 /// a row through its chart's singular point, before any image
-/// certificate or contact reading.
+/// certificate or contact reading, and the pick states no such row.
 #[test]
 fn a_cone_generator_reaching_the_apex_refuses_on_the_cone() {
     for (before, span) in [(1.0, (0.5, 1.5)), (0.0, (0.0, 1.0))] {
@@ -457,6 +457,7 @@ fn a_cone_generator_reaching_the_apex_refuses_on_the_cone() {
             ),
             "over {span:?} the row reaches the apex: {got:?}"
         );
+        assert!(stated(&row).is_none(), "and none is picked over {span:?}");
     }
 }
 

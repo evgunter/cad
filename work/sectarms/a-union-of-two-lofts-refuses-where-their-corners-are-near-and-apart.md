@@ -2,9 +2,10 @@
 id: a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart
 kind: issue
 title: A union of two lofts refuses where a corner of one is near a corner of the other and not at it
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
+closed: 2026-12-29
 ---
 
 Two lofts stacked with a corner of one's foot on a side of the other unite
@@ -52,11 +53,32 @@ which say `Refused` (1.37e-12). To ten ε the corners are in the band, and a
 refusal is right. Past it they are plainly apart, and where the refusals end
 is a length that follows ε weakly or not at all.
 
-The reading's own docs name one case that refuses by design: a meeting on
-an open chart's domain edge, inside the span
-(`crates/geom-brep/src/curve_face/spline_face.rs`, "The span's ends"). The
-plinth's rim passes the foot of the boss's wall so. That this is the
-case here is read off the pose, and was not traced.
+## What an edge beside a wall now reads
 
-A boss that hangs over the corner by more than 3.2e-3 is another question: the
-guard refuses it as far as was tried.
+The walk refused because it read a box of the edge and the wall axis by axis:
+beside a leaning wall no box longer than the gap was clear, so it ran out of
+boxes (`Spent`) or stopped at its floor (`Floor`). It now reads the box along
+the one direction the two stand apart in
+(`crates/geom-brep/src/curve_face/spline_face/apart.rs`), and no edge of these
+poses is unsettled past the band, as drawn or turned 2 rad about
+`(0.3, −0.5, 0.81)`, at the three ε. The longest walk is 703 boxes of 4,097.
+
+The search for where two walls cross, which comes next, reads a wall in a
+frame of its own, and a wall's slope across a plane is read in the plane's own
+(`work/sectarms/a-loft-wall-turned-off-the-axes-spends-its-search-against-a-near-lofts-plane.md`).
+With all three, in both orders, as drawn and turned 0.7 and 2 rad, 4 to 15 s a
+union in a debug build:
+
+| pose | `d` at ε 1e-9 | at 1e-6 | at 1.37e-12 | answer |
+|---|---|---|---|---|
+| slid | 1e-7, 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | unites |
+| short | 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | unites |
+| past | 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | `CurvedPairUnsupported`, the interior-loop guard |
+
+Each union holds the two volumes' sum to 4e-15.
+
+## Done when
+
+*Slid*, *short* and *past* unite from 1e-3 down to 1e-6 at ε 1e-9, as drawn and
+turned, but for what the guard refuses of *past*, which has its own row:
+`work/sectarms/a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it.md`.

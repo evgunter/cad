@@ -391,6 +391,7 @@ fn a_run_is_read_at_both_ends_of_an_arc_and_beside_one_of_its_edges() {
         coincident: None,
         ray: None,
         unplaced: None,
+        silent: [false; 2],
     };
     let [one, other] = [&cap.corners[0], &cap.corners[1]];
     let partner = VertexKey::default();

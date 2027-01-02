@@ -89,7 +89,7 @@ impl Acted {
                 let shell = SessionOp::AddShell {
                     target: bench.cut,
                     thickness: len(0.001),
-                    open: Vec::new(),
+                    open: None,
                 };
                 bench.driver.app.perform_batch(vec![shell]);
             }

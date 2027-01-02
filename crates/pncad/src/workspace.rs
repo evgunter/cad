@@ -75,7 +75,8 @@
 pub mod history;
 pub mod store;
 
-pub use history::{Attached, HistoryArea, HistoryNode, NodeId, Nodes, Version};
+pub use editor_core::persist::Version;
+pub use history::{Attached, HistoryArea, HistoryNode, NodeId, Nodes};
 pub use store::{
     Area, Backend, DirBackend, MemoryBackend, STORE_DIR, STORE_FORMAT, STORE_IGNORE, StoreLock,
 };
@@ -87,14 +88,15 @@ use std::sync::Arc;
 
 use crate::document::{
     ContentPin, DocRef, DocumentId, HeldNodes, Labelled, LabelledBy, Labels, Node, PartResolver,
-    PersistError, ProfileDoc, Recourse, ResolveFailure, ResolveFault, Speaker, Staged,
-    canonical_bytes, content_pin, header_document_id, load, save,
+    PersistError, ProfileDoc, Recourse, ResolveFailure, ResolveFault, Speaker, Staged, content_pin,
+    header_document_id, load, save,
 };
 /// The recourse a [`WorkspaceError::NotHeld`] ends on at the store's
 /// own door, after its `Recourse:` label; a part's failure states it
 /// after the store's diagnosis.
 pub use editor_core::part::NOT_HELD_RECOURSE;
-use editor_core::persist::load_canonical;
+use editor_core::persist::files_named;
+use editor_core::{File, FileHash};
 use geom_core::Tol;
 
 /// Mints a fresh random [`DocumentId`] from OS randomness — the
@@ -552,30 +554,22 @@ pub enum Missing {
 /// the target store itself: another folder's store, or the parts an
 /// evaluation holds.
 pub trait VersionSource {
-    /// The canonical bytes of the version `doc_ref` pins, where this
-    /// source holds it as document `doc_ref.id`'s, or `None` where it
-    /// does not. A write door takes only bytes that hash to
-    /// `doc_ref.pin`.
+    /// The version `doc_ref` pins, where this source holds it as
+    /// document `doc_ref.id`'s, or `None` where it does not. A write
+    /// door takes only a version of that pin.
     ///
     /// # Errors
     ///
     /// The source's own refusal for a version it has and cannot read.
-    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<Vec<u8>>, WorkspaceError>;
+    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<Version>, WorkspaceError>;
 }
 
 /// A store is a source of every version it resolves.
 impl VersionSource for Workspace {
-    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<Vec<u8>>, WorkspaceError> {
+    fn version(&self, doc_ref: &DocRef, tol: Tol) -> Result<Option<Version>, WorkspaceError> {
         match self.served(doc_ref, tol) {
-            Ok(Served::Kept(bytes)) => Ok(Some(bytes)),
-            Ok(Served::Head(doc)) => {
-                canonical_bytes(&doc, tol)
-                    .map(Some)
-                    .map_err(|error| WorkspaceError::Save {
-                        id: doc_ref.id,
-                        error: Box::new(error),
-                    })
-            }
+            Ok(Served::Kept(version)) => Ok(Some(version)),
+            Ok(Served::Head(doc)) => version_of(&doc, tol).map(Some),
             Err(WorkspaceError::NotHeld { .. } | WorkspaceError::UnknownId { .. }) => Ok(None),
             Err(e) => Err(e),
         }
@@ -592,31 +586,87 @@ pub struct Workspace {
     by_id: BTreeMap<DocumentId, PathBuf>,
 }
 
-/// What a resolution serves: a version's bytes from the versions area,
-/// or the head, which is that version.
+/// **The version that `doc` is.**
+///
+/// # Errors
+///
+/// [`WorkspaceError::Save`] for a document the shared validator refuses.
+pub fn version_of(doc: &ProfileDoc, tol: Tol) -> Result<Version, WorkspaceError> {
+    Version::of(doc, tol).map_err(|error| WorkspaceError::Save {
+        id: doc.id(),
+        error: Box::new(error),
+    })
+}
+
+/// **The version that `bytes`, read at `path`, are**, with the files that
+/// they name from `store`: a refusal of the version within where the store
+/// does not have one of them.
+///
+/// # Errors
+///
+/// [`WorkspaceError::Io`] for a file that cannot be read.
+fn with_files(
+    store: &dyn Backend,
+    path: impl FnOnce() -> PathBuf,
+    bytes: Vec<u8>,
+) -> Result<Result<Version, WorkspaceError>, WorkspaceError> {
+    let mut files = BTreeMap::new();
+    for name in files_named(&bytes) {
+        // Bytes that do not hash to the name are not that file.
+        if let Some(file) = store.file(name)?.map(File::new)
+            && file.hash() == name
+        {
+            files.insert(name, file);
+        }
+    }
+    Ok(
+        Version::of_bytes(bytes, &files).map_err(|error| WorkspaceError::Load {
+            path: path(),
+            error: Box::new(error),
+        }),
+    )
+}
+
+/// **Writes `version` into `area`**, after each file that it names and the
+/// store does not hold, so a version held is held whole. A file that is
+/// there and whole is never written over, and a [`Version`] holds no bytes
+/// but the ones that their name is the hash of.
+fn write_version(store: &dyn Backend, area: Area, version: &Version) -> Result<(), WorkspaceError> {
+    for (&name, file) in version.files() {
+        let whole = |bytes: Vec<u8>| FileHash::of_bytes(&bytes) == name;
+        if !store.file(name)?.is_some_and(whole) {
+            store.write_file(name, file.bytes())?;
+        }
+    }
+    store.write_version(area, version.pin(), version.bytes())
+}
+
+/// What a resolution serves: a version from the versions area, or the
+/// head, which is that version.
 enum Served {
-    Kept(Vec<u8>),
+    Kept(Version),
     Head(Box<ProfileDoc>),
 }
 
 /// What the versions area has under a version's name.
 enum Kept {
-    /// The version: bytes that hash to its name.
-    Held(Vec<u8>),
-    /// A file whose bytes do not: no version, refused as the
-    /// [`WorkspaceError::VersionHash`] it carries where nothing else
-    /// holds the version.
+    /// The version: bytes that hash to its name, and the files they name.
+    Held(Version),
+    /// A file whose bytes do not, or a version that names a file the store
+    /// does not have: no version, refused as the error it carries
+    /// ([`WorkspaceError::VersionHash`], [`WorkspaceError::Load`]) where
+    /// nothing else holds the version.
     Bad(WorkspaceError),
     /// No file.
     Absent,
 }
 
-/// A version a write door owes the store: its bytes where the versions
-/// area does not hold them, and the mark of the document holding it.
+/// A version a write door owes the store: it whole where the versions
+/// area does not hold it, and the mark of the document holding it.
 struct Owe {
     id: DocumentId,
     pin: ContentPin,
-    bytes: Option<Vec<u8>>,
+    version: Option<Version>,
 }
 
 /// The versions a write door owes the versions area, gathered before
@@ -823,11 +873,13 @@ impl Workspace {
     /// for the file read.
     pub fn resolve(&self, doc_ref: &DocRef, tol: Tol) -> Result<ProfileDoc, WorkspaceError> {
         match self.served(doc_ref, tol)? {
-            Served::Kept(bytes) => {
-                load_canonical(&bytes, doc_ref.id, tol).map_err(|error| WorkspaceError::Load {
-                    path: Area::Versions.path(self.root(), doc_ref.pin),
-                    error: Box::new(error),
-                })
+            Served::Kept(version) => {
+                version
+                    .load(doc_ref.id, tol)
+                    .map_err(|error| WorkspaceError::Load {
+                        path: Area::Versions.path(self.root(), doc_ref.pin),
+                        error: Box::new(error),
+                    })
             }
             Served::Head(doc) => Ok(*doc),
         }
@@ -840,7 +892,7 @@ impl Workspace {
         let mut bad = None;
         if marked {
             match self.kept(pin)? {
-                Kept::Held(bytes) => return Ok(Served::Kept(bytes)),
+                Kept::Held(version) => return Ok(Served::Kept(version)),
                 Kept::Bad(e) => bad = Some(e),
                 Kept::Absent => {}
             }
@@ -931,7 +983,16 @@ impl Workspace {
                 found,
             }));
         }
-        Ok(Kept::Held(bytes))
+        Ok(
+            match with_files(
+                &*self.store,
+                || Area::Versions.path(self.root(), pin),
+                bytes,
+            )? {
+                Ok(version) => Kept::Held(version),
+                Err(error) => Kept::Bad(error),
+            },
+        )
     }
 
     /// Runs write door `door` holding the store's lock, over the folder
@@ -1159,31 +1220,28 @@ impl Workspace {
     ) -> Result<PathBuf, WorkspaceError> {
         let id = doc.id();
         let replaced = self.replaced(id, &path, replaces, tol)?;
-        let saved = |id, error| WorkspaceError::Save {
+        let text = save(doc, tol).map_err(|error| WorkspaceError::Save {
             id,
             error: Box::new(error),
-        };
-        let text = save(doc, tol).map_err(|e| saved(id, e))?;
+        })?;
         let mut closure = Closure::default();
         let owed = match missing {
             Missing::Refuse => Owed::All,
             Missing::Keep => Owed::Held,
         };
         self.owe(doc, owed, from, &mut closure, tol)?;
-        let bytes = canonical_bytes(doc, tol).map_err(|e| saved(id, e))?;
-        self.owe_version(id, bytes, &mut closure)?;
+        self.owe_version(id, version_of(doc, tol)?, &mut closure)?;
         if let Some(old) = &replaced {
             self.owe(old, Owed::Held, &[], &mut closure, tol)?;
-            let bytes = canonical_bytes(old, tol).map_err(|e| saved(id, e))?;
-            self.owe_version(id, bytes, &mut closure)?;
+            self.owe_version(id, version_of(old, tol)?, &mut closure)?;
         }
         write_format_if_absent(&*self.store)?;
         let mut written = BTreeSet::new();
-        for Owe { id, pin, bytes } in closure.owed {
-            if let Some(bytes) = bytes
+        for Owe { id, pin, version } in closure.owed {
+            if let Some(version) = version
                 && written.insert(pin)
             {
-                self.store.write_version(Area::Versions, pin, &bytes)?;
+                write_version(&*self.store, Area::Versions, &version)?;
             }
             if !self.store.marked(id, pin)? {
                 self.store.mark(id, pin)?;
@@ -1259,24 +1317,24 @@ impl Workspace {
         Ok(Some(old))
     }
 
-    /// Adds version `bytes` of document `id` to `closure`: its bytes
-    /// where the versions area does not hold them (a bad file under its
-    /// name is written over), and its mark.
+    /// Adds `version` of document `id` to `closure`: it whole where the
+    /// versions area does not hold it (a bad file under its name is
+    /// written over), and its mark.
     fn owe_version(
         &self,
         id: DocumentId,
-        bytes: Vec<u8>,
+        version: Version,
         closure: &mut Closure,
     ) -> Result<(), WorkspaceError> {
-        let pin = ContentPin::of_bytes(&bytes);
+        let pin = version.pin();
         if !closure.seen.insert((id, pin)) {
             return Ok(());
         }
-        let bytes = match self.kept(pin)? {
+        let version = match self.kept(pin)? {
             Kept::Held(_) => None,
-            Kept::Bad(_) | Kept::Absent => Some(bytes),
+            Kept::Bad(_) | Kept::Absent => Some(version),
         };
-        closure.owed.push(Owe { id, pin, bytes });
+        closure.owed.push(Owe { id, pin, version });
         Ok(())
     }
 
@@ -1315,7 +1373,7 @@ impl Workspace {
                     closure.owed.push(Owe {
                         id,
                         pin,
-                        bytes: None,
+                        version: None,
                     });
                 }
                 continue;
@@ -1342,18 +1400,20 @@ impl Workspace {
                 if found.is_some() {
                     break;
                 }
-                let Some(bytes) = source.version(doc_ref, tol)? else {
+                let Some(version) = source.version(doc_ref, tol)? else {
                     continue;
                 };
-                if ContentPin::of_bytes(&bytes) != pin {
+                if version.pin() != pin {
                     continue;
                 }
-                found = Some(load_canonical(&bytes, id, tol).map_err(|error| {
-                    WorkspaceError::Load {
-                        path: Area::Versions.path(self.root(), pin),
-                        error: Box::new(error),
-                    }
-                })?);
+                found = Some(
+                    version
+                        .load(id, tol)
+                        .map_err(|error| WorkspaceError::Load {
+                            path: Area::Versions.path(self.root(), pin),
+                            error: Box::new(error),
+                        })?,
+                );
             }
             let Some(part) = found else {
                 if owed == Owed::Held {
@@ -1372,14 +1432,10 @@ impl Workspace {
                 });
             };
             self.owe(&part, owed, from, closure, tol)?;
-            let bytes = canonical_bytes(&part, tol).map_err(|error| WorkspaceError::Save {
-                id,
-                error: Box::new(error),
-            })?;
             closure.owed.push(Owe {
                 id,
                 pin,
-                bytes: Some(bytes),
+                version: Some(version_of(&part, tol)?),
             });
         }
         Ok(())
@@ -1563,6 +1619,9 @@ fn load_fault(error: &PersistError) -> ResolveFault {
         | PersistError::Serialize { .. }
         | PersistError::HeaderId { .. }
         | PersistError::IdMismatch { .. }
+        | PersistError::FileMissing { .. }
+        | PersistError::FileMismatched { .. }
+        | PersistError::FileUnnamed { .. }
         | PersistError::Parse { .. }
         | PersistError::Unreadable { .. }
         | PersistError::Dimension { .. }

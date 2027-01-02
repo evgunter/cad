@@ -1730,18 +1730,14 @@ pub fn unlogged_but_escalations<R>(
 /// **What a run left undecided**, held by [`undecided_in`] for the readings
 /// that later rest on what the run made.
 #[derive(Clone, Debug)]
-pub struct Undecided(Vec<Escalation>);
+pub struct Undecided(Recorded);
 
 impl Undecided {
-    /// Records the escalations in the scope open now, in the order they
-    /// were made. Any number of readings may rest on one run, each in a
-    /// scope of its own, so each records them.
+    /// Records what was left open in the scope open now, all that
+    /// [`Recorded::left_open`] reads of the run. Any number of readings may
+    /// rest on one run, each in a scope of its own, so each records it.
     pub fn stand(&self) {
-        relog(&Recorded {
-            verdicts: Vec::new(),
-            escalations: self.0.clone(),
-            marks: Vec::new(),
-        });
+        self.0.leaves_open(|read| !read.answered());
     }
 }
 
@@ -1749,14 +1745,17 @@ impl Undecided {
 /// and what it left undecided where it left anything. The run records as it
 /// would by itself. A cache that hands the value to a second reading has it
 /// record the rest too ([`Undecided::stand`]): the first reading's scope may
-/// have been set aside, and the escalations with it.
+/// have been set aside, and what it left open with it.
 pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     let scope = Bracket::open();
     let out = work();
-    let recorded = scope.finish();
+    let mut recorded = scope.finish();
     relog(&recorded);
-    let left = recorded.escalations;
-    (out, (!left.is_empty()).then_some(Undecided(left)))
+    recorded.keep_open();
+    (
+        out,
+        recorded.left_open().any().then_some(Undecided(recorded)),
+    )
 }
 
 /// **Whether a run rests on anything undecided**, beside its value: any of what
@@ -1865,13 +1864,24 @@ pub enum AttemptEnd {
     /// enclosure straddling zero by its own rounding): a narrower box may
     /// settle it, and there is no margin to record.
     Unsettled,
-    /// **A claim that the attempt read nothing at every member of the
-    /// run's box**: a graze, a limit no tolerance moves, a face that
-    /// offers no aim, each read off decisions definite over the box. The
-    /// claim stands only where the attempt's frame holds no escalation
-    /// ([`read_in_turn`]); a reader that makes it owes the argument that
-    /// nothing outside the funnel decided it.
+    /// It read nothing, on no margin: a graze, a limit no tolerance moves, a
+    /// face that offers no aim. It does not say that every member of the run's
+    /// box reads nothing too: [`crate::ladder::climb_any`] and its kin end
+    /// every refusal so, one that the box's width lost among them. So a
+    /// question that ends on it says that it went unanswered ([`ask`]).
     Unread,
+    /// **A claim that every member of the run's box is refused alike**, on
+    /// readings decided over the whole box. The width lost nothing there, so a
+    /// question that ends on it leaves nothing on the record ([`ask`]): a
+    /// caller that answers another way answers as each member does.
+    ///
+    /// The reader that ends an attempt so owes the argument, from the type of
+    /// its refusal: a refusal that the width may have made is
+    /// [`Self::Unsettled`]. A false claim lets a leaf certify over a member that
+    /// reads what the box did not. The door takes it only where the attempt
+    /// left nothing open; over a reading left open it stands as
+    /// [`Self::Unread`].
+    Decided,
 }
 
 impl From<Indeterminate> for AttemptEnd {
@@ -2200,9 +2210,15 @@ impl<A, V> Answered<A, V> {
 /// and the record holds exactly those, once, in the caller's role: the
 /// question's under `name`, then the ones beside it. The value an attempt
 /// computed comes back beside the answer, off the record ([`Value`]).
-/// What the answer rests on undecided stands beside it: an escalation, and
-/// a candidate that a search left unread with none
-/// ([`CandidateRead::Unread`]). Everything else is [`read_in_turn`]'s.
+/// What the answer rests on undecided stands beside it: an escalation, a
+/// candidate that a search left unread with none ([`CandidateRead::Unread`]),
+/// and a question that ended on no margin ([`unanswered`]). A candidate left
+/// on an escalation ([`CandidateRead::Undecided`]) is not named again: the
+/// escalation speaks for it, and where the attempt read past that one, what
+/// took its place is on the record (`topo`'s
+/// `a_witness_on_a_shell_leaves_no_name_of_one_in_band`). A refusal is on the
+/// record itself, so what is left open beside it needs no word of its own.
+/// Everything else is [`read_in_turn`]'s.
 ///
 /// # Errors
 ///
@@ -2283,22 +2299,10 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                     read.answer.carries() == read.value.is_some(),
                     "{name}: an answer's value is there exactly where the answer carries one"
                 );
-                // An answer over a reading the funnel did not decide rests
-                // on it: its escalations stand on the frame beside the
-                // answer, so no leaf certifies on it.
-                for escalation in recorded.escalations {
-                    record_escalation(escalation.source);
-                }
-                // So does one over a candidate that a search left unread
-                // with no margin to say so: its name stands there. One left
-                // undecided on a margin has its escalation, which went where
-                // the attempt read past it.
-                for mark in &recorded.marks {
-                    if matches!(mark.item, MarkItem::Named(CandidateRead::Unread, _)) {
-                        push_mark(mark.site, mark.item);
-                        push_mark(mark.site, MarkItem::Closed);
-                    }
-                }
+                // An answer over a reading that was left open rests on it: it
+                // stands on the frame beside the answer, so no leaf certifies
+                // on it.
+                recorded.leaves_open(|read| read == CandidateRead::Unread);
                 let Says { sign, beside } = read.answer.says();
                 for (predicate, sign) in
                     core::iter::once((name, sign)).chain(beside.into_iter().flatten())
@@ -2314,12 +2318,17 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                 return Ok(Ok(read));
             }
         };
+        let left_open = unsettled || beside || recorded.left_open().any();
+        let ending = match ending {
+            AttemptEnd::Decided if left_open => AttemptEnd::Unread,
+            ending => ending,
+        };
         let (last, inside) = match (ending, undecided) {
             (AttemptEnd::Undecided(source), _) | (AttemptEnd::Unread, Some(source)) => {
                 (source.terminal_sliver, source.in_band())
             }
             (AttemptEnd::Unsettled, _) => (false, false),
-            (AttemptEnd::Unread, None) => (true, true),
+            (AttemptEnd::Unread, None) | (AttemptEnd::Decided, _) => (true, true),
         };
         terminal &= last && all_final;
         in_band &= inside && all_in_band;
@@ -2341,7 +2350,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }
     let first = ended.iter().find_map(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => Some(*source),
-        AttemptEnd::Unsettled | AttemptEnd::Unread => None,
+        AttemptEnd::Unsettled | AttemptEnd::Unread | AttemptEnd::Decided => None,
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
@@ -2380,7 +2389,8 @@ pub fn unanswered() {
 /// record holds the answer and none of them. Where it does not answer, the
 /// reader's own refusal comes back, and the record holds one escalation
 /// for it (`ending`'s, or the first the attempt caught) or says that there
-/// was none ([`unanswered`]).
+/// was none ([`unanswered`]). It holds nothing of a refusal that every member
+/// of the box shares ([`AttemptEnd::Decided`]).
 ///
 /// # Errors
 ///
@@ -2392,6 +2402,33 @@ pub fn ask<A: Answer, V: Value, E>(
 ) -> Result<Answered<A, V>, E> {
     let ending = |refusal: &E| Ok(ending(refusal));
     ask_in_turn(name, [readings], |readings| readings(), ending)
+}
+
+/// **[`ask`], of whether there is a thing, and the thing**: `readings` finds it
+/// or finds that there is none. The record holds whether there is one. Which
+/// one, and what it says, is on no record, and another may be found at a member
+/// of a box: the caller may name a refusal by it, or go on with it where every
+/// one found is the same, and decides nothing on it.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask_found<A, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Option<A>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+) -> Result<Option<A>, E> {
+    let mut found = None;
+    let any = ask(
+        name,
+        || {
+            found = readings()?;
+            Ok(Answered::<bool, ()>::bare(found.is_some()))
+        },
+        ending,
+    )?;
+    debug_assert_eq!(any.answer, found.is_some());
+    Ok(found)
 }
 
 /// **[`ask`] for a question of several attempts in turn**
@@ -2428,7 +2465,10 @@ pub fn ask_in_turn<I, A: Answer, V: Value, E>(
         Ok(answered) => return Ok(answered),
         Err(ended) => ended,
     };
-    if matches!(ended, Unanswered::Unrecorded { .. }) {
+    // Where every attempt was refused as each member's is, nothing was lost.
+    if let Unanswered::Unrecorded { attempts } = &ended
+        && !(attempts.iter()).all(|(ending, _)| *ending == AttemptEnd::Decided)
+    {
         unanswered();
     }
     let Some((_, refusal)) = ended.into_attempts().pop() else {
@@ -2764,35 +2804,6 @@ pub fn decide_past<T: Decide, A: MarginTerms, N: Names>(
     past_by(name, band, |against| length.sign_within(against))
 }
 
-/// **[`decide_past`] of a length known by a floor and an upper bound**, one
-/// decision over the two: [`decide_measured`]'s, asked where the length lies
-/// against the band and not whether it is zero.
-///
-/// - The upper bound `within` the band shows the length within it, and
-///   nothing else shows that: a floor short of the band does not say how
-///   long the length is.
-/// - The `floor` past the band shows the length past it, and nothing else
-///   does. It is read only where the upper bound has not answered.
-/// - Otherwise it is undecided, over the two ends.
-///
-/// So over a box a floor read loosely costs nothing where the upper bound
-/// answers at every member. The floor is held in `T`, where
-/// [`Margin::at_least`] takes an `f64`. A poisoned one shows nothing.
-///
-/// # Errors
-///
-/// [`decide_past`]'s, over the two ends.
-pub fn decide_past_between<T: Decide, N: Names>(
-    name: N,
-    floor: T,
-    within: Margin<T, UpperBound>,
-    band: Band,
-) -> Result<BandSide, N::Escalation> {
-    past_by(name, band, |against| {
-        within.measured_within(|| floor, against)
-    })
-}
-
 /// The one body of the doors that ask whether a length lies past the band,
 /// `read` its reading against what is asked: the side, and where it is
 /// within, its sign, off the record.
@@ -3084,7 +3095,7 @@ pub fn steer<T: Decide, A: MarginTerms>(
     pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`steer`] on a band the caller names. Two uses:
+/// [`steer`] on a band the caller names. Three uses:
 ///
 /// - an order that is read on another band than the least (`geom-brep`'s
 ///   `chart_singularity` order of two distances, F53, on
@@ -3093,7 +3104,10 @@ pub fn steer<T: Decide, A: MarginTerms>(
 ///   where one of them claims more, and claims it only past the caller's
 ///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
 ///   refused either way, and says that there is no trace only where a miss
-///   is shown).
+///   is shown);
+/// - which of two readings is taken first, where one stops placing its
+///   answer within the caller's band of a degenerate pose (`topo`'s
+///   `near_tangent`, F107).
 pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -3937,6 +3951,13 @@ impl LeftOpen {
             || self.unanswered
     }
 
+    /// Whether anything is left open with no escalation to say so. A
+    /// candidate left on an escalation is not: that one speaks for it.
+    #[must_use]
+    pub const fn on_no_margin(&self) -> bool {
+        self.unread.is_some() || self.unanswered
+    }
+
     /// What a record leaves open, by its channels, for one that is not held
     /// as a [`Recorded`]: a stretch of a frame, or a node's log.
     pub fn over(verdicts: &[Verdict], escalations: &[Escalation], marks: &[Mark]) -> Self {
@@ -3958,6 +3979,33 @@ impl Recorded {
     /// **What this record leaves open**: the one reading of it, whoever asks.
     pub fn left_open(&self) -> LeftOpen {
         LeftOpen::over(&self.verdicts, &self.escalations, &self.marks)
+    }
+
+    /// **Leaves what this record leaves open in the scope open now**, and
+    /// nothing else of it, in the caller's role: each escalation, the name of
+    /// each candidate that `named` says to name, and one word for the questions
+    /// that ended on no margin.
+    fn leaves_open(&self, named: impl Fn(CandidateRead) -> bool) {
+        for escalation in &self.escalations {
+            record_escalation(escalation.source);
+        }
+        for mark in &self.marks {
+            if mark.candidate().is_some_and(|(read, _)| named(read)) {
+                push_mark(mark.site, mark.item);
+                push_mark(mark.site, MarkItem::Closed);
+            }
+        }
+        if self.left_open().unanswered {
+            unanswered();
+        }
+    }
+
+    /// Drops all of this record but what [`Self::left_open`] reads.
+    fn keep_open(&mut self) {
+        let unanswered = DoorRead::Unanswered.erased();
+        self.verdicts.retain(|v| v.predicate == unanswered);
+        self.marks
+            .retain(|m| m.candidate().is_some_and(|(read, _)| !read.answered()));
     }
 
     /// Appends `other`'s channels after this record's, its marks placed
@@ -4264,6 +4312,14 @@ impl<R> Sealed<R> {
         } else {
             self.superseded()
         }
+    }
+
+    /// The answer, which rests on none of its recording: verdicts and
+    /// escalations go, as a [`step`]'s do, and the K samples reach the sink.
+    /// `why` says what the answer rests on.
+    pub fn stepped(self, why: &'static str) -> R {
+        step(why, || splice(self.recording), |()| true);
+        self.out
     }
 
     /// The answer, its recording dropped, samples and all: the ledger row
@@ -5980,6 +6036,10 @@ impl Real for Probe {
         f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
     }
 
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        f64::meet_of_planes(normals.map(|n| n.map(|x| x.0)), sides.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -6827,6 +6887,90 @@ mod tests {
         }
     }
 
+    /// **A refusal that every member of the box shares leaves nothing, and a
+    /// caller goes past it as each member does** ([`AttemptEnd::Decided`]). A
+    /// length asked whether it is past the band is refused where it is decided
+    /// none, and, over a box wider than it reads, with no margin at all; the
+    /// caller takes a refusal for no. With the second called what it is, no box
+    /// that is open to nothing differs from a member. Called `Decided` it does,
+    /// which is what the claim costs where it is false.
+    #[test]
+    fn a_refusal_that_every_member_shares_leaves_nothing_open() {
+        use crate::test_support::RawEnds as _;
+        use crate::test_support::StandIn;
+        use crate::test_support::members::{Draw, Off, draws, off};
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Refused {
+            InBand(Indeterminate),
+            None,
+            TooWide,
+        }
+        fn past<T: Decide>(p: T, by: &Off, wide: bool, lost: AttemptEnd) -> Option<bool> {
+            let (length, b) = (off(p, *by), band());
+            let read = || match decide(StandIn::Reading, Margin::of(length), b) {
+                Ok(_) if wide => Err(Refused::TooWide),
+                Ok(Sign::Positive) => Ok(Answered::<bool, ()>::bare(true)),
+                Ok(Sign::Negative) => Ok(Answered::<bool, ()>::bare(false)),
+                Ok(Sign::Zero) => Err(Refused::None),
+                Err(why) => Err(Refused::InBand(why.erased())),
+            };
+            let got = ask(StandIn::Another, read, |why| match *why {
+                Refused::InBand(why) => AttemptEnd::Undecided(why),
+                Refused::None => AttemptEnd::Decided,
+                Refused::TooWide => lost,
+            });
+            match got {
+                Ok(got) => Some(got.answer),
+                Err(Refused::InBand(_)) => None,
+                Err(Refused::None | Refused::TooWide) => Some(false),
+            }
+        }
+        let tol = Tol::witness();
+        let run = |lost| {
+            draws(
+                ("a shared refusal", 0x1127_0009, 4_000),
+                tol,
+                |draw: &mut Draw| draw.half(tol),
+                |draw: &mut Draw| draw.beside(0.0, 0.3, tol),
+                |p, by| past(p, by, by.2 != 0.0 && p.hi() > 2.0 * tol.eps(), lost),
+                |p, by| past::<f64>(p, by, false, lost),
+            )
+        };
+        run(AttemptEnd::Unsettled).holds_beside("a shared refusal", 500);
+        let false_claim = run(AttemptEnd::Decided);
+        assert!(false_claim.wrong > 100, "{false_claim:?}");
+    }
+
+    /// A refusal called [`AttemptEnd::Decided`] over a reading that the attempt
+    /// left open stands as unread, whichever way it is open.
+    #[test]
+    fn a_shared_refusal_over_a_reading_left_open_is_no_shared_one() {
+        use crate::test_support::StandIn;
+        const SEARCH: SearchSite = SearchSite::new("inner_search", "the test's inner search");
+        let mid = f64::midpoint(band().zero(), band().escalate());
+        for way in 0..5 {
+            let bracket = Bracket::open();
+            let got = ask(
+                StandIn::Another,
+                || {
+                    match way {
+                        1 => drop(decide(StandIn::Reading, Margin::of(mid), band())),
+                        2 => read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ())),
+                        3 => unanswered(),
+                        4 => note_unsettled(),
+                        _ => {}
+                    }
+                    Err::<Answered<bool, ()>, ()>(())
+                },
+                |()| AttemptEnd::Decided,
+            );
+            assert_eq!(got, Err(()));
+            let left = bracket.finish().left_open();
+            let want = (way == 1, way > 1);
+            assert_eq!((left.escalated.is_some(), left.unanswered), want, "{way}");
+        }
+    }
+
     /// **A record is open in each of the three ways, alone and together**
     /// ([`Recorded::left_open`]), and a candidate read clear over any one of
     /// them is kept, with no answer ([`read_candidate`]). Red with any way
@@ -6875,6 +7019,51 @@ mod tests {
             };
             assert_eq!(named.map(|(read, _)| read), want, "{ways}");
             assert_eq!(log.left_open().any(), ways != 0, "{ways}");
+        }
+    }
+
+    /// **A second reading of a kept value leaves open what the first did**
+    /// ([`undecided_in`]): an escalation, a candidate left unread, one left on
+    /// an escalation since read past, and a question, alone and together.
+    #[test]
+    fn a_kept_values_second_reading_leaves_open_what_its_first_did() {
+        const SEARCH: SearchSite = SearchSite::new("kept_search", "the test's kept search");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for ways in 0..16u8 {
+            let [margin, unread, read_past, question] = [1, 2, 4, 8].map(|way| ways & way != 0);
+            let first = Bracket::open();
+            let ((), left) = undecided_in(|| {
+                decide(CandidateRow::First, Margin::of(1.0f64), b).unwrap();
+                if margin {
+                    decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                }
+                if unread {
+                    read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ()));
+                }
+                if read_past {
+                    let ((), run) = detached(|| {
+                        read_candidate(SEARCH, [0, 2], || {
+                            decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                            (CandidateRead::Clear, ())
+                        });
+                    });
+                    splice_superseded(run);
+                }
+                if question {
+                    unanswered();
+                }
+            });
+            let first = first.finish();
+            assert_eq!(first.left_open().undecided.is_some(), read_past, "{ways}");
+            assert_eq!(left.is_some(), ways != 0, "{ways}");
+            let second = Bracket::open();
+            if let Some(left) = &left {
+                left.stand();
+            }
+            let second = second.finish();
+            assert_eq!(second.left_open(), first.left_open(), "{ways}");
+            assert_eq!(second.verdicts.len(), usize::from(question), "{ways}");
         }
     }
 

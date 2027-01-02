@@ -20,7 +20,7 @@ drawn pairs over a box answered this way 163 times: 33 of 400,000 pairs of
 lines, 1 of 60,000 pairs of arcs, 129 of 40,000 of a line and an arc. **No member
 of any of them answered otherwise**, so no wrong answer is known.
 
-**Why no leaf certifies on it, by reading.** `meet_unlogged_past` keeps a
+**Why no leaf certifies on it, by reading.** `meet_or_apart_unlogged` keeps a
 refused meeting's escalations on the log, since its fault stands open, and a
 leaf with an escalation on the log splits. No drive was run to show it.
 

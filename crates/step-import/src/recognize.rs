@@ -97,17 +97,15 @@
 //! posture [`crate::recognize_curve`] takes for curves — and the
 //! certificate reads the surface as stored, after that pass.
 //!
-//! # Conditioning (D7's typed ambiguity, its only stage-1 site)
+//! # Conditioning
 //!
 //! The cylinder estimator carries its own margin trilean: a patch
 //! whose azimuth samples are collinear within ε_in determines no
 //! finite radius (the near-flat patch), and one whose v-columns sum
 //! below ε_in determines no axis. Either is
 //! [`Recognition::IllConditioned`] — the estimator cannot answer at
-//! the interpretation budget — unless a later kind certifies. The caller escalates that to the typed
-//! `RecognitionAmbiguous` refusal ONLY where promotion was needed to
-//! import at all (the multi-bound curved-face gate); an importable
-//! face with an ill-conditioned estimator stays NURBS, exactly like a
+//! the interpretation budget — unless a later kind certifies. A face with an
+//! ill-conditioned estimator stays NURBS, exactly like a
 //! refuted one. The cone, sphere and torus estimators read their own
 //! conditioning — whether the candidate can be told from its degenerate
 //! neighbour over the patch at the band (the cone's radius change against
@@ -153,8 +151,8 @@ pub(crate) enum Recognition {
     /// just past the plane budget lands here rather than in
     /// [`Recognition::StaysNurbs`] — its azimuth samples are collinear
     /// within ε_in, which IS the documented near-flat ambiguity class.
-    /// Both outcomes are non-promoting; only the refusing-class
-    /// escalation differs (the honest D4 answer there).
+    /// Neither promotes; the tests tell the two apart.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the tests alone"))]
     IllConditioned {
         /// The kind whose estimator declined.
         kind: PromotedKind,
@@ -284,7 +282,8 @@ pub(crate) fn runs_past_a_period(
     (t0, t1): (f64, f64),
     file: FileBand,
 ) -> bool {
-    let (periodic_u, periodic_v) = crate::chart::periodic(surface);
+    let [periodic_u, periodic_v] =
+        crate::chart::periods(surface, file.band()).map(|period| period.is_some());
     let turn = geom_core::period::Period::<f64>::angle().length();
     let past = |run: &[Point2<f64>],
                 angle: fn(&Point2<f64>) -> f64,
@@ -2012,8 +2011,7 @@ mod review_probes {
     /// estimate still has a radius in the band; the estimator declines
     /// at it, no kind is promoted, and the reading is the non-promoting
     /// one the caller keeps as the file's NURBS surface
-    /// ([`Recognition::IllConditioned`], which refuses only a face that
-    /// could not be imported without the promotion). The radius decision
+    /// ([`Recognition::IllConditioned`]). The radius decision
     /// alone never refuses the file: the estimate is a candidate, not a
     /// statement of the file's.
     #[test]

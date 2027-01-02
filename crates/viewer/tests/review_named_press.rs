@@ -135,7 +135,7 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
             SessionOp::AddShell {
                 target: b,
                 thickness: common::len(0.001),
-                open: Vec::new(),
+                open: None,
             },
             log,
             format!("shell {b:?}"),
@@ -198,7 +198,7 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
             format!("delete {b:?}"),
         ),
         _ => {
-            use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+            use pncad::prelude::{CapEnd, EntityKind, StableName};
             // A copy resting on another copy of the same body.
             let copies: Vec<RecipeNodeId> = all
                 .iter()
@@ -230,7 +230,12 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
             let cap = |node, end| StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    node,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             };
             let Some(src) = doc.copied_read(on) else {
                 return;
@@ -895,7 +900,7 @@ fn held_copy_as(
     body: RecipeNodeId,
     name: &'static str,
 ) -> [RecipeNodeId; 2] {
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     let place = |session: &mut DocSession| {
         let op = common::place_named(session.committed_doc(), body, name);
         let out = session.perform(op);
@@ -906,7 +911,12 @@ fn held_copy_as(
     let cap = |end| StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            session.committed_doc(),
+            body,
+            end,
+            geom_core::Tol::witness(),
+        )],
     };
     common::commit_mate(
         session,
@@ -1188,7 +1198,7 @@ fn read_through_a_shell(tag: &str, reads: bool) -> (DocSession, [RecipeNodeId; 3
     let own = session.committed_doc().node_space(pin).expect("a space");
     let (doc, shell) = common::inserted(
         session.committed_doc(),
-        Node::shell(Operand::Node(read), common::len(0.001), Vec::new()),
+        Node::shell(Operand::Node(read), common::len(0.001), None),
         session.tol(),
     );
     let doc = [free, read]
@@ -1276,7 +1286,7 @@ fn what_is_said_to_be_in_the_product_is_in_it() {
         .doc;
     let (doc, shell) = common::inserted(
         &world,
-        Node::shell(Operand::Node(copy), common::len(0.001), Vec::new()),
+        Node::shell(Operand::Node(copy), common::len(0.001), None),
         session.tol(),
     );
     let mut session = common::inline_without_door(doc, session.tol());
