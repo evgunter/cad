@@ -394,3 +394,20 @@ proved to be that branch. Dispatched. Tier: single, full.
   APPROVE-WITH-FIXES, being mended. **11932** (easy rows): gate green, waits on
   one check of a new refusal. **11893**, **11892**, **11894** merged.
 - **Order of landing**: SSI's branch, 11562, 11743, then the closed-form rule.
+
+## 2027-01-02, 06:40Z — the region branch approved; the cones
+
+- **PR 12424** (SSI's region branch): single full review found two MAJORs,
+  both mended: pins that the merge took from the wrong side, and sections that
+  an apex just outside the ball made refuse (12 of 594 poses). APPROVE at
+  1f285a20d72, subject to draws of lofts. Nothing of main's is lost in 2,232
+  bodies. Adjudicated as a row and not as a fix: one pose of some 230 beside an
+  apex that the partner misses by microns, since main refuses its neighbours in
+  the same scattered way.
+- **11932** merged. Its reviewer's sort of refused cones led to **PR 12431**
+  (which bound of a cone is outer where no label says), in review. A cure of
+  `rooted` was taken out of it again, since 11743 reads the same corners and
+  more of them.
+- **11743** approved (third review), waits for 11562.
+- **A design question for later**, no lane on it:
+  `a-corner-of-four-faces-printed-coarser-than-eps-has-no-point`.
