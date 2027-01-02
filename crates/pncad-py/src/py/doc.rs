@@ -1304,10 +1304,10 @@ impl Doc {
     }
 
     /// **The piece every canonical segment of the profile at `profile`
-    /// is**, one list per canonical loop (0 the outer loop, then the
-    /// holes in description order), one piece per canonical segment in
-    /// the loop's canonical traversal from its authored start — under
-    /// the document's current parameter values.
+    /// is**, one list per canonical loop (each region's outer loop, then
+    /// its holes, regions and holes in description order), one piece per
+    /// canonical segment in the loop's canonical traversal from its
+    /// authored start — under the document's current parameter values.
     ///
     /// The positional reading, for a caller that holds no handle;
     /// `Doc.piece` spells a piece from the handle its authoring call
@@ -1963,7 +1963,7 @@ impl Doc {
     /// gives, as one profile node in `body`'s space. Nothing is placed.
     /// `outline` is a closed loop (as `Node.profile` takes one) or a
     /// traced chain (as `Node.drawn_profile` takes one), or a list of
-    /// them, outer first; `traced` is the faces of that space a chain
+    /// them, in any order; `traced` is the faces of that space a chain
     /// reads the trace of, each `(body, name)`, by its place in the
     /// list. `face` is one of the opaque texts `Evaluation.all_faces` /
     /// `select` answered with.
@@ -3140,7 +3140,7 @@ fn loops_from_outline(
     }
 }
 
-/// **The loops a profile drawn on a face draws**, outer first: each a
+/// **The loops a profile drawn on a face draws**, in any order: each a
 /// closed loop of the paths vocabulary or a traced chain, one or a
 /// list. A chain's arguments are checked at their slots as
 /// `Node.drawn_profile` checks them, a refusal naming the loop by its
@@ -3384,8 +3384,9 @@ impl Node {
     /// form written with a formula is that form's program as written.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
-    /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
-    /// a `Vec`, and this is the whole of it).
+    /// `[outer, hole, hole]`, a word one loop per outline. How the
+    /// loops nest says which bound material and which bound holes, so
+    /// the list may be in any order.
     ///
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that
@@ -3427,7 +3428,9 @@ impl Node {
     /// Sweep an upstream section by one motion (`SweepMotion`): along a
     /// path, or along a screw. The motion says what the section is: a
     /// profile, or, for a screw it stands around, a path. The body lies in
-    /// the section's coordinates.
+    /// the section's coordinates. A sweep along a screw has a second
+    /// output, `Doc.output(sweep, 1)`: the axis it turns about, which other
+    /// nodes read. One along a path has none.
     ///
     /// Nothing is pre-checked here. The motion's refusals arrive at
     /// `evaluate` as `EvaluationError` `kind` `path_sweep` or
@@ -3885,7 +3888,7 @@ impl Node {
     }
 
     /// **A profile drawn on `frame`, tracing `faces`**: its chain (a
-    /// `Chain`, or a list of them, outer first) reads the trace of each
+    /// `Chain`, or a list of them, in any order) reads the trace of each
     /// face, by its place in `faces`, in the frame's xy plane — a run
     /// onto a crossing (`TraceTarget.on_trace`), a heading along the
     /// trace (`Chain.along_trace`). `frame` is a frame pose of a body's
@@ -4386,6 +4389,54 @@ impl Node {
         };
         Ok(Self {
             inner: d::Node::clearance(super::measure::sited(a)?, super::measure::sited(b)?, bounds),
+        })
+    }
+
+    /// **A recorded requirement that `body` releases along `pull`**
+    /// (DRAFT-DESIGN DR6): some mould in two parts, opening along the
+    /// pull, lets it go. `body` and `pull` are read as `draft` reads its
+    /// target and its pull. It has no bound. Whether the body releases
+    /// does not turn on which way the pull runs, but whether it is decided
+    /// can.
+    ///
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`, with the
+    /// line that shows it on `undercut`; or `"NotDecided"`, with `holds`
+    /// `None` and why on `reason`.
+    #[staticmethod]
+    fn releases(body: BodyArg, pull: super::pose::PoseArg) -> Self {
+        Self {
+            inner: d::Node::releases(body.read(), pull.read()),
+        }
+    }
+
+    /// **A recorded requirement that faces lean from `pull` by at least
+    /// `angle` at every point** (DRAFT-DESIGN DR6): the angle `draft`
+    /// leaves a wall at, so one variable can serve both. `faces` is face
+    /// names of `body` as TEXT, or `None` for every face it has.
+    ///
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`,
+    /// with a face that falls behind on `short`, of which another may fall
+    /// behind by more, up to about a quarter; or `"NotDecided"`, with
+    /// `holds` `None` and why on `reason`. A claim of no faces is refused
+    /// at the insert (`selection_shape`), and one at an angle that is not
+    /// from 0 to below 90 degrees fails its node (`least_draft`).
+    ///
+    /// `angle` is the node's `least_draft` slot, `faces` its `leaning`
+    /// slot and `pull` its `pull` slot, moved by `DocEdit.set_param`.
+    #[staticmethod]
+    fn least_draft(
+        py: Python<'_>,
+        body: BodyArg,
+        faces: Option<Vec<String>>,
+        pull: super::pose::PoseArg,
+        angle: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        let angle = slot_expr(py, d::SlotId::LeastDraft, &angle)?;
+        let faces = faces
+            .map(|names| names.iter().map(|text| name_from_text(text)).collect())
+            .transpose()?;
+        Ok(Self {
+            inner: d::Node::least_draft(body.read(), faces, pull.read(), angle),
         })
     }
 }

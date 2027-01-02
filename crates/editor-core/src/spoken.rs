@@ -1001,21 +1001,19 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
                 Node::Path(payload) => (payload, true),
                 _ => return None,
             };
-            payload
-                .step_ids()?
-                .iter()
-                .enumerate()
-                .find_map(|(loop_, ids)| {
-                    ids.iter().position(|step| *step == id).map(|row| StepAt {
-                        profile: *node,
-                        loop_: (!chain).then_some(loop_),
-                        row,
-                        whole_circle: payload
-                            .loops()
-                            .and_then(|loops| loops.get(loop_))
-                            .is_some_and(crate::LoopEntry::draws_a_circle),
-                    })
+            let written = payload.step_ids()?;
+            written.iter().enumerate().find_map(|(loop_, ids)| {
+                ids.iter().position(|step| *step == id).map(|row| StepAt {
+                    profile: *node,
+                    loop_: (!chain).then_some(loop_),
+                    row,
+                    sole: written.len() == 1,
+                    whole_circle: payload
+                        .loops()
+                        .and_then(|loops| loops.get(loop_))
+                        .is_some_and(crate::LoopEntry::draws_a_circle),
                 })
+            })
         })
     }
 
@@ -1106,12 +1104,19 @@ pub(crate) struct StepAt {
     /// The loop, `None` for a step of a path, which has one chain.
     loop_: Option<usize>,
     row: usize,
+    /// The profile is one written loop.
+    sole: bool,
     /// Whether the loop is written as a circle
     /// ([`crate::LoopEntry::draws_a_circle`]).
     whole_circle: bool,
 }
 
 impl StepAt {
+    /// Whether the step's loop is the one its profile is written as.
+    pub(crate) fn in_the_sole_loop(self) -> bool {
+        self.sole
+    }
+
     /// The profile or path node whose program draws the step.
     pub(crate) fn profile(self) -> RecipeNodeId {
         self.profile

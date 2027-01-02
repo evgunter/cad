@@ -185,7 +185,8 @@ use crate::expr::Dimension;
 use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
 use crate::names::{
-    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
+    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RegionRef, RoleSeg, SegRewrite,
+    StableName,
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
@@ -2712,6 +2713,16 @@ impl SegRewrite for Remapping<'_> {
         })
     }
 
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Self::Error> {
+        Ok(match r {
+            RegionRef::Drawn { step, member } => RegionRef::Drawn {
+                step: self.step(step)?,
+                member,
+            },
+            RegionRef::Section => r,
+        })
+    }
+
     // [`remap_name`], one level at a time: the minting node is mapped
     // (and an unmapped one refused) before the path is walked, and the
     // walked path is then put under it.
@@ -3161,6 +3172,19 @@ fn remap_node(
                 a: rd(crate::OperandSlot::Cleared(0), *a)?,
                 b: rd(crate::OperandSlot::Cleared(1), *b)?,
                 bounds: bounds.clone(),
+            })
+        }
+        Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+            Node::Assertion(crate::measure::Claim::Releases {
+                body: rd(crate::OperandSlot::Released, *body)?,
+                pull: pull.try_map(|&r| rd(crate::OperandSlot::Pull, r))?,
+            })
+        }
+        Node::Assertion(crate::measure::Claim::LeastDraft { faces, pull, angle }) => {
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces: rd(crate::OperandSlot::Leaning, *faces)?,
+                pull: pull.try_map(|&r| rd(crate::OperandSlot::Pull, r))?,
+                angle: *angle,
             })
         }
     })
@@ -6475,13 +6499,13 @@ mod remap_keeps_the_kind {
             kind,
             node: RecipeNodeId::new(0, 0),
             path: vec![
-                RoleSeg::Cap(CapEnd::End),
+                RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
                 RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: NameRef::new(StableName {
                         kind: EntityKind::Edge,
                         node: RecipeNodeId::new(0, 1),
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                     }),
                 },
             ],
@@ -6553,13 +6577,13 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
             kind,
             node: OUTER,
             path: vec![
-                RoleSeg::Cap(CapEnd::End),
+                RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
                 RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: NameRef::new(StableName {
                         kind: EntityKind::Edge,
                         node: INNER,
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                     }),
                 },
             ],
@@ -6638,7 +6662,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
         StableName {
             kind,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         }
     }
 
@@ -6904,7 +6928,7 @@ mod remap_a_run {
         NameRef::new(StableName {
             kind: EntityKind::Edge,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         })
     }
 

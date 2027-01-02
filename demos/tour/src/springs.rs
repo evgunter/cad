@@ -185,7 +185,7 @@ pub fn document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     let doc = doc.finish().expect("every edit applied").doc;
     let mut stood = slides([SCREW_AXIS.0, SCREW_AXIS.1, 0.0]);
     stood.push((Coord::spin(TargetAxis::X), turn(4, false)));
-    let placed = in_world_by(&doc, coil, stood, tol);
+    let placed = in_world_by(&doc, Operand::output(coil, 0), stood, tol);
     let doc = set_product(&placed.doc, &[Operand::Node(placed.placement)], tol);
     (doc, placed.placement)
 }
@@ -453,9 +453,6 @@ pub fn stop(tol: Tol) -> TourStop {
         ops: "sweep::sweep_body(square, a 4-turn helix) -> the left one; a document: \
               Node::Profile (square beside the sketch's y) -> Node::Sweep(SweepMotion::Screw, \
               ScrewStance::Beside) -> Node::place, stood on z -> the right one",
-        // GAP (work/newverbs/a-helix-is-meshed-along-its-straight-flank.md):
-        // at this deviation the screw's walls take 210,038 triangles, where
-        // the same wire along the path takes 21,920.
         delta: 1e-3,
         note: Some(format!(
             "coil radius {COIL_R}, wire {side}, climb {PITCH} a turn, {TURNS} turns. LEFT: V \

@@ -2,10 +2,12 @@
 id: a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up
 kind: issue
 title: Over a box, a foot's bracket is found by trying each width from one unit up, and forty of them climb the symbolic ladder to no answer
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
 priority: P1
 cost: M
+branch: ovoid/plane-instance
 ---
 
 **The cause.** `proved` (`crates/geom/src/curves/one_foot.rs`) looks for the narrowest bracket
@@ -34,11 +36,17 @@ does; where not, go up as today. The tries over the first, second and third driv
 three widths of box, fell from 1,318 to 88 for the straight-sided shape and from 871 to 53 for the
 half ellipse. Every drive that ended both ways had the same leaves certified and refused.
 
-It gives the bracket that today's search gives wherever every width past a proved one is proved
-too. That is not so of the widest, which can reach past the next root.
+That guess alone is not enough, as the reviews of PR 11952 showed. Near a centre of curvature the
+slope at a place says nothing of the slope beside it. So the search could start past the next root,
+and then refuse a foot, or close on another.
 
-**Not cured by it:** a search that proves no bracket at all, which spends all 48. The sketch of
-a plate with a half ellipse let into it has 12 such searches in three drives, some over a second each.
+**As built.** On a line, a circle or an ellipse the search rests on the guess where bounds on the
+carrier's derivatives prove the residual's slope one sign across the bracket, so that it holds one
+root at most (`one_root`). Else, and on every other carrier, it tries every width in turn. The
+drives keep the time that the guess gave them.
+
+**Left**, at `a-foots-search-tries-every-width-where-no-bound-holds-its-slopes-sign`: the places where
+no such bound holds, and a held end with no root beside it.
 
 `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
 has this loop too, for what it leaves on the record.
