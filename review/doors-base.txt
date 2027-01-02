@@ -1,0 +1,498 @@
+
+running 1 test
+DOOR f64 ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-6
+   settle_foot Ok(Admitted { t: 2.978111347218651, along: Some(Reach(2.3069853865796946e-16)) })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.26
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-9
+   settle_foot Ok(Admitted { t: 2.978111347218651, along: Some(Reach(2.3069853865796946e-16)) })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.26
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1.37e-12
+   settle_foot Ok(Admitted { t: 2.978111347218651, along: Some(Reach(2.3069853865796946e-16)) })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.26
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), along: Some(Reach(1.476470647411046e-14)) })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25999999999999945, hi: 0.2600000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), along: Some(Reach(1.476470647411046e-14)) })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25999999999999945, hi: 0.2600000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1.37e-12
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), along: Some(Reach(1.476470647411046e-14)) })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25999999999999945, hi: 0.2600000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), along: Some(Reach(1.5481917299885635e-8)) })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2599999989999995, hi: 0.2600000010000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), along: Some(Reach(1.5481917299885635e-8)) })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2599999989999995, hi: 0.2600000010000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -3.1329800917524703e-10, hi: 3.132980492468651e-10, tag: None, zer
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2599999989999995, hi: 0.2600000010000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), along: Some(Reach(1.5853948521622847e-5)) })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2599989999999995, hi: 0.26000100000000015, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -3.1329773045042883e-7, hi: 3.132977304905005e-7, tag: None, zero:
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2599989999999995, hi: 0.26000100000000015, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -3.1329773045042883e-7, hi: 3.132977304905005e-7, tag: None, zero:
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2599989999999995, hi: 0.26000100000000015, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-6
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), node: SymId(24435447430946379193016942
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.25999999899999937, hi: 0.2600000010000002, dec: Com }), node: SymId(235276348199958485751575200720071932448), 
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1e-9
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 2.9781113472186505, hi: 2.9781113472186505, dec: Com }), node: SymId(19210323745121958317093649
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.25999999899999937, hi: 0.2600000010000002, dec: Com }), node: SymId(235276348199958485751575200720071932448), 
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.5, q (-0.74, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -3.132980358896591e-10, hi: 3.1329808931848317e-10, tag: None, zer
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.25999999899999937, hi: 0.2600000010000002, dec: Com }), node: SymId(235276348199958485751575200720071932448), 
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-6
+   settle_foot Err(Farthest { last: 3.1415926535897936 })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.5700000000000001
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-9
+   settle_foot Err(Farthest { last: 3.1415926535897936 })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.5700000000000001
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.1415926535897936 })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.5700000000000001
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-6
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699999999999993, hi: 0.5700000000000004, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-9
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699999999999993, hi: 0.5700000000000004, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699999999999993, hi: 0.5700000000000004, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-6
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699999989999994, hi: 0.5700000010000003, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-9
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699999989999994, hi: 0.5700000010000003, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699999989999994, hi: 0.5700000010000003, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-6
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699989999999995, hi: 0.5700010000000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-9
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699989999999995, hi: 0.5700010000000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.5699989999999995, hi: 0.5700010000000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-6
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.5699999989999992, hi: 0.5700000010000005, dec: Com }), node: SymId(219428092415531035472573999816333575464), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1e-9
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.5699999989999992, hi: 0.5700000010000005, dec: Com }), node: SymId(219428092415531035472573999816333575464), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (-0.43, 0), seed 3.1 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.0801040208012274 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.5699999989999992, hi: 0.5700000010000005, dec: Com }), node: SymId(219428092415531035472573999816333575464), r
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-6
+   settle_foot Ok(Admitted { t: 2.325434583259433, along: Some(Reach(3.3615349155758935e-16)) })
+   foot unsettled None, gap 0.7535290846095261
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-9
+   settle_foot Ok(Admitted { t: 2.325434583259433, along: Some(Reach(3.3615349155758935e-16)) })
+   foot unsettled None, gap 0.7535290846095261
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1.37e-12
+   settle_foot Ok(Admitted { t: 2.325434583259433, along: Some(Reach(3.3615349155758935e-16)) })
+   foot unsettled None, gap 0.7535290846095261
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.325434583259433, hi: 2.325434583259433, dec: Com }), along: Some(Reach(4.302764691937309e-14)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.7535290846095256, hi: 0.7535290846095267, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.325434583259433, hi: 2.325434583259433, dec: Com }), along: Some(Reach(4.302764691937309e-14)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.7535290846095256, hi: 0.7535290846095267, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1.37e-12
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.325434583259433, hi: 2.325434583259433, dec: Com }), along: Some(Reach(4.302764691937309e-14)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.7535290846095256, hi: 0.7535290846095267, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.325434583259433, hi: 2.325434583259433, dec: Com }), along: Some(Reach(2.2558879392152642e-8)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.7535290845265388, hi: 0.7535290846925136, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.325434583259433, hi: 2.325434583259433, dec: Com }), along: Some(Reach(2.2558879392152642e-8)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.7535290845265388, hi: 0.7535290846925136, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.624413024202817e-10, hi: 9.62441229085023e-10, tag: None, zero:
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.96551630974905e-10, hi: 9.965504253367553e-10, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.777776276024033, hi: 0.7777762768165655, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 2.3254345832594323, hi: 2.3254345832594323, dec: Com }), along: Some(Reach(2.3100757704104276e-5)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.7535290016233925, hi: 0.7535291675969777, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.624401074955748e-7, hi: 9.6244010756891e-7, tag: None, zero: Ze
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.9655064808558e-7, hi: 9.96550646879942e-7, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.7777758801560897, hi: 0.7777766726864584, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.624401074955748e-7, hi: 9.6244010756891e-7, tag: None, zero: Ze
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.9655064808558e-7, hi: 9.96550646879942e-7, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.7777758801560897, hi: 0.7777766726864584, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-6
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 2.3254345832594323, hi: 2.3254345832594323, dec: Com }), node: SymId(24870061723296622161753980
+   foot unsettled None, gap Sym { value: Interval(DInterval { lo: 0.7535290845265389, hi: 0.7535290846925136, dec: Com }), node: SymId(177213637839765043591815611589274978997), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1e-9
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 2.3254345832594323, hi: 2.3254345832594323, dec: Com }), node: SymId(24719032738967237718770177
+   foot unsettled None, gap Sym { value: Interval(DInterval { lo: 0.7535290845265389, hi: 0.7535290846925136, dec: Com }), node: SymId(51744378749555559263676635894867699934), re
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.3, q (-0.33, -1.04), seed 2.4 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.62441302420281e-10, hi: 9.624414490907985e-10, tag: None, zero:
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.96551681209828e-10, hi: 9.96550482748096e-10, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Sym { value: Interval(DInterval { lo: 0.777776276024033, hi: 0.7777762768165655, dec: Com }), node: SymId(273076749358679469041234953648249982924), re
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-6
+   settle_foot Err(Farthest { last: 5.920285990116131 })
+   foot unsettled None, gap 0.6184373481249601
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-9
+   settle_foot Err(Farthest { last: 5.920285990116131 })
+   foot unsettled None, gap 0.6184373481249601
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1.37e-12
+   settle_foot Err(Farthest { last: 5.920285990116131 })
+   foot unsettled None, gap 0.6184373481249601
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-6
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Interval(DInterval { lo: 0.6184373481249592, hi: 0.6184373481249609, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-9
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Interval(DInterval { lo: 0.6184373481249592, hi: 0.6184373481249609, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1.37e-12
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Interval(DInterval { lo: 0.6184373481249592, hi: 0.6184373481249609, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-6
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Interval(DInterval { lo: 0.61843734754433, hi: 0.6184373487055902, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-9
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Interval(DInterval { lo: 0.61843734754433, hi: 0.6184373487055902, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1.37e-12
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -8.141694442936812e-10, hi: 8.141691324646991e-10, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.6620007455106598, hi: 0.6620007477323627, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-6
+   settle_foot Err(Farthest { last: 5.8618873098143665 })
+   foot unsettled None, gap Interval(DInterval { lo: 0.6184367674962171, hi: 0.618437928754775, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-9
+   settle_foot Err(Farthest { last: 5.8618873098143665 })
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -8.141680683794806e-7, hi: 8.141680680052858e-7, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.6619996357708362, hi: 0.6620018574718385, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1.37e-12
+   settle_foot Err(Farthest { last: 5.8618873098143665 })
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -8.141680683794806e-7, hi: 8.141680680052858e-7, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.6619996357708362, hi: 0.6620018574718385, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-6
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Sym { value: Interval(DInterval { lo: 0.61843734754433, hi: 0.6184373487055902, dec: Com }), node: SymId(32546985250004526713603144067829415834), rest
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1e-9
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled None, gap Sym { value: Interval(DInterval { lo: 0.61843734754433, hi: 0.6184373487055902, dec: Com }), node: SymId(104123750181287115594180236643424551238), res
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0.33, 0.04), seed 5.9 eps 1.37e-12
+   settle_foot Err(Farthest { last: 5.861887309814364 })
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -8.141695066594777e-10, hi: 8.141691324646991e-10, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Sym { value: Interval(DInterval { lo: 0.6620007455106597, hi: 0.662000747732363, dec: Com }), node: SymId(3681578842354260471790542710615920656), rest
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-6
+   settle_foot Ok(Admitted { t: 4.712388980384691, along: Some(Reach(0.0312500000000009)) })
+   foot unsettled None, gap 0.16800000000000004
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-9
+   settle_foot Ok(Admitted { t: 4.712388980384691, along: Some(Reach(3.051757812588819e-5)) })
+   foot unsettled None, gap 0.16800000000000004
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1.37e-12
+   settle_foot Ok(Admitted { t: 4.712388980384691, along: Some(Reach(2.9802323275873745e-8)) })
+   foot unsettled None, gap 0.16800000000000004
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(1.7763568394002513e-15)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.16799999999999965, hi: 0.1680000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(1.7763568394002513e-15)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.16799999999999965, hi: 0.1680000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1.37e-12
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(1.7763568394002513e-15)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.16799999999999965, hi: 0.1680000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(3.814697265625002e-6)) })
+   foot unsettled None, gap Interval(DInterval { lo: 0.16799999999999968, hi: 0.1680000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998163043e-10, hi: 1.0000000001836983e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999997324146758e-10, hi: 1.0000002675853268e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.16799999999999968, hi: 0.16800000000000012, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998163043e-10, hi: 1.0000000001836983e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999997324146758e-10, hi: 1.0000002675853268e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.16799999999999968, hi: 0.16800000000000012, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-6
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999999998174e-7, hi: 1.000000000000185e-6, tag: None, zero: 
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999997324159e-7, hi: 1.0000000002675866e-6, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.16799999999937684, hi: 0.16800000001558926, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999999998174e-7, hi: 1.000000000000185e-6, tag: None, zero: 
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999997324159e-7, hi: 1.0000000002675866e-6, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.16799999999937684, hi: 0.16800000001558926, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999999998174e-7, hi: 1.000000000000185e-6, tag: None, zero: 
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999997324159e-7, hi: 1.0000000002675866e-6, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 0.16799999999937684, hi: 0.16800000001558926, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-6
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), node: SymId(313826256644766768319083876500
+   foot unsettled None, gap Sym { value: Interval(DInterval { lo: 0.16799999999999968, hi: 0.1680000000000001, dec: Com }), node: SymId(323228098012359692947223988291967143266), 
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998163043e-10, hi: 1.0000000001836983e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999997324146758e-10, hi: 1.0000002675853268e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Sym { value: Interval(DInterval { lo: 0.16799999999999968, hi: 0.16800000000000012, dec: Com }), node: SymId(120738544685132622611660512487272988536),
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0, 0.582), seed 4.74 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998163043e-10, hi: 1.0000000001836983e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999997324146758e-10, hi: 1.0000002675853268e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Sym { value: Interval(DInterval { lo: 0.16799999999999968, hi: 0.16800000000000012, dec: Com }), node: SymId(120738544685132622611660512487272988536),
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-6
+   settle_foot Ok(Admitted { t: 4.712388980384691, along: Some(Reach(0.0312500000000009)) })
+   foot unsettled None, gap 1.698
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-9
+   settle_foot Ok(Admitted { t: 4.712388980384691, along: Some(Reach(3.051757812588819e-5)) })
+   foot unsettled None, gap 1.698
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1.37e-12
+   settle_foot Ok(Admitted { t: 4.712388980384691, along: Some(Reach(5.960464566356907e-8)) })
+   foot unsettled None, gap 1.698
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(1.7763568394002513e-15)) })
+   foot unsettled None, gap Interval(DInterval { lo: 1.6979999999999993, hi: 1.6980000000000006, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(1.7763568394002513e-15)) })
+   foot unsettled None, gap Interval(DInterval { lo: 1.6979999999999993, hi: 1.6980000000000006, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1.37e-12
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(1.7763568394002513e-15)) })
+   foot unsettled None, gap Interval(DInterval { lo: 1.6979999999999993, hi: 1.6980000000000006, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), along: Some(Reach(3.814697265625002e-6)) })
+   foot unsettled None, gap Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000000006, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998530438e-10, hi: 1.0000000001469588e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999998971786561e-10, hi: 1.0000001028213465e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000000006, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998530438e-10, hi: 1.0000000001469588e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999998971786561e-10, hi: 1.0000001028213465e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000000006, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-6
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999999998543e-7, hi: 1.0000000000001482e-6, tag: None, zero:
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998971797e-7, hi: 1.0000000001028228e-6, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000004254, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999999998543e-7, hi: 1.0000000000001482e-6, tag: None, zero:
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998971797e-7, hi: 1.0000000001028228e-6, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000004254, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999999998543e-7, hi: 1.0000000000001482e-6, tag: None, zero:
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998971797e-7, hi: 1.0000000001028228e-6, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000004254, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-6
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 4.71238898038469, hi: 4.71238898038469, dec: Com }), node: SymId(178555102925857668716219218967
+   foot unsettled None, gap Sym { value: Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000000006, dec: Com }), node: SymId(159794060257706702221157442277065374688), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998530438e-10, hi: 1.0000000001469588e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999998971786561e-10, hi: 1.0000001028213465e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::FootRead::On" })))), gap Sym { value: Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000000006, dec: Com }), node: SymId(282434737524307868043789190605381444015), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.4, q (0, 2.098), seed 4.7 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999999998530438e-10, hi: 1.0000000001469588e-9, tag: None, zero
+   foot unsettled Some(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -9.999998971786561e-10, hi: 1.0000001028213465e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::FootRead::On" })))), gap Sym { value: Interval(DInterval { lo: 1.6979999999999995, hi: 1.6980000000000006, dec: Com }), node: SymId(282434737524307868043789190605381444015), r
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-6
+   settle_foot Err(Farthest { last: 3.1415926535897936 })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.253
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-9
+   settle_foot Err(Farthest { last: 3.1415926535897936 })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.253
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.1415926535897936 })
+   foot unsettled Some(Farthest { last: 3.1415926535897936 }), gap 0.253
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-6
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25299999999999945, hi: 0.2530000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-9
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25299999999999945, hi: 0.2530000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25299999999999945, hi: 0.2530000000000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-6
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25299999899999953, hi: 0.2530000010000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-9
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25299999899999953, hi: 0.2530000010000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.25299999899999953, hi: 0.2530000010000001, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-6
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2529989999999995, hi: 0.25300100000000014, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-9
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2529989999999995, hi: 0.25300100000000014, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Interval(DInterval { lo: 0.2529989999999995, hi: 0.25300100000000014, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-6
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.2529999989999994, hi: 0.2530000010000002, dec: Com }), node: SymId(335022688422007024196454117239426063290), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1e-9
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.2529999989999994, hi: 0.2530000010000002, dec: Com }), node: SymId(335022688422007024196454117239426063290), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.5, q (-0.747, 0), seed 3.12 eps 1.37e-12
+   settle_foot Err(Farthest { last: 3.1109758400640284 })
+   foot unsettled Some(Farthest { last: 3.141592653589793 }), gap Sym { value: Interval(DInterval { lo: 0.2529999989999994, hi: 0.2530000010000002, dec: Com }), node: SymId(335022688422007024196454117239426063290), r
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-6
+   settle_foot Ok(Admitted { t: 6.235371608383132, along: Some(Reach(6.667253327379294e-16)) })
+   foot unsettled Some(Farthest { last: 6.283185307179587 }), gap 0.563
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-9
+   settle_foot Ok(Admitted { t: 6.235371608383132, along: Some(Reach(6.667253327379294e-16)) })
+   foot unsettled Some(Farthest { last: 6.283185307179587 }), gap 0.563
+   on_carrier Ok(Off)
+DOOR f64 ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1.37e-12
+   settle_foot Ok(Admitted { t: 6.235371608383132, along: Some(Reach(6.667253327379294e-16)) })
+   foot unsettled Some(Farthest { last: 6.283185307179587 }), gap 0.563
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 6.235371608383133, hi: 6.235371608383133, dec: Com }), along: Some(Reach(1.7068168518093587e-13)) })
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629999999999993, hi: 0.5630000000000003, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 6.235371608383133, hi: 6.235371608383133, dec: Com }), along: Some(Reach(1.7068168518093587e-13)) })
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629999999999993, hi: 0.5630000000000003, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1.37e-12
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 6.235371608383133, hi: 6.235371608383133, dec: Com }), along: Some(Reach(1.7068168518093587e-13)) })
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629999999999993, hi: 0.5630000000000003, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 6.235371608383131, hi: 6.235371608383131, dec: Com }), along: Some(Reach(8.948636646555631e-8)) })
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629999989999994, hi: 0.5630000010000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-9
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 6.235371608383131, hi: 6.235371608383131, dec: Com }), along: Some(Reach(8.948636646555631e-8)) })
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629999989999994, hi: 0.5630000010000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-9, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -6.367087796975914e-11, hi: 6.367088259158429e-11, tag: None, zero
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629999989999994, hi: 0.5630000010000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-6
+   settle_foot Ok(Admitted { t: Interval(DInterval { lo: 6.235371608383131, hi: 6.235371608383131, dec: Com }), along: Some(Reach(9.164148256536897e-5)) })
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629989999999994, hi: 0.5630010000000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-9
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -6.367077152912594e-8, hi: 6.367077152912594e-8, tag: None, zero: 
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629989999999994, hi: 0.5630010000000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, x within 1e-6, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -6.367077152912594e-8, hi: 6.367077152912594e-8, tag: None, zero: 
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Interval(DInterval { lo: 0.5629989999999994, hi: 0.5630010000000002, dec: Com })
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-6
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 6.235371608383133, hi: 6.235371608383133, dec: Com }), node: SymId(3291138950914242258900285751
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Sym { value: Interval(DInterval { lo: 0.5629999989999991, hi: 0.5630000010000004, dec: Com }), node: SymId(289831821684463479259572707336427442140), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1e-9
+   settle_foot Ok(Admitted { t: Sym { value: Interval(DInterval { lo: 6.235371608383133, hi: 6.235371608383133, dec: Com }), node: SymId(3403375588220843762665162511
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Sym { value: Interval(DInterval { lo: 0.5629999989999991, hi: 0.5630000010000004, dec: Com }), node: SymId(289831821684463479259572707336427442140), r
+   on_carrier Ok(Off)
+DOOR Sym, x within 1e-9, ellipse 1 by 0.75, q (0.437, 0), seed 6.25 eps 1.37e-12
+   settle_foot Err(Refused(Unadmitted(Undecided(Indeterminate { margin: MarginDiag(Enclosure { lo: -6.36709010788849e-11, hi: 6.367087796975916e-11, tag: None, zero:
+   foot unsettled Some(Farthest { last: 6.283185307179586 }), gap Sym { value: Interval(DInterval { lo: 0.5629999989999991, hi: 0.5630000010000004, dec: Com }), node: SymId(289831821684463479259572707336427442140), r
+   on_carrier Ok(Off)
+DOOR Interval, own seed, near the vertex's centre of curvature eps 1e-6
+   settle_foot Err(Unproved { last: -0.09083491099462256 })
+   foot unsettled Some(Unproved { last: -0.09600212233779219 }), gap Interval(DInterval { lo: 0.13219415013190033, hi: 0.13219415013190133, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, own seed, near the vertex's centre of curvature eps 1e-9
+   settle_foot Err(Unproved { last: -0.09083491099462256 })
+   foot unsettled Some(Unproved { last: -0.09600212233779219 }), gap Interval(DInterval { lo: 0.13219415013190033, hi: 0.13219415013190133, dec: Com })
+   on_carrier Ok(Off)
+DOOR Interval, own seed, near the vertex's centre of curvature eps 1.37e-12
+   settle_foot Err(Unproved { last: -0.09083491099462256 })
+   foot unsettled Some(Unproved { last: -0.09600212233779219 }), gap Interval(DInterval { lo: 0.13219415013190033, hi: 0.13219415013190133, dec: Com })
+   on_carrier Ok(Off)
+test curves::one_foot::review_q3_door::q3_doors ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 561 filtered out; finished in 4.83s
+

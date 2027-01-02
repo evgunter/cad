@@ -1245,6 +1245,8 @@ mod exact_rows;
 
 #[cfg(test)]
 mod review_q3;
+#[cfg(test)]
+mod review_q3_door;
 
 mod before_q3;
 use before_q3::mutant_no;
