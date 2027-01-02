@@ -2,10 +2,11 @@
 id: root-slack-meter-reads-an-interval-root-at-its-whole-width
 kind: issue
 title: The subdivision's root-slack meter reads an Interval root over its whole enclosure, so the dependency problem refuses about a quarter of the Interval lane's correct shallow-crossing answers
-status: open
+status: closed
 opened: 2026-10-08
 priority: P3
 cost: M
+closed: 2027-01-02
 refs: [circle-torus-certifies-shallow-roots-off-by-more-than-the-band, root-slack-meters-roots-outside-the-arc]
 ---
 
@@ -52,3 +53,9 @@ Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged int
 ## 2026-12-24: what is left
 
 The measured case is gone: the circle × torus walk carries no slack meter since PR 9591. The meter is left on the cone's half-angle ladder (`conic_quadric.rs`, `ConeRootSlack`), where the `Interval` cost is unmeasured. Its re-posing (`work/oneround/`) retires the meter, so close this with it.
+
+## Closed 2027-01-02
+
+The half-angle walk asks no root how near it lies along the conic, on either lane, so the meter is gone from every walk. On 1,200 conics that nearly lie on a cone of slope 6, the `Interval` lane's refusals fall from 719 to 572 at ε 1e-9, and from 1,196 to 701 at the least ε, and its count of meetings is `f64`'s wherever both answer.
+
+`ConeRootSlack` is still read at a root through the apex, which no walk places. `work/oneround/a-deflated-root-and-a-lines-cone-root-are-still-refused-for-their-place-along-the-curve.md` is that.
