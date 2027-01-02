@@ -229,6 +229,7 @@ fn a_step_onto_a_node_ends_there_in_space() {
     let exit = NodeExit {
         inner: &within(middle),
         nodes: &nodes,
+        apexes: super::Apexes::NONE,
     };
     // A quarter of the domain's diagonal, which is what a straight branch is
     // stepped by.
@@ -252,6 +253,28 @@ fn a_step_onto_a_node_ends_there_in_space() {
                 assert!(off < 1e-6, "{at}: {:?} stand on its line", trace.states);
             }
         }
+    }
+}
+
+/// **A chord through two nodes' cubes enters the one it comes to first**, in
+/// whichever order the section names them.
+#[test]
+fn a_chord_through_two_cubes_enters_the_first_along_it() {
+    let cube = |x: f64| NodeCube {
+        point: ORIGIN + Vec3::new(x, 0.0, 0.0),
+        half: 0.1,
+        guard: 0.1,
+        listed: true,
+    };
+    for (nodes, first) in [([cube(0.3), cube(0.7)], 0), ([cube(0.7), cube(0.3)], 1)] {
+        let exit = NodeExit {
+            inner: &within(Vec3::new(0.0, 0.0, 0.0)),
+            nodes: &nodes,
+            apexes: super::Apexes::NONE,
+        };
+        let (k, at) = exit.entry(&[0.0; 3], &[1.0, 0.0, 0.0]).unwrap();
+        assert_eq!(k, first);
+        assert!((at[0] - 0.2).abs() < 1e-12, "{at:?}");
     }
 }
 
@@ -311,6 +334,7 @@ fn a_branch_beside_a_nodes_box_passes_it_in_space() {
         let exit = NodeExit {
             inner: &within(sys.middle),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         // The way that nears the node runs up `y`.
         let trace = marched((&sys, &exit), seed, in_space(sys.middle), |t| {
