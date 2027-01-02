@@ -438,7 +438,10 @@ impl Formula {
     /// (`size.pitch`): lowered to a reader of that size as
     /// [`Self::named`] is.
     pub fn named_size_length(size: VarName, which: crate::ThreadLength) -> Self {
-        Self::own_leaf(AuthoredLeaf::SizeLength(size, which), Dimension::Length)
+        Self::own_leaf(
+            AuthoredLeaf::SizeLength(Box::new(size), which),
+            Dimension::Length,
+        )
     }
 
     /// Entry `index` of the edit's fresh table, read at `dim`: lowered
@@ -473,7 +476,9 @@ impl Formula {
     pub fn named_reads(&self, out: &mut Vec<(VarName, VarKind)>) {
         self.visit_leaves(&mut |leaf, dim| match leaf {
             AuthoredLeaf::Name(name) => out.push((name.clone(), VarKind::from(dim))),
-            AuthoredLeaf::SizeLength(size, _) => out.push((size.clone(), VarKind::ThreadSize)),
+            AuthoredLeaf::SizeLength(size, _) => {
+                out.push((VarName::clone(size), VarKind::ThreadSize))
+            }
             AuthoredLeaf::Fresh(_) | AuthoredLeaf::Quantity(_) => {}
         });
     }

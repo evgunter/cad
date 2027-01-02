@@ -977,7 +977,7 @@ pub enum VarDecl {
         /// The table that it is a size of.
         table: VarRef,
         /// The size.
-        size: crate::threads::ThreadSize<crate::Formula>,
+        size: Box<crate::threads::ThreadSize<crate::Formula>>,
     },
 }
 
@@ -1002,7 +1002,7 @@ impl VarDecl {
     ) -> Self {
         Self::Size {
             table: table.into(),
-            size,
+            size: Box::new(size),
         }
     }
 

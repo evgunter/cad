@@ -161,7 +161,7 @@ macro_rules! wire_tree {
                         dim: e.dim(),
                     },
                     ExprKind::Size(size, length) => $wire::Size {
-                        size: *size,
+                        size: **size,
                         length: *length,
                     },
                     ExprKind::Leaf($leaf) => {
@@ -301,7 +301,7 @@ wire_tree! {
             dim,
         },
         AuthoredLeaf::SizeLength(name, length) => WireFormula::SizeName {
-            name: name.clone(),
+            name: VarName::clone(name),
             length: *length,
         },
         &AuthoredLeaf::Fresh(index) => WireFormula::Fresh { index, dim },

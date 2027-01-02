@@ -4810,7 +4810,7 @@ impl VarDecl {
                     d::VarRef::Id(id) => id.to_string(),
                     d::VarRef::Name(name) => name.as_str().to_owned(),
                 };
-                let size = match size {
+                let size = match &**size {
                     d::ThreadSize::Row(name) => format!("{:?}", name.as_str()),
                     d::ThreadSize::Written { diameter, pitch } => format!(
                         "diameter={}, pitch={}",

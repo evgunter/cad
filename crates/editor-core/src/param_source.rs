@@ -124,7 +124,7 @@ fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
         // A written size's length is its definition. A row's is the size's
         // identity and which length it is, as a free variable's is its id:
         // the number that the table holds enters the key as a number does.
-        ExprKind::Size(size, which) => match defs(*size, Some(*which)) {
+        ExprKind::Size(size, which) => match defs(**size, Some(*which)) {
             Some(definition) => encode(definition, defs, out),
             None => {
                 out.push(T_SIZE);

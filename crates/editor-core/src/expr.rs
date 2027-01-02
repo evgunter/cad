@@ -618,8 +618,8 @@ pub enum AuthoredLeaf {
     /// the variable the document names so.
     Name(VarName),
     /// A length of a thread's size by the size's NAME, lowered as
-    /// [`Self::Name`] is.
-    SizeLength(VarName, ThreadLength),
+    /// [`Self::Name`] is (boxed, so a leaf costs what a name costs).
+    SizeLength(Box<VarName>, ThreadLength),
     /// Entry `i` of the edit's fresh table: a variable the edit mints,
     /// which the door lowers to a reader of the id it minted.
     Fresh(u16),
@@ -687,7 +687,7 @@ fn unlowered(leaf: &AuthoredLeaf, dim: Dimension) -> Result<crate::LowerFault, Q
             why: Unlowered::Unheld,
         })),
         AuthoredLeaf::SizeLength(name, _) => Ok(crate::LowerFault::Name(crate::NameFault {
-            name: name.clone(),
+            name: VarName::clone(name),
             read: crate::VarKind::ThreadSize,
             why: Unlowered::Unheld,
         })),
@@ -1133,8 +1133,9 @@ pub(crate) enum ExprKind<L: LeafSet> {
     /// (VR3); the doors re-check the cache against the table.
     Var(VarId),
     /// A length of a thread's size, by the size's identity (DESIGN
-    /// `[variables.threads]`), dimension `Length`.
-    Size(VarId, ThreadLength),
+    /// `[variables.threads]`), dimension `Length` (boxed, so a leaf costs
+    /// what a name costs).
+    Size(Box<VarId>, ThreadLength),
     /// A leaf of the form's own vocabulary ([`LeafSet`]).
     Leaf(L),
     /// Same-dimension addition.
@@ -1276,7 +1277,7 @@ impl<L: LeafSet> ExprTree<L> {
 
     /// The length `which` of the thread's size `size`.
     pub fn size_length(size: VarId, which: ThreadLength) -> Self {
-        Self::leaf(Dimension::Length, ExprKind::Size(size, which))
+        Self::leaf(Dimension::Length, ExprKind::Size(Box::new(size), which))
     }
 
     /// The leaf that `read` is of.
@@ -1508,7 +1509,7 @@ impl<L: LeafSet> ExprTree<L> {
     pub fn var_reads(&self, out: &mut Vec<VarRead>) {
         match &self.kind {
             ExprKind::Var(var) => out.push(VarRead::whole(*var, self.dim)),
-            ExprKind::Size(size, which) => out.push(VarRead::length(*size, *which)),
+            ExprKind::Size(size, which) => out.push(VarRead::length(**size, *which)),
             ExprKind::Ratio(_)
             | ExprKind::Integer(_)
             | ExprKind::Turn
@@ -1533,12 +1534,14 @@ impl<L: LeafSet> ExprTree<L> {
     /// Re-point every reader of a key of `map` at its value; a reader
     /// of any other variable is untouched.
     pub fn remap_vars(&mut self, map: &std::collections::BTreeMap<VarId, VarId>) {
-        match &mut self.kind {
-            ExprKind::Var(var) | ExprKind::Size(var, _) => {
-                if let Some(&to) = map.get(var) {
-                    *var = to;
-                }
+        let moved = |var: &mut VarId| {
+            if let Some(&to) = map.get(var) {
+                *var = to;
             }
+        };
+        match &mut self.kind {
+            ExprKind::Var(var) => moved(var),
+            ExprKind::Size(size, _) => moved(size),
             ExprKind::Ratio(_)
             | ExprKind::Integer(_)
             | ExprKind::Turn
@@ -1646,7 +1649,7 @@ impl<L: LeafSet> ExprTree<L> {
         use ExprKind as K;
         let read = match &self.kind {
             K::Var(var) => Some(VarRead::whole(*var, self.dim)),
-            K::Size(size, which) => Some(VarRead::length(*size, *which)),
+            K::Size(size, which) => Some(VarRead::length(**size, *which)),
             _ => None,
         };
         if let Some(read) = read {
@@ -1721,7 +1724,7 @@ impl<L: LeafSet> ExprTree<L> {
             K::Leaf(leaf) => visit(Terminal::Leaf(leaf), self.dim),
             K::Var(var) => visit(Terminal::Var(VarRead::whole(*var, self.dim)), self.dim),
             K::Size(size, which) => {
-                visit(Terminal::Var(VarRead::length(*size, *which)), self.dim);
+                visit(Terminal::Var(VarRead::length(**size, *which)), self.dim);
             }
             K::Ratio(_) | K::Integer(_) | K::Turn | K::Zero => visit(Terminal::Constant, self.dim),
             binary_kind!(a, b) => {
@@ -1753,7 +1756,7 @@ impl<L: LeafSet> ExprTree<L> {
             K::Turn => K::Turn,
             K::Zero => K::Zero,
             K::Var(var) => K::Var(*var),
-            K::Size(size, which) => K::Size(*size, *which),
+            K::Size(size, which) => K::Size(size.clone(), *which),
             K::Add(a, b) => K::Add(map(a)?, map(b)?),
             K::Sub(a, b) => K::Sub(map(a)?, map(b)?),
             K::Mul(a, b) => K::Mul(map(a)?, map(b)?),
@@ -2469,7 +2472,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                         });
                     }
                 },
-                K::Size(size, which) => Visit::Value(params.size(*size)?.get(*which)),
+                K::Size(size, which) => Visit::Value(params.size(**size)?.get(*which)),
                 K::Leaf(own) => Visit::Value(own.value(expr.dim)?),
                 K::CountToScalar(a) => Visit::Value(count_to_scalar(eval_count(a, params)?)?),
                 binary_kind!(a, b) => Visit::Two(a, b),
@@ -2769,7 +2772,7 @@ fn write_expr<L: LeafSet>(expr: &ExprTree<L>, names: Names<'_, '_>, out: &mut dy
         // the parser does not read: such text names no variable.
         K::Var(var) => out.reader(*var, names(*var)),
         K::Size(size, which) => {
-            out.reader(*size, names(*size));
+            out.reader(**size, names(**size));
             out.push('.');
             out.push_str(which.word());
         }
