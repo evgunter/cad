@@ -5097,7 +5097,7 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     // A cut wall lies in a slot of its own, and its faces are completed off
     // what the edges state of that slot.
     crate::describe::move_screw_statements(body, &worklist, tol).map_err(of_describe)?;
-    crate::describe::state_one_row_a_side(body, &worklist, tol).map_err(of_describe)?;
+    crate::describe::state_one_row_a_side(body, seam_edges, tol).map_err(of_describe)?;
     // So that an edge's image on a spline wall is made and proved once: the
     // describer reads the wall beside the edge through it, and the finish
     // keeps the row.

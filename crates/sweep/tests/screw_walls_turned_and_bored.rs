@@ -242,6 +242,20 @@ fn a_thread_cut_to_length_takes_a_shank_on_its_cut_end() {
                 }
             }
         }
+        // Cut at both ends, with a shank on each.
+        let (from, to) = (0.3 * P, 1.7 * P);
+        let cut = made("cut at both ends", || {
+            topo::intersect(&thread, &pose.plate((from, to)), tol())
+        });
+        let (foot, head) = (
+            pose.bar(3.5e-3, (from - 1.0e-3, from)),
+            pose.bar(2.8e-3, (to, to + 1.0e-3)),
+        );
+        let what = format!("{start:?}, a shank on each end");
+        let footed = made(&what, || topo::union(&foot, &cut.body, tol()));
+        let both = tried(&what, || topo::union(&footed.body, &head, tol()));
+        let want = 1.4 * m6_climb() + bar_volume(3.5e-3, 1.0e-3) + bar_volume(2.8e-3, 1.0e-3);
+        holds_walls(&what, &both, want, 4);
     }
 }
 

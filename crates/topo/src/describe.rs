@@ -162,19 +162,21 @@ pub(crate) fn move_screw_statements<T: Decide + crate::props::AtRestPolicy>(
 /// that row.** A cut states its row from its plane's height, and where that
 /// plane lies along an end of the wall the edge beside it on the same side
 /// keeps the value that the end was cut at. Two rows of a wall that come to
-/// one vertex are one row, so of a run of them along a loop the edge that
-/// `edges` does not list says the value, and the listed ones take it.
+/// one vertex are one row, so of a run of them along a loop the edges that
+/// are not `new` say the value, and the new ones take it. They are of one
+/// operand, whose wall it is, and say one; where they say two nothing is
+/// restated, so no order of the edges or of the operands picks between them.
 ///
 /// # Errors
 ///
 /// [`describe_edges`]' of an edge whose statement is refused.
 pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    edges: &[EdgeKey],
+    new: &[EdgeKey],
     tol: Tol,
 ) -> Result<(), DescribeRefusal> {
-    let listed: BTreeSet<EdgeKey> = edges.iter().copied().collect();
-    let walls: BTreeSet<FaceKey> = edges
+    let minted: BTreeSet<EdgeKey> = new.iter().copied().collect();
+    let walls: BTreeSet<FaceKey> = new
         .iter()
         .filter_map(|&edge| body.get_edge(edge))
         .flat_map(|edge| [edge.he_plus, edge.he_minus])
@@ -199,12 +201,17 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
             };
             let around: Vec<_> = (0..n).map(|i| rows[(from + i) % n]).collect();
             for run in around.split(|(_, row)| row.is_none()) {
-                let kept = run.iter().find(|(edge, _)| !listed.contains(edge));
-                let Some(&(_, Some(kept))) = kept else {
+                let mut old = (run.iter())
+                    .filter(|(edge, _)| !minted.contains(edge))
+                    .filter_map(|&(_, row)| row);
+                let Some(kept) = old.next() else {
                     continue;
                 };
+                if old.any(|row| !row.same_value(kept)) {
+                    continue;
+                }
                 stated.extend(run.iter().filter_map(|&(edge, row)| {
-                    (listed.contains(&edge) && !row?.same_value(kept)).then_some((edge, kept))
+                    (minted.contains(&edge) && !row?.same_value(kept)).then_some((edge, kept))
                 }));
             }
         }
