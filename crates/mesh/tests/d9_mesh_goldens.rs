@@ -405,30 +405,34 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
-    ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+    ("loft_prism", [0xbbf4_b2af_c4f3_3bb6, 0x08a1_5761_39bf_a9d8]),
     // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles, at δ 0.03.
     (
         "pinned_wedge",
-        [0x8515_0ebc_dedf_cb80, 0x8c4e_63f5_1bb8_b49a],
+        [0x8515_0ebc_dedf_cb80, 0xc176_8601_c2f6_2aae],
     ),
     // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
     // cross form: positions identical, triangles re-chosen or re-ordered.
     // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
     // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion) and PR 11713 (a stored direction
     // is a unit vector); at PR 11713 positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
     (
         "corner_pinned_through_three",
-        [0x74d3_71da_5842_4f1f, 0x2f3e_1da8_6cb3_9265],
+        [0xfc3e_c495_abad_4788, 0x03ce_ad94_b4ff_ad1e],
     ),
     // Re-taken after PR 9031 tightened the mint invariant: positions within
     // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
     // Re-taken after PR 10790: 666 and 259 positions within one rounding (1.1e-16 m), two triangles re-chosen.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
     (
         "swept_elbow",
-        [0xca97_2f70_8e56_d5a9, 0xe8f8_263b_c340_6dd9],
+        [0x67e6_cefc_3d7b_6abe, 0x3f00_e583_3724_47bf],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.

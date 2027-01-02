@@ -2,8 +2,9 @@
 id: main-red-nine-of-the-collapsed-class-mesh-digests-moved-by-2026-12-28
 kind: issue
 title: Main red (1e-9): nine of the collapsed class's thirteen mesh digests are not the pinned ones
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2027-01-02
 priority: P2
 cost: E
 ---
@@ -28,3 +29,16 @@ compared.
 ## Done when
 
 The merge is named, and the digests are judged and taken again or put back.
+
+## Closed (2027-01-02)
+
+Two merges moved them, each run at its merge and at its first parent:
+
+- **PR 11642** (`67358acea42`) moved the second to the sixth. In them 8 to
+  1,028 positions moved, by 4.4e-16 m at most.
+- **PR 11713** (`57c015e2e1b`) moved the first three, the fifth to the seventh
+  and the last two, and gives the thirteen above. No position moved.
+
+Neither changed a count of positions or of triangles, so each chose other
+triangles on the same points. The pins are taken again by PR 11638, whose own
+change then gives seven of the thirteen fewer triangles.
