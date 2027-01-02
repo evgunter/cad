@@ -1,0 +1,18 @@
+eps 1.37e-12: Tally {
+    asked: 40000,
+    tied: 19830,
+    tangent: 1914,
+    side: 10979,
+    refused: 6937,
+    boxed_differs: 0,
+    boxed_refuses_more: 269,
+    no_witness: 0,
+    tangent_out_of_band: 2,
+    deep_other_side: 0,
+    worst_other_side: 0.07898435222381417,
+    untied_side: 10694,
+    untied_mostly_other: 22,
+    clear_refused: 5017,
+}
+
+thread 'conic_bend_population' (26230) panicked at crates/geom-brep/tests/review_v2.rs:251:5:

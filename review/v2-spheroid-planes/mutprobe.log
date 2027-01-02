@@ -1,0 +1,4 @@
+none touches 1:1.5,10:1 thin 4: test touches ... SUMMARY touches eps 1e-9: built 308 empty 64 refused 124 panicked 0 WRONG 8 unplaced 0 points 18764
+neg_touch touches 1:1.5,10:1 thin 4: test touches ... SUMMARY touches eps 1e-9: built 272 empty 64 refused 130 panicked 0 WRONG 38 unplaced 0 points 18195
+cap_small touches 1:1.5,10:1 thin 4: test touches ... SUMMARY touches eps 1e-9: built 308 empty 64 refused 124 panicked 0 WRONG 8 unplaced 0 points 18764
+nolean touches 1:1.5,10:1 thin 4: test touches ... SUMMARY touches eps 1e-9: built 308 empty 64 refused 124 panicked 0 WRONG 8 unplaced 0 points 18764

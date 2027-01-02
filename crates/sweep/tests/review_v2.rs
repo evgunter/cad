@@ -599,6 +599,16 @@ fn kinds_of_body() {
 
 fn radii() -> Vec<(f64, f64)> {
     let eps = tol().eps();
+    // `REVIEW_V2_RADII=1:1,3:3` asks other radii: a ball as the control.
+    if let Ok(list) = std::env::var("REVIEW_V2_RADII") {
+        return list
+            .split(',')
+            .map(|pair| {
+                let (a, c) = pair.split_once(':').unwrap();
+                (a.parse().unwrap(), c.parse().unwrap())
+            })
+            .collect();
+    }
     [(1.0, 1.5), (1.5, 1.0), (1.0, 3.0), (3.0, 1.0), (1.0, 10.0), (10.0, 1.0), (0.01, 1.0), (1.0, 0.01), (1.0, 100.0), (100.0, 1.0)]
         .into_iter()
         .filter(|&(a, c): &(f64, f64)| eps > 1e-10 || a.max(c) < 10.0)

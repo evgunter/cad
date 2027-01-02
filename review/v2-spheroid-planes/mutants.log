@@ -1,0 +1,13 @@
+none [a_plane_that_touches_the_wall] 32s: result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 32.07s;
+support_swap [a_plane_that_touches_the_wall] 0s: a_plane_that_touches_the_wall_meets_it_at_one_point RED;result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.10s;
+sphere_at [a_plane_that_touches_the_wall] 2s: a_plane_that_touches_the_wall_meets_it_at_one_point RED;result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 1.49s;
+cap_small [a_plane_that_touches_the_wall] 38s: result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 37.98s;
+nolean [a_plane_that_touches_the_wall] 32s: result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 32.52s;
+neg_touch [a_plane_that_touches_the_wall] 33s: result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 32.92s;
+none [nick] 85s: result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 85.09s;
+own [nick] 71s: result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 71.09s;
+oneside [nick] 69s: result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 69.17s;
+step_small [nick] 79s: result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 78.89s;
+charged_plain [nick] 21s: a_brick_whose_edge_nicks_the_wall_builds RED;result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 21.39s;
+no_sph_departure [nick] 32s: a_brick_whose_edge_nicks_the_wall_builds RED;result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 32.89s;
+nick_both [nick] 20s: a_shallow_nick_in_a_wide_wall_builds RED;a_brick_whose_edge_nicks_the_wall_builds RED;result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 23 filtered out; finished in 20.50s;

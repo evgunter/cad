@@ -1,0 +1,175 @@
+diff --git a/crates/geom-brep/src/conic_bend.rs b/crates/geom-brep/src/conic_bend.rs
+index 1732741d332..bbd7aa9b26c 100644
+--- a/crates/geom-brep/src/conic_bend.rs
++++ b/crates/geom-brep/src/conic_bend.rs
+@@ -226,14 +226,24 @@ impl<T: Decide> ConicBend<T> {
+                     _ => deriv.norm() * T::from_f64(2.0),
+                 };
+                 let speed = deriv.norm();
+-                let turned = span.min(T::pi());
++                let mu = |n: &str| std::env::var("REVIEW_MUT").ok().as_deref() == Some(n);
++                let turned = if mu("turn_nomin") { span } else { span.min(T::pi()) };
+                 let versed = (turned * T::from_f64(0.5)).sin().powi(2) * T::from_f64(2.0);
+                 let slid = (deriv2.dot(deriv) / speed).abs() * versed;
+                 let quarter = T::pi() * T::from_f64(0.5);
++                let reach0 = (speed * turned.min(quarter).sin() + slid).min(longest);
++                let slid_a = if mu("noslid_along") { T::zero() } else { slid };
++                let along0 = (speed * turned.sin().abs() + slid_a).min(longest);
+                 BendBounds::Planar {
+-                    reach: (speed * turned.min(quarter).sin() + slid).min(longest),
++                    reach: reach0,
+                     rise: curvature.norm() * speed.powi(2) * versed,
+-                    along: (speed * turned.sin().abs() + slid).min(longest),
++                    along: if mu("along_zero") {
++                        T::zero()
++                    } else if mu("along_reach") {
++                        reach0
++                    } else {
++                        along0
++                    },
+                 }
+             }
+             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+@@ -312,6 +322,7 @@ pub fn conic_bend_side<T: Decide>(
+     // the margin below cannot clear.
+     let (lift, l) = match bend.bounds {
+         BendBounds::Planar { reach, rise, along } => {
++            let reach = if std::env::var("REVIEW_MUT").ok().as_deref() == Some("tangent_along") { along } else { reach };
+             if flat(residue(reach).abs() + normal_part.abs() * rise) {
+                 return Ok(EntersMaterial::Tangent);
+             }
+@@ -340,10 +351,13 @@ pub fn conic_bend_side<T: Decide>(
+     // The signed lift is the one that just cleared, so its sign is
+     // decided wherever the margin was; the arm refuses rather than
+     // trusting that.
++    let flip = std::env::var("REVIEW_MUT").ok().as_deref() == Some("flip");
+     Ok(
+         match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band)? {
+-            NonzeroSign::Negative => EntersMaterial::Enters,
+-            NonzeroSign::Positive => EntersMaterial::Exits,
++            NonzeroSign::Negative if !flip => EntersMaterial::Enters,
++            NonzeroSign::Positive if !flip => EntersMaterial::Exits,
++            NonzeroSign::Negative => EntersMaterial::Exits,
++            NonzeroSign::Positive => EntersMaterial::Enters,
+         },
+     )
+ }
+diff --git a/crates/geom-brep/src/curvature_arm.rs b/crates/geom-brep/src/curvature_arm.rs
+index 9ec2894adb6..a1e25828f56 100644
+--- a/crates/geom-brep/src/curvature_arm.rs
++++ b/crates/geom-brep/src/curvature_arm.rs
+@@ -186,9 +186,16 @@ impl<T: Real> BesideSpheroid<T> {
+         let Self { radii, rho } = self;
+         let own = spheroid_radius(radii, rho);
+         let read = (slope * own * T::from_f64(0.5)).min(reach);
+-        let step = read * T::from_f64(1.12);
++        let mu = |n: &str| std::env::var("REVIEW_MUT").ok().as_deref() == Some(n);
++        let step = read * T::from_f64(if mu("step_small") { 0.5 } else { 1.12 });
+         let inner = spheroid_radius(radii, (rho - step).max(T::zero()));
+         let outer = spheroid_radius(radii, (rho + step).min(radii.equatorial_radius()));
++        if mu("own") {
++            return own;
++        }
++        if mu("oneside") {
++            return self.radius().max(inner);
++        }
+         self.radius().max(inner.min(outer))
+     }
+ }
+diff --git a/crates/geom-brep/src/curve_face/carrier_distance.rs b/crates/geom-brep/src/curve_face/carrier_distance.rs
+index af6ea39280b..a7be65b1ba6 100644
+--- a/crates/geom-brep/src/curve_face/carrier_distance.rs
++++ b/crates/geom-brep/src/curve_face/carrier_distance.rs
+@@ -1911,7 +1911,11 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
+     surface: &geom::Surface<T>,
+     band: Band,
+ ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+-    if reach(surface).is_none() && surface.kind() != geom::SurfaceKind::Spheroid {
++    if reach(surface).is_none()
++        && (surface.kind() != geom::SurfaceKind::Spheroid
++            || std::env::var("REVIEW_MUT").ok().as_deref() == Some("no_sph_departure")
++            || std::env::var("REVIEW_MUT").ok().as_deref() == Some("nick_both"))
++    {
+         return Err(DepartureRefusal::Unread);
+     }
+     let (read, side) = k_stats::step(
+diff --git a/crates/topo/src/boolean/point_touch.rs b/crates/topo/src/boolean/point_touch.rs
+index e279722bc81..e7cb624302c 100644
+--- a/crates/topo/src/boolean/point_touch.rs
++++ b/crates/topo/src/boolean/point_touch.rs
+@@ -338,7 +338,11 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
+         let Ok(gap) = decide_reported(PairTouchRead::Gap, Margin::of(read.form.gap()), band) else {
+             return None;
+         };
+-        if gap.sign != Sign::Zero {
++        if std::env::var("REVIEW_MUT").ok().as_deref() == Some("neg_touch") {
++            if gap.sign == Sign::Positive {
++                return None;
++            }
++        } else if gap.sign != Sign::Zero {
+             return None;
+         }
+         if let (Some(kappa), Bend::Ball(_, arm)) = (read.form.kappa(), &read.bend)
+diff --git a/crates/topo/src/bound_side.rs b/crates/topo/src/bound_side.rs
+index ad1e2c000f0..15d3453e7d8 100644
+--- a/crates/topo/src/bound_side.rs
++++ b/crates/topo/src/bound_side.rs
+@@ -565,8 +565,13 @@ impl<T: geom_core::Real> ChargeLever<T> {
+     /// computes with it.
+     fn charged(self, slope: T, reach: T) -> geom_core::Held<T> {
+         match self {
+-            Self::Spheroid(beside) => geom_core::Held::read(beside.charged_radius(slope, reach)),
+-            Self::Read(_) | Self::Formed(_) | Self::Bound(_) => self.held(),
++            Self::Spheroid(beside)
++                if !(std::env::var("REVIEW_MUT").ok().as_deref() == Some("charged_plain")
++                    || std::env::var("REVIEW_MUT").ok().as_deref() == Some("nick_both")) =>
++            {
++                geom_core::Held::read(beside.charged_radius(slope, reach))
++            }
++            Self::Spheroid(_) | Self::Read(_) | Self::Formed(_) | Self::Bound(_) => self.held(),
+         }
+     }
+ }
+diff --git a/crates/topo/src/census/point.rs b/crates/topo/src/census/point.rs
+index 3d2974ba01d..f77ceb95911 100644
+--- a/crates/topo/src/census/point.rs
++++ b/crates/topo/src/census/point.rs
+@@ -307,6 +307,10 @@ impl<T: Real> Toward<T> {
+     /// its part along it by `c`, `times` over.
+     fn stretched(&self, axis: Vec3<T>, radii: geom::SpheroidRadii<T>, times: i32) -> Vec3<T> {
+         let up = self.w.dot(axis);
++        if std::env::var("REVIEW_MUT").ok().as_deref() == Some("support_swap") {
++            return (self.w - axis * up) * radii.polar_radius().powi(times)
++                + axis * (up * radii.equatorial_radius().powi(times));
++        }
+         (self.w - axis * up) * radii.equatorial_radius().powi(times)
+             + axis * (up * radii.polar_radius().powi(times))
+     }
+@@ -331,6 +335,9 @@ impl<T: Real> Toward<T> {
+     pub(crate) fn at(&self) -> Point3<T> {
+         match self.ball {
+             Ball::Sphere(r) => self.c + self.w * (r / self.d),
++            Ball::Spheroid { .. } if std::env::var("REVIEW_MUT").ok().as_deref() == Some("sphere_at") => {
++                self.c + self.w * (self.reach() / self.d)
++            }
+             Ball::Spheroid { axis, radii } => {
+                 self.c + self.stretched(axis, radii, 2) / (self.d * self.reach())
+             }
+@@ -366,8 +373,16 @@ impl<T: Real> Toward<T> {
+             Ball::Sphere(r) => (r, None),
+             Ball::Spheroid { radii, .. } => {
+                 let (a, h) = (radii.equatorial_radius(), self.reach());
+-                let widest = a.max(a * radii.polar_radius() / h);
++                let mu = |n: &str| std::env::var("REVIEW_MUT").ok().as_deref() == Some(n);
++                let widest = if mu("cap_small") {
++                    a.min(a * radii.polar_radius() / h)
++                } else {
++                    a.max(a * radii.polar_radius() / h)
++                };
+                 let off = (self.at() - self.c) - self.w * (h / self.d);
++                if mu("nolean") {
++                    return (widest.powi(2) / h, None);
++                }
+                 (widest.powi(2) / h, Some(off.norm() / h))
+             }
+         }

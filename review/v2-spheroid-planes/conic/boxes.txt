@@ -1,0 +1,3 @@
+test conic_bend_boxes ... boxes: asked 20000, decided 16689, bad members 0
+test conic_bend_boxes ... boxes: asked 20000, decided 13517, bad members 0
+test conic_bend_boxes ... boxes: asked 20000, decided 18263, bad members 0

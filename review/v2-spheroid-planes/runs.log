@@ -1,0 +1,19 @@
+head rods 1e-9 thin 1: 
+base rods 1e-9 thin 1: test rods ... SUMMARY rods eps 1e-9: built 1271 empty 282 refused 1111 panicked 0 WRONG 0 unplaced 0 points 116039
+base conic dumps done
+head touches 1e-9 thin 2: test touches ... SUMMARY touches eps 1e-9: built 3006 empty 625 refused 1329 panicked 0 WRONG 80 unplaced 0 points 179496
+head nicks 1e-9 thin 3: test nicks ... SUMMARY nicks eps 1e-9: built 1467 empty 99 refused 1288 panicked 0 WRONG 78 unplaced 0 points 117881
+base touches 1e-9 thin 4: test touches ... SUMMARY touches eps 1e-9: built 1107 empty 180 refused 1193 panicked 0 WRONG 40 unplaced 0 points 64295
+base nicks 1e-9 thin 3: test nicks ... SUMMARY nicks eps 1e-9: built 1235 empty 99 refused 1520 panicked 0 WRONG 78 unplaced 0 points 101711
+head cuts 1e-9 thin 3: test cuts ... SUMMARY cuts eps 1e-9: built 912 empty 0 refused 0 panicked 0 WRONG 0 unplaced 12 points 56672
+base cuts 1e-9 thin 3: test cuts ... SUMMARY cuts eps 1e-9: built 912 empty 0 refused 0 panicked 0 WRONG 0 unplaced 12 points 56672
+base kinds_of_body 1e-9 thin 3: test kinds_of_body ... SUMMARY kinds eps 1e-9: built 667 empty 75 refused 185 panicked 0 WRONG 9 unplaced 0 points 44888
+head rods 1e-6 thin 4: test rods ... SUMMARY rods eps 1e-6: built 368 empty 83 refused 196 panicked 0 WRONG 17 unplaced 0 points 33189
+base rods 1e-6 thin 4: test rods ... SUMMARY rods eps 1e-6: built 251 empty 54 refused 350 panicked 0 WRONG 9 unplaced 0 points 22238
+head touches 1e-6 thin 6: test touches ... SUMMARY touches eps 1e-6: built 550 empty 98 refused 336 panicked 0 WRONG 24 unplaced 0 points 32132
+head nicks 1e-6 thin 9: test nicks ... SUMMARY nicks eps 1e-6: built 324 empty 20 refused 224 panicked 0 WRONG 16 unplaced 0 points 25170
+head rods 1.37e-12 thin 4: test rods ... SUMMARY rods eps 1.37e-12: built 388 empty 84 refused 192 panicked 0 WRONG 0 unplaced 0 points 35181
+base rods 1.37e-12 thin 4: test rods ... SUMMARY rods eps 1.37e-12: built 380 empty 81 refused 203 panicked 0 WRONG 0 unplaced 0 points 34371
+head touches 1.37e-12 thin 6: test touches ... SUMMARY touches eps 1.37e-12: built 453 empty 107 refused 424 panicked 0 WRONG 24 unplaced 0 points 28288
+head nicks 1.37e-12 thin 9: test nicks ... SUMMARY nicks eps 1.37e-12: built 304 empty 20 refused 244 panicked 0 WRONG 16 unplaced 0 points 24723
+chain4 done

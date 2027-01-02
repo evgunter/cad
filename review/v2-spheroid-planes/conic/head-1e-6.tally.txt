@@ -1,0 +1,18 @@
+test conic_bend_population ... eps 1e-6: Tally {
+    asked: 40000,
+    tied: 20356,
+    tangent: 8004,
+    side: 10524,
+    refused: 1828,
+    boxed_differs: 0,
+    boxed_refuses_more: 0,
+    no_witness: 0,
+    tangent_out_of_band: 0,
+    deep_other_side: 0,
+    worst_other_side: 0.0632487338070252,
+    untied_side: 9439,
+    untied_mostly_other: 262,
+    clear_refused: 176,
+}
+ok
+

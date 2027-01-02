@@ -189,12 +189,14 @@ fn population(seed: u64, draws: u32, dump: Option<&mut std::fs::File>) -> Tally 
         }
         let tied = (tangent.dot(n) * extent).abs() <= zero;
         let (lo, hi, share_pos) = heights(&c, (t0, t0 + span), he_plus, n);
-        let at = || format!("draw {i}: a {su} b {sv} circle {circle} t0 {t0} span {span} plus {he_plus} lean {lean} tilt {tilt} extent {extent} heights [{lo:e}, {hi:e}]");
+        let at = || format!("draw {i}: |o| {} a {su} b {sv} circle {circle} t0 {t0} span {span} plus {he_plus} lean {lean} tilt {tilt} extent {extent} heights [{lo:e}, {hi:e}]", o.norm());
         for got in [plain, boxed] {
             match got {
                 None => {}
                 Some(EntersMaterial::Tangent) => {
-                    if lo.abs().max(hi) > zero * 1.001 + 1e-13 * a {
+                    // The sampler subtracts absolute positions: its own rounding is a few
+                    // ulps of the centre's distance from the origin.
+                    if lo.abs().max(hi) > zero * 1.001 + 8.0 * f64::EPSILON * (o.norm() + a) {
                         tally.tangent_out_of_band += 1;
                         eprintln!("TANGENT OUT OF BAND {}", at());
                     }
