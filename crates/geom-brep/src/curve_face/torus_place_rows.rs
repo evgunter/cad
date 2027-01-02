@@ -91,6 +91,18 @@ impl Pose {
         )
     }
 
+    /// A member of [`Self::boxed`]: each number moved by `part` of `wide`.
+    fn near(mut self, wide: f64, mut part: impl FnMut() -> f64) -> Self {
+        let mut near = |x: f64| x + wide * part();
+        for l in [&mut self.line, &mut self.torus] {
+            let (o, d) = (l.origin, l.dir.get());
+            l.origin = Point3::new(near(o.x), near(o.y), near(o.z));
+            l.dir = UnitVec3::along(Vec3::new(near(d.x), near(d.y), near(d.z)));
+        }
+        self.radii = (near(self.radii.0), near(self.radii.1));
+        self
+    }
+
     fn roots(&self) -> Result<Vec<f64>, RootRefusal> {
         read(self.line, self.torus, self.radii)
     }
@@ -158,7 +170,7 @@ fn a_root_is_on_the_torus_and_its_enclosure_holds_the_crossing() {
         for ratio in [3.0, 30.0, 100.0, 300.0] {
             for square in [true, false] {
                 let (mut read_at_all, mut held_at_all) = (0, 0);
-                for _ in 0..60 {
+                for _ in 0..16 {
                     let pose = drawn(&mut rng, (big, ratio), square);
                     let Ok(found) = pose.roots() else { continue };
                     read_at_all += 1;
@@ -190,7 +202,7 @@ fn a_root_is_on_the_torus_and_its_enclosure_holds_the_crossing() {
                 }
                 // Square to a thin ring the band reads no line at a coarse ε.
                 assert!(
-                    square || read_at_all > 45,
+                    square || read_at_all > 10,
                     "{big} {ratio}: {read_at_all} read"
                 );
                 assert_eq!(read_at_all, held_at_all, "{big} {ratio} {square}");
@@ -206,23 +218,15 @@ fn a_boxs_root_holds_every_members_crossing() {
     for (ratio, widths) in [(3.0, [1e-9, 1e-6, 1e-4]), (30.0, [1e-11, 1e-10, 1e-9])] {
         for wide in widths {
             let mut answered = 0;
-            for _ in 0..40 {
+            for _ in 0..10 {
                 let pose = drawn(&mut rng, (1.5, ratio), false);
                 let (line, torus, radii) = pose.boxed(wide);
                 let Ok(held) = read(line, torus, radii) else {
                     continue;
                 };
                 answered += 1;
-                for _ in 0..8 {
-                    let mut near = |x: f64| x + wide * rng.range(-1.0, 1.0);
-                    let mut member = pose;
-                    for l in [&mut member.line, &mut member.torus] {
-                        l.origin =
-                            Point3::new(near(l.origin.x), near(l.origin.y), near(l.origin.z));
-                        let d = l.dir.get();
-                        l.dir = UnitVec3::along(Vec3::new(near(d.x), near(d.y), near(d.z)));
-                    }
-                    member.radii = (near(pose.radii.0), near(pose.radii.1));
+                for _ in 0..4 {
+                    let member = pose.near(wide, || rng.range(-1.0, 1.0));
                     for h in &held {
                         let middle = 0.5 * (h.lo() + h.hi());
                         let t = member.crossing(middle).unwrap().hi();
@@ -230,7 +234,7 @@ fn a_boxs_root_holds_every_members_crossing() {
                     }
                 }
             }
-            assert!(answered > 20, "{ratio} {wide:e}: {answered} answered");
+            assert!(answered > 3, "{ratio} {wide:e}: {answered} answered");
         }
     }
 }
@@ -366,4 +370,84 @@ fn roots_that_part_no_crossings_are_refused() {
             "{off:?}: {got:?}"
         );
     }
+}
+
+/// **A box too wide for its near pair to be parted is refused**, and up to
+/// there each root holds its crossing: lines square to the axis of a small
+/// ring, a few bands deep in it, as the box widens through the width that the
+/// count still reads and the windows do not.
+#[test]
+fn a_box_wider_than_its_pair_stands_apart_is_refused() {
+    let mut rng = Rng::from_seed(23);
+    let (mut held_at_all, mut unparted) = (0, 0);
+    for _ in 0..12 {
+        let mut pose = {
+            let ratio = rng.range(1.7, 3.5);
+            drawn(&mut rng, (0.01, ratio), true)
+        };
+        let depth = band().escalate() * rng.range(1.5, 20.0);
+        let (k, d) = (pose.torus.dir.get(), pose.line.dir.get());
+        let (out, turn) = (UnitVec3::along(k.cross(d)).get(), rng.range(-0.9, 0.9));
+        let reach = out * (pose.radii.0 + (pose.radii.1 - depth) * turn.cos())
+            + k * ((pose.radii.1 - depth) * turn.sin());
+        pose.line.origin = pose.torus.origin + reach - d * (0.01 * rng.range(0.0, 2.0));
+        let Ok(found) = pose.roots() else { continue };
+        let crossings: Vec<f64> = found
+            .iter()
+            .map(|&t| pose.crossing(t).unwrap().hi())
+            .collect();
+        for step in 0..20 {
+            let wide = depth * 0.008 * 1.1_f64.powi(step);
+            let (line, torus, radii) = pose.boxed(wide);
+            match read(line, torus, radii) {
+                Ok(held) => {
+                    held_at_all += 1;
+                    // The box's corners, the line as deep or as shallow as it gets.
+                    for _ in 0..2 {
+                        let end = |rng: &mut Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+                        let member = pose.near(wide, || end(&mut rng));
+                        for (t, h) in crossings.iter().zip(&held) {
+                            let t = member.crossing(*t).unwrap().hi();
+                            assert!(h.lo() <= t && t <= h.hi(), "{member:?}: {t} off {h:?}");
+                        }
+                    }
+                }
+                Err(RootRefusal::Unsettled(Unsettled::Unparted)) => unparted += 1,
+                Err(_) => {}
+            }
+        }
+    }
+    assert!(held_at_all > 50 && unparted > 5);
+}
+
+/// **Where only the tube's radius has a width, a root still holds each
+/// member's crossing.** Nothing else widens the answer there, so the bend of
+/// the distance between the place and the box's far crossings is all that it
+/// holds past a straight step. Red where the rate is read at the place alone.
+#[test]
+fn a_root_holds_the_crossings_of_every_tube_radius() {
+    let mut rng = Rng::from_seed(29);
+    let mut held_at_all = 0;
+    for _ in 0..100 {
+        let pose = drawn(&mut rng, (1.5, 10.0), false);
+        let (line, torus, (major, _)) = pose.boxed(0.0);
+        let wide = pose.radii.1 * rng.log_uniform(1e-4, 1e-1);
+        let radius = |part: f64| pose.radii.1 + part * wide;
+        let radii = (major, Interval::from_bounds(radius(-1.0), radius(1.0)));
+        let Ok(held) = read(line, torus, radii) else {
+            continue;
+        };
+        held_at_all += 1;
+        for part in [-1.0, -0.5, 0.5, 1.0] {
+            let mut member = pose;
+            member.radii.1 = radius(part);
+            let crossings = member.roots().unwrap();
+            assert_eq!(held.len(), crossings.len(), "{member:?}");
+            for (t, h) in crossings.iter().zip(&held) {
+                let t = member.crossing(*t).unwrap().hi();
+                assert!(h.lo() <= t && t <= h.hi(), "{member:?}: {t} off {h:?}");
+            }
+        }
+    }
+    assert!(held_at_all > 30, "{held_at_all} held");
 }

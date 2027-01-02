@@ -158,7 +158,12 @@ impl<T: Decide> LineOnTorus<T> {
     /// zero (at a point scalar, where it is zero), where the step is too short to
     /// move the place, or where `g` reads at a new place what it reads at the
     /// end that the place would replace: nothing between the two is told apart,
-    /// however fine the numbers are there. So it has no cap.
+    /// however fine the numbers are there.
+    ///
+    /// It always ends. Each turn reads a place between the window's ends and
+    /// makes it one of them, so the window loses a number each time, and it has
+    /// finitely many. Where none is left between them the half is an end
+    /// itself, which reads as it did.
     ///
     /// # Errors
     ///

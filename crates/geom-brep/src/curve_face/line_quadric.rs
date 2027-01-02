@@ -929,7 +929,6 @@ pub fn line_torus_roots<T: Decide>(
     let LineTorusQuartic { p, q_hat, s, shift } =
         LineTorusQuartic::of(line, torus, major_radius, minor_radius);
     match depressed_quartic_roots(p, q_hat, s, ext, &crate::rows::LINE_TORUS, band)? {
-        // Undo the depression: `t = y − b`.
         // The depression undone (`t = y − b`), where to look for each crossing.
         Roots::Certified(ys) => {
             super::torus_place::LineOnTorus::new(line, torus, (major_radius, minor_radius))
