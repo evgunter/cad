@@ -169,9 +169,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     // work/profile/paths-refusals-short-of-the-shape-guard.md
     "Profile/DegenerateSegment",
     "Profile/EmptyLoop",
-    "Profile/MultipleOuterLoops",
     "Profile/NearFullArc",
-    "Profile/NestingTooDeep",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
     "Profile/TangencyContradicted",
@@ -807,7 +805,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ScrewSweepError`'s arms, for the `ScrewSweep/` rows.
         pub(super) const SCREW_SWEEP_ERROR: ScrewSweepError = [
-            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, NoLength, MeetsAxis,
+            Band, EmptyProfile, SeveralRegions, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, NoLength, MeetsAxis,
             OutlineOpen, DegenerateArc, Undecided, TurnsMeet, TurnsUndecided, TurnsFault, Wall,
             Turn, SeamStructure, NotFinished, Op,
         ];
@@ -846,7 +844,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ProfileRefusal`'s arms, for the `Skin/Section/` and
         /// `Skin/Profile/` rows.
-        pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, Segment];
+        pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, SeveralRegions, Segment];
     }
 
     test_utils::f6_variants! {
@@ -892,7 +890,7 @@ mod kernel {
             EllipseBelowSceneResolution, MeetingUndecided,
             MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
-            TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
+            TangencyContradicted, SliverLoop, NestingContradicted,
             RayCastingExhausted, Escalated, Structure,
         ];
     }
@@ -1237,7 +1235,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                     levels.push(level("ProfileRefusal", source));
                     match source {
                         S::Segment(segment) => levels.push(level("SegmentError", segment)),
-                        S::Invalid(_) | S::Empty => {}
+                        S::Invalid(_) | S::Empty | S::SeveralRegions { .. } => {}
                     }
                 }
                 E::Match(source) => levels.push(level("MatchError", source)),
@@ -2673,6 +2671,7 @@ fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
     [
         ("Band", E::Band(band_error())),
         ("EmptyProfile", E::EmptyProfile),
+        ("SeveralRegions", E::SeveralRegions { regions: 3 }),
         ("EllipseUnbuilt", E::EllipseUnbuilt { segment: at(3) }),
         ("NotCertifying", E::NotCertifying),
         (
@@ -4281,6 +4280,8 @@ fn drawn(n: u64) -> editor_core::ProfilePieces {
             .map(|loop_| loop_.iter().map(ProfileEdgeRef::start).collect())
             .collect(),
         reversed: vec![false; edges.len()],
+        regions: vec![editor_core::RegionRef::Section; edges.len()],
+        written: (0..edges.len()).collect(),
         edges,
     }
 }
@@ -4627,6 +4628,7 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
             S::Invalid(profile::ProfileError::EmptyLoop { loop_index: 0 }),
         ),
         ("Empty", S::Empty),
+        ("SeveralRegions", S::SeveralRegions { regions: 3 }),
         (
             "Segment/Degenerate",
             S::Segment(G::Degenerate {
@@ -5629,17 +5631,8 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
         ),
         ("SliverLoop", E::SliverLoop { loop_index: 1 }),
         (
-            "MultipleOuterLoops",
-            E::MultipleOuterLoops {
-                outer_loops: vec![0, 2],
-            },
-        ),
-        (
-            "NestingTooDeep",
-            E::NestingTooDeep {
-                loop_index: 2,
-                depth: 2,
-            },
+            "NestingContradicted",
+            E::NestingContradicted { loop_index: 2 },
         ),
         (
             "RayCastingExhausted",
@@ -8630,7 +8623,9 @@ fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFind
     let cap = |node| editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(node)),
-        path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(
+            editor_core::CapEnd::End,
+        )],
     };
     let read = |n| editor_core::VarId::new(0, tagged(n));
     let built = |node, maps| {
@@ -8756,7 +8751,9 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 face: editor_core::StableName {
                     kind: editor_core::EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(9)),
-                    path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(
+                        editor_core::CapEnd::End,
+                    )],
                 },
             }],
         })
@@ -8768,7 +8765,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         face: editor_core::StableName {
             kind: editor_core::EntityKind::Face,
             node: RecipeNodeId::new(0, tagged(9)),
-            path: vec![editor_core::RoleSeg::Cap(cap)],
+            path: vec![editor_core::test_support::synthetic_cap(cap)],
         },
     };
     let part = std::sync::Arc::new(editor_core::ProfileDoc::empty_derived(
@@ -8815,7 +8812,9 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             face: Box::new(editor_core::StableName {
                 kind: editor_core::EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(node)),
-                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(
+                    editor_core::CapEnd::End,
+                )],
             }),
         };
         let plane = kind == editor_core::VarKind::Plane;

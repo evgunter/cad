@@ -2474,13 +2474,16 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     .unwrap();
     assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
     // Both non-Positive arms produce this refusal, and it says so.
-    let err = SsiError::SelfCrossingLocus {
+    let err = SsiError::LocusNearItself {
         cos_phi: -0.87,
         arc_length: 0.42,
     };
     let msg = format!("{err}");
-    assert!(msg.contains("wrong way"), "{msg}");
-    assert!(msg.contains("cusps or crosses itself"), "{msg}");
+    assert!(msg.contains("another way"), "{msg}");
+    assert!(
+        msg.contains("a loop that thin, a cusp or a crossing"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -3050,13 +3053,15 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
     }
 }
 
-/// **The same pair at `1e8` m, far outside the session box, refuses**,
-/// and never by a reach of its coordinates: its states are rounded past
-/// the tolerance, so its steps are held short until one falls in the band.
-/// At `1e8` m the accounting floor is stated as `1e-7` m so the floor door
-/// passes and the march's own door is what refuses.
+/// **The same pair at `1e8` m, far outside the session box, refuses as
+/// its steps shrink into the band**, and never by a reach of its
+/// coordinates. They stand `1.5e-8` m apart there, fifteen times the
+/// tolerance, so a step's end rounds off the locus by more than ε however
+/// short the step, and the march halves it until it is too short to
+/// decide as a move. At `1e8` m the accounting floor is stated as `1e-7` m
+/// so the floor door passes and the march's own door is what refuses.
 #[test]
-fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
+fn a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps() {
     let b = band_at(1.0e-9);
     let (c, s) = far_cylinder_sphere(1.0e8);
     let d = SsiScale {
@@ -3068,7 +3073,7 @@ fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
             decision: ssi::TraceDecision::StepProgress,
             ..
         }) => {}
-        other => panic!("expected its steps' refusal, got {other:?}"),
+        other => panic!("expected a step undecided as a move, got {other:?}"),
     }
 }
 

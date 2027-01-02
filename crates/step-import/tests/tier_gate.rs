@@ -79,6 +79,7 @@
 //! and `halfcap_pole.rs` holds both to the exact closed-form volume.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use Disposition::{EpsSensitive, Pass, Refused, Wireframe};
@@ -1433,68 +1434,45 @@ pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
 }
 
 /// Every corpus file's disposition, and the positive tier-validity of
-/// every body that ships — at each tolerance in the sweep.
+/// every body that ships — at each tolerance in the sweep. Every file is
+/// read whatever the ones before it did, and the failures are told
+/// together, so one red file hides no other.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut exposure = Exposure::new("tier_gate's import-door reading");
+    let mut failures = Vec::new();
     // File-major, so each file is read once and each file's own ε_in
     // sweep (see `eps_in_rows_for`) is visible at the loop head.
     for &(rel, row) in CORPUS {
         let text = std::fs::read_to_string(root.join(rel))
             .unwrap_or_else(|e| panic!("reading {rel}: {e}"));
         for &(eps_tag, eps_in) in eps_in_rows_for(rel) {
-            let options = ImportOptions { eps_in };
             let who = format!("{rel} @ eps {eps_tag}");
-            let Some(want) = expected(rel, row, eps_tag) else {
-                // Off the pinned ambient matrix. The disposition of an
-                // ε-sensitive file is not knowable here, but the gate's
-                // claim still is, and asserting it is not nothing.
-                assert_typed_outcome(&who, import_step(&text, &options, Tol::witness()));
-                continue;
-            };
-            match (import_step(&text, &options, Tol::witness()), want) {
-                (Ok(StepImport::Solid { body, .. }), Pass(s, sh, f, e, v)) => {
-                    assert_eq!(
-                        topo::validate_geometric(&*body, Tol::witness()),
-                        Ok(()),
-                        "{who}: the SHIPPED body must be gate-clean — import handed out a \
-                         body its own gate refuses, which can only mean the gate is no \
-                         longer wired"
-                    );
-                    assert_eq!(
-                        (
-                            body.solids().count(),
-                            body.shells().count(),
-                            body.faces().count(),
-                            body.edges().count(),
-                            body.vertices().count()
-                        ),
-                        (s, sh, f, e, v),
-                        "{who}: census (solids, shells, faces, edges, vertices) — a \
-                         shipped body missing entities the file states is a silent \
-                         loss, and a missing SOLID is also a solid the per-solid gate \
-                         never saw"
-                    );
-                }
-                (Ok(StepImport::Wireframe { .. }), Wireframe) => {}
-                (Err(e), Refused(fragment)) => {
-                    let msg = e.render();
-                    assert_adoption_reading(&who, &e, &mut exposure);
-                    assert!(
-                        test_utils::pinned_text::reads(&msg, fragment),
-                        "{who}: refused for a DIFFERENT reason than the table records \
-                         (want a message reading as {fragment:?}): {msg}"
-                    );
-                }
-                (got, want) => panic!("{who}: disposition changed — want {want:?}, got {got:?}"),
+            let want = expected(rel, row, eps_tag);
+            let cell = AssertUnwindSafe(|| {
+                assert_disposition(&who, &text, &ImportOptions { eps_in }, want, &mut exposure);
+            });
+            if let Err(why) = catch_unwind(cell) {
+                let why = why
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| why.downcast_ref::<&str>().copied())
+                    .unwrap_or("a panic with no message");
+                failures.push(format!("{who}: {why}"));
             }
         }
     }
+    exposure.report();
+    assert!(
+        failures.is_empty(),
+        "{} of the corpus's cells failed:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
     // The guard's floor: on the pinned matrix the corpus reaches both an
     // offer it checks and a reading that withholds one, so a guard that
     // parsed nothing cannot pass. Off it, no refusal cell is read.
-    exposure.report();
     // At the least ε every tighter tolerance is below the floor, so every
     // offer is withheld (D4 ¶4) and only a withheld one is required.
     let ambient = ambient_row();
@@ -1515,6 +1493,65 @@ fn every_corpus_import_passes_the_shared_gate() {
             "ambient ε off the pinned matrix",
             "the import door's guard floor: no refusal cell is read here",
         );
+    }
+}
+
+/// One file at one ε_in does what `want` says of it.
+fn assert_disposition(
+    who: &str,
+    text: &str,
+    options: &ImportOptions,
+    want: Option<Disposition>,
+    exposure: &mut Exposure,
+) {
+    let got = import_step(text, options, Tol::witness());
+    let Some(want) = want else {
+        // Off the pinned ambient matrix. The disposition of an
+        // ε-sensitive file is not knowable here, but the gate's
+        // claim still is, and asserting it is not nothing.
+        assert_typed_outcome(who, got);
+        return;
+    };
+    match (got, want) {
+        (Ok(StepImport::Solid { body, .. }), Pass(s, sh, f, e, v)) => {
+            assert_eq!(
+                topo::validate_geometric(&*body, Tol::witness()),
+                Ok(()),
+                "the SHIPPED body must be gate-clean — import handed out a body its own \
+                 gate refuses, which can only mean the gate is no longer wired"
+            );
+            assert_eq!(
+                (
+                    body.solids().count(),
+                    body.shells().count(),
+                    body.faces().count(),
+                    body.edges().count(),
+                    body.vertices().count()
+                ),
+                (s, sh, f, e, v),
+                "census (solids, shells, faces, edges, vertices) — a shipped body \
+                 missing entities the file states is a silent loss, and a missing SOLID \
+                 is also a solid the per-solid gate never saw"
+            );
+        }
+        (Ok(StepImport::Wireframe { .. }), Wireframe) => {}
+        (Err(e), Refused(fragment)) => {
+            let msg = e.render();
+            assert_adoption_reading(who, &e, exposure);
+            assert!(
+                test_utils::pinned_text::reads(&msg, fragment),
+                "refused for a DIFFERENT reason than the table records (want a message \
+                 reading as {fragment:?}): {msg}"
+            );
+        }
+        (got, want) => {
+            let got = match got {
+                Ok(StepImport::Solid { .. }) => "a solid".to_owned(),
+                Ok(StepImport::Wireframe { .. }) => "a wireframe".to_owned(),
+                Err(e) => format!("a refusal: {}", e.render()),
+            };
+            panic!("disposition changed — want {want:?}, got {got}")
+        }
     }
 }
 

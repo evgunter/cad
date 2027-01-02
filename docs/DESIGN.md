@@ -1603,7 +1603,7 @@ read, so a pose or a selection is not one, and a body comes through an
 instance. *Today's kinds* are a `Font` and a `ThreadTable`.
 The program ships some such documents, the standard tables among them,
 and a document that reads one builds without a folder. *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`,
 `work/newverbs/a-thread-cannot-be-authored.md`).
 
 **Text.** `[variables.text]` A string means what its font says it means,
@@ -1624,7 +1624,7 @@ Turing-complete stays out of a document ([recipe]).
 
 A letter's outline is built as the font states it and never fitted
 ([surfaces]). *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`).
 
 **Threads.** `[variables.threads]` A thread's size refers to a table, and
 the table's numbers stand there and nowhere else in the document. So M6
@@ -1787,10 +1787,10 @@ proof.
 *From:* [intent.statements], [pure-model], [one-way].
 
 A node is an operation: it reads variables and defines the variables its
-signature states, a fixed list of named, typed ports set by its variant.
-A split defines two bodies, a revolve its body and its axis, an
-assertion none. A mate or a value is a constraint of a placement, not an
-operation.
+signature states, a fixed list of named, typed ports set by its variant,
+and for a sweep by its motion. A split defines two bodies, a revolve or a
+sweep along a screw its body and its axis, an assertion none. A mate or a
+value is a constraint of a placement, not an operation.
 
 **Reading is the only dependency.** Nothing consumes anything, so an
 operand stays a first-class value after a boolean reads it.

@@ -50,3 +50,16 @@ to 50° off at 1e-8 m. The arc is off, and the ray is not. The fix is being buil
 The sliver is pinned on
 `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`:
 it stops at an earlier wall, which certifies.
+
+## The far pair is settled (2027-01-02)
+
+Its new refusal is the right one, and the row states it, as
+`a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps`, without a pin.
+Coordinates at 1e8 m stand 1.5e-8 m apart, fifteen times the row's ε of 1e-9, so a
+step's end rounds off the locus by more than ε at any length. Traced: 40 steps are
+taken, most after halvings, and the last is halved nine times, from 2.7e-6 m to
+5.4e-9 m, which is in the band. Before PR 11605 the states settled less closely, and a
+step is kept within ε of the residual its state settled to, so more steps passed and the
+march ran to its budget.
+
+What is left here is the cone rows.

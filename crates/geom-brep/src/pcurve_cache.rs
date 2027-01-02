@@ -6163,7 +6163,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::NodeUnisolated { .. }
         | E::NodeTouches { .. }
         | E::StepRefinementFailed { .. }
-        | E::SelfCrossingLocus { .. }
+        | E::LocusNearItself { .. }
         | E::Fit(_)
         | E::BoundaryGraze { .. }
         | E::BoundaryTangent { .. }
