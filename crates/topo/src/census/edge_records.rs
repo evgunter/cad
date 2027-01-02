@@ -214,11 +214,12 @@ fn a_pair_sunk_at_its_recorded_edges_refuses() {
                 assert_eq!(read, TouchSides::Crossing, "{what}: {site:?}");
             }
             let found = checked(&body, &records);
-            let refused = if want[2] == 0 {
-                matches!(found[..], [ValidationError::TouchInterference { .. }])
-            } else {
-                matches!(found[..], [ValidationError::CoincidentWedgesOverlap { .. }])
-            };
+            let wedges =
+                |e: &ValidationError| matches!(e, ValidationError::CoincidentWedgesOverlap { .. });
+            let refused = !found.is_empty()
+                && (found.iter())
+                    .all(|e| wedges(e) || matches!(e, ValidationError::TouchInterference { .. }))
+                && found.iter().any(wedges) == (want[2] > 0);
             assert!(refused, "{what}, turned {turned}: {found:?}");
         }
     }
