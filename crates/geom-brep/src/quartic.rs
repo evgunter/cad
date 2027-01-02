@@ -261,6 +261,26 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
     (d.powi(3) - c0) / (d.powi(2) + pair)
 }
 
+/// **Where the depressed monic quartic `y⁴ + p y² + q̂ y + s` turns**: the
+/// real roots of `y³ + (p/2) y + q̂/4`, one or three, in order. Two that
+/// rounding cannot tell from a double root are left out.
+pub(crate) fn depressed_quartic_turns(p: f64, q_hat: f64) -> Vec<f64> {
+    let (c1, c0) = (p / 2.0, q_hat / 4.0);
+    let three_real = -4.0 * c1.powi(3) - 27.0 * c0.powi(2) > 0.0;
+    let first = cubic_largest_real_root(0.0, c1, c0, three_real);
+    // `y³` alone, whose one root is zero, is that finder's `0/0`.
+    let first = if c1 == 0.0 && c0 == 0.0 { 0.0 } else { first };
+    let mut turns = vec![first];
+    // The other two are the roots of `y² + y₁ y + (y₁² + p/2)`.
+    let spread = -3.0 * first.powi(2) - 4.0 * c1;
+    if three_real && spread > 0.0 {
+        let half = spread.sqrt() / 2.0;
+        turns.extend([-first / 2.0 - half, -first / 2.0 + half]);
+    }
+    turns.sort_by(f64::total_cmp);
+    turns
+}
+
 /// **The certified real roots of the depressed monic quartic**
 /// `y⁴ + p y² + q̂ y + s`: the count read off sign algebra (`Δ`,
 /// then `p` and `D = 64s − 16p²` on the positive branch), the
