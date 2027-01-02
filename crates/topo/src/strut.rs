@@ -235,7 +235,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             "boundary",
         )
         .point;
-        if !matches!(self.proven_face(face).surface(), Ok(geom::Surface::Plane { .. })) {
+        if !matches!(
+            self.proven_face(face).surface(),
+            Ok(geom::Surface::Plane { .. })
+        ) {
             eprintln!("INSTRUMENT lone ring of a curved face goes");
         }
         // ---- Mutation (infallible from here on). ----

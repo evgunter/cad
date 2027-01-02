@@ -282,9 +282,15 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
         .unwrap();
         let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
         assert_eq!(was(&body), (3, 3, 3), "the cap, the island and the disc");
-        eprintln!("PROBE by {by:e}: before {:?}", topo::validate_geometric(&body, tol).map(|_| ()));
+        eprintln!(
+            "PROBE by {by:e}: before {:?}",
+            topo::validate_geometric(&body, tol).map(|_| ())
+        );
         let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
-        eprintln!("PROBE by {by:e}: after {:?}", topo::validate_geometric(&body, tol).map(|_| ()));
+        eprintln!(
+            "PROBE by {by:e}: after {:?}",
+            topo::validate_geometric(&body, tol).map(|_| ())
+        );
         if stays {
             assert!(
                 outcome.groups.is_empty()
