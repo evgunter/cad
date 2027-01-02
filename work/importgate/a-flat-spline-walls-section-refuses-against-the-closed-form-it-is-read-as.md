@@ -2,10 +2,11 @@
 id: a-flat-spline-walls-section-refuses-against-the-closed-form-it-is-read-as
 kind: issue
 title: An edge printed within ε of both its surfaces refuses against their closed-form section where they cross at a small angle
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2026-12-27
 ---
 
 Found by the draw of PR 11743 (2026-12-27): one body of 18 at ε 1e-6, of 51 at
@@ -36,8 +37,11 @@ cylinder itself.
 At ε 1e-9 it is no matter of few digits either: a loft's flat wall against a
 drill, its printed edge bent 0.5e-9 m off the wall and written with every digit,
 refuses as 1.04e-9 m off (the review's false-statement draw, seed 3).
+Seeds 7 and 28 of that draw, flat walls with a print bent at its middle, are
+this too. So is a wall that the file states as a plane: seed 24 at 9 digits, a
+plane against a cylinder.
 
-## The rule proposed
+## The rule
 
 **What the file states.** The edge's curve lies on both of its surfaces, each to
 within ε_in. It does not state how far the curve is from the surfaces'
@@ -89,10 +93,25 @@ The built edge stays the exact closed form, certified at ε. The move d is repor
   back, repeated or with a stretch skipped, it refuses, and so does an end moved by 1.5
   or more.
 
-Not tried: two branches of a conic nearer than 10 ε_in, which the build owes a
-test for.
+Two branches of a conic nearer than 10 ε_in are never told by d: no tube can
+certify under about 8 ε_in (`SSI_TUBE_RUNGS`' floor), so 8 ε_in apart the edge is
+taken for neither, and says why. A hyperbola does not come here at all: import
+marches it, and `own_piece` reads it as it reads two round walls.
 
-## Done when
+## Closed
 
-The rule above is built, with a test for each row of the table that goes red
-without its guard, and a round trip of a flat loft wall drilled at a small angle.
+Built as written, in `own_piece`: one reader for a section that is fitted and one
+that is known in closed form. What keeps its tube from an answer is now the
+refusal, in the certificate's words. The unit row
+(`a_curve_near_a_plane_and_a_cylinder_is_their_ellipse_within_the_escalation`)
+is red with each guard off, and `a_flat_wall_drilled_at_a_small_angle_reads_back`
+is red without the rule.
+
+**What stops such a file next is its vertex.** Of 48 files of a flat loft wall
+drilled at 0.12 to 0.3 rad, cut to 7 to 10 digits, 30 had an edge that needed this
+rule. 4 of those import, and 26 refuse at
+`a-vertex-near-every-surface-refuses-past-the-files-band-from-their-corner`.
+
+Left as it was: a whole ellipse printed twice round comes in as the ellipse, with
+this rule and, for an exact print, without it
+(`a-whole-loop-printed-twice-round-comes-in-once-round`).
