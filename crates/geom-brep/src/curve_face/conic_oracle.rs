@@ -318,10 +318,15 @@ pub fn settled_meetings(
 /// `roots` and the carrier's true `distance` from the surface at a
 /// parameter, at `band` (`ε` its zero, `Kε` its escalation). Each meeting
 /// is read by where the span holds it ([`crate::curve_face::OnSpan`]):
-/// - an inside meeting stands on the arc, its point within `ε`, and
+/// - an inside crossing stands on the arc, its point within `ε`, and
 ///   stands for a true root on the arc no other inside meeting stands
 ///   for, the carrier within `ε` at seventeen points from one to the
 ///   other;
+/// - an inside touch stands on the arc, its point within `ε`, and
+///   accounts for every true root on the arc that the carrier reaches
+///   from it within `ε`, read the same way: a dip past the surface by
+///   less than `ε` is one double root at the band, whether it has two
+///   true roots or none;
 /// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
 ///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
 ///   not a point of the arc: the end stands within `ε`, and the carrier
@@ -356,7 +361,7 @@ pub fn settled_outside(
     (t0, t1): (f64, f64),
     band: geom_core::Band,
 ) -> Result<(), String> {
-    use crate::curve_face::cross::Place;
+    use crate::curve_face::cross::{MeetingKind, Place};
     use crate::curve_pair::SpanEnd;
     let eps = band.zero();
     let mid = geom::mid_param(t0, t1);
@@ -390,6 +395,12 @@ pub fn settled_outside(
                 let off = distance(at).abs();
                 if off > eps {
                     return Err(format!("an inside meeting at {at} stands {off:e} m off"));
+                }
+                if matches!(m.kind, MeetingKind::Touch { .. }) {
+                    for (met, &r) in met.iter_mut().zip(&on) {
+                        *met |= within(at, r);
+                    }
+                    continue;
                 }
                 let Some(k) = (0..on.len()).find(|&k| !met[k] && within(at, on[k])) else {
                     return Err(format!(
