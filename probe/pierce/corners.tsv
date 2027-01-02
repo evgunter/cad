@@ -1,0 +1,105 @@
+corners	tests	turn	own edge	next edge	dividers, in the orbit's order (t tied, r by the glue)	what the undivided corner passes	flat	glue	one test
+18360	812	Straight	I	O	0t	-		None	a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_drilled_ball_cut_by_planes_keeps_the_hole_on_its_side
+18337	810	Straight	O	I	0t	-		None	a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_drilled_ball_cut_by_planes_keeps_the_hole_on_its_side
+15684	326	Straight	I	O	I	-		None	a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_bore
+14941	326	Straight	O	I	I	-		None	a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_bore
+11974	340	Straight	O	I	O	-		None	a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_bore
+11175	340	Straight	I	O	O	-		None	a_ball_and_a_ring_cross_a_leaned_post::a_ball_combines_with_a_leaned_bore
+1536	34	Straight	0 by the glue	0 by the glue	0r	-	in the plane	Rest	a_body_on_a_rods_cap_glues_as_its_rim_reads::a_tube_that_comes_round_to_the_rim_makes_no_wrong_body
+1533	178	Straight	I	O	Ot	-		None	a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep
+1516	172	Straight	O	I	Ot	-		None	a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep
+1151	83	Straight	O	I	It	-		None	a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
+1135	82	Straight	I	O	It	-		None	a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
+1043	37	Straight	0 by the glue	0 by the glue	0r	-	in the plane	Continuation	a_blend_names_a_line_contact_as_its_site::bridged_tubes_build_alike_at_a_tenth_of_a_millimetre
+276	34	Straight	O tied	O tied	O	-		None	a_booleans_searches_name_what_stands::a_tangency_that_the_glue_finds_stands_in_its_search
+147	15	Reflex	0 by the glue	0 by the glue	0r	-	in the plane	Rest	a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent
+122	23	Straight	O tied	O tied	0t	-	in the plane	Tangent	a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_f64
+112	10	Reflex	O	O	I	I		None	a_closed_rider_lying_in_a_face::a_line_divides_a_face_with_holes_and_each_goes_to_its_piece
+96	2	Straight	O tied	O tied	Ot	-	in the plane	Tangent	a_box_and_a_leaned_wall_combine_as_their_twins::a_block_beside_a_leaned_wall_is_read_by_the_wall
+94	15	Straight	0 tied	0 tied	I	I		None	a_body_cut_in_two_unites_again::a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim
+72	5	Reflex	0 by the glue	0 by the glue	0r	-	in the plane	Continuation	a_kept_edge_is_laid_along_its_dropped_face::a_piece_that_passes_a_pierce_twice_holds_its_corner_at_either
+64	12	Straight	0 by the glue	0 by the glue	O	O		None	a_corner_divided_by_a_line_that_ends_at_it::a_corner_at_the_end_of_anothers_line_is_told_apart_by_it
+62	7	Straight	0 by the glue	0 by the glue	I	I		None	a_body_cut_in_two_unites_again::a_ball_holds_each_half_of_itself
+59	14	Reflex	I	I	O	O		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+56	10	Straight	O tied	O tied	I	I		None	a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_f64
+54	3	Straight	0 by the glue	I tied	I	-		None	a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest
+54	3	Straight	I tied	0 by the glue	I	-		None	a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest
+54	3	apex	O	O	0t+I+0t	I		None	a_cone_apex_on_a_plane_through_it::a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face
+51	2	Straight	I tied	I tied	O	O		None	a_box_and_a_leaned_wall_combine_as_their_twins::a_block_that_touches_a_leaned_bore_combines_as_its_twin
+46	5	Straight	I tied	I tied	I	-		None	a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
+42	3	apex	I	I	0t+O+0t	O		None	a_cone_apex_on_a_plane_through_it::a_plane_holding_the_axis_cuts_each_revolved_cone_at_its_closed_form
+40	7	Whole	I	I	0t+O+0t	O		None	a_body_cut_in_two_unites_again::a_ball_cut_beside_its_poles_axis_unites_again
+36	1	Straight	O tied	I tied	I	-		None	a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling
+36	1	Straight	I tied	O tied	I	-		None	a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling
+36	2	apex	0 tied	0 tied	I+0t+O	IO		None	a_cone_apex_on_a_plane_through_it::a_plane_holding_the_axis_cuts_each_revolved_cone_at_its_closed_form
+36	2	apex	0 tied	0 tied	O+0t+I	OI		None	a_cone_apex_on_a_plane_through_it::a_plane_holding_the_axis_cuts_each_revolved_cone_at_its_closed_form
+36	2	apex	I	I	O+O+O	O		None	a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form
+36	2	apex	O	O	I+I+I+I+O	I		None	a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form
+33	12	Reflex	0 by the glue	I	O	O		None	a_body_releases_along_a_pull::ramps_and_two_solids_f64
+32	4	Straight	0 tied	I tied	I	-		None	a_box_and_a_leaned_wall_combine_as_their_twins::a_leaned_bored_body_combines_as_its_twin
+31	6	Whole	I	I	Ot+O+Ot	O		None	a_body_cut_in_two_unites_again::a_ball_halved_aslant_through_its_own_pole_is_not_built_yet
+30	3	apex	O	O	I+I+I+O+O	I		None	a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form
+29	2	Reflex	0 tied	I	O	O		None	a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::the_die_slab_builds_in_every_op
+28	3	Straight	I tied	I tied	0t	-	in the plane	Tangent	a_box_and_a_leaned_wall_combine_as_their_twins::a_block_that_touches_a_leaned_bore_combines_as_its_twin
+28	4	apex	O	O	I+I+O+O+O	I		None	a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form
+25	11	Reflex	I	0 by the glue	O	O		None	a_body_releases_along_a_pull::ramps_and_two_solids_f64
+24	1	Straight	O tied	O tied	Ot	-	in the plane	None	germ_plane_torus_frame::a_touching_plane_keeps_its_on_carrier_refusal
+24	1	Straight	I tied	I tied	It	-	in the plane	Tangent	a_box_and_a_leaned_wall_combine_as_their_twins::a_block_that_touches_a_leaned_bore_combines_as_its_twin
+24	3	Straight	I tied	0 tied	I	-		None	a_box_and_a_leaned_wall_combine_as_their_twins::a_leaned_bored_body_combines_as_its_twin
+24	2	apex	I	I	I+O+O+O+O	O		None	a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form
+20	4	Whole	O tied	O tied	Ot+Ot+Ot	-	in the plane	None	a_ball_resting_at_a_point_builds_its_closed_forms::a_ball_on_a_brick_at_its_pole_builds_its_closed_forms
+19	6	Whole	0 tied	0 tied	I+0t+O	IO		None	a_body_cut_in_two_unites_again::a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge
+18	6	Whole	0 tied	0 tied	O+0t+I	OI		None	a_body_cut_in_two_unites_again::a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge
+16	1	Straight	O tied	O tied	0t	-	in the plane	None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+16	1	Straight	I tied	I tied	0t	-	in the plane	None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+16	7	Whole	O	O	0t+I+0t	I		None	a_body_cut_in_two_unites_again::a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge
+16	2	apex	I	I	O+O+I+I+I	O		None	a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order
+16	2	apex	O	O	O+I+I+O+O	I		None	a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order
+16	2	apex	I	I	I+O+O+I+I	O		None	a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order
+15	10	Straight	0 tied	0 tied	O	O		None	a_body_cut_in_two_unites_again::a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim
+15	3	Reflex	O	I	I	-		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+14	2	apex	I	I	I+I+I	-		None	a_cone_apex_on_a_plane_through_it::a_needle_apex_in_the_band_of_a_plane_builds
+14	2	Reflex	I	O	O	-		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+12	6	Reflex	0 by the glue	O	I	I		None	a_keel_tree_in_the_plane::a_branching_keel_tree_in_the_plane_splits_sound_and_sections_with_no_spur
+12	2	Straight	0 tied	O tied	O	-		None	a_tangent_arc_at_other_boolean_vertices::a_rising_round_tilted_onto_a_slab_edge_keeps_its_operands
+12	1	Reflex	I	O	I	-		None	near_tangent_pierce_poses::a_section_edge_read_in_band_of_its_face_refuses_typed
+12	1	Reflex	O	I	O	-		None	near_tangent_pierce_poses::a_section_edge_read_in_band_of_its_face_refuses_typed
+12	1	apex	O	O	O+O+O	-		None	a_cone_apex_on_a_plane_through_it::a_plane_meeting_a_tipped_cone_at_its_apex_alone_keeps_it_whole
+12	1	apex	O	O	O+O+O+O+O	-		None	a_cone_apex_on_a_plane_through_it::a_plane_meeting_a_tipped_cone_at_its_apex_alone_keeps_it_whole
+12	2	apex	I	I	I+I+O+O+O	O		None	a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form
+11	1	Reflex	I	0 tied	O	O		None	a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::the_die_slab_builds_in_every_op
+10	7	Reflex	O	0 by the glue	I	I		None	a_body_on_a_rods_cap_glues_as_its_rim_reads::a_corner_in_band_far_off_leaves_the_walls_side_read
+8	1	apex	0 tied	0 tied	O+O+O	O		None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+8	1	apex	0 tied	0 tied	I+I+I	I		None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+8	1	apex	O	O	0t+O+O+O+O	-		None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+8	1	apex	I	I	0t+I+I+I+I	-		None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+8	1	apex	O	O	O+0t+O	-		None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+8	1	apex	I	I	I+0t+I	-		None	a_cone_apex_on_a_plane_through_it::a_plane_grazing_a_tipped_cone_along_a_ruling_refuses_typed
+8	1	Straight	0 tied	I tied	O	O		None	an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form
+8	4	Whole	O	O	O+I+I	I		None	a_body_cut_in_two_unites_again::a_cap_and_a_cone_on_its_rim_keep_the_circle_they_cross_in
+8	1	apex	O	O	I+O+O	I		None	a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order
+7	3	Straight	0 tied	0 by the glue	I	I		None	a_corner_divided_by_a_line_that_ends_at_it::a_corner_at_the_end_of_anothers_line_is_told_apart_by_it
+6	4	Straight	0 by the glue	0 tied	I	I		None	a_corner_divided_by_a_line_that_ends_at_it::a_corner_at_the_end_of_anothers_line_is_told_apart_by_it
+6	2	apex	O	O	I+I	I		None	a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices
+5	2	Whole	O	O	It+I+It	I		None	a_body_cut_in_two_unites_again::a_ball_halved_aslant_through_its_own_pole_is_not_built_yet
+5	2	Straight	0 by the glue	O tied	O	-		None	an_arc_tangent_at_a_boolean_vertex::the_wide_slab_minus_and_meet_the_round
+5	2	Straight	O tied	0 by the glue	O	-		None	an_arc_tangent_at_a_boolean_vertex::the_wide_slab_minus_and_meet_the_round
+4	1	Straight	0 tied	0 by the glue	O	O		None	a_kept_edge_is_laid_along_its_dropped_face::a_piece_that_passes_a_pierce_twice_holds_its_corner_at_either
+4	1	Whole	O tied	O tied	I+Ot+O	I		None	a_plane_through_a_pole_cuts_a_cap::the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds
+4	1	Straight	0 by the glue	I tied	O	O		None	an_arc_tangent_at_a_boolean_vertex::the_dip_on_a_deep_slab_answers_every_op
+4	1	Straight	I tied	0 by the glue	O	O		None	an_arc_tangent_at_a_boolean_vertex::the_dip_on_a_deep_slab_answers_every_op
+4	1	Whole	O	O	I+I+O	I		None	conic_edge_curved_face::a_ball_through_the_cut_face_clears_the_rim_and_builds
+4	1	apex	O	O	O	-		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+4	1	apex	O	I	O+O	-		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+4	1	apex	I	I	O+O	O		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+2	1	Whole	O tied	O tied	Ot+Ot+Ot	-	in the plane	Tangent	a_ball_resting_at_a_point_builds_its_closed_forms::a_third_member_folds_in_beside_a_touch_at_the_pole
+2	1	Straight	0 tied	I	I	-		None	bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane
+2	1	Straight	I	0 tied	0t	!sweep zero		None	bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane
+2	1	Straight	I	0 tied	I	-		None	bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane
+2	1	Straight	0 tied	I	0t	!sweep zero		None	bisector_nodes::a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane
+2	1	Reflex	0 by the glue	0 by the glue	0r	!stand in band		Rest	boolean::glued_pair_rows::a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner
+2	1	apex	I	O	I+I+O	-		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+2	1	apex	I	O	I+O+O	-		None	a_cone_apex_on_a_plane_through_it::a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form
+1	1	Straight	0 by the glue	0 tied	O	O		None	a_kept_edge_is_laid_along_its_dropped_face::a_broken_edge_is_paired_by_its_place_in_the_loop
+1	1	Whole	I	I	O+O+I	O		None	a_body_cut_in_two_unites_again::two_lenses_on_one_rim_read_each_others_wedge
+1	1	Reflex	O	I	0t	-		None	boolean::reduce::planar_lane_rows::an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there
