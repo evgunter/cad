@@ -30,7 +30,13 @@ fn offered(cuts: (f64, f64)) -> [usize; 2] {
             .is_ok_and(|s| s.spline_chart().is_some())
     };
     let faces: Vec<_> = body.faces().map(|(k, _)| k).filter(wall).collect();
-    let Windows { of } = Side::windows_of(&of, faces, Which::First).expect("windows");
+    let Windows { of } = Side::windows_of(
+        &of,
+        faces,
+        Which::First,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
+    .expect("windows");
     let [w] = of.as_slice() else {
         panic!("the segment's wall is one face");
     };

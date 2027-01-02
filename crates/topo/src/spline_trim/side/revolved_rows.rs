@@ -994,8 +994,7 @@ fn lune_less_a_petal(on: &Surface<f64>) -> (Body<f64>, FaceKey) {
 
 /// **A lone loop that passes both poles, one of them twice, encodes a side**,
 /// and is not passed as one that encodes none: as built nothing is said, and
-/// turned it is named. On a sheet the closed form reads it, and on a ball or a
-/// spheroid the point reader, by what the loop winds.
+/// turned it is named, by what the loop winds under each bit.
 ///
 /// *Breaks if* a loop that passes each pole at least once is taken for one
 /// that passes each just once, which passes with its bit unheld.
@@ -1014,15 +1013,8 @@ fn a_loop_twice_at_a_pole_encodes_a_side() {
         let turned = body.flipped_face_sense_for_tests(lune, Tol::witness());
         let (built, turned) = (said(&body), said(&turned.unwrap()));
         assert_eq!(built, [], "{on:?}");
-        if matches!(on, Surface::Sphere { .. } | Surface::Spheroid { .. }) {
-            assert!(
-                matches!(turned[..], [ValidationError::CurvedSideUnread { .. }]),
-                "{turned:?}"
-            );
-        } else {
-            let named = ValidationError::CurvedSenseInverted { face: lune };
-            assert_eq!(turned, [named], "{on:?}");
-        }
+        let named = ValidationError::CurvedSenseInverted { face: lune };
+        assert_eq!(turned, [named], "{on:?}");
     }
 }
 
@@ -1061,11 +1053,13 @@ fn lune_with_a_slit(on: &Surface<f64>) -> Body<f64> {
 }
 
 /// **An edge into a lune from its pole says which side the lune is**: its one
-/// cycle passes each pole once and has two corners at the one, so it is read,
-/// and turned it is refused. The lune beside it encodes no side.
+/// cycle passes each pole once and has two corners at the one, so its loops
+/// close under one bit and not the other, and encode that one's side whichever
+/// it stores. The lune beside it encodes no side.
 ///
 /// *Breaks if* passes are counted and not corners, which passes the turned lune
-/// as a face whose bit nothing says.
+/// as a face whose bit nothing says; or if a turned one is only refused, which
+/// does not say what is wrong with it.
 #[test]
 fn a_lune_with_an_edge_into_it_encodes_a_side() {
     for on in &with_two_poles() {
@@ -1077,9 +1071,7 @@ fn a_lune_with_an_edge_into_it_encodes_a_side() {
         assert_eq!(said, [None, Some(NoSide::BothPoles)], "{on:?}");
         assert_eq!(read(&body)[0], Ok(Sign::Positive), "{on:?}");
         let turned = read(&turned(&body, faces(&body)[0]))[0];
-        let gap = super::super::super::SplineTrimGap::NoClosedLift;
-        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::Chain(gap)));
-        assert_eq!(turned, refused, "{on:?}");
+        assert_eq!(turned, Ok(Sign::Positive), "{on:?}");
     }
 }
 

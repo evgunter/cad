@@ -987,36 +987,32 @@ impl<T: Decide> TrimChart<T> {
         })
     }
 
-    /// The chart of a cylinder, a cone, a sphere, a spheroid or a
-    /// spindle sheet (`side::revolved`): closed round the axis and open along
-    /// it, a sphere's and a spheroid's between its poles and a sheet's between its apexes. `None`
+    /// The chart of an analytic surface of revolution or an elliptic cylinder
+    /// (`side::revolved`): closed round the axis, and along it closed on a
+    /// torus and open on the others, a sphere's and a spheroid's between its
+    /// poles and a sheet's between its apexes. `None`
     /// for any other surface. Its ends are a rounding off the angles' own;
     /// where a sheet's apex has no bracket its latitude is under a half turn.
     fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
         let round = surface.angle_periods()?.0?.length();
         let turn: f64 = geom_core::period::Period::angle().length();
-        let along = match surface {
-            Surface::Cylinder { .. } | Surface::Cone(_) => f64::INFINITY,
-            Surface::Sphere { .. } | Surface::Spheroid { .. } => core::f64::consts::FRAC_PI_2,
+        let open = |along: f64| (None, (-along, along));
+        let (tube, v) = match surface {
+            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_) => {
+                open(f64::INFINITY)
+            }
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => open(core::f64::consts::FRAC_PI_2),
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
                 let apex = geom::sheet_apex(major, minor).v.structure_ends();
-                apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
+                open(apex.map_or(core::f64::consts::PI, |ends| ends.pair().1))
             }
-            // How far a point of an elliptic cylinder stands from an edge on it
-            // is not read yet, which its side rests on.
-            Surface::Plane { .. }
-            | Surface::EllipticCylinder { .. }
-            | Surface::Torus { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => return None,
+            Surface::Torus { .. } => (Some(round), (0.0, turn)),
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
         };
         Some(Self {
-            periods: [Some(round), None],
-            domain: Rect {
-                u: (0.0, turn),
-                v: (-along, along),
-            },
+            periods: [Some(round), tube],
+            domain: Rect { u: (0.0, turn), v },
             start: [T::zero(); 2],
             band,
         })
@@ -1299,7 +1295,7 @@ pub(crate) fn ring_decks<T: Decide>(
 /// face on [`Self::Refused`], and leaves the others to who says them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
-    /// The face is on a plane or a torus, which this reader has no chart of.
+    /// The face is on a plane, whose loops another reader turns.
     NoChart,
     /// The face has no outline ([`crate::NoOutline`]): it is one point, or a
     /// self-loop with no curve yet, which is tier 2's to refuse.
@@ -1312,6 +1308,14 @@ pub(crate) enum ChartSideUnread {
     /// side, and holds nothing against the bit: its flip describes the other
     /// band, another valid face.
     Unencoded,
+    /// The face has one surface cycle, with one corner at each of the two
+    /// singular points of a sphere, of a spheroid or of a spindle sheet (a
+    /// lune, a hemisphere split at its poles): it is one closed curve through
+    /// both, and neither side of it holds one, so under either bit it is what
+    /// the loops enclose, each time another region. A horn's two are the two
+    /// ends of its chart, at one cusp. The neighbours on the surface say which
+    /// it is, as its seam region.
+    BothPoles,
     /// The side is not read, for a cause that no other check says.
     Refused(CurvedSideWhy),
 }
@@ -1350,10 +1354,6 @@ pub enum CurvedSideWhy {
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
     /// The face has both singular points of a sphere or of a spindle sheet, and
-    /// its boundary is one cycle with one corner at each, which either sense
-    /// bit bounds a region by.
-    BothPoles,
-    /// The face has both singular points of a sphere or of a spindle sheet, and
     /// one loop, a corner of which is not told from one of them.
     PoleUntold,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
@@ -1380,7 +1380,7 @@ impl CurvedSideWhy {
             Self::NotFound(gap) => End::NotYet(RefusedArm::Undecided(gap)),
             Self::NoOneRegion => End::Defect,
             Self::RanOut(_) => End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE),
-            Self::Unlifted | Self::BothPoles | Self::PoleUntold | Self::Chain(_) => End::Text(
+            Self::Unlifted | Self::PoleUntold | Self::Chain(_) => End::Text(
                 geom_core::NOT_YET_ENDING.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ),
@@ -1413,12 +1413,6 @@ impl CurvedSideWhy {
                     f,
                     "{SIDE} cannot be read: an edge or a corner of it has no image stored on \
                      the face{}",
-                    ended()
-                ),
-                Self::BothPoles => write!(
-                    f,
-                    "{SIDE} cannot be read: its boundary passes each pole of its surface just \
-                     once, so what is on either side of it is alike{}",
                     ended()
                 ),
                 Self::PoleUntold => write!(
@@ -1468,7 +1462,9 @@ impl ChartSideUnread {
     pub(crate) const fn refused(self) -> Option<CurvedSideWhy> {
         match self {
             Self::Refused(why) => Some(why),
-            Self::NoChart | Self::NoOutline | Self::Pending | Self::Unencoded => None,
+            Self::NoChart | Self::NoOutline | Self::Pending | Self::Unencoded | Self::BothPoles => {
+                None
+            }
         }
     }
 }
@@ -1499,8 +1495,12 @@ impl From<side::SideUnread> for CurvedSideWhy {
 /// where their windings sum to zero along one channel of a chart open
 /// across it ([`strip_channel`]).
 ///
-/// `band` decides two things: whether the chart is closed in a channel
-/// ([`TrimChart::of`]), and how far clear the point has to stand.
+/// Loops that close under the face's other bit and not under its own encode
+/// that one ([`closes_turned`]).
+///
+/// `band` decides whether a spline chart is closed in a channel
+/// ([`TrimChart::of`]), what is at a singular point, and how far clear the
+/// point has to stand.
 ///
 /// # Errors
 ///
@@ -1518,12 +1518,117 @@ pub(crate) fn chart_side<T: Decide>(
         let chain = |lift: &Lift<T>| sheet.drawn(lift);
         let on = || side::revolved::Revolved(&on);
         let poles = PoleCorners::of(view, surface, band).filter(PoleCorners::both);
-        return face_side(view, &sheet, on, chain, poles, band);
+        let read = face_side(view, &sheet, on, chain, poles, band);
+        let open = ChartSideUnread::of_chain(SplineTrimGap::NoClosedLift);
+        return match read {
+            Err(unread) if unread == open && closes_turned(view, surface, band) => {
+                Ok(if view.sense().same_sense() {
+                    Sign::Negative
+                } else {
+                    Sign::Positive
+                })
+            }
+            read => read,
+        };
     };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let on = chart.value_view();
     let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
     face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
+}
+
+/// **Whether the loops of `face` close in its chart under the other bit, and
+/// not under its own**: then they encode the other, by a count alone.
+///
+/// A lift turns at a singular point by the face's bit ([`Lift::read`]): under
+/// the other, each corner at the point above the face in `v` winds one period
+/// more, and each at the one below it one less, or the reverse where the face
+/// is along the chart normal already. A face holds no such point inside, so
+/// its loops close under its own bit (`docs/DESIGN.md` `[topology.tiers]`).
+/// `false` where a corner is not told to be at the point or off it.
+fn closes_turned<T: Decide>(
+    view: crate::FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> bool {
+    let body = view.body();
+    let count = || {
+        let (mut winds, mut above) = (0_i64, 0_i64);
+        for (lp, _) in view.area_loops().ok()?.cycles() {
+            let lift = Lift::read(body, lp.key()).ok()?;
+            let deck = TrimChart::winding(&lift).ok()?.deck;
+            if deck.v != 0 || deck.twin {
+                return None;
+            }
+            winds += i64::from(deck.u);
+            for (i, row) in lift.iter().enumerate() {
+                let corner = body.half_edge_start_point(row.half_edge)?;
+                let v = || Some(lift.joint_point(i).y);
+                above += match surface {
+                    Surface::Cone(cone) => {
+                        use geom_brep::chart_singularity::vertex_at_singular_point;
+                        if vertex_at_singular_point(corner, cone.apex(), band).ok()? {
+                            let middle = row
+                                .image
+                                .placed()?
+                                .eval((row.params().0 + row.params().1) / T::integer(2))
+                                .y;
+                            if (middle - v()?).structure_positive() {
+                                -1
+                            } else {
+                                1
+                            }
+                        } else {
+                            0
+                        }
+                    }
+                    _ => match at_poles(surface, corner, v, band)? {
+                        [Some(up), Some(down)] => i64::from(up) - i64::from(down),
+                        _ => return None,
+                    },
+                };
+            }
+        }
+        let turned = if view.sense().same_sense() {
+            winds + above
+        } else {
+            winds - above
+        };
+        Some(winds != 0 && turned == 0)
+    };
+    count() == Some(true)
+}
+
+/// **Which region of its surface a face is**, against what its loops enclose
+/// in its chart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FaceRegion {
+    /// What they enclose.
+    Enclosed,
+    /// The rest of the surface.
+    Rest,
+}
+
+/// **Which region of its surface `face` is**: the side that its loops encode
+/// ([`chart_side`]) held against its bit. Loops that encode none because they
+/// pass both of the surface's singular points once enclose the face under
+/// either bit, since their lift turned there by it
+/// ([`ChartSideUnread::BothPoles`]).
+///
+/// # Errors
+///
+/// [`chart_side`]'s others.
+pub(crate) fn face_region<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<FaceRegion, ChartSideUnread> {
+    let same = body.proven_face(face).sense().same_sense();
+    match chart_side(body, face, band) {
+        Ok(side) if (side == Sign::Positive) != same => Ok(FaceRegion::Rest),
+        Ok(_) | Err(ChartSideUnread::BothPoles) => Ok(FaceRegion::Enclosed),
+        Err(unread) => Err(unread),
+    }
 }
 
 /// Where along a collapsed side the loops' winding is read, in shares of it:
@@ -1801,16 +1906,22 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
     let refused = |why| {
         let decks: Vec<_> = whole()?.iter().map(|(wound, _)| wound.deck).collect();
         strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
-        Err(ChartSideUnread::Refused(why))
+        Err(why)
     };
     let chains = match poles {
         // Not both poles: nothing turns by the face's bit at two of them.
         None => return Ok(chains_side(sheet, on(), &whole()?, band)?.1),
         Some(poles) if !poles.told && area.cycles().count() == 1 => {
-            return refused(CurvedSideWhy::PoleUntold);
+            return refused(ChartSideUnread::Refused(CurvedSideWhy::PoleUntold));
         }
         // `k = 1`, one cycle.
-        Some(poles) if poles.corners == [[1; 2]] => return refused(CurvedSideWhy::BothPoles),
+        Some(poles) if poles.corners == [[1; 2]] => {
+            return refused(if poles.told {
+                ChartSideUnread::BothPoles
+            } else {
+                ChartSideUnread::Refused(CurvedSideWhy::PoleUntold)
+            });
+        }
         // Any `k`, neither pole inside.
         Some(poles) if poles.inside == [false; 2] => {
             let walks = poles.walks.iter();

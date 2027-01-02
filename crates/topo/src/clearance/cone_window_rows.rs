@@ -499,54 +499,50 @@ fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
     }
 }
 
-/// **Every point of a cone's patch on its loop's bounded side lies in its
-/// window, which ends where the patch does**, under either sense; the same
-/// loop with the face on its other side takes the whole turn. Red if the
+/// **Every point of a cone's patch lies in its window, which ends where the
+/// patch does**, under either sense and with its bit on either side of the loop:
+/// what such a loop leaves runs off the cone's open end and is no face
+/// (`docs/DESIGN.md` `[topology.operators]`). Red if the
 /// window misses part of the face (read without the lift across the seam, or
-/// without the slack), if it is read without the side, if the lower nappe is
-/// read a half turn off, or if a patch takes the whole turn.
+/// without the slack), if the lower nappe is read a half turn off, or if a
+/// patch takes the whole turn, as where the side is asked for.
 #[test]
 fn a_cone_window_holds_its_face_and_ends_where_it_does() {
     for wall in walls() {
         for revert in [false, true] {
-            for (lane, (ellipse, u)) in windows!(wall, true, revert, Rim::Ellipse) {
-                let what = format!("{lane} {wall:?} reverted {revert}");
-                assert_eq!(ellipse, wall.tilt != 0.0, "{what}: the rim");
-                holds_the_patch(&what, &wall, u);
-            }
-            for (lane, (ellipse, u)) in windows!(wall, false, revert, Rim::Ellipse) {
-                let what = format!("{lane} {wall:?} reverted {revert}");
-                assert_eq!(ellipse, wall.tilt != 0.0, "{what}: the rim");
-                assert!(whole(u), "{what}: the patch's complement: {u:?}");
+            for patch in [true, false] {
+                for (lane, (ellipse, u)) in windows!(wall, patch, revert, Rim::Ellipse) {
+                    let what = format!("{lane} {wall:?} patch {patch} reverted {revert}");
+                    assert_eq!(ellipse, wall.tilt != 0.0, "{what}: the rim");
+                    holds_the_patch(&what, &wall, u);
+                }
             }
         }
     }
 }
 
-/// **A face with a spline rim takes the whole turn**, on either side of its
-/// loop: the patch cut by a plane steeper than the cone, along a hyperbola,
-/// on one nappe, and the rest of the other across the seam. A spline's image is not
-/// read by its rate, so the loop's side is not decided
-/// (`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
-/// is the reading that would decide it). Red if a side that was not decided
-/// is taken for the bounded one.
+/// **A face with a spline rim keeps its loop's span**, whichever side its bit
+/// names: a patch cut by a plane steeper than the cone, along a hyperbola,
+/// on one nappe and across the seam on the other. Red if the window asks for
+/// more than that its loops close: a spline's image is not read by its rate.
 #[test]
-fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
+fn a_cone_face_with_a_spline_rim_keeps_its_span() {
     let steep = |alpha: f64, us, vs| Wall {
         tilt: (1.6 / alpha.tan()).atan(),
         ..Wall::upright(alpha, us, vs)
     };
-    let patch = steep(0.4, (0.3, 1.9), (0.5, 1.4));
-    let rest = steep(1.0, (5.8, 6.9), (-0.5, -1.4));
-    for (what, (spline, u)) in [
-        ("a patch", windows!(@ f64, patch, true, false, Rim::Spline)),
+    let up = steep(0.4, (0.3, 1.9), (0.5, 1.4));
+    let down = steep(1.0, (5.8, 6.9), (-0.5, -1.4));
+    for (what, wall, (spline, u)) in [
+        ("up", up, windows!(@ f64, up, true, false, Rim::Spline)),
         (
-            "the rest, at Interval",
-            windows!(@ Interval, rest, false, true, Rim::Spline),
+            "down, its other bit, at Interval",
+            down,
+            windows!(@ Interval, down, false, true, Rim::Spline),
         ),
     ] {
         assert!(spline, "{what}: a spline's image");
-        assert!(whole(u), "{what}: {u:?}");
+        holds_the_patch(what, &wall, u);
     }
 }
 
@@ -558,12 +554,21 @@ macro_rules! holds_the_patch_within {
             within: $within,
             ..Wall::upright(0.6, $us, (0.5, 1.4))
         };
-        let (body, face) = wall.build::<$t>(true, $revert);
+        let (mut body, face) = wall.build::<$t>(true, $revert);
         let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
         let rings = body.get_face(face).unwrap().rings.len();
         assert_eq!((rings, edges), $loops, "{wall:?}: the loops");
         let w = window_of(&body, face, Which::First, None).unwrap();
         holds_the_patch(&format!("{wall:?}"), &wall, w.u);
+        // The same face with a hole in the slot of its outer loop.
+        let record = body.get_face_mut(face).unwrap();
+        if let Some(ring) = record.rings.pop() {
+            record
+                .rings
+                .push(core::mem::replace(&mut record.outer, ring));
+            let w = window_of(&body, face, Which::First, None).unwrap();
+            holds_the_patch(&format!("{wall:?}, its hole first"), &wall, w.u);
+        }
     };
 }
 
@@ -574,8 +579,10 @@ fn a_cone_window_reads_past_a_slit() {
     holds_the_patch_within!(f64, Within::Slit, (0.3, 1.9), false, (0, 7));
 }
 
-/// **A hole in the patch leaves its window as it is**, at `Interval`: the outer
-/// loop alone bounds the face's azimuths. Red if a ring abandons the window.
+/// **A hole in the patch leaves its window as it is**, at `Interval`, in either
+/// slot: which loop is called the outer one says nothing of the face. Red if a
+/// ring abandons the window, or if the first loop alone is read, whose span is
+/// then the hole's.
 #[test]
 fn a_cone_window_reads_past_a_hole() {
     holds_the_patch_within!(Interval, Within::Hole, (5.8, 6.9), true, (1, 5));
@@ -625,7 +632,12 @@ macro_rules! reads_clear {
             body: &patch,
             faces: vec![face],
         };
-        let own = own.windows(Which::First).unwrap();
+        let own = own
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .unwrap();
         let sweep = Sweep {
             bound: ClearanceBound::at_least(0.01),
             band: Band::linear(tol).unwrap(),
@@ -642,7 +654,12 @@ macro_rules! reads_clear {
                 body: &near,
                 faces: near.faces().map(|(k, _)| k).collect(),
             };
-            let other = other.windows(Which::Second).unwrap();
+            let other = other
+                .windows(
+                    Which::Second,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .unwrap();
             let report = sweep.run(&own, &other, false, |_| {
                 Err::<(), _>("no witness".to_owned())
             });

@@ -1,9 +1,9 @@
 //! **A cylinder face's walk window is decided from the face** ([`window_of`]):
 //! a wall patch whose bottom rim is an ellipse (a curved chart image)
-//! takes its loop's span where the face is its loop's bounded side, and
-//! every point of the face lies in it; the same loop with the face on its
-//! complement takes the whole turn, under either sense and far up the
-//! axis.
+//! takes its loop's span, and every point of the face lies in it, far up
+//! the axis too. Its bit does not matter: what such a loop leaves runs off
+//! the cylinder's ends and is no face (`docs/DESIGN.md`
+//! `[topology.operators]`).
 
 use super::{Which, window_of};
 use crate::injective::TURN;
@@ -305,61 +305,51 @@ fn a_cylinder_window_holds_a_face_with_a_curved_rim() {
     let tol = Tol::witness();
     for c in every_case!(walls(tol.eps()), false) {
         assert!(c.bounded, "{}: the face is its loop's bounded side", c.what);
-        assert!(
-            c.u.1 - c.u.0 < TURN,
-            "{}: the window is the loop's span, not the turn: {:?}",
-            c.what,
-            c.u
-        );
-        holds_every_point(&c);
+        is_the_span(&c);
     }
 }
 
-/// **The same loops with each face on its complement take the whole
-/// turn**, at `f64` and at `Interval`, under either sense: the face's
-/// sense bit alone is flipped, so the hull of the loop's images holds
-/// none of the face's far side. Red if the window door presumes a face
-/// is its loop's bounded side without reading it. Slow (about 0.29 s);
-/// the thin-wall row below is its fast witness.
+/// **The same loops with each face's bit flipped read the same windows**, at
+/// `f64` and at `Interval`, under either sense: the other side of a loop that
+/// closes runs off the cylinder's ends, so the bit is wrong, which check 6
+/// says, and no window is lost to it. Red if the window asks for the side on
+/// a surface with an open end. Slow (about 0.29 s); the thin-wall row below
+/// is its fast witness.
 #[test]
-fn a_cylinder_face_on_its_loops_complement_takes_the_whole_turn() {
+fn a_cylinder_window_is_its_loops_span_whatever_its_bit() {
     let tol = Tol::witness();
     for c in every_case!(walls(tol.eps()), true) {
-        complement_takes_the_turn(&c);
+        assert!(
+            !c.bounded,
+            "{}: the bit names the loop's other side",
+            c.what
+        );
+        is_the_span(&c);
     }
 }
 
-fn complement_takes_the_turn(c: &Case) {
-    assert!(!c.bounded, "{}: the face is its loop's complement", c.what);
+/// The window is the loop's span, and holds the patch.
+fn is_the_span(c: &Case) {
     assert!(
-        c.u.1 - c.u.0 >= TURN,
-        "{}: the complement takes the whole turn: {:?}",
+        c.u.1 - c.u.0 < TURN,
+        "{}: the window is the loop's span, not the turn: {:?}",
         c.what,
         c.u
     );
+    holds_every_point(c);
 }
 
-/// **A thin wall far up the axis on its loop's bounded side lies in its
-/// window, a narrow one, and on its complement takes the whole turn**,
-/// at `f64` and at `Interval`, under either sense. Red if the window
-/// door reads the loop's area about the chart's origin (a thin
-/// complement wall 100 m up then reads as bounded at `f64`), trusts a
-/// sense without the area, or reads no side for a sense against the
-/// chart normal.
+/// **A thin wall far up the axis lies in its window, a narrow one**, at `f64`
+/// and at `Interval`, under either sense and either bit. Red if the window is
+/// read by an area there, where the loop's is small beside its corners'
+/// distance from the chart's origin.
 #[test]
 fn a_thin_wall_far_up_the_axis_lies_in_its_window() {
     let tol = Tol::witness();
-    for c in every_case!(far_thin_walls(tol.eps()), false) {
-        assert!(c.bounded, "{}: the face is its loop's bounded side", c.what);
-        assert!(
-            c.u.1 - c.u.0 < TURN,
-            "{}: the window is the loop's span, not the turn: {:?}",
-            c.what,
-            c.u
-        );
-        holds_every_point(&c);
-    }
-    for c in every_case!(far_thin_walls(tol.eps()), true) {
-        complement_takes_the_turn(&c);
+    for turned in [false, true] {
+        for c in every_case!(far_thin_walls(tol.eps()), turned) {
+            assert_eq!(c.bounded, !turned, "{}: the face's side", c.what);
+            is_the_span(&c);
+        }
     }
 }

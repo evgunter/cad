@@ -13583,8 +13583,9 @@ mod tests {
                     .is_ok_and(|s| s.kind() == geom::SurfaceKind::Cylinder)
             })
             .expect("the wall");
-        let boundary = crate::cover::chart_boundary(&body, wall, true, (band.zero(), Vec::new()))
-            .expect("the wall's chart boundary");
+        let boundary =
+            crate::cover::chart_boundary(&body, wall, true, (band.zero(), Vec::new()), band)
+                .expect("the wall's chart boundary");
         let steps: Vec<_> = boundary.loops.iter().flatten().collect();
         let named_twice: Vec<_> = steps
             .iter()

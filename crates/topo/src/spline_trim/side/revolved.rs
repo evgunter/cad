@@ -1,6 +1,6 @@
 //! **What an analytic chart says of itself to the reader** ([`super`]): a
-//! cylinder's, a cone's, a sphere's or a spindle sheet's, each a surface of
-//! revolution whose first channel is the azimuth.
+//! cylinder's of either kind, a cone's, a sphere's, a spheroid's, a torus's
+//! or a spindle sheet's, whose first channel goes round the axis.
 //!
 //! An edge's image on one is a closed form or a projection of its carrier
 //! ([`geom_brep::Pcurve`]), so a stretch of it is the image itself over a
@@ -203,7 +203,7 @@ impl<S: Decide<Value = S>> Stretch<S> for Drawn<S> {
     }
 }
 
-/// **An analytic chart**, any of the four.
+/// **An analytic chart**, any of them.
 pub(in super::super) struct Revolved<'a, S: Real>(pub(in super::super) &'a Surface<S>);
 
 impl<S: Decide<Value = S>> Chart<S> for Revolved<'_, S> {
@@ -224,7 +224,8 @@ impl<S: Decide<Value = S>> Chart<S> for Revolved<'_, S> {
     /// is reached along the meridian, whose speed is one number on each of
     /// these charts but a spheroid's, which has a greatest, and
     /// then round the axis, no farther from it than the middle is and the way
-    /// along the meridian.
+    /// along the meridian. Round an elliptic cylinder the speed changes, and is
+    /// no more than its greatest radius.
     fn hull(&self, over: Rect) -> Option<Vec<Point3<S>>> {
         let (u, v) = over.centre();
         let half = |(lo, hi): (f64, f64), at: f64| {
@@ -235,7 +236,11 @@ impl<S: Decide<Value = S>> Chart<S> for Revolved<'_, S> {
         let (middle, du, _) = self.frame([u, v].map(super::at_a_searched_point));
         let speed = geom_brep::chart_stretch_sup_v(self.0).get();
         let along = speed * hv;
-        let reach = along + (du.norm() + along) * hu;
+        let round = match self.0 {
+            Surface::EllipticCylinder { section, .. } => section.greatest(),
+            _ => du.norm() + along,
+        };
+        let reach = along + round * hu;
         let ways = [-reach, reach];
         let corners = ways.into_iter().flat_map(|x| {
             ways.into_iter()

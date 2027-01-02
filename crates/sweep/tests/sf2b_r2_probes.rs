@@ -246,7 +246,10 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             body: &hollow,
             faces: hollow.faces().map(|(k, _)| k).collect(),
         };
-        if let Err(e) = side.windows(topo::clearance::Which::First) {
+        if let Err(e) = side.windows(
+            topo::clearance::Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        ) {
             panic!("conical wedge {what}: every face has a window, got {e:?}");
         }
         let arcs = hollow

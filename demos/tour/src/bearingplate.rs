@@ -349,9 +349,17 @@ pub fn spigot_clears(
     };
     sweep
         .run(
-            &bore.windows(Which::First).expect("a cylinder has a window"),
+            &bore
+                .windows(
+                    Which::First,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .expect("a cylinder has a window"),
             &spigot
-                .windows(Which::Second)
+                .windows(
+                    Which::Second,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
                 .expect("a cylinder has a window"),
             false,
             verify,

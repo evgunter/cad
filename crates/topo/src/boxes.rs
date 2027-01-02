@@ -219,9 +219,9 @@
 //!   in the box, and only as a limit (`SessionBoxUnshown`). A cover or
 //!   support that held less than its face would admit a body past the
 //!   box, since stage 2 admits on the lesser of the two: that is why the
-//!   torus window reads which side of its loop the face is on, and gives
-//!   a clockwise face, the complement, no rectangle
-//!   (`crate::cover`'s `is_bounded_side`). From inside, points known to lie on the body: each
+//!   torus window reads whether the face is what its loops enclose, and gives
+//!   a clockwise face, the rest of the torus, no rectangle
+//!   (`crate::cover`'s `is_enclosed`). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
 //!   from below through `geom_brep::edge_coordinate_along_below`, which
 //!   reads NO looseness (on a line the cover's box is its segment's, at
@@ -4850,12 +4850,12 @@ pub(crate) mod sphere_rect_rows {
         }
     }
 
-    /// **A face's window is its outer loop's, whatever ring it has**: a
+    /// **A face's window is its outline's, whatever ring it has**: a
     /// patch with a smaller one cut from its middle covers what the whole
     /// patch does. The ring is the smaller patch's far face's loop, hung
     /// on the larger face as `kfmrh` would hang it.
     ///
-    /// *Breaks if* the ring is folded, or is read as the outer loop.
+    /// *Breaks if* a ring abandons the window, or widens it.
     #[test]
     fn a_ringed_patch_is_covered_as_its_outer_loop_is() {
         let tol = Tol::witness();
@@ -4888,7 +4888,7 @@ pub(crate) mod sphere_rect_rows {
     /// one loop closes in the chart as the patch's does, and the face holds
     /// both poles and the patch's antipode.
     ///
-    /// *Breaks if* the loop's area is read without the face's sense.
+    /// *Breaks if* the loops' side is read without the face's sense.
     #[test]
     fn the_rest_of_a_sphere_about_a_patch_covers_the_ball() {
         let tol = Tol::witness();

@@ -50,7 +50,10 @@ fn a_wall_at_its_required_clearance_holds() {
                 body,
                 faces: vec![face],
             }
-            .windows(which)
+            .windows(
+                which,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
             .unwrap()
         };
         let (wa, wb) = (side(outer, Which::First), side(inner, Which::Second));

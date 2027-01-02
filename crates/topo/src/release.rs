@@ -622,7 +622,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
                 (Some(Shape::Ring { frame, .. }), Crossed::Once(..)) => {
                     // cover-reader: refuses — a wider span holds more of the
                     // tube that leans, and what leans is parted by less.
-                    let span = torus_face_span(body, face);
+                    let span = torus_face_span(body, face, band);
                     let axis = frame.axis() * outward;
                     [pull, -pull].map(|pull| {
                         span.map_or_else(Vec::new, |span| leaning_spans(span, axis, pull))

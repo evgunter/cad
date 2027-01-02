@@ -541,7 +541,13 @@ fn injectivity_on<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
     use topo::clearance::{Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which};
     let band = Band::linear(tol).unwrap();
     let faces = faces.unwrap_or_else(|| body.faces().map(|(k, _)| k).collect());
-    let windows = Side::windows_of(of, faces, Which::First).expect("every face has a window");
+    let windows = Side::windows_of(
+        of,
+        faces,
+        Which::First,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
+    .expect("every face has a window");
     let bound = ClearanceBound::StrictlyPositive;
     let sweep = Sweep {
         bound,

@@ -595,9 +595,14 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
         Vec::new()
     };
     // cover-reader: two-sided — a curved face's boundary in its chart is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a run read too long reads a sagitta definite sooner and a pair that meets only on the locus as running beside it; one read too short reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
-    let boundary =
-        crate::cover::chart_boundary(body, face, row == ChartRow::U, (along_tol, locus_runs))
-            .ok_or(unread(RunUnread::Boundary))?;
+    let boundary = crate::cover::chart_boundary(
+        body,
+        face,
+        row == ChartRow::U,
+        (along_tol, locus_runs),
+        band,
+    )
+    .ok_or(unread(RunUnread::Boundary))?;
     let (toward, at_param) = match row {
         ChartRow::U => (surface.deriv_u(u_at, v_at), u_at),
         ChartRow::V => (surface.deriv_v(u_at, v_at), v_at),

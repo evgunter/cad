@@ -1182,14 +1182,16 @@ pub struct Side<'b, T: Real> {
 impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
     /// The side's faces read into carrier windows for [`Sweep::run`],
     /// in the order of [`Self::faces`]. `which` is the side this one is
-    /// of its question, which a refusal names the face by.
+    /// of its question, which a refusal names the face by, and `band` the one
+    /// that a face's side of its loops is read at
+    /// ([`crate::cover::bounded_chart_window`]).
     ///
     /// # Errors
     ///
     /// [`EngineRefusal::Unsupported`] for the first face whose carrier
     /// has no admitted window.
-    pub fn windows(&self, which: Which) -> Result<Windows<'b, T>, EngineRefusal> {
-        self.windows_at(which, None)
+    pub fn windows(&self, which: Which, band: Band) -> Result<Windows<'b, T>, EngineRefusal> {
+        self.windows_at(which, None, band)
     }
 
     /// [`Self::windows`] of a side read from another frame: each window's
@@ -1207,11 +1209,12 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
         &self,
         which: Which,
         at: Option<&RigidMotion<T>>,
+        band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
         let of = self
             .faces
             .iter()
-            .map(|&k| window_of(self.body, k, which, at))
+            .map(|&k| face_window(self.body, k, which, at, band))
             .collect::<Result<_, _>>()?;
         Ok(Windows { of })
     }
@@ -1245,12 +1248,13 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
         of: &crate::Geometric<'b, T>,
         faces: Vec<FaceKey>,
         which: Which,
+        band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
         let side = Self {
             body: of.body(),
             faces,
         };
-        Ok(side.windows(which)?.reading(of.facts()))
+        Ok(side.windows(which, band)?.reading(of.facts()))
     }
 }
 
@@ -5815,8 +5819,8 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
             },
             other => unreachable!("`Side::windows` refuses only `Unsupported`, not {other:?}"),
         };
-        let wa = a.windows(Which::First).map_err(narrow)?.of;
-        let wb = b.windows(Which::Second).map_err(narrow)?.of;
+        let wa = a.windows(Which::First, band).map_err(narrow)?.of;
+        let wb = b.windows(Which::Second, band).map_err(narrow)?.of;
         if same_body {
             for x in &wa {
                 for y in &wb {
@@ -6214,7 +6218,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
 
 /// Whether a cell pair's separation is no bracket the minimum may read:
 /// one that does not certify, or one with an end that is not finite.
-/// Behind [`window_of`]'s refusal a cell's enclosure is its certified
+/// Behind [`face_window`]'s refusal a cell's enclosure is its certified
 /// carrier's, so no admitted face is known to reach the first arm.
 fn poisoned(sep: Interval) -> bool {
     sep.ends()
@@ -6718,7 +6722,7 @@ impl RegionMemo {
                 None | Some(Err(_)) => CellRegion::Undecided,
                 Some(Ok(stored)) => {
                     // The carrier is the window's own lift, which
-                    // [`window_of`] admitted only where it certifies.
+                    // [`face_window`] admitted only where it certifies.
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
@@ -6896,7 +6900,7 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
 /// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
-/// exception: [`window_of`] puts it on the canonical turn, which
+/// exception: [`face_window`] puts it on the canonical turn, which
 /// [`turn_start`] then starts off the face's lines as any other.
 fn within_turn<T: CertifiedBounds>(turn: TurnWindow<T>) -> (f64, f64) {
     let ends = turn.window();
@@ -7067,8 +7071,8 @@ pub(crate) fn turn_start(
 ///   its loops span, out to the pole it holds; any other face takes the
 ///   canonical ranges. Every other carrier's outset is zero.
 /// - **Torus**: both coordinates are periodic, so no box bounds either.
-///   The boundary's stored chart images do, where the face is the side
-///   of its outer loop that the loop bounds in the chart: the window is
+///   The boundary's stored chart images do, where the face is what its
+///   loops enclose in the chart: the window is
 ///   their rectangle, widened by the same slack
 ///   ([`crate::cover::bounded_chart_window`]), each channel the whole
 ///   turn where that spans a period or an end does not certify
@@ -7096,14 +7100,29 @@ pub(crate) fn turn_start(
 /// cannot narrow, whatever made it wide.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn face_window<'b, T: geom_core::Certifies + CertifiedBounds>(
+    body: &'b Body<T>,
+    face: FaceKey,
+    side: Which,
+    at: Option<&RigidMotion<T>>,
+    band: Band,
+) -> Result<Window<'b, T>, EngineRefusal> {
+    let (f, read) = outline_or_refusal(body, face, side, &BTreeMap::new())?;
+    window_on(f, (side, at), read, band, |_, _| Ok(FaceInCover::Domain))
+}
+
+/// [`face_window`] at the run's own band, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call face_window, which does
+#[cfg(test)]
 fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     body: &'b Body<T>,
     face: FaceKey,
     side: Which,
     at: Option<&RigidMotion<T>>,
 ) -> Result<Window<'b, T>, EngineRefusal> {
-    let (f, read) = outline_or_refusal(body, face, side, &BTreeMap::new())?;
-    window_on(f, (side, at), read, |_, _| Ok(FaceInCover::Domain))
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    face_window(body, face, side, at, band)
 }
 
 /// The face `face` and its boundary, its loops moved by `decks`
@@ -7131,11 +7150,11 @@ fn outline_or_refusal<'b, T: Decide + CertifiedBounds>(
     Ok((f, read))
 }
 
-/// **A face's window for the embedding question** at `band`: [`window_of`]'s,
+/// **A face's window for the embedding question** at `band`: [`face_window`]'s,
 /// which besides holds no place of the face's carrier twice, but along its two
 /// ends.
 ///
-/// Only a spline chart that closes needs more than [`window_of`]. Its knot
+/// Only a spline chart that closes needs more than [`face_window`]. Its knot
 /// domain holds the seam at both its ends, two names a lap apart of one place.
 /// The face's loops are read once, in the lap their readers name them by
 /// ([`at_home`]), and everything about the window is read off that: whether
@@ -7145,7 +7164,7 @@ fn outline_or_refusal<'b, T: Decide + CertifiedBounds>(
 ///
 /// # Errors
 ///
-/// As [`window_of`]; and what the face is where it has no such window: past the
+/// As [`face_window`]; and what the face is where it has no such window: past the
 /// domain of a chart that does not close, or not shown to keep to it; with
 /// loops that span more than a lap; across the seam of a net that does not
 /// repeat; beside one that is a point; one that winds the chart with no edge
@@ -7165,11 +7184,11 @@ fn window_once<T: geom_core::Certifies + CertifiedBounds>(
     };
     let (f, read) = outline_or_refusal(body, face, side, &BTreeMap::new())?;
     let Some(chart) = f.surface().ok().and_then(Surface::spline_chart) else {
-        return window_on(f, (side, None), read, |_, _| Ok(FaceInCover::Domain));
+        return window_on(f, (side, None), read, band, |_, _| Ok(FaceInCover::Domain));
     };
     let read = at_home(body, f, chart, read, band).map_err(refused)?;
     let laps = [ChartAxis::U, ChartAxis::V].map(|axis| geom_brep::lap_of(chart, axis, band));
-    let window = window_on(f, (side, None), read, |chart, boundary| {
+    let window = window_on(f, (side, None), read, band, |chart, boundary| {
         // A loop that winds the cover bounds no part of it, and one of no
         // certified reach none that is known.
         match boundary.reach().filter(|_| boundary.closes) {
@@ -7194,7 +7213,7 @@ fn window_once<T: geom_core::Certifies + CertifiedBounds>(
     Ok(Window { laps, ..window })
 }
 
-/// [`window_of`] of the face `f`, `side` of its question and seen through
+/// [`face_window`] of the face `f`, `side` of its question and seen through
 /// `at`, off its boundary as `read`. `laid` says where a face on a spline
 /// chart, not the whole patch, is read.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
@@ -7203,6 +7222,7 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
     f: FaceView<'b, T>,
     (side, at): (Which, Option<&RigidMotion<T>>),
     read: Outlined<T>,
+    band: Band,
     laid: impl FnOnce(&NurbsSurface<T>, &Boundary) -> Result<FaceInCover, &'static str>,
 ) -> Result<Window<'b, T>, EngineRefusal> {
     let (body, face) = (f.body(), f.key());
@@ -7244,8 +7264,8 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
     // The chart window a torus, sheet, cylinder, cone or sphere face's
     // boundary reads, in the channels its carrier reads; `None` off
     // those.
-    // cover-reader: refuses — a torus, sheet, cylinder or cone face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
-    let chart = || crate::cover::bounded_chart_window(body, face, allowance);
+    // cover-reader: refuses — a torus, sheet, cylinder or cone face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on a face that is what its loops enclose, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
+    let chart = || crate::cover::bounded_chart_window(body, face, allowance, band);
     let mut cap = None;
     let (u, v, region) = match &charted {
         Surface::Plane { frame } => {
@@ -7513,7 +7533,7 @@ fn singular_lines<T: Real>(
 /// On a cone a joint on the apex stores the face's turn there
 /// ([`crate::joint`]), so the composed `u` of the whole boundary is its
 /// winding about the axis, a loop through the apex included. What a total of zero tells
-/// [`window_of`] is argued there.
+/// [`face_window`] is argued there.
 fn winds_nowhere<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> bool {
     let mut elements = Vec::new();
     for (_, members, role) in f.boundary_by_loop() {
@@ -8173,7 +8193,10 @@ pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
     faces: Vec<FaceKey>,
     at: Option<&RigidMotion<T>>,
 ) -> Option<Vec<Vec<Rim>>> {
-    let windows = Side { body, faces }.windows_at(Which::First, at).ok()?;
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    let windows = Side { body, faces }
+        .windows_at(Which::First, at, band)
+        .ok()?;
     Some(windows.of.into_iter().map(|w| w.boundary.edges).collect())
 }
 
@@ -10518,6 +10541,7 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
         &Side<'b, T>,
         Which,
         Option<&RigidMotion<T>>,
+        Band,
     ) -> Result<Windows<'b, T>, EngineRefusal>,
     /// [`Sweep::run`], with the verifier's witness kept by the caller
     /// ([`ClearanceLane::sweep`]).
@@ -10575,8 +10599,9 @@ impl<
         side: &Side<'b, T>,
         which: Which,
         at: Option<&RigidMotion<T>>,
+        band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        side.windows_at(which, at)
+        side.windows_at(which, at, band)
     }
 
     fn sweep_of(
@@ -10612,7 +10637,7 @@ impl<
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl topo::ClearanceLaneOf<f64> for Mine {
-///     fn windows<'b>(self, _s: &Side<'b, f64>, _w: Which) -> Result<Windows<'b, f64>, EngineRefusal> {
+///     fn windows<'b>(self, _s: &Side<'b, f64>, _w: Which, _band: geom_core::Band) -> Result<Windows<'b, f64>, EngineRefusal> {
 ///         unimplemented!()
 ///     }
 ///     fn windows_at<'b>(
@@ -10620,6 +10645,7 @@ impl<
 ///         _s: &Side<'b, f64>,
 ///         _w: Which,
 ///         _at: Option<&RigidMotion<f64>>,
+///         _band: geom_core::Band,
 ///     ) -> Result<Windows<'b, f64>, EngineRefusal> {
 ///         unimplemented!()
 ///     }
@@ -10657,8 +10683,12 @@ pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + S
     ///
     /// # Errors
     /// The lane's own.
-    fn windows<'b>(self, side: &Side<'b, T>, which: Which)
-    -> Result<Windows<'b, T>, EngineRefusal>;
+    fn windows<'b>(
+        self,
+        side: &Side<'b, T>,
+        which: Which,
+        band: Band,
+    ) -> Result<Windows<'b, T>, EngineRefusal>;
 
     /// A side's windows moved by `at`.
     ///
@@ -10669,6 +10699,7 @@ pub trait ClearanceLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + S
         side: &Side<'b, T>,
         which: Which,
         at: Option<&RigidMotion<T>>,
+        band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal>;
 
     /// The bound sweep of two sides' windows, `verify` asked of each
@@ -10711,8 +10742,9 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         self,
         side: &Side<'b, T>,
         which: Which,
+        band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        (self.windows)(side, which, None)
+        (self.windows)(side, which, None, band)
     }
 
     fn windows_at<'b>(
@@ -10720,8 +10752,9 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
         side: &Side<'b, T>,
         which: Which,
         at: Option<&RigidMotion<T>>,
+        band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
-        (self.windows)(side, which, at)
+        (self.windows)(side, which, at, band)
     }
 
     fn sweep<W>(
@@ -10790,6 +10823,7 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
         self,
         _side: &Side<'b, T>,
         _which: Which,
+        _band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
         match self {}
     }
@@ -10799,6 +10833,7 @@ impl<T: Decide> ClearanceLaneOf<T> for geom_core::NoLane {
         _side: &Side<'b, T>,
         _which: Which,
         _at: Option<&RigidMotion<T>>,
+        _band: Band,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
         match self {}
     }
@@ -12039,7 +12074,11 @@ mod wiring_rows {
                 .map(|name| built.faces[name])
                 .to_vec(),
         };
-        let windows = lane.windows(&side, super::Which::First);
+        let windows = lane.windows(
+            &side,
+            super::Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        );
         let windows = lane.reading(windows.expect("each face has its window"), &of);
         let sweep = super::Sweep {
             bound: super::ClearanceBound::StrictlyPositive,
@@ -12094,7 +12133,7 @@ mod wiring_rows {
         let lane = ClearanceLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
             lane.windows,
-            ClearanceLane::<T>::windows_of as fn(_, _, _) -> _,
+            ClearanceLane::<T>::windows_of as fn(_, _, _, _) -> _,
         ) {
             return Err("windows is not `Side::windows_at`");
         }
@@ -15273,7 +15312,12 @@ mod depth_rows {
             body,
             faces: faces.to_vec(),
         };
-        let windows = side.windows(Which::First).expect("each wall has a window");
+        let windows = side
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("each wall has a window");
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
@@ -15609,8 +15653,18 @@ mod depth_rows {
             faces: vec![face],
         };
         let (a, b) = (side(&inner, fa), side(&outer, fb));
-        let xa = a.windows(Which::First).expect("a wall has a window");
-        let xb = b.windows(Which::Second).expect("a wall has a window");
+        let xa = a
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("a wall has a window");
+        let xb = b
+            .windows(
+                Which::Second,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("a wall has a window");
         for (bound, holds) in [
             (ClearanceBound::AtLeast(at(5e-4)), true),
             (ClearanceBound::AtMost(at(5e-4)), false),
@@ -15698,8 +15752,16 @@ mod depth_rows {
                         faces: vec![face],
                     };
                     (
-                        side(a, *fa).windows_at(Which::First, ma.as_ref()),
-                        side(b, *fb).windows_at(Which::Second, mb.as_ref()),
+                        side(a, *fa).windows_at(
+                            Which::First,
+                            ma.as_ref(),
+                            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                        ),
+                        side(b, *fb).windows_at(
+                            Which::Second,
+                            mb.as_ref(),
+                            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                        ),
                     )
                 }
                 let parted = |a, ma, b, mb| {
@@ -15908,8 +15970,20 @@ mod depth_rows {
                 body,
                 faces: vec![face],
             };
-            let wa = side(a, *fa).windows_at(Which::First, at_a).unwrap();
-            let wb = side(b, *fb).windows_at(Which::Second, at_b).unwrap();
+            let wa = side(a, *fa)
+                .windows_at(
+                    Which::First,
+                    at_a,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .unwrap();
+            let wb = side(b, *fb)
+                .windows_at(
+                    Which::Second,
+                    at_b,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .unwrap();
             let report: super::BoundReport<()> =
                 sweep.run(&wa, &wb, false, |_| Err("no witness".to_owned()));
             report
@@ -16457,7 +16531,10 @@ mod seated_windows {
             body: &patch,
             faces: vec![face],
         }
-        .windows(Which::First)
+        .windows(
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .unwrap();
         let sweep = Sweep {
             bound: ClearanceBound::at_least(0.2),
@@ -16479,7 +16556,10 @@ mod seated_windows {
                 body: &near,
                 faces: near.faces().map(|(k, _)| k).collect(),
             }
-            .windows(Which::Second)
+            .windows(
+                Which::Second,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
             .unwrap();
             let report = sweep.run(&wall, &wn, false, |_| Err::<(), _>("no witness".to_owned()));
             assert_eq!(
@@ -16503,7 +16583,7 @@ mod seated_windows {
     /// to pole between the meridians `u = 0.3` and `u = 1.9`, so its chart
     /// window reaches both poles. The chart-window door then gives it the
     /// whole turn in `u` (`cover.rs`'s "a sphere": both poles reached).
-    /// [`window_of`] puts that turn on `full_turn()` and ends `v` past
+    /// [`face_window`] puts that turn on `full_turn()` and ends `v` past
     /// both poles. A door that narrows a face reaching both poles makes
     /// this row's `outside > 0` premise false and turns the row red by
     /// name; the row then needs a face that door still widens.
@@ -16549,7 +16629,12 @@ mod seated_windows {
             body: &brick,
             faces: brick.faces().map(|(k, _)| k).collect(),
         };
-        let wb = brick_side.windows(Which::Second).unwrap();
+        let wb = brick_side
+            .windows(
+                Which::Second,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .unwrap();
         let sweep = Sweep {
             bound: ClearanceBound::at_least(0.3),
             band,
@@ -16566,7 +16651,11 @@ mod seated_windows {
                 body,
                 faces: vec![face],
             }
-            .windows_at(Which::First, at)
+            .windows_at(
+                Which::First,
+                at,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
             .unwrap()
         }
         let run = |placed, at| {
@@ -16611,7 +16700,10 @@ mod seated_windows {
             body: &near,
             faces: near.faces().map(|(k, _)| k).collect(),
         }
-        .windows(Which::Second)
+        .windows(
+            Which::Second,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .unwrap();
         // One cell straddling the patch's `u = 1.9` edge reads its region
         // alike in both frames: undecided, the edge inside its reach, its
@@ -16787,8 +16879,8 @@ mod claim_rows {
                         faces: vec![fb],
                     };
                     let (wa, wb) = (
-                        wa.windows(Which::First).unwrap(),
-                        wb.windows(Which::Second).unwrap(),
+                        wa.windows(Which::First, geom_core::Band::linear(geom_core::Tol::witness()).unwrap()).unwrap(),
+                        wb.windows(Which::Second, geom_core::Band::linear(geom_core::Tol::witness()).unwrap()).unwrap(),
                     );
                     for (lo, hi) in SWEPT {
                         let c = bound_at(gap, (lo, hi));
@@ -16865,7 +16957,10 @@ mod claim_rows {
                 body,
                 faces: vec![face],
             }
-            .windows(which)
+            .windows(
+                which,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
             .unwrap()
         };
         let (wa, wb) = (
@@ -17015,7 +17110,10 @@ mod bracket_rows {
             body,
             faces: vec![face],
         }
-        .windows(Which::First)
+        .windows(
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .unwrap()
     }
 
@@ -17546,7 +17644,10 @@ mod first_finding_rows {
             body,
             faces: body.faces().map(|(k, _)| k).collect(),
         }
-        .windows(Which::First)
+        .windows(
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .unwrap()
     }
 
@@ -17870,7 +17971,13 @@ mod lens_pencil_rows {
         let of = done.geometric();
         let body = of.body();
         let faces = body.faces().map(|(k, _)| k).collect();
-        let windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        let windows = Side::windows_of(
+            &of,
+            faces,
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         let gap = |w: &super::Window<'_, f64>, u: f64, v: f64| {
             let p = w.surface.point_eval(u, v);
             let m = |c: geom_core::interval::Interval| geom::mid_param(c.lo(), c.hi());
@@ -17984,7 +18091,13 @@ mod lens_pencil_rows {
         let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
         let of = done.geometric();
         let faces = of.body().faces().map(|(k, _)| k).collect();
-        let mut windows = Side::windows_of(&of, faces, Which::First).unwrap();
+        let mut windows = Side::windows_of(
+            &of,
+            faces,
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         // The wall about `z` holds `(1, 0, ½)` at its chart's `(0, ½)`;
         // the lune about `y` is the other cylinder.
         let height = |w: &super::Window<'_, f64>| {
@@ -19369,7 +19482,12 @@ mod depth_budget_rows {
         };
         let faces = vec![wall(1.0), wall(1.1)];
         let side = Side { body: &body, faces };
-        let windows = side.windows(Which::First).expect("each wall has a window");
+        let windows = side
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("each wall has a window");
         let [x, y] = windows.of.as_slice() else {
             panic!("two walls")
         };
@@ -19504,7 +19622,12 @@ mod depth_budget_rows {
         };
         let faces = vec![wall(1.0), wall(1.1)];
         let side = Side { body: &body, faces };
-        let windows = side.windows(Which::First).expect("each wall has a window");
+        let windows = side
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("each wall has a window");
         let [x, y] = windows.of.as_slice() else {
             panic!("two walls")
         };
@@ -19608,7 +19731,12 @@ mod depth_budget_rows {
         };
         let faces = vec![wall(1.0), wall(1.1)];
         let side = Side { body: &body, faces };
-        let windows = side.windows(Which::First).expect("each wall has a window");
+        let windows = side
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("each wall has a window");
         let [x, y] = windows.of.as_slice() else {
             panic!("two walls")
         };
@@ -19726,7 +19854,12 @@ mod depth_budget_rows {
             body: &body,
             faces: vec![wall],
         };
-        let windows = side.windows(Which::First).expect("the wall has a window");
+        let windows = side
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("the wall has a window");
         let x = &windows.of[0];
         let past = DepthLimit {
             wider_than: Some(1e-8),
@@ -19775,7 +19908,12 @@ mod depth_budget_rows {
             body: &body,
             faces: vec![fa, fb],
         };
-        let windows = side.windows(Which::First).expect("each wall has a window");
+        let windows = side
+            .windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            )
+            .expect("each wall has a window");
         let budget = 3;
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
@@ -20204,7 +20342,10 @@ mod pole_part_rows {
             body: &body,
             faces: vec![face, other],
         }
-        .windows(Which::First)
+        .windows(
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .unwrap();
         let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
         let (i, j) = (at(face), at(other));
@@ -20604,7 +20745,10 @@ mod one_chart_rows {
             body,
             faces: vec![fx, fy],
         }
-        .windows(Which::First)
+        .windows(
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .unwrap();
         let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
         let ij = (at(fx), at(fy));
@@ -21727,8 +21871,13 @@ pub(crate) mod vertex_alone_rows {
             tol(),
         );
         let of = body.geometric();
-        let w =
-            Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First).unwrap();
+        let w = Side::windows_of(
+            &of,
+            body.faces().map(|(k, _)| k).collect(),
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         let normal = |i: usize| {
             let Surface::Plane { frame } = &w.of[i].surface else {
                 panic!("a pyramid's faces are planes");

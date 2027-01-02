@@ -1668,6 +1668,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             },
             Which::First,
             body_a.motion(),
+            band,
         ) {
             Ok(w) => w,
             Err(r) => return ClearanceReport::refused(refused(r)),
@@ -1721,6 +1722,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
                 },
                 Which::Second,
                 body_b.motion(),
+                band,
             ) {
                 Ok(w) => on_verdict(w),
                 Err(r) => return ClearanceReport::refused(refused(r)),

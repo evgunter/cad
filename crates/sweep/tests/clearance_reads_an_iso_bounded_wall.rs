@@ -169,10 +169,16 @@ fn bound<T: Lane>(
     };
     let (sa, sb) = (side(a, fa), side(b, fb));
     let wa = sa
-        .windows(Which::First)
+        .windows(
+            Which::First,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .expect("an iso-bounded wall has a window");
     let wb = sb
-        .windows(Which::Second)
+        .windows(
+            Which::Second,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
         .expect("an iso-bounded wall has a window");
     let report = sweep(c).run(&wa, &wb, false, verify((a, b), c));
     println!(
@@ -352,7 +358,10 @@ fn every_face_of_an_arc_railed_loft_has_a_window() {
         body: &prism,
         faces: prism.faces().map(|(k, _)| k).collect(),
     }
-    .windows(Which::First)
+    .windows(
+        Which::First,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
     .expect("every face of the arc prism has a window");
 }
 

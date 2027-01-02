@@ -1137,7 +1137,7 @@ pub(crate) fn greatest<T: geom_brep::ScalarLanes>(
         Shape::Ring { frame, .. } => {
             // cover-reader: refuses — a region holding the face's normals,
             // and a looser one leaves more undecided.
-            torus_face_normals(body, view.key(), frame)
+            torus_face_normals(body, view.key(), frame, band)
                 .map_or(T::one(), |normals| normals.support_from(frame.origin(), e))
         }
     }

@@ -296,7 +296,16 @@ fn a_clearance_from_a_closed_wall_needs_no_window_of_the_embedding_question() {
             band,
             budgets,
         };
-        let (a, b) = (a.windows(Which::First), b.windows(Which::Second));
+        let (a, b) = (
+            a.windows(
+                Which::First,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            ),
+            b.windows(
+                Which::Second,
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            ),
+        );
         let read = sweep.run(&a.unwrap(), &b.unwrap(), false, |_| {
             Err::<(), _>("no witness".to_owned())
         });
