@@ -1501,23 +1501,25 @@ pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     let Some(view) = body.face(face) else {
         return true;
     };
+    let cycles: Vec<Vec<HalfEdgeKey>> = view.cycles().map(|(_, cycle)| cycle).collect();
+    let on_the_apex = |&he: &HalfEdgeKey| {
+        let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+        let vertex = body.resolve_vertex_point(start, crate::live::Proven);
+        constraint(|| geom_brep::chart_singularity::vertex_at_singular_point(vertex, apex, band))
+            != Some(false)
+    };
+    // Either reading alone can say that it may miss, and the vertices' is the
+    // cheap one: a lift decides every joint of its loop.
+    if cycles.iter().flatten().any(on_the_apex) {
+        return true;
+    }
     let mut winding_once = 0;
-    for (_, cycle) in view.cycles() {
+    for cycle in &cycles {
         let Some(lift) =
-            constraint(|| crate::pcurves::Lift::decided(body, face, cone, &cycle, true, band))
+            constraint(|| crate::pcurves::Lift::decided(body, face, cone, cycle, true, band))
         else {
             return true;
         };
-        let at_apex = cycle.iter().any(|&he| {
-            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
-            let vertex = body.resolve_vertex_point(start, crate::live::Proven);
-            constraint(|| {
-                geom_brep::chart_singularity::vertex_at_singular_point(vertex, apex, band)
-            }) != Some(false)
-        });
-        if at_apex {
-            return true;
-        }
         match lift.winding().map(|w| w.deck) {
             Some(crate::joint::Deck {
                 u: 0,

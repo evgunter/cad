@@ -119,7 +119,10 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
 /// corner, the datums) in the box scalars' recourse; a pcurve row's in
 /// its check's own lever, which item 2 leaves unchanged (the general
 /// lane's "not yet", the incidence lever); and a flat face's in band
-/// read, written with no door, in none. The row asserts that every
+/// read, written with no door, in none. An edge along the turn's axis keeps
+/// its ends whole over the box, so the turn reads on to its curve's residual
+/// against a surface, which ends in the last resort, as every undecided
+/// residual of a curve that may be a fit does. The row asserts that every
 /// finding is one of these, so a new ending fails here.
 #[test]
 fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
@@ -172,6 +175,14 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                     "is undecided. Recourse: move the geometry so the boundary lies clearly \
                          on the face it bounds at this tolerance",
                 ),
+                topo::ValidationError::EdgeCertification {
+                    error:
+                        geom_brep::CertifyError::Escalated {
+                            check: geom_brep::CertCheck::SurfaceResidual { .. },
+                            ..
+                        },
+                    ..
+                } => text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
                 _ => text.ends_with(geom_brep::recourse::BOX_SCALAR_RECOURSE),
             };
             assert!(

@@ -22,9 +22,11 @@ use geom_core::{Point2, Tol};
 use profile::path::program::{
     Carrier, FilletConstruction, FilletFit, replay_drawn, replay_open_drawn_recording,
 };
+use profile::test_support::rounding;
 use profile::{
-    ArcData, ArcSide, ArcSweep, CornerReason, PathError, ReplayErrorKind, Segment, Step, Target,
-    TipState, replay, replay_open_recording,
+    ArcArrival, ArcData, ArcSide, ArcSweep, CornerReason, DirectedTarget, Direction, FilletFrom,
+    FilletTo, LineArrival, PathError, ReplayErrorKind, Rounding, Segment, Step, Target, TipState,
+    replay, replay_open_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -77,9 +79,44 @@ fn spec(rng: &mut Rng) -> ArcData<f64> {
     }
 }
 
+fn fillet_one(rng: &mut Rng) -> Step<f64> {
+    let dir = Direction::Angle(pick(rng, &[0.0, 0.7, 1.6, 3.0, -2.0]));
+    let directed = |rng: &mut Rng| match target(rng) {
+        Target::Point(p) => DirectedTarget::Point { p, dir },
+        Target::Start => DirectedTarget::Start { dir },
+        Target::StartArriving => DirectedTarget::StartArriving,
+    };
+    let from = match rng.below(2) {
+        0 => FilletFrom::Ahead,
+        _ => FilletFrom::Arc(spec(rng)),
+    };
+    let to = match rng.below(5) {
+        0 => FilletTo::Line(LineArrival::Along { p: point(rng), dir }),
+        1 => FilletTo::Line(LineArrival::EndsAt(directed(rng))),
+        2 => FilletTo::Arc(ArcArrival::Center {
+            c: point(rng),
+            winding: pick(rng, &[ArcSweep::Ccw, ArcSweep::Cw]),
+            target: target(rng),
+        }),
+        3 => FilletTo::Arc(ArcArrival::Radius {
+            r: radius(rng),
+            side: pick(rng, &[ArcSide::Left, ArcSide::Right]),
+            p: point(rng),
+            dir,
+        }),
+        _ => FilletTo::Arc(ArcArrival::Via {
+            q: point(rng),
+            end: directed(rng),
+        }),
+    };
+    let side = pick(rng, &[ArcSide::Left, ArcSide::Right]);
+    Step::FilletOne(rounding(from, radius(rng), side, to))
+}
+
 fn step(rng: &mut Rng) -> Step<f64> {
     let r = radius(rng);
-    match rng.below(12) {
+    match rng.below(15) {
+        12..=14 => fillet_one(rng),
         0 => Step::FilletArc {
             radius: r,
             spec: spec(rng),
@@ -113,7 +150,13 @@ fn step(rng: &mut Rng) -> Step<f64> {
 fn draw_onto(steps: &mut Vec<Step<f64>>, rng: &mut Rng, tol: Tol) {
     let step = step(rng);
     let takes_a_bearing = match step {
-        Step::Line(_) | Step::Fillet { .. } | Step::FilletArc { .. } => true,
+        Step::Line(_)
+        | Step::Fillet { .. }
+        | Step::FilletArc { .. }
+        | Step::FilletOne(Rounding::Lines { .. } | Rounding::OntoArc { .. }) => true,
+        Step::FilletOne(Rounding::OffArc { from: spec, .. }) => {
+            matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. })
+        }
         Step::ArcTo(spec) | Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. } => {
             matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. })
         }
@@ -141,13 +184,15 @@ fn is_fillet(step: &Step<f64>) -> bool {
             | Step::FilletArc { .. }
             | Step::ArcFillet { .. }
             | Step::ArcFilletArc { .. }
+            | Step::FilletOne(_)
     )
 }
 
 /// How far a circle about `c` of radius `r` is from tangent to `side`.
 /// A line side is touched at the foot of the perpendicular, which must
-/// lie ahead of an incoming side's anchor and behind an arrival's.
-fn tangency_gap(c: Point2<f64>, r: f64, side: &Carrier<f64>, incoming: bool) -> f64 {
+/// lie ahead of an incoming side's anchor and behind an arrival's; `along`'s
+/// point is no anchor, and its foot lies anywhere (`incoming` is `None`).
+fn tangency_gap(c: Point2<f64>, r: f64, side: &Carrier<f64>, incoming: Option<bool>) -> f64 {
     match *side {
         Carrier::Circle { centre, radius, .. } => {
             let d = c.distance(centre);
@@ -158,7 +203,11 @@ fn tangency_gap(c: Point2<f64>, r: f64, side: &Carrier<f64>, incoming: bool) -> 
             let v = c - anchor;
             let along = v.x * dir.x + v.y * dir.y;
             let perp = (v.x * dir.y - v.y * dir.x).abs();
-            let wrong_way = if incoming { -along } else { along };
+            let wrong_way = match incoming {
+                Some(true) => -along,
+                Some(false) => along,
+                None => 0.0,
+            };
             (perp - r).abs() + wrong_way.max(0.0)
         }
     }
@@ -265,9 +314,15 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
                     out.push(format!("FILLET WITH NO ARRIVAL {c:?} prog={steps:?}"));
                     continue;
                 };
-                for (name, side, incoming) in
-                    [("incoming", c.incoming, true), ("arrival", arrival, false)]
-                {
+                let ends = !matches!(
+                    &steps[c.step],
+                    Step::FilletOne(fillet)
+                        if matches!(fillet.to(), FilletTo::Line(LineArrival::Along { .. }))
+                );
+                for (name, side, incoming) in [
+                    ("incoming", c.incoming, Some(true)),
+                    ("arrival", arrival, ends.then_some(false)),
+                ] {
                     let gap = tangency_gap(centre, radius, &side, incoming);
                     if gap > band {
                         out.push(format!(
@@ -468,6 +523,10 @@ fn a_replays_drawing_agrees_with_the_replay_over_the_perturbed_corpus() {
                 radius: radius * k,
                 spec2: f(spec2),
             },
+            Step::FilletOne(mut fillet) => {
+                *fillet.radius_mut() *= k;
+                Step::FilletOne(fillet)
+            }
             other => other,
         }
     };

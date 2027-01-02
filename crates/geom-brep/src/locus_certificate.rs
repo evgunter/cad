@@ -89,8 +89,8 @@ use crate::certify::{NurbsLane, reading_of};
 use crate::edge_nurbs::{AnalyticRung3Refusal, ChartImages, PlaneNurbsRefusal, Run, SplinePair};
 use crate::ssi::SsiError;
 use crate::ssi::certify::{
-    Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch, certify_located,
-    chart_tube_holds, narrow_rung,
+    ChainBox, Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch,
+    certify_located, chart_tube_holds, narrow_rung,
 };
 use crate::ssi::enclose::Box3;
 use crate::ssi::known_line::{AboutAxis, Flat, KnownLine};
@@ -1027,7 +1027,7 @@ impl LocusCertificate<f64> {
     ///   more than `s`, and none from the wall at all. So its bound and `s`
     ///   together are within `band`'s zero, or nothing is said.
     /// - **Limb 1** rests on that. What it holds against a plane is a floor
-    ///   of the distance at its samples ([`SsiCertificate::on_locus_max`]),
+    ///   of the distance at its samples ([`SsiCertificate::on_locus`]),
     ///   which bounds nothing. The floor and `s` are held to `band` too,
     ///   since the limb's verdict there is one of the certificate's.
     /// - **Limb 3** is read once more, of the stated plane, at the rung and
@@ -1078,7 +1078,10 @@ impl LocusCertificate<f64> {
                 certified_hi(Interval::from_certified(x) + Interval::from_certified(shift))
             };
             let limbs = SsiCertificate {
-                on_locus_max: moved(limbs.on_locus_max),
+                on_locus: limbs.on_locus.map(|limb| crate::ssi::OnLocus {
+                    max: moved(limb.max),
+                    ..limb
+                }),
                 hull_sup: moved(limbs.hull_sup),
                 ..*limbs
             };
@@ -1087,7 +1090,7 @@ impl LocusCertificate<f64> {
                 return None;
             };
             let form = ImplicitForm::of(stated).ok()?;
-            if !(within(limbs.on_locus_max)
+            if !(limbs.on_locus.is_none_or(|limb| within(limb.max))
                 && within(limbs.hull_sup)
                 && band.escalate() <= proved_at.escalate()
                 && chart_tube_holds(&self.net(), (chart, pcurve), &form, &limbs.tube, band))
@@ -1211,7 +1214,7 @@ impl LocusCertificate<f64> {
     /// (`ssi::certify::narrow_rung`), over the march's own box, extent and
     /// band. A search nobody carries, and an edge at rest, never pay for
     /// it. `None` for a certificate no ℝ³ march proved.
-    pub(crate) fn narrowed(&self) -> Option<Self> {
+    pub(crate) fn narrowed(&self) -> Option<Narrowed> {
         let Proof {
             carrier,
             span,
@@ -1228,8 +1231,9 @@ impl LocusCertificate<f64> {
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
-        let narrow = narrow_rung(
-            &self.net(),
+        let net = self.net();
+        let (narrow, chain) = narrow_rung(
+            &net,
             (a, b),
             (searched, extent, *band),
             (radius, limbs.tube_boxes),
@@ -1243,14 +1247,15 @@ impl LocusCertificate<f64> {
             },
             ..limbs
         };
-        Some(Self::of(
+        let locus = Self::of(
             carrier.clone(),
             *span,
             [a.clone(), b.clone()],
             *band,
             Prover::March { limbs, region },
             recorded.clone(),
-        ))
+        );
+        Some(Narrowed { locus, net, chain })
     }
 
     /// The boxes of a wider tube than this certificate's, where limb 3
@@ -1276,6 +1281,43 @@ impl LocusCertificate<f64> {
             (radius, nodes),
         )
         .map(|(_, chain)| chain)
+    }
+}
+
+/// **A march's certificate with its narrow rung asked, and the chain that
+/// rung was proved over**, for the carry to read without deriving it again.
+/// Made only by [`LocusCertificate::narrowed`], which proves the rung on the
+/// certificate's own net and pair and keeps the chain that proof read, so
+/// the chain is that branch's and no other's; its fields are private, so none
+/// can be put together with another's. Its reader checks the count that the
+/// certificate recorded.
+#[derive(Debug)]
+pub(crate) struct Narrowed {
+    locus: LocusCertificate<f64>,
+    net: Arc<NurbsCurve3<f64>>,
+    chain: Option<Vec<ChainBox<f64>>>,
+}
+
+impl Narrowed {
+    /// The certificate, its narrow rung in its tube.
+    pub(crate) fn locus(&self) -> &LocusCertificate<f64> {
+        &self.locus
+    }
+
+    /// The net the limbs and both chains were proved on.
+    pub(crate) fn net(&self) -> &NurbsCurve3<f64> {
+        &self.net
+    }
+
+    /// The narrow rung's chain; `None` where no rung narrower than the
+    /// tube's proved, so that the tube's chain is the narrow one too.
+    pub(crate) fn chain(&self) -> Option<&[ChainBox<f64>]> {
+        self.chain.as_deref()
+    }
+
+    /// The certificate alone.
+    pub(crate) fn into_locus(self) -> LocusCertificate<f64> {
+        self.locus
     }
 }
 
@@ -1569,8 +1611,7 @@ mod tests {
         assert_eq!(held.off_in_order([&c, &p]), [far, near], "turned");
 
         let limbs = SsiCertificate {
-            samples: 0,
-            on_locus_max: 1e-10,
+            on_locus: None,
             hull_sup: 6e-10,
             tube: SsiTube::Spatial {
                 radius: 1.0,
@@ -1918,8 +1959,7 @@ mod tests {
         ));
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
-            samples: 0,
-            on_locus_max: 0.0,
+            on_locus: None,
             hull_sup: 0.0,
             tube: SsiTube::Spatial {
                 radius: 0.1,
@@ -1965,7 +2005,7 @@ mod tests {
             LocusCertificate::searched(Curve3::Nurbs(Arc::new(ruling)), lane, extent, band())
                 .map_err(|refused| refused.error)
                 .unwrap();
-        for held in [&marched, &marched.narrowed().unwrap()] {
+        for held in [&marched, marched.narrowed().unwrap().locus()] {
             let Prover::March { region, .. } = held.0.by else {
                 panic!("a march's");
             };
@@ -2522,7 +2562,7 @@ mod tests {
             let limbs = named.limbs().unwrap();
             let off = (y - 0.5).abs();
             assert!(
-                limbs.hull_sup >= off && limbs.on_locus_max >= off,
+                limbs.hull_sup >= off && limbs.on_locus.unwrap().max >= off,
                 "{limbs:?}"
             );
         }
@@ -2600,7 +2640,7 @@ mod tests {
             (*pad_u, *pad_v) = (1e-9 * *pad_u, 1e-9 * *pad_v);
         });
         let bowed = with(&|limbs| limbs.hull_sup = 0.85 * eps);
-        let off_station = with(&|limbs| limbs.on_locus_max = 0.85 * eps);
+        let off_station = with(&|limbs| limbs.on_locus.as_mut().unwrap().max = 0.85 * eps);
         for held in [&thin, &bowed, &off_station] {
             assert_eq!(asked(held), [true, false, false, false, false]);
         }
@@ -2670,8 +2710,7 @@ mod tests {
         let image = geom::NurbsCurve2::new(kv, ends, vec![1.0; 2]).unwrap();
         let by = Prover::Charts {
             limbs: SsiCertificate {
-                samples: 0,
-                on_locus_max: 0.0,
+                on_locus: None,
                 hull_sup: 0.0,
                 tube: SsiTube::Spatial {
                     radius: 0.1,
