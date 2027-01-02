@@ -1088,7 +1088,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
         sin,
         cos,
     };
-    let z = (ring.center() - cone.held_point()).dot(cone.axis().normalize());
+    let z = (ring.center() - cone.held_point()).dot(cone.axis());
     let axial = cone_axial(shape, z);
     match signs_across(
         [

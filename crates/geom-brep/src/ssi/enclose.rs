@@ -698,11 +698,13 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
 /// **A cone as the certified readers take it**: the point it is held at,
 /// its axis, and its radius there with its half-angle's sine and cosine.
 ///
-/// The axis is an enclosure of the unit vector along the stored one,
-/// `â/|â|`, and not the stored one as it stands: `f64` holds a unit
-/// vector to a rounding, and the quadric along a vector that is not a
-/// unit has no point where its value and its gradient both vanish once
-/// it is held at a circle. Along a unit it has one, the apex, wherever it
+/// The axis is an enclosure of what the stored one means, the unit vector
+/// along its three numbers (`crates/geom-core/README.md`, "A stored
+/// direction"), and not those numbers as they stand, which are it to a
+/// rounding: the quadric along a vector that is not a unit has no point
+/// where its value and its gradient both vanish once it is held at a
+/// circle. Every enclosure of a cone and the proof below read it here, so
+/// they speak of one cone. Along a unit it has one, the apex, wherever it
 /// is held ([`apex_alone`]).
 #[derive(Clone, Copy)]
 pub(super) struct HeldCone {
