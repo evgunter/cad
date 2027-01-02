@@ -61,11 +61,11 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 
 **Found by reading, and not run.** These also mint or keep an `Intersection` on the angle, or on incidence, with no reading of where the pair's line is. The search was for `reask_pair`, `reask_on`, `into_intersection` and `seam_intersection` in `crates/`, and for `Intersection {` in `crates/topo/src`. Not every hit of the last was followed (`replace_face.rs`, `offset_axial.rs`, `boolean/join.rs` and `chord_join.rs` were not), so the list may be short.
 
-- `geom_brep::reask_pair`, whose crease answer is the pair's `Intersection` at the carrier's middle. The callers that store it are `Body::describe_at_rest`, `split.rs`, `boolean/edge_join.rs`, `shell.rs` and `offset_restate.rs`;
+- `geom_brep::reask_pair`, whose crease answer is the pair's `Intersection` at the carrier's middle. The callers that store it are `Body::describe_at_rest`, `split.rs`, `edge_join.rs`, `shell.rs` and `offset_restate.rs`;
 - `boolean/slit.rs` `part`, which states the pair of the floor and the wall, with no reading of the angle either;
 - `Body::one_record` and the graft (`boolean/combine.rs`), which name a stored one by new keys and certify it again.
 
-**One reader took the pair for the line.** `boolean/edge_join.rs` joined two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers. It took real corners away, and PR 11488 mended it (`work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`).
+**One reader took the pair for the line.** `edge_join.rs` joined two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers. It took real corners away, and PR 11488 mended it (`work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`).
 
 ## Fix
 
@@ -76,4 +76,4 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 - `crates/topo/README.md` `[topo.one-record.rest]`: two records at an edge are their intersection;
 - DESIGN `[topology.tiers]`: this body's boundary is legal, and it passes tier 3 at volume 103.
 
-Two open PRs change code on this path. PR 10868 (`restfront/open-edge`) changes `describe_edges` and certifies a line between two planes at any angle by incidence alone. PR 11333 (`lever/faces-stay-two`) lets undecided neighbours stand, which is where length 40 refuses today.
+Two open PRs change code on this path. PR 10868 (`restfront/open-edge`) changes `describe_edges` and certifies a line between two planes at any angle by incidence alone, so two planes within ε of each other over the whole edge pass with any line that lies in both. PR 11333 (`lever/faces-stay-two`) lets undecided neighbours stand, which is where length 40 refuses today.

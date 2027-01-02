@@ -65,3 +65,8 @@ Signed: (GERM U4d implementer)
   (`crates/topo/src/census/point.rs`) and a row in
   `crates/geom-brep/src/curve_face/store_rows.rs`. Both name it by the
   constant, so both are touched when the arm is built.
+
+An import's vertex on a conic or a spline through a spline wall reads the pair
+past `cross`, by the walk the sweep uses (`topo::crossing_along`,
+`crates/topo/src/carrier_crossing.rs`, `nearest_on_a_wall`). With this row done
+it is one call of the table.

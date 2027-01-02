@@ -604,3 +604,49 @@ fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_do
         }
     }
 }
+
+/// **A branch's carrier stands within ε of the section, and not only of
+/// the two surfaces, where they cross at a small angle.** The wall
+/// `z = a·(y + f(x))` with `a = 1/600` and
+/// `f = 0.28x + 0.04x³ − 0.38x⁵`, on `|x|, |y| ≤ 1`, meets the plane `z = 0`
+/// on `y = −f(x)`, at an angle of about `a`: a carrier 600 ε off that curve is within
+/// ε of both, so no certificate reads it. The curvature of `f` swings from
+/// zero, where the march's step rung prices none, so its samples stand too far
+/// apart there for the cubic through them. An edge cut on such a carrier ends
+/// off its vertex.
+///
+/// Mutant: the samples not halved before the fit (`sampled_between` in
+/// `ssi::refine` not called). The carrier stands tens of ε off.
+#[test]
+fn a_branch_at_a_small_angle_stands_within_eps_of_the_section() {
+    let a = 1.0 / 600.0;
+    // `f`'s Bernstein coefficients over `[-1, 1]`.
+    let f = [0.06, -0.54, 0.332, -0.332, 0.54, -0.06];
+    let wall = patch(5, 1, |i, j| {
+        let (x, y) = (0.4 * i as f64 - 1.0, 2.0 * j as f64 - 1.0);
+        Point3::new(x, y, a * (y + f[i]))
+    });
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let out = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, domain(), band())
+        .unwrap_or_else(|e| panic!("plane_nurbs_ssi: {e:?}"));
+    assert_eq!(out.branches.len(), 1);
+    let branch = &out.branches[0];
+    let (t0, t1) = branch.params();
+    let off = |k: u32| {
+        let p = (branch.carrier()).eval(t0 + (t1 - t0) * f64::from(k) / 4000.0);
+        let x = p.x;
+        let (value, slope) = (
+            x * (0.28 + x * x * (0.04 - 0.38 * x * x)),
+            0.28 + x * x * (0.12 - 1.9 * x * x),
+        );
+        (p.y + value).abs() / slope.hypot(1.0)
+    };
+    let worst = (0..=4000).map(off).fold(0.0, f64::max);
+    assert!(
+        worst <= eps(),
+        "{worst:e} off the section, at ε {:e}",
+        eps()
+    );
+}

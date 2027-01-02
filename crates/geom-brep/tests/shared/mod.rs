@@ -70,6 +70,7 @@ pub(crate) mod fixture;
 pub(crate) mod interval;
 pub(crate) mod limb;
 pub(crate) mod patch;
+pub(crate) mod placed;
 pub(crate) mod point;
 pub(crate) mod ring;
 pub(crate) mod sample;

@@ -71,7 +71,7 @@
 //! `WindowClear` and `Whole` are on the record too, and they are readings of
 //! whichever window the search ended at. *Not yet*: a question of the edge's
 //! own in their place, which one window and another answer alike
-//! (`work/boxfinish/a-box-and-its-member-may-halve-an-end-roots-window-differently.md`).
+//! (`work/leafrecord/a-box-and-its-member-may-halve-an-end-roots-window-differently.md`).
 //!
 //! What it reads: a line or a circle against a plane, a cylinder wall, a
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
@@ -335,8 +335,9 @@ pub(super) fn composite<T: Decide>(
 ) -> Option<(Powers<T>, T)> {
     let meters = Meters::of(surface, Locus::Carrier, |x| x)?;
     // A sheet's form is its whole torus's, whose zeros are not all the
-    // sheet's.
-    if matches!(meters, Meters::Spindle { .. }) {
+    // sheet's, and an elliptic cylinder's is its round image's, whose
+    // gradient is not the wall's.
+    if matches!(meters, Meters::Spindle { .. } | Meters::Elliptic { .. }) {
         return None;
     }
     let form = meters.form();
@@ -608,6 +609,61 @@ mod rows {
             origin: Point3::new(theta.cos(), theta.sin(), 0.0),
             dir: geom_core::UnitVec3::exact_z(),
         })
+    }
+
+    /// **A composite over its gradient is a distance, or there is none**: a
+    /// ruling's length off each analytic surface by a ten-thousandth, square to
+    /// it, reads that length to first order. An elliptic wall has no composite
+    /// here, since the form its chart is read by is another wall's.
+    ///
+    /// Mutant: the elliptic wall's arm left out, which reads its round image's
+    /// form in the wall's own frame.
+    #[test]
+    fn a_composite_over_its_gradient_is_a_distance_or_there_is_none() {
+        let frame = geom::Frame::new(
+            Point3::new(0.1, -0.2, 0.3),
+            Vec3::new(1.0, 2.0, 2.0) / 3.0,
+            Vec3::new(2.0, 1.0, -2.0) / 3.0,
+        );
+        let tol = geom_core::Tol::witness();
+        let radius = |r| geom::Radius::fixture(r, tol);
+        let mut read = Vec::new();
+        for surface in [
+            Surface::Plane { frame },
+            Surface::Cylinder {
+                frame,
+                radius: radius(0.7),
+            },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::new(radius(0.7), radius(0.3)),
+            },
+            Surface::Sphere {
+                frame,
+                radius: radius(0.7),
+            },
+            Surface::Cone(geom::Cone::at_apex(
+                frame,
+                geom::ConeSlope::fixture_half_angle(0.4),
+            )),
+        ] {
+            let (on, n) = (surface.eval(0.6, 0.5), surface.normal(0.6, 0.5));
+            let off = 1e-4;
+            let across = n.orthonormal_basis().0;
+            let line = Curve3::Line(geom::Line {
+                origin: on + n * off,
+                dir: geom_core::UnitVec3::along(across),
+            });
+            let at_end = super::local(&line, (0.0, 1.0), SpanEnd::Start).unwrap();
+            let Some((form, gradient)) = super::composite(&surface, &at_end) else {
+                continue;
+            };
+            let d = form.at(0).abs() / gradient;
+            assert!((d - off).abs() < 1e-3 * off, "{:?}: {d:e}", surface.kind());
+            read.push(surface.kind());
+        }
+        use geom::SurfaceKind as K;
+        assert_eq!(read, [K::Plane, K::Cylinder, K::Sphere, K::Cone]);
     }
 
     /// A ruling ending on the rim away from the bend's neutral points is
@@ -1109,7 +1165,7 @@ mod rows {
         .fixture_at(geom_core::lift::Embed);
         let line: Curve3<geom_core::Interval> = Curve3::Line(geom::Line {
             origin: Point3::new(big + 0.6 * r, 0.0, 0.8 * r),
-            dir: geom_core::UnitVec3::squared(Vec3::new(0.3, 0.5, -0.4)),
+            dir: geom_core::UnitVec3::along(Vec3::new(0.3, 0.5, -0.4)),
         })
         .fixture_at(geom_core::lift::Embed);
         let span = [0.0, 0.05].map(geom_core::Interval::from_f64).into();

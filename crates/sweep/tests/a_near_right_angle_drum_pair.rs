@@ -18,14 +18,15 @@
 //!   decides, so both orders build SOUND there too, and at 1e-6 as well.
 //!
 //! Each union is read at the pinned resolution's ceiling on the two
-//! drums' area, within its measured guard ([`GUARDS`]): the walls are
-//! spline-chorded, measured by the rotational lane
-//! (`differential::off_at_resolution`).
+//! drums' area, at a width that tells it from the bodies a sector side
+//! read wrong would build (`differential::off_from_wrong`): one that
+//! keeps or drops the wrong part of a drum, each a part of the pair
+//! ([`drums`]). The nearest is the union less `A ∩ B`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::crossed_cylinders::{self as crossed, Cylinder, Op};
-use crate::common::differential::off_at_resolution;
+use crate::common::differential::off_from_wrong;
 use crate::common::germ_pair::{cyl, spin};
 use core::f64::consts::FRAC_PI_2;
 use geom_core::{Affine3, Point3, Tol, Vec3};
@@ -37,16 +38,20 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 #[allow(clippy::approx_constant)]
 const FILED_TURN: f64 = 1.5707963;
 
-/// **The unions' guards**, `(ε row, half-width)`: four times the widest
-/// volume half-width either order measured at each ε, at either turn
-/// (`3.2e-7`, `3.5e-10`, and at the least ε `2.8e-12`, at the microradian turn alone).
-/// A regression guard, not a soundness claim: the resolution's ceiling
-/// is hundreds of times wider or more.
-const GUARDS: &[(&str, f64)] = &[("1e-6", 1.3e-6), ("1e-9", 1.5e-9), ("least", 1.1e-11)];
+/// The two drums, B turned `turn` about `x` and moved.
+struct Drums {
+    a: AtRestBody<f64>,
+    b: AtRestBody<f64>,
+    /// The closed form of their union.
+    union: f64,
+    /// The volumes of the unions that a part kept or dropped wrongly
+    /// makes: less `A ∩ B`, with it twice, less `A ∖ B`, and less `B ∖ A`.
+    wrong: [f64; 4],
+    /// The drums' surface area.
+    area: f64,
+}
 
-/// The two drums, B turned `turn` about `x` and moved, with the closed
-/// form of their union and the drums' surface area.
-fn drums(turn: f64) -> (AtRestBody<f64>, AtRestBody<f64>, f64, f64) {
+fn drums(turn: f64) -> Drums {
     let tol = Tol::witness();
     let shift = Vec3::new(0.3, 0.2, 0.1);
     let b = spin(&cyl(0.5, 1.0), Vec3::unit_x(), turn);
@@ -63,12 +68,20 @@ fn drums(turn: f64) -> (AtRestBody<f64>, AtRestBody<f64>, f64, f64) {
             turn,
         ))
         .under(Affine3::translation(shift));
-    (
-        finished("A", cyl(0.5, 1.0), tol),
-        finished("B", b, tol),
-        crossed::volume(a_form, b_form, Op::Union),
-        a_form.area() + b_form.area(),
-    )
+    let of = |op| crossed::volume(a_form, b_form, op);
+    let (union, common) = (of(Op::Union), of(Op::Intersect));
+    Drums {
+        a: finished("A", cyl(0.5, 1.0), tol),
+        b: finished("B", b, tol),
+        union,
+        wrong: [
+            union - common,
+            union + common,
+            union - of(Op::Subtract),
+            of(Op::Subtract) + common,
+        ],
+        area: a_form.area() + b_form.area(),
+    }
 }
 
 /// `A ∪ B` and `B ∪ A`, labelled.
@@ -85,9 +98,9 @@ fn unions(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Unions {
 /// Both orders build SOUND at the closed form.
 fn sound(turn: f64) {
     let tol = Tol::witness();
-    let (a, b, want, area) = drums(turn);
-    for (label, r) in unions(&a, &b) {
-        let off = off_at_resolution(r, want, tol, area, GUARDS);
+    let pair = drums(turn);
+    for (label, r) in unions(&pair.a, &pair.b) {
+        let off = off_from_wrong(r, pair.union, tol, pair.area, &pair.wrong);
         assert!(off.is_none(), "turn {turn}, {label}: {off:?}");
     }
 }
@@ -140,8 +153,8 @@ fn the_unions_solid_is_embedded_where_a_seam_pierces_its_wall() {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
     };
-    let (a, b, _, _) = drums(FRAC_PI_2 - 1e-6);
-    for (label, r) in unions(&a, &b) {
+    let pair = drums(FRAC_PI_2 - 1e-6);
+    for (label, r) in unions(&pair.a, &pair.b) {
         let r = r.unwrap_or_else(|e| panic!("{label}: builds, got {e:?}"));
         let body = &r.body().expect("a body").body;
         let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();

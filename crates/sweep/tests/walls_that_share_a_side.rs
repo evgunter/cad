@@ -12,7 +12,7 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::test_support::{no_event_section_report, pinned_volume};
-use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, FaceKey};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, FaceKey, PairRefusalSite};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -114,19 +114,26 @@ fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, Arc<NurbsSurface<f64>>)> {
 
 /// **The loft's two parts meet along each corner seam they share, and
 /// nowhere else.** Cut across the seams (`z = 0.6`), each seam is part one
-/// half's edge and part the other's; cut along the loft (`y = 0.13`), two
-/// of its seams are an edge of one half and lie on the rim of a wall the
-/// cut leaves the other. Every wall of one half against the other half's
-/// walls beside it reads clear, with the two parts of each cut wall taken
-/// as one carrier and glued, whichever half is asked first.
+/// half's edge and part the other's, and every wall of one half against the
+/// other half's walls beside it reads clear, with the two parts of each cut
+/// wall taken as one carrier and glued, whichever half is asked first. Cut
+/// along the loft (`y = 0.13`), no seam reaches the cut: each half's walls
+/// stand apart from every wall of the other but the one they are cut from.
 fn parts_share_their_seams_alone(sections: [Square; 3], across: bool) {
     let [x, y] = halves(&loft(sections, [0.0, 0.5, 1.0]), across);
-    neighbours_read_clear(&x, &y);
+    neighbours_read_clear(&x, &y, if across { 0 } else { TOUCHING });
 }
 
+/// How many walls of one part of a loft touch a wall beside them of the part
+/// that the next cut parts it from: each of the four seams is cut at a point,
+/// where either of the two walls it joins touches the other's upper part.
+const TOUCHING: usize = 8;
+
 /// The wall against wall of [`parts_share_their_seams_alone`], for two
-/// parts of one loft.
-fn neighbours_read_clear(x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
+/// parts of one loft of which this many pairs of walls beside each other
+/// touch. The walls that stand apart hold no point of a section, whatever
+/// their surfaces share past the cuts, so none of them is read.
+fn neighbours_read_clear(x: &AtRestBody<f64>, y: &AtRestBody<f64>, touching: usize) {
     for (order, a, b) in [("ab", x, y), ("ba", y, x)] {
         let (wa, wb) = (walls(a), walls(b));
         let mut one = Vec::new();
@@ -143,7 +150,7 @@ fn neighbours_read_clear(x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
             .iter()
             .filter(|(f, g, _)| wa.iter().any(|w| w.0 == *f) && wb.iter().any(|w| w.0 == *g))
             .collect();
-        assert!(!beside.is_empty(), "{order}: no neighbours are read");
+        assert_eq!(beside.len(), touching, "{order}: {beside:?}");
         let refused: Vec<_> = beside.iter().filter(|p| !p.2.starts_with("Ok(")).collect();
         assert!(
             refused.is_empty(),
@@ -197,15 +204,14 @@ fn a_round_loft_turning_square_shares_its_seams_alone() {
 }
 
 /// **So do the parts of a loft cut more than once**: past the second cut a
-/// seam is an edge of neither of two parts, and what their walls share is
-/// the whole of it. Every part against every other, those that do not
-/// touch included.
+/// seam is an edge of neither of two parts. Every part against every other: a
+/// part touches the next one up, and stands apart from those past it.
 fn slabs_share_their_seams_alone(sections: [Square; 3], cuts: &[f64]) {
     let parts = slabs(&loft(sections, [0.0, 0.5, 1.0]), cuts);
     assert_eq!(parts.len(), cuts.len() + 1);
     for (i, x) in parts.iter().enumerate() {
-        for y in &parts[i + 1..] {
-            neighbours_read_clear(x, y);
+        for (past, y) in parts[i + 1..].iter().enumerate() {
+            neighbours_read_clear(x, y, if past == 0 { TOUCHING } else { 0 });
         }
     }
 }
@@ -227,7 +233,7 @@ fn a_barrel_cut_three_times_shares_its_seams_alone() {
 #[test]
 fn a_bulged_barrel_cut_twice_shares_its_seams_alone() {
     let parts = slabs(&loft(barrel(0.2), [0.0, 0.5, 1.0]), &[0.3, 0.6]);
-    neighbours_read_clear(&parts[0], &parts[1]);
+    neighbours_read_clear(&parts[0], &parts[1], TOUCHING);
 }
 
 /// Three parts of the twist, whose seams turn as they rise.
@@ -334,12 +340,12 @@ fn a_boss_flush_with_a_corner_unites() {
 }
 
 /// **A boss whose edge ends near the plinth's corner unites to the right
-/// volume where the two are one point, and refuses by type past that**,
-/// inside the corner and past it, in either order. At nine tenths of a zero
+/// volume where the two are one point, and where it ends plainly short of
+/// it**, in either order, and refuses by type else. At nine tenths of a zero
 /// the corners are one point too, and the union refuses. In the band the
-/// boss's corner is undecided. At 30 zeros it is plainly off the corner, and
-/// the edge's crossings beside it are not settled
-/// (`work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md`).
+/// boss's corner is undecided. At 30 zeros it is plainly off the corner: short
+/// of it the two unite, and past it the interior-loop guard refuses the walls
+/// (`work/sectarms/a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it.md`).
 #[test]
 fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
     type Refusal = fn(&BooleanError) -> bool;
@@ -358,15 +364,24 @@ fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
                 if matches!(asked.decision(), BooleanDecision::Containment { .. })
         )
     };
-    let apart: Refusal = |e| matches!(e, BooleanError::SplineCrossingUnsettled { .. });
+    let guarded: Refusal = |e| {
+        matches!(
+            e,
+            BooleanError::CurvedPairUnsupported {
+                site: PairRefusalSite::InteriorLoopGuard,
+                ..
+            }
+        )
+    };
     let low = plinth();
-    for (k, refusal) in [
-        (0.5, None),
-        (0.9, Some(near)),
-        (3.0, Some(undecided)),
-        (30.0, Some(apart)),
+    // How far, and what refuses the pose past the corner and the one short.
+    for (k, refusals) in [
+        (0.5, [None, None]),
+        (0.9, [Some(near), Some(near)]),
+        (3.0, [Some(undecided), Some(undecided)]),
+        (30.0, [Some(guarded), None]),
     ] {
-        for k in [k, -k] {
+        for (k, refusal) in [k, -k].into_iter().zip(refusals) {
             let high = boss(0.2, 1.0 + k * tol().eps());
             let what = format!("{k} zeros");
             let Some(refusal) = refusal else {

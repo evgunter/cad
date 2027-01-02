@@ -14,7 +14,7 @@ Found on 2026-12-26 by reading `joinable`, while tracing the row in `refs`, and 
 
 ## What happens
 
-`joinable` (`crates/topo/src/boolean/edge_join.rs`) takes two straight edges as one line where both store the `Intersection` of the same two planes. It reads no carrier, since two planes that cross share one line. Two planes that lean apart by a fraction of eps lie within eps of each other over a wide strip, and edges on different lines of that strip all certify as their `Intersection` (the row in `refs`). `join_one` then removes the vertex between two such edges, and draws one chord between their far ends.
+`joinable` (`crates/topo/src/edge_join.rs`) takes two straight edges as one line where both store the `Intersection` of the same two planes. It reads no carrier, since two planes that cross share one line. Two planes that lean apart by a fraction of eps lie within eps of each other over a wide strip, and edges on different lines of that strip all certify as their `Intersection` (the row in `refs`). `join_one` then removes the vertex between two such edges, and draws one chord between their far ends.
 
 - **Nothing after it sees the error in the edge alone.** The chord's two ends are within eps of both planes, so all of it is, and it certifies. Tier 3 asks the same `joinable` which vertices are left to join, and reads no corner that has gone.
 - **As a solid the body stays within eps of the right one.** The two planes are within eps of each other all over the triangle that is cut off. What is wrong is the boundary: a vertex and an edge are gone, the edge that is left runs far from where the faces meet, and each of the two faces has the wrong outline.

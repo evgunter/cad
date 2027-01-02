@@ -2,10 +2,12 @@
 id: step-import-spells-the-polygon-orientation-rule-by-hand
 kind: issue
 title: step-import's normalize spells the polygon-orientation rule by hand on cylinder and cone walls; its home is geom_brep::PolygonOrientation
-status: open
+status: closed
 opened: 2026-11-14
 priority: P4
 cost: E
+closed: 2026-12-27
+pr: 11932
 ---
 
 
@@ -32,3 +34,11 @@ Neither is a negation, so topo's fold census cannot see either.
 Compare the rectangle's orientation with `PolygonOrientation::of_face(face.sense)`
 at the gate, and read the start rim's direction through
 `interior_is_left`, or say at each site why the home does not serve it.
+
+## Closed
+
+Both sites ask `PolygonOrientation::interior_is_on` whether the face is above
+the rim, through `FaceSpec::drawn` (`crates/step-import/src/entities.rs`). A
+third spelling, `up_is_below` (`crates/step-import/src/origin.rs`), which reads
+the side of a knot line for the split and for what a piece says of itself, asks
+it too. No outcome changes.
