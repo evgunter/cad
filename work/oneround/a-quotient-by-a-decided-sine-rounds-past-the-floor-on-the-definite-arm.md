@@ -1,7 +1,7 @@
 ---
 id: a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm
 kind: issue
-title: A quotient by a decided sine rounds past the admission floor on its definite arm: the census's crossing gap and reaches are off by up to u·|e|·L_min/(Kε), so they stay charged
+title: "A quotient by a decided sine rounds past the admission floor on its definite arm: the census's crossing gap and reaches are off by up to u·|e|·L_min/(Kε), so they stay charged"
 status: closed
 opened: 2026-12-18
 priority: P2

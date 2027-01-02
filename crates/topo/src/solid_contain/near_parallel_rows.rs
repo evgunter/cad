@@ -488,6 +488,124 @@ fn one_ray<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     (read, !frame.finish().escalations.is_empty())
 }
 
+/// **No ray answers over a box where the same ray of a member reads another
+/// side, or none.** Each ray is cast alone, over the box and at members placed
+/// to a few units in the last place about a start that lies behind an edge, or
+/// before it, by about the band. So a member whose ray ends there goes on to its
+/// next as the box does.
+#[test]
+fn a_ray_from_beside_an_edge_answers_over_a_box_what_its_members_do() {
+    use geom_core::Interval;
+    use geom_core::test_support::members::Draw;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let c = Interval::from_f64;
+    let mut draw = Draw(0x11_234);
+    let (mut answered, mut refused) = (0, 0);
+    let mut bad = Vec::new();
+    let bricks = {
+        let b = [(0.0, 1.0), (0.0, 0.7), (0.0, 0.4)];
+        (
+            crate::test_support_fixtures::brick::<f64>(b[0], b[1], b[2], tol),
+            crate::test_support_fixtures::brick::<Interval>(b[0], b[1], b[2], tol),
+        )
+    };
+    for turn_no in 0..200 {
+        let leaning = turn_no % 2 == 0;
+        // The body, the start, the ray's direction, which ray.
+        let (member, over, q, k) = if leaning {
+            let mut lean =
+                || draw.pick(&[-1.0, 1.0]) * draw.pick(&[3e-18, 1e-17, 1e-16, 1e-15]) / eps;
+            let lean = (lean(), lean());
+            let slope = f64::hypot(lean.0, lean.1);
+            // Closest ahead of the start or behind it, nearer than the start is.
+            let off = draw.pick(&[0.5, 3.0, 6.0, 9.0, 10.5, 14.0]) * eps;
+            let side = draw.pick(&[-1.0, 1.0]) * core::f64::consts::FRAC_PI_2;
+            let (turn, [x, y, z]) = beside_the_edge(lean, (0.5, off, lean.1.atan2(lean.0) + side));
+            let along = draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.0, 5.0, 10.0, 15.0]) * eps
+                / slope.max(1e-9);
+            (
+                ell(MIDDLE, turn, tol),
+                ell(MIDDLE.map(c), turn, tol),
+                [x + 1.5 + along.clamp(-0.4, 0.4), y, z],
+                0,
+            )
+        } else {
+            let k = usize::try_from(draw.word() % 16).unwrap();
+            let d = SCHEDULE[k].normalize();
+            let axis = draw.pick(&[0usize, 1, 2]);
+            let far = [1.0, 0.7, 0.4];
+            let mut at = [0.0, 1.0, 2.0].map(|_: f64| draw.pick(&[0.0, 1.0]));
+            at[axis] = draw.pick(&[0.2, 0.5, 0.37]);
+            let at: [f64; 3] = core::array::from_fn(|i| at[i] * far[i]);
+            let e = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][axis];
+            let n = d.cross(e);
+            if n.norm() < 1e-3 {
+                continue;
+            }
+            let n = n.normalize() * (draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.5, 4.0, 8.0, 9.9]));
+            let q = Point3::new(at[0], at[1], at[2]) + (n + d * 10.0) * eps;
+            (bricks.0.clone(), bricks.1.clone(), [q.x, q.y, q.z], k)
+        };
+        let d = SCHEDULE[k].normalize();
+        // Where the start stands Kε and ε before the passage across the edge,
+        // and at it.
+        let sel = SolidFaces::of_body(&member).unwrap();
+        let start = Point3::new(q[0], q[1], q[2]);
+        let reach = selection_ball(&member, sel.faces(), start, band)
+            .unwrap()
+            .radius();
+        let dir = UnitVec3::along(SCHEDULE[k]);
+        let turns: Vec<f64> = crate::census::line_passes(
+            &member,
+            (&geom::Ray::new(start, dir), reach * 2.0),
+            member.edges().map(|(e, _)| e),
+        )
+        .iter()
+        .filter(|p| p.read.gap < 10.5 * eps && p.read.along.is_finite())
+        .flat_map(|p| {
+            let (at, slope) = (p.read.along, p.read.along / p.read.ahead);
+            [at + 10.0 * eps * slope, at + eps * slope, at]
+        })
+        .filter(|p| p.abs() < 0.3)
+        .collect();
+        for p0 in turns {
+            for half in [1e-6, 0.1, 1.0, 5.0] {
+                let half = half * eps;
+                let p = Interval::from_bounds(p0 - half, p0 + half);
+                let boxed = Point3::new(
+                    c(q[0]) + c(d.x) * p,
+                    c(q[1]) + c(d.y) * p,
+                    c(q[2]) + c(d.z) * p,
+                );
+                let (got, open) = one_ray(&over, boxed, k);
+                let ulps = (-10..=10).map(|j| f64::from(j) * 3e-16);
+                let wide = (-4..=4).map(|j| f64::from(j) * half / 4.0);
+                for off in ulps.chain(wide).filter(|o| o.abs() <= half) {
+                    let p = p0 + off;
+                    let at = Point3::new(q[0] + d.x * p, q[1] + d.y * p, q[2] + d.z * p);
+                    let (own, _) = one_ray(&member, at, k);
+                    let settled = got.is_ok() && !open;
+                    answered += usize::from(settled);
+                    refused += usize::from(!settled && own.is_err());
+                    if settled && own != got && bad.len() < 4 {
+                        bad.push(format!(
+                            "lean {leaning} ray {k} q {q:?} p {p:e} ±{half:e}: {got:?} / {own:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!("{answered} answered over a box, {refused} refused by both");
+    assert!(
+        answered > 1_000 && refused > 1_000,
+        "{answered} and {refused}"
+    );
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
 /// The prism over the triangle `(0, 0) (1, −w) (1, w)`, `h` tall, turned and
 /// then moved by `to`: each plane through the corner of its face nearest the
 /// world's origin, its normal the turned prism's own.
@@ -660,15 +778,45 @@ fn a_point_by_a_long_blades_near_end_is_not_read_by_its_far_one() {
     assert_eq!(wrong, 0, "of {read}");
 }
 
-/// How `draws` such points read, those clear of the boundary: `[right,
+/// [`past_a_wedges_edge`] by one end of the edge: the ray's line passes the
+/// edge's 1 ε to 100 ε off, and the end 1 ε to 100 ε on either side of where,
+/// across the ray. So the end may wait, and the edge be met, passed or clear.
+fn past_a_wedges_edges_end(
+    rng: &mut test_utils::fuzz::Rng,
+    far: f64,
+    tol: Tol,
+) -> (Body<f64>, [f64; 3], f64) {
+    let eps = tol.eps();
+    let h = rng.range(0.5, 2.0);
+    let lean = rng.log_uniform(12.0 * eps, 3e-2);
+    let sign = |rng: &mut test_utils::fuzz::Rng| if rng.below(2) == 0 { 1.0 } else { -1.0 };
+    let past = (rng.log_uniform(1.0, 100.0) * eps / lean).min(0.3 * h) * sign(rng);
+    let end = if rng.below(2) == 0 { 0.0 } else { h };
+    let passed = Passed {
+        size: (rng.log_uniform(40.0 * eps, 1e-1), h),
+        lean: (lean, rng.range(0.0, core::f64::consts::TAU)),
+        at: (
+            end + past,
+            rng.log_uniform(1.0, 100.0) * eps,
+            rng.range(0.2, 2.0),
+        ),
+        ray: 0,
+    };
+    passed.placed(core::array::from_fn(|_| far * rng.range(-1.0, 1.0)), tol)
+}
+
+/// How `draws` points of `drawn` read, those clear of the boundary: `[right,
 /// refused, wrong]`.
-fn sides_past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
+fn sides_past_a_wedges_edge(
+    drawn: impl Fn(&mut test_utils::fuzz::Rng, f64, Tol) -> (Body<f64>, [f64; 3], f64),
+    (seed, draws, far): (u64, usize, f64),
+) -> [usize; 3] {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let mut rng = test_utils::fuzz::Rng::from_seed(seed);
     let mut read = [0; 3];
     for _ in 0..draws {
-        let (body, [x, y, z], outside) = past_a_wedges_edge(&mut rng, far, tol);
+        let (body, [x, y, z], outside) = drawn(&mut rng, far, tol);
         if outside.abs() < 11.0 * band.zero() {
             continue;
         }
@@ -694,12 +842,27 @@ fn sides_past_a_wedges_edge(seed: u64, draws: usize, far: f64) -> [usize; 3] {
 #[test]
 fn a_ray_past_a_thin_wedges_edge_does_not_order_its_faces_by_rounding() {
     for (seed, far) in [(3, 0.0), (15, 800.0)] {
-        let [right, refused, wrong] = sides_past_a_wedges_edge(seed, 1_000, far);
+        let [right, refused, wrong] =
+            sides_past_a_wedges_edge(past_a_wedges_edge, (seed, 1_000, far));
         println!("out to {far} m: {right} right, {refused} refused, {wrong} wrong");
         assert_eq!(wrong, 0, "out to {far} m");
         assert!(
             right > 900,
             "out to {far} m: {right} right, {refused} refused"
         );
+    }
+}
+
+/// **Nor by an end of the edge**, which waits where it may be in band of the
+/// ray, and whose place orders nothing of the two faces. *Breaks if* the order
+/// goes by the advances, as there (at the least ε).
+#[test]
+fn a_ray_by_the_end_of_a_thin_wedges_edge_does_not_order_its_faces_by_rounding() {
+    for (seed, far) in [(7, 0.0), (19, 300.0)] {
+        let [right, refused, wrong] =
+            sides_past_a_wedges_edge(past_a_wedges_edges_end, (seed, 1_000, far));
+        println!("out to {far} m: {right} right, {refused} refused, {wrong} wrong");
+        assert_eq!(wrong, 0, "out to {far} m");
+        assert!(right > 800, "out to {far} m: {right}, {refused} refused");
     }
 }

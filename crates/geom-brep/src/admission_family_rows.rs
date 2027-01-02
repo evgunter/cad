@@ -277,19 +277,6 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
     vec![ruled.discriminant(&cell), ruled.discriminant_slope(&cell)]
 }
 
-/// `d` with its second direction leaned off its first, either way along it,
-/// by a sine between `least` and one, log-uniform by the draw's angle.
-fn nearly_parallel(d: &Draw, least: f64) -> Draw {
-    let sine = least.powf(d.cs.0.abs());
-    let (a, off) = (vector::<f64>(d.a), vector::<f64>(d.b));
-    let b = a * d.cs.1.signum() + a.cross(off).normalize() * sine;
-    let b = b.normalize();
-    Draw {
-        b: [b.x, b.y, b.z],
-        ..*d
-    }
-}
-
 /// **Two crossing cylinders' gap** ([`crate::Reach::common_perpendicular`],
 /// by [`crate::pair_section::CylinderCylinderPose::decide`]): axes through
 /// `p` along `a` and `q` along `b`, radii `l0`, `l1`, against the stored

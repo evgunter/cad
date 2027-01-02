@@ -65,8 +65,8 @@ measured. The first is of the shape that was searched for.
 - `topo/src/offset_axial.rs`: a sine as `√(1 − cos²)` decides
   `OffsetAxialRead::Azimuth` near tangency.
 - `topo/src/solid_contain.rs`, a planar face's advance along a ray, a quotient by
-  the ray's cosine: two faces' crossings can be ordered by its rounding. It is
-  the lane of `oneround/solid-contain-quotients`'s.
+  the ray's cosine, ordered two faces' crossings by its rounding. PR 11880
+  orders them by where each stands off the other's plane.
 - Places, and no decision on the cross: `topo/src/offset_derive.rs` (a line's
   shift over the squared sine), `topo/src/draft.rs` (the pivot over the squared
   slope), `step-import/src/snap.rs` `two_planes`, `geom::Line::closest_params`.

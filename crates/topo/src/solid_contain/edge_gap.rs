@@ -141,7 +141,8 @@ pub(super) fn set_aside(face: FaceKey, diag: Indeterminate) -> RayFault<PointInS
     RayFault::InBand(PointInSolidError::Escalated { face, diag }).beside_unsettled()
 }
 
-/// Where a passage of the ray lies against its start ([`start`]).
+/// Where a curved edge's passage lies against the ray's start ([`start`]). A
+/// line edge's start is read across the edge ([`off_start`]), at one place.
 #[derive(Debug)]
 pub(super) enum Start {
     /// Wholly behind it, decided: the ray is nearest the edge at its
@@ -208,9 +209,9 @@ pub(super) fn off_start<N: geom_core::decision::Names, T: Decide>(
         rows.advance(),
         Margin::of(past),
         band,
-        "a proof, but at a passage's near end (`start`): what is not shown behind the start is read \
-         as ahead of it, where a crossing is decided ahead before it counts and a place that waits \
-         rests on this",
+        "a proof, but at a curved edge's near end (`start`): what is not shown behind the start, \
+         along the ray or across a line edge, is read as ahead of it, where a crossing is decided \
+         ahead before it counts and a place that waits rests on this",
     )
 }
 

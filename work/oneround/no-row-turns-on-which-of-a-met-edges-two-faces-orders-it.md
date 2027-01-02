@@ -30,7 +30,10 @@ There the member is no longer stopped: it reads the side, rightly. With the face
 left out the box still answers with nothing open, and now its members agree. A search
 about those poses and about the outer corner's, and one over drawn thin plates, found
 no box that answers over a member that refuses (1e-9, some 70 minutes of processor
-time each).
+time each). Of three more poses by the plate's corners, each with a member that the
+corner does stop, every box stays open at the three ε with the faces left out, and
+with no end waiting at all. So the corner row holds the answer and not the faces.
+That shows no more than that nothing was found: it is no argument.
 
 **Closes when** a pose turns on each of the two, in a row; or an argument shows that
 one is enough, and the other goes. For a waiting end, either a pose, or an argument

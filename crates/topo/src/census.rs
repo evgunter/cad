@@ -19845,9 +19845,9 @@ impl<T: Real> RayPass<T> {
 }
 
 /// Every line edge of `body` among `edges`, in the order they come, as
-/// `ray` passes it out to the advance `top` ([`LinePass`]). A caller asking of some faces hands the
-/// edges of those, so a body of many solids is not read whole for each. It
-/// names only edges whose line is not parallel to the ray.
+/// `ray` passes it out to the advance `top` ([`LinePass`]). A caller asking of
+/// some faces hands the edges of those, so a body of many solids is not read
+/// whole for each. It names only edges whose line is not parallel to the ray.
 ///
 /// An edge is read by its stored line over its interval, and not from vertex
 /// to vertex ([`crate::straight_edge`]): the line passes both vertices within
@@ -36726,6 +36726,58 @@ mod line_pass_rows {
             "the span runs through the edge's stored line: {:?}",
             pass.read
         );
+    }
+
+    /// **Over a box a pass is as narrow as its nearest ends read it**: a
+    /// kilometre of ray or of edge, whichever's direction is a box a
+    /// millionth wide, met within a metre of either end, is placed to some
+    /// millionths. *Breaks if* the gap or an end's distance is read from one
+    /// end of the ray, or the gap or the place from one end of the span: a
+    /// far one reads it to a millimetre.
+    #[test]
+    fn a_pass_over_a_box_is_read_from_the_nearest_ends() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let (long, wide) = (1e3, 1e-6);
+        let of = |v: Vec3<f64>, half: f64| {
+            let c = |x: f64| Interval::from_bounds(x - half, x + half);
+            Vec3::new(c(v.x), c(v.y), c(v.z))
+        };
+        let (d, e) = (Vec3::new(0.6, 0.8, 0.0), Vec3::new(-0.8, 0.6, 0.0));
+        let narrow = |what: &str, x: Interval| {
+            let w = x.hi() - x.lo();
+            assert!(w < 20.0 * wide, "{what}: {w:e} wide");
+        };
+        for near in [1.0, long - 1.0] {
+            // The edge's direction is the box, and the ray runs the kilometre.
+            let pass = |ray: Vec3<f64>, by: [f64; 2], at: [f64; 2], span: f64, top: f64| {
+                // The ray's origin, and the edge's start half a metre over it.
+                let q = Vec3::new(0.0, 0.0, 0.5) + ray * at[0] - e * at[1];
+                RayPass::of(
+                    (
+                        &geom::Ray::new(
+                            Point3::origin() + of(Vec3::zero(), 0.0),
+                            UnitVec3::along(of(ray, by[0])),
+                        ),
+                        Interval::from_f64(top),
+                    ),
+                    (
+                        geom::Line {
+                            origin: Point3::origin() + of(q, 0.0),
+                            dir: UnitVec3::along(of(e, by[1])),
+                        },
+                        (Interval::from_f64(0.0), Interval::from_f64(span)),
+                    ),
+                )
+            };
+            let by_the_ray = pass(d, [0.0, wide], [near, 0.5], 1.0, long);
+            narrow("the gap, along the ray", by_the_ray.gap);
+            narrow("the edge's start", by_the_ray.inside[0]);
+            narrow("the edge's end", by_the_ray.inside[1]);
+            let by_the_edge = pass(d, [wide, 0.0], [1.0, near], long, 2.0);
+            narrow("the gap, along the edge", by_the_edge.gap);
+            narrow("the place", by_the_edge.along);
+        }
     }
 }
 
