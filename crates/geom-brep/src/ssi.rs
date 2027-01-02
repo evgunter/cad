@@ -6980,6 +6980,38 @@ fn tests_of_two_loops() -> ([Surface<f64>; 2], SpaceSearch, Vec<SsiBranch>) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod held_tests {
+    use geom_core::{Band, Point3};
+
+    use super::{BranchEnd, march, march_seeds, tests_of_two_loops};
+
+    /// **Where the pair's own ball holds the section, a march has no boundary
+    /// to end at** ([`march::HeldExit`]). The two circles of a ball and a rod
+    /// lie on the ball's sphere, where rounding puts some of a march's states
+    /// outside: with no exit each closes, and read against that same ball
+    /// ([`march::BallExit`]) they are cut or refused.
+    ///
+    /// Red against an exit at the ball in both.
+    #[test]
+    fn a_section_on_its_own_balls_sphere_is_marched_whole() {
+        let ([ball, rod], search, _) = tests_of_two_loops();
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let high = (1.0_f64 - 0.09).sqrt();
+        let seeds = [high, -high].map(|z| Point3::new(0.3, 0.0, z));
+        let pair = (&ball, &rod);
+        let (whole, _) = march_seeds(pair, &seeds, &march::HeldExit, &search, band).unwrap();
+        assert_eq!(whole.len(), 2, "one loop a seed");
+        assert!(whole.iter().all(|b| b.end == BranchEnd::Closed));
+        let cut = march_seeds(pair, &seeds, &march::BallExit(search.ball), &search, band);
+        assert!(
+            !cut.is_ok_and(|(b, _)| b.iter().all(|b| b.end == BranchEnd::Closed)),
+            "the ball's own sphere cuts what lies on it"
+        );
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod finer_tests {
     use geom_core::Band;
