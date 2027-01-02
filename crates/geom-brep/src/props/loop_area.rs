@@ -353,8 +353,9 @@ const fn gauss_rule(n: usize) -> Option<Rule> {
 /// - a line, and a conic arc's chord, one triangle;
 /// - a conic arc, its segment over the chord too: twice-area
 ///   `a·b·(Δ − sin Δ)` ([`chord_bulge`]) and moment `(2/3)·a·b·sin³(Δ/2)`
-///   along the arc's middle point, both about its centre, for a circle and
-///   its affine image alike and for any signed span `Δ`;
+///   along the arm from its centre to the arc's middle point, for a circle
+///   and its affine image alike and for any signed span `Δ`. It is taken
+///   off the middle point, where a flat arc's far centre cancels;
 /// - a spline, a spiric: the sum over [`OCTET`]'s nodes on each knot span,
 ///   and on each of [`PIECES`] equal stretches where the carrier states no
 ///   spans. It is exact on a non-rational spline through degree 5 (the
@@ -378,19 +379,19 @@ pub fn planar_moment<T: SpanLocate>(
                 (_, Some(conic)) => {
                     let (from, to) = (e.p0() - at, e.p1() - at);
                     let chord = fan(from, to - from);
-                    let centre = conic.center();
                     let span = e.t1 - e.t0;
                     let half = T::from_f64(0.5);
                     let (a, b) = conic.semi_axes();
                     let rate = a * b * conic.axis().dot(normal);
                     let bulge = rate * chord_bulge(span);
-                    let mid = conic.point_at((e.t0 + e.t1) * half) - centre;
+                    let middle = (e.t0 + e.t1) * half;
+                    let arm = -conic.second_derivative_at(middle);
                     let sine = (span * half).sin();
                     (
                         chord + bulge,
                         (from + to) * (chord * half * third)
-                            + (centre - at) * (bulge * half)
-                            + mid * (rate * sine.powi(3) * T::from_f64(2.0) * third),
+                            + (conic.point_at(middle) - at) * (bulge * half)
+                            + arm * (rate * sine.powi(3) * T::from_f64(2.0) * third - bulge * half),
                     )
                 }
                 (Curve3::Line(_), None) => {
