@@ -157,10 +157,11 @@ fn a_plane_that_cuts_a_thread_is_never_said_to_miss_it() {
         let Ok(got) = topo::split(&rod, &plane, tol()) else {
             continue;
         };
+        // What a plane takes off the crest alone may be cut: it is no miss.
+        let empty = matches!(got.above, SplitPart::Empty);
         let replay = fuzz::replay();
-        assert!(gap > 0.0, "leaning {lean:e}, {gap:e} m: split. {replay}");
-        assert!(matches!(got.above, SplitPart::Empty), "{gap:e} m. {replay}");
-        missed += 1;
+        assert_eq!(empty, gap > 0.0, "leaning {lean:e}, {gap:e} m. {replay}");
+        missed += usize::from(empty);
     }
     println!("missed: {missed}");
 }
