@@ -4,7 +4,7 @@ kind: issue
 title: tier 3's self-meeting arm reads no loop of a face on a curved surface
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P0
 cost: M
 refs: [the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges, validate-tier3-curved-boundary-containment]
 ---
@@ -105,6 +105,9 @@ either side, half way to the rest of the loops. The loops of a face share
 
 ## On a cylinder, a cone and a sphere (OVOID, 2026-12-27)
 
+**P0 for this**: a body that is wrong passes tier 3 and is given a volume, on
+main (`82484eb79a`).
+
 One face of one loop, planted by topo's Euler operators in the wall of a
 solid between two rims, on iso lines of the wall's chart. `ε = 1e-9`, `f64`.
 Two loops that cross themselves once:
@@ -126,3 +129,12 @@ seen" is met on a cylinder and on a cone: the face counts its square twice and
 the wall about it leaves it out twice, and the body's volume is the sum. What
 refuses the rest is a side or a measure that comes out wrong, and none of it
 says that a loop crosses itself.
+
+**A method that could serve these kinds is written.** A spheroid's measure asks
+that no two edges of a face meet but at a vertex
+(`crates/geom-brep/src/props/curved/spheroid/apart.rs`, PR 11774): two arcs of
+circles are parted by a plane, or halved until one parts them, and a crossing
+that is shown refuses as one. It reads circles of a sphere. A cylinder's and a
+cone's edges are rulings and plane sections, which planes part alike. What it
+would need there is an arc type for a ruling and an ellipse, and the length
+that its band is asked in.

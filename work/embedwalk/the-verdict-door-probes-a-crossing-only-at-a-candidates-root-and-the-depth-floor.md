@@ -4,7 +4,7 @@ kind: issue
 title: The verdict door offers a straddling cell pair to its verifier only at a candidate's root and at the depth floor, so two footballs through one another read Crosses only at 64 times the pinned budget, and then on their seam
 status: open
 opened: 2026-11-25
-priority: P2
+priority: P1
 cost: M
 refs: [the-point-door-places-no-point-on-a-spindle-sheet-face]
 ---
@@ -64,3 +64,23 @@ Whether probing at other depths (every k levels, or where a pair's
 enclosure first straddles zero after a clear parent) costs less than it
 finds, and whether the coincidence step should start from a pair other
 than the lattice's closest when that pair is two chart singularities.
+
+## A shell reaches it at f64 (2026-12-29)
+
+A rod with a flat round void, asked for its cavity since PR 12256
+(`the-f64-cavity-gate-refuses-thirty-two-valid-shells`, "What asks already"). Rod
+of radius 1 and height 2, the void's axis `off` the rod's and turned by `tilt`
+rad. Where the grown void runs through the rod's moved wall, the two cylinders
+cross away from every edge, and the shell is refused only after:
+
+| void radius | high | off | tilt | wall | release build | answer |
+|---|---|---|---|---|---|---|
+| 0.7 | 0.2 | 0.2 | 0 | 0.2 | 16 s | `CavityUncertified` (the pair budget) |
+| 0.71258 | 0.20361 | 0.18477 | 0.00056 | 0.22267 | 18 s | `CavityCrosses` |
+| 0.71258 | 0.20361 | 0.18477 | 0 | 0.22267 | 23 s | `CavityCrosses` |
+| 0.71258 | 0.20361 | 0.18477 | 0.01 | 0.22267 | 27 s | `CavityUncertified` |
+
+A void on the rod's axis is refused in 0.02 s, and one that has room there
+shells in 0.03 s. That the probe sites are the cause here is read off the code
+and not traced. P1 since then: a person waits for that refusal, and the switch
+to asking at `f64` will meet it on every such body.

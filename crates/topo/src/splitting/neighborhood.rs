@@ -7,8 +7,8 @@
 //! from its far vertex's record (a straight edge's interior is its
 //! chord), every other bound's through the one bound-side reading
 //! ([`crate::bound_side::read_plane_side`], with its descent), its error
-//! vocabulary, and the carriers it cuts (plane, cylinder, cone,
-//! spline).
+//! vocabulary, and the carriers it cuts (plane, cylinder of either
+//! section, cone, spline).
 //!
 //! # Sector geometry under OUR conventions (derived, mirror-checked)
 //!
@@ -45,7 +45,7 @@ impl SectorFaceError {
     /// A spline wall with no one normal at the vertex, or whose image of
     /// the corner was not read, refuses as the section of that wall not
     /// read ([`super::WallSectionFault::NoNormal`]).
-    pub(crate) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
+    pub(in crate::splitting) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
         match self {
             Self::Pending { face } => SplitReduceError::PendingFace { face },
             Self::Crease {
@@ -74,7 +74,11 @@ impl SectorFaceError {
 
 impl StarFault {
     /// The split's refusal of `vertex`, whose star the walk did not read.
-    pub(crate) fn split_refusal(self, vertex: VertexKey, band: Band) -> SplitReduceError {
+    pub(in crate::splitting) fn split_refusal(
+        self,
+        vertex: VertexKey,
+        band: Band,
+    ) -> SplitReduceError {
         let sliver = |face, diag| SplitReduceError::SliverSector {
             vertex,
             face,
@@ -119,6 +123,7 @@ pub(super) fn split_star<T: Decide>(
         let kind = match s.carrier {
             SectorCarrier::Plane
             | SectorCarrier::Cylinder
+            | SectorCarrier::EllipticCylinder
             | SectorCarrier::Cone
             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,

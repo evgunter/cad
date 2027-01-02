@@ -22,7 +22,7 @@
 //! radius, at `geom_brep::MeridianRead::OnSurface`
 //! (`work/boxfinish/a-radial-distance-and-a-rulings-azimuth-recover-the-radius-through-a-root.md`)
 //! and `geom_brep::SphereFaceRead::CircleFit`
-//! (`work/boxfinish/a-spheres-circle-fit-recovers-the-radius-through-a-root.md`).
+//! (`work/boxwidth/a-spheres-circle-fit-recovers-the-radius-through-a-root.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::cell::Cell;

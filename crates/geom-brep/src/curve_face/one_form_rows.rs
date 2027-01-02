@@ -253,9 +253,10 @@ fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
             equatorial: mid(equatorial),
             polar: mid(polar),
         },
-        CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
-            cos2: mid(cos2),
-            sin2: mid(sin2),
+        CanonicalSurface::Cone { radius, sin, cos } => CanonicalSurface::Cone {
+            radius: mid(radius),
+            sin: mid(sin),
+            cos: mid(cos),
         },
         CanonicalSurface::Torus { major, minor } => CanonicalSurface::Torus {
             major: mid(major),
@@ -367,7 +368,7 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
 /// The conic distance's step on a torus, `F` and its three derivatives.
 fn step_jet(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<[f64; 4]> {
     let conic = c.conic().unwrap();
-    let surface = conic_distance::Surface::of(s).filter(|s| s.steps_the_quartic().is_some())?;
+    let surface = conic_distance::Surface::of(s).filter(|s| s.step().is_some())?;
     Some(ConicDistance::new(&conic, surface).step_jet(theta))
 }
 

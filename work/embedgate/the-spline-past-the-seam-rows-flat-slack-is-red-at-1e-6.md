@@ -2,8 +2,9 @@
 id: the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6
 kind: issue
 title: The spline-past-the-seam row holds a flat 1e-11 slack, and at 1e-6 reads 7.7e-10
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P2
 cost: E
 ---
@@ -40,3 +41,10 @@ BORDERS' PR 10527 (`91b1e93a097`) moved where the row stops at 1e-6. On main `f0
     FaceKey(2v3): [(-1.5327708190452132, 0.29227184707957043), (-1.5707963286492026, 1.5707963310063975)] read [(-1.5327708190452132, 0.29227184707957043), (-1.5707963283679254, 1.570796330862417)]
 
 The pin is moved to that reading. Its default-ε red is held on BORDERS' `main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`.
+
+## Closed (2026-12-29, BORDERS)
+
+The row states no slack on how far a bound moves. A bound within the run's ε of
+a line, in metres by the donut's own radii, is the line to the bit. It passes at
+1e-9 and 1e-6, unpinned: `clearance::past_line` was at fault for the readings off
+the line (`main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`).

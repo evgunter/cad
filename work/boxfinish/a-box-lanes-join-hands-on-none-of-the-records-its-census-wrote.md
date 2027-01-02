@@ -2,7 +2,7 @@
 id: a-box-lanes-join-hands-on-none-of-the-records-its-census-wrote
 kind: issue
 title: An assembly inside an assembly: at a box scalar the outer one never sees the contacts the inner one recorded
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: M

@@ -645,14 +645,16 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         )
         .into()
     };
-    let screw = |stance| Node::Sweep {
+    let screw = |stance, extent| Node::Sweep {
         section: nid(1).into(),
         motion: editor_core::SweepMotion::Screw {
             stance,
             climb: len(-0.5),
-            turns: Formula::scalar(1.5).expect("a finite number of turns"),
+            extent,
         },
     };
+    let turns =
+        || editor_core::ScrewExtent::Turns(Formula::scalar(1.5).expect("a finite number of turns"));
     nodes.extend([
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
         editor_core::test_support::straight_path(1.0),
@@ -728,11 +730,18 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                 heading: ang(0.25),
             },
         },
-        screw(editor_core::ScrewStance::Beside { axis: line() }),
-        screw(editor_core::ScrewStance::Around { axis: line() }),
-        screw(editor_core::ScrewStance::Across {
-            at: [len(2.0), len(3.0)],
-        }),
+        screw(editor_core::ScrewStance::Beside { axis: line() }, turns()),
+        screw(editor_core::ScrewStance::Around { axis: line() }, turns()),
+        screw(
+            editor_core::ScrewStance::Around { axis: line() },
+            editor_core::ScrewExtent::Length(len(4.0)),
+        ),
+        screw(
+            editor_core::ScrewStance::Across {
+                at: [len(2.0), len(3.0)],
+            },
+            turns(),
+        ),
         Node::Fillet {
             radius: len(0.1),
             selection: editor_core::Operand::select(nid(1), Vec::new()),
@@ -741,10 +750,15 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             distance: len(0.1),
             selection: editor_core::Operand::select(nid(1), Vec::new()),
         },
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(nid(1), Vec::new()),
-        },
+        Node::shell(nid(1), len(0.1), None),
+        Node::shell(
+            nid(1),
+            len(0.1),
+            fixture::flat(vec![fixture::fname(
+                nid(1),
+                editor_core::RoleSeg::Cap(editor_core::CapEnd::End),
+            )]),
+        ),
         Node::Draft {
             walls: editor_core::Operand::select(nid(1), Vec::new()),
             neutral: nid(2).into(),

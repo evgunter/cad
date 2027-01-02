@@ -2,7 +2,7 @@
 id: the-glue-door-answers-clear-for-kinds-whose-tangency-it-has-no-reader-for
 kind: issue
 title: The glue door answers clear for kinds whose tangency along a line it has no reader for
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M

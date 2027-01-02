@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
+use geom_brep::FaceSense;
 use geom_core::spline::KnotVector;
 use geom_core::work::{Cap, Counted};
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
@@ -2215,4 +2216,81 @@ fn a_spot_that_the_search_misses_is_refused_as_not_found() {
         why.end().standing(at_rest),
         Ok(geom_core::ladder::Refusal::Limit)
     );
+}
+
+/// **A point of the sheet is placed by the loops round it**, wherever it is
+/// read along the places given: inside a square, outside it, and unread where
+/// an edge of the square stands within 3ε of it.
+///
+/// *Breaks if* the clearance is not asked, or is asked against 1ε alone.
+#[test]
+fn a_point_is_placed_by_the_loops_round_it() {
+    let sheet = plane(0.0, 4.0);
+    let eps = eps();
+    let square = [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]];
+    for (x, want) in [
+        (2.0, Some(true)),
+        (0.0, Some(false)),
+        (3.5, Some(false)),
+        (1.0, None),
+        (1.0 + 2.5 * eps, None),
+        (1.0 - 2.5 * eps, None),
+        (1.0 + 4.0 * eps, Some(true)),
+        (1.0 - 4.0 * eps, Some(false)),
+    ] {
+        for loops in [polygon(&square), back(&polygon(&square))] {
+            let stated = Loop {
+                pieces: &loops,
+                rows: &[],
+            };
+            let domain = Rect {
+                u: (0.0, 4.0),
+                v: (0.0, 4.0),
+            };
+            let sheet = Sheet::of(
+                Net::of(&sheet),
+                (domain, [0.0; 2]),
+                [None; 2],
+                &[stated],
+                None,
+                witness(),
+            )
+            .unwrap();
+            let point = Point3::new(x, 2.0, 0.0);
+            let clear = sheet.stands_off(point, witness()).unwrap();
+            let read = clear.then(|| sheet.holds_a_point([[x, 2.0]])).flatten();
+            assert_eq!(read, want, "x = {x}");
+        }
+    }
+}
+
+/// **Loops that wind a channel once in all hold the end on their left**: about
+/// the chart normal, `+v` of a turn along `+u` and `−u` of one along `+v`, and
+/// the other end about the other normal. Nothing is said of loops that turn
+/// twice, or not at all, or both ways, nor on a chart that is open along the
+/// turn or closed across it.
+#[test]
+fn a_turn_holds_the_end_on_its_left() {
+    use geom_brep::ChartAxis::{U, V};
+    use geom_brep::ChartEnd::{High, Low};
+    let d = |u, v| crate::joint::Deck { u, v, twin: false };
+    let (round_u, round_v) = ([true, false], [false, true]);
+    for (decks, across, closed, want) in [
+        (vec![d(1, 0)], V, round_u, Some(High)),
+        (vec![d(-1, 0), d(0, 0)], V, round_u, Some(Low)),
+        (vec![d(0, 1)], U, round_v, Some(Low)),
+        (vec![d(0, -1)], U, round_v, Some(High)),
+        (vec![d(1, 0), d(1, 0), d(-1, 0)], V, round_u, Some(High)),
+        (vec![d(1, 0), d(-1, 0)], V, round_u, None),
+        (vec![d(2, 0)], V, round_u, None),
+        (vec![d(1, 1)], V, round_u, None),
+        (vec![d(1, 0)], V, [true, true], None),
+        (vec![d(1, 0)], V, [false, false], None),
+        (vec![d(1, 0)], U, round_u, None),
+    ] {
+        let of = |sense| super::super::end_on_the_left(&decks, across, closed, sense);
+        let other = want.map(|end| if end == High { Low } else { High });
+        assert_eq!(of(FaceSense::ALONG), want, "{decks:?}");
+        assert_eq!(of(FaceSense::ALONG.reversed()), other, "{decks:?} reversed");
+    }
 }

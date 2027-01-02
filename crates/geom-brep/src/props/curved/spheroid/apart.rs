@@ -21,7 +21,8 @@
 //! given them.
 //!
 //! Two edges of a loop that share a vertex are on circles that meet at most
-//! once more, and are asked whether that is on both ([`Stretch::part_once`]).
+//! once more, and are asked whether that is on both ([`Stretch::part_once`]),
+//! or are asked by their pieces where the two circles all but agree.
 //! Two that share both of their vertices have nothing left to meet at.
 //!
 //! **In whose metres.** The least height of an arc over a plane is read on
@@ -124,6 +125,18 @@ impl<T: Real> Arc<T> {
         let half = self.half / T::integer(PIECES);
         let from = self.mid - self.half;
         (0..PIECES).map(move |i| self.over(from + half * T::integer(2 * i + 1), half))
+    }
+
+    /// Its first quarter turn from an end, or as much as it has, and what is
+    /// left of it, which may be the other end alone.
+    fn quarter_from(self, end: usize) -> [Self; 2] {
+        let near = self.half.min(T::pi() * T::from_f64(0.25));
+        let left = (self.half - near).max(T::zero());
+        let inward = |turn: T| if end == 0 { turn } else { -turn };
+        [
+            self.over(self.mid - inward(self.half - near), near),
+            self.over(self.mid + inward(near), left),
+        ]
     }
 
     /// How far a point of it is from its middle, at most.
@@ -310,15 +323,16 @@ impl<T: Decide> Stretch<T> {
     /// either, since what one bends to the one side the other bends to the
     /// other.
     ///
-    /// Two arcs along one circle have no such side. They go on from each
-    /// other, a turn back being a cusp ([`super::super::require_cusps_free`]),
-    /// and are apart where they leave some of the circle's turn.
+    /// That is a distance to a plane, and so nothing where the planes all but
+    /// agree: two arcs along one circle, or that go on nearly straight. Those
+    /// are asked by their pieces ([`Self::go_on`]).
     fn part_once(
         self,
         p: &Arc<T>,
         q: &Arc<T>,
         [i, j]: [usize; 2],
         band: Band,
+        pairs: &mut usize,
     ) -> Result<(), PropsError> {
         // The way in from the vertex, along the parameter or against it.
         let inward = |end: usize, x: T| if end == 0 { x } else { -x };
@@ -334,26 +348,41 @@ impl<T: Decide> Stretch<T> {
         match read {
             Ok(Sign::Positive) => return Ok(()),
             Ok(Sign::Negative) => return Err(MEET),
-            // discard: not-a-search — held in `read`, and the answer unless the
-            // two are along one circle
+            // discard: not-a-search — held in `read`, and the answer where the
+            // pieces show nothing
             Ok(Sign::Zero) | Err(_) => {}
         }
-        let on = |arc: &Arc<T>, other: &Arc<T>| {
-            let plane = other.plane();
-            arc.pieces().all(|piece| {
-                let [over, under] = piece.clear_of(plane);
-                let most = (-over).max(-under);
-                self.beside(&piece, plane.n, most, band) != Ok(true)
-            })
-        };
-        if on(p, q) || on(q, p) {
-            let left = T::tau() - (p.half + q.half) * T::from_f64(2.0);
-            let least = self.radius.get() * self.ratio().min(T::one());
-            if self.side_of(left * p.radius.min(q.radius) * least, band)? == Sign::Positive {
-                return Ok(());
-            }
+        if self.go_on(p, q, [i, j], band, pairs)? {
+            return Ok(());
         }
         read.and(Err(MEET))
+    }
+
+    /// **Whether two arcs from one vertex are seen to go on from each other
+    /// there and to stay apart.** A quarter turn's chords are within an eighth
+    /// of a turn of where the arc leaves for. So where the two leave at over
+    /// a right angle, their first quarters meet at the vertex alone, and what
+    /// is left of each is apart from the other as any pair is.
+    fn go_on(
+        self,
+        p: &Arc<T>,
+        q: &Arc<T>,
+        [i, j]: [usize; 2],
+        band: Band,
+        pairs: &mut usize,
+    ) -> Result<bool, PropsError> {
+        let ([near_p, far_p], [near_q, far_q]) = (p.quarter_from(i), q.quarter_from(j));
+        // Each arc's way out through the vertex.
+        let out = |arc: &Arc<T>, end: usize| arc.ends()[1 - end].n;
+        let past = -out(p, i).dot(out(q, j)) * near_p.reach().min(near_q.reach());
+        let least = self.radius.get() * self.ratio().min(T::one());
+        if self.side_of(past * least, band) != Ok(Sign::Positive) {
+            return Ok(false);
+        }
+        for (p, q) in [(near_p, far_q), (far_p, near_q), (far_p, far_q)] {
+            self.pair_apart(&p, &q, band, pairs)?;
+        }
+        Ok(true)
     }
 
     /// Whether a plane shows the two apart. An escalation is kept in
@@ -431,7 +460,7 @@ impl<T: Decide> OnSphere<T> {
                     if i != *j || !joined {
                         by.pair_apart(p, q, band, pairs)?;
                     } else if let Some(at) = shared(e.tags, other.tags) {
-                        by.part_once(p, q, at, band)?;
+                        by.part_once(p, q, at, band, pairs)?;
                     }
                 }
                 edges.push((i, e));
@@ -497,6 +526,28 @@ mod tests {
             let lean = great((z - x * 0.5).normalize(), y, (-0.7, 0.7));
             let half = great(z, x, (1.5, 2.3));
             assert!(by.passes(&lean, &half, band()), "{polar}");
+        }
+    }
+
+    /// **Two arcs that go on nearly straight through their vertex are asked
+    /// past it**: along one circle, or on two whose planes stand no further
+    /// than the band from each other, apart where they leave some of the turn between their
+    /// far ends and refused where they lap.
+    ///
+    /// Mutant: what is left past their first quarters not asked.
+    #[test]
+    fn two_arcs_that_go_on_straight_are_asked_past_their_vertex() {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        for polar in [0.1, 1.0, 10.0] {
+            for lean in [0.0, 1e-10, 3e-9, 1e-8] {
+                let p = great(z, x, (0.0, 3.5));
+                let leans = (z + y * (lean / f64::max(1.0, polar))).normalize();
+                for (back, apart) in [(1.0, true), (2.7, true), (2.9, false)] {
+                    let q = great(leans, x, (-back, 0.0));
+                    let got = stretch(polar).part_once(&p, &q, [0, 1], band(), &mut 0);
+                    assert_eq!(got.is_ok(), apart, "{polar} {lean} {back}: {got:?}");
+                }
+            }
         }
     }
 

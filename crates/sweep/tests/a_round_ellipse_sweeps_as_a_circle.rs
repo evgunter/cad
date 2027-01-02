@@ -50,7 +50,7 @@ fn sound(body: &topo::Body<f64>, what: &str) {
 fn extruded(lp: ProfileLoop<f64>, what: &str) {
     let pull = Extrusion::Distance {
         depth: 1.0,
-        slide: Vec2::new(0.0, 0.0),
+        slide: None,
         side: ExtrudeSide::Along,
     };
     let built = sweep::extrude(&validated(lp), pull, Tol::witness())
@@ -82,7 +82,7 @@ fn past_the_circle_only_the_unbuilt_wall_refuses() {
     for step in [-20.0, -3.0, -0.51, 0.51, 3.0, 20.0] {
         let pull = Extrusion::Distance {
             depth: 1.0,
-            slide: Vec2::new(0.0, 0.0),
+            slide: None,
             side: ExtrudeSide::Along,
         };
         let got = sweep::extrude(&validated(whole(0.0, step)), pull, Tol::witness());

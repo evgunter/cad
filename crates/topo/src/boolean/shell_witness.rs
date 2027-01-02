@@ -1,12 +1,14 @@
 //! **What an uncut cell complex is to the other operand** — a set of
 //! faces of one operand that the other operand's boundary does not
-//! cut. Two answers come from three sources, and they are asked in order:
+//! cut. Two answers come from these sources, and they are asked in order:
 //!
 //! 1. **a side**, In or Out, from the complex's own points
 //!    (the cell-dimension witness ladder, [`complex_side`]);
-//! 2. for a whole shell of which no point finds one, **a side** from the
-//!    lines along which it can leave the other boundary ([`beside_edges`]);
-//! 3. for one of which no line does either ([`Against::NoSide`]),
+//! 2. for a whole shell of which no corner, edge middle or point inside a
+//!    flat face finds one, **a side** from the lines along which it can
+//!    leave the other boundary ([`beside_edges`]), and where no line does,
+//!    from a point inside a spline face;
+//! 3. for one of which none does either ([`Against::NoSide`]),
 //!    **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
 //!    ([`on_verdict`], [`check_mutual`]).
@@ -37,7 +39,9 @@
 //! refusal is raised only once the body is built and gated
 //! (`ops::Joined::Connected`'s `interior_loops`). So a side read here of a
 //! complex that such a loop crosses may be wrong, and the operation then
-//! refuses: no result rests on it.
+//! refuses: no result rests on it. A wrong side would first stop the zip or
+//! the gate as a kernel fault, so where the guard refused, no point inside a
+//! spline face is asked, for a role or for a shell (`join::UncutLoops`).
 //!
 //! # The side: the witness ladder
 //!
@@ -64,14 +68,17 @@
 //! the other solid's faces that rest on the shell's, and the shell's own.
 //! From such a line the face runs into the other solid's material or out of
 //! it, and no point is chosen inside a face, so a box reads what its members
-//! do. **Two lines that read two sides refuse**, both named
+//! do. That is why the lines go ahead of the ladder's fourth rung, a point
+//! chosen inside a spline face. **Two lines that read two sides refuse**, both named
 //! ([`ShellOpen::Parted`]): with no crossing found between them, what tells
 //! them apart is below what a crossing is read at. No drawn body reaches it.
 //!
-//! *Not yet*: a face that leaves the other boundary tangent to it
-//! (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
-//! or a spline face, whose normal no point of its edge gives
-//! (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+//! No line reads a face that leaves the other boundary tangent to it, nor a
+//! spline face, whose normal no point of its edge gives. What sides those is
+//! a point of the inside: a flat face's, ahead of the lines, or a spline
+//! one's, after them. *Not yet*: a face of another curved kind that leaves
+//! the boundary tangent to it
+//! (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 //!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
@@ -99,18 +106,23 @@
 //! orientations, no partner covered back — the boolean refuses
 //! [`BooleanError::CoincidentShell`].
 //!
-//! *Not yet*: a settled pair whose faces only touch is taken for one that
-//! covers, so a shell that has one beside its twin refuses
-//! (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
+//! **A pair covers where its two faces share area** ([`covers`]). Two faces of
+//! one plane that meet along a line, or at a corner, are settled one carrier
+//! too, and neither lies on the other there. So each pair of the shell is
+//! asked how the two meet, of the reader that asks it wherever a verdict put
+//! two faces on one carrier ([`super::region_meeting`]), and one that only
+//! touches is no pair of the shell's.
 //!
-//! A shell whose faces off the other boundary are all curved reaches
-//! the `On` question too, since the ladder takes an interior witness on
-//! a planar face only: on a curved face its witnesses are the face's
-//! vertices and its edges' midpoints. Such a shell reads `On` where each
-//! of its faces is settled one carrier with a face of the other (by the
-//! glue door's margin, a declaration or the recipe) and every one of
-//! those witnesses lies on the other's boundary. Two faces on one
-//! carrier whose patches differ read `On` only where their edges
+//! *Not yet*: a pair that reader cannot read, a spline wall's first, is
+//! taken for one that covers
+//! (`work/nearcopy/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
+//!
+//! A shell may reach the `On` question with a face off the other
+//! boundary: one that offers no point of its inside, or whose one could
+//! not be read ([`crate::stands`], rungs 3 and 4). Such a shell reads `On`
+//! where each of its faces is settled one carrier with a face of the other
+//! (by the glue door's margin, a declaration or the recipe). Two faces on
+//! one carrier whose patches differ read `On` only where their edges
 //! coincide as well; where an edge of one leaves the other solid's
 //! boundary, its midpoint sides the shell. Any other such shell refuses
 //! typed.
@@ -120,7 +132,10 @@ use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
 use super::CarrierUse;
-use super::join::{Across, BesideLine, Line};
+use super::join::{Across, BesideLine, Line, UncutLoops};
+use super::overlap::{
+    CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeets, region_meeting,
+};
 use super::{
     BooleanError, BooleanOp, Operand, ReductionContacts, RidingEdge, SettledPair, SideCode,
 };
@@ -130,8 +145,8 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces, point_in_solid_of,
 };
-use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
-use geom_core::ladder::{Climb, Ranked, climb_agreeing};
+use crate::stands::{LadderRefusal, Reading, Route, Rungs, Strict, Witness, ladder};
+use geom_core::ladder::{Climb, Ranked, Refusal, climb_agreeing};
 
 geom_core::decisions! {
     /// Where a cell complex of one operand stands against the other.
@@ -143,6 +158,9 @@ geom_core::decisions! {
         /// of it to, where the edge lies in that other face
         /// ([`super::join::beside_line`]).
         BesideLine,
+        /// Whether the shell lies on a shell of the other operand, and which
+        /// way the two face ([`on_verdict`]).
+        On,
     }
 }
 
@@ -154,10 +172,11 @@ pub(super) enum Against {
     /// the boundary by, reads it.
     Off(Strict),
     /// No witness found a side, and none was refused. Each point the
-    /// complex offers lies on the boundary; it may offer none (a closed
-    /// curved face), or a face of it none (a curved one, or a flat one where
-    /// no point tried is certified in it: [`crate::stands`]). A point tried
-    /// and left undecided is said beside the answer ([`complex_side`]). So it
+    /// complex offers lies on the boundary; a face of it may offer none of
+    /// its inside, where no point tried is certified in it
+    /// ([`crate::stands`]). A point tried and left undecided, or a spline
+    /// face's that was refused, is said beside the answer
+    /// ([`complex_side`]). So it
     /// is no claim that the complex lies on the boundary: a caller that needs
     /// that asks it ([`on_verdict`]).
     NoSide,
@@ -186,10 +205,10 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
-/// off its first decisive witness ([`crate::stands::ladder`]), and where none
-/// decides off the lines it can leave that boundary by ([`beside_edges`]).
-/// Those are asked of a whole shell, which `settled` hands in with its key:
-/// where it is `None`, no line is.
+/// off its first decisive witness ([`crate::stands::ladder`]). Where none
+/// decides, a whole shell is asked beside the lines it can leave that
+/// boundary by ([`beside_edges`]), and then for a point inside a spline face
+/// ([`Asked`]).
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
 /// boundary. Each caller says at its call what proves it, or what refuses
@@ -221,8 +240,8 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
+    asked: Asked<'_, T>,
     (other, other_operand): (&Indexed<'_, T>, Operand),
-    settled: Option<(ShellKey, Settled<'_, T>)>,
     band: Band,
     tol: Tol,
 ) -> Result<Against, BooleanError> {
@@ -240,7 +259,14 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
-        let t = match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+        let climb = |rungs| {
+            ladder(body, faces, (rungs, Route::Dropped), band, probe).map_err(Unsided::Refused)
+        };
+        let rungs = match asked {
+            Asked::Region(rungs) => rungs,
+            Asked::Shell(..) => Rungs::BelowSpline,
+        };
+        let t = match climb(rungs)? {
             Reading::Side(side) => return Ok(Said(Some(side))),
             Reading::Undecided(t) => t,
         };
@@ -251,14 +277,23 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
                 Err(Unsided::Undecided(t))
             }
         };
-        let Some((shell, settled)) = settled else {
+        let Asked::Shell(shell, settled) = asked else {
             return along(t);
         };
         let beside = beside_edges(body, faces, (other, other_operand), settled, band);
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
-            Beside::Along => along(t),
-            Beside::Undecided => Err(Unsided::Undecided(t)),
+            nothing @ (Beside::Along | Beside::Undecided) => {
+                if settled.uncut == UncutLoops::Excluded
+                    && let Reading::Side(side) = climb(Rungs::SplineAlone)?
+                {
+                    return Ok(Said(Some(side)));
+                }
+                match nothing {
+                    Beside::Along => along(t),
+                    _ => Err(Unsided::Undecided(t)),
+                }
+            }
             Beside::Parted(edges) => Err(Unsided::Refused(BooleanError::ShellWitnessExhausted {
                 operand: other_operand.other(),
                 shell,
@@ -276,6 +311,17 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// Which complex [`complex_side`] is asked of, and so what it reads.
+#[derive(Clone, Copy)]
+pub(super) enum Asked<'a, T: geom_core::Real> {
+    /// A region of a face, on these rungs of the ladder alone: the caller
+    /// has readings of its own between them.
+    Region(Rungs),
+    /// A whole shell, by its key: the ladder's rungs below the spline one,
+    /// then the lines it can leave the boundary by, then the spline one.
+    Shell(ShellKey, Settled<'a, T>),
+}
+
 /// What the reduction settled between a shell's faces and the other
 /// operand's, which the question of a shell on the other boundary reads.
 #[derive(Clone, Copy)]
@@ -287,6 +333,10 @@ pub(super) struct Settled<'a, T: geom_core::Real> {
     pub riding: &'a [RidingEdge],
     /// The other operand's working copy, whose edges they name.
     pub working: &'a Body<T>,
+    /// Whether a section loop may cross the shell uncut: then no point inside
+    /// a spline face of it is asked. None can where the boundaries have no
+    /// crossing.
+    pub uncut: UncutLoops,
 }
 
 /// What [`beside_edges`] read.
@@ -420,9 +470,9 @@ pub(super) enum ShellVerdict {
 /// ([`BooleanError::ShellWitnessExhausted`]).
 ///
 /// The façade does not carry this rung (`scripts/payload-rung-sweep.py` cites
-/// this paragraph): either case ends in one recourse, and the sentence says
+/// this paragraph): each case ends in one recourse, and the sentence says
 /// which case it is. The falsifier is a caller that acts on the case.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum ShellOpen {
     /// No point of the shell reads a side: the first reading in band,
     /// evidence about one witness and not the cause, which is that none
@@ -434,6 +484,17 @@ pub enum ShellOpen {
     /// is read at, and neither side is taken. Each is an edge of its
     /// operand's working copy.
     Parted([(Operand, EdgeKey); 2]),
+    /// No point or line of the shell reads a side, and whether these two faces
+    /// share area or only touch is in band ([`covers`]): the shell's own, and
+    /// one of the other operand's that a verdict put on its carrier.
+    Pair {
+        /// The shell's face.
+        face: FaceKey,
+        /// The other operand's.
+        other: FaceKey,
+        /// What was left undecided.
+        why: Box<OverlapRefusal>,
+    },
 }
 
 /// What a shell's settled coincidence pairs say about its orientation
@@ -486,18 +547,21 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     // The premise: the containment fallback runs only where the operands'
     // boundaries were found to have no crossing. `setopfinish` asks of a
     // component that met none of those the join cut, and a loop that crosses
-    // it inside a face refuses the operation after (module docs).
+    // it inside a face refuses the operation after (module docs): `settled`
+    // says whether one may.
     let t = match complex_side(
         body,
         faces,
+        Asked::Shell(shell, settled),
         (other, operand.other()),
-        Some((shell, settled)),
         band,
         tol,
     )? {
         Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
         Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),
-        Against::NoSide => return on_verdict((shell, operand), faces, other, settled.pairs),
+        Against::NoSide => {
+            return on_verdict((body, shell, operand), faces, other, settled.pairs, band);
+        }
         Against::Undecided(t) => t,
     };
     let exhausted = |first| {
@@ -517,44 +581,94 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// What [`on_verdict`]'s question answers: the partner and how the two face, or
+/// why there is none.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct LiesOn(Result<(ShellKey, CarrierUse), ShellOrientation>);
+
+impl k_stats::Answer for LiesOn {
+    fn says(self) -> k_stats::Says {
+        match self.0 {
+            Ok((_, verdict)) if verdict.aligned() => geom_core::Sign::Positive,
+            Ok(_) => geom_core::Sign::Negative,
+            Err(_) => geom_core::Sign::Zero,
+        }
+        .says()
+    }
+}
+
 /// **The `On` question, this shell's half** (module docs): is every
-/// face of `shell` in a settled coincidence pair with a face of exactly
+/// face of `shell` covered ([`covers`]) by a face of exactly
 /// one shell of `other`, at one orientation? The other half — that
 /// shell answering the same of this one — is [`check_mutual`]'s.
 ///
 /// Coverage, not counts: a face may pair with several faces of the
 /// partner, and the partner's faces with several of this shell's.
-fn on_verdict<T: Decide>(
-    (shell, operand): (ShellKey, Operand),
+///
+/// It is one question, and the record holds its answer.
+fn on_verdict<T: Decide + crate::props::AtRestPolicy>(
+    (body, shell, operand): (&Body<T>, ShellKey, Operand),
     faces: &[FaceKey],
     other: &Body<T>,
     coincident: &[SettledPair],
+    band: Band,
 ) -> Result<ShellVerdict, BooleanError> {
-    let refuse = |orientation| BooleanError::CoincidentShell {
-        operand,
-        shell,
-        orientation,
-    };
     let mine: BTreeSet<FaceKey> = faces.iter().copied().collect();
-    // (this shell's face, the paired face's shell, the relation)
-    let mut pairs: Vec<(FaceKey, ShellKey, CarrierUse)> = Vec::new();
-    for p in coincident {
-        let (f, g) = match operand {
-            Operand::A => (p.a, p.b),
-            Operand::B => (p.b, p.a),
-        };
-        if mine.contains(&f) {
+    let read: Result<_, BooleanError> = k_stats::asked_bare(ShellWitnessRead::On, || {
+        // (this shell's face, the paired face's shell, the relation)
+        let mut pairs: Vec<(FaceKey, ShellKey, CarrierUse)> = Vec::new();
+        for p in coincident {
+            let (f, g) = match operand {
+                Operand::A => (p.a, p.b),
+                Operand::B => (p.b, p.a),
+            };
+            if !mine.contains(&f) {
+                continue;
+            }
             let theirs = other
                 .get_face(g)
                 .map(|f| f.shell)
                 .ok_or(BooleanError::JoinDesync {
                     what: "a settled pair names a face the other operand lacks",
                 })?;
-            pairs.push((f, theirs, p.verdict));
+            let covered = covers((body, f), (other, g), p.verdict, band).map_err(|why| match why {
+                Uncovered::Open(why) => BooleanError::ShellWitnessExhausted {
+                    operand,
+                    shell,
+                    on_boundary: 0,
+                    in_band: 0,
+                    open: ShellOpen::Pair {
+                        face: f,
+                        other: g,
+                        why,
+                    },
+                },
+                Uncovered::Contradicts(what) => BooleanError::JoinDesync { what },
+            });
+            if covered? {
+                pairs.push((f, theirs, p.verdict));
+            }
         }
+        Ok(LiesOn(lies_on(faces, &pairs)))
+    });
+    match read?.0 {
+        Ok((partner, verdict)) => Ok(ShellVerdict::On { partner, verdict }),
+        Err(orientation) => Err(BooleanError::CoincidentShell {
+            operand,
+            shell,
+            orientation,
+        }),
     }
+}
+
+/// The one shell that covers each of `faces`, and how it faces them, by the
+/// covering `pairs`: a face, the shell of the one that covers it, the relation.
+fn lies_on(
+    faces: &[FaceKey],
+    pairs: &[(FaceKey, ShellKey, CarrierUse)],
+) -> Result<(ShellKey, CarrierUse), ShellOrientation> {
     if let Some(&face) = faces.iter().find(|&&f| !pairs.iter().any(|q| q.0 == f)) {
-        return Err(refuse(ShellOrientation::Unpaired { face }));
+        return Err(ShellOrientation::Unpaired { face });
     }
     let orientation = |within: Option<ShellKey>| {
         let mut read = pairs
@@ -566,22 +680,66 @@ fn on_verdict<T: Decide>(
             _ => Err(ShellOrientation::Mixed),
         }
     };
-    let named =
-        |read: Result<CarrierUse, ShellOrientation>| read.map_or_else(|mixed| mixed, facing);
     let mut partners: Vec<ShellKey> = pairs.iter().map(|q| q.1).collect();
     partners.sort();
     partners.dedup();
     partners.retain(|&s| {
-        mine.iter()
+        faces
+            .iter()
             .all(|&f| pairs.iter().any(|q| q.0 == f && q.1 == s))
     });
     let [partner] = partners[..] else {
-        return Err(refuse(named(orientation(None))));
+        return Err(orientation(None).map_or_else(|mixed| mixed, facing));
     };
-    match orientation(Some(partner)) {
-        Ok(verdict) => Ok(ShellVerdict::On { partner, verdict }),
-        Err(mixed) => Err(refuse(mixed)),
-    }
+    orientation(Some(partner)).map(|verdict| (partner, verdict))
+}
+
+/// Why [`covers`] did not answer.
+enum Uncovered {
+    /// The reading is in band, or stopped at a cap.
+    Open(Box<OverlapRefusal>),
+    /// It contradicts the verdict that put the two on one carrier, or a key
+    /// does not resolve: a kernel fault.
+    Contradicts(&'static str),
+}
+
+/// **Whether two faces a verdict put on one carrier share area**, by
+/// [`super::region_meeting`], the other's sense turned where the two are
+/// opposed.
+///
+/// *Not yet*: a pair that reader has no reading of is taken to (module docs): a
+/// spline wall's, one with no boundary edge, and one whose reading ends at a
+/// limit that no tolerance moves ([`Refusal::Limit`]). One that ends at a cap
+/// stays open.
+fn covers<T: crate::props::AtRestPolicy>(
+    (body, face): (&Body<T>, FaceKey),
+    (other, its): (&Body<T>, FaceKey),
+    verdict: CarrierUse,
+    band: Band,
+) -> Result<bool, Uncovered> {
+    use OverlapUnread as U;
+    let its = CarrierRegion::new(other, RegionCell::Face(its), !verdict.aligned());
+    let met = region_meeting(CarrierRegion::face(body, face), its, band)
+        .and_then(|met| met.at_least(RegionMeets::Area));
+    met.or_else(|why| match why {
+        OverlapRefusal::StaleFace { .. }
+        | OverlapRefusal::OppositeSenses
+        | OverlapRefusal::Unread(U::SquareNormals | U::OffCarrier | U::TornBoundary) => {
+            Err(Uncovered::Contradicts(
+                "two faces settled one carrier read as on two, or no longer resolve",
+            ))
+        }
+        OverlapRefusal::SplineCarrier { .. } | OverlapRefusal::Unread(U::NoBoundaryEdge) => {
+            Ok(true)
+        }
+        why => match why.refusal() {
+            Ok(Refusal::Limit) => Ok(true),
+            Err(_) if !matches!(why, OverlapRefusal::Senses(_)) => Err(Uncovered::Contradicts(
+                "a face settled one carrier with another could not be walked",
+            )),
+            _ => Err(Uncovered::Open(Box::new(why))),
+        },
+    })
 }
 
 /// How a shell whose settled pairs share `verdict` faces its partner.
@@ -720,9 +878,8 @@ pub(super) fn debug_assert_contacts_undecisive<T: Decide + crate::props::AtRestP
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::CarrierUse;
-    use super::{ShellOrientation, ShellVerdict, on_verdict};
-    use crate::boolean::{BooleanError, BooleanResult, Operand, SettledPair};
+    use super::{CarrierUse, ShellOrientation, lies_on};
+    use crate::boolean::BooleanResult;
     use crate::entity::{FaceKey, ShellKey};
     use crate::test_support::finished;
     use crate::test_support_fixtures::brick;
@@ -730,14 +887,13 @@ mod tests {
     use geom_core::Tol;
 
     /// **A partner covers the whole shell, not part of it.** A unit
-    /// block S against a body of two disjoint blocks P1 and P2, with a
-    /// settled-pair list handed in: five of S's faces pair into P1, the
-    /// sixth only into P2, and every face of P1 pairs back into S. P1
+    /// block S against a body of two disjoint blocks P1 and P2, by a list
+    /// of covering pairs handed in: five of S's faces into P1, the
+    /// sixth only into P2, and every face of P1 back into S. P1
     /// would read `On` back, so only the coverage filter in
-    /// [`on_verdict`] keeps S from being called `On` P1 with a face
-    /// lying on P2. The reduction is not known to produce such a list
-    /// (an unsettled face lying on P1's twin refuses first), so the list
-    /// is built here rather than reached.
+    /// [`lies_on`] keeps S from being called `On` P1 with a face
+    /// lying on P2. The reduction is not known to produce such a list,
+    /// so it is built here rather than reached.
     #[test]
     fn a_shell_split_across_two_partners_is_not_on_either() {
         let tol = Tol::witness();
@@ -748,46 +904,17 @@ mod tests {
         let BooleanResult::Body(other) = union(&p1, &p2, tol).unwrap() else {
             panic!("two blocks are not empty");
         };
-        let other = other.body;
-        let shells: Vec<(ShellKey, Vec<FaceKey>)> = other
-            .shells()
-            .map(|(k, sh)| (k, sh.faces.clone()))
-            .collect();
-        assert_eq!(shells.len(), 2, "the other body holds P1 and P2");
-        let (shell, s_faces) = s
-            .shells()
-            .map(|(k, sh)| (k, sh.faces.clone()))
-            .next()
-            .unwrap();
-        let (one, two) = (&shells[0].1, &shells[1].1);
+        let shells: Vec<ShellKey> = other.body.shells().map(|(k, _)| k).collect();
+        let [one, two] = shells[..] else {
+            panic!("the other body holds P1 and P2");
+        };
+        let faces: Vec<FaceKey> = s.faces().map(|(f, _)| f).collect();
         let same = CarrierUse::fixture(geom_brep::CarrierRelation::SameOriented);
-        let mut coincident: Vec<SettledPair> = (0..5)
-            .map(|i| SettledPair {
-                a: s_faces[i],
-                b: one[i],
-                verdict: same,
-            })
-            .collect();
-        coincident.push(SettledPair {
-            a: s_faces[5],
-            b: two[0],
-            verdict: same,
-        });
-        coincident.push(SettledPair {
-            a: s_faces[0],
-            b: one[5],
-            verdict: same,
-        });
-        match on_verdict((shell, Operand::A), &s_faces, &other, &coincident) {
-            Err(BooleanError::CoincidentShell {
-                orientation: ShellOrientation::Same,
-                ..
-            }) => {}
-            Ok(ShellVerdict::On { partner, .. }) => {
-                panic!("S read On {partner:?} with a face paired only into the other shell")
-            }
-            other => panic!("expected CoincidentShell(Same), got {other:?}"),
-        }
+        let mut pairs: Vec<_> = faces[..5].iter().map(|&f| (f, one, same)).collect();
+        pairs.extend([(faces[5], two, same), (faces[0], one, same)]);
+        assert_eq!(lies_on(&faces, &pairs), Err(ShellOrientation::Same));
+        pairs[5].1 = one;
+        assert_eq!(lies_on(&faces, &pairs), Ok((one, same)));
     }
 }
 
@@ -852,3 +979,5 @@ mod tally_rows {
 mod beside_edges_rows;
 #[cfg(test)]
 mod complex_side_rows;
+#[cfg(test)]
+mod covers_rows;
