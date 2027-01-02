@@ -890,7 +890,9 @@ fn a_fused_steps_arrival_refuses_at_its_own_address() {
 
 /// **A point that two profiles on one frame read crosses a split with
 /// them as one point**, and a split that leaves one of them behind is
-/// refused, as one is for any variable with a reader on each side.
+/// refused at the frame both are drawn on: two profiles share a point
+/// only where they share a frame, so a cut between its readers always
+/// severs that.
 #[test]
 fn a_point_two_profiles_read_crosses_a_split_with_both() {
     let (mut doc, _) = step(
@@ -901,10 +903,12 @@ fn a_point_two_profiles_read_crosses_a_split_with_both() {
         },
     );
     let c = doc.var_named("c").unwrap();
+    let (next, on) = frame(doc);
+    doc = next;
     let mut made = Vec::new();
     for radius in [2.0, 1.0] {
         let pin = circle(Operand::Var(c), radius);
-        let (next, p) = insert(doc, profile(vec![pin], Some(VarId::WORLD)));
+        let (next, p) = insert(doc, profile(vec![pin], Some(on)));
         let (next, body) = insert(next, extrude(p));
         let (next, placed) = fixture::place(next, body);
         doc = next;
@@ -918,13 +922,10 @@ fn a_point_two_profiles_read_crosses_a_split_with_both() {
     let stop = editor_core::Stop::default();
     let cut = made[0].into_iter().collect();
     match editor_core::split(&doc, &cut, part, Tol::witness(), None, &stop) {
-        Err(editor_core::SplitError::UncutVarReference {
-            var,
-            cut_node,
-            kept_node,
-        }) => {
-            assert_eq!(var.id(), c);
-            assert_eq!((cut_node.id(), kept_node.id()), (made[0][0], made[1][0]));
+        Err(editor_core::SplitError::SeveredEdge { consumer, slot, .. }) => {
+            let slot = slot.expect("the frame's seat");
+            assert_eq!(consumer.id(), made[0][0]);
+            assert_eq!(slot, OperandSlot::Frame);
         }
         other => panic!("{:?}", other.map(|_| ())),
     }
