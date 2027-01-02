@@ -294,6 +294,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
         },
         R::MovedEdgesMeet { face, edge, other } => R::MovedEdgesMeet { face, edge, other },
         R::MovedFacesMeet { face, other } => R::MovedFacesMeet { face, other },
+        R::MovedFacesUnread { face, other } => R::MovedFacesUnread { face, other },
         R::MovedEdgesUnread {
             face,
             edge,

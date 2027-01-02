@@ -23,8 +23,12 @@
 //! where a pair is shown to cross** ([`Wanted`]). The engine does not yet
 //! certify every pair of a right body, a face and the spline beside it above
 //! all, and offsets serve such bodies. So an offset can still make a body that
-//! crosses itself where nothing shows it
+//! crosses itself where nothing shows it. Two holes cross behind a wall that
+//! moved out where a rim of one slid past the other's, so a pair that is not
+//! read refuses where a rim of either slid past its own middle ([`slid`])
 //! (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
+
+use std::collections::BTreeSet;
 
 use geom::Surface;
 use geom_core::Real;
@@ -35,6 +39,7 @@ use crate::body::Body;
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::proven;
+use crate::moved_cells::MovedCells;
 
 /// The cell pairs the clearance engine may read for one pair of faces: a
 /// recorded run dial, and exhausting it refuses.
@@ -59,6 +64,8 @@ geom_core::decisions! {
         Overlap,
         /// A face reaches past the plane of a flat one that it meets.
         Past,
+        /// A rim slid along its wall by no more than half its own width.
+        Slid,
     }
 }
 
@@ -78,6 +85,9 @@ pub(crate) struct Moved<'a, T: Real> {
     /// What the walls at a face that holds swept, or `None` where one of
     /// them is not flat.
     pub(crate) swept: &'a dyn Fn(FaceKey) -> Option<Vec<Swept<T>>>,
+    /// The curved faces with a rim that slid past its own middle ([`slid`]).
+    /// Read where the operation passes a pair by.
+    pub(crate) slid: &'a BTreeSet<FaceKey>,
     /// What the operation is made on.
     pub(crate) wanted: Wanted,
 }
@@ -88,7 +98,8 @@ pub(crate) enum Wanted {
     /// Every pair is shown to meet only where it is joined.
     ShownApart,
     /// No pair is shown to cross: a touch, and a pair that is not decided,
-    /// are passed by.
+    /// are passed by, unless a rim of one of the two slid past its own middle
+    /// and they share no edge.
     NotShownToCross,
 }
 
@@ -112,6 +123,9 @@ pub enum HowFacesMeet {
     Uncertified(EngineRefusal),
     /// The body does not pass tier 3, whose facts the engine reads.
     NotFinished(crate::NotFinished),
+    /// The pair is one that an offset passes by, and a rim of one of the two
+    /// slid past its own middle.
+    SlidUnread,
 }
 
 /// **No changed face meets another away from where they are joined**
@@ -129,7 +143,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
     band: Band,
     tol: Tol,
 ) -> Result<(), FacesMeet> {
-    let changed: std::collections::BTreeSet<FaceKey> = moved.changed.iter().copied().collect();
+    let changed: BTreeSet<FaceKey> = moved.changed.iter().copied().collect();
     let asked = |a: FaceKey, b: FaceKey| {
         (changed.contains(&a) || changed.contains(&b))
             && staged.solid_of_face(a) == staged.solid_of_face(b)
@@ -165,9 +179,14 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             if !asked(face, beside) || (is_flat(staged, face) && is_flat(staged, beside)) {
                 continue;
             }
+            // One that is passed by where it is not read, and else refused.
+            let passed_by = crossing
+                && !([face, beside].iter().any(|f| moved.slid.contains(f))
+                    && share_no_edge(staged, [face, beside]));
             // The engine's cells on a spline cost seconds and show no crossing
             // within the budget.
-            if crossing && [face, beside].iter().any(|&f| is_spline(staged, f)) {
+            let spline = [face, beside].iter().any(|&f| is_spline(staged, f));
+            if passed_by && spline {
                 continue;
             }
             // Either shows the pair clear. What the walls swept is one conic's
@@ -178,21 +197,20 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             {
                 continue;
             }
-            if geometric.is_none() {
-                match crate::geometric(staged, tol) {
-                    Ok(facts) => geometric = Some(facts),
-                    // The engine reads the finish's facts of the whole body.
-                    Err(_) if crossing => return Ok(()),
-                    Err(findings) => {
-                        let findings = crate::NotFinished::new(findings);
-                        return refused(face, beside, HowFacesMeet::NotFinished(findings));
-                    }
-                }
+            if crossing && !passed_by && spline {
+                return refused(face, beside, HowFacesMeet::SlidUnread);
             }
-            let Some(facts) = &geometric else {
-                unreachable!("read just above")
+            // The engine reads the finish's facts of the whole body.
+            let facts = match geometric.get_or_insert_with(|| crate::geometric(staged, tol)) {
+                Ok(facts) => facts,
+                Err(_) if passed_by => continue,
+                Err(_) if crossing => return refused(face, beside, HowFacesMeet::SlidUnread),
+                Err(findings) => {
+                    let findings = crate::NotFinished::new(core::mem::take(findings));
+                    return refused(face, beside, HowFacesMeet::NotFinished(findings));
+                }
             };
-            let budgets = if crossing {
+            let budgets = if passed_by {
                 Budgets {
                     max_cell_depth: CROSSING_MAX_CELL_DEPTH,
                     max_cell_pairs: CROSSING_MAX_CELL_PAIRS,
@@ -207,7 +225,10 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
                 Embedding::Embedded => {}
                 Embedding::Crosses(_) if crossing && one_touches(staged, [face, beside], band) => {}
                 Embedding::Crosses(_) => return refused(face, beside, HowFacesMeet::Meet),
-                Embedding::Refused(_) if crossing => {}
+                Embedding::Refused(_) if passed_by => {}
+                Embedding::Refused(_) if crossing => {
+                    return refused(face, beside, HowFacesMeet::SlidUnread);
+                }
                 Embedding::Refused(refusal) => {
                     return refused(face, beside, HowFacesMeet::Uncertified(refusal));
                 }
@@ -373,18 +394,112 @@ fn clear_of_the_swept<T: Decide>(
     (within(from, was) && within(to, now)) || (within(from, -was) && within(to, -now))
 }
 
+/// Whether no edge is between the two.
+fn share_no_edge<T: Real>(body: &Body<T>, pair: [FaceKey; 2]) -> bool {
+    !(body.edges()).any(|(edge, _)| {
+        let sides = crate::edge_faces(body, edge);
+        sides == pair || sides == [pair[1], pair[0]]
+    })
+}
+
+/// **The curved faces with a rim that slid along a moved wall past its own
+/// middle**: the centre of the curve it is now is not shown to stand within
+/// half the width that the old one has that way.
+///
+/// For two rims that stand apart to have passed each other, one of them must
+/// have slid so: what the two slid by together is more than both whole widths.
+/// A rim that slid less passed nothing.
+fn slid<T: geom_brep::ScalarLanes>(
+    before: &Body<T>,
+    staged: &Body<T>,
+    cells: &MovedCells,
+    band: Band,
+) -> BTreeSet<FaceKey> {
+    let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
+    let past_its_middle = |edge: EdgeKey| -> Option<bool> {
+        let old = *cells.edge(edge).edges().first()?;
+        let (was, now) = (before.get_edge(old)?, staged.proven_edge(edge));
+        if was.curve == now.record().curve {
+            return None;
+        }
+        let was = before.proven_edge(old).certified()?;
+        let (carrier, span) = (was.carrier(), was.params());
+        let by = crate::offset_derive::centre_moved((carrier, span), now.certified()?.carrier());
+        // What an open arc of a rim has that way, which is less than the rim.
+        let (part, over) = match carrier.period() {
+            Some(turn) => (T::from_f64(0.5), (T::zero(), turn.length())),
+            None => (T::one(), span),
+        };
+        // cover-reader: refuses — the old rim's width: a bigger cover lets a rim slide a little farther, and two rims that pass slide twice as far
+        let width = carrier
+            .cover_over(geom::cover::ParamWindow::new(over.0, over.1))
+            .ok()?;
+        let at = carrier.eval(geom::mid_param(span.0, span.1));
+        let moved_walls = crate::edge_faces(staged, edge)
+            .into_iter()
+            .map(|f| (cells.face(f), f))
+            .filter(|&(was, now)| worn(before, was) != worn(staged, now));
+        // Along each wall that moved: what it moved by itself is no slide.
+        let slides = moved_walls.map(|(wall, _)| {
+            let wall = before.proven_face(wall).expect_described();
+            let up = geom_brep::implicit_gradient(wall, at).normalize();
+            by - up * by.dot(up)
+        });
+        let mut slides = slides.peekable();
+        slides.peek()?;
+        Some(slides.into_iter().all(|slide| {
+            let way = slide * (T::one() / slide.norm());
+            let whole = width.support_from(at, way) + width.support_from(at, -way);
+            let left = Margin::of(whole * part - slide.norm());
+            geom_core::k_stats::one_sided(
+                MovedRead::Slid,
+                left,
+                band,
+                "a pair beside a rim that is not shown to have stayed is refused where it is not \
+                 read, and not passed by",
+            )
+            .prunes(geom_core::SizedPass::Positive)
+            .is_none()
+        }))
+    };
+    staged
+        .edges()
+        .map(|(edge, _)| edge)
+        .filter(|&edge| past_its_middle(edge) == Some(true))
+        .flat_map(|edge| crate::edge_faces(staged, edge))
+        .filter(|&f| !is_flat(staged, f))
+        .collect()
+}
+
 /// **[`faces_moved_apart`] of what an offset door made**, `before` its
-/// operand and `written` the edges that it wrote. A face moved where it
-/// wears another surface.
+/// operand and `cells` what each cell of `staged` is of it. What changed is
+/// read off the two bodies, and no route says it: a face that wears another
+/// surface moved, and an edge with another curve was written.
 // bounds: at-rest — 2026-12-27, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket
 pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     before: &Body<T>,
     staged: &Body<T>,
-    written: &[EdgeKey],
+    cells: &MovedCells,
     band: Band,
     tol: Tol,
 ) -> Result<(), FacesMeet> {
+    let on = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
+    let is_moved = |f: FaceKey| on(before, cells.face(f)) != on(staged, f);
+    let stands = |edge: EdgeKey| {
+        let was = cells.edge(edge).edge().and_then(|old| before.get_edge(old));
+        was.is_some_and(|old| old.curve == proven(&staged.edges, edge, EntityId::Edge).curve)
+    };
+    let changed: BTreeSet<FaceKey> = staged
+        .edges()
+        .map(|(edge, _)| edge)
+        .filter(|&edge| !stands(edge))
+        .flat_map(|edge| crate::edge_faces(staged, edge))
+        .chain((staged.face_views().map(|f| f.key())).filter(|&f| is_moved(f)))
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
     // The reading takes the stored rows of curved faces, which an offset
     // leaves to the finish. What cannot be completed no finish takes.
     let mut completed = staged.clone();
@@ -395,21 +510,8 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
         return Ok(());
     }
     let staged = &completed;
-    let mut changed: std::collections::BTreeSet<FaceKey> = written
-        .iter()
-        .copied()
-        .filter(|&e| staged.get_edge(e).is_some())
-        .flat_map(|edge| crate::edge_faces(staged, edge))
-        .collect();
-    let on = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
-    let is_moved = |f: FaceKey| on(before, f) != on(staged, f);
-    changed.extend(
-        staged
-            .face_views()
-            .map(|f| f.key())
-            .filter(|&f| is_moved(f)),
-    );
     let changed: Vec<FaceKey> = changed.into_iter().collect();
+    let slid = slid(before, staged, cells, band);
     let moved = Moved {
         changed: &changed,
         is_moved: &is_moved,
@@ -422,7 +524,7 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
                             continue;
                         }
                         let (Surface::Plane { frame: a }, Surface::Plane { frame: b }) = (
-                            before.proven_face(beside).expect_described(),
+                            before.proven_face(cells.face(beside)).expect_described(),
                             staged.proven_face(beside).expect_described(),
                         ) else {
                             return None;
@@ -436,6 +538,7 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
             }
             Some(out)
         },
+        slid: &slid,
         wanted: Wanted::NotShownToCross,
     };
     faces_moved_apart(staged, &moved, band, tol)

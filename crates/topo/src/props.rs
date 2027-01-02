@@ -11417,7 +11417,7 @@ pub trait AtRestPolicy:
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet>;
@@ -11692,11 +11692,11 @@ impl AtRestPolicy for f64 {
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -11880,11 +11880,11 @@ impl AtRestPolicy for geom_core::Probe {
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -12078,11 +12078,11 @@ impl AtRestPolicy for geom_core::interval::Interval {
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -12285,11 +12285,11 @@ where
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -12546,7 +12546,7 @@ where
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
@@ -12554,7 +12554,7 @@ where
             crate::over_base::copied(before, tol),
             crate::over_base::copied(staged, tol),
         ) {
-            (Ok(before), Ok(staged)) => T::offset_faces_apart(&before, &staged, written, band, tol),
+            (Ok(before), Ok(staged)) => T::offset_faces_apart(&before, &staged, cells, band, tol),
             // What the copy refuses, the finish of the offset body refuses.
             _ => Ok(()),
         }

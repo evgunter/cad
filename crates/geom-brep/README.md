@@ -1816,8 +1816,11 @@ one's outside just touches the other's inside, since something there is exactly
 - An offset of a solid's faces reads the faces of what it made against each
   other too, since two holes can cross behind a wall that moves out while
   their rims on it stand apart. Two that are shown to cross refuse
-  (`MovedFacesMeet`, `topo/src/faces_moved_apart.rs`). *Not yet*: two that
-  are not decided, and any pair with a spline face, are served
+  (`MovedFacesMeet`, `topo/src/faces_moved_apart.rs`). Two that are not read,
+  one of them a spline or the pair not decided, refuse too where a rim of
+  either slid along its wall past its own middle (`MovedFacesUnread`), as the
+  rim of a hole that passes another does. *Not yet*: where no rim slid so far,
+  two that are not read are served
   (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section

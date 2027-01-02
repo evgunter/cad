@@ -597,12 +597,25 @@ pub enum ReplaceFaceError<T: Real> {
         other: EdgeKey,
     },
     /// **Two faces of the moved body cross away from what joins them**,
-    /// though every edge of both stands apart ([`moved_faces_apart`]): a
+    /// though every edge of both stands apart ([`crate::faces_moved_apart`]): a
     /// wall that moves out past the place where two holes cross has two
     /// rims that stand apart, and the holes cross behind them.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedFacesMeet {
+        /// One of them, a face that moved where one did.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
+    },
+    /// **Whether two faces of the moved body cross was not read**, and a rim
+    /// of one of them slid past its own middle, as one does that passes
+    /// another rim on its wall ([`crate::faces_moved_apart`]): the two may
+    /// cross behind the wall. One of them is a spline, or the clearance engine
+    /// does not decide the pair.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    MovedFacesUnread {
         /// One of them, a face that moved where one did.
         face: FaceKey,
         /// The other.
@@ -1296,6 +1309,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::ApexInsideFace { .. }
             | Self::NeighborPairUnroutable { .. }
             | Self::MovedFacesMeet { .. }
+            | Self::MovedFacesUnread { .. }
             | Self::MovedEdgesUnread { .. }
             | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedEdgeItselfUnread { .. }
@@ -1399,6 +1413,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::MovedEdgeOffRegion { .. }
             | Self::MovedEdgesMeet { .. }
             | Self::MovedFacesMeet { .. }
+            | Self::MovedFacesUnread { .. }
             | Self::ApexInsideFace { .. }
             | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedCornersPass { .. }
@@ -1625,6 +1640,12 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the move carries two faces of the body into each other, away from every edge \
                  that joins them, and the offset adds none there. Recourse: use a smaller offset, or offset the \
                  wall before the features that cross are cut",
+            ),
+            Self::MovedFacesUnread { .. } => f.write_str(
+                "whether the move carries two faces of the body into each other is not read: a \
+                 hole's rim slides far along its wall, and the kernel cannot tell the hole from \
+                 the face beside it. Recourse: use a smaller offset, or offset the wall before \
+                 the hole is cut",
             ),
             Self::ApexInsideFace { .. } => write!(
                 f,
@@ -2413,7 +2434,7 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
+    let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, Then::Done)?;
     Ok(OffsetOutcome::of(source, moved))
 }
 
@@ -2777,7 +2798,59 @@ impl StagedMove {
     }
 }
 
-/// The join an offset door ends with where `join` is set, on its staged
+/// **What comes after a staged move**, said by whoever asks for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Then {
+    /// Nothing: the body is the caller's own, as a public door hands it back.
+    Done,
+    /// [`crate::cuts`] lays the cuts that it took off again on what comes
+    /// back, and adopts that in its turn.
+    CutsAreLaid,
+    /// A shell builds on what comes back: it keys its names by the moved
+    /// body's cells, so it joins later, and how its walls stand is its own
+    /// question
+    /// (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+    Shell,
+}
+
+/// **`staged` becomes `body`: the one place where an offset door's move is
+/// adopted.** A body that is [`Then::Done`] is joined first, and its faces are
+/// read against each other ([`crate::faces_moved_apart`]), so no route to a
+/// public door leaves the reading out. `cells` is what each cell of `staged`
+/// is of `body`, and `within` the vertices that the door may join.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::Join`], and [`ReplaceFaceError::MovedFacesMeet`] and
+/// [`ReplaceFaceError::MovedFacesUnread`], which name faces of `body`. `body` is then as it was.
+pub(crate) fn adopt_moved<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    (mut staged, cells): (Body<T>, &crate::MovedCells),
+    then: Then,
+    tol: Tol,
+    within: &dyn Fn(VertexKey) -> bool,
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
+    use crate::faces_moved_apart::HowFacesMeet;
+    let joins = match then {
+        Then::Done => {
+            let joins = staged_join(&mut staged, tol, within)?;
+            let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
+            T::offset_faces_apart(body, &staged, cells, band, tol).map_err(|found| {
+                let [face, other] = found.faces.map(|f| cells.face(f));
+                match found.how {
+                    HowFacesMeet::SlidUnread => ReplaceFaceError::MovedFacesUnread { face, other },
+                    _ => ReplaceFaceError::MovedFacesMeet { face, other },
+                }
+            })?;
+            joins
+        }
+        Then::CutsAreLaid | Then::Shell => Vec::new(),
+    };
+    body.adopt(staged);
+    Ok(joins)
+}
+
+/// The join an offset door ends with, on its staged
 /// body before it is adopted, over the vertices `within` holds: the
 /// door's own scope, so a vertex of an entity the call does not write
 /// is neither joined nor read ([`Body::join_edges_within`](crate::construction::Construct::join_edges_within)). The
@@ -2785,13 +2858,9 @@ impl StagedMove {
 /// with it.
 pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
     staged: &mut Body<T>,
-    join: bool,
     tol: Tol,
     within: &dyn Fn(crate::VertexKey) -> bool,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
-    if !join {
-        return Ok(Vec::new());
-    }
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
     staged
         .join_edges_within(band, tol, within)
@@ -2800,22 +2869,19 @@ pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
         })
 }
 
-/// [`replace_faces_offset`], ending with the join where `join` is set.
-/// Unset, the result is construction state a later step must join: the
-/// shell's lift offset, which keys its naming rows by the moved body's
-/// cells.
+/// [`replace_faces_offset`], ending as `then` says.
 pub(crate) fn replace_faces_offset_staged<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],
     d: T,
     tol: Tol,
     allowance: WorkAllowance,
-    join: bool,
+    then: Then,
 ) -> Result<StagedMove, ReplaceFaceError<T>> {
     // The one band every decision classifies at, derived from the same
     // witness the fit door reads.
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
-    offset_charts_staged(body, &[(faces, d)], band, tol, allowance, join)
+    offset_charts_staged(body, &[(faces, d)], band, tol, allowance, then)
 }
 
 /// One chart the door moves, resolved and minted before anything is
@@ -2977,7 +3043,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     allowance: WorkAllowance,
-    join: bool,
+    then: Then,
 ) -> Result<StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the groups. ----
     if moves.is_empty() {
@@ -3124,9 +3190,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         body,
         ("offset_charts_staged", &faces),
         |_, key, line, at| Ok(carried(&charts, key, line, at, band)),
-        |body, taken, join| {
+        |body, taken, then| {
             let Some(taken) = taken else {
-                return move_charts(body, &charts, (band, tol), join);
+                return move_charts(body, &charts, (band, tol), then);
             };
             let left: Vec<Vec<FaceKey>> = charts.iter().map(|c| taken.standing(c.faces)).collect();
             let left: Vec<MovedChart<'_, T>> = charts
@@ -3134,16 +3200,16 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 .zip(&left)
                 .map(|(chart, faces)| chart.worn_by(faces))
                 .collect();
-            move_charts(body, &left, (band, tol), join)
+            move_charts(body, &left, (band, tol), then)
         },
         (band, tol),
-        join,
+        then,
     )?;
     Ok(StagedMove { joins, need, moved })
 }
 
 /// **Every chart of `charts` moved at once on a clone of `body`**, which is
-/// adopted where the move goes through: the joins it ended with, where `join`
+/// adopted where the move goes through: the joins it ended with, where `then`
 /// asks for them.
 ///
 /// A loop much longer than the edges on it is read near them first, which is
@@ -3154,13 +3220,13 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     charts: &[MovedChart<'_, T>],
     (band, tol): (Band, Tol),
-    join: bool,
+    then: Then,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     let read_near = core::cell::Cell::new(false);
     let near_first = LongLoops::NearFirst(&read_near);
-    match move_charts_reading(body, charts, (band, tol), join, near_first) {
+    match move_charts_reading(body, charts, (band, tol), then, near_first) {
         Err(_) if read_near.get() => {
-            move_charts_reading(body, charts, (band, tol), join, LongLoops::WholeFirst)
+            move_charts_reading(body, charts, (band, tol), then, LongLoops::WholeFirst)
         }
         moved => moved,
     }
@@ -3172,7 +3238,7 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     charts: &[MovedChart<'_, T>],
     (band, tol): (Band, Tol),
-    join: bool,
+    then: Then,
     long: LongLoops<'_>,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the boundary plan. ----
@@ -3364,12 +3430,8 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
         .flat_map(|e| [e.he_plus, e.he_minus])
         .filter_map(|h| staged.get_half_edge(h).map(|h| h.start))
         .collect();
-    let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
-    if join {
-        moved_faces_apart(body, &staged, written.iter().copied(), band, tol)?;
-    }
-    body.adopt(staged);
-    Ok(joins)
+    let cells = crate::MovedCells::default();
+    adopt_moved(body, (staged, &cells), then, tol, &|v| ends.contains(&v))
 }
 
 /// The offset surface for `old`: the analytic mint, or the fit door's
@@ -7921,31 +7983,6 @@ fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 why,
             },
         }
-    })
-}
-
-/// **No two faces of what the door made are shown to cross**, asked once every
-/// edge is written and joined ([`crate::faces_moved_apart`]). The edges' own
-/// question, [`moved_edges_apart`], is of one face at a time.
-///
-/// Only the public doors ask, those that join: a wall that a shell carries is
-/// the shell's question
-/// (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
-///
-/// # Errors
-///
-/// [`ReplaceFaceError::MovedFacesMeet`].
-pub(crate) fn moved_faces_apart<T: Decide + crate::props::AtRestPolicy>(
-    before: &Body<T>,
-    staged: &Body<T>,
-    written: impl IntoIterator<Item = EdgeKey>,
-    band: Band,
-    tol: Tol,
-) -> Result<(), ReplaceFaceError<T>> {
-    let written: Vec<EdgeKey> = written.into_iter().collect();
-    T::offset_faces_apart(before, staged, &written, band, tol).map_err(|found| {
-        let [face, other] = found.faces;
-        ReplaceFaceError::MovedFacesMeet { face, other }
     })
 }
 

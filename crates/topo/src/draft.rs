@@ -2564,6 +2564,8 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
                     .collect(),
             )
         },
+        // A draft passes no pair by.
+        slid: &std::collections::BTreeSet::new(),
         wanted: Wanted::ShownApart,
     };
     crate::faces_moved_apart::faces_moved_apart(staged, &moved, band, tol).map_err(|found| {
@@ -2582,6 +2584,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
                 refusal,
             },
             HowFacesMeet::NotFinished(findings) => not_finished(staged, plan, findings, band),
+            HowFacesMeet::SlidUnread => unreachable!("a draft passes no pair by"),
         }
     })
 }
