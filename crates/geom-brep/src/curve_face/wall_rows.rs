@@ -642,72 +642,118 @@ fn a_dip_past_a_tangent_end_is_its_harmonics() {
     assert!(read * 4 >= cases, "{read} of {cases} near a tie");
 }
 
-/// **A circle that bends out of a cylinder dips inside it by no more than
-/// is read off its end**: out of a point of the cylinder along its ruling
-/// but for a slight slide round it, bent off the normal by any angle, near
-/// a right one too, where the circle's own bend has almost no part along
-/// the normal. Without a slide the bound is within twice the deepest point.
+/// **What a piece's distance moves by is bounded by its rates at the
+/// middle**, off every surface that has them, from within a radius of it on
+/// either side: no point of the piece is past the range, and where the piece
+/// is short the range is closer than the two bends' own.
 #[test]
-fn a_dip_past_a_cylinders_end_is_bounded_off_the_end() {
-    use super::carrier_distance::{dips, height};
-    use geom_core::NonzeroSign;
+fn a_piece_is_bounded_by_its_distances_rates() {
+    use super::carrier_distance::{by_its_rates, height};
     use test_utils::fuzz;
-    let mut rng = fuzz::start("a_dip_past_a_cylinders_end_is_bounded_off_the_end");
-    let cases = fuzz::scaled(80);
+    let mut rng = fuzz::start("a_piece_is_bounded_by_its_distances_rates");
+    let (cases, mut read) = (fuzz::scaled(400), 0);
     for case in 0..cases {
-        let radius = rng.log_uniform(0.1, 10.0);
-        let cylinder = geom::Surface::Cylinder {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let size = rng.log_uniform(0.1, 10.0);
+        let tol = geom_core::Tol::witness();
+        let surface = match case % 5 {
+            0 => geom::Surface::Plane { frame },
+            1 => geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(size, tol),
+            },
+            2 => geom::Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(size, tol),
+            },
+            3 => geom::Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::fixture(rng.range(0.1, 1.4)),
+            },
+            _ => geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(size * rng.range(1.2, 4.0), size, tol),
+            },
         };
-        let slide = [0.0, rng.log_uniform(1e-6, 1e-1)][rng.below(2)];
-        let sign = |up: bool| if up { 1.0 } else { -1.0 };
-        let lean = rng.log_uniform(1e-4, 1.5) * sign(rng.below(2) == 0);
-        let round = sign(rng.below(2) == 0);
+        let mut way = || {
+            Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            )
+            .normalize()
+        };
+        let (at, axis, toward) = (way(), way(), way());
+        let toward = toward.cross(axis).normalize();
+        let centre = Point3::origin() + at * (size * rng.range(0.5, 4.0));
         let a = rng.log_uniform(0.1, 10.0);
-        let ahead = Vec3::new(0.0, slide.sin(), slide.cos());
-        let across = Vec3::new(0.0, slide.cos(), -slide.sin());
-        // `lean` inward of the tangent plane, where positive.
-        let out = Vec3::unit_x() * -lean.sin() + across * (round * lean.cos());
-        let end = Point3::new(radius, 0.0, 0.0);
-        let carrier = Curve3::circle(end + out * a, (-out).cross(ahead), Size::fixture(a), -out);
-        let over = |t: f64| height(&cylinder, carrier.eval(t)).unwrap().0;
-        let most = dips(
-            &cylinder,
-            &carrier,
-            0.0,
-            NonzeroSign::Positive,
-            f64::INFINITY,
-        )
-        .unwrap();
-        let deepest = (0..=2_000)
-            .map(|k| PI * 10_f64.powf(-f64::from(k) / 250.0))
-            .flat_map(|t| [t, -t])
-            .map(|t| -over(t))
-            .fold(0.0, f64::max);
-        let step = 1e-12 * (a + radius);
-        assert!(
-            deepest <= most + step,
-            "case {case}: {deepest:e} past {most:e}"
-        );
-        // The parabola's own floor, where the circle comes round to it.
-        if slide == 0.0 && lean > 0.0 && lean < 0.1 && a > radius * lean {
+        let carrier = Curve3::circle(centre, axis, Size::fixture(a), toward);
+        let mid = rng.range(0.0, 6.0);
+        let half = rng.log_uniform(1e-5, 0.3);
+        let (point, rate) = (carrier.eval(mid), carrier.deriv(mid));
+        let piece = (mid - half, mid + half);
+        let Some((low, high)) = by_its_rates(&surface, &carrier, (point, rate), piece) else {
+            continue;
+        };
+        read += 1;
+        let here = height(&surface, point).unwrap().0;
+        let slack = 1e-14 * (1.0 + size + a) * 10.0;
+        for k in -20..=20 {
+            let t = mid + half * f64::from(k) / 20.0;
+            let moved = height(&surface, carrier.eval(t)).unwrap().0 - here;
             assert!(
-                most <= 2.0 * deepest * 1.05 + step,
-                "case {case}: {most:e} for {deepest:e}"
+                low - slack <= moved && moved <= high + slack,
+                "case {case}: {moved:e} past ({low:e}, {high:e}) on {surface:?}, {carrier:?}"
             );
         }
-        assert_eq!(
-            dips(
-                &cylinder,
-                &carrier,
-                0.0,
-                NonzeroSign::Negative,
-                f64::INFINITY
-            ),
-            None,
-            "case {case}: nothing is read of its inside"
-        );
+    }
+    assert!(read * 2 >= cases, "{read} of {cases}");
+}
+
+/// **An elbow's seam leaves another elbow's wall at the least band too**,
+/// where the two bend alike but for a hair: turned `δ` about the rim's
+/// normal, so the two part by no more than some `δ` of their bends.
+#[test]
+fn an_arc_along_a_bend_leaves_it_at_the_least_band() {
+    use super::carrier_distance::height;
+    for eps in [1e-6, 1e-9, 1.37e-12_f64] {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        for tube in [1.0, 0.6] {
+            let bend = 3.0;
+            let torus = geom::Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, bend, 0.0),
+                    Vec3::unit_x(),
+                    Vec3::unit_z(),
+                ),
+                ring: geom::RingTorus::fixture(bend, tube, geom_core::Tol::witness()),
+            };
+            for delta in [0.1, 0.3, 1.0].map(|share: f64| share * eps.sqrt()) {
+                for round in [0.0, 1.0, 2.5, 4.0, 5.5_f64] {
+                    // The line the arc turns about, and the way to it.
+                    let way = Vec3::new(-delta.sin(), delta.cos(), 0.0);
+                    let end = Point3::new(tube * round.cos(), tube * round.sin(), 0.0);
+                    let a = bend - (end - Point3::origin()).dot(way);
+                    let axis = (-way).cross(Vec3::unit_z());
+                    let arc = Curve3::circle(end + way * a, axis, Size::fixture(a), -way);
+                    let span = Span::new(&arc, (0.0, 1.0));
+                    let over = |t: f64| height(&torus, arc.eval(t)).unwrap().0;
+                    let far = (1..=1000)
+                        .map(|k| over(f64::from(k) / 1000.0))
+                        .find(|off| off.abs() > 10.0 * eps);
+                    let side = if far.unwrap() > 0.0 {
+                        Leaves::Above
+                    } else {
+                        Leaves::Below
+                    };
+                    let left = departure(ANY_READING, &span, SpanEnd::Start, &torus, band);
+                    assert!(
+                        matches!(left, Ok(left) if left == side),
+                        "ε {eps:e}, tube {tube}, δ {delta:e}, round {round}: {left:?}"
+                    );
+                }
+            }
+        }
     }
 }
 

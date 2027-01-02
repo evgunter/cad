@@ -376,3 +376,57 @@ fn a_corner_that_slides_answers_as_at_every_value() {
     let [all, read] = [0, 1].map(|k| bent.iter().map(|b| b[k]).sum::<usize>());
     assert!(read * 10 >= all * 9, "{read} of {all} with an arc");
 }
+
+/// **The two ends of one closed edge are read as two edges**: a spline loop
+/// out of a point and back to it at less than 60°, lying in a plane or
+/// rising off the tangent plane of a shaft, leaves to the left of its own
+/// other end, named either way round.
+#[test]
+fn a_loops_two_ends_are_told_apart() {
+    let shaft = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_y(), Vec3::unit_z()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    for zero in [1e-6, 1e-9, 1.37e-12] {
+        for (surface, rise) in [(plane(), 0.0), (shaft.clone(), -0.1)] {
+            for degrees in [5.0, 20.0, 40.0, 57.0_f64] {
+                let half = (degrees * 0.5).to_radians();
+                let out = |side: f64, far: f64, up: f64| {
+                    let way = Vec3::new(half.cos(), side * half.sin(), 0.0);
+                    Point3::origin() + way * far + Vec3::unit_z() * up
+                };
+                let net = vec![
+                    Point3::origin(),
+                    out(1.0, 0.2, 0.0),
+                    out(1.0, 0.5, rise),
+                    out(-1.0, 0.6, 0.5 * rise),
+                    out(-1.0, 0.2, 0.0),
+                    Point3::origin(),
+                ];
+                let knots = [vec![0.0; 6], vec![1.0; 6]].concat();
+                let carrier = Curve3::Nurbs(std::sync::Arc::new(
+                    geom::NurbsCurve3::new(
+                        geom_core::spline::KnotVector::clamped(knots, 5).unwrap(),
+                        net,
+                        vec![1.0; 6],
+                    )
+                    .unwrap(),
+                ));
+                let [leaves, returns] = [SpanEnd::Start, SpanEnd::Stop].map(|from| EdgeRun {
+                    carrier: carrier.clone(),
+                    params: (0.0, 1.0),
+                    from,
+                });
+                let face = FaceAt {
+                    surface: &surface,
+                    normal: Vec3::unit_z(),
+                };
+                let what = format!("{degrees}° at {zero:e}, rising {rise}");
+                let read = edge_side(&leaves, &returns, face, band(zero));
+                assert_eq!(word(&read), "left", "{what}: {read:?}");
+                let read = edge_side(&returns, &leaves, face, band(zero));
+                assert_eq!(word(&read), "right", "{what}: {read:?}");
+            }
+        }
+    }
+}

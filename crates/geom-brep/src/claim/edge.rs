@@ -56,6 +56,10 @@
 //!   along the face's normal would show on a wall or a leaning plane as
 //!   distance beside.
 //!
+//! **One closed edge's two ends.** A loop that leaves a point and comes back
+//! to it at less than 60° is read as its two halves, each as an edge of its
+//! own.
+//!
 //! **An edge that comes back.** The other edge's points beyond the foot's
 //! own neighbourhood are read against the whole part: none is nearer to a
 //! point of it than the foot is, but where that point is Zero already. So
@@ -462,6 +466,9 @@ pub fn edge_side<T: crate::ScalarLanes>(
     if wide(cosine) {
         return apart(&values, band);
     }
+    let halved = one_edges_ends(&values).then(|| [first, second].map(|e| e.cut(SHARES / 2)));
+    let [first, second] = halved.as_ref().map_or([first, second], |[a, b]| [a, b]);
+    let values = [first.value(), second.value()];
     let longer = {
         let [a, b] = values.each_ref().map(EdgeRun::length);
         usize::from(at_least(b, a))
@@ -720,6 +727,16 @@ enum Stood {
     Beside(NonzeroSign),
     /// Along the face's normal, to neither side.
     Over,
+}
+
+/// Whether the two are one closed edge as it leaves the point by each of its
+/// ends. Every point of the one is then on the other, the far way round, so
+/// each is read as its own half of the edge.
+fn one_edges_ends<V: Decide>([a, b]: &[EdgeRun<V>; 2]) -> bool {
+    a.from != b.from
+        && a.params.0.same_value(b.params.0)
+        && a.params.1.same_value(b.params.1)
+        && a.carrier.same_content(&b.carrier)
 }
 
 /// Whether an enclosure leaves open how far apart the two edges start. The

@@ -1197,21 +1197,18 @@ pub(crate) fn off_the_other_way<T: Real>(side: NonzeroSign, (lo, hi): (T, T)) ->
     .min(T::zero())
 }
 
-/// **Whether every point of `carrier` over the parameters `run`, from an
-/// end of it on `surface`, is on `side` of `surface` or Zero**: none stands
-/// off it the other way by more than the band's zero. The run is bisected,
-/// a piece settling where it is proved to; what decides is one reading, of
+/// **Whether every point of `carrier` over the parameters `run`, in
+/// either order, is on `side` of `surface` or Zero**: none stands off it
+/// the other way by more than the band's zero. The run is bisected, a
+/// piece settling where it is proved to; what decides is one reading, of
 /// the most the settled pieces reach the other way or of a point that
-/// stands past the zero there (`name`, the caller's reading). Where the
-/// pieces run out, what is read is the most the whole curve dips past its
-/// end ([`dips`]): a curve that all but rides the surface keeps within the
-/// zero for longer than any budget of pieces as short as the zero asks.
+/// stands past the zero there (`name`, the caller's reading).
 ///
 /// # Errors
 ///
 /// [`DepartureRefusal::InBand`] where that reading is in the band.
 /// [`DepartureRefusal::Unproved`] where a point stands clear the other
-/// way, or neither the walk nor the end proved it. [`DepartureRefusal::Unread`]
+/// way, or the walk's budget proved nothing. [`DepartureRefusal::Unread`]
 /// where a point has no distance.
 pub(crate) fn one_sided_run<N: geom_core::Names, T: Decide<Value = T>>(
     name: N,
@@ -1221,13 +1218,7 @@ pub(crate) fn one_sided_run<N: geom_core::Names, T: Decide<Value = T>>(
     side: NonzeroSign,
     band: Band,
 ) -> Result<(), DepartureRefusal<N::Escalation>> {
-    let most = match most_the_other_way(surface, carrier, run, side, band) {
-        Err(DepartureRefusal::Unproved) => {
-            let zero = band.zero_width().at::<T>();
-            dips(surface, carrier, run.0, side, zero).ok_or(DepartureRefusal::Unproved)?
-        }
-        read => read?,
-    };
+    let most = most_the_other_way(surface, carrier, run, side, band)?;
     one_sided(name, most, band)
 }
 
@@ -1323,7 +1314,11 @@ fn most_over<E, T: Decide<Value = T>, const N: usize>(
             let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
                 at_least(axis_gap, band.escalate_width().at::<T>())
             });
-            let range = signed_range(dist, slope_along(normal, rate), ell, curl);
+            let (lo, hi) = signed_range(dist, slope_along(normal, rate), ell, curl);
+            let range = by_its_rates(surface, carrier, (point, rate), (a, b))
+                .map_or((lo, hi), |(low, high)| {
+                    (lo.max(dist + low), hi.min(dist + high))
+                });
             Some((dist, range))
         });
         if reads.iter().any(Option::is_none) {
@@ -1347,6 +1342,133 @@ fn most_over<E, T: Decide<Value = T>, const N: usize>(
         Ok(Some(stopped)) => stopped,
         Err(_) => Err(DepartureRefusal::Unproved),
     }
+}
+
+/// A distance along a conic, by its parameter: its rate and its bend at a
+/// place, and a bound on its third derivative about there.
+#[derive(Clone, Copy)]
+struct Rates<T: Real> {
+    rate: T,
+    bend: T,
+    third: T,
+}
+
+impl<T: Decide> Rates<T> {
+    /// **The length of a vector `w` that moves with the parameter**, whose
+    /// derivatives at a place are `[w, w′, w″]` and no more than `most` within
+    /// `half` of it. With `m = |w|`, `m′ = w·w′/m` and
+    /// `m″ = (|w′|² − m′² + w·w″)/m`, so `|m′| ≤ W₁`, `|m″| ≤ W₁²/m + W₂` and
+    /// `|m‴| ≤ W₃ + 6·W₁W₂/m + 3·W₁³/m²`, at the least that `m` comes to.
+    /// With it the bounds on `m′`, `m″` and `m‴`. `None` where `w` may come
+    /// to half its length, or to nothing.
+    fn of_length(
+        [w, rate, bend]: [Vec3<T>; 3],
+        most: [T; 3],
+        half: T,
+    ) -> Option<(T, Self, [T; 3])> {
+        let length = w.norm();
+        let least = length - most[0] * half;
+        if !at_least(T::integer(2) * least, length) || at_least(T::zero(), least) {
+            return None;
+        }
+        let m1 = w.dot(rate) / length;
+        let m2 = (rate.norm_squared() - m1.powi(2) + w.dot(bend)) / length;
+        let (two, three) = (most[0].powi(2) / least + most[1], T::integer(3));
+        let third = most[2]
+            + T::integer(6) * most[0] * most[1] / least
+            + three * most[0].powi(3) / least.powi(2);
+        let rates = Self {
+            rate: m1,
+            bend: m2,
+            third,
+        };
+        Some((length, rates, [most[0], two, third]))
+    }
+
+    /// The range of what it moves by over `half` either way: its parabola's,
+    /// at the two ends and, where that turns between them, by no more there
+    /// than half its rate's reach; and the third derivative's own.
+    fn range(self, half: T) -> (T, T) {
+        let two = T::integer(2);
+        let (slope, sag) = (self.rate * half, self.bend * half.powi(2) / two);
+        let ends = (sag - slope.abs(), sag + slope.abs());
+        let turn = if at_least(slope.abs(), two * sag.abs()) {
+            T::zero()
+        } else {
+            slope.abs() / two
+        };
+        let over = self.third * half.powi(3) / T::integer(6);
+        (ends.0.min(-turn) - over, ends.1.max(turn) + over)
+    }
+}
+
+/// **What the distance of a conic from a surface moves by over the piece
+/// `(a, b)`**, from the place `(point, rate)` in its middle, by its rate and
+/// its bend there and a bound on its third derivative.
+///
+/// [`signed_range`] bounds the distance's bend by the surface's and the
+/// curve's together. A curve that bends as the surface does stays within the
+/// zero for far longer than that lets a piece be, and here the two bends
+/// cancel: a piece is some `∛(zero)` long and not `√(zero)`. `None` for a
+/// spline, a spindle's sheet, and where the piece may come near the axis.
+pub(super) fn by_its_rates<T: Decide<Value = T>>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (point, rate): (Point3<T>, Vec3<T>),
+    (a, b): (T, T),
+) -> Option<(T, T)> {
+    let (u, v) = carrier.conic()?.semi_axes();
+    // No derivative of a conic is longer than its longer semi-axis.
+    let most = u.max(v);
+    let mid = geom::mid_param(a, b);
+    let half = (mid - a).abs().max((b - mid).abs());
+    let frame = surface.frame()?;
+    let (out, axis) = (point - frame.origin(), frame.axis_unit().get());
+    let bend = carrier.deriv2(mid);
+    let up = [out, rate, bend].map(|w| w.dot(axis));
+    let around = || Rates::of_length([out, rate, bend].map(|w| w.cross(axis)), [most; 3], half);
+    let rates = match surface {
+        geom::Surface::Plane { .. } => Rates {
+            rate: up[1],
+            bend: up[2],
+            third: most,
+        },
+        geom::Surface::Sphere { .. } => Rates::of_length([out, rate, bend], [most; 3], half)?.1,
+        geom::Surface::Cylinder { .. } => around()?.1,
+        geom::Surface::Cone { half_angle, .. } => {
+            let (_, off, _) = around()?;
+            // The nearer nappe is one over the piece.
+            if !at_least(up[0].abs(), most * half) {
+                return None;
+            }
+            let nappe = if at_least(up[0], T::zero()) {
+                T::one()
+            } else {
+                -T::one()
+            };
+            let (sin, cos) = half_angle.get().sin_cos();
+            Rates {
+                rate: off.rate * cos - up[1] * nappe * sin,
+                bend: off.bend * cos - up[2] * nappe * sin,
+                third: off.third * cos + most * sin,
+            }
+        }
+        geom::Surface::Torus { ring, .. } => {
+            let (off_axis, off, [_, second, third]) = around()?;
+            // From the tube's centre line, in the meridian plane.
+            let flat = |x: T, y: T| Vec3::new(x, y, T::zero());
+            let tube = [
+                flat(off_axis - ring.major_radius(), up[0]),
+                flat(off.rate, up[1]),
+                flat(off.bend, up[2]),
+            ];
+            Rates::of_length(tube, [most, second + most, third + most], half)?.1
+        }
+        geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+            return None;
+        }
+    };
+    Some(rates.range(half))
 }
 
 /// **Which side of a surface a span leaves one of its ends to**
@@ -1538,10 +1660,9 @@ fn walked_off<N: geom_core::Names, T: Decide<Value = T>>(
 }
 
 /// **The most a conic that ends on a plane, or a circle that ends on a
-/// sphere or a cylinder, stands off it the other way of `side`**, anywhere
-/// on it: its end's own height that way, and how far it dips past that.
-/// `None` where that is not shown to be within `zero`, and for a cylinder's
-/// inside.
+/// sphere, stands off it the other way of `side`**, anywhere on it: its
+/// end's own height that way, and how far it dips past that. `None` where
+/// that is not shown to be within `zero`.
 ///
 /// `s` radians on, either is `P₀ + sin s·P₀′ + (1 − cos s)·P₀″`. So is its
 /// height over a plane, and on a circle about `C` so is the square of its
@@ -1549,7 +1670,7 @@ fn walked_off<N: geom_core::Names, T: Decide<Value = T>>(
 /// `(C − c)·P₀′` and `(C − c)·P₀″`: a harmonic `a·sin s + b·(1 − cos s)`,
 /// which with `b` on `side` goes the other way by at most
 /// `√(a² + b²) − b ≤ a²/2b`. The sphere's is over the sum of two distances
-/// from `c`, one of them the end's. A cylinder's is [`dips_in`].
+/// from `c`, one of them the end's.
 pub(super) fn dips<T: Decide<Value = T>>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -1559,8 +1680,21 @@ pub(super) fn dips<T: Decide<Value = T>>(
 ) -> Option<T> {
     carrier.conic()?;
     let (point, rate, bend) = (carrier.eval(end), carrier.deriv(end), carrier.deriv2(end));
+    let (along, over) = match surface {
+        geom::Surface::Plane { frame } => (frame.axis_unit().get(), T::one()),
+        geom::Surface::Sphere { frame, .. } => {
+            carrier.as_circle()?;
+            let out = point - frame.origin();
+            ((out + bend) * T::integer(2), out.norm())
+        }
+        _ => return None,
+    };
     let unit = side.unit::<T>();
+    let bend = bend.dot(along) * unit;
     let (own, _) = height(surface, point)?;
+    if !at_least(bend, T::zero()) {
+        return None;
+    }
     // An enclosure from off the surface on `side` to past the zero shows
     // nothing of the end but that it was decided on the surface.
     let down = -own * unit;
@@ -1569,53 +1703,9 @@ pub(super) fn dips<T: Decide<Value = T>>(
     } else {
         T::zero()
     };
-    let shown = |dip: T| Some(down + dip).filter(|&most| at_least(zero, most));
-    let (along, over) = match surface {
-        geom::Surface::Plane { frame } => (frame.axis_unit().get(), T::one()),
-        geom::Surface::Sphere { frame, .. } => {
-            carrier.as_circle()?;
-            let out = point - frame.origin();
-            ((out + bend) * T::integer(2), out.norm())
-        }
-        geom::Surface::Cylinder { frame, .. } if side == NonzeroSign::Positive => {
-            carrier.as_circle()?;
-            let axis = frame.axis_unit().get();
-            return dips_in(
-                (point - frame.origin()).cross(axis),
-                rate.cross(axis),
-                bend.cross(axis),
-            )
-            .and_then(shown);
-        }
-        _ => return None,
-    };
-    let bend = bend.dot(along) * unit;
-    if !at_least(bend, T::zero()) {
-        return None;
-    }
-    shown(rate.dot(along).powi(2) / (T::integer(2) * bend * over))
-}
-
-/// **How far inside its end's own distance from an axis a circle comes**,
-/// anywhere on it, from the parts square to the axis of its end off the
-/// axis `out`, its rate there `rate` and its bend `bend`. `None` where the
-/// circle does not bend square to the axis.
-///
-/// With `S = sin s` and `U = 1 − cos s` the square of the distance grows by
-/// `2S·out·rate + 2U·out·bend + |S·rate + U·bend|²`. The last is no less
-/// than `V²`, `V` its part along the bend's direction `b̂`, which is
-/// `U·|bend| + S·(rate·b̂)`. With `β = out·b̂` the whole is then no less than
-/// `V² + 2βV + 2S·(out·rate − β·rate·b̂)`, and that no less than
-/// `−β² − 2·|out·rate − β·rate·b̂|`. The distance falls by no more than that
-/// over the end's own.
-fn dips_in<T: Decide<Value = T>>(out: Vec3<T>, rate: Vec3<T>, bend: Vec3<T>) -> Option<T> {
-    let (toward, size) = bend.direction_and_length();
-    if !at_least(size, T::zero()) || at_least(T::zero(), size) {
-        return None;
-    }
-    let beta = out.dot(toward);
-    let slid = out.dot(rate) - beta * rate.dot(toward);
-    Some((beta.powi(2) + T::integer(2) * slid.abs()) / out.norm())
+    let dip = rate.dot(along).powi(2) / (T::integer(2) * bend * over);
+    let most = down + dip;
+    at_least(zero, most).then_some(most)
 }
 
 /// The points [`walked_off`] tries: the last is a millionth of the span
