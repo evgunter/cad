@@ -322,10 +322,9 @@ pub enum EdgeInFaceGap {
     /// A record names an edge of the face's boundary on the edge's own
     /// carrier, so the two run along each other rather than cross.
     Overlap,
-    /// A record names the edge, or an edge of the face's boundary it
-    /// crosses, as other than a crossing, a vertex resting on it, or the
-    /// edge lying in the face, so which of the pieces [`divide`] would
-    /// leave holds it is not read.
+    /// A record names two of the edges [`divide`] divides, as other than a
+    /// crossing of them, so which of their pieces hold it is not read; or the
+    /// vertex that a record rests on a divided edge reads off its inside.
     Unplaced,
     /// Two crossings of the face's boundary, or a crossing and a vertex
     /// resting on the edge, lie at one point along the edge, which
@@ -4520,7 +4519,10 @@ struct Division {
 /// record of the crossing's two vertices, citing what it cited, which
 /// the parting joins ([`part`]); a vertex-on-edge record of a divided
 /// edge goes to the piece holding the vertex, ordered against the
-/// crossings along that edge ([`BooleanDecision::PartingOrder`]); and
+/// crossings along that edge ([`BooleanDecision::PartingOrder`]); any
+/// other record of one divided edge, a second edge that crosses a boundary
+/// edge say, is read again on the edge's pieces and the vertices between
+/// them ([`read_on_pieces`]); and
 /// the edge's edge-on-face records with `faces` are dropped: a piece
 /// lying in one has both ends on it, and [`riders`] reads it by them.
 ///
@@ -4533,7 +4535,8 @@ struct Division {
 /// where nothing places the edge's own end ([`crossing_named`]);
 /// [`BooleanError::Escalated`] where a meeting, a vertex on an edge, or
 /// an order along one is in band, or where an order's two bounds disagree
-/// ([`parting_order`]'s straddle); the splits' refusals.
+/// ([`parting_order`]'s straddle); the splits' and [`read_on_pieces`]'s
+/// refusals.
 fn divide<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (records, contacts, points): (
@@ -4639,7 +4642,10 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
         .filter_map(|&f| Contact::of(Cell::Edge(edge), Cell::Face(f)).ok())
         .map(Contact::cells)
         .collect();
-    for row in records.rows() {
+    // Every other record of a divided edge, read on its pieces once it is
+    // divided: by the edge, the record's cells and its place in `records`.
+    let mut reread: BTreeMap<EdgeKey, Vec<([Cell; 2], usize)>> = BTreeMap::new();
+    for (index, row) in records.rows().iter().enumerate() {
         let named = row.record.cells();
         if ordered.iter().any(|c| c.named.contains(&named)) || edge_face.contains(&named) {
             continue;
@@ -4680,11 +4686,18 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
                 resting.insert(named, Resting { vertex, on, past });
             }
             _ => {
-                if let Some(&c) = named
-                    .iter()
-                    .find(|&&c| matches!(c, Cell::Edge(e) if divided(e)))
-                {
-                    return Err(refused_at(c, EdgeInFaceGap::Unplaced));
+                let mut of = named.into_iter().filter_map(|c| match c {
+                    Cell::Edge(e) if divided(e) => Some(e),
+                    _ => None,
+                });
+                match (of.next(), of.next()) {
+                    (None, _) => {}
+                    (Some(e), None) => {
+                        reread.entry(e).or_default().push((named, index))
+                    }
+                    (Some(e), Some(_)) => {
+                        return Err(refused_at(Cell::Edge(e), EdgeInFaceGap::Unplaced));
+                    }
                 }
             }
         }
@@ -4738,7 +4751,10 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             .collect(),
     );
     let mut rewritten = ContactRecords::default();
-    for row in records.rows() {
+    for (index, row) in records.rows().iter().enumerate() {
+        if reread.values().flatten().any(|&(_, at)| at == index) {
+            continue;
+        }
         let named = row.record.cells();
         let at_crossings: Vec<_> = joined.iter().filter(|(n, ..)| n.contains(&named)).collect();
         if !at_crossings.is_empty() {
@@ -4762,6 +4778,25 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             continue;
         };
         rewritten.push(Cited::new(record.map_err(|_| desync())?, row.cites.clone()));
+    }
+    for (e, rows) in &reread {
+        let between = if *e == edge {
+            ends.iter().map(|end| Cell::Vertex(end.on_edge)).collect()
+        } else {
+            let on_e = crossed_edges.get(e).ok_or_else(desync)?;
+            let minted = on_e.iter().map(|(_, k)| on_loops.get(k).copied());
+            let minted: Option<Vec<VertexKey>> = minted.collect();
+            minted
+                .ok_or_else(desync)?
+                .into_iter()
+                .map(Cell::Vertex)
+                .collect()
+        };
+        let pieces = along_pieces.get(e).ok_or_else(desync)?;
+        let pieces = pieces.iter().copied().map(Cell::Edge).collect();
+        for row in read_on_pieces(body, records, (Cell::Edge(*e), pieces, between), rows, band)? {
+            rewritten.push(row);
+        }
     }
     *records = rewritten;
     Ok(Division {

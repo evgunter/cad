@@ -159,3 +159,12 @@ The second is two such balls about `y` = 0.6 and 0.8 united, less the tube of ra
 Both are pinned as the refusal by `crates/sweep/tests/the_result_gate_reads_a_curves_wedges.rs`. Of the 20,015
 results of SECTARMS's probe set at ε 1e-9, 113 are of this kind, all of them differences; 45 of those were built
 wrong until the result gate read curves.
+
+## 2027-01-02: a grooved bar whose trim ends on a groove's apex
+
+Fifteen of the 1,473 operations of
+`work/parting/a-grooved-bar-trimmed-to-its-grooves-apexes-refuses-unplaced.md`
+refuse here: a bar less a box from the height of its grooves' apexes up,
+where the box's side stands on an apex. The box's edge lies along the apex and
+runs past it at both ends, or ends half way along it. So an edge that runs the
+whole length is not sound in every pose, as it was for a slit above.

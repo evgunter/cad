@@ -281,6 +281,53 @@ fn a_block_with_two_grooves_is_trimmed_to_their_apexes() {
     }
 }
 
+/// **Grooves whose apexes cross one edge of the trim's face are each parted**:
+/// a block with two or three V-grooves from below, trimmed to the height of their
+/// apexes over half its length. The step left at the end of the trim is one edge
+/// that every apex crosses. Each apex is divided there and parts the face, so the
+/// trimmed top is in one piece more than there are grooves, whichever is read
+/// first.
+///
+/// Red where the second apex's record names the step's edge as it was before the
+/// first divided it: `EdgeInFace`, `Unplaced`.
+#[test]
+fn grooves_across_the_end_of_a_trim_are_each_parted_in_every_order() {
+    for grooves in [2_u8, 3] {
+        let end = 2.0 * f64::from(grooves);
+        let mut block = vec![(0.0, 0.0)];
+        for at in (0..grooves).map(|k| 1.0 + 2.0 * f64::from(k)) {
+            block.extend([(at - 0.2, 0.0), (at, 1.0), (at + 0.2, 0.0)]);
+        }
+        block.extend([(end, 0.0), (end, 1.5), (0.0, 1.5)]);
+        let block = upright((&block, 0.0), (0.0, 2.0));
+        let over = [(-2.0, 1.0), (8.0, 1.0), (8.0, 3.0), (-2.0, 3.0)];
+        let trim = upright((&over, 0.0), (-1.0, 1.0));
+        assert!(one_body(BooleanOp::Subtract, (&block, &trim)) > 1);
+
+        let cut = try_op(BooleanOp::Subtract, &block, &trim).unwrap();
+        // Two long and 1.5 high, less the grooves of 0.2 by one and the half
+        // of the top half metre.
+        let left = 3.0 * end - 0.4 * f64::from(grooves) - 0.5 * end;
+        let body = &cut.body;
+        assert!((volume(body) - left).abs() < 1e-9, "{grooves} grooves");
+        assert_eq!(cut.contacts().edge_edge().count(), usize::from(grooves));
+        let at_trim = |v| {
+            let point = body.get_vertex(v).unwrap().point;
+            (body.get_point(point).unwrap().y - 1.0).abs() < 1e-9
+        };
+        let tops = body
+            .faces()
+            .filter(|(_, f)| {
+                body.loop_vertices(f.outer)
+                    .unwrap()
+                    .into_iter()
+                    .all(at_trim)
+            })
+            .count();
+        assert_eq!(tops, usize::from(grooves) + 1, "{grooves} grooves");
+    }
+}
+
 // Drawn plates less drawn holes, each of which refused in one order of the join
 // and built in another where a parting left the records as they were.
 
