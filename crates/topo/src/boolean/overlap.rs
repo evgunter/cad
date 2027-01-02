@@ -522,7 +522,6 @@ fn within_both<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, OverlapRefusal> {
     for ((body, face), other) in [(a, b), (b, a)] {
-        // question-mark: not-a-search — `place`'s aborts, and it hands them back alone.
         if let Ok(offered) = crate::stands::planar_interior_point(body, face, band)
             && let Some(q) = offered.at
         {
