@@ -1,7 +1,7 @@
 ---
 id: a-loops-vertex-beside-a-fitted-knot-leaves-a-sliver-that-refuses-the-import
 kind: issue
-title: A loop's vertex a picometre from a fitted knot leaves a sliver span, and the edge's meeting there refuses the import
+title: A loop's vertex just beside a fitted knot leaves a sliver span, and the edge's meeting there refuses the import
 status: open
 opened: 2027-01-02
 priority: P2
@@ -64,6 +64,30 @@ stand within microns of the centre.
 `work/attempts/a-strayed-pairs-arc-is-charged-whole-at-its-fastest-leg.md` is of the
 same charge at a crease. This edge has none, and its speed is even, so a charge leg by
 leg at the speed would come to the same.
+
+## PR 11743 does not reach it
+
+That PR cuts a whole loop at the knot nearest its vertex, where the knot is within ε/16
+(`opened`, `crates/step-import/src/build.rs`). On its head `ee9b08e9234`, the ten balls
+of 10 cm at ε 1e-9 and two of 100 m at 1e-6 all still refuse, by the same sliver.
+
+These loops have two edges each, so no edge is a whole loop. `opened` takes its other
+arm and cuts the loop in the middle of the part that the edge leaves out, which is
+harmless. The sliver comes after it, in `params`, at the call of
+`NurbsCurve3::cut_to` (`build.rs:5223` on that head;
+`crates/geom/src/curves/nurbs.rs:2437`), which cuts the turn at the edge's own two ends.
+
+`cut_to` does move an end onto a knot, but only within the rounding of the end
+(`END_ROUNDINGS`). Here the slivers stand past that and far within ε/16:
+
+| balls | sliver | rounding, about | ε/16 |
+|---|---|---|---|
+| ten of 10 cm, ε 1e-9 | 2e-15 to 2e-13 m | 7e-16 m | 6e-11 m |
+| two of 100 m, ε 1e-6 | 2e-10 and 6e-10 m | 7e-13 m | 6e-8 m |
+
+So a cut at the knot would have to be made there, for each end of an arc. `cut_to` knows
+no ε, and the kernel cuts its own sections by it, so the caller is the one that could
+say how near is near. Not tried.
 
 ## Closes when
 
