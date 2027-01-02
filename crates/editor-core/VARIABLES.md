@@ -37,6 +37,16 @@ resolved.
 - `def` is `Free { value, unit, distribution }`, `Defined(Expr)`, or a
   read or construction: `Output { node, port }`, `Select { body, names
   }`, `Source(body)`, a `Pose`, a `Pick`, an `Index`. A `Count` holds an
+  exact integer, and may be a binder's index. A `Text(string)` and a
+  `Font(reader, file)` are free too (DESIGN `[variables.text]`):
+  - a text has a minted id for each of its characters, and an edit of it
+    keeps the ids of the beginning and the end that the two strings
+    share, unless it says which characters are the old ones;
+  - a font is spelled by two hashes, its reader's and its file's, so
+    canonical bytes and pins hold no file. A saved document has each file
+    once beside it, and a store has it once for every version that names
+    it. Neither the edit door nor a load asks whether a font reads: that
+    is found when something is drawn with it (DESIGN `[recipe.doors]`).
   exact integer, and may be a binder's index.
 - Two kinds hold threads (DESIGN `[variables.threads]`). `Threads` is a
   table: its rows as they were written, and what they were taken from.

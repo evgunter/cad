@@ -478,7 +478,9 @@ grows, so a pin it served once it always serves.
   versions. A `*.pncad` file is a document's *head*, its current state
   alone. The store has a *versions area*, every head and all that heads
   pin, transitively, which is the only thing `resolve` reads, and a
-  *history area*. The door that writes a version fixes which.
+  *history area*. The door that writes a version fixes which. A file that
+  a version names by its hash (a font) is kept once beside the areas,
+  written before the version, so a version held is held whole.
 - **What a pin is owed.** `resolve(id, pin)` serves any version held for
   `id`, whatever the head. A reference is current, behind or not held.
   One that is behind is drawn at its pin and offered the update, and
