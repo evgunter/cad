@@ -1124,6 +1124,8 @@ mod encl_curved_loft_shell;
 mod euler_site_row_frontiers;
 #[path = "euler_site_rows_equal_the_pass.rs"]
 mod euler_site_rows_equal_the_pass;
+#[path = "every_wall_moves_where_one_is_off_its_corners.rs"]
+mod every_wall_moves_where_one_is_off_its_corners;
 #[path = "extrude_acceptance.rs"]
 mod extrude_acceptance;
 #[path = "extrude_interval.rs"]
@@ -2101,6 +2103,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_booleans_searches_name_what_stands;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_corner_goes_as_far_as_its_steepest_wall_says.rs"]
+mod a_corner_goes_as_far_as_its_steepest_wall_says;
 #[path = "a_corner_past_a_grooves_middle_keeps_its_side.rs"]
 mod a_corner_past_a_grooves_middle_keeps_its_side;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
