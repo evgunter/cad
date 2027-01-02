@@ -62,13 +62,15 @@ merge.**
    `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`. Neither waits
    for the P0.
 3. Behind the P0: the tilted cut, the edge-face red, and the two boxes.
-4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, opens once
-   the row that it is parked on closes. Measure first whether any pose still reaches its limit: a
-   boolean divides such a face at its output now (`boolean/cut_apart.rs`), and
-   seed 1 builds. Its form must also answer two vertices at one point in two
-   solids of one operand
-   (`a-block-met-with-one-that-a-ring-parted-refuses-in-one-order`, which PR
-   11982 files).
+   `a-blocks-corner-on-a-balls-seam-ends-as-a-kernel-defect-or-loses-a-name`
+   (P1) does not wait for the P0's code, but its cause may lie in the cone
+   that vertex against vertex replaces. Trace it first, and let the trace say
+   whether it goes ahead or behind.
+4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, is open: the
+   row now has a pose with no face that touches itself, two solids of one
+   operand with a vertex each at the point. Two pierces there tie, and each
+   tie rests on the other. It reads the pierce's runs, so it is built after
+   the P0's pierce.
 5. Steps 5 and 6: `the-check-at-rest-cuts-a-point-by-directions-of-its-own`
    and `what-two-solids-share-at-a-point-is-recorded-sign-by-sign`.
 
