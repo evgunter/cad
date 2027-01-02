@@ -11,7 +11,7 @@ the sphere by about 1e-6 m or less at ε 1e-9. Both answer `Desync("a listed cut
 lies on a closed branch")`, in both orders of the operands, and main gives one of
 them the same words. They are `r12424_draw kc 5013 1 1 0 1e-6` and the same with
 5014, by the probe `review/PR-12424/probes/r12424_draw.rs` on
-`importgate/review-region-bounds`. No other of 3,040 cut pairs does.
+`importgate/review-region-bounds`.
 
 `BallExit::after_step` (`crates/geom-brep/src/ssi/march.rs`) asks which side of
 the sphere a step's end is on. The chord between two points of a ball lies in
