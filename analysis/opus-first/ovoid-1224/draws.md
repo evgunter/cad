@@ -343,3 +343,5 @@ PR 12471: R2 (j7) delivered 2027-01-02T20:26Z, NOT-MERGEABLE 1/5/5, e0f1718123; 
 PR 12471: coded blind, no candidate in the tally (the one MAJOR is in both). Coding, A and B in pr-12471/.
 
 PR 12459: R1 (f3) delivered 2027-01-02T21:00Z, APPROVE-WITH-FIXES 1/3/5, 9b7897545d. Coder byte 209: A=R2, B=R1.
+
+PR 12459: coded blind; one candidate, R1`s MAJOR (unilateral unless one census repair mends R2`s NOTE 3 too: decided when the cause is known). In pr-12459/.
