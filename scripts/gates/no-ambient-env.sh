@@ -37,7 +37,15 @@
 #     refuses — the ambient value is a BOOTSTRAP, never the last
 #     word.
 #
-# NURBS_PROBE had none of the four. It also failed a fifth thing
+# A FIFTH CONDITION, NOT PART OF THAT RULING. It is DESIGN
+# [tolerance.epsilon]'s, and a channel meets it as well as the four:
+#
+#  5. REFUSED, NEVER REPLACED. Where the channel is read, a value
+#     the kernel does not admit stops the run with a typed error
+#     that names it. Running at another value instead is a decision
+#     nobody made.
+#
+# NURBS_PROBE had none of the five. It also failed a sixth thing
 # these two do not: it changed the TYPED ERROR CONTRACT, putting
 # an assert! in a path whose refusals are values.
 #
@@ -45,24 +53,24 @@
 # documented where they are read:
 #  - geom-core tolerance.rs — CAD_TOLERANCE_EPS, the eps matrix
 #    this whole workflow is built on (a OnceLock, read at init).
-#    Rows 1, 2 and 4 have always held: eps is D4's declared run
+#    Rows 1, 2 and 4 hold: eps is D4's declared run
 #    parameter; the OnceLock is the only thing STRUCTURALLY
 #    enforcing one eps per process (which is why S22 kept it
 #    rather than threading eps to the predicate funnels); and a
 #    loaded document's recorded eps outranks an unread env value,
-#    with a disagreement refusing as ToleranceConflict. Row 3 was
-#    the one it FAILED, and that gap is the whole content of
-#    issues #415 and #497 — a stale value in a shell changed what
-#    "coincident" means with no output line saying so. It is
-#    closed now: EpsilonSource records which channel committed the
-#    value, and Tolerance::report / committed_report render it,
-#    exposed as `pncad::tolerance` and printed by the demo runs.
+#    with a disagreement refusing as ToleranceConflict. Row 3
+#    holds by EpsilonSource, which records the channel that
+#    committed the value, and Tolerance::report / committed_report,
+#    which render it, exposed as `pncad::tolerance` and printed by
+#    the demo runs (issues #415 and #497). Row 5 holds by
+#    Tol::try_witness, which commits nothing where a variable holds
+#    a refused value; a test's Tol::witness panics there.
 #    So this entry is an INSTANCE OF THE RULE ABOVE, not an
 #    exemption from it — the escape-hatch sentence in the error
-#    message below means "argue the four rows", nothing weaker.
+#    message below means "argue the five rows", nothing weaker.
 #  - test-utils fuzz.rs — CAD_FUZZ_SEED / CAD_FUZZ_EFFORT, and
 #    test-utils is a dev-only leaf no shipped build can reach.
-#    This one is discharged by REACHABILITY before the four rows
+#    This one is discharged by REACHABILITY before the five rows
 #    are reached: there is no shipped behaviour to change.
 #  - viewer platform.rs — the GUI shell's PLATFORM PROBES (#1097
 #    first-light hardening): PATH + DBUS_SESSION_BUS_ADDRESS for

@@ -2,8 +2,8 @@
 //! number is a summary of, drawn.
 //!
 //! Same document as [`crate::tolerance`] (both take it from
-//! [`crate::plate`]), same study: ±0.05 mm on the hole spacing, σ =
-//! 0.01 mm on each radius. That cell narrates the two lanes' NUMBERS.
+//! [`crate::plate`]), same study: ±0.05 mm on each hole's centre, σ
+//! = 0.01 mm on each radius. That cell narrates the two lanes' NUMBERS.
 //! This one draws the thing the numbers are about, and its subject is
 //! the trade E11 names, at the one scale where the trade is visible:
 //!
@@ -101,7 +101,7 @@ use pncad::geom_core::Tol;
 use pncad::topo::Body;
 
 use crate::plate::{
-    CERTIFIABLE_FRACTION, Plate, RADIUS, RADIUS_REACH, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
+    CENTRE_HALF_WIDTH, CERTIFIABLE_FRACTION, Plate, RADIUS, RADIUS_REACH, RADIUS_SIGMA, SPACING,
     WEB, WEB_BOUND, certified_web, real_study,
 };
 use crate::svg::text;
@@ -432,7 +432,7 @@ impl Panel {
     /// the inner region the lens two circles share.
     fn certified_walls(&self, out: &mut String) {
         let s = self.px_per_m();
-        let shift = CERTIFIABLE_FRACTION * SPACING_HALF_WIDTH;
+        let shift = CERTIFIABLE_FRACTION * CENTRE_HALF_WIDTH;
         let (outer, inner) = (
             RADIUS + CERTIFIABLE_FRACTION * RADIUS_REACH,
             RADIUS - CERTIFIABLE_FRACTION * RADIUS_REACH,
@@ -570,7 +570,7 @@ fn sheet(
         &format!(
             "study: hole spacing {:.2} mm \u{00b1}{:.2} mm (uniform), each radius {:.2} mm at \u{03c3} = {:.2} mm  \u{2014}  web = spacing \u{2212} 2r, nominal {:.2} mm",
             SPACING * MM,
-            SPACING_HALF_WIDTH * MM,
+            CENTRE_HALF_WIDTH * MM,
             RADIUS * MM,
             RADIUS_SIGMA * MM,
             WEB * MM
@@ -605,8 +605,8 @@ fn sheet(
             "{:.0} px/mm \u{2014} all {} samples are here, and the \u{00b1}{:.2} mm study is {:.1} px wide",
             a.px_per_m() / MM,
             samples.len(),
-            SPACING_HALF_WIDTH * MM,
-            2.0 * SPACING_HALF_WIDTH * a.px_per_m()
+            CENTRE_HALF_WIDTH * MM,
+            2.0 * CENTRE_HALF_WIDTH * a.px_per_m()
         ),
     );
     a.open(&mut out);
