@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, TAU};
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::collections::BTreeMap;
 
 use crate::curve_face::conic_oracle::{exact, extremes, settled_outside, unit};
@@ -458,5 +458,40 @@ fn a_full_turn_seamed_inside_a_touch_is_read() {
             assert_ne!(read.as_deref(), Ok("refused"), "ε {eps:e}, {part}");
             assert!(read.is_ok(), "ε {eps:e}, {part}: {read:?}");
         }
+    }
+}
+
+/// **A touch within ε of a span's end is that end's, where the end itself stands
+/// past ε off**: a circle 4.8 ε across that passes a wall by 0.9 ε, over an arc
+/// that starts 0.84 ε from the near point by its chord and 1.05 ε off the wall.
+#[test]
+fn a_touch_by_an_end_that_stands_off_the_wall_is_the_ends() {
+    for eps in EPS {
+        let frame = |x: f64| {
+            let (z, x_axis) = (Vec3::unit_z(), Vec3::unit_x());
+            geom::Frame::new(Point3::new(x, 0.0, 0.0), z, x_axis)
+        };
+        let wall = Surface::Cylinder {
+            frame: frame(0.0),
+            radius: radius(1.0),
+        };
+        let size = 2.4 * eps;
+        let circle = Curve3::Circle(geom::Circle::new(
+            frame(1.0 + 0.9 * eps + size),
+            Size::fixture(size),
+        ));
+        let arc = (PI - 0.35, PI + 2.0);
+        let truth = exact::truth(&circle, &wall);
+        let off = truth.distance_at(arc.0);
+        assert!(off > 1.04 * eps && off < 1.05 * eps, "ε {eps:e}: {off:e}");
+        let got = cross(&Span::new(&circle, arc), &wall, band(eps)).unwrap();
+        let [touch] = got.meetings.as_slice() else {
+            panic!("ε {eps:e}: {got:?}");
+        };
+        assert!(matches!(touch.kind, MeetingKind::Touch { .. }), "ε {eps:e}");
+        let held = touch.on_span.end();
+        assert_eq!(held, Some(crate::curve_pair::SpanEnd::Start), "ε {eps:e}");
+        let read = judged(&circle, &wall, &truth, arc, eps);
+        assert!(read.is_ok(), "ε {eps:e}: {read:?}");
     }
 }

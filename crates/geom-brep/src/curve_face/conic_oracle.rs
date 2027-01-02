@@ -349,7 +349,10 @@ pub fn settled_meetings(
 ///   from its parameter through the end to a true root of the turn is
 ///   within `ε`, wherever the parameter lies; it accounts for every true
 ///   root on the arc its run reaches so. A touch needs no true root here
-///   either: the carrier from its parameter to the end is within `ε`;
+///   either: the carrier from its parameter to the end is within `ε`, or
+///   its point is, by the end rule's chord. Such an end may stand past `ε`
+///   off, the touch's point standing off itself, and only that point's own
+///   distance is judged;
 /// - every true root on the arc outside the windows is accounted for;
 /// - C5's end rule, at an end within `ε` outside the windows whose
 ///   stretch to the nearest true root (by angle, on the arc or off it) is
@@ -442,6 +445,13 @@ pub fn settled_outside(
             Some(end) => {
                 let e = if end == SpanEnd::Start { t0 } else { t1 };
                 let off = distance(e).abs();
+                let chord = (m.place.point() - carrier.eval(e)).norm();
+                if is_touch(m) && chord <= eps && distance(at).abs() <= eps {
+                    for (met, &r) in met.iter_mut().zip(&on) {
+                        *met |= within(at, r) || within(e, by_angle(r, e));
+                    }
+                    continue;
+                }
                 if off > eps {
                     return Err(format!(
                         "a meeting at the {end:?} {off:e} m off the surface"
