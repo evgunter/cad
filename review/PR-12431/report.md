@@ -106,3 +106,45 @@ reading can be dropped, or asked for where the chart has decided.
 
 The whole `step-import` suite, and today's main. CI on the head is mostly
 skipped, as it is a draft. F1's cure was not run through whole imports.
+
+# Second look: head `56489b4bbd454e3cefbd017df4493faf8b7cad37`
+
+**Verdict: APPROVE.** F1 and F2 are closed, and no wrong label passes. Here
+"main" is the new merge base, `f4e1aa9ab2c`.
+
+**A wrong label that was refused at `0f56ab5cc5f` can get further now, but no
+further than on main.** With one bound stated outer, the new reading can only
+take acceptances away: it acts on finding another bound outer, and on nothing
+else. So any file accepted here with such a label is accepted on main. I
+looked for a wrong body all the same:
+
+| Wrong files | Files | Imported |
+|---|---|---|
+| A hole labelled outer, on random cones, with any of the bounds or the face turned | 1,052 | 0 |
+| The same, no edge turned, edges on longer splines | 1,448 | 0 |
+| Two walls of one cone stated as one face; one of its bounds labelled outer, both, or none | 66, at 1e-9 and 1e-6 | 0 |
+
+In 432 of the first row the reading gives no outer bound and the wrong label
+stands. All are then refused because an edge is not used once each way, the same
+words as on main. In the third row, 15 files with one label now reach the at-rest
+gate, which refuses them, as on main.
+
+What is lost is the wording: where a hole is turned the wrong way in a file with
+one label, `0f56ab5cc5f` said so, and this head says what main says. The PR pins
+that by a test.
+
+**The sets again:**
+
+| Set | Result |
+|---|---|
+| The 892 files, as labelled | none refused over its outer bound; 502 read, the same 502 as main, right volume and counts |
+| The 190 lost in F1 | all read again |
+| The 892 with no bound stated outer | the same number, 502, read; main reads none |
+| The 289 newly read | all read, right volume and counts; no other file of those sets changes |
+| The bounds draw, same seeds | 0 wrong picks; the same 67 refusals, holes under the rounding; on the torus 0 wrong |
+
+In the draw, where the chart has no answer, the axis finds the right bound in
+22,039 and has none in 6,249.
+
+*Not done:* the mutants were not run again (the PR's word is taken for which are
+caught), nor the whole `step-import` suite. CI on the head is mostly skipped.
