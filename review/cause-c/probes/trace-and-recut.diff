@@ -1,0 +1,77 @@
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index 256a1741086..554012547ac 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -2291,6 +2291,7 @@ fn of_one_turn(
+     let Curve3::Periodic(p) = built else {
+         return Ok(built);
+     };
++    CC_LOOPS.with(|l| l.borrow_mut().insert(id, (*p).clone()));
+     let turn = opened(id, &p, printed, (file, band, crate::stand_off::tubes))?;
+     Ok(Curve3::Nurbs(std::sync::Arc::new(turn)))
+ }
+@@ -4337,6 +4338,7 @@ fn build_vertices(
+             }
+             let printed = solid.vertices[&v];
+             if let Some(point) = iso_end(chosen, edges, printed, file) {
++                cc(&format!("V #{v} iso_end"), point, printed);
+                 place(v, point, &mut built, moves)?;
+                 progress = true;
+                 continue;
+@@ -4383,6 +4385,8 @@ fn build_vertices(
+                 }
+             };
+             if let Some(point) = fixed {
++                let by: Vec<_> = edges.iter().filter(|e| chosen[*e].intrinsic && chosen[*e].carrier.is_some()).collect();
++                cc(&format!("V #{v} fixed; carriers {by:?}"), point, printed);
+                 place(v, point, &mut built, moves)?;
+                 progress = true;
+             }
+@@ -4421,7 +4425,7 @@ fn build_vertices(
+                 _ => deferred_carrier(id, spec, surface, deferred, (a, b), file)?,
+             };
+             match made {
+-                Deferral::Built(carrier) => c.carrier = Some(carrier),
++                Deferral::Built(carrier) => { if std::env::var("CC_T").is_ok() { eprintln!("  E #{id} deferred carrier built, ends built {:?}", (built.contains_key(&spec.start), built.contains_key(&spec.end))); } c.carrier = Some(carrier) }
+                 Deferral::Waits(on) => c.deferred = Some(on),
+             }
+             progress = true;
+@@ -4446,7 +4450,7 @@ fn build_vertices(
+                 })
+             });
+         match free {
+-            Some((v, point)) => place(v, point, &mut built, moves)?,
++            Some((v, point)) => { cc(&format!("V #{v} footed"), point, solid.vertices[&v]); place(v, point, &mut built, moves)? }
+             None => break,
+         }
+     }
+@@ -5269,6 +5273,17 @@ fn params(
+     };
+     if self_loop {
+         let (lo, hi) = n.domain();
++        cc(&format!("L #{id} loop's own start against its built vertex"), n.eval(lo), p_start);
++        // The probe's counterfactual: the loop opened again at its built vertex.
++        if std::env::var("CC_FIX").is_ok() {
++            let band = geom_core::Band::linear(tol).unwrap();
++            let per = CC_LOOPS.with(|l| l.borrow().get(&id).cloned());
++            if let Some(per) = per {
++                let t = foot_within(&per.base_opening(), p_start, band, &mut crate::stand_off::tubes()).ok().flatten();
++                if let Some(cut) = t.and_then(|t| per.clamped_view((t, t + per.period())).ok()) { let (lo, hi) = cut.domain(); return Ok((Curve3::Nurbs(std::sync::Arc::new(cut)), lo, hi)); }
++            }
++            eprintln!("  L #{id} not reopened");
++        }
+         return Ok((carrier, lo, hi));
+     }
+     let band = geom_core::Band::linear(tol).map_err(|_| StepImportError::Topology {
+@@ -5307,6 +5322,11 @@ fn params(
+     Ok((Curve3::Nurbs(std::sync::Arc::new(piece)), t0, t1))
+ }
+ 
++thread_local! { static CC_LOOPS: std::cell::RefCell<BTreeMap<u64, geom::PeriodicNurbs3<f64>>> = const { std::cell::RefCell::new(BTreeMap::new()) }; }
++fn cc(what: &str, built: Point3<f64>, printed: Point3<f64>) {
++    if std::env::var("CC_T").is_ok() { eprintln!("  {what}: off {:.2e}", built.distance(printed)); }
++}
++
+ #[cfg(test)]
+ #[allow(clippy::unwrap_used)]
+ mod unit_direction_rows {
