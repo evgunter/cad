@@ -325,7 +325,7 @@ fn a_placement_that_is_not_finite_refuses_alike_at_every_door() {
         let got = sweep::sweep_places(at(z), &path, 3, tol).map(drop);
         assert_eq!(
             got,
-            Err(SkinError::StationNotFinite { station: 0 }),
+            Err(SkinError::StartNotFinite),
             "places carried from z = {z}"
         );
     }

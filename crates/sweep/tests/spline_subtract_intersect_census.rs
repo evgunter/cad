@@ -1,6 +1,6 @@
 //! **Every op of a spline operand ends in a typed refusal or a checked
 //! body.** One face-kind roster serves every op
-//! (`boolean::reduce::boolean_arm_exists`), so a loft or sweep body
+//! (`boolean::reduce::boolean_arm_exists`), so a lofted body
 //! reaches ∖ and ∩ wherever it reaches ∪. The doors are not the same
 //! under each op: ∖ and ∩ classify the operands unreverted through
 //! op-dependent tables (an on-sector's Eq. 15.3 lump,

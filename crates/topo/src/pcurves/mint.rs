@@ -512,7 +512,7 @@ fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
         // mint refuses each typed until its classes are written.
         Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
         // Described NURBS charts mint (M6-3; RATIONAL charts since
-        // M8-3): every loft/sweep wall boundary is an iso-parameter
+        // M8-3): every loft wall boundary is an iso-parameter
         // curve of the wall it bounds. Seams and LINE cap rims have
         // exact line images (`Pcurve::IsoLine`); an ARC cap rim on a
         // rational wall has an exact image too — the same boundary

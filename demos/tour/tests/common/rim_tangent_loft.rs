@@ -62,9 +62,8 @@ pub fn exact_spine() -> NurbsCurve3<f64> {
 }
 
 /// `section` lofted along `spine` through `stations` copies at v-degree
-/// `v_degree`, placed from the world frame at the
-/// spine's start turned onto its start tangent ([`frame_across`]). The
-/// spine is `f64` data, so its start point and tangent are constants
+/// `v_degree`, placed from the world frame at the spine's start turned onto
+/// its start tangent ([`frame_across`]). The spine is `f64` data, so its start point and tangent are constants
 /// and enter `S` as such; the section is drawn at `S`.
 pub fn lofted_loop<S: Scalar>(
     spine: &NurbsCurve3<f64>,
@@ -87,6 +86,12 @@ pub fn lofted_loop<S: Scalar>(
 
 /// The loft, finished.
 pub fn rim_tangent_loft<S: Scalar>(tol: Tol) -> AtRestBody<S> {
+    annulus_loft(STATIONS, V_DEGREE, tol)
+}
+
+/// The bottle's annulus lofted along its spine through `stations` copies at
+/// v-degree `v_degree`, finished.
+pub fn annulus_loft<S: Scalar>(stations: usize, v_degree: usize, tol: Tol) -> AtRestBody<S> {
     // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — the bottle's radii,
     //   entered at the row's scalar
     let ring = [RO, RI].map(|r| {
@@ -94,7 +99,7 @@ pub fn rim_tangent_loft<S: Scalar>(tol: Tol) -> AtRestBody<S> {
             .expect("a wall")
             .into()
     });
-    let body = lofted_loop::<S>(&exact_spine(), &ring, STATIONS, V_DEGREE, tol)
+    let body = lofted_loop::<S>(&exact_spine(), &ring, stations, v_degree, tol)
         .expect("the annulus lofts along the spine");
     finished("the loft", body, tol)
 }

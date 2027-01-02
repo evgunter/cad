@@ -762,8 +762,8 @@ fn s_duct_intent_beats_its_interpolation_by_orders_of_magnitude() {
     );
 }
 
-/// The composed S path is a legal sweep spine: never reversed, so the
-/// path-following frame a fitted sweep builds along it is total.
+/// The composed S path is a legal spine: never reversed, so the
+/// path-following frame that `sweep::sweep_places` carries along it is total.
 #[test]
 fn the_composed_s_path_never_reverses() {
     let composed = compose_chain(&s_duct_intent(2.0), band()).unwrap();

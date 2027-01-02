@@ -2047,7 +2047,7 @@ pub const fn pow2(e: i32) -> f64 {
 ///   [`RigidMotion::from_aim`](crate::RigidMotion::from_aim)), and
 ///   [`UnitVec3::new`](crate::UnitVec3::new), which `sweep` reaches
 ///   for the revolve's sketch axis (`revolve::axis::AxisFrame::build`)
-///   and for a path sweep's station tangents and chords
+///   and for the station tangents and chords of `sweep::sweep_places`
 ///   (`sweep::PathCarryRead::Tangent`, `sweep::PathCarryRead::Chord`);
 /// - `topo`'s `sector_shape`, which asks it of each bounding chord
 ///   separately because its arm is their `min` and [`Real::min`]

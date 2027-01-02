@@ -1,6 +1,6 @@
 //! **The trimmed-NURBS tessellation lane, end to end** (M7, the
 //! montage skin-scenes unit): described non-rational NURBS faces —
-//! the loft/sweep walls — route through `trimmed` with the
+//! the loft walls — route through `trimmed` with the
 //! hull-derived Hessian certificate (`nurbs_cert`), and the meshes
 //! are watertight, volume-sane, deterministic, and inside the δ + ε
 //! promise BY MEASUREMENT.

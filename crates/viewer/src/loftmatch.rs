@@ -452,6 +452,7 @@ impl Blames {
             | SkinError::PathFoldsBack { .. }
             | SkinError::PathRollAlongTangent { .. }
             | SkinError::PathUndecided { .. }
+            | SkinError::StartNotFinite
             | SkinError::StationNotFinite { .. } => Self::Another,
         }
     }

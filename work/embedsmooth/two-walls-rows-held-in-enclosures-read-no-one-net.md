@@ -35,7 +35,7 @@ refused at rest, these rows of `crates/sweep/tests/` turned red:
 - `check_seven_over_a_box_review::a_body_and_its_interval_lift_record_check_seven_alike`
 - `self_intersection_proves_injectivity`: `a_370_degree_flat_ribbon_reads_violated`,
   `a_closed_spine_reads_violated_top_against_bottom`,
-  `a_long_helical_sweep_certifies_within_the_default_budget`,
+  `a_long_helical_loft_certifies_within_the_default_budget`,
   `the_half_turn_helixs_caps_hold_against_its_walls_at_both_scalars`,
   `the_s_duct_walls_hold_against_themselves`, and beside other causes
   `a_twisted_loft_holds_along_its_seams_at_both_scalars`

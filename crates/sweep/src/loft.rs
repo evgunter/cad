@@ -281,8 +281,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// — the produced surface IS the definition (DESIGN Q8), so no
     /// residual pad accompanies it. It is
     /// [`crate::loft_parameters`]' answer for the sections, askable
-    /// BEFORE the body is built. Each is held in `T`, so at an enclosure scalar an interior parameter over a box
-    /// reads as its bracket.
+    /// BEFORE the body is built. Each is held in `T`, so at an enclosure
+    /// scalar an interior parameter over a box reads as its bracket.
     pub section_params: Vec<T>,
     /// The struts the match gave ([`LoftMatch`]), which say what each
     /// wall has on each section and where each seam meets it. Where a
@@ -1001,8 +1001,9 @@ fn world<T: Real>(place: &Affine3<T>, p: geom_core::Point2<T>) -> Point3<T> {
     place.transform_point(Point3::new(p.x, p.y, T::zero()))
 }
 
-/// The shared engine of [`loft_body`] and [`loft_profiles`]: refuse the counts, then a section or placement
-/// with no finite value, then run the half of the projective partition `T` is on
+/// The shared engine of [`loft_body`] and [`loft_profiles`]: refuse the
+/// counts, then a section or placement with no finite value, then run the
+/// half of the projective partition `T` is on
 /// ([`SpanLocate::split_projective`](geom_core::spline::SpanLocate::split_projective)),
 /// which [`LoftBuild`]'s two halves state.
 ///
@@ -2228,7 +2229,7 @@ pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
         let sections = SectionsAtT::Loops(sections);
         build(sections, places, matching, v_degree, tol)
     };
-    turning::parted_or_offer(build, places, matching, true, tol)
+    turning::parted_or_offer(build, places, matching, tol)
 }
 
 /// **The loft body over sections already validated at `T`** — each a
@@ -2288,7 +2289,7 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
         let sections = SectionsAtT::<T, profile::ProfileLoop<T>>::Validated(sections);
         build(sections, &places, matching, v_degree, tol)
     };
-    turning::parted_or_offer(build, &places, matching, true, tol)
+    turning::parted_or_offer(build, &places, matching, tol)
 }
 
 /// Whether `holds` of every value of `lp`.
@@ -2399,12 +2400,9 @@ pub(crate) fn f64_body_held_as_points<
     let struts = resolve(&sides, &held_places, &LoftMatch::InOrder, v_degree, tol)
         .map_err(LoftError::Skin)?;
     let stretches = cut_sections(&sides, &struts);
-    let build = |_: &LoftMatch<T>| {
-        let (walls, params) = (walls.clone(), params.clone());
-        let (stretches, struts) = (stretches.clone(), struts.clone());
-        assemble(&held_places, walls, stretches, struts, params, &pinned, tol)
-    };
-    turning::parted_or_offer(build, &held_places, &LoftMatch::InOrder, false, tol)
+    assemble(&held_places, walls, stretches, struts, params, &pinned, tol)?
+        .parted(&held_places, &LoftMatch::InOrder, tol)
+        .map_err(turning::Unparted::into_error)
 }
 
 #[cfg(test)]

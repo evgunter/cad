@@ -1,4 +1,4 @@
-//! **M6-3 Leg A acceptance: the loft/sweep BODY assembly** — shape
+//! **M6-3 Leg A acceptance: the loft BODY assembly** — shape
 //! (iii)'s loft builds, is watertight, and validates tier 3 at rest
 //! (described-NURBS faces pass check 1, and check 4 reads the
 //! Nurbs-adjacent edges off the walls' jets, a crease classed only where

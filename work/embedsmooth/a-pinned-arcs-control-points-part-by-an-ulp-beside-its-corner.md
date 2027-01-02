@@ -26,7 +26,7 @@ stands:
 - the wedge a profile turns through about one of its edges has a flat fan
   for a wall, whose middle control point is built at `z =
   -0.30000000000000004` against `-0.3`
-  (`a_sweep_turning_about_a_profile_edge_builds_its_wedge`, the same
+  (`a_loft_turning_about_a_profile_edge_builds_its_wedge`, the same
   file). The net is not flat, so the fan is read as an apex.
 
 **Why it matters.** The surface as built bends without useful bound within

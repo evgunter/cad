@@ -188,7 +188,7 @@ pub enum SegmentError {
     /// finite, positive distance from its centre, an arc between two
     /// points sweeping a full turn or more, or an arc back to its own
     /// start that is not one full turn. A section's validation decides
-    /// its segments' degeneracy under the band before a loft or sweep
+    /// its segments' degeneracy under the band before a loft
     /// converts them (`profile::validate`'s `profile::Gate::VertexSeparation`,
     /// `profile::Gate::SegmentStraightness` and `profile::Gate::ArcDiameterClearance`), and this
     /// arm names the same recourse those doors do.
@@ -430,9 +430,10 @@ pub enum SkinError {
         /// The decision's own diagnostic.
         source: Indeterminate,
     },
-    /// A station's placement is not a finite number: the start placement
-    /// itself at station 0, and past it the start placement carried along
-    /// the path, which overflowed.
+    /// The start plane of places carried along a path is not finite.
+    StartNotFinite,
+    /// A station's placement, carried along the path from a finite start
+    /// plane, overflowed.
     StationNotFinite {
         /// The station whose placement is not finite.
         station: usize,
@@ -573,6 +574,7 @@ impl SkinError {
             | Self::PathFoldsBack { .. }
             | Self::PathRollAlongTangent { .. }
             | Self::PathUndecided { .. }
+            | Self::StartNotFinite
             | Self::StationNotFinite { .. }
             | Self::Band(_)
             | Self::RowMotionUndecided { .. }
@@ -701,6 +703,10 @@ impl core::fmt::Display for SkinError {
                     source.lever_ending(PATH_UNDECIDED_RECOURSE),
                 )
                 .fmt(f),
+            Self::StartNotFinite => f.write_str(
+                "the start plane holds a value that is not finite. Recourse: give it finite \
+                 values",
+            ),
             Self::StationNotFinite { station } => write!(
                 f,
                 "the placement at station {station} is not a finite number. \
@@ -1313,7 +1319,7 @@ pub fn skin<T: SpanLocate>(
         }
     }
     let params = skin_parameters(sections)?;
-    skin_with(sections, v_degree, &params, false)
+    skin_with(sections, v_degree, &params, SectionWeights::Each)
 }
 
 /// [`skin`] on an EXPLICIT v-parameterization — the entry a multi-wall
@@ -1335,7 +1341,7 @@ pub fn skin_on<T: SpanLocate>(
         return Err(SkinError::TooFewSections { have: k, need: 2 });
     }
     check_parameters(params, k)?;
-    skin_with(sections, v_degree, params, false)
+    skin_with(sections, v_degree, params, SectionWeights::Each)
 }
 
 /// The caller's parameterization of `sections` sections, checked by the
@@ -1349,26 +1355,39 @@ fn check_parameters<T: SpanLocate>(params: &[T], sections: usize) -> Result<(), 
     })
 }
 
-/// Whether every row of a strip is written on one side's weights: at most
-/// one of its `rims` is a side, and the corners beside it take that side's
-/// ([`row`]). Two sections' equal enclosures do not say that they are one
-/// weight, so a wall whose sections are known to hold one row says so
-/// itself ([`NurbsSurface::over_one_column`]).
-fn one_row<T: Real>(rims: &[RimCurve<T>]) -> bool {
-    rims.iter().filter_map(RimCurve::side).nth(1).is_none()
+/// What is known of a wall's rows of weights, one for each section. Two
+/// sections' equal enclosures do not say that they are one weight, so a wall
+/// whose sections are known to hold one row says so itself
+/// ([`NurbsSurface::over_one_column`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SectionWeights {
+    /// Every section holds one row of weights.
+    OneRow,
+    /// Each section's were computed from its own profile. Where they are
+    /// numbers they are compared.
+    Each,
+}
+
+impl SectionWeights {
+    /// What a strip's `rims` say: one row where at most one of them is a
+    /// side, since the corners beside it take that side's ([`row`]).
+    fn of<T: Real>(rims: &[RimCurve<T>]) -> Self {
+        if rims.iter().filter_map(RimCurve::side).nth(1).is_none() {
+            Self::OneRow
+        } else {
+            Self::Each
+        }
+    }
 }
 
 /// [`skin_on`] past its check of the caller's parameters: the body
 /// [`skin`] and the loft reach with parameters the kernel chose, so a
-/// refusal of the fit over them is the kernel's. `one_row` says that every
-/// section holds one row of weights ([`fn@one_row`]); otherwise each
-/// section's were computed from its own profile, and where they are numbers
-/// they are compared.
+/// refusal of the fit over them is the kernel's.
 fn skin_with<T: SpanLocate>(
     sections: &[NurbsCurve3<T>],
     v_degree: usize,
     params: &[T],
-    one_row: bool,
+    section_weights: SectionWeights,
 ) -> Result<NurbsSurface<T>, SkinError> {
     let k = sections.len();
     if k < 2 {
@@ -1400,7 +1419,7 @@ fn skin_with<T: SpanLocate>(
     let constant: Vec<Option<T>> = (0..n)
         .map(|i| {
             let first = sections[0].held_weights()[i];
-            if one_row {
+            if section_weights == SectionWeights::OneRow {
                 return Some(first);
             }
             let ws: Option<Vec<f64>> = sections
@@ -1455,7 +1474,8 @@ fn skin_with<T: SpanLocate>(
         );
         let by: Vec<T> = sections.iter().map(|s| s.held_weights()[i]).collect();
         for (iv, row) in solved.iter().enumerate() {
-            let (point, weight) = if let (Some(c), true) = (lane, one_row) {
+            let (point, weight) = if let (Some(c), SectionWeights::OneRow) = (lane, section_weights)
+            {
                 // One weight in every section leaves the points' solve.
                 (Point3::new(row[at], row[at + 1], row[at + 2]), *c)
             } else if let Some(c) = lane {
@@ -1488,7 +1508,7 @@ fn skin_with<T: SpanLocate>(
     }
     // Either is the `w > 0` door (and the count door). `new` sees one column
     // in weights that are numbers, or one symbol to a row.
-    if one_row {
+    if section_weights == SectionWeights::OneRow {
         NurbsSurface::over_one_column(knots_u, knots_v, control, sections[0].held_weights())
     } else {
         NurbsSurface::new(knots_u, knots_v, control, weights)
@@ -2197,7 +2217,7 @@ fn skin_strips<T: SpanLocate>(
         .iter()
         .map(|lp| {
             lp.iter()
-                .map(|strip| skin_with(strip, v_degree, params, false).map(Arc::new))
+                .map(|strip| skin_with(strip, v_degree, params, SectionWeights::Each).map(Arc::new))
                 .collect()
         })
         .collect::<Result<_, _>>()?;
@@ -2340,7 +2360,7 @@ pub(crate) fn body_walls<T: SpanLocate>(
                             .collect()
                     } else {
                         let rows = strip_rows(strip)?;
-                        skin_with(&rows, v_degree, &params, one_row(strip))
+                        skin_with(&rows, v_degree, &params, SectionWeights::of(strip))
                             .map(|w| vec![Arc::new(w)])
                     }
                 })
@@ -2363,7 +2383,7 @@ fn section_slab<T: SpanLocate>(
     pair: &[RimCurve<T>],
     any: Option<&NurbsCurve3<T>>,
 ) -> Result<Arc<NurbsSurface<T>>, SkinError> {
-    let one_row = one_row(pair);
+    let section_weights = SectionWeights::of(pair);
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
@@ -2387,7 +2407,7 @@ fn section_slab<T: SpanLocate>(
         .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();
     let knots_u = lower.knot_values().clone();
-    if one_row {
+    if section_weights == SectionWeights::OneRow {
         NurbsSurface::over_one_column(knots_u, knots_v, control, lower.held_weights())
     } else {
         NurbsSurface::new(knots_u, knots_v, control, weights)
@@ -2780,7 +2800,7 @@ impl PathCarry {
         plane: SketchPlane<T>,
     ) -> Result<Vec<SketchPlane<T>>, SkinError> {
         if !plane.is_finite() {
-            return Err(SkinError::StationNotFinite { station: 0 });
+            return Err(SkinError::StartNotFinite);
         }
         let stations = self.minted::<T>()?;
         let start = plane.frame();
@@ -2927,9 +2947,9 @@ fn direction_refusal(e: UnitVec3Error, station: usize, which: PathDirection) -> 
 /// that coincides with the one before it, [`SkinError::PathFoldsBack`]
 /// the station the path folds back into,
 /// [`SkinError::PathUndecided`] naming the station and decision that
-/// could not be taken, and [`SkinError::StationNotFinite`] for a
-/// `plane` that is not finite (station 0) or a station whose placement
-/// overflows.
+/// could not be taken, [`SkinError::StartNotFinite`] for a `plane`
+/// that is not finite, and [`SkinError::StationNotFinite`] for a station
+/// whose placement overflows.
 pub fn sweep_places<T: Decide>(
     plane: SketchPlane<T>,
     path: &NurbsCurve3<f64>,

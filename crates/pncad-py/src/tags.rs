@@ -1932,6 +1932,7 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::PathFoldsBack { .. } => "path_folds_back",
         SkinError::PathRollAlongTangent { .. } => "path_roll_along_tangent",
         SkinError::PathUndecided { .. } => "path_undecided",
+        SkinError::StartNotFinite => "start_not_finite",
         SkinError::StationNotFinite { .. } => "station_not_finite",
         SkinError::Band(_) => "band",
         SkinError::RowMotionUndecided { .. } => "row_motion_undecided",

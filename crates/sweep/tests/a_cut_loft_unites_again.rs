@@ -386,10 +386,10 @@ fn a_loft_and_a_block_less_each_other_unite_to_the_two() {
     }
 }
 
-/// **So do a lofted cylinder and a block or a ball, and a swept elbow and a
+/// **So do a lofted cylinder and a block or a ball, and a lofted elbow and a
 /// block.**
 #[test]
-fn a_swept_body_and_its_partner_less_each_other_unite_to_the_two() {
+fn a_lofted_body_and_its_partner_less_each_other_unite_to_the_two() {
     let tol = Tol::witness();
     let cylinder = finished("the cylinder", lofted_cylinder(2.0, tol), tol);
     let elbow = finished("the elbow", lofted_elbow(tol), tol);

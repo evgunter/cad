@@ -563,10 +563,10 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
     );
 }
 
-/// **A tight-bend tube sweeps whatever vertex its circle starts at, a
+/// **A tight-bend tube lofts whatever vertex its circle starts at, a
 /// ruled bend's arc that spans both sides of the bend ending where it
 /// turns.** A circle of
-/// radius up to 0.9 swept along a radius-1 quarter circle, its vertices
+/// radius up to 0.9 lofted along a radius-1 quarter circle, its vertices
 /// toward the bend's axis or 45° off it. At v-degree 1 the wall is ruled
 /// between stations and creases at the middle station: convex on the
 /// bend's outside, concave inside, smooth where the circle crosses the
@@ -574,7 +574,7 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
 /// to the inside (probed at r 0.3: `(n₁ × n₂)·τ̂` from −0.54 through 0 at
 /// the arc's middle to +0.54), so that side is parted there.
 #[test]
-fn a_tight_bend_tube_sweeps_from_any_start() {
+fn a_tight_bend_tube_lofts_from_any_start() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -663,7 +663,7 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
     }
 }
 
-/// **What a sweep reaches.** A sweep's stations are one profile moved
+/// **What a loft along a curve reaches.** Its sections are one profile moved
 /// rigidly along a path, so a corner is pinned only where the motion
 /// between two stations fixes it. A quarter circle of radius 1 turns
 /// every station about the circle's axis, and a rectangle with one edge
@@ -672,7 +672,7 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
 /// wedge. (Two stations that coincide are
 /// `one_door_for_coincident_sections`'s.)
 #[test]
-fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
+fn a_loft_turning_about_a_profile_edge_builds_its_wedge() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -703,7 +703,7 @@ fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
         at(0.0, 0.3),
     ])];
     let swept = loft_along::<f64>(&profile, place, &path, 3, 2, tol)
-        .unwrap_or_else(|e| panic!("the swept wedge builds: {e}"));
+        .unwrap_or_else(|e| panic!("the lofted wedge builds: {e}"));
     assert_eq!(
         swept.side_faces[0]
             .iter()

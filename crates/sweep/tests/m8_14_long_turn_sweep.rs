@@ -11,7 +11,7 @@
 //! meters positively and the body assembles and certifies.
 //!
 //! The oracle is independent (Pappus-style): a constant CENTERED
-//! SYMMETRIC profile swept in a normal-section path-following frame
+//! SYMMETRIC profile lofted in a normal-section path-following frame
 //! encloses volume `A·L` in the continuum — the curvature moment
 //! cancels by the profile's symmetry and roll about the tangent drops
 //! out of the Jacobian (the twisted-cubic demo's argument, applied to
@@ -95,7 +95,7 @@ fn helix_oracle_gap(turns: f64, stations: usize) -> f64 {
     let place = normal_start_place(&path);
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
     let swept = loft_along::<f64>(&profile, place, &path, stations, 3, Tol::witness())
-        .unwrap_or_else(|e| panic!("a {turns}-turn helical sweep must build now: {e:?}"));
+        .unwrap_or_else(|e| panic!("a {turns}-turn helical loft must build now: {e:?}"));
     let m = topo::mass_properties(
         &swept.body,
         Tol::witness(),
@@ -135,13 +135,13 @@ fn assert_converges(what: &str, coarse: f64, fine: f64, cap: f64) {
     );
 }
 
-/// **The flip this unit exists for**: a FULL-TURN helical sweep — a
+/// **The flip this unit exists for**: a FULL-TURN helical loft — a
 /// complete revolution of its tangent, where the global chord alone
 /// meters no positive speed — builds and certifies, and its volume
 /// converges to the independent Pappus oracle at least at second order
 /// in the station spacing.
 #[test]
-fn a_full_turn_helical_sweep_builds_and_certifies() {
+fn a_full_turn_helical_loft_builds_and_certifies() {
     let coarse = helix_oracle_gap(1.0, 33);
     let fine = helix_oracle_gap(1.0, 65);
     assert_converges("full turn", coarse, fine, 5e-6);
@@ -158,7 +158,7 @@ fn a_full_turn_helical_sweep_builds_and_certifies() {
 /// The half-turn signature itself — the exact threshold the issue
 /// filed (`≥ ~0.5 revolutions refuse`) — now builds and certifies.
 #[test]
-fn a_half_turn_helical_sweep_builds_and_certifies() {
+fn a_half_turn_helical_loft_builds_and_certifies() {
     let coarse = helix_oracle_gap(0.5, 17);
     let fine = helix_oracle_gap(0.5, 33);
     assert_converges("half turn", coarse, fine, 2e-6);
@@ -176,7 +176,7 @@ fn a_half_turn_helical_sweep_builds_and_certifies() {
 /// fixtures — the section's walls are straight lines).
 const PROBE_DELTA: f64 = 0.02;
 
-/// **Every wall of a `turns`-revolution helical sweep faces out of the
+/// **Every wall of a `turns`-revolution helical loft faces out of the
 /// material, at every level of a chart that rolls the whole way.**
 ///
 /// The claim is the one `m5_s11_concave_sense` makes of a loft and of
@@ -234,7 +234,7 @@ fn assert_helix_walls_face_out(turns: f64, stations: usize) {
     let place = normal_start_place(&path);
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
     let swept = loft_along::<f64>(&profile, place, &path, stations, 3, Tol::witness())
-        .unwrap_or_else(|e| panic!("a {turns}-turn helical sweep must build: {e:?}"));
+        .unwrap_or_else(|e| panic!("a {turns}-turn helical loft must build: {e:?}"));
     assert_eq!(topo::validate(&swept.body), Ok(()), "{turns} turns: tier 1");
     assert_eq!(
         topo::validate_closed(&swept.body),
@@ -279,14 +279,14 @@ fn assert_helix_walls_face_out(turns: f64, stations: usize) {
 /// The half-turn signature — the threshold the frontier issue filed —
 /// carries an honest orientation bit on every wall.
 #[test]
-fn a_half_turn_helical_sweeps_walls_face_out() {
+fn a_half_turn_helical_lofts_walls_face_out() {
     assert_helix_walls_face_out(0.5, 17);
 }
 
 /// A whole revolution of frame roll: the ends of the chart coincide in
 /// direction, and the level planes have swept a complete cone.
 #[test]
-fn a_full_turn_helical_sweeps_walls_face_out() {
+fn a_full_turn_helical_lofts_walls_face_out() {
     assert_helix_walls_face_out(1.0, 33);
 }
 
@@ -294,6 +294,6 @@ fn a_full_turn_helical_sweeps_walls_face_out() {
 /// nine level planes at once, which is the configuration the loft
 /// corpus's single-root index has no answer for.
 #[test]
-fn a_two_turn_helical_sweeps_walls_face_out() {
+fn a_two_turn_helical_lofts_walls_face_out() {
     assert_helix_walls_face_out(2.0, 65);
 }

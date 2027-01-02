@@ -125,7 +125,7 @@
 //! multiplicities ≤ p − 1 (C¹) or degree 1 single-span — integral
 //! faces through the direct hull arm, rational faces (any weight not
 //! bitwise 1, all strictly positive) through the quotient arm
-//! above (M8-5; the loft/sweep wall class plus the arc-walled bodies
+//! above (M8-5; the loft wall class plus the arc-walled bodies
 //! M8-2 made buildable). Refused typed
 //! ([`TessellateError::UnsupportedNurbsFace`]): illegal rational
 //! descriptions (a non-positive/non-finite weight voids the

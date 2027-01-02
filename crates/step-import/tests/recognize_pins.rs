@@ -59,7 +59,7 @@ fn solid(text: &str, who: &str) -> (topo::Body<f64>, Vec<(u64, PromotedKind, f64
 }
 
 /// **The corpus-wide enumeration.** Exactly six promotions across the
-/// whole committed corpus — the six exactly-planar loft/sweep walls —
+/// whole committed corpus — the six exactly-planar loft walls —
 /// and none anywhere else: the analytic-surface fixtures carry no
 /// NURBS at all, and the curved NURBS walls (loft bulges, the
 /// nonuniform barrel) certify as no implemented kind and stay NURBS.

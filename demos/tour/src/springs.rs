@@ -7,12 +7,12 @@
 //!   that is bent into a coil and not twisted. It follows the helix only at
 //!   its copies. The kernel has no sweep along a free curve
 //!   (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`),
-//!   which would follow it between them too. Against the coil's axis it rolls by `2π·sin α` a turn, `α`
-//!   the helix's angle. The sizes make that an eighth of a turn, so the
+//!   which would follow it between them too. Against the coil's axis it
+//!   rolls by `2π·sin α` a turn, `α` the helix's angle. The sizes make that an eighth of a turn, so the
 //!   wire lies flat, stands on its corner a turn up, lies flat again, and
 //!   ends with the face that looked at the axis looking away from it.
-//! - **Along a screw** ([`document`]): a sweep. The wire turns about the axis as it
-//!   climbs, so the face that looks at the axis does so all the way up.
+//! - **Along a screw** ([`document`]): a sweep. The wire turns about the
+//!   axis as it climbs, so the face that looks at the axis does so all the way up.
 //!   That is an ordinary spring. Its ends are cut square to the axis, as
 //!   a spring's are ground, so it stands on them.
 //!

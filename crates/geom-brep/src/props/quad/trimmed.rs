@@ -5155,7 +5155,7 @@ mod tests {
     /// **Q3 — an all-iso rectangle loop through the NEW door agrees
     /// with the rectangle certificate.**
     ///
-    /// The dispatch keeps every loft/sweep wall on today's lane
+    /// The dispatch keeps every loft wall on today's lane
     /// (§8.1), so nothing routes here in production; the row exists
     /// because two engines that answer the same face must answer it
     /// the same, and a trapezoid sum that disagreed with the exact

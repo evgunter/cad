@@ -218,7 +218,7 @@ fn torsion_path() -> NurbsCurve3<f64> {
 
 /// A square section lofted along `path` at `stations`, tier-1 and
 /// tier-2 checked.
-fn swept_square(path: &NurbsCurve3<f64>, stations: usize, what: &str) -> Lofted<f64> {
+fn lofted_square(path: &NurbsCurve3<f64>, stations: usize, what: &str) -> Lofted<f64> {
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
     let swept = loft_along::<f64>(
         &profile,
@@ -228,7 +228,7 @@ fn swept_square(path: &NurbsCurve3<f64>, stations: usize, what: &str) -> Lofted<
         3,
         Tol::witness(),
     )
-    .unwrap_or_else(|e| panic!("the {what} sweeps: {e:?}"));
+    .unwrap_or_else(|e| panic!("the {what} lofts: {e:?}"));
     assert_eq!(topo::validate(&swept.body), Ok(()), "{what}: tier 1");
     assert_eq!(topo::validate_closed(&swept.body), Ok(()), "{what}: tier 2");
     swept
@@ -267,7 +267,7 @@ fn spine_chords(lofted: &Lofted<f64>, steps: usize) -> Vec<Vec3<f64>> {
 #[test]
 fn a_loft_along_an_inflecting_path_faces_out_through_the_reversal() {
     let path = inflecting_path();
-    let swept = swept_square(&path, 13, "inflecting duct");
+    let swept = lofted_square(&path, 13, "inflecting duct");
 
     let plane_normal = Vec3::new(1.0, 0.0, 0.0);
     let spine = spine_chords(&swept, SPINE_STEPS);
@@ -348,7 +348,7 @@ fn the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll() {
     let tol = Tol::witness();
     let build = |place| {
         let geometry = loft_along_geometry(&profile, place, &path, 13, 3).expect("the duct skins");
-        let body = loft_along::<f64>(&profile, place, &path, 13, 3, tol).expect("the duct sweeps");
+        let body = loft_along::<f64>(&profile, place, &path, 13, 3, tol).expect("the duct lofts");
         (geometry, body)
     };
     let (base, base_body) = build(place);
@@ -404,7 +404,7 @@ fn the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll() {
 #[test]
 fn a_loft_along_a_torsion_bearing_path_faces_out_along_the_twist() {
     let path = torsion_path();
-    let swept = swept_square(&path, 17, "twisted duct");
+    let swept = lofted_square(&path, 17, "twisted duct");
 
     let spine = spine_chords(&swept, SPINE_STEPS);
     let (a, b, c) = (spine[0], spine[spine.len() / 2], spine[spine.len() - 1]);
@@ -425,7 +425,7 @@ fn a_loft_along_a_torsion_bearing_path_faces_out_along_the_twist() {
 /// **A start tangent that leans on world +Z takes the world frame's
 /// roll, carried by the least turn.**
 ///
-/// The start placement these fixtures sweep from is the world frame at
+/// The start placement these fixtures are lofted from is the world frame at
 /// the path's start turned onto its start tangent
 /// (`RigidMotion::turned_onto`, through [`normal_start_place`]): the
 /// rotation about `ẑ × t̂` carrying `ẑ` onto `t̂`, so `x̂` turns with it

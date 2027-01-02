@@ -37,7 +37,7 @@ fn inflecting_path() -> NurbsCurve3<f64> {
     NurbsCurve3::<f64>::interpolate(&pts, 3).unwrap()
 }
 
-fn swept_square(path: &NurbsCurve3<f64>, place: SketchPlane<f64>, stations: usize) -> Lofted<f64> {
+fn lofted_square(path: &NurbsCurve3<f64>, place: SketchPlane<f64>, stations: usize) -> Lofted<f64> {
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
     loft_along::<f64>(&profile, place, path, stations, 3, Tol::witness()).unwrap()
 }
@@ -47,12 +47,12 @@ fn volume(b: &Lofted<f64>) -> f64 {
 }
 
 /// **An identity placement is not the normal plane on this path**: a
-/// sweep from one draws its profile in a tilted plane.
+/// loft from one draws its profile in a tilted plane.
 ///
 /// The S's start tangent is near world +Z and not on it: the
 /// interpolant departs at `|n̂.z| = 0.99999911`, so identity's +Z is
 /// about `1.3e-3` rad off the tangent. That is small and it is not
-/// nothing — the swept body differs.
+/// nothing — the lofted body differs.
 ///
 /// ANTI-VACUITY: the tilt is asserted to be in a band, so a fixture
 /// that drifted onto the axis (making identity correct by accident)
@@ -74,8 +74,8 @@ fn an_identity_start_placement_is_not_the_normal_plane_of_the_s_path() {
     );
 
     let (vi, vd) = (
-        volume(&swept_square(&path, SketchPlane::xy(), 13)),
-        volume(&swept_square(&path, normal_start_place(&path), 13)),
+        volume(&lofted_square(&path, SketchPlane::xy(), 13)),
+        volume(&lofted_square(&path, normal_start_place(&path), 13)),
     );
     println!("s_duct volume: identity {vi:.15}  normal plane {vd:.15}");
     assert!(

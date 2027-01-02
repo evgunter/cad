@@ -115,7 +115,7 @@ named cap ended the reading. *No arm*: no work would have read it.
 |---|---|---|---|
 | the apex | `a_corner_pinned_through_three_sections_builds`, mesh's `a_collapsed_side_walls_samples_stay_under_their_certificates` | spline wall and spline wall or plane, on a line | cap: `DEPTH`, one piece open |
 | the apex | `a_corner_pinned_through_a_cubic_solve_stays_one_point`, `an_edge_with_no_class_refuses` (editor-core) | spline wall and plane, on a line | no arm |
-| the ulp | `a_sweep_turning_about_a_profile_edge_builds_its_wedge` | spline wall and plane on a line; two spline walls on a spline | no arm |
+| the ulp | `a_loft_turning_about_a_profile_edge_builds_its_wedge` | spline wall and plane on a line; two spline walls on a spline | no arm |
 | the ulp | `a_pinned_sub_arc_joint_builds_as_a_pinned_corner`, `a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` | spline wall and plane or spline wall, on a circle | the turn bound reads no number, no cap |
 | the ulp | `a_full_turns_pinned_vertex_builds` | spline wall and plane, on a circle | cap: `wedge_span_halvings` |
 | the collapsed end | `a_pinned_corners_wall_is_embedded_*` at `f64` and as built at `Interval`, `a_pinned_square_turned_6_0_is_embedded` | spline wall and plane or spline wall, on a line | cap: `DEPTH`, one piece open |

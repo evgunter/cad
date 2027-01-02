@@ -56,3 +56,5 @@ Found by `the-tour-builds-its-frames-at-its-scalar`. `sweep_body` takes its path
 ## The door is `sweep_places` (LATHE, 2026-12-28)
 
 `sweep_body` is gone, and a caller who wants one section along a curve lofts it on the planes of `sweep_places`, which takes the same start plane. So the finding stands, on that door. The derivation is written out in `crates/sweep/tests/common/mod.rs` (`start_frame`), `demos/tour/src/scalar.rs` (`frame_across`: `skinned.rs`'s duct and tube, `springs.rs`'s coil along a helix, and the tests' `common/rim_tangent_loft.rs`) and `crates/pncad/examples/sweep_start_frame_and_roll.rs`. The one lift through `Real::from_f64` that is left is `rim_tangent_loft.rs`'s.
+
+The whole recipe of such a loft is written out as often, and is `a-loft-along-a-curve-has-no-door-of-its-own`.

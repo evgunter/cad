@@ -2,7 +2,7 @@
 //! ([`crate::common::rim_tangent_loft`]): its joins with the bottle's bulb,
 //! and what its spline walls ask of the kernel.
 
-use crate::common::rim_tangent_loft::rim_tangent_loft;
+use crate::common::rim_tangent_loft::{annulus_loft, rim_tangent_loft};
 use demo_tour::klein::{FLARE, RO, RRIM, ZTOP, bulb};
 use pncad::geom_core::Tol;
 use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
@@ -52,12 +52,18 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
 }
 
-/// What the bulb and the loft share, as certified at ε 1e-9 (centre, pad),
-/// m³: `intersect` of the two, measured once on 2026-12-28.
-const SHARED: (f64, f64) = (0.004_074_483_2, 4.4e-8);
+/// What the bulb and the loft share, m³: a quadrature over the loft's own
+/// map from its section and height to space, between the two faces of the
+/// flare's wall, written apart from the kernel (2027-01-02, twelve digits).
+/// `intersect` certified 0.004 074 483 2 ± 4.4e-8 at ε 1e-9.
+const SHARED: f64 = 0.004_074_483_163_6;
+
+/// [`SHARED`] for the loft through 9 copies at v-degree 2, by the same
+/// quadrature.
+const SHARED_AT_DEGREE_2: f64 = 0.003_932_886_035_0;
 
 /// Holds a join of the bulb and the loft to `solids` solids, to the volume
-/// of the operands `of` less [`SHARED`], and to its own mesh at δ, which is
+/// of the operands `of` less the `shared` that they have in common, and to its own mesh at δ, which is
 /// closed and wound.
 ///
 /// # Panics
@@ -69,6 +75,7 @@ fn joined_measures(
     built: Result<BooleanResult<f64>, BooleanError>,
     solids: usize,
     of: &[&AtRestBody<f64>],
+    shared: f64,
     tol: Tol,
 ) {
     const DELTA: f64 = 1e-3;
@@ -88,8 +95,7 @@ fn joined_measures(
             .unwrap_or_else(|e| panic!("{what}: a volume refuses {e:?}"))
             .enclosure
     };
-    let (shared, held) = SHARED;
-    let (volume, pad) = of.iter().fold((-shared, held), |(volume, pad), body| {
+    let (volume, pad) = of.iter().fold((-shared, 0.0), |(volume, pad), body| {
         let own = measured(body);
         (volume + own.volume, pad + own.volume_pad)
     });
@@ -129,7 +135,14 @@ fn the_bulb_and_the_loft_join_at_the_tangent_rim() {
     let bulb = bulb(FLARE, RRIM, tol);
     let loft = rim_tangent_loft::<f64>(tol);
     let joined = pncad::topo::union(&bulb, &loft, tol);
-    joined_measures("the bulb and the loft", joined, 1, &[&bulb, &loft], tol);
+    joined_measures(
+        "the bulb and the loft",
+        joined,
+        1,
+        &[&bulb, &loft],
+        SHARED,
+        tol,
+    );
 }
 
 /// The other join of the pair above: two solids, since the bulb is a thin
@@ -141,7 +154,27 @@ fn the_bulb_less_the_loft_is_cut_where_the_loft_passes_through_it() {
     let bulb = bulb(FLARE, RRIM, tol);
     let loft = rim_tangent_loft::<f64>(tol);
     let cut = pncad::topo::subtract(&bulb, &loft, tol);
-    joined_measures("the bulb less the loft", cut, 2, &[&bulb], tol);
+    joined_measures("the bulb less the loft", cut, 2, &[&bulb], SHARED, tol);
+}
+
+/// **The same annulus through 9 copies at v-degree 2**: it leans off the rim
+/// the other way, and by twice as much, and joins the bulb along the rim all
+/// the same. The loft itself is held as the other is.
+#[test]
+fn a_loft_of_degree_2_joins_the_bulb_at_the_rim_too() {
+    let tol = Tol::witness();
+    let bulb = bulb(FLARE, RRIM, tol);
+    let loft = annulus_loft::<f64>(9, 2, tol);
+    a_good_body("the loft of degree 2", &loft, tol);
+    let joined = pncad::topo::union(&bulb, &loft, tol);
+    joined_measures(
+        "the bulb and the loft of degree 2",
+        joined,
+        1,
+        &[&bulb, &loft],
+        SHARED_AT_DEGREE_2,
+        tol,
+    );
 }
 
 /// **The loft is a good body**: tier 3 holds it, its mesh closes and holds
@@ -151,17 +184,21 @@ fn the_bulb_less_the_loft_is_cut_where_the_loft_passes_through_it() {
 #[test]
 fn the_loft_is_valid_meshes_and_round_trips() {
     let tol = Tol::witness();
-    let loft = rim_tangent_loft::<f64>(tol);
-    pncad::topo::validate_geometric(&loft, tol).expect("tier 3 holds the loft");
-    let exact = pncad::topo::mass_properties(&loft, tol, demo_tour::printed())
+    a_good_body("the rim-tangent loft", &rim_tangent_loft::<f64>(tol), tol);
+}
+
+/// Holds `loft` to what [`the_loft_is_valid_meshes_and_round_trips`] says.
+fn a_good_body(what: &str, loft: &AtRestBody<f64>, tol: Tol) {
+    pncad::topo::validate_geometric(loft, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let exact = pncad::topo::mass_properties(loft, tol, demo_tour::printed())
         .expect("the loft measures")
         .enclosure;
     let delta = 1e-2;
-    let mesh = pncad::mesh::tessellate(&loft, delta, tol).expect("the loft meshes");
+    let mesh = pncad::mesh::tessellate(loft, delta, tol).expect("the loft meshes");
     pncad::mesh::validate::check_mesh(&mesh).expect("the loft's mesh closes");
     pncad::mesh::validate::check_volume(&mesh, exact.volume, exact.surface_area, delta)
         .expect("the mesh holds the loft's volume");
-    let back = demo_tour::step_round_trip("the rim-tangent loft", &loft, tol);
+    let back = demo_tour::step_round_trip(what, loft, tol);
     assert!(
         (back.volume - exact.volume).abs() <= 1e-6 * exact.volume,
         "the file's body has the loft's volume: {} against {}",

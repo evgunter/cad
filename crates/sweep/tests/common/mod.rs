@@ -143,7 +143,7 @@
 //! scope by construction — [`oracles`]'s list names the ones it knows
 //! of, and they are tracked as their own item.)
 //!
-//! Section authoring (LIB-U3): loft/sweep sections in the profile
+//! Section authoring (LIB-U3): loft sections in the profile
 //! vocabulary, one copy per crate. Cross-crate constant deduplication
 //! (the 1/16-offset table relation) is LIB-U6's territory,
 //! deliberately not built here.
@@ -700,9 +700,9 @@ pub fn arc_prism() -> Body<f64> {
 
 /// The tilted cylinder cut, upper part: a cylinder split by a plane at
 /// `φ = 0.3`, whose wall pieces are bounded by exact `Ellipse`
-/// carriers — the CYLINDER chart's Green form, which no loft or sweep
-/// verb can produce (their walls carry iso boundaries and take the
-/// closed forms).
+/// carriers — the CYLINDER chart's Green form, which no loft
+/// can produce (its walls carry iso boundaries and take the closed
+/// forms).
 pub fn tilted_cut_upper() -> Body<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(-0.5, 0.0), 1.0),

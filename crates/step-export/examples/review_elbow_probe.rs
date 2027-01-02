@@ -1,6 +1,6 @@
 //! REVIEW PROBE (not part of the tree's acceptance set): rebuilds the
-//! elbow from its own constants, exports it with the fixture-writing options, and
-//! compares the bytes with the committed `lofted_elbow.step`.
+//! elbow from its own constants, exports it with the fixture-writing
+//! options, and compares the bytes with the committed `lofted_elbow.step`.
 //!
 //! **This copy stays a copy, and that is the probe.** Every other
 //! construction of this body now delegates to `sweep::test_support`;

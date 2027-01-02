@@ -836,7 +836,7 @@ mod kernel {
             TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
-            StationNotFinite, Band,
+            StartNotFinite, StationNotFinite, Band,
             RowMotionUndecided, ParametersInvalid, Fit, KnotAlgebra,
             Structure,
         ];
@@ -1252,6 +1252,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | E::PathFoldsBack { .. }
                 | E::PathRollAlongTangent { .. }
                 | E::PathUndecided { .. }
+                | E::StartNotFinite
                 | E::StationNotFinite { .. }
                 | E::Band(_)
                 | E::RowMotionUndecided { .. }
@@ -4622,6 +4623,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 source: payloads::diag(),
             },
         ),
+        ("StartNotFinite", E::StartNotFinite),
         ("StationNotFinite", E::StationNotFinite { station: 2 }),
         ("Band", E::Band(payloads::band_error())),
         (

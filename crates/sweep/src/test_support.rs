@@ -3270,9 +3270,9 @@ fn turn_readings_of<T: Decide>(
 }
 
 /// **The loft doors before their finish's verdict**: [`crate::loft_body`]
-/// and [`crate::loft_profiles`] with the built body in construction state, every key kept, its rows completed as the
-/// finish completes them ([`topo::test_support::completed`]). For the
-/// suites that read a loft's walls at an enclosure scalar whose finish
+/// and [`crate::loft_profiles`] with the built body in construction state,
+/// every key kept, its rows completed as the finish completes them
+/// ([`topo::test_support::completed`]). For the suites that read a loft's walls at an enclosure scalar whose finish
 /// does not run on them: at `Interval`, check 7's quadrature refuses a
 /// NURBS wall whose pcurve endpoints are not exact structure, so the door
 /// refuses the body, and the walls those suites measure are read here

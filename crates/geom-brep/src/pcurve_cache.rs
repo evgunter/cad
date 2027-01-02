@@ -937,7 +937,7 @@ pub enum Pcurve<T: Real> {
     /// length `L` moves at `1/L`, and `(1/L)·L` encloses `1` without
     /// being it).
     ///
-    /// Every loft/sweep wall boundary stores this form: wall–wall seams
+    /// Every loft wall boundary stores this form: wall–wall seams
     /// as columns, cap–wall rims as rows (the definitional payoff: no
     /// fit anywhere). A column may sit on an INTERIOR column of its
     /// chart (a chart wider than the face it trims): the certificate's

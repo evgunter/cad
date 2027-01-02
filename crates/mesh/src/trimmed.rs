@@ -33,7 +33,7 @@
 //! Every chart constructs here, from the face's chart row
 //! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
 //! **sphere**, **spheroid**, **torus** and **spindle sheet** — and, since M7's montage
-//! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
+//! skin-scenes unit, **described NURBS** (the loft walls; RATIONAL
 //! faces since M8-5, whose Hessian bound is the second-order quotient
 //! statement over the homogeneous nets).
 //! The NURBS lane's certificate is the
@@ -42,7 +42,7 @@
 //! are the four forms whose UV steps the chord pass can size, and
 //! each has exactly one mint: `Harmonic` (the analytic charts' form,
 //! reaching a NURBS chart only across a shared edge), `IsoLine`
-//! (every loft/sweep wall boundary), `IsoArc` (the M8-3 arc rim's
+//! (every loft wall boundary), `IsoArc` (the M8-3 arc rim's
 //! rational-quadratic parameter) and `General` (the P-2 route's
 //! interior-column `Intersection` image, and nothing else on this
 //! head). The first three are closed forms of the image; `General` is
