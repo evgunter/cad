@@ -273,9 +273,9 @@ on which way the loop is walked
   read in full. None is charged for its rounding, which the bound on an arc's
   radius (below) and the session box keep inside the band. A box that answers clear
   does so for every member, of two lines or circular arcs
-  (`validate::judge_held`). An undecided reading
+  (`validate::judge_pair`). An undecided reading
   that an arc's pair answers past stays beside the answer. **With an ellipse
-  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  arc among the two, a pair is a search's candidate** (`meeting::Lowered`):
   two whose boxes stand apart by more than the escalation are clear unasked,
   and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no

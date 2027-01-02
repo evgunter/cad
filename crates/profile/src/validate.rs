@@ -268,10 +268,9 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      it as a possible kernel defect";
 
 use geom::StoresFoot;
-use geom_brep::curve_pair::SketchSpan;
 use geom_brep::session_box::PastReach;
 
-use crate::meeting::{MEET_ENDING, PairUnread};
+use crate::meeting::{Lowered, MEET_ENDING, PairUnread};
 use crate::round_leg::Round;
 use crate::seg::{
     self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
@@ -2210,16 +2209,18 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
 
         // 3: simplicity — every unordered segment pair, adjacency
         // discounted only at the shared vertex. Two that stand apart, an
-        // ellipse arc among them, are not read (`meeting::Regions`).
-        let regions = crate::meeting::Regions::of(&loop_segs);
+        // ellipse arc among them, are not read. The spans are of the legs
+        // as the joint pass left them, an ellipse arc made a circle's there
+        // (`round_legs`).
+        let lowered = Lowered::of(&loop_segs);
         for li in 0..loops_in.len() {
             for si in 0..loop_segs[li].len() {
                 // Same-loop partners after si, then every segment of
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
                     let pair = [(li, si), (li, sj)];
-                    let judge = || judge_held(&loop_segs, pair, || regions.spans(pair), band);
-                    regions.ask(pair, band, judge).map_err(|mut refused| {
+                    let judge = || judge_pair(&lowered, pair, band);
+                    lowered.ask(pair, band, judge).map_err(|mut refused| {
                         if let ProfileError::MeetingUndecided { smooth, .. } = &mut refused {
                             let n = loop_segs[li].len();
                             *smooth = input_joints[li]
@@ -2232,8 +2233,8 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
                         let pair = [(li, si), (lj, sj)];
-                        let judge = || judge_held(&loop_segs, pair, || regions.spans(pair), band);
-                        regions.ask(pair, band, judge)?;
+                        let judge = || judge_pair(&lowered, pair, band);
+                        lowered.ask(pair, band, judge)?;
                     }
                 }
             }
@@ -2738,7 +2739,7 @@ impl Answer for Meeting {
 /// reads past.
 ///
 /// **The pass does not ask it of every pair, and does not keep every answer**
-/// (`crate::meeting::Regions::ask`): with an ellipse arc among the two, one that their
+/// (`crate::meeting::Lowered::ask`): with an ellipse arc among the two, one that their
 /// boxes part is clear unasked, and one found clear leaves nothing on the record, so
 /// that the two are recorded alike.
 ///
@@ -2759,13 +2760,9 @@ impl Answer for Meeting {
 /// nothing (the geom-core README, "Float rounding"). At the band's
 /// very edge the two orders may name the kind of a meeting differently, and
 /// one may leave undecided what the other answers, as over a box.
-///
-/// `spans` is the two as spans of their plane, asked for only where the pair goes to the
-/// planar reader.
-fn judge_held<T: StoresFoot>(
-    loop_segs: &[Vec<Seg<T>>],
-    [(li, si), (lj, sj)]: [(usize, usize); 2],
-    spans: impl FnOnce() -> Result<[SketchSpan<T>; 2], PairRefusal>,
+pub(crate) fn judge_pair<T: StoresFoot>(
+    lowered: &Lowered<'_, T>,
+    pair @ [(li, si), (lj, sj)]: [(usize, usize); 2],
     band: Band,
 ) -> Result<(), ProfileError> {
     let first = SegmentRef {
@@ -2777,14 +2774,13 @@ fn judge_held<T: StoresFoot>(
         segment_index: sj,
     };
     let ends = if li == lj {
-        shared_ends(loop_segs[li].len(), si, sj)
+        shared_ends(lowered.loops()[li].len(), si, sj)
     } else {
         &[]
     };
-    let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
     let read = ask_of_several(
         Gate::SegmentsMeet,
-        || meeting(pair, spans, ends, band).map(Answered::<Meeting, ()>::bare),
+        || meeting(lowered, pair, ends, band).map(Answered::<Meeting, ()>::bare),
         PairRefusal::ended,
         PairRefusal::softened,
     );
@@ -2818,19 +2814,7 @@ fn judge_held<T: StoresFoot>(
     }
 }
 
-/// [`judge_held`] of a pair whose spans no pass holds.
-#[cfg(test)]
-pub(crate) fn judge_pair<T: StoresFoot>(
-    loop_segs: &[Vec<Seg<T>>],
-    one: (usize, usize),
-    two: (usize, usize),
-    band: Band,
-) -> Result<(), ProfileError> {
-    let spans = || crate::meeting::spans(&loop_segs[one.0][one.1], &loop_segs[two.0][two.1]);
-    judge_held(loop_segs, [one, two], spans, band)
-}
-
-/// [`judge_held`]'s readings: how the pair meets away from a corner it
+/// [`judge_pair`]'s readings: how the pair meets away from a corner it
 /// shares (`ends`). Where it meets in several places, a crossing names it
 /// before a tangency and that before a touch, so the answer does not follow
 /// from which segment is named first.
@@ -2845,13 +2829,14 @@ pub(crate) fn judge_pair<T: StoresFoot>(
 /// whose contacts carry no name, by the contact's distance from it
 /// (`Gate::ContactAtSharedVertex`).
 pub(crate) fn meeting<T: StoresFoot>(
-    (s1, s2): (&Seg<T>, &Seg<T>),
-    spans: impl FnOnce() -> Result<[SketchSpan<T>; 2], PairRefusal>,
+    lowered: &Lowered<'_, T>,
+    pair: [(usize, usize); 2],
     ends: &[seg::SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
+    let [s1, s2] = pair.map(|(l, s)| &lowered.loops()[l][s]);
     let (Some(c1), Some(c2)) = (seg::Closed::of(s1), seg::Closed::of(s2)) else {
-        return crate::meeting::read(spans()?, ends, band);
+        return crate::meeting::read(lowered.spans(pair)?, ends, band);
     };
     let contacts = match seg::closed_contacts(c1, c2, ends, band).map_err(PairRefusal::from)? {
         PairOutcome::Overlap => return Ok(Meeting::Overlap),
@@ -3857,7 +3842,7 @@ mod pair_question_rows {
         band: Band,
     ) -> (Result<(), ProfileError>, geom_core::k_stats::Recorded) {
         let bracket = Bracket::open();
-        let got = judge_pair(&[vec![a], vec![b]], (0, 0), (1, 0), band);
+        let got = judge_pair(&Lowered::of(&[vec![a], vec![b]]), [(0, 0), (1, 0)], band);
         (got, bracket.finish())
     }
 
@@ -3891,7 +3876,11 @@ mod pair_question_rows {
         let points = [(0.0, 0.0), (1.0, 0.0), (2.0, 5.0 * band.zero()), (1.0, 1.0)];
         let line = |i: usize| seg(points[i], points[(i + 1) % 4], Segment::Line, band);
         let bracket = Bracket::open();
-        let got = judge_pair(&[(0..4).map(line).collect()], (0, 0), (0, 1), band);
+        let got = judge_pair(
+            &Lowered::of(&[(0..4).map(line).collect()]),
+            [(0, 0), (0, 1)],
+            band,
+        );
         let left = bracket.finish();
         assert!(
             got.is_ok() && left.escalations.len() == 1,
@@ -3943,7 +3932,7 @@ mod pair_question_rows {
             };
             let circle = vec![half(radius, -radius), half(-radius, radius)];
             let bracket = Bracket::open();
-            let got = judge_pair(&[circle], (0, 0), (0, 1), band);
+            let got = judge_pair(&Lowered::of(&[circle]), [(0, 0), (0, 1)], band);
             (got.is_ok(), bracket.finish().escalations.len())
         };
         let rules = geom_core::SymRules::shipped();
@@ -4160,7 +4149,11 @@ mod pair_question_rows {
                 seg::build_seg(a, b, kind, seg::Consistency::ByConstruction, band).ok()
             };
             let bracket = Bracket::open();
-            let got = judge_pair(&[vec![side(0)?, side(1)?]], (0, 0), (0, 1), band);
+            let got = judge_pair(
+                &Lowered::of(&[vec![side(0)?, side(1)?]]),
+                [(0, 0), (0, 1)],
+                band,
+            );
             Some((format!("{got:?}"), bracket.finish().escalations.len()))
         }
         let short = |deficit: f64| {
@@ -4226,7 +4219,12 @@ mod pair_question_rows {
             let shelf = line(p(T::from_f64(2.0), 1.0), p(x, 1.0));
             let top = line(p(x, 2.0), p(T::zero(), 2.0));
             let bracket = Bracket::open();
-            judge_pair(&[vec![shelf], vec![top]], (0, 0), (1, 0), band).unwrap();
+            judge_pair(
+                &Lowered::of(&[vec![shelf], vec![top]]),
+                [(0, 0), (1, 0)],
+                band,
+            )
+            .unwrap();
             bracket.finish()
         }
         for half in [1e-7, 1e-3, 0.05] {
