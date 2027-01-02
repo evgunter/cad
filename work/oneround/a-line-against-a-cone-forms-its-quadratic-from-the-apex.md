@@ -2,11 +2,12 @@
 id: a-line-against-a-cone-forms-its-quadratic-from-the-apex
 kind: issue
 title: a line against a cone forms its quadratic from the apex, which a narrow cone puts far from the run
-status: open
+status: dispatched
 opened: 2026-12-12
 priority: P0
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
+branch: oneround/line-against-a-cone
 ---
 
 
