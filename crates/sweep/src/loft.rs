@@ -2636,6 +2636,95 @@ mod undecided_tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod held_tangent_tests {
+    use super::*;
+    use geom_core::{Affine3, Dual64, Interval, Point2, Point3, Sym, SymBudget, Vec3};
+
+    /// A half disc on its diameter, lofted to itself turned 0.4 about the
+    /// line through its apex that leans `lean` off the tangent there: the
+    /// two sections' own points beside the apex, and the two that the wall
+    /// holds, for each side of it.
+    fn beside_the_apex<T: Decide + topo::AtRestPolicy>(lean: T) -> [[[Point3<T>; 2]; 2]; 2] {
+        let tol = Tol::witness();
+        let dee = vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), 1.0),
+        ])];
+        let (zero, one) = (T::zero(), T::one());
+        let places = [Affine3::identity(), {
+            let axis = Vec3::new(lean.cos(), lean.sin(), zero);
+            Affine3::rotation_about_axis(Point3::new(zero, one, zero), axis, T::from_f64(-0.4))
+        }]
+        .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
+        let sections = crate::test_support::lift_sections::<T>(&vec![dee; 2]);
+        let canonical = validate_at_t(&sections, &places, tol).expect("a half disc");
+        let sides = section_sides(&canonical).expect("one region");
+        let struts = resolve(&sides, &places, &LoftMatch::InOrder, 1, tol).expect("like loops");
+        let stretches = cut_sections(&sides, &struts);
+        let curves = loft_curves(&stretches, &places).expect("arcs and lines");
+        let own = grid_rows(&compatible_strips(&curves).unwrap()).unwrap();
+        let (walls, _, pinned) =
+            loft_walls(&places, &stretches, &struts, &curves, 1, None, tol).expect("the walls");
+        assert_eq!(pinned.beside(0, 1, 0), [1, 3], "each side of the apex");
+        let net = &walls[0][1][0];
+        [1, 3].map(|c| {
+            let sections = [own[0][1][0].control()[c], own[0][1][1].control()[c]];
+            [sections, [net.control()[2 * c], net.control()[2 * c + 1]]]
+        })
+    }
+
+    /// The two points the wall holds are the first section's own, and the
+    /// second section's own is another.
+    fn holds_one<T: Decide + topo::AtRestPolicy>(what: &str) {
+        for [[first, second], held] in beside_the_apex(T::zero()) {
+            let one = geom_brep::chart_singularity::one_stored_row::<T>;
+            assert!(one(&[first, held[0], held[1]]), "{what}: {held:?}");
+            assert!(!one(&[first, second]), "{what}: nothing to hold");
+        }
+    }
+
+    /// **A tangent that a turn keeps is stored as one point at each scalar
+    /// that says what it stores**: one box at an enclosure, and one
+    /// expression at a symbol, where the turn writes another.
+    #[test]
+    fn a_held_tangent_is_one_box_and_one_expression() {
+        holds_one::<Interval>("a box");
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || holds_one::<Sym<f64>>("an expression"));
+    }
+
+    /// **At a dual the held point moves as its own section's does.** The turn
+    /// keeps the tangent at the parameter's value alone, so the second
+    /// section's point has a rate that the first's lacks. Red where the
+    /// first's rate is written with its value.
+    #[test]
+    fn a_held_tangent_moves_with_its_own_section() {
+        let parts = |p: Point3<Dual64>| {
+            let p = p.to_array();
+            (p.map(|x| x.value.to_bits()), p.map(|x| x.deriv))
+        };
+        let lean = Dual64 {
+            value: 0.0,
+            deriv: 1.0,
+        };
+        for (side, [[first, second], held]) in [1.0, -1.0].into_iter().zip(beside_the_apex(lean)) {
+            let (held, rate) = parts(held[1]);
+            assert_eq!(held, parts(first).0, "the first section's value");
+            assert_eq!(rate, parts(second).1, "the second section's rate");
+            // A point one along the line, turned about it through 0.4.
+            let want = [0.0, side * (1.0 - 0.4_f64.cos()), side * 0.4_f64.sin()];
+            for (got, want) in rate.into_iter().zip(want) {
+                assert!((got - want).abs() < 1e-12, "{rate:?} against {want:?}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod junction_tests {
     use super::*;

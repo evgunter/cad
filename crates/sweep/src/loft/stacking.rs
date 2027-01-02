@@ -266,6 +266,14 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
 /// from, whose point the skin writes throughout: so no section's point moves
 /// by more than ε, however many slabs hold it.
 ///
+/// **What it proves is that distance, and not that the motion keeps the
+/// tangent.** At `f64` the two points are within ε, and a turn that lets go
+/// of the tangent by less is written as one that keeps it. At an enclosure
+/// every member's are, and a box that shows it for some members alone is on
+/// the record. A dual and a symbol answer by their value: the symbol's one
+/// point is then the first section's expression, and the dual's has the
+/// first section's value and its own section's rate.
+///
 /// **A lane choice** (DESIGN `[verdicts.consumers]`): the slab has the same
 /// cells either way, and a wall on the sections' own points is as well
 /// certified. So a point apart, or in band, is left where its section put
