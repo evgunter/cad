@@ -3041,6 +3041,8 @@ pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
 ///   the reader, or falling through to the extremes, which decide the
 ///   same carrier; a meter it reads that refuses is the pose's refusal
 ///   once the reader has excluded `Lies`;
+///   on a cone a constant in its gap, and an extreme in the next rung, is
+///   refused once the reader has excluded `Lies` too ([`lies_past_the_gap`]);
 /// - **extremes** (`EdgeFacePose::Extreme`), each the interval its
 ///   noise spans: one definitely past zero on the far side is `Apart`,
 ///   definitely straddling is `Isolated`, and one in the zero band is a

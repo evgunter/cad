@@ -20,11 +20,11 @@ use super::cross::{CrossRefusal, Crossings, MeetingKind};
 use super::{Pose, cross};
 use crate::curve_pair::Span;
 
-fn band(eps: f64) -> Band {
+pub(super) fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()
 }
 
-fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
+pub(super) fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
     Surface::Cone(geom::Cone::at_apex(
         geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
         geom::ConeSlope::fixture_half_angle(half_angle),
