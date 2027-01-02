@@ -33,3 +33,12 @@ not do this. It is P3: what is lost is an answer, never its truth.
 
 Where the search along a pull finds nothing, the lines that the reversed
 pull tries, taken backward: a line that refutes the one refutes the other.
+
+## What would profit from it
+
+A document's claim that a body releases
+(`work/newverbs/a-document-claims-release-and-least-draft.md`) is asked
+along the pull alone. One that is left undecided here could be answered
+by the same claim of the flipped pull, which an author can write today.
+The viewer's assertion tool does not ask which way a pull runs, so there
+nobody is told to try.
