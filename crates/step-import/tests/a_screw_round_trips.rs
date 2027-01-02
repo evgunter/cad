@@ -228,9 +228,8 @@ fn a_twisted_bar_with_windows_in_it_goes_out_and_is_refused_by_name() {
         let body = windowed(climb);
         let text =
             step_export::step_string(&body, &step_export::StepOptions::default(), tol).unwrap();
-        // Each window is its wall's second bound.
-        let bounds = text.matches("FACE_BOUND(").count();
-        assert_eq!(bounds, body.faces().count() + 2, "{climb}");
+        // An outline is a `FACE_OUTER_BOUND`, so these are the windows.
+        assert_eq!(text.matches("FACE_BOUND(").count(), 2, "{climb}");
         let Err(why) = import_step(&text, &ImportOptions::default(), tol) else {
             panic!("{climb}: a windowed wall is measured as a spline, so it comes back");
         };
