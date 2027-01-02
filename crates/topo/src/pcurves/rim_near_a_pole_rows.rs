@@ -1,8 +1,7 @@
 //! **A ball cut flat beside a pole is a body, wherever its rim stands
 //! within ε of the ball.** The rim's image on the ball is a parallel,
-//! read at the rim's own point; read off the rim's height alone it stood
-//! `R/ρ` times the rim's distance off the ball away from the rim, and the
-//! mint refused a body within tolerance.
+//! read at the rim's own point
+//! (`geom_brep::pcurve_cache`'s `PoledChart::parallel_point`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -100,21 +99,21 @@ fn cut_flat(polar: f64, rho: f64, axis: Vec3<f64>, over: f64, tol: Tol) -> Body<
 
 /// The ball of a metre, and spheroids flat and tall, cut flat where they
 /// are 10 cm from the axis, the flat's rim on the surface and half an ε
-/// off it along the axis either way (less by the radii's ratio on the flat
-/// one), with the chart's axis out of the
-/// flat (the rim beside its north pole) and into the body (the south):
-/// each body's images are minted, and it is valid at rest. *Breaks if* a
-/// parallel's latitude is read off its height.
+/// off it along the axis either way, with the chart's axis out of the flat
+/// (the rim beside its north pole) and into the body (the south): each
+/// body's images are minted, and it is valid at rest. The flat spheroid's
+/// rim is moved less, by the radii's ratio, since its edge's own check
+/// reads the move longer by that
+/// (`work/ovoid/a-rim-within-epsilon-of-a-spheroid-is-refused-as-a-kernel-limit.md`).
+/// *Breaks if* a parallel's latitude is read off its height.
 #[test]
 fn a_ball_cut_flat_beside_a_pole_is_valid_with_its_rim_within_the_band() {
     let tol = Tol::witness();
     let half = 0.5 * Band::linear(tol).unwrap().zero();
     for polar in [1.0_f64, 0.4, 2.0] {
         for axis in [Vec3::unit_z(), -Vec3::unit_z()] {
-            // A flat spheroid's incidence is read up to its radii's ratio
-            // over the distance, which the offset leaves room for.
-            let half = half * polar.min(1.0);
-            for over in [0.0, half, -half] {
+            let most = half * polar.min(1.0);
+            for over in [0.0, most, -most] {
                 let body = cut_flat(polar, 0.1, axis, over, tol);
                 crate::validate::validate_geometric(&body, tol)
                     .unwrap_or_else(|e| panic!("polar {polar}, {axis:?}, off by {over:e}: {e:?}"));

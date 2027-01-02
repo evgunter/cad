@@ -3105,15 +3105,15 @@ fn filleted_cube_corner<T: Scalar>() -> Body<T> {
     .into_body()
 }
 
-/// **A pole-cornered ball's window, with its cap outset, holds its
-/// face**: [`filleted_cube_corner`]'s ball, as built and turned about a
-/// generic axis, at both scalars. Its window narrows `u` to about the
-/// octant's quarter turn and ends `v` past the pole at its corner, and
-/// carries a cap outset. Every sampled point of the octant lies in the
-/// window. Every point of the sphere within the outset of the pole, at
-/// every azimuth, lies in the enclosure of each cell whose `v` reaches
-/// the pole, from the window's whole to thin wedges; the cell's image
-/// alone holds the pole but misses some of those points, which is the
+/// **A pole-cornered ball's window, with its cap outset, holds its face**:
+/// [`filleted_cube_corner`]'s ball, as built and turned about a generic
+/// axis, at both scalars. Its window narrows `u` to about the octant's
+/// quarter turn and ends `v` past the pole at its corner, and carries a cap
+/// outset. Every sampled point of the octant lies in the window, to the
+/// rounding of its angles. Every point of the sphere within the outset of
+/// the pole, at every azimuth, lies in the enclosure of each cell whose `v`
+/// reaches the pole, from the window's whole to thin wedges; the cell's
+/// image alone holds the pole but misses some of those points, which is the
 /// control: red if the outset is dropped, or if the window ends short of
 /// the pole.
 #[test]
@@ -3184,6 +3184,11 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
         let [e0, e1, e2] = corners[..] else {
             panic!("{what}: the ball has three corners: {corners:?}");
         };
+        // At `f64` the window holds its face to the rounding of an angle: it
+        // is widened by what the edges' certificates measured, which is
+        // nothing where they stand on the ball. A point is held to it as the
+        // engine reads a line against a cell: on the turn nearest the cell.
+        let hair = 4.0 * f64::EPSILON;
         let mut sampled = 0;
         for i in 0..=8 {
             for j in 0..=8 {
@@ -3202,9 +3207,10 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
                     let d = p - c;
                     let v = (d.dot(k) / r).clamp(-1.0, 1.0).asin();
                     let u = d.dot(y).atan2(d.dot(x));
-                    let u = u + ((wu.0 - u) / TAU).ceil() * TAU;
+                    let middle = geom::mid_param(wu.0, wu.1);
+                    let u = u + ((middle - u) / TAU).round() * TAU;
                     assert!(
-                        u <= wu.1 && wv.0 <= v && v <= wv.1,
+                        u <= wu.1 + hair && wv.0 - hair <= v && v <= wv.1 + hair,
                         "{what}: the octant's point {p:?} at ({u}, {v}) lies outside {wu:?} × {wv:?}"
                     );
                     sampled += 1;

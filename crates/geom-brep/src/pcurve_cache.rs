@@ -9368,13 +9368,19 @@ impl<T: Real> PoledChart<T> {
 
     /// **The point of a parallel's circle that its image reads**, off the
     /// circle's height `h` and its radial `a_r`: its distance from the axis
-    /// and its squashed height. Its direction from the centre is the
-    /// parallel's latitude, and at every latitude it moves along the
-    /// surface by no more than the point does. Read off the height alone
-    /// (`asin`) it moves by the height's error times the radius over the
-    /// parallel's, without bound at the pole. A
-    /// circle whose winding decided Zero is within the band of the pole,
-    /// and a still image cannot turn with it, so it reads the pole.
+    /// and its squashed height, whose direction from the centre is the
+    /// parallel's latitude. On a sphere that is the nearest point's, so an
+    /// image stands as far off its circle as the circle does off the
+    /// sphere, at every latitude. On a spheroid of radii `a` and `c` it is
+    /// the circle's central projection, up to `(a² + c²)/(2ac)` times that
+    /// far (*Not yet* the nearest point:
+    /// `work/ovoid/a-spheroids-latitude-is-read-at-the-central-projection-and-not-at-the-nearest-point.md`).
+    ///
+    /// The height alone would not do: its arcsine moves along the surface by
+    /// the height's error times the radius over the parallel's, without
+    /// bound at the pole. A circle whose winding decided Zero is within the
+    /// band of the pole, and a still image cannot turn with it, so it reads
+    /// the pole.
     fn parallel_point(self, beta: i32, a_r: Vec3<T>, h: T) -> (T, T) {
         let out = if beta == 0 { T::zero() } else { a_r.norm() };
         (out, self.squashed(h))
@@ -9402,8 +9408,8 @@ impl<T: Real> PoledChart<T> {
 /// A rim's or a parallel's **class circle** against the carrier's
 /// `(a, b)`: the image turns `ρ·â_r` at the decided winding, so its
 /// `cos t` and `sin t` coefficients are `a_r·(1 + k)` and
-/// `β·e×a_r·(1 + k)` with `k` the [`stretch`] to `ρ`, and the pair's
-/// difference from the carrier's is read whole — radius, winding and
+/// `β·e×a_r·(1 + k)` with `k` the [`stretch`] to `ρ`, which the arm hands
+/// with it as it has it, and the pair's difference from the carrier's is read whole — radius, winding and
 /// the plane's tilt at one exact sup. Each coefficient's difference is
 /// spelled as the radius defect `q·k` plus the unstretched defect `q −
 /// (the carrier's)`, so neither repeats the carrier's coefficient and a
@@ -9418,7 +9424,7 @@ impl<T: Real> PoledChart<T> {
 fn class_circle<T: Decide>(
     terms: &mut EnvelopeTerms<T>,
     beta: i32,
-    (rho, rho_sq): (T, T),
+    (rho, k): (T, T),
     (a, b): (Vec3<T>, Vec3<T>),
     axis: Vec3<T>,
     axial: bool,
@@ -9439,13 +9445,12 @@ fn class_circle<T: Decide>(
             terms.add(EnvelopeTerm::Drift, drift);
         }
         _ => {
-            let k = stretch(rho, rho_sq, a_r);
             let turn = axis.cross(a_r) * angle_rate::<T>(beta);
             let (cos_part, sin_part) = (a_r * k - axis * aa, turn * k + (turn - b_r) - axis * bb);
             let pair = harmonic_sup(cos_part, sin_part);
             #[cfg(test)]
             let pair =
-                mutants::class_circle((rho, rho_sq), a_r, b_r, turn, (aa, bb)).unwrap_or(pair);
+                mutants::class_circle((rho, rho.powi(2)), a_r, b_r, turn, (aa, bb)).unwrap_or(pair);
             let pair = match lift {
                 Some(lift) => {
                     let c = axis * lift;
@@ -9543,7 +9548,8 @@ fn incidence<T: Decide>(
                     terms.add(Line, l_off * reach);
                 }
                 Derivation::ConeRim { nappe, beta } => {
-                    let r = radial(a).norm();
+                    let a_r = radial(a);
+                    let r = a_r.norm();
                     let v0 = rim_slant(&cone, h, r, nappe);
                     let rho = cone.radius_along(v0) * nappe.value();
                     // The image's height `v0·cos α` less the carrier's,
@@ -9557,7 +9563,7 @@ fn incidence<T: Decide>(
                     class_circle(
                         terms,
                         beta,
-                        (rho, rho.powi(2)),
+                        (rho, stretch(rho, rho.powi(2), a_r)),
                         (a, b),
                         axis,
                         true,
@@ -9585,21 +9591,15 @@ fn incidence<T: Decide>(
                     // The image is the circle's point brought along its
                     // direction to the radius, `1 + k` times it, `k` the
                     // point's gap from the sphere over its distance from
-                    // the centre.
+                    // the centre. The stored angle's own rounding, and its
+                    // sine's and cosine's, are left to the admission floor:
+                    // six roundoffs of the longest length at most.
                     let (out, height) = poled.parallel_point(beta, a_r, h);
                     let point = (out.powi(2) + height.powi(2)).sqrt();
-                    let rho = radius * (out / point);
-                    let lift = h * ((radius - point) / point);
+                    let k = (radius - point) / point;
+                    let (rho, lift) = (radius * (out / point), h * k);
                     terms.add(Centre, w_r.norm());
-                    class_circle(
-                        terms,
-                        beta,
-                        (rho, rho.powi(2)),
-                        (a, b),
-                        axis,
-                        true,
-                        Some(lift),
-                    );
+                    class_circle(terms, beta, (rho, k), (a, b), axis, true, Some(lift));
                 }
                 Derivation::SphereMeridian { pole, sigma, far } => {
                     // The image turns `(1 + k)·(a′·cos t + σ·b′·sin t)` with
@@ -9939,9 +9939,10 @@ fn cylinder_incidence<T: Decide>(
             if axial == Axial::Dropped {
                 terms.add(Drift, harmonic_sup_scalar(a.dot(axis), b.dot(axis)));
             }
-            let (beta, rho) = (sense.winding(), (radius, radius.powi(2)));
+            let (beta, rho) = (sense.winding(), radius);
             if wall.stretch.is_none() {
-                class_circle(terms, beta, rho, (a_r, b_r), axis, false, None);
+                let k = stretch(rho, rho.powi(2), a_r);
+                class_circle(terms, beta, (rho, k), (a_r, b_r), axis, false, None);
             } else {
                 terms.add(Radius, turned_miss(wall, beta, (a_r, b_r)));
             }
