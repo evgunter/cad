@@ -64,5 +64,9 @@ above are to be taken again. What is left of a refusal is that of the operand wh
 an earlier join divided, which four of the six orders of its three members gave before:
 `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`.
 
+**A ball through the point** (family `rod`, main at f563aab9b16): seed 797 refuses
+`JoinDesync` in both unions and both differences, and seed 1369 builds `a − b` and is
+refused at rest, `ResultInvalid`. Not traced.
+
 **To take the counts again**: the branch `probe/self-touching-faces` holds the
 drawn families and the comparison (`probe/self-touch/README.md`).
