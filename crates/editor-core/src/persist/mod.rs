@@ -714,12 +714,12 @@ pub fn load(text: &str, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // then verified against the snapshot below.
     let (header_id, body_text) = parse_id_line(text)?;
     let doc = parse_body(body_text)?.into_unchecked()?;
-    loaded(header_id, doc)
+    loaded(header_id, doc, tol)
 }
 
 /// The checks of [`load`] after the parse, of the document `doc` in a file
 /// or a store that names it `header_id`.
-fn loaded(header_id: DocumentId, doc: ProfileDoc) -> Result<ProfileDoc, PersistError> {
+fn loaded(header_id: DocumentId, doc: ProfileDoc, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // Header/snapshot id agreement (ASM-1 D-6): the save door writes
     // the snapshot's own id, so disagreement is tampering, refused.
     if header_id != doc.id() {
