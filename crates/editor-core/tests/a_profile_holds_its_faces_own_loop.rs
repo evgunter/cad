@@ -921,8 +921,8 @@ fn a_kept_result_is_renamed_with_the_edges_it_is_named_by() {
 
 /// **A side runs on its edge's own carrier**: where a slanted cut makes a
 /// round rod's end an ellipse, the profile is the ellipse that the body
-/// holds. On a rod whose rim is two arcs it is two arcs of it, which a
-/// profile may not hold today, and the profile's own check says so.
+/// holds. On a rod whose rim is two arcs it is two arcs of it. No extrude
+/// builds an ellipse arc's wall today, and it says so.
 #[test]
 fn an_ellipses_side_is_drawn_on_its_ellipse() {
     let doc = ProfileDoc::empty_derived("own-loop-ellipse", Tol::witness());
@@ -966,20 +966,22 @@ fn an_ellipses_side_is_drawn_on_its_ellipse() {
     let (doc, parts, two) = ended(doc, Operand::output(drawn, 0), 0.5, [0.0, 0.0, 1.5]);
     assert_eq!((one, two), (1, 2));
     let ev = run(&doc);
-    if let Some(error) = ev.node_error(whole) {
-        panic!("refused: {}", error.kind);
+    for (profile, sides) in [(whole, 1), (parts, 2)] {
+        if let Some(error) = ev.node_error(profile) {
+            panic!("refused: {}", error.kind);
+        }
+        let ValuePayload::Profile(drawn) = &ev.usable(profile).unwrap().payload else {
+            panic!("a profile")
+        };
+        let of = drawn.validated.loops().next().unwrap().segments();
+        assert_eq!(of.len(), sides);
+        for segment in of {
+            assert!(matches!(segment.kind, profile::SegmentKind::Ellipse { .. }));
+        }
+        let (doc, solid) = raised(doc.clone(), profile, 0.5);
+        let refusal = run(&doc).node_error(solid).unwrap().kind.to_string();
+        assert!(refusal.contains("is an ellipse arc"), "{refusal}");
     }
-    let ValuePayload::Profile(drawn) = &ev.usable(whole).unwrap().payload else {
-        panic!("a profile")
-    };
-    let [segment] = drawn.validated.loops().next().unwrap().segments() else {
-        panic!("one side")
-    };
-    let profile::SegmentKind::Ellipse { .. } = segment.kind else {
-        panic!("an ellipse")
-    };
-    let refusal = ev.node_error(parts).unwrap().kind.to_string();
-    assert!(refusal.contains("is an ellipse arc"), "{refusal}");
 }
 
 /// **A part's face lends its loops where a copy of the part stands**, and
@@ -995,7 +997,13 @@ fn a_placed_parts_face_lends_its_loops_as_the_copys() {
     let host = ProfileDoc::empty_derived("own-loop-host", Tol::witness());
     let (host, copy) = insert(host, crate::fixture::mated_instance(part));
     let opts = with_resolver(store);
-    let held = vec![OUTLINE, hole(copy, &bore[0])];
+    let marked = |name: StableName| StableName {
+        kind: name.kind,
+        node: copy,
+        path: vec![RoleSeg::OfPart(name.into())],
+    };
+    let (cap, bore) = (marked(cap), marked(bore[0].clone()));
+    let held = vec![OUTLINE, hole(copy, &bore)];
     let (body, cancel) = (
         BodyRead::plain(Operand::output(copy, 0)),
         CancelToken::new(),

@@ -68,9 +68,9 @@ use pncad::profile::path::program::{
 use pncad::profile::path::words::Order;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, DirectedTarget,
-    Direction, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind,
-    ReplayStructure, SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb,
-    arc_specs_at, replay, replay_open, replay_recording,
+    Direction, LineArrival, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError,
+    ReplayErrorKind, ReplayStructure, Rounding, SketchPlane, SpecForms, Step, Target, TargetKind,
+    TipState, Verb, arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -103,11 +103,16 @@ pub fn written_steps_of(
     steps_of(doc, node).map(|(_, program)| written_program(doc, program))
 }
 
+/// **The verbs the editor offers** ([`Verb::is_offered`]).
+pub fn offered_verbs() -> impl Iterator<Item = &'static Verb> {
+    Verb::ALL.iter().filter(|verb| verb.is_offered())
+}
+
 /// **A step of `verb` with the editor's starting numbers** — what
 /// a row becomes when its verb is picked.
 ///
-/// The form offers [`Verb::ALL`], so a verb the transition table gains
-/// reaches the menu by itself; this match is where it is given its
+/// The form offers [`offered_verbs`], so a verb the transition table
+/// gains reaches the menu by itself; this match is where it is given its
 /// starting step.
 ///
 /// **Millimetre-scale, never zero.** A leg of length zero and a
@@ -155,6 +160,13 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             radius: 0.001,
             spec2: arc,
         },
+        Verb::FilletOne => Step::FilletOne(Rounding::Lines {
+            r: 0.001,
+            to: LineArrival::Along {
+                p: Point2::new(0.01, 0.0),
+                dir: Direction::Toward { dx: 0.0, dy: 1.0 },
+            },
+        }),
         Verb::FarEndTo => Step::FarEndTo(Point2::new(0.01, 0.0)),
         Verb::CloseTo => Step::CloseTo,
         Verb::Circle => Step::Circle {
@@ -3972,6 +3984,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::EllipseTo { .. }
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
+        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -4010,6 +4023,7 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
         | Verb::Turn
         | Verb::Line
         | Verb::Fillet
+        | Verb::FilletOne
         | Verb::FarEndTo
         | Verb::CloseTo
         | Verb::Circle
@@ -4183,6 +4197,7 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::Line(_)
         | Step::FarEndTo(_)
         | Step::Fillet { .. }
+        | Step::FilletOne(_)
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
@@ -4479,6 +4494,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::Line(_)
         | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
+        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -5332,6 +5348,7 @@ impl Site {
                 }
             }
             Step::Fillet { radius } => *radius = corner,
+            Step::FilletOne(fillet) => *fillet.radius_mut() = corner,
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
                 *radius = corner;
                 spec(0, arc);
@@ -6389,7 +6406,7 @@ mod tests {
     }
 
     /// **Every verb has its own phrase, and it is neither the method
-    /// name nor the variant identifier** — over `Verb::ALL`, so a verb
+    /// name nor the variant identifier** — over every verb it offers, so a verb
     /// the table gains arrives checked (the match itself makes it
     /// compile only with a phrase). Two verbs sharing a phrase would
     /// make the menu and a refusal ambiguous about which step they
@@ -6400,7 +6417,7 @@ mod tests {
     #[test]
     fn every_verb_has_its_own_phrase_and_none_is_code() {
         let mut said: Vec<(&str, Verb)> = Vec::new();
-        for &verb in Verb::ALL {
+        for &verb in super::offered_verbs() {
             let phrase = verb.phrase();
             assert_ne!(phrase, format!("{verb:?}"), "{verb:?} says its identifier");
             let method = verb.to_string();
@@ -6882,7 +6899,7 @@ mod tests {
             let state = super::tip_state_at(before, before.len(), tol);
             let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
             let without = Standing::of(&whole, tol, 1.0e-4);
-            for &verb in Verb::ALL {
+            for &verb in super::offered_verbs() {
                 if super::admits_at(state, verb).is_err() || known(name, verb) {
                     continue;
                 }
@@ -7558,11 +7575,11 @@ mod tests {
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table
     /// gives the verb a row at, in [`super::tip_state_words`]'s
-    /// words. Walked over [`Verb::ALL`], so a verb the table gains is
+    /// words. Walked over every verb offered, so a verb the table gains is
     /// held to both lines the day it arrives.
     #[test]
     fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
-        for &verb in Verb::ALL {
+        for &verb in super::offered_verbs() {
             let hover = super::verb_hover(verb, super::ReadAs::Loops);
             let lines: Vec<&str> = hover.lines().collect();
             assert_eq!(
@@ -8466,7 +8483,7 @@ mod tests {
             let said = said.to_string();
             assert!(said.starts_with("loop 0 is not closed yet: "), "{said}");
             assert!(said.ends_with(&format!("Recourse: {says}")), "{said}");
-            for &verb in Verb::ALL {
+            for &verb in super::offered_verbs() {
                 if super::admits_at(Some(state), verb).is_err() || verb.is_loop_form() {
                     continue;
                 }

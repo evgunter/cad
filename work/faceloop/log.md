@@ -116,3 +116,19 @@ taken with its notes. Beside it, an elbow on a turned pipe lent its far end to
 nobody: each rim there is two halves under one name, and a hole's edge that
 was a tie refused. A tie whose places are all in one loop now picks it out
 (`names/README.md`, N5), in the stored form and in the click. (U3's lane)
+## 2027-01-02 — U2's reviews answered, and what comes next
+
+Both reviews of PR 11597 said approve with fixes. Each finding is fixed there
+or has a row, except two that I did not take: the body of a hole's edge is
+asked in two places because the two ask different things (the PR says which),
+and three walks over `RoleSeg` stay apart. The Opus-first experiment ended
+while the fix pass ran, so the unit finishes as it was drawn and records no
+row. A test of a tied wall reads no box scalar, which cost over two minutes;
+the filleted box's and the keyed pipe's outlines are read there.
+
+The side walls of a filleted box
+(`a-face-whose-corner-a-fillet-ends-at-lends-no-loop`, P1) are next, by the
+row's first reading: the turn of the two sides at the corner, where it is
+decided. Difficulty M, a single full review, since a wrong reading would call
+a smooth joint a corner.
+(FACELOOP orchestrator)

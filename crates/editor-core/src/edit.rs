@@ -2233,49 +2233,84 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
     Some(Some(fault.saturating_sub(inner)))
 }
 
-/// **How many steps of `path`, from the body `at` on, are `doc`'s own**:
-/// each names a piece of a `⊔` of `doc`, and the first that is not steps
-/// into an instance's part, whose ids it and every later one are in. The
-/// step that names no one operand of the `⊔` reached, where one does not
+/// **How many steps of `path`, from the body `at` on, are `doc`'s own**
+/// ([`walk_path`]).
+pub(crate) fn own_steps<P>(doc: &Doc<P>, at: VarId, path: &[VarId]) -> Result<usize, usize> {
+    walk_path(doc, at, path).map(|walk| walk.lists.len())
+}
+
+/// Whose ids each step of a path is in ([`walk_path`]).
+pub(crate) struct PathWalk {
+    /// The `⊔` of the document that each of its own steps names a piece of.
+    pub(crate) lists: Vec<RecipeNodeId>,
+    /// The instance that the next step is in the part of, and the whole path
+    /// from that part's product, to the end; `None` where every step is the
+    /// document's own.
+    pub(crate) part: Option<(RecipeNodeId, Vec<VarId>)>,
+}
+
+/// **The walk of `path` from the body `at` on**: each of `doc`'s own steps
+/// names a piece of a `⊔` of `doc`, and the first that does not steps into an
+/// instance's part, whose ids it and every later one are in. The step that
+/// names no one operand of the `⊔` reached, where one does not
 /// ([`pick_fault`] says how the walk goes).
-pub(crate) fn own_steps<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Result<usize, usize> {
+pub(crate) fn walk_path<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Result<PathWalk, usize> {
     // What a read denotes once its placements and picks are walked: the
-    // body it copies, or a body inside an instance's part. A pick's path can
-    // enter a part at any of its steps, so its last says which by all of them.
+    // body it copies, or a body inside an instance's part, by its path there.
+    // A pick's path can enter a part at any of its steps, so its last says
+    // which by all of them.
     enum Copied {
         Body(VarId),
-        Part,
+        Part(RecipeNodeId, Vec<VarId>),
     }
     let reach = |mut var: VarId| loop {
         if let Some(pick) = doc.pick(var) {
-            let own = own_steps(doc, pick.placement, &pick.of);
-            match pick.of.last() {
-                Some(&piece) if own.is_err() || own == Ok(pick.of.len()) => var = piece,
-                _ => return Copied::Part,
+            if let Ok(PathWalk {
+                part: Some((instance, inner)),
+                ..
+            }) = walk_path(doc, pick.placement, &pick.of)
+            {
+                return Copied::Part(instance, inner);
             }
+            var = *pick.of.last().unwrap_or(&pick.placement);
             continue;
         }
-        match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Place { source, .. }) => var = doc.through_sources(source.read).read,
-            Some(Node::InstantiatePart { .. }) => return Copied::Part,
+        match doc.operation_of(var).map(|at| (at, doc.node(at))) {
+            Some((_, Some(Node::Place { source, .. }))) => {
+                var = doc.through_sources(source.read).read;
+            }
+            Some((instance, Some(Node::InstantiatePart { .. }))) => {
+                return Copied::Part(instance, Vec::new());
+            }
             _ => return Copied::Body(var),
         }
     };
+    let mut lists = Vec::new();
     for (k, &step) in path.iter().enumerate() {
         let var = match reach(at) {
-            Copied::Part => return Ok(k),
+            Copied::Part(instance, mut inner) => {
+                inner.extend_from_slice(&path[k..]);
+                return Ok(PathWalk {
+                    lists,
+                    part: Some((instance, inner)),
+                });
+            }
             Copied::Body(var) => var,
         };
-        let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Assemble { members }) => members.seated(),
-            _ => return Err(k),
+        let Some(list) = doc.operation_of(var) else {
+            return Err(k);
         };
-        if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
+        let Some(Node::Assemble { members }) = doc.node(list) else {
+            return Err(k);
+        };
+        let reads = members.seated();
+        if reads.iter().filter(|(_, read)| read.read == step).count() != 1 {
             return Err(k);
         }
+        lists.push(list);
         at = step;
     }
-    Ok(path.len())
+    Ok(PathWalk { lists, part: None })
 }
 
 /// **The entity kind a selection of `names` at a seat of `expected`
@@ -4058,9 +4093,7 @@ pub enum EditError {
     InvalidTolerance {
         /// The refused value.
         value: f64,
-        /// The K the value was asked at, captured when refused
-        /// (`geom_core::tolerance::k_admitted`), so the refusal's text
-        /// does not depend on when it is rendered.
+        /// The run's K, which the value was asked at.
         k: f64,
     },
     /// A `SetAppearanceMeta` value violating the D7 producer
@@ -7940,7 +7973,7 @@ impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
     /// As [`Self::apply`]'s.
     pub fn apply_recorded(&mut self, edit: DocEdit<P>) -> Result<EditRecord, EditError> {
         self.open()?;
-        let applied = apply_spaced(self.doc(), &edit, None).map_err(|e| self.end(e))?;
+        let applied = apply_spaced(self.doc(), &edit, None, self.tol).map_err(|e| self.end(e))?;
         let record = applied.record.clone();
         self.take(edit, applied);
         Ok(record)
@@ -8385,9 +8418,10 @@ fn standing_var<P>(
 /// document holds, at its kind; it does not read itself back (VR3);
 /// and no variable's expansion outgrows [`DEFINITION_NODE_BOUND`].
 /// A free definition reads nothing and passes.
-fn check_definition<P: crate::program::ProfilePayload>(
+fn check_definition<P: Clone + crate::program::ProfilePayload>(
     new: &Doc<P>,
     id: VarId,
+    tol: Tol,
 ) -> Result<(), EditError> {
     // A source joins the recipe graph: what reads it reads its body, so
     // a definition reading downstream of its own placements is a cycle
@@ -8396,7 +8430,7 @@ fn check_definition<P: crate::program::ProfilePayload>(
     if new.source(id).is_some() {
         expansion_refusal(new)?;
         check_acyclic(new, None)?;
-        return check_source_readers(new, id);
+        return check_source_readers(new, id, tol);
     }
     // An index is defined by its count, and by the index it comes after,
     // and a size by its written lengths: each can close a cycle.
@@ -8451,7 +8485,9 @@ fn check_definition<P: crate::program::ProfilePayload>(
 ///   node's input rules ([`check_node_inputs`]).
 /// - Then the **load's own whole-document check**
 ///   (`persist::check::validate_document`, the function `load` and
-///   `save` run) of the document as redefined, its first fault refused
+///   `save` run) of the document as redefined, less the anonymous
+///   variables that only the definition replaced read, which go with the
+///   edit (VR7), its first fault refused
 ///   as [`EditError::SourceReaderRefused`]. A source's readers are of
 ///   every kind a document holds (a placement, a further source, a
 ///   selection, a pose, a pick, a delete's hand-over), and a list of
@@ -8460,9 +8496,10 @@ fn check_definition<P: crate::program::ProfilePayload>(
 ///   refuses, by construction. A payload no load reads (a test's own
 ///   profile type, [`crate::program::ProfilePayload::evaluable`]) has no load
 ///   check to ask.
-pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
+pub(crate) fn check_source_readers<P: Clone + crate::program::ProfilePayload>(
     new: &Doc<P>,
     id: VarId,
+    tol: Tol,
 ) -> Result<(), EditError> {
     let reaches = |read: VarId| new.source_steps(read).iter().any(|&(at, _)| at == id);
     for (&node_id, node) in new.nodes.iter() {
@@ -8496,8 +8533,12 @@ pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
             check_node_inputs(new, node_id, node)?;
         }
     }
-    if let Some(doc) = P::evaluable(new)
-        && let Err(reader) = crate::persist::check::validate_document(doc)
+    let mut kept = std::borrow::Cow::Borrowed(new);
+    for var in new.unread_anonymous_vars() {
+        kept.to_mut().vars_mut().remove(&var);
+    }
+    if let Some(doc) = P::evaluable(&kept)
+        && let Err(reader) = crate::persist::check::validate_document(doc, tol)
     {
         return Err(EditError::SourceReaderRefused {
             source: new.spoken_var(id),
@@ -9531,7 +9572,7 @@ impl Recording<'_, crate::ProfileProgram> {
         placement: RecipeNodeId,
         raw: &DocEdit<crate::ProfileProgram>,
     ) -> EditError {
-        let refusal = match apply_spaced(self.doc(), raw, None) {
+        let refusal = match apply_spaced(self.doc(), raw, None, self.tol) {
             Err(refused) => refused,
             Ok(_) => EditError::SeatUnread {
                 node: self.doc().spoken(placement),
@@ -9606,7 +9647,7 @@ impl Recording<'_, crate::ProfileProgram> {
             },
             (None, None) => unreachable!("a gesture adds a mate or takes one out"),
         };
-        let tried = apply_spaced(self.doc(), &raw, None);
+        let tried = apply_spaced(self.doc(), &raw, None, self.tol);
         let tried = tried.map_err(|e| self.end(e))?;
         let solved = self.solved(&tried.doc, opts, cancel);
         let along = match crate::SolvedPoses::of(&tried.doc, &solved).fault(placement) {
@@ -9663,7 +9704,7 @@ impl Recording<'_, crate::ProfileProgram> {
             constraints: whole,
             fresh: Vec::new(),
         };
-        let applied = apply_spaced(self.doc(), &edit, None);
+        let applied = apply_spaced(self.doc(), &edit, None, self.tol);
         let mut applied = applied.map_err(|e| self.end(e))?;
         applied.maintenance.extend(reported);
         applied.maintenance.extend(remeasured);
@@ -10053,9 +10094,9 @@ pub(crate) fn walk_readers<P: crate::program::ProfilePayload>(
 pub fn apply<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
-    _tol: Tol,
+    tol: Tol,
 ) -> Result<Applied<P>, EditError> {
-    apply_with(doc, edit)
+    apply_with(doc, edit, tol)
 }
 
 /// **Replay one edit**: the edit through every door [`apply`] has —
@@ -10068,17 +10109,18 @@ pub fn apply<P: Clone + crate::program::ProfilePayload>(
 pub fn apply_replayed<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
-    _tol: Tol,
+    tol: Tol,
 ) -> Result<Applied<P>, EditError> {
-    apply_with(doc, edit)
+    apply_with(doc, edit, tol)
 }
 
 /// [`apply`] and [`apply_replayed`]: one door.
 fn apply_with<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
+    tol: Tol,
 ) -> Result<Applied<P>, EditError> {
-    apply_spaced(doc, edit, repointed(edit))
+    apply_spaced(doc, edit, repointed(edit), tol)
 }
 
 /// **The node `edit` re-points**, whose reads it rewrites in place:
@@ -10111,9 +10153,10 @@ fn apply_spaced<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
     held: Option<RecipeNodeId>,
+    tol: Tol,
 ) -> Result<Applied<P>, EditError> {
     let (doc, record, maintenance) = door(doc, held, edited_node(edit), |new, reported| {
-        write_edit(doc, new, reported, edit)
+        write_edit(doc, new, reported, edit, tol)
     })?;
     Ok(Applied {
         doc,
@@ -11023,6 +11066,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
     edit: &DocEdit<P>,
+    tol: Tol,
 ) -> Result<EditRecord, EditError> {
     Ok(match edit {
         DocEdit::InsertNode { node, fresh } => inserted(insert_into(doc, new, node, fresh)?),
@@ -11513,7 +11557,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let def = lower_decl(new, &Lowering::none(), &spoken, def)?;
             new.vars_mut().insert(id, Var::written(def.clone()));
             new.var_names_mut().insert(id, name.clone());
-            check_definition(new, id)?;
+            check_definition(new, id, tol)?;
             EditRecord {
                 minted: None,
                 minted_constraints: Vec::new(),
@@ -11584,7 +11628,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         new.vars_mut()
                             .insert(binder, Var::written(WrittenDef::Index(index)));
                     }
-                    check_definition(new, id)?;
+                    check_definition(new, id, tol)?;
                     EditRecord {
                         minted: None,
                         minted_constraints: Vec::new(),
@@ -11919,10 +11963,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // The recorded ε's admission rule, by the one predicate the
             // save/load validator also asks of a snapshot
             // (`crate::doc::epsilon_admissible`).
-            if !crate::doc::epsilon_admissible(*eps) {
+            if !crate::doc::epsilon_admissible(*eps, tol) {
                 return Err(EditError::InvalidTolerance {
                     value: *eps,
-                    k: geom_core::tolerance::k_admitted(*eps),
+                    k: tol.get().k,
                 });
             }
             new.epsilon = *eps;
