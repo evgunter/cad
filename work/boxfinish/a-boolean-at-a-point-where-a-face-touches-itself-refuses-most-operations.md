@@ -4,7 +4,7 @@ kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
 status: closed
 opened: 2026-12-27
-closed: 2026-12-28
+closed: 2027-01-02
 pr: 11904
 priority: P1
 cost: H
@@ -125,43 +125,20 @@ the same to the byte. What still refuses:
 The counts can be taken again from the branch `probe/self-touching-faces`
 (`probe/self-touch/README.md`: family `six`, seeds 0 to 4000).
 
-## Closed (2026-12-28): an edge's class is read by arcs too
+## Closed (2027-01-02): no boolean leaves such a face any more
 
-`vtxfac::cone_classes` gathers the other operand's corners as its faces hold
-them. Every edge classed over five families of drawn documents, against where the
-other solid holds a point just along it, in all six operations:
+PR 12180 divides a plane's face that its boundary cuts apart at a point
+(`crates/topo/src/boolean/cut_apart.rs`). Each corner there is then one face's
+own, and `vtxfac::cone_classes` classes an edge by what the face holds.
 
-| Family | Documents | Wrong before | Of those, inside read `Out` | Outside read `In` | After |
-|---|---|---|---|---|---|
-| boxes and wedges (`six`) | 3,782 | 492 | 0 | 0 | 0 |
-| a slanted prism (`cone`) | 300 | 1,393 | 866 | 158 | 0 |
-| two of them (`pair`) | 300 | 1,697 | 900 | 67 | 0 |
-| both solids touch themselves (`twice`) | 300 | 928 | 0 | 0 | 0 |
-| the same, turned (`spin`) | 300 | 1,289 | 1,145 | 4 | 0 |
-
-The rest of the wrong ones read `On` where the edge is inside. A name asks only
-whether the class is `Out`, so those moved none; the others did. An edge of
-`cone` 2 was named `Outside` the face it crosses in `a ∩ b`, and `Inside` it in
-`b ∩ a`. The row is
-`emit_crossing_sense_at_a_self_touch::an_edge_through_a_faces_self_touch_is_named_as_it_crosses_in_either_order`
-(`editor-core`).
-
-No operation that built is lost. In `spin` 5 more build, which refused
-`VertexReadTwice`.
-
-**Beside a round partner**, main had six right answers that rested on a wrong
-class. A ball's seam leaves the point along the partner's own edge (family `rod`,
-seeds 797, 951 and 1369). The face's corner at the other vertex spans that ray and
-does not hold it, so main read the seam `On` where it is `In`, and that sufficed.
-With the corner cut, the seam runs along a ray that two faces share, and parts from
-both only by its bend. The cone had both sides and could not place the crossing. It
-does now (`link::Cone::crossing_at_a_shared_ray`): on a ray that just two faces
-share, the side of the other face says on which side of the ray the crossing is.
-
-*Not yet*, each with its row: beside a face with a horn at the point an edge can
-still be classed wrong
-([row](../pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md)),
-and so can one that parts from a face only by its bend
+Every edge classed on main at f563aab9b16, against where the other solid holds a
+point just along it: none wrong in the families `cone`, `spin`, `shear`, `three`,
+`pair`, `fan3`, `horn`, `along` and `thrice`, about 300,000 classes. In `through` 9
+read `On` that are inside, and in `rod` 36 that are outside: edges that part from a
+face only by their bend, and a row of their own
 ([row](../pointlink/an-edge-that-parts-from-a-face-one-order-down-can-be-classed-on-it.md)).
 
-What still refuses has its rows, above.
+PR 11904 had built the other cure, corners cut where the face's arcs end. On that
+main it cuts no corner in 17 drawn families and the 3,782 documents above, so it did
+not land. What no boolean has divided is left to
+[a row of its own](../pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md).

@@ -14,9 +14,9 @@ use geom_core::{
     Affine3, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, RigidMotion, Sym, SymBudget,
     Tol, Vec3,
 };
-use sweep::test_support::{at_rest, ball_poled_z, prism_at};
+use sweep::test_support::{at_rest, prism_at, revolved_about_y};
 use topo::test_support::{self as fx, finished};
-use topo::{AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, SideCode};
+use topo::{AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanResult};
 
 type Out<T> = Result<BooleanResult<T>, BooleanError>;
 
@@ -486,78 +486,68 @@ fn a_crescent_beside_the_faces_own_edge_is_an_overlap() {
     );
 }
 
-/// A slab under a block and a corner that spans 225° to 315°, the slab's top a
-/// face that touches itself at (0, 0, 1), where the block's edge runs through
-/// along `x`.
-fn beside_a_line() -> AtRestBody<f64> {
-    let raise = |base: &[(f64, f64)], (from, to): (f64, f64)| {
-        let base: Vec<_> = base
-            .iter()
+/// **A rod whose rim leaves along the partner's own edge has every edge read at
+/// the point.** `a` is a slab under a block and a corner from 270° to 315°,
+/// whose top is two faces that meet at (0, 0, 1). The rod's wall passes there,
+/// turned so that its rim runs along the block's edge at first order and parts
+/// from the slab's top and from the block's wall by its bend. Red where a
+/// crossing on a ray that two faces share is not placed: each operation then
+/// leaves two vertices' edges unread, which a name refuses on.
+#[test]
+fn a_rod_whose_rim_leaves_along_the_partners_edge_is_read_off_both_faces() {
+    use std::f64::consts::PI;
+    let raised = |base: &[(f64, f64)], (from, to): (f64, f64)| {
+        let base: Vec<_> = (base.iter())
             .map(|&(x, y)| [4.0 * x, 4.0 * y, 4.0 * from])
             .collect();
         prism(&base, [0.0, 0.0, 4.0 * (to - from)])
     };
-    let block = raise(
+    let block = raised(
         &[(-0.9, 0.0), (0.9, 0.0), (0.9, 1.2), (-0.9, 1.2)],
         (1.0, 2.0),
     );
-    let corner = raise(&[(0.0, 0.0), (-0.35, -0.35), (0.35, -0.35)], (1.0, 2.0));
-    let slab = raise(
+    let corner = raised(&[(0.0, 0.0), (0.0, -0.5), (0.35, -0.35)], (1.0, 2.0));
+    let slab = raised(
         &[(-0.6, -0.15), (0.6, -0.15), (0.6, 0.6), (-0.6, 0.6)],
         (0.0, 1.0),
     );
-    unite(&unite(&block, &corner), &slab)
-}
+    let a = unite(&unite(&block, &corner), &slab);
 
-/// A ball of radius 0.12 through (0, 0, 1) whose seam leaves that point along
-/// `x` both ways. Its centre is 252° about `x` from straight above the point:
-/// behind the block's wall, and below the slab's top.
-fn ball_along_x() -> AtRestBody<f64> {
-    let (o, r) = (Point3::new(0.0, 0.0, 0.0), 0.12);
-    let about = |body: &Body<f64>, axis, degrees: f64| {
-        let turned = Affine3::rotation_about_axis(o, axis, degrees.to_radians());
-        topo::transform_rigid(body, &rigid(&turned, tol())).unwrap()
-    };
-    let raised = |body: &Body<f64>, by| {
-        let by = RigidMotion::translation(Vec3::new(0.0, 0.0, by)).unwrap();
-        topo::transform_rigid(body, &by).unwrap()
-    };
-    // The seam's middle, at (r, 0, 0), comes to the origin with the poles along
-    // `x`, the centre above it.
-    let ball = ball_poled_z(r, Vec3::new(0.0, 0.0, 0.0), tol());
-    let ball = raised(&about(&ball, Vec3::new(0.0, 1.0, 0.0), 90.0), r);
-    at_rest(
-        &raised(&about(&ball, Vec3::new(1.0, 0.0, 0.0), 252.0), 1.0),
-        tol(),
-    )
-}
-
-/// **An edge that leaves along the partner's own edge is read off both faces
-/// there.** The ball's seam leaves the touching point along the block's edge,
-/// and parts from the slab's top and the block's wall only by its bend. The
-/// face's other corner spans the ray and does not hold it. `b` first alone: a
-/// plane that meets a ball's own face at a point of its seam is not read
-/// (`CurvedPierceUnsupported`). Red where a crossing on a ray that two faces
-/// share is not placed: each refuses `VertexReadTwice`.
-#[test]
-fn a_ball_whose_edge_leaves_along_the_partners_is_read_off_both_faces() {
-    let a = beside_a_line();
-    let b = ball_along_x();
-    // What the ball has in common with each of the three pieces, summed.
-    let both = 0.007_238_229_473_870_88;
-    let (va, vb) = (volume(&a), volume(&b));
-    for (k, want) in [(1, va + vb - both), (3, both), (5, vb - both)] {
-        let got = said(operate(k, &a, &b));
-        let Builds(v) = got else {
-            panic!("{}: {got:?}", OPS[k].0)
-        };
-        assert!((v - want).abs() < 1e-9, "{}: {v}, want {want}", OPS[k].0);
+    let (radius, long) = (0.2, 0.5);
+    let at = |x, y| (Point2::new(x, y), 0.0);
+    let outline = vec![
+        at(0.0, 0.0),
+        at(radius, 0.0),
+        at(radius, long),
+        at(0.0, long),
+    ];
+    let mut rod = revolved_about_y(outline, sweep::Revolution::Full, tol());
+    let [x, y, z] =
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|[x, y, z]| Vec3::new(x, y, z));
+    // The rod stands along `z`, then turns; the point of its wall goes along.
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let mut on = o + x * radius;
+    for (axis, by) in [(x, PI / 2.0), (z, PI), (y, PI / 4.0), (z, 1.5 * PI)] {
+        let turn = Affine3::rotation_about_axis(o, axis, by);
+        on = turn.transform_point(on);
+        rod = topo::transform_rigid(&rod, &rigid(&turn, tol())).unwrap();
     }
-    // One of the seam's two ways goes into the solid. Taken by the corner's
-    // whole span, both are read on the face, and the volumes are right by luck.
-    let reduced = topo::boolean_reduce(BooleanOp::Union, &b, &a, tol()).unwrap();
-    let mut classes = reduced.edge_classes.iter().map(|row| row.class);
-    assert!(classes.any(|class| class == SideCode::In));
+    let by = RigidMotion::translation(z - (on - o)).unwrap();
+    let b = at_rest(&topo::transform_rigid(&rod, &by).unwrap(), tol());
+
+    // What the rod has in common with each of the three pieces, summed.
+    let both = 0.018_436_239_944_739_79;
+    let (va, vb) = (volume(&a), volume(&b));
+    let want = [va + vb - both, both, va - both, vb - both];
+    for (k, want) in [0, 0, 1, 1, 2, 3].map(|k| want[k]).into_iter().enumerate() {
+        let name = OPS[k].0;
+        let Ok(BooleanResult::Body(r)) = operate(k, &a, &b) else {
+            panic!("{name} builds")
+        };
+        let got = volume(&r.body);
+        assert!((got - want).abs() < 1e-7, "{name}: {got}, want {want}");
+        assert_eq!(r.naming.unread_partners, [], "{name}");
+    }
 }
 
 /// A partner of the least document whose pose moves by one amount.

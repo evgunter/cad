@@ -149,9 +149,7 @@ and the table does not read it.
 operand's vertices to the arcs of a face that passes the point at both: it
 keeps a crossing where its ray is on an arc, and a coincidence where the two
 faces' arcs overlap, at the vertex that the arc ends at. A kept edge cuts the
-dropped face only where it runs inside an arc of it. The cone that an edge is
-classed by ends each corner where its arc does (`vtxfac::cone_classes`), but at
-a face with a horn there.
+dropped face only where it runs inside an arc of it.
 
 *Not yet*:
 
@@ -161,10 +159,9 @@ a face with a horn there.
 - a crossing that runs from an edge at one vertex to an edge at the other is
   refused, `RunBetweenVertices`
   ([row](../../../../work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md));
-- a face with a horn at the point is handed to that cone by its whole corners, so
-  an edge beside it can be classed wrong, along the horn's ray or clear of it
-  (`Pinches::held`,
-  [row](../../../../work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md));
+- an edge's class beside such a face is read by the whole corner
+  (`vtxfac::cone_classes`,
+  [row](../../../../work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md));
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 

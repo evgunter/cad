@@ -333,9 +333,9 @@ along its edges. It is the same however many vertices stand at the point,
 and no direction that the kernel chose has a part in it. Today a face's
 part of a link is a set of arcs, each from one of the face's edges to the
 next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
-corners by a face's arcs, but classes an edge by whole corners where the face
-has a horn there
-(`work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md`),
+corners by a face's arcs, but classes an edge there by the face's corner at
+one vertex
+(`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
 and refuses a crossing that runs between two vertices
 (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
 Both the Boolean and the split cut a corner of half a turn or more

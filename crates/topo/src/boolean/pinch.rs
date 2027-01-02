@@ -16,10 +16,6 @@
 //! [`Pinches::runs_inside`]). A corner that is an arc of its face by itself is
 //! left as the pair read it, second order and all.
 //!
-//! The class of a vertex's edges is read off one cone of all the other
-//! operand's corners at the point (`vtxfac::cone_classes`), and those are the
-//! corners as the faces hold them ([`Pinches::held`]).
-//!
 //! *No crossing is recorded twice.* An edge is at one corner, so a ray along
 //! one is one corner's; a ray inside an arc with both ends at one vertex is
 //! the corner's that starts it; and one inside any other arc is minted at
@@ -49,10 +45,6 @@
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first
 //!   (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`);
-//! - an edge is classed by the whole corners of a face with such a horn
-//!   ([`Pinches::held`]), and can be classed wrong beside it, along its ray or
-//!   clear of it
-//!   (`work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md`);
 //! - a corner is held to its arcs at first order: two corners that overlap
 //!   over directions one of the faces does not hold, and beside a tied edge
 //!   one order down as well, are read apart;
@@ -68,7 +60,7 @@ use super::sectors::{BoolSector, PairRecord};
 use super::{BooleanError, Operand, Proven};
 use crate::CurvedUnread;
 use crate::body::Body;
-use crate::bound_side::{BoundCarriers, BoundSupport};
+use crate::bound_side::BoundSupport;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::link::arc::{self, Arc, ArcsUnread, Cell, On, Tie};
 use crate::link::{Dir, TouchUnread};
@@ -752,85 +744,6 @@ impl<T: Decide> Pinches<T> {
             }
         })
     }
-
-    /// **The corners of `vertex`, a partner's, as its faces hold them**: a
-    /// corner whose face ends at another corner's edge first ends there. Each
-    /// arc of a face starts at one corner, so a cone gathered of every vertex
-    /// at the point holds each face once. *Not yet* where one of the face's arcs
-    /// is a horn: it holds no direction at first order, and an edge along its
-    /// ray is placed one order down. Such a face's corners are all handed on
-    /// whole, since a cone of some cut and some whole does not close, and an
-    /// edge beside it, along the ray or clear of it, can be classed wrong
-    /// (`work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md`).
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::crossing`].
-    pub(super) fn held(
-        &self,
-        operand: Operand,
-        vertex: VertexKey,
-        sectors: &[BoolSector<T>],
-        band: Band,
-    ) -> Result<Vec<BoolSector<T>>, BooleanError> {
-        let mut out = Vec::with_capacity(sectors.len());
-        for corner in sectors.chunk_by(|a, b| a.he == b.he) {
-            let starts = self
-                .corner((operand, vertex), &corner[0])?
-                .and_then(|(p, k)| Some((p, p.arcs.iter().find(|arc| arc.out == k)?)));
-            let horn = |p: &Pinched<T>| p.arcs.iter().any(|arc| arc.tie == Some(Tie::AtStart));
-            let cut = starts.filter(|(p, _)| !horn(p));
-            let Some((pinched, arc)) = cut else {
-                out.extend(corner.iter().cloned());
-                continue;
-            };
-            let unread = |why| BooleanError::SelfTouchUnread {
-                operand,
-                face: corner[0].face,
-                vertices: pinched.vertices(arc),
-                why,
-                predicate: None,
-            };
-            let back = pinched.passes[arc.back].ends[1].ray;
-            let (p, m) = (pinched.passes[arc.out].at, corner[0].tangent().vec());
-            // The pieces run counterclockwise from the corner's last to its
-            // first, and the arc's own order says that its edge back comes
-            // before the corner's: one of them holds it.
-            let mut ends = None;
-            for (at, s) in corner.iter().enumerate().rev() {
-                let start = dir((s.start, s.start_reach)).map_err(unread)?;
-                let end = dir((s.end, s.end_reach)).map_err(unread)?;
-                let back = dir(back).map_err(unread)?;
-                // question-mark: which — the piece that the edge back lies in ends the arc.
-                let on = arc::place_in(p, m, (start, end, None), back, band).map_err(unread)?;
-                if matches!(on, On::Inside | On::Back) {
-                    ends = Some(at);
-                    break;
-                }
-            }
-            let ends = ends.ok_or(BooleanError::ClassificationInvariant {
-                what: "a face's arc ends in no piece of the corner that starts it",
-            })?;
-            let last = &corner[ends];
-            // The face and the bound that the piece starts at are what they
-            // were. Its last bound is another corner's edge, whose curve this
-            // one does not carry.
-            let carried = last.carried.as_deref().map(|carried| BoundCarriers {
-                end: None,
-                clear: [carried.clear[0], false],
-                ..carried.clone()
-            });
-            out.push(BoolSector {
-                end: back.0,
-                end_reach: back.1,
-                arm: last.start_reach.lever().min(back.1.lever()),
-                carried: carried.map(std::sync::Arc::new),
-                ..last.clone()
-            });
-            out.extend(corner[ends + 1..].iter().cloned());
-        }
-        Ok(out)
-    }
 }
 
 /// Which way a pair's ray runs through each operand's sweep: `along` is
@@ -847,142 +760,3 @@ pub(super) const fn falls(operand: Operand, along: bool) -> bool {
 #[path = "pinch_rows.rs"]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod rows;
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
-    use geom_core::{Band, Point3, Tol};
-
-    use crate::boolean::{BooleanOp, BooleanResult, Operand, SideCode};
-    use crate::solid_contain::{SolidContainment, point_in_solid};
-    use crate::test_support::{self as fx, finished};
-    use crate::{AtRestBody, Body};
-
-    /// A prism in quarters over the points `base`, counterclockwise seen from
-    /// where `along`, its other edge, comes from.
-    fn prism(base: &[[f64; 3]], along: [f64; 3]) -> AtRestBody<f64> {
-        let tol = Tol::witness();
-        let mut body = Body::new();
-        let corners: Vec<_> = (0..base.len()).map(|k| (k as f64, 0.0)).collect();
-        let at = |k: f64, _, end| {
-            let quarter = |axis: usize| (base[k as usize][axis] + end * along[axis]) / 4.0;
-            Point3::new(quarter(0), quarter(1), quarter(2))
-        };
-        let faces = fx::FaceGeometry::Certified;
-        fx::prism_ops(&mut body, &corners, (0.0, 1.0), at, faces, tol);
-        fx::describe_as_intersections(&mut body, tol);
-        finished("a prism", body, tol)
-    }
-
-    /// A prism along `x` over a `(y, z)` profile, all in quarters.
-    fn along_x(profile: &[(f64, f64)], x: (f64, f64)) -> AtRestBody<f64> {
-        let base: Vec<_> = profile.iter().map(|&(y, z)| [x.0, y, z]).collect();
-        prism(&base, [x.1 - x.0, 0.0, 0.0])
-    }
-
-    /// The union of two solids that touch, an operand of a row.
-    fn united(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> AtRestBody<f64> {
-        match crate::union(x, y, Tol::witness()) {
-            Ok(BooleanResult::Body(r)) => r.body,
-            other => panic!("the operand builds: {other:?}"),
-        }
-    }
-
-    fn boxed(x: (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)) -> AtRestBody<f64> {
-        along_x(&[(y0, z0), (y1, z0), (y1, z1), (y0, z1)], x)
-    }
-
-    /// How many edges the reduction of `x ∪ y` classes `In` beside a vertex, each
-    /// edge classed as the other operand holds a point just along it; `None`
-    /// where a run between two vertices refuses.
-    fn read_inside(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> Option<usize> {
-        let tol = Tol::witness();
-        let red = match crate::boolean_reduce(BooleanOp::Union, x, y, tol) {
-            Ok(red) => red,
-            Err(crate::BooleanError::RunBetweenVertices { .. }) => return None,
-            Err(why) => panic!("{why:?}"),
-        };
-        let point =
-            |body: &Body<f64>, v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-        let mut inside = 0;
-        for row in &red.edge_classes {
-            let (own, clone, other) = match row.operand {
-                Operand::A => (x, &red.a, y),
-                Operand::B => (y, &red.b, x),
-            };
-            let (from, to) = crate::query::edge_ends(own, row.edge);
-            let (from, to) = (point(own, from), point(own, to));
-            let along = (to - from).normalize() * if row.starts { 1e-3 } else { -1e-3 };
-            let q = point(clone, row.vertex) + along;
-            let want = match point_in_solid(other, q, Band::linear(tol).unwrap(), tol).unwrap() {
-                SolidContainment::In => SideCode::In,
-                SolidContainment::Out => SideCode::Out,
-                SolidContainment::OnBoundary => SideCode::On,
-            };
-            assert_eq!(row.class, want, "{row:?}");
-            inside += usize::from(row.class == SideCode::In);
-        }
-        Some(inside)
-    }
-
-    /// **An edge beside a point where a face of the other solid touches itself
-    /// is classed by what the face holds there.** `a` is a box on two wedges;
-    /// the narrow one's top edge comes up to the box's bottom edge at
-    /// `(1, 1.25, 0.75)`, on the face `x = 1` of both. `b` is a box with a
-    /// corner there, whose edge up runs inside `a`'s material in that face's
-    /// plane; and one with an edge through the point, which `a` first alone
-    /// reads (the other order's run goes between the two vertices). Red where a
-    /// corner's whole span is taken for its face: the edge up is then read on
-    /// the boundary.
-    #[test]
-    fn an_edge_beside_the_touching_point_is_classed_by_what_the_face_holds() {
-        let narrow = along_x(&[(3.0, 2.0), (5.0, 2.0), (5.0, 3.0)], (4.0, 5.0));
-        let wide = along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (3.0, 4.0));
-        let a = united(
-            &united(&boxed((4.0, 5.0), (4.0, 6.0), (3.0, 4.0)), &narrow),
-            &wide,
-        );
-        let corner = boxed((3.0, 4.0), (5.0, 6.0), (3.0, 4.0));
-        let through = boxed((2.0, 4.0), (5.0, 6.0), (2.0, 5.0));
-        for (name, x, y) in [
-            ("a, corner", &a, &corner),
-            ("corner, a", &corner, &a),
-            ("a, through", &a, &through),
-        ] {
-            assert!(read_inside(x, y).is_some_and(|n| n > 0), "{name}");
-        }
-    }
-
-    /// **A corner is cut where its face ends past a drawn divider**, and the
-    /// pieces before that one are the face's too: the corner that starts the arc
-    /// is drawn in more pieces than the first, and the arc ends beyond it. Red
-    /// where those pieces are left out: the cone does not close.
-    #[test]
-    fn a_corner_whose_face_ends_past_a_divider_keeps_the_pieces_before_it() {
-        let slant = [3.0, 0.5, -0.5];
-        let a = united(
-            &united(
-                &prism(&[[0.0, 0.0, 0.0], [0.0, 1.0, 2.0], [0.0, 0.0, 2.0]], slant),
-                &prism(
-                    &[
-                        [0.0, 2.0, -2.0],
-                        [0.0, -2.0, 2.0],
-                        [0.0, -4.0, 0.0],
-                        [0.0, 0.0, -4.0],
-                    ],
-                    slant,
-                ),
-            ),
-            &boxed((-2.0, 0.0), (-0.4, 2.5), (-0.4, 0.4)),
-        );
-        let b = prism(
-            &[[0.0, 2.0, 2.0], [0.0, 2.0, -1.0], [0.0, 0.0, 0.0]],
-            [-2.0, -0.5, 0.0],
-        );
-        let inside: Vec<_> = [(&a, &b), (&b, &a)]
-            .into_iter()
-            .filter_map(|(x, y)| read_inside(x, y))
-            .collect();
-        assert!(inside.iter().any(|&n| n > 0), "{inside:?}");
-    }
-}
