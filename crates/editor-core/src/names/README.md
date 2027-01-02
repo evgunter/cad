@@ -113,6 +113,9 @@ tells apart only what that variable holds.
     (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
     and a seam that a cut divides, where two cuts made part of its wall
     (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
+    *Not yet* for a face that a split leaves whole and whose edge lies in
+    its plane: in one facing it is named as a piece of itself
+    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -261,7 +264,9 @@ author wrote one thing, the loop, and the body says what is in it.
   several sides on one carrier is said by all of them, as a set in name
   order, since nobody wrote an order. A side whose edge an operation joined
   from several is said by each of those (N3), so joining them renames no
-  wall that stood over them all. Two corners between the same edges in the
+  wall that stood over them all. A corner cites a joined side as joined, since
+  no record says which of the edges came to the corner's end of it, so joining
+  a side renames the corner at each of its ends. Two corners between the same edges in the
   same order are a tie, and so are the two halves that a circle is swept as.
   *Not yet:* a mirror turns the walk round and marks no name, so on a loop of
   two sides each corner's name is the other's on the mirrored face
@@ -356,6 +361,15 @@ author wrote one thing, the loop, and the body says what is in it.
   nothing. Adding or removing a leg renumbers those after it. Legs built
   as one, and a plane wall running on across a joint, take the first
   leg's name.
+- **Screw sweeps.** Extrude's names. A segment of the section draws one
+  wall however many turns there are, so no name holds a turn, and every
+  name survives an edit of the climb, the hand, the turns or the axis.
+  The end cap is the one that the axis leaves through, whichever the
+  hand. A loop of one segment is built as two walls, which add
+  `SubArc(q)` and `SubArcJoint(1)` to the whole's name whatever the
+  numbers. What no name tells apart is one turn from another, or a place
+  along a wall. An outline's last end is its first corner one turn on,
+  and the edge there is named by the first corner.
 
 **N1, the revolve poles.** `Pole(v)` is the one body vertex that a
 profile vertex on the axis revolves to. A partial revolve keeps the axis
@@ -460,12 +474,13 @@ operation. A subtract reads it along the carrier, and off the join's
 record on a spline, which places no point. A split, a shell and a blend
 read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
-name, a part is a piece, and several are their `Merged` set. A split's
-joined chords stay a chord of the face they cross, and a chord joined to
-whole operand edges across a merged face is named from its two faces, as
-a seam is. Joined to a piece of one it refuses, as does any blend's join
-that takes an end arc, a mitre or a slit, which are the image of no
-edge.
+name, a part is a piece, and several are their `Merged` set. An edge
+that a split leaves in its plane is an operand edge's, for any stretch,
+only where both its faces descend from that edge's two faces. Otherwise the
+cut drew that stretch, and `Keeps` does not count it. Drawn for all its
+length, the edge is a chord of the face it crosses. Drawn for part, it is
+named from its two faces, as a seam is. A blend's join that takes an end
+arc, a mitre or a slit refuses, since they are the image of no edge.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
@@ -679,7 +694,9 @@ from, to }`, a recorded edit: with a body it rewrites that body's
 selections, and without one the names no selection holds. Nothing
 rebinds automatically. The wall over a side of a face's own loop (N1) is
 offered the walls over the other parts of that side's edge, so a selection
-made before the side was divided is offered what it became.
+made before the side was divided is offered what it became. What stands over
+a corner of one is offered likewise, where each of its two sides shares a line
+with the old corner's.
 
 ## N6 — A cell's construction is read from the document
 

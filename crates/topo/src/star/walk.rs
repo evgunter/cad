@@ -538,7 +538,7 @@ impl<T: Decide> Star<T> {
     }
 
     /// The corners `again` of this star of `body` cut again, clear of
-    /// `around` ([`super::place`]). A new cut is read as far out as the one
+    /// `around` ([`super::place()`]). A new cut is read as far out as the one
     /// it replaces, which its corner's edges give; how far the face runs is
     /// read along the new cut.
     pub(super) fn recut(&mut self, body: &Body<T>, around: &Around, again: &[usize], band: Band) {

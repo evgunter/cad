@@ -35,19 +35,25 @@ use crate::a_faces_loop_as_a_reader_meets_it::{
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{against, ang, insert, len, place, revolve_about, slid, step, stood};
 
-type Held = LoopEntry<Formula>;
+pub(crate) type Held = LoopEntry<Formula>;
 
-const OUTLINE: Held = LoopEntry::OfFace(FaceLoop::Outline);
+pub(crate) const OUTLINE: Held = LoopEntry::OfFace(FaceLoop::Outline);
 
 /// The hole of the face of `body` that `edge`, an edge of it, is on.
-fn hole(body: RecipeNodeId, edge: &StableName) -> Held {
-    LoopEntry::OfFace(FaceLoop::Hole {
-        edge: Operand::select(Operand::output(body, 0), vec![edge.clone()]),
-    })
+pub(crate) fn hole(body: RecipeNodeId, edge: &StableName) -> Held {
+    hole_of(Operand::select(
+        Operand::output(body, 0),
+        vec![edge.clone()],
+    ))
+}
+
+/// The hole that the edge `edge` selects is on.
+pub(crate) fn hole_of(edge: Operand) -> Held {
+    LoopEntry::OfFace(FaceLoop::Hole { edge })
 }
 
 /// A profile of `held` drawn on `face` of `body`, at its chart's zero.
-fn draw(
+pub(crate) fn draw(
     doc: &ProfileDoc,
     body: RecipeNodeId,
     face: &StableName,
@@ -67,7 +73,11 @@ fn draw(
 }
 
 /// `profile` swept straight off its face, `by` long.
-fn raised(doc: ProfileDoc, profile: RecipeNodeId, by: f64) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn raised(
+    doc: ProfileDoc,
+    profile: RecipeNodeId,
+    by: f64,
+) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Extrude {
@@ -85,7 +95,7 @@ fn elbow(doc: ProfileDoc, profile: RecipeNodeId, heading: f64) -> (ProfileDoc, R
 }
 
 /// The step of the entry `at` of `profile`'s list, which holds one.
-fn step_of(doc: &ProfileDoc, profile: RecipeNodeId, at: usize) -> StepId {
+pub(crate) fn step_of(doc: &ProfileDoc, profile: RecipeNodeId, at: usize) -> StepId {
     let Some(Node::Profile(program)) = doc.node(profile) else {
         panic!("a profile")
     };
@@ -95,7 +105,7 @@ fn step_of(doc: &ProfileDoc, profile: RecipeNodeId, at: usize) -> StepId {
     *step
 }
 
-fn volume(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
+pub(crate) fn volume(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
     table(ev, node);
     let solid = topo::test_support::finished("swept", body(ev, node).clone(), Tol::witness());
     let at = topo::test_support::pinned_resolution(Tol::witness());
@@ -105,7 +115,7 @@ fn volume(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
         .volume
 }
 
-fn near(a: f64, b: f64, what: &str) {
+pub(crate) fn near(a: f64, b: f64, what: &str) {
     assert!(
         (a - b).abs() <= 1e-9 * (1.0 + b.abs()),
         "{what}: {a} against {b}"
@@ -113,7 +123,7 @@ fn near(a: f64, b: f64, what: &str) {
 }
 
 /// Every name in `node`'s table.
-fn names<T: Real + AtRestPolicy + Decide>(
+pub(crate) fn names<T: Real + AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     node: RecipeNodeId,
 ) -> BTreeSet<StableName> {
@@ -507,7 +517,7 @@ fn a_lunes_outline_is_drawn_through_its_cusp() {
     let doc = ProfileDoc::empty_derived("own-loop-lune", Tol::witness());
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::At([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)]),
         ProgramStep::Angle(ang(-FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(FRAC_PI_2)),
@@ -525,7 +535,10 @@ fn a_lunes_outline_is_drawn_through_its_cusp() {
 }
 
 /// The refusal of `profile`'s loop at evaluation.
-fn refused(doc: &ProfileDoc, profile: RecipeNodeId) -> (u32, FaceLoopKind, FaceLoopFault) {
+pub(crate) fn refused(
+    doc: &ProfileDoc,
+    profile: RecipeNodeId,
+) -> (u32, FaceLoopKind, FaceLoopFault) {
     match run(doc).node_error(profile).map(|e| &e.kind) {
         Some(NodeErrorKind::FaceLoop(refusal)) => {
             (refusal.loop_, refusal.of, refusal.fault.clone())

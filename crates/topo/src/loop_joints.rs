@@ -10,14 +10,21 @@
 //! is what the joint is. It is read in this order: the two walls on one
 //! surface record, a seam by identity (`edge_wedge`'s
 //! `one_surface_seam`), no margin read; the third edge's stored
-//! description, a transverse `Intersection` (a crease, no margin read)
-//! or a `TangentIntersection` (a tangency); and only then the
+//! description, an `Intersection` picked by a witness (a crease, no margin
+//! read) or a `TangentIntersection` (a tangency); and only then the
 //! whole-edge fold ([`crate::edge_wedge()`]), whose class must be a
 //! decided crease or seam. A stored tangency is a seam or an end, and an
 //! end is where the loop turns back on itself, so a stored tangency is
 //! read beside the fold: the store states the tangency, and the fold
 //! says which of the two it is. It must have a reach to read over
 //! ([`LoopJointRefusal::Unread`]).
+//!
+//! An `Intersection` picked structurally states no wedge: a row of both
+//! walls' charts ([`geom_brep::SharedRow`]) is certified at any contact
+//! order, and the class its certificate read
+//! ([`geom_brep::RowContact`]) is not kept. A fillet's section edge is
+//! such a row, along which the two bands touch or cross, so it is read off
+//! the fold.
 
 use geom_core::Band;
 
@@ -42,10 +49,10 @@ pub enum JointRead {
     /// The two walls lie on one surface record with one sense: a seam by
     /// identity, no margin read.
     OneSurface,
-    /// The third edge's stored description states it: `Intersection` a
-    /// crease, no margin read; `TangentIntersection` a tangency, whose
-    /// fold, read beside it, says whether the walls run on or turn back
-    /// (module docs).
+    /// The third edge's stored description states it: an `Intersection`
+    /// picked by a witness a crease, no margin read; a
+    /// `TangentIntersection` a tangency, whose fold, read beside it, says
+    /// whether the walls run on or turn back (module docs).
     Stored,
     /// The whole-edge fold decided it ([`crate::edge_wedge()`]), on a
     /// margin.
@@ -145,6 +152,29 @@ pub enum LoopJointRefusal {
         /// The edge between their walls.
         between: EdgeKey,
     },
+}
+
+impl LoopJointRefusal {
+    /// **The two loop edges the joint is between**, the arriving first: one
+    /// edge twice where the loop passes it twice, and `None` where the face
+    /// does not resolve. By them a caller that names its edges says which
+    /// corner refused.
+    #[must_use]
+    pub fn between(&self) -> Option<(EdgeKey, EdgeKey)> {
+        match *self {
+            Self::NoFace { .. } => None,
+            Self::PassedTwice { edge, .. } => Some((edge, edge)),
+            Self::Valence {
+                arriving, leaving, ..
+            }
+            | Self::Undecided {
+                arriving, leaving, ..
+            }
+            | Self::Unread {
+                arriving, leaving, ..
+            } => Some((arriving, leaving)),
+        }
+    }
 }
 
 impl core::fmt::Display for LoopJointRefusal {
@@ -360,7 +390,7 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Result<(LoopJointKind, JointRead), NoJoint> {
-    use geom_brep::{EdgeDescription as D, WedgeClass as C};
+    use geom_brep::{CurveSelector as S, EdgeDescription as D, WedgeClass as C};
     if crate::edge_wedge::one_surface_seam_of(body, edge).is_some() {
         return Ok((LoopJointKind::Tangent, JointRead::OneSurface));
     }
@@ -369,8 +399,16 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         .and_then(|e| e.certified())
         .ok_or(NoJoint::Unread)?;
     let stored = match curve.description() {
-        D::Intersection { .. } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
+        D::Intersection {
+            selector: S::Witness(_),
+            ..
+        } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
         D::TangentIntersection { .. } => true,
+        // A shared row is certified at any contact order (module docs).
+        D::Intersection {
+            selector: S::Structural(geom_brep::Structural::SharedRow(_)),
+            ..
+        } => false,
         D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
     };
     let class =

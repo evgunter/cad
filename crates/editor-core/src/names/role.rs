@@ -629,14 +629,19 @@ fn line_through(name: &NameRef, cuts: bool) -> NameRef {
     line.unwrap_or_else(|| name.clone())
 }
 
-/// **The lines that the line `line` joined** (N3), each as it would be
+/// **The lines that a side of a face's own loop is on**, `line` being its
+/// [`side_line`]: those that an operation joined it out of (N3), or itself.
+pub(crate) fn lines_of_side(line: &NameRef) -> Vec<NameRef> {
+    joined_lines(line).unwrap_or_else(|| vec![line.clone()])
+}
+
+/// The lines that the line `line` joined (N3), each as it would be
 /// spelled there alone: for an edge that an operation merged from several,
 /// those, under every wrapper that `line` has over the set
 /// ([`wrapped_edge`]). `None` for a line of one edge.
 ///
-/// `line` is a [`side_line`], and so is each. Iterative, as [`edge_line`]
-/// is.
-pub(crate) fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
+/// `line` is a [`side_line`], and so is each. Iterative, as it is.
+fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
     let mut wrappers: Vec<&NameRef> = Vec::new();
     let mut at = line;
     let set = loop {
@@ -795,7 +800,7 @@ pub enum ProfileEdgeRef {
     Edge {
         /// The id of the loop's one step.
         step: StepId,
-        /// The edge, by its line ([`edge_line`]), and by its ends too
+        /// The edge, by its line ([`side_line`]), and by its ends too
         /// where the face holds more of that line.
         edge: NameRef,
     },
@@ -805,7 +810,8 @@ pub enum ProfileEdgeRef {
 /// "Swept walls over a run"): the run of pieces an extrude or a revolve
 /// built one wall over, their locators in authored order, never empty. The
 /// sides of a face's own loop have no authored order: they are a set, in
-/// name order ([`PieceRun::ordered`]).
+/// name order ([`PieceRun::ordered`]). A wall is over one loop, which is
+/// drawn or a face's, so no run holds pieces of both kinds.
 ///
 /// A one-piece run is spelled as that one locator, on the wire and in
 /// words, so a name minted before runs existed reads back unchanged; a
@@ -839,14 +845,15 @@ impl PieceRun {
     /// name order, each once, and one of authored pieces as it is.
     #[must_use]
     pub(crate) fn ordered(mut self) -> Self {
-        if matches!(self.0.as_slice(), [ProfileEdgeRef::Edge { .. }, ..]) {
+        let side = |piece: &ProfileEdgeRef| matches!(piece, ProfileEdgeRef::Edge { .. });
+        if self.0.iter().all(side) {
             self.0.sort();
             self.0.dedup();
         }
         self
     }
 
-    /// The pieces, in authored order.
+    /// The pieces, in authored order, and a face's own sides in name order.
     #[must_use]
     pub fn pieces(&self) -> &[ProfileEdgeRef] {
         &self.0
@@ -967,7 +974,7 @@ pub enum ProfileVertexRef {
         /// The id of the loop's one step.
         step: StepId,
         /// The side that ends here as the face's walk goes, by its line
-        /// ([`edge_line`]).
+        /// ([`side_line`]), one that an operation joined as joined.
         from: NameRef,
         /// The side that starts here, likewise.
         to: NameRef,
@@ -1535,18 +1542,19 @@ pub enum RoleSeg {
     /// A vertex of an interior section: the section's id, and the
     /// profile vertex it lies on there.
     LoftSectionVertex(SectionId, ProfileVertexRef),
-    /// **One sub-arc piece of a loft entity**, composed AFTER the
+    /// **One sub-arc piece of a loft or screw sweep entity**, composed AFTER the
     /// segment that names the whole (`[LoftWall(..), SubArc(q)]` a face,
     /// `[RimEdge(..), SubArc(q)]` or `[LoftSectionEdge(..), SubArc(q)]`
     /// an edge): piece `q`, counting from zero along the segment, of a
     /// segment the loft cuts at its wall's sub-arc joints
     /// (`crates/sweep/README.md`, "Walls"). A segment of one piece
-    /// carries none.
+    /// carries none. A screw sweep cuts the segment that is all of its
+    /// loop, and no other, in two: its faces are `[Lateral(..), SubArc(q)]`.
     SubArc(u32),
-    /// **A sub-arc joint of a loft entity**, composed after the segment
+    /// **A sub-arc joint of a loft or screw sweep entity**, composed after the segment
     /// that names the whole, as [`RoleSeg::SubArc`]: the joint between
     /// pieces `q − 1` and `q`. After `LoftWall` it is the seam edge
-    /// between those two walls, after `RimEdge` the cap vertex, and
+    /// between those two walls (after `Lateral`, a screw's), after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
     /// **A part of a loft entity between two struts**, composed after the
@@ -2306,11 +2314,13 @@ macro_rules! inert_seg {
 }
 
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
-/// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
-/// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
-/// the whole-program edit's segment map moves. A locator may hold a name
-/// ([`ProfileEdgeRef::Edge`], [`ProfileVertexRef::Between`]), and no other
-/// part of such a segment does. A variant that
+/// [`ProfileVertexRef`] DIRECTLY — the ones the emitters of the swept
+/// verbs mint (an extrude, a revolve, a loft, a sweep along a path or a
+/// screw; which of them is the minting node's to say), the ones
+/// `eval::anchor` re-anchors and the ones the whole-program edit's segment
+/// map moves. A locator may hold a name ([`ProfileEdgeRef::Edge`],
+/// [`ProfileVertexRef::Between`]), and no other part of such a segment
+/// does. A variant that
 /// begins to carry a locator has to be added here or every rewrite
 /// walk stops compiling, which is the point.
 macro_rules! locator_seg {

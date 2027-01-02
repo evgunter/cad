@@ -270,7 +270,7 @@ fn control_points_on_a_cylinder_do_not_put_their_curve_on_it() {
     let curve = NurbsCurve3::new(
         flat.knot_values().clone(),
         (0..4).map(on).collect(),
-        flat.weights().to_vec(),
+        flat.held_weights().to_vec(),
     )
     .unwrap();
     assert!(plane_net_reach(&curve, curve.knot_values().domain(), &cylinder).is_none());
@@ -285,7 +285,7 @@ fn control_points_on_a_cylinder_do_not_put_their_curve_on_it() {
 fn no_net_has_a_weight_that_is_not_positive() {
     for weight in [0.0, -1.0, f64::NAN] {
         let good = net(&[0.0; 4], UNIT, false);
-        let mut weights = good.weights().to_vec();
+        let mut weights = good.held_weights().to_vec();
         weights[1] = at(weight);
         let built = NurbsCurve3::new(good.knot_values().clone(), good.control().to_vec(), weights);
         assert!(built.is_err(), "a weight of {weight}");

@@ -79,10 +79,14 @@ mod a_capped_node_is_asked_again;
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_chord_that_runs_on_along_an_edge_is_a_chord.rs"]
+mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
+#[path = "a_document_sweeps_along_a_screw.rs"]
+mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_door_reads_what_it_made.rs"]
@@ -1000,6 +1004,8 @@ mod a_face_leans_against_a_pull;
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 #[path = "a_faces_loop_as_a_reader_meets_it.rs"]
 mod a_faces_loop_as_a_reader_meets_it;
+#[path = "a_faces_loop_on_any_body.rs"]
+mod a_faces_loop_on_any_body;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
@@ -1026,8 +1032,12 @@ mod a_revolve_turns_about_a_line_of_its_profile;
 mod a_ring_through_a_wall_unites_and_names;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
+#[path = "a_slot_is_written_as_an_insert_writes_it.rs"]
+mod a_slot_is_written_as_an_insert_writes_it;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
+#[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
+mod a_split_names_alike_whichever_way_its_plane_faces;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
 #[path = "a_split_through_two_crossing_bores_is_named.rs"]

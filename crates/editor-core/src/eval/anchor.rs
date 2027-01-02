@@ -243,6 +243,34 @@ impl ProfilePieces {
         }
     }
 
+    /// **A path's pieces**, as [`Self::publish`] pairs a profile's: its
+    /// one chain, each leg by the piece the replay recorded for it and
+    /// each corner by the leg that starts there.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::publish`].
+    #[track_caller]
+    pub(crate) fn of_path(
+        record: &profile::ReplayStructure,
+        written: &crate::LoopWrittenAt,
+        ids: &[Vec<StepId>],
+    ) -> Self {
+        let [steps] = ids else {
+            unreachable!("a path has {} id lists, one for its one chain", ids.len())
+        };
+        let (legs, corners) = (record.pieces.iter())
+            .map(|piece| written.piece(steps, piece))
+            .map(|leg| (leg.clone().into(), leg.start()))
+            .unzip();
+        Self {
+            vertices: vec![corners],
+            edges: vec![legs],
+            reversed: vec![false],
+            joined: std::collections::BTreeMap::new(),
+        }
+    }
+
     /// **A kernel-built section's pieces** — a tube's: loop 0 the outer
     /// circle and loop 1 a hollow tube's bore, each of `counts[l]`
     /// pieces, named structurally under the node that builds them.
@@ -342,7 +370,8 @@ impl ProfilePieces {
     /// over a run"): by program segment, so a run wrapping through the
     /// loop's start begins at its first piece after the start vertex. The
     /// sides of a loop of a face are a set, in name order, one that was
-    /// joined said by those it was joined from. `None` when a segment has no piece or the run is empty.
+    /// joined said by those it was joined from. `None` when a segment has
+    /// no piece or the run is empty.
     #[must_use]
     pub fn run(&self, l: usize, run: &[usize]) -> Option<PieceRun> {
         let n = self.edges.get(l)?.len();
@@ -360,6 +389,15 @@ impl ProfilePieces {
         self.joined
             .get(edge)
             .map_or(core::slice::from_ref(edge), Vec::as_slice)
+    }
+
+    /// **Whether canonical loop `l` is one side in two halves**: a closed
+    /// side of a face, which the kernel draws as two segments and nothing
+    /// tells one from the other (`names/README.md`, N1 "a face's own
+    /// loop"), so that both are the one piece.
+    #[must_use]
+    pub(crate) fn is_halved(&self, l: usize) -> bool {
+        matches!(self.edges.get(l).map(Vec::as_slice), Some([a, b]) if a == b)
     }
 
     /// The canonical loop and vertex where `piece` starts; `None` where
@@ -399,6 +437,17 @@ impl ProfilePieces {
                 })
             })
     }
+}
+
+/// **The path node's evaluated value**: the chain its program draws, and
+/// the piece every leg and corner of it is, which a sweep that reads the
+/// path as its section names its walls by.
+#[derive(Debug, Clone)]
+pub struct PathValue<T: geom_core::Real> {
+    /// The chain.
+    pub chain: profile::PlanarChain<T>,
+    /// Its legs' pieces, as loop 0.
+    pub pieces: ProfilePieces,
 }
 
 /// The profile node's evaluated value: the validated (canonical)

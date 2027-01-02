@@ -99,3 +99,11 @@ read to the document layer, `loop_at_edge`. Two faults were found on the way
 and fixed: Revolve had no axis to offer for a profile that holds a face's loop,
 and the profile editor previewed nothing of one. The parent row closes with it.
 (U3's lane)
+## 2026-12-26 — U2's reviews
+
+Two reviews of PR 11597. A closed circle on a face was swept by no sweep, and
+a rounded top's outline was read as having corners: both are fixed there.
+Filed: a face at whose corner another edge ends lends no loop, which takes the
+side walls of a box with its uprights and top rim filleted (here, P1). Noted
+on their rows: a union takes a shortened hole's edge (REFS), and `keep_grid`
+cannot keep a face's loop's id (PYDOOR). (U2's lane)

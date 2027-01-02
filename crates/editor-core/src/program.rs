@@ -208,6 +208,47 @@ pub enum ProgramTarget<S = crate::VarId> {
     AtY(S),
 }
 
+/// A direction as a step writes it, mirroring [`profile::Direction`]: an
+/// angle, or the exact components of a ray.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramDirection<S = crate::VarId> {
+    /// The direction at an angle from the profile's +x.
+    Angle(S),
+    /// A ray's components (Scalar — ratio only).
+    Toward {
+        /// x component.
+        dx: S,
+        /// y component.
+        dy: S,
+    },
+}
+
+/// Where `arc_onto` ends and the direction it arrives along. Mirrors
+/// [`profile::DirectedTarget`]. A target found from the pen
+/// ([`ProgramTarget::OnTrace`] and its like) is no form here: it is read
+/// along a heading that the arc does not have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramDirectedTarget<S = crate::VarId> {
+    /// An authored point, arrived at along `dir`.
+    Point {
+        /// The point.
+        p: [S; 2],
+        /// The direction the arc arrives along.
+        dir: ProgramDirection<S>,
+    },
+    /// The entry vertex, arrived at along `dir`: this step closes the
+    /// loop.
+    Start {
+        /// The direction the arc arrives along.
+        dir: ProgramDirection<S>,
+    },
+    /// The entry vertex, arrived at along its own direction, the seam's
+    /// tangent joint declared.
+    StartArriving,
+}
+
 /// One Expr-bearing recorded verb — the document-layer mirror of
 /// [`profile::Step`], structural tags literal, continuous args [`Expr`](crate::expr::Expr)
 /// (V2's table: coordinates/lengths/radii `Length`, angle/turn/phase
@@ -287,9 +328,8 @@ pub enum ProgramStep<S = crate::VarId> {
         /// The authored endpoint (`Start` closes).
         target: ProgramTarget<S>,
     },
-    /// `arc_onto(target)` — the arc whose END tangent the following
-    /// director names; `Start.arrives_tangent()` closes at the verb.
-    ArcOnto(ProgramTarget<S>),
+    /// `arc_onto(target)` — the arc whose END tangent its target names.
+    ArcOnto(ProgramDirectedTarget<S>),
     /// `.fillet(r)` — the tangent arc at the corner between the
     /// incoming line and the arrival line. The corner is never
     /// authored: the incoming leg ends at a point on its line short of
@@ -1782,7 +1822,7 @@ impl crate::Say for ProgramRefusal {
                  inside the braces, or read another value"
             ),
             Self::NotAPath(fault) => write!(f, "{fault}"),
-            Self::FaceLoop(refusal) => write!(f, "{refusal}"),
+            Self::FaceLoop(refusal) => say!(f, crate::spoken::Said(refusal, by)),
         }
     }
 }
@@ -2300,6 +2340,20 @@ macro_rules! target_roles {
     }};
 }
 
+/// The role-table rows of a direction: the roles of the director of the
+/// same form.
+macro_rules! direction_roles {
+    ($dir:expr, $out:expr) => {{
+        match $dir {
+            ProgramDirection::Angle(e) => $out.push((StepArg::AngleVal, e)),
+            ProgramDirection::Toward { dx, dy } => {
+                $out.push((StepArg::DirX, dx));
+                $out.push((StepArg::DirY, dy));
+            }
+        }
+    }};
+}
+
 /// The role-table rows of one arc spec; `second` selects the arrival
 /// twins ([`twin`]).
 macro_rules! spec_roles {
@@ -2357,9 +2411,16 @@ macro_rules! step_roles {
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
-            P::LineTo(t) | P::ArcOnto(t) => {
-                target_roles!(t, false, $out)
-            }
+            P::LineTo(t) => target_roles!(t, false, $out),
+            P::ArcOnto(t) => match t {
+                ProgramDirectedTarget::Point { p: [x, y], dir } => {
+                    $out.push((A::TargetX, x));
+                    $out.push((A::TargetY, y));
+                    direction_roles!(dir, $out);
+                }
+                ProgramDirectedTarget::Start { dir } => direction_roles!(dir, $out),
+                ProgramDirectedTarget::StartArriving => {}
+            },
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
             P::EllipseTo {
                 c: [x, y],
@@ -2585,7 +2646,7 @@ impl LoopEntry {
     }
 
     /// **Whether a step of this entry reads a trace**
-    /// ([`ProfileProgram::reads_a_trace`]).
+    /// ([`ProfileProgram::reads_a_face`]).
     #[must_use]
     pub fn reads_a_trace(&self) -> bool {
         match self {
@@ -2596,7 +2657,7 @@ impl LoopEntry {
     }
 
     /// **Whether a step of this entry lowers against the pen**
-    /// ([`ProfileProgram::runs_from_the_pen`]).
+    /// ([`ProfileProgram::resolves_in_an_evaluation`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         match self {
@@ -2954,6 +3015,44 @@ where
     })
 }
 
+/// Resolves a direction to its scalar-valued mirror, in the form it was
+/// written.
+fn res_direction<T: Decide, R>(
+    dir: &ProgramDirection,
+    res: &R,
+) -> Result<profile::Direction<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match dir {
+        ProgramDirection::Angle(e) => profile::Direction::Angle(res(e)?),
+        ProgramDirection::Toward { dx, dy } => profile::Direction::Toward {
+            dx: res(dx)?,
+            dy: res(dy)?,
+        },
+    })
+}
+
+/// Resolves an `arc_onto`'s target to its scalar-valued mirror.
+fn res_directed_target<T: Decide, R>(
+    t: &ProgramDirectedTarget,
+    res: &R,
+) -> Result<profile::DirectedTarget<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match t {
+        ProgramDirectedTarget::Point { p, dir } => profile::DirectedTarget::Point {
+            p: res_point(p, res)?,
+            dir: res_direction(dir, res)?,
+        },
+        ProgramDirectedTarget::Start { dir } => profile::DirectedTarget::Start {
+            dir: res_direction(dir, res)?,
+        },
+        ProgramDirectedTarget::StartArriving => profile::DirectedTarget::StartArriving,
+    })
+}
+
 /// Resolves one chain step to its scalar-valued mirror.
 ///
 /// This is the direction the compiler cannot check: it MATCHES
@@ -2999,7 +3098,7 @@ where
             winding: *winding,
             target: res_target(target, res)?,
         },
-        ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
+        ProgramStep::ArcOnto(t) => Step::ArcOnto(res_directed_target(t, res)?),
         ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
             radius: res(radius)?,
@@ -3235,13 +3334,13 @@ impl LoopProgram {
     }
 
     /// **Whether a step of this loop reads a trace**
-    /// ([`ProfileProgram::reads_a_trace`]).
+    /// ([`ProfileProgram::reads_a_face`]).
     fn reads_a_trace(&self) -> bool {
         self.any_step(crate::trace::step_reads_a_trace)
     }
 
     /// **Whether a step of this loop lowers against the pen**
-    /// ([`ProfileProgram::runs_from_the_pen`]).
+    /// ([`ProfileProgram::resolves_in_an_evaluation`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         self.any_step(crate::trace::step_runs_from_the_pen)
@@ -3728,20 +3827,12 @@ impl ProfileProgram {
         out
     }
 
-    /// **Whether a step of this program reads a face's trace**: such a
-    /// program reads the faces it traces at evaluation, and its first
-    /// pass reads them off the nominal document's.
-    #[must_use]
-    pub fn reads_a_trace(&self) -> bool {
-        self.loops.iter().any(LoopEntry::reads_a_trace)
-    }
-
-    /// **Whether this program reads a face's body at evaluation**: a
-    /// trace ([`Self::reads_a_trace`]), or a loop of the face it is drawn
-    /// on ([`FaceLoop`]). Its first pass reads the nominal document's.
+    /// **Whether this program reads a face's body at evaluation**: a step
+    /// of it reads a face's trace, or it holds a loop of the face it is
+    /// drawn on ([`FaceLoop`]). Its first pass reads the nominal document's.
     #[must_use]
     pub fn reads_a_face(&self) -> bool {
-        self.reads_a_trace() || self.holds_a_face_loop()
+        self.loops.iter().any(LoopEntry::reads_a_trace) || self.holds_a_face_loop()
     }
 
     /// Whether it holds a loop of the face it is drawn on.
@@ -3772,23 +3863,17 @@ impl ProfileProgram {
         })
     }
 
-    /// **Whether only an evaluation resolves this program**: one with a
-    /// step that lowers against the pen ([`Self::runs_from_the_pen`]), or
-    /// a loop of a face.
+    /// **Whether only an evaluation resolves this program**: it holds a
+    /// loop of a face, whose body an evaluation reads, or a step of it lowers
+    /// against the pen ([`crate::pen_run`]), whose prefix an evaluation
+    /// replays: one that reads a trace, or ends an arc at a written
+    /// coordinate, which no run does. The doors, which resolve nothing, judge
+    /// only that the profile holds each trace it reads
+    /// ([`ProfileProgram::trace_fault`]) and is drawn on the face whose loop
+    /// it holds.
     #[must_use]
     pub fn resolves_in_an_evaluation(&self) -> bool {
-        self.runs_from_the_pen() || self.holds_a_face_loop()
-    }
-
-    /// **Whether a step of this program lowers against the pen**
-    /// ([`crate::pen_run`]): it reads a trace, or ends an arc at a written
-    /// coordinate, which no run does. Such a program resolves only in an
-    /// evaluation, which replays the prefix; the doors, which resolve
-    /// nothing, judge only that the profile holds each trace it reads
-    /// ([`ProfileProgram::trace_fault`]).
-    #[must_use]
-    pub fn runs_from_the_pen(&self) -> bool {
-        self.loops.iter().any(LoopEntry::runs_from_the_pen)
+        self.loops.iter().any(LoopEntry::runs_from_the_pen) || self.holds_a_face_loop()
     }
 
     /// **Which profile edges one authored step became** (DM8): the
@@ -4665,6 +4750,35 @@ fn target_bit_eq<L: crate::expr::LeafSet>(
     }
 }
 
+fn direction_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramDirection<crate::expr::ExprTree<L>>,
+    b: &ProgramDirection<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramDirection as D;
+    match (a, b) {
+        (D::Angle(x), D::Angle(y)) => x.bit_eq(y),
+        (D::Toward { dx: xa, dy: ya }, D::Toward { dx: xb, dy: yb }) => {
+            xa.bit_eq(xb) && ya.bit_eq(yb)
+        }
+        (D::Angle(_) | D::Toward { .. }, _) => false,
+    }
+}
+
+fn directed_target_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramDirectedTarget<crate::expr::ExprTree<L>>,
+    b: &ProgramDirectedTarget<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramDirectedTarget as D;
+    match (a, b) {
+        (D::Point { p: pa, dir: da }, D::Point { p: pb, dir: db }) => {
+            pair_bit_eq(pa, pb) && direction_bit_eq(da, db)
+        }
+        (D::Start { dir: da }, D::Start { dir: db }) => direction_bit_eq(da, db),
+        (D::StartArriving, D::StartArriving) => true,
+        (D::Point { .. } | D::Start { .. } | D::StartArriving, _) => false,
+    }
+}
+
 fn spec_bit_eq<L: crate::expr::LeafSet>(
     a: &ProgramArcData<crate::expr::ExprTree<L>>,
     b: &ProgramArcData<crate::expr::ExprTree<L>>,
@@ -4746,7 +4860,8 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         }
         (P::Tangent, P::Tangent) | (P::Cusp, P::Cusp) | (P::CloseTo, P::CloseTo) => true,
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
-        (P::LineTo(x), P::LineTo(y)) | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
+        (P::LineTo(x), P::LineTo(y)) => target_bit_eq(x, y),
+        (P::ArcOnto(x), P::ArcOnto(y)) => directed_target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
             P::EllipseTo {
@@ -4989,6 +5104,50 @@ impl<S> ProgramTarget<S> {
             },
             ProgramTarget::AtX(x) => ProgramTarget::AtX(f(x)?),
             ProgramTarget::AtY(y) => ProgramTarget::AtY(f(y)?),
+        })
+    }
+}
+
+impl<S> ProgramDirection<S> {
+    /// **This direction in another slot form**, `dx` first.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramDirection<S2>, E> {
+        Ok(match self {
+            Self::Angle(a) => ProgramDirection::Angle(f(a)?),
+            Self::Toward { dx, dy } => ProgramDirection::Toward {
+                dx: f(dx)?,
+                dy: f(dy)?,
+            },
+        })
+    }
+}
+
+impl<S> ProgramDirectedTarget<S> {
+    /// **This target in another slot form**, its point's coordinates
+    /// before its direction.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramDirectedTarget<S2>, E> {
+        Ok(match self {
+            Self::Point { p, dir } => ProgramDirectedTarget::Point {
+                p: crate::node::map_array(p, f)?,
+                dir: dir.try_map_slots(f)?,
+            },
+            Self::Start { dir } => ProgramDirectedTarget::Start {
+                dir: dir.try_map_slots(f)?,
+            },
+            Self::StartArriving => ProgramDirectedTarget::StartArriving,
         })
     }
 }
@@ -5324,6 +5483,36 @@ fn target_lit(t: &Target<f64>) -> Result<ProgramTarget<Formula>, DimensionError>
         Target::Point(p) => ProgramTarget::Point(pt_lit(p)?),
         Target::Start => ProgramTarget::Start,
         Target::StartArriving => ProgramTarget::StartArriving,
+    })
+}
+
+/// A recorded direction, lifted in the form it was recorded in.
+fn direction_lit(
+    dir: &profile::Direction<f64>,
+) -> Result<ProgramDirection<Formula>, DimensionError> {
+    Ok(match dir {
+        profile::Direction::Angle(theta) => ProgramDirection::Angle(ang_lit(*theta)?),
+        profile::Direction::Toward { dx, dy } => ProgramDirection::Toward {
+            dx: scalar_lit(*dx)?,
+            dy: scalar_lit(*dy)?,
+        },
+    })
+}
+
+/// A recorded `arc_onto` target, lifted.
+fn directed_target_lit(
+    t: &profile::DirectedTarget<f64>,
+) -> Result<ProgramDirectedTarget<Formula>, DimensionError> {
+    use profile::DirectedTarget;
+    Ok(match t {
+        DirectedTarget::Point { p, dir } => ProgramDirectedTarget::Point {
+            p: pt_lit(p)?,
+            dir: direction_lit(dir)?,
+        },
+        DirectedTarget::Start { dir } => ProgramDirectedTarget::Start {
+            dir: direction_lit(dir)?,
+        },
+        DirectedTarget::StartArriving => ProgramDirectedTarget::StartArriving,
     })
 }
 
@@ -5838,7 +6027,7 @@ impl LoopProgram<Formula> {
                     winding: *winding,
                     target: target_lit(target)?,
                 },
-                Step::ArcOnto(t) => ProgramStep::ArcOnto(target_lit(t)?),
+                Step::ArcOnto(t) => ProgramStep::ArcOnto(directed_target_lit(t)?),
                 Step::Fillet { radius } => ProgramStep::Fillet(len_lit(*radius)?),
                 Step::FilletArc { radius, spec } => ProgramStep::FilletArc {
                     radius: len_lit(*radius)?,
@@ -6086,5 +6275,71 @@ mod partition_tests {
             !partition.denotes(&Referent::Corner(other.start().expect("a drawn piece"))),
             "nor its start the corner"
         );
+    }
+
+    /// **A face's loop that the lane reads apart from the first pass
+    /// refuses**: other sides, or the same in another order. The passes
+    /// read one structure of one document's bodies, so no document is known
+    /// to make them differ, and the maps are written here.
+    #[test]
+    fn a_loop_of_a_face_read_apart_by_the_two_passes_refuses() {
+        use crate::face_loop::{FaceLoopFault, FaceLoopKind, FaceSide};
+        use crate::names::{CapEnd, EntityKind, ProfileVertexRef, RoleSeg, StableName};
+        let step = crate::StepId::new(0, 1);
+        let line = |end| -> crate::names::NameRef {
+            StableName {
+                kind: EntityKind::Edge,
+                node: crate::RecipeNodeId::new(0, 1),
+                path: vec![RoleSeg::Cap(end)],
+            }
+            .into()
+        };
+        let side = |of: CapEnd, before: CapEnd| {
+            let edge = ProfileEdgeRef::Edge {
+                step,
+                edge: line(of),
+            };
+            Some(FaceSide {
+                edge: edge.clone(),
+                corner: ProfileVertexRef::Between {
+                    step,
+                    from: line(before),
+                    to: line(of),
+                },
+                of: vec![edge],
+            })
+        };
+        let (a, b) = (
+            side(CapEnd::Start, CapEnd::End),
+            side(CapEnd::End, CapEnd::Start),
+        );
+        let program = ProfileProgram {
+            loops: vec![
+                super::LoopEntry::OfFace(crate::FaceLoop::Outline),
+                super::LoopEntry::OfFace(crate::FaceLoop::Outline),
+            ],
+            ids: Vec::new(),
+            on: None,
+        };
+        let map = |sides: Vec<Option<FaceSide>>| {
+            let n = sides.len();
+            let mut at = super::WrittenAt::once(vec![1, 1], &[1, 1]);
+            for (lp, sides) in at.loops.iter_mut().zip([vec![a.clone()], sides]) {
+                lp.sides = sides;
+            }
+            at.loops[1].steps = vec![0; n];
+            at
+        };
+        let first = map(vec![a.clone(), b.clone()]);
+        assert_eq!(program.face_loop_walked_apart(&first, &first), None);
+        for lane in [vec![b.clone(), a.clone()], vec![a.clone()], vec![b, None]] {
+            let refusal = program
+                .face_loop_walked_apart(&first, &map(lane))
+                .expect("the lane reads another loop");
+            assert_eq!(
+                (refusal.loop_, refusal.of, refusal.fault),
+                (1, FaceLoopKind::Outline, FaceLoopFault::AnotherWalk)
+            );
+        }
     }
 }

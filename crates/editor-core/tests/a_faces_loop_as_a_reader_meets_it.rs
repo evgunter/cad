@@ -245,6 +245,9 @@ pub(crate) fn body<T: AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     node: RecipeNodeId,
 ) -> &topo::Body<T> {
+    if let Some(error) = ev.node_error(node) {
+        panic!("refused: {}", error.kind);
+    }
     let value = ev.usable(node).unwrap();
     value.payload.output_body(0).unwrap().body()
 }

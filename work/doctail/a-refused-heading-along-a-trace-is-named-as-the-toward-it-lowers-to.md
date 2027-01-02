@@ -15,7 +15,7 @@ Found by the STYLE review of ROUND's
 `ProgramStep::AlongTrace` lowers to `toward(dx, dy)` (`crate::trace`,
 `StepShape::verb`), so the replay that refuses it off the lattice
 reports `Verb::Toward`. A program holding one runs from the pen
-(`ProfileProgram::runs_from_the_pen`), so the edit door's check and
+(`ProfileProgram::resolves_in_an_evaluation`), so the edit door's check and
 the persist door's `first_program_fault` both pass it, and the refusal
 first surfaces at evaluation:
 `crates/editor-core/src/eval/wire.rs` maps the replay's error straight

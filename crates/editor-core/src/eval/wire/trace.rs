@@ -136,9 +136,10 @@ pub(crate) struct Drawn<T: geom_core::Real> {
 }
 
 /// **`program`'s frame, traced faces and loops of the face it is drawn
-/// on, read at the lane scalar**; `None` for a free profile. A traced face is read, not carried: the
-/// turn never moves it, and the trace reads it through the turn once
-/// that turn's pole is decided ([`crate::mate::value::FaceChart::select`]).
+/// on, read at the lane scalar**; `None` for a free profile. A traced face
+/// is read, not carried: the turn never moves it, and the trace reads it
+/// through the turn once that turn's pole is decided
+/// ([`crate::mate::value::FaceChart::select`]).
 ///
 /// # Errors
 ///
