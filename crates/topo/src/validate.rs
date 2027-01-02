@@ -5482,18 +5482,6 @@ pub(crate) fn classify_point_in_solid(
             diag,
             ..
         }) => close_to_boundary(Some((*decision).into()), *escalation, diag, at),
-        S::RootCountDisagrees { .. } => (
-            "a test ray from a point the check read met a torus face where the kernel's count \
-             of its crossings came apart"
-                .into(),
-            format!(
-                "{}; {}",
-                geom_core::MOVE_RECOURSE,
-                crate::solid_contain::KERNEL_BUG_NOTE
-            )
-            .into(),
-            Ok(Refusal::InBand),
-        ),
         S::RayExhausted | S::RegionRayExhausted { .. } | S::Loop(L::RayExhausted { .. }) => (
             GRAZED.into(),
             geom_core::MOVE_RECOURSE.into(),

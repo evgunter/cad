@@ -3460,7 +3460,7 @@ impl Meters<geom_core::Interval> {
                 (s + equatorial) / one.enclosure_hull(polar / equatorial)
             }
             Self::Torus { major, minor } => {
-                let core = ((rho - major).powi(2) + z.powi(2)).sqrt();
+                let core = crate::implicit::core_circle_distance((rho, z), major);
                 (core + minor) * ((rho + major).powi(2) + z.powi(2) - minor.powi(2))
             }
             Self::Cone {

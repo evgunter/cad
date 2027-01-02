@@ -212,10 +212,11 @@ impl GlueCensus {
 /// - **The torus clause.** A torus face of the pair has an edge of the
 ///   other operand that is not a circle within the face's reach of its
 ///   core, padded. The strip does not subsume it: it reads the whole
-///   tube, where the line × torus root door misses silently within the
-///   band (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`)
-///   and the crossing layer faults on an ellipse
+///   tube, where the crossing layer faults on an ellipse
 ///   (`work/tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant.md`).
+///   It holds a straight edge too, which the line × torus door reads to a
+///   typed answer within the band
+///   (`work/tang/the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses.md`).
 ///   It assumes every circle edge is met by the circle × torus doors,
 ///   which read a circle within the band of a torus to a typed answer;
 ///   that is measured, not argued

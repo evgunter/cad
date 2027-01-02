@@ -10,14 +10,14 @@
 //! so `L` lies in `P` to a rounding at any tilt and stands off the exact
 //! line by no more than the planes' own conditioning, `1/tilt`.
 //!
-//! The door reads `L` against `T` by the line × torus door's ladder
+//! The door reads `L` against `T` by the line × torus door
 //! ([`super::line_quadric::line_torus_roots`]). It keeps each root on the
 //! oval's side (`SpiricOvalRead::Side`, the root's offset along
 //! `m = axis × û` from the axis's projection), and names each kept root by
 //! the spiric's own parameter, within half a turn of the span's middle.
 //! A count the band cannot hold refuses: the count read again on the
 //! lines of `P` the band's escalation off `Q` either way, a graze of `L`
-//! on either oval, which the ladder reads whole, and an oval no line
+//! on either oval, since that door reads the whole line, and an oval no line
 //! meets lying inside the band.
 //!
 //! Those two lines are `P ∩ (Q ± escalate·n̂)`: `L` moved `escalate/s`
@@ -41,13 +41,12 @@
 //! off `Q` under the escalation, at any tilt the door reads.
 //!
 //! That reading in its zero band would put the point, so the oval, within
-//! the band's zero of a moved line it does not meet: a graze of that
-//! line, whose quartic has a near-double root the ladder reads in its own
-//! band (`depressed_quartic_roots`, as wide as `√(K·ε·lever)` in root
-//! separation), so the ladder has refused before. Posed to leave a moved
-//! line just short of the oval's extreme across 1726 leans, the ladder
-//! certified a miss only where the oval stopped 7e-9 or more short of it,
-//! past the zero band; the arm refuses all the same.
+//! the band's zero of a moved line it does not meet, and that line within
+//! as much of the tube, outside it. A line of `P` is in the tube only in an
+//! oval, and its distance off the tube is past the band where it crosses the
+//! axis's projection, between the two. So the distance falls from there to
+//! no crossing but to a least in the zero band, which the line × torus door
+//! refuses as a touch before this is read. The arm refuses all the same.
 //!
 //! `s` is the line's own `√(α² + β²)`, the `|û × n̂|` of the pose's
 //! parallel rung to a rounding. That rung has `|û × n̂|` times the radius
@@ -92,8 +91,8 @@ geom_core::decisions! {
 ///
 /// Each refusal is the whole span's: a count the shifted lines do not
 /// keep, or an oval no line meets inside the band
-/// ([`Unsettled::Tangency`]), one the ladder does not certify (a graze of
-/// either oval), a ladder rung, a root's side or the oval's side of a
+/// ([`Unsettled::Tangency`]), one the line × torus door refuses (a graze of
+/// either oval), a root's side or the oval's side of a
 /// moved line in band.
 ///
 /// # Errors
@@ -753,7 +752,7 @@ mod tests {
     /// down to just past the parallel rung, then moved by δ along its own
     /// normal either way. The oracle reads the oval's gap off the plane
     /// from the oval's own evaluation. A gap inside the band's escalation
-    /// refuses on this door at every lean, as a tangency or on the ladder's
+    /// refuses on this door at every lean, as a tangency or on the line × torus door's
     /// own rung where the line itself reads in its band; a gap of twice the
     /// escalation or more answers the oracle's crossings, each on the
     /// plane.
@@ -825,31 +824,6 @@ mod tests {
         at(v)
     }
 
-    /// Whether the line × torus ladder itself refuses on a line of the
-    /// spiric's plane `x = offset` (the frame every sweep row builds) that
-    /// stands `h` off the plane `(origin, normal)`: the lines the door
-    /// reads its count on, built here as the two planes' meet.
-    fn ladder_refuses(
-        (major, minor, offset): (f64, f64, f64),
-        (origin, normal): (Point3<f64>, Vec3<f64>),
-        h: f64,
-    ) -> bool {
-        let normal = normal.normalize();
-        let dir = geom_core::UnitVec3::along(Vec3::unit_x().cross(normal));
-        let a = normal - Vec3::unit_x() * normal.x;
-        let foot = Point3::new(offset, 0.0, 0.0);
-        let to = (h - (foot - origin).dot(normal)) / a.norm_squared();
-        let line = geom::Line {
-            origin: foot + a * to,
-            dir,
-        };
-        let axis = geom::Line {
-            origin: Point3::origin(),
-            dir: geom_core::UnitVec3::exact_z(),
-        };
-        super::line_torus_roots(line, axis, major, minor, band()).is_err()
-    }
-
     /// **An oval wholly inside the band off the cutting plane refuses**
     /// (`[simple.conditioned]`): over tori from thin tubes near the inner
     /// equator to fat ones near `offset → R − r`, the plane leaned off the
@@ -865,9 +839,7 @@ mod tests {
     /// reads the oval written out over its whole turn (and checks
     /// `Curve3::eval` against it): every gap inside the escalation
     /// refuses, and every gap of twice it or more answers the oracle's
-    /// crossings, except where the line × torus ladder itself refuses on
-    /// one of the door's lines (its band about the tube's top and bottom
-    /// circles is wide, `line_torus_roots`), and where an end of the arc
+    /// crossings, except where an end of the arc
     /// stands in the band's gap off the plane, which refuses on that end
     /// (C5): on the root's run to it, or, where a point of that run is
     /// decided off, on the end's own reading. The review's poses are pinned
@@ -877,7 +849,7 @@ mod tests {
         let escalate = band().escalate();
         let span = (-3.1, 3.1);
         let mut wrong = Vec::new();
-        let (mut excused, mut at_a_gap_end) = (0, Vec::new());
+        let mut at_a_gap_end = Vec::new();
         for (torus, long) in [
             ((5.0, 0.1, 4.85), true),
             ((5.0, 0.05, 4.94), true),
@@ -938,13 +910,6 @@ mod tests {
                             } else if gap >= 2.0 * escalate {
                                 match read_on((&curve, at), span, &want, origin, normal) {
                                     Ok(Some(_)) => {}
-                                    Ok(None)
-                                        if [0.0, escalate, -escalate].into_iter().any(|h| {
-                                            ladder_refuses(torus, (origin, normal), h)
-                                        }) =>
-                                    {
-                                        excused += 1;
-                                    }
                                     Ok(None) => {
                                         match refused_on_a_gap_end(&curve, span, origin, normal) {
                                             Some(reading) => at_a_gap_end.push(reading),
@@ -966,7 +931,6 @@ mod tests {
             }
             eprintln!("torus {torus:?}: arm {arm}, {wholly} ovals wholly in band");
         }
-        eprintln!("{excused} past the band refused on the ladder's own band");
         // Refused on the root's run to the end, or, where a point of that
         // run is decided off, on the end's own reading (`cross`'s end pass).
         let on = |p: geom_core::Predicate| at_a_gap_end.iter().filter(|&&r| r == p).count();
@@ -1007,7 +971,7 @@ mod tests {
 
     /// **A graze of the other oval refuses**: a plane that touches the
     /// mirror oval from above and climbs past this one, through its cover
-    /// ball. It misses this oval, but the line × torus ladder reads the whole
+    /// ball. It misses this oval, but the line × torus door reads the whole
     /// line, which grazes the torus there, so the reading refuses rather than
     /// answer a count it cannot certify.
     #[test]
@@ -1033,8 +997,8 @@ mod tests {
     }
 
     /// **Tangent**: a plane touching the oval at its top, where the line
-    /// `P ∩ Q` grazes the torus's top circle: the ladder's count is
-    /// uncertain there, so the reading refuses typed over the span and
+    /// `P ∩ Q` grazes the torus's top circle: the line is a touch
+    /// there, so the reading refuses typed over the span and
     /// claims no crossing.
     #[test]
     fn a_plane_touching_the_oval_refuses_its_graze() {

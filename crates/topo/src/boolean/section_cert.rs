@@ -266,19 +266,14 @@
 //!   doors the sweep reads such an edge by (`reduce.rs` `wall_crossing`)
 //!   answer a tangency, escalate, or name a root within `2ε` of the
 //!   carrier, and go silent only on a clearance decided past `Kε`: at a
-//!   torus point touch, line × torus inside the solid (a plane's or a
-//!   wall's straight edge), circle × torus on either side, and circle ×
-//!   plane, sphere and wall (a torus face's circles); at the one-point
+//!   torus point touch, line × torus (a plane's or a wall's straight
+//!   edge) and circle × torus on either side, and circle × plane, sphere and wall (a torus face's circles); at the one-point
 //!   touches of a sphere or a wall against a plane, a sphere or a wall,
 //!   line × wall and line × sphere on either side (the reduction's belly
 //!   branch, its miss a discriminant decided as a depth in metres; a
 //!   segment whose ends are decided inside stands past `Kε` throughout,
 //!   the residual being convex along a line) and the circle doors
-//!   (`section_cert_touch_doors_rows`). Line × torus is silent
-//!   within the band outside the solid
-//!   (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`),
-//!   the side a touch at a saddle or along a parallel leans on; and a
-//!   segment inside the solid whose shallowest point stands 4ε–9ε deep
+//!   (`section_cert_touch_doors_rows`). A segment inside the solid whose shallowest point stands 4ε–9ε deep
 //!   reads as no event
 //!   (`work/germ/a-segment-just-inside-a-torus-reads-no-event.md`), past
 //!   the `2ε` a point touch needs.

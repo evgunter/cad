@@ -766,15 +766,83 @@ fn square_block(h: f64, t: f64, tol: Tol) -> AtRestBody<f64> {
     finished(turned, tol)
 }
 
+/// What a result of the square torus and block holds: each face with its
+/// carrier's kind and the number of edges of each of its loops, and the
+/// operand faces that each is named by.
+fn held(r: &topo::BooleanResult<f64>) -> String {
+    let out = r.body().expect("a body");
+    let edges = |l| match out.body.get_loop(l).expect("a loop").boundary {
+        topo::LoopBoundary::Cycle { first } => out.body.loop_cycle(first).expect("a cycle").len(),
+        topo::LoopBoundary::Empty { .. } => 0,
+    };
+    let faces: Vec<_> = (out.body.faces())
+        .map(|(key, f)| {
+            let kind = out.body.get_surface(f.surface).expect("a surface").kind();
+            let rings: Vec<_> = f.rings.iter().map(|&l| edges(l)).collect();
+            (key, kind, edges(f.outer), rings)
+        })
+        .collect();
+    format!("{faces:?} {:?} {:?}", out.holdings, out.naming)
+}
+
+/// Whether the block's face turned `ε/(R + r)` through the torus's centre
+/// built what the square face `y = 0` cuts: the same faces, loops and names
+/// by [`held`], valid, and half the torus parted from the block within `ε`
+/// over the section.
+fn is_the_square_cut(
+    what: &str,
+    got: &topo::BooleanResult<f64>,
+    square: &topo::BooleanResult<f64>,
+    (torus_first, op): (bool, &str),
+    tol: Tol,
+) -> Result<(), String> {
+    if held(got) != held(square) {
+        return Err(format!("{}\nand square\n{}", held(got), held(square)));
+    }
+    let body = &got.body().expect("a body").body;
+    topo::validate_geometric(body, tol).map_err(|e| format!("invalid {e:?}"))?;
+    let (half, block) = (core::f64::consts::PI.powi(2) / 2.0, 256.0);
+    let want = match op {
+        "U" => block + half,
+        "S" if !torus_first => block - half,
+        _ => half,
+    };
+    // The section is the annulus between `R ± r`.
+    let section = 4.0 * core::f64::consts::PI;
+    let read = topo::test_support::pinned_volume(what, body, tol).volume;
+    if (read - want).abs() > section * tol.eps() {
+        return Err(format!("volume {read} for {want}"));
+    }
+    Ok(())
+}
+
 /// The face `y = h` turned `ε/(R + r)`, read square, refuses in every op
 /// and order as [`SectionEndReading::SquareToAxis`] with its question and
-/// lever; through the torus's centre (`h = 0`), at the rings' homing too.
+/// lever. Through the torus's centre (`h = 0`) it stands off the rim by
+/// exactly `ε`, the band's zero, and a build is as good an answer: it is then
+/// the square cut ([`is_the_square_cut`]). It may refuse at the rings' homing
+/// there too.
 fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<String>) {
     let other = square_block(h, tol.eps() / 2.5, tol);
-    for (order, a, b) in [("ab", torus, &other), ("ba", &other, torus)] {
+    let square = square_block(h, 0.0, tol);
+    for torus_first in [true, false] {
+        let order = if torus_first { "ab" } else { "ba" };
         for (op, f) in OPS {
             let tag = format!("h{h} {order} {op}");
-            match f(a, b, tol) {
+            let of = |block| {
+                if torus_first {
+                    f(torus, block, tol)
+                } else {
+                    f(block, torus, tol)
+                }
+            };
+            match of(&other) {
+                Ok(got) if h == 0.0 => {
+                    let square = of(&square).expect("the square face cuts it");
+                    if let Err(e) = is_the_square_cut(&tag, &got, &square, (torus_first, op), tol) {
+                        wrong.push(format!("{tag}: {e}"));
+                    }
+                }
                 Err(e @ BooleanError::Join(_))
                     if matches!(
                         &e,
@@ -790,11 +858,9 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                         wrong.push(format!("{tag}: reads otherwise: {text}"));
                     }
                 }
-                // Through the torus's centre the face stands off the
-                // rim by exactly `ε`, the band's zero: the rings'
-                // homing reads that stand-off first, and whether it
-                // reads Zero (then the section end, read square) or
-                // in band is the frames' last bit.
+                // The rings' homing reads the stand-off first, and
+                // whether it reads Zero or in band is the frames' last
+                // bit.
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
@@ -858,9 +924,9 @@ fn torus_square_lever(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec
 /// **A torus cut square to its axis is read square, and its lever
 /// builds**, at each ε row of [`TORUS_SQUARE`]. Through the torus's centre
 /// (`h = 0`), where the face stands off the rim by exactly the band's
-/// zero, the face turned `ε/(R + r)` refuses in every op and order as
-/// [`SectionEndReading::SquareToAxis`], with its question and lever, or
-/// at the rings' homing; the face moved square builds in every op and
+/// zero, the face turned `ε/(R + r)` builds the square cut's body, or
+/// refuses as [`SectionEndReading::SquareToAxis`], with its question and
+/// lever, or at the rings' homing; the face moved square builds in every op and
 /// order; turned clearly off square, the union and the intersection
 /// build valid bodies at their volumes. Off the centre (`h = 0.2`) the
 /// face moved square builds; its read square and its lever are their own

@@ -4239,3 +4239,17 @@ along it, so neither is asked.
 `BooleanOpsRead::SphereCutPole` and `InteriorCutRead::Half` gain the
 crossings of a sphere face's spline edges, each read for every point within
 the crossing's reach.
+
+## Census note (2027-01-02): a line's crossings with a torus are counted on its distance
+
+**Roster: seven names leave and one joins; no era is cut.** The line × torus
+door counted a line's crossings on the signs of a quartic, and a ray's were
+counted again on the surface. They are counted once, on the line's distance off
+the tube where it turns.
+
+| left | joined |
+|---|---|
+| `line_quadric_torus_X`, X in `disc`, `shape`, `depth`, `odd`, `split`, `split_lead`; `bool_ray_torus_turn` | `line_quadric_torus_turn` |
+
+The new margin is a distance in metres, and there are three a line at most. A
+step of the search for a turn is no decision and is not recorded.

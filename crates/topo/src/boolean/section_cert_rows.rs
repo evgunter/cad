@@ -228,9 +228,9 @@ fn a_scrape_oval_is_one_null_component_witnessed_on_its_own_side() {
 /// refuses (R-tan)**: a plane on the inner equator, from either tube
 /// circle, meets the torus in a figure eight through a saddle of the
 /// height; the plane on the top circle stands along the height's maximum
-/// circle, a parallel, whose touch would need the sweep to see edges
-/// outside the solid, which the line × torus door does not
-/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// circle, a parallel. Neither touch is read by its near band
+/// (`work/orbit/torus-saddle-touches-are-read-by-their-near-band.md`,
+/// `work/orbit/torus-parallel-touches-wait-on-the-line-torus-door.md`).
 /// Mutant: `σ·d`'s sign read the other way (the saddle a touch).
 #[test]
 fn a_plane_at_a_saddle_or_on_the_top_circle_refuses_as_a_tangency() {

@@ -871,9 +871,8 @@ fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
 /// **A torus in a bore of its outer radius refuses typed**: the torus
 /// `R = 2, r = 0.5` in a block `[−3, 3]² × [−1, 1]` bored by `r = 2.5`,
 /// tangent along its outer equator. The bore's seam rulings cross the
-/// circle, straight edges within reach of the torus, where the line ×
-/// torus door can miss within the band
-/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`),
+/// circle, straight edges within reach of the torus
+/// (`work/tang/the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses.md`),
 /// so the glue door glues no circle there and the pair is met unglued
 /// ([`refuses_by_its_order`]). Every op refuses, at rest and turned.
 ///

@@ -167,12 +167,6 @@ pub enum Unsettled {
         /// The count the factorization built.
         constructed: usize,
     },
-    /// A line's crossings with a torus that its quartic counts and does not
-    /// part: half way between two of the quartic's roots, or past the outer
-    /// ones, the line does not read on the side of the tube that the count puts
-    /// it on. Its roots are off by more than half of what parts them, or the
-    /// inputs' box is as wide as that.
-    Unparted,
     /// A root within the band of a cone's apex, where the surface has no
     /// tangent plane.
     AtApex,
@@ -217,7 +211,6 @@ impl Unsettled {
             Self::Floor => "a piece at the walk's floor the band does not read past",
             Self::Resolvent => "a resolvent with no positive root",
             Self::CountDisagrees { .. } => "the built roots disagree with the certified count",
-            Self::Unparted => "crossings that the quartic counts and its roots do not part",
             Self::AtApex => "a root at a cone's apex",
             Self::Degenerate => "a residual whose leading term vanishes",
             Self::KernelLimit => "a carrier the kernel cannot read within the band of the surface",
@@ -260,7 +253,6 @@ impl Unsettled {
             | Self::Floor
             | Self::Reach
             | Self::Resolvent
-            | Self::Unparted
             | Self::CountDisagrees { .. } => Ok(Refusal::Unsettled),
         }
     }

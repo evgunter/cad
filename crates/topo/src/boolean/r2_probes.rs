@@ -15,8 +15,8 @@
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use geom_brep::curve_face::line_quadric::line_torus_roots;
-use geom_brep::quartic::QuarticRoots;
-use geom_brep::roots::{RootRefusal, Unsettled};
+use geom_brep::roots::RootRefusal;
+use geom_brep::roots::Roots;
 
 const R_MAJ: f64 = 1.0;
 const R_MIN: f64 = 0.3;
@@ -89,19 +89,16 @@ fn probe(q: Point3<f64>, d_raw: Vec3<f64>, band: Band) -> (Option<(usize, Vec<f6
         R_MIN,
         band,
     ) {
-        Ok(QuarticRoots::Miss) => (Some((0, Vec::new())), false),
-        Err(RootRefusal::Unsettled(Unsettled::CountDisagrees { .. })) => (None, true),
+        Ok(Roots::Miss) => (Some((0, Vec::new())), false),
         Err(RootRefusal::Unsettled(_) | RootRefusal::Touch(_) | RootRefusal::Fault(_)) => {
             (None, false)
         }
-        Ok(QuarticRoots::Certified(found)) => {
+        Ok(Roots::Certified(found)) => {
             let (count, ts) = (found.count(), found.roots());
             let mut v: Vec<f64> = ts[..count].to_vec();
             v.sort_by(f64::total_cmp);
             (Some((count, v)), false)
         }
-        // Rung 5 (constructed ≠ certified), above, is a broken premise;
-        // an in-band escalation is the honest decline.
         Err(RootRefusal::Escalated(e)) => (None, e.margin.is_invalid()),
     }
 }
@@ -295,7 +292,7 @@ fn r2_extreme_radii_ratios_keep_the_certified_roots_honest() {
             pf = v;
         }
         match got {
-            Ok(QuarticRoots::Certified(found)) => {
+            Ok(Roots::Certified(found)) => {
                 let (count, ts) = (found.count(), found.roots());
                 assert_eq!(count, roots.len(), "count at ratio {rr}/{rm}");
                 let mut v: Vec<f64> = ts[..count].to_vec();
@@ -306,45 +303,6 @@ fn r2_extreme_radii_ratios_keep_the_certified_roots_honest() {
                         "root {a} vs {b} at ratio {rr}/{rm}"
                     );
                 }
-            }
-            // **An escalation is not a wrong answer**, and at the
-            // coarsest shipped ε this row reaches one honestly: the
-            // thinnest tube here is `r = 1e-4`, which at `ε = 1e-6` is a
-            // hundred tolerances thick, and the quartic's discriminant
-            // margin (`≈ δ²`, for a root gap `δ ≈ 2r`) then lands inside
-            // the band. Declining there is the certified-count posture
-            // working, not failing — so what this row requires is that
-            // every CERTIFIED answer is right, and that the arm declines
-            // only by naming the predicate that could not certify it.
-            //
-            // The original assertion demanded `Certified` unconditionally
-            // and went red at the 1e-6 leg; it is corrected rather than
-            // deleted, and the correction is disclosed in the PR.
-            Err(RootRefusal::Escalated(ref diag)) => {
-                // Any of the predicates that CERTIFY the count may be
-                // the one that cannot, and which it is depends on the
-                // pose: the discriminant for a merged pair, the
-                // factorization's own discriminants for a pair the
-                // resolvent cannot separate. What must not happen is a
-                // decline from the trim or the frame, which would mean
-                // something other than the count was in doubt.
-                let certifying = [
-                    geom_brep::LineQuadricRead::TorusDisc.erased(),
-                    geom_brep::LineQuadricRead::TorusShape.erased(),
-                    geom_brep::LineQuadricRead::TorusDepth.erased(),
-                    geom_brep::LineQuadricRead::TorusSplit.erased(),
-                    geom_brep::LineQuadricRead::TorusSplitLead.erased(),
-                ];
-                assert!(
-                    certifying.contains(&diag.predicate),
-                    "at ratio {rr}/{rm} the arm declined on a predicate that is not \
-                     one of the count's: {diag:?}"
-                );
-                assert!(
-                    rm / rr < 1e-3,
-                    "at ratio {rr}/{rm} the tube is thick enough at this ε that the \
-                     count must certify: {diag:?}"
-                );
             }
             other => panic!("expected Certified at ratio {rr}/{rm}, got {other:?}"),
         }

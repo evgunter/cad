@@ -690,7 +690,7 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 /// `Cylinder` (the PR 5 conic arms), `Sphere` (the PR 7
 /// cylinder×sphere SSI arm, structurally routed), `Torus` (the
 /// crossing layer's torus arms: the circle rung's enclosure and its
-/// carrier-identity rung, the certified line×torus quartic, the chart
+/// carrier-identity rung, the line × torus crossings, the chart
 /// containment, and the sector and pierce normals) and `Nurbs` (the
 /// plane×NURBS arm, routed structurally so PR 7b's flag flip alone
 /// makes it live) and `Cone` (the certified line × cone quadratic and
@@ -4367,7 +4367,7 @@ fn past_the_window<T: geom_core::Real>(
 /// parameters are the same certified roots the ray lane has always
 /// solved, read off the crossing reading
 /// ([`geom_brep::curve_face::cross()`]): the quadratic on a wall and on
-/// a sphere, the quartic on a torus, the cone's quadric form —
+/// a sphere, the line's own distance on a torus, the cone's quadric form —
 /// taken over the edge's own span instead of a ray's forward half; on
 /// a torus or a cone the roots are consulted for every endpoint-sign
 /// pattern, since the residual is not convex along a line and no
@@ -4375,8 +4375,8 @@ fn past_the_window<T: geom_core::Real>(
 /// placed by [`crate::contain::curved_face_containment`]; the
 /// split/record triple is the planar conic lane's, verbatim. Still the
 /// frontier is everything the roots do not cover: a TANGENCY (an
-/// in-band discriminant, or a torus root count the quartic cannot
-/// certify, is not a crossing at any order this lane sees), a line
+/// in-band discriminant, or a line that passes a torus's tube within the
+/// band, is not a crossing at any order this lane sees), a line
 /// parallel to a cone's generator, a root at a cone's apex, a root the
 /// band cannot place, and a trim the chart door declines to express.
 ///
@@ -13456,9 +13456,7 @@ mod line_root_lane_tests {
     //! decision (`cross`'s refusal through [`super::crossing_mapped`]).
 
     use super::{BooleanDecision, BooleanError, crossing_mapped};
-    use geom_brep::curve_face::line_quadric::fixtures::{
-        THIN_TUBE, oblique_through_the_tube, torus_about_y,
-    };
+    use geom_brep::curve_face::line_quadric::fixtures::torus_about_y;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The decision `line`'s run `span` against `surface` escalates as.
@@ -13480,17 +13478,20 @@ mod line_root_lane_tests {
         (band.zero() + band.escalate()) / 2.0
     }
 
-    /// **The torus arm**: the door's thin-tube pose ([`THIN_TUBE`]),
-    /// whose quartic count is in band at `ε = 10⁻⁶`.
+    /// **The torus arm**: a line along the axis, off the tube's outer equator
+    /// by a distance in the gap.
     #[test]
     fn the_torus_root_lane_escalates_as_its_own_decision() {
-        let (rr, rm) = THIN_TUBE;
-        let band = Band::new(1e-6, 1e-5).expect("the band");
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let line = geom::Line {
+            origin: Point3::new(1.3 + in_the_gap(band), 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+        };
         assert_eq!(
             escalated_as(
-                oblique_through_the_tube(rr, rm),
+                line,
                 (-1.0, 1.0),
-                &torus_about_y(rr, rm, geom_core::Tol::witness()),
+                &torus_about_y(1.0, 0.3, Tol::witness()),
                 band
             ),
             BooleanDecision::TorusRoots

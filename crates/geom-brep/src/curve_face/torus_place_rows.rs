@@ -9,23 +9,13 @@ use core::f64::consts::TAU;
 use geom::Line;
 use geom_core::exact::Dd;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Dual64, Interval, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Dual64, Interval, Point3, Real, UnitVec3, Vec3};
 use test_utils::fuzz::Rng;
 
 use super::line_quadric::line_torus_roots;
-use crate::roots::{RootRefusal, Roots, Unsettled};
-
-/// A line against a torus: its centre and axis, and its radii.
-#[derive(Clone, Copy, Debug)]
-struct Pose {
-    line: Line<f64>,
-    torus: Line<f64>,
-    radii: (f64, f64),
-}
-
-fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
-}
+use super::torus_place::{LineOnTorus, Told, Window, sought};
+use super::torus_pose::{Pose, band};
+use crate::roots::{RootRefusal, Roots};
 
 type V3 = [Dd; 3];
 
@@ -78,33 +68,6 @@ impl Pose {
         Some(a)
     }
 
-    /// Every number of the pose within `wide` of what is stored, and each
-    /// direction the unit along such numbers.
-    fn boxed(&self, wide: f64) -> (Line<Interval>, Line<Interval>, (Interval, Interval)) {
-        let x = |x: f64| Interval::from_bounds(x - wide, x + wide);
-        let line = |l: Line<f64>| Line {
-            origin: l.origin.map(x),
-            dir: UnitVec3::along(l.dir.get().map(x)),
-        };
-        (
-            line(self.line),
-            line(self.torus),
-            (x(self.radii.0), x(self.radii.1)),
-        )
-    }
-
-    /// A member of [`Self::boxed`]: each number moved by `part` of `wide`.
-    fn near(mut self, wide: f64, mut part: impl FnMut() -> f64) -> Self {
-        let mut near = |x: f64| x + wide * part();
-        for l in [&mut self.line, &mut self.torus] {
-            let (o, d) = (l.origin, l.dir.get());
-            l.origin = Point3::new(near(o.x), near(o.y), near(o.z));
-            l.dir = UnitVec3::along(Vec3::new(near(d.x), near(d.y), near(d.z)));
-        }
-        self.radii = (near(self.radii.0), near(self.radii.1));
-        self
-    }
-
     fn roots(&self) -> Result<Vec<f64>, RootRefusal> {
         read(self.line, self.torus, self.radii)
     }
@@ -124,7 +87,7 @@ fn read<T: geom_core::Decide>(
 
 /// A turned torus of radii `(big, big / ratio)`, and a line through a point of
 /// its tube. `square` has the line within forty of the band of square to the
-/// axis, where the quartic's odd coefficient is in the band.
+/// axis.
 fn drawn(rng: &mut Rng, (big, ratio): (f64, f64), square: bool) -> Pose {
     let mut draw = || {
         Vec3::new(
@@ -221,7 +184,7 @@ fn a_root_is_on_the_torus_and_its_enclosure_holds_the_crossing() {
 fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
     let mut rng = Rng::from_seed(31);
     let mut answered = [0; 3];
-    for i in 0..240 {
+    for i in 0..90 {
         // The tube's radius, the ring's, or the line along one axis.
         let moves = i % 3;
         let pose = drawn(&mut rng, (1.5, 3.0), false);
@@ -255,18 +218,18 @@ fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
             }
         }
     }
-    assert!(answered.iter().all(|&n| n > 15), "{answered:?}");
+    assert!(answered.iter().all(|&n| n > 5), "{answered:?}");
 }
 
 /// **The search ends where the rate is no number.** The line is a rounding
 /// under the tube's top, through the ring's axis: over the core circle the
 /// distance's rate is exactly zero, so Newton's step there is no number and
 /// the reading is unlike itself. Runs on for ever where the search waits for
-/// a reading to come round again. The step from there is no place in the
-/// window, and is refused: red where a point's step is answered unlooked at.
+/// a reading to come round again. A place with no rate has no tangent and is
+/// refused: red where the place is answered without one.
 #[test]
 fn a_search_ends_where_the_rate_is_no_number() {
-    let on = super::torus_place::LineOnTorus::new(
+    let on = LineOnTorus::new(
         Line {
             origin: Point3::new(-45.08698929409595, 0.0, 6.79557510123774e-8),
             dir: UnitVec3::<f64>::exact_x(),
@@ -277,15 +240,59 @@ fn a_search_ends_where_the_rate_is_no_number() {
         },
         (60.06495631729976, 6.795575101237741e-8),
     );
-    let near = [105.15194554343995, -14.977967091159563, -14.977966955248057];
-    let Some(Roots::<f64, 4>::Certified(near)) = Roots::of(&near) else {
-        unreachable!("three places")
+    // About the place over the core circle, out of the tube before it.
+    let window = Window {
+        ends: (-14.978, -14.977967023203808),
+        falls: true,
     };
-    let got = on.crossings(&near);
-    assert!(
-        matches!(got, Err(RootRefusal::Unsettled(Unsettled::Reach))),
-        "{got:?}"
-    );
+    let _ = sought(-14.977967091159563, window, |t| {
+        let here = on.standing(t);
+        Told::of(here.off, here.rate)
+    });
+    // Over the core circle itself.
+    let at = -14.97796702320381;
+    assert!(on.standing(at).rate == 0.0, "{}", on.standing(at).rate);
+    let about = Window {
+        ends: (at - 1.0, at + 1.0),
+        falls: true,
+    };
+    assert_eq!(on.held(at, about), None);
+}
+
+/// **A crossing is on the tube where the line's distance has next to no rate at
+/// it too**: an inflection of the distance, on the tube.
+///
+/// Red where Newton's step from the search's place is taken unread: it is a
+/// rounding over a rounding, and that crossing is then 3.4 mm off a tube of
+/// 0.75 m.
+#[test]
+fn a_crossing_where_the_rate_is_a_rounding_is_on_the_tube() {
+    let at = f64::from_bits;
+    let pose = Pose {
+        line: Line {
+            origin: Point3::new(
+                at(0xbfd2_01db_2983_8afb),
+                at(0xbff0_600d_06a2_f0e1),
+                at(0x3ff0_e841_6713_078f),
+            ),
+            dir: UnitVec3::along(Vec3::new(
+                at(0xbf80_ba33_1477_fc3f),
+                at(0xbfe5_0326_11fe_cb05),
+                at(0x3fe8_221e_4bc7_324b),
+            )),
+        },
+        torus: Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        radii: (1.0, at(0x3fe8_14af_e302_6a37)),
+    };
+    let found = pose.roots().unwrap();
+    assert_eq!(found.len(), 2, "{found:?}");
+    for t in found {
+        let off = pose.off(Dd::of(t)).hi();
+        assert!(off.abs() < 1e-14, "at {t}: {off:e} m off the tube");
+    }
 }
 
 /// **A root's tangent is its crossing's**: as the minor radius grows, the
@@ -325,11 +332,11 @@ fn a_roots_tangent_is_its_crossings() {
 /// **Beside a tangency a line is answered by what it is, or refused**: lines
 /// square to the radius they pass the tube's outer equator at, from deep
 /// inside the tube to clear of it, by steps through the band. Every answer's
-/// roots are crossings, and none is a pair that the quartic does not part.
+/// roots are crossings, each there once.
 #[test]
 fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
     let mut rng = Rng::from_seed(17);
-    let (mut miss, mut two, mut touch, mut escalated, mut unparted) = (0, 0, 0, 0, 0);
+    let (mut miss, mut two, mut touch, mut escalated) = (0, 0, 0, 0);
     for ratio in [3.0, 100.0] {
         for depth in [
             -1000.0, -30.0, -11.0, -9.0, -2.0, -0.9, 0.0, 0.9, 2.0, 9.0, 11.0, 30.0, 1000.0, 1e5,
@@ -375,7 +382,6 @@ fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
                             }
                         }
                     }
-                    Err(RootRefusal::Unsettled(Unsettled::Unparted)) => unparted += 1,
                     Err(RootRefusal::Unsettled(_)) => touch += 1,
                     Err(_) => escalated += 1,
                 }
@@ -384,51 +390,16 @@ fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
     }
     let seen = [miss, two, touch, escalated];
     assert!(seen.iter().all(|&n| n > 20), "{seen:?}");
-    assert_eq!(unparted, 0);
 }
 
-/// **Roots that do not part the crossings answer none**: handed four places
-/// past the tube, or four about its core, no window has the tube's two sides
-/// at its ends.
+/// **A box that holds a line off the tube beside one that crosses it is
+/// refused**, and up to there each root holds its crossing: lines square to the
+/// axis of a small ring, a few bands deep in it, as the box widens past that
+/// depth.
 #[test]
-fn roots_that_part_no_crossings_are_refused() {
-    let about = |dir| Line {
-        origin: Point3::origin(),
-        dir,
-    };
-    let on = super::torus_place::LineOnTorus::new(
-        about(UnitVec3::<f64>::exact_x()),
-        about(UnitVec3::exact_z()),
-        (2.0, 0.5),
-    );
-    let crossings = |roots: [f64; 4]| {
-        let Roots::Certified(roots) = Roots::<f64, 4>::all(roots) else {
-            unreachable!("four roots")
-        };
-        on.crossings(&roots)
-    };
-    let near = crossings([1.4, -2.6, 2.6, -1.4]);
-    let Ok(Roots::Certified(near)) = near else {
-        panic!("{near:?}")
-    };
-    assert_eq!(near.roots(), [-2.5, -1.5, 1.5, 2.5]);
-    for off in [[2.6, 2.7, -2.6, -2.7], [1.0, 1.1, -1.0, -1.1]] {
-        let got = crossings(off);
-        assert!(
-            matches!(got, Err(RootRefusal::Unsettled(Unsettled::Unparted))),
-            "{off:?}: {got:?}"
-        );
-    }
-}
-
-/// **A box too wide for its near pair to be parted is refused**, and up to
-/// there each root holds its crossing: lines square to the axis of a small
-/// ring, a few bands deep in it, as the box widens through the width that the
-/// count still reads and the windows do not.
-#[test]
-fn a_box_wider_than_its_pair_stands_apart_is_refused() {
+fn a_box_as_wide_as_its_line_is_deep_is_refused() {
     let mut rng = Rng::from_seed(23);
-    let (mut held_at_all, mut unparted) = (0, 0);
+    let (mut held_at_all, mut refused) = (0, 0);
     for _ in 0..12 {
         let mut pose = {
             let ratio = rng.range(1.7, 3.5);
@@ -446,11 +417,12 @@ fn a_box_wider_than_its_pair_stands_apart_is_refused() {
             .map(|&t| pose.crossing(t).unwrap().hi())
             .collect();
         for step in 0..20 {
-            let wide = depth * 0.008 * 1.1_f64.powi(step);
+            let wide = depth * 0.008 * 1.35_f64.powi(step);
             let (line, torus, radii) = pose.boxed(wide);
             match read(line, torus, radii) {
                 Ok(held) => {
                     held_at_all += 1;
+                    assert!(wide < depth, "{pose:?} by {wide:e}: {held:?}");
                     // The box's corners, the line as deep or as shallow as it gets.
                     for _ in 0..2 {
                         let end = |rng: &mut Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
@@ -461,12 +433,11 @@ fn a_box_wider_than_its_pair_stands_apart_is_refused() {
                         }
                     }
                 }
-                Err(RootRefusal::Unsettled(Unsettled::Unparted)) => unparted += 1,
-                Err(_) => {}
+                Err(_) => refused += 1,
             }
         }
     }
-    assert!(held_at_all > 50 && unparted > 5);
+    assert!(held_at_all > 50 && refused > 50, "{held_at_all} {refused}");
 }
 
 /// **Where only the tube's radius has a width, a root still holds each

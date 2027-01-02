@@ -13484,9 +13484,6 @@ pub(crate) enum Undecided {
     /// or gave nothing to read — for a vertex its pre-pass placed off the
     /// boundary.
     WitnessGrazed,
-    /// Arm 2: a ray the point-in-solid door cast met a torus face where
-    /// the kernel's count of its crossings came apart.
-    WitnessRootCount,
     /// Arm 2: an instance of (near-)zero signed volume. Tier 3's +V
     /// check passes a volume in band of zero, so the part is the
     /// model's to fix, as tier 3 reads it too.
@@ -13638,12 +13635,6 @@ impl Undecided {
                  settled where it lies: each grazed that boundary or could not be read. \
                  Recourse: move the parts until their bounding boxes no longer overlap"
             }
-            Self::WitnessRootCount => {
-                "a test ray from a corner of one met a torus face of the other where the \
-                 kernel's count of its crossings came apart. Recourse: move the parts until \
-                 their bounding boxes no longer overlap; this may indicate a kernel bug worth \
-                 reporting"
-            }
             Self::ZeroVolume => {
                 "one has no volume, so nothing can be inside it. Recourse: fix that part \
                  so it encloses a volume"
@@ -13693,7 +13684,6 @@ impl Undecided {
             | Self::NoVertex
             | Self::WitnessTooClose(_)
             | Self::WitnessGrazed
-            | Self::WitnessRootCount
             | Self::ZeroVolume
             | Self::VolumeUncertified
             | Self::FaceKindUnsupported
@@ -13708,7 +13698,6 @@ impl Undecided {
         use crate::solid_contain::PointInSolidError as E;
         match e {
             E::Escalated { .. } => Self::WitnessTooClose(None),
-            E::RootCountDisagrees { .. } => Self::WitnessRootCount,
             E::Loop(L::Escalated { decision, .. }) => Self::WitnessTooClose(Some(*decision)),
             E::RayExhausted | E::RegionRayExhausted { .. } | E::Loop(L::RayExhausted { .. }) => {
                 Self::WitnessGrazed

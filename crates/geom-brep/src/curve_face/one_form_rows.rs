@@ -18,7 +18,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point3, UnitVec3, Vec3};
 
 use super::end_root;
-use super::line_quadric::{self, Centred, LineTorusQuartic};
+use super::line_quadric::{self, Centred};
 use crate::conic_distance::{self, ConicDistance};
 use crate::curve_pair::SpanEnd;
 use crate::ssi::compensated::ErrorBounded;
@@ -315,10 +315,6 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
             Some(-quadratic(
                 line_quadric::line_cone_quadratic(line, axis, slope, run).0,
             ))
-        }
-        Surface::Torus { ring, .. } => {
-            let q = LineTorusQuartic::of(line, axis, ring.major_radius(), ring.minor_radius());
-            Some(horner(&[q.s, q.q_hat, q.p, 0.0, 1.0], t + q.shift))
         }
         _ => None,
     }

@@ -32,15 +32,9 @@ fn kind(r: &Result<topo::BooleanResult<f64>, BooleanError>) -> String {
 
 /// **A legal bar never ends as a kernel defect at the line × torus door.**
 /// A 2 cm bar along `z` through the donut's tube at `x = 2`, tilted by
-/// `δ` toward the axis: each long edge crosses the tube twice, and its
-/// quartic's odd coefficient `q̂` is small but definite, so the
-/// resolvent's one real root `z ≈ q̂²/c₁` falls in the zero band
-/// (`work/inside/torus-split-lead-escalates-a-legitimately-small-resolvent-root.md`).
-/// On the merge base of PR 5993 the union refused
-/// `CurvedPierceUnsupported` at every tilt here; on its head it ends
-/// `ClassificationInvariant` ("a quartic's resolvent read no positive
-/// largest root …"), the kernel-defect ending, on legal input, at every
-/// ε (1e-6: δ ≥ 10^-4.5; 1e-9: 10^-7.5 ≤ δ ≤ 10^-4.5; 1e-12: δ ≤ 10^-6).
+/// `δ` toward the axis: each long edge crosses the tube twice, all but
+/// square to the axis, and the union may refuse but not end as
+/// `ClassificationInvariant`, which says the kernel is at fault.
 #[test]
 fn review_r1_a_bar_square_to_the_torus_axis_is_no_kernel_defect() {
     let d = donut();
@@ -64,8 +58,7 @@ fn review_r1_a_bar_square_to_the_torus_axis_is_no_kernel_defect() {
 }
 
 /// A bar all but square to the donut's axis, through the tube once:
-/// each long edge is a line × torus span with two roots whose quartic's
-/// odd coefficient is small. Prints the union's outcome per tilt.
+/// each long edge is a line × torus span with two crossings. Prints the union's outcome per tilt.
 #[test]
 #[ignore = "review probe"]
 fn review_r1_near_square_bar_through_the_tube() {

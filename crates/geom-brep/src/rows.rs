@@ -13,14 +13,13 @@
 //!   can build one field by field, this crate's and its callers' alike.
 //! - **Every reader's bundle is a `const` here**, named for its reader:
 //!   this crate's lanes, and the readers in `topo` that call these doors
-//!   (the conic × quadric ladder, the ray × torus quartic, the section
-//!   ruling walk).
+//!   (the conic × quadric ladder, the section ruling walk).
 //!
 //! A carrier of one row passed through from a decision declared elsewhere
 //! (`half_angle::RootSlack`'s `row`) is a plain site in a wrapper, not a
 //! bundle, and has no const here.
 
-use crate::curve_face::{CircleTorusRead, ConicQuadricRead, EllipseTorusRead, LineQuadricRead};
+use crate::curve_face::{CircleTorusRead, ConicQuadricRead, EllipseTorusRead};
 use crate::curve_pair::{EdgePairPose, SpanRead};
 use crate::pair_section::{ConeTorusRead, TorusPairRead};
 use crate::props::FaceRead;
@@ -353,14 +352,4 @@ pub const CONIC_QUADRIC_LADDER: HalfAngleRows<ConicQuadricRead> = HalfAngleRows 
         side: ConicQuadricRead::SubSide,
         width: ConicQuadricRead::SubWidth,
     },
-};
-
-/// The line × torus quartic rows (`curve_face::line_quadric`).
-pub const LINE_TORUS: QuarticRows<LineQuadricRead> = QuarticRows {
-    disc: LineQuadricRead::TorusDisc,
-    shape: LineQuadricRead::TorusShape,
-    depth: LineQuadricRead::TorusDepth,
-    odd: LineQuadricRead::TorusOdd,
-    split: LineQuadricRead::TorusSplit,
-    split_lead: LineQuadricRead::TorusSplitLead,
 };

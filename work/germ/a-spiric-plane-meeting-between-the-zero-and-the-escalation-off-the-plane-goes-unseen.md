@@ -33,3 +33,9 @@ Either the door certifies each meeting's height off Q within the zero,
 or it escalates when that height reads between the zero and the
 escalation. A row on thin tubes cut nearly square to the axis at 1e-6
 must read 0 such meetings unrefused.
+
+## 2027-01-02: what PR 12486 changes here
+
+Each crossing is placed on the line's own distance to the tube (PR 12435) and
+counted by its side of the tube in metres, so the root of a near graze is on the
+tube to its rounding. The thin-tube draw of this row was not run again.

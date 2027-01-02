@@ -4,8 +4,7 @@
 //! (`super::pose`) has decided the class: a wall's and a sphere's
 //! quadratic roots and the cone's, each read about the line's closest
 //! approach to the quadric's axis, apex or centre ([`Centred`]), and the
-//! torus's quartic ladder ([`line_torus_roots`]), whose formation is its
-//! own.
+//! torus's turns and the crossings they part ([`line_torus_crossings`]).
 //!
 //! Its older entries read the pose and then the method, deciding
 //! nothing of their own: the sweep's `line_quadric_roots` (the door rows' reader), in the root
@@ -17,9 +16,8 @@
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::curve_pair::MeetFault;
-use crate::quartic::{QuarticRoots, depressed_quartic_roots, quadratic_roots};
+use crate::quartic::quadratic_roots;
 use crate::roots::{RootRefusal, Roots, Unsettled};
-use geom_core::canonical_form::{FormTerm as _, Powers, Unweighted, centre_radii, torus_by_centre};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
@@ -29,18 +27,8 @@ geom_core::decisions! {
     pub enum LineQuadricRead {
         /// A root on a cone is placed within the band.
         ConeRootSlack,
-        /// The quartic's discriminant.
-        TorusDisc,
-        /// The sign of the quartic's `p`.
-        TorusShape,
-        /// The sign of the quartic's `64s − 16p²`.
-        TorusDepth,
-        /// The quartic has an odd part.
-        TorusOdd,
-        /// A quadratic factor's discriminant.
-        TorusSplit,
-        /// The resolvent's largest root.
-        TorusSplitLead,
+        /// The line's distance off the tube where it turns.
+        TorusTurn,
     }
 }
 
@@ -54,7 +42,7 @@ pub enum LineQuadricRefusal {
     Wall(WallRootFault),
     /// The sphere's discriminant in band ([`line_sphere_roots`]).
     Sphere(Indeterminate),
-    /// The torus's quartic ladder ([`line_torus_roots`]).
+    /// A turn of the line on the torus, or in band ([`line_torus_roots`]).
     Torus(DoorRefusal),
     /// A cone rung in band (the edge × cone quadratic over the run).
     Cone(Indeterminate),
@@ -178,7 +166,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
 /// are the pose's own; a cone's are its quadratic's, each metered, a root
 /// whose slack the meter refuses a window over the root ± its slack
 /// widened by `Kε` ([`cone_roots_read`]); a torus's are
-/// [`line_torus_roots`]', whose refusals are the whole span's.
+/// [`line_torus_crossings`]', whose refusals are the whole span's.
 ///
 /// # Errors
 ///
@@ -850,186 +838,71 @@ fn ball_roots<T: Decide>(
     }
 }
 
-/// The certified real roots of the LINE `q + d·t` (with `d` a UNIT
-/// direction) against the torus `(center, axis, R, r)`.
+/// A line's crossing of a ring torus ([`line_torus_crossings`]).
+#[derive(Clone, Copy, Debug)]
+pub struct TorusCrossing<T> {
+    /// Where the line crosses, as its parameter.
+    pub t: T,
+    /// Whether the line goes into the tube there, and not out of it.
+    pub enters: bool,
+    /// Two places either side of it, `None` where the line crosses no more that
+    /// way. Between them it crosses nowhere else, and at each it is definitely
+    /// to one side of the tube.
+    pub between: (Option<T>, Option<T>),
+}
+
+/// **The certified crossings of the LINE `q + d·t` (`d` a unit direction) with
+/// the ring torus `(center, axis, R, r)`**, in order along it; none is a
+/// definite miss.
 ///
-/// # The quartic, and why its leading coefficient is not a posture
+/// Both the count and the places are read on the line's own distance off the
+/// tube, `√((ρ − R)² + z²) − r`.
 ///
-/// With `w = q − c + d·t`, `h = w·â` and `ρ² = |w|² − h²`, the torus is
-/// the zero set of `F = (|w|² + R² − r²)² − 4R²ρ²`. Substituting the ray
-/// and depressing by `t → y − b` (with `b = (q−c)·d`) gives the DEPRESSED
-/// MONIC quartic `y⁴ + p y² + q̂ y + s` with, writing `u` for the
-/// component of `q − c` perpendicular to `d`, `m = |u|²`, `n = u·â`,
-/// `e = d·â` and `M = m + R² − r²`:
+/// - **The count is the tube's side at each place where that distance turns**
+///   (`super::torus_turns`): three at most, each decided under
+///   `LineQuadricRead::TorusTurn`.
+/// - **A crossing is placed where the distance is zero** (`super::torus_place`).
+///   At an enclosure each is shown to hold every member's. At `f64` its point is
+///   on the line and the torus to a rounding of its distance from the torus's
+///   centre, and its place along the line is good to that over the sine of the
+///   line to the torus there.
 ///
-/// ```text
-/// p = 2M − 4R²(1 − e²)      q̂ = 8R²·e·n      s = M² − 4R²(m − n²)
-/// ```
-///
-/// **The ladder that solves it is [`depressed_quartic_roots`]**, whose
-/// docs state its count, its band and its rungs; what is the RAY's is
-/// stated here. A reader arriving from the cone arm will look for the
-/// vanishing leading coefficient that arm makes a posture of, and there
-/// is none to find: `d` is a unit direction, so the leading coefficient
-/// is `|d|⁴` and the degree cannot drop. At `f64` that is exactly 1; at
-/// the `Interval` scalar it is an enclosure of 1, a few ulps wide, since
-/// `normalize` cannot round to a unit vector exactly — **bounded away
-/// from zero either way**, which is all the monic form needs. The lever
-/// is `ext = R + r`.
-///
-/// **The quartic is the count's alone.** Where the crossings stand is read on
-/// the line's own distance to the torus (`super::torus_place`), and at an
-/// enclosure each root is shown to hold its crossing. At `f64` the point of a
-/// root is on the line and the torus to a rounding of its distance from the
-/// torus's centre, and its place along the line is good to that over the sine
-/// of the line to the torus there.
-///
-/// What the ray's symmetry alignments degrade is the root structure,
-/// and they land on the ladder's rungs (rows `line_quadric_torus_*`):
-///
-/// * a ray along the axis (`e = ±1`, where `1 − e² = 0` and the `t²`
-///   coefficient loses its `R²` term) and a ray in the midplane
-///   (`n = 0`, `q̂ = 0`) each merge roots for the poses that touch the
-///   tube: rung 1, `LineQuadricRead::TorusDisc` Zero. Uncertain count — graze,
-///   retry.
-/// * every axis-parallel ray (`n = 0`) and every midplane ray (`e = 0`)
-///   has `q̂ = 8R²·e·n` zero, the biquadratic arm (rung 2,
-///   `LineQuadricRead::TorusOdd`); the four-root ray through the hole is in it.
-/// * a ray all but perpendicular to the axis has a resolvent root
-///   `≈ q̂²/c1` that can fall in rung 3's band (`LineQuadricRead::TorusSplitLead`).
-/// * an [`Unsettled::CountDisagrees`] blocks that ray
-///   (`topo`'s `PointInSolidError::RootCountDisagrees`) and another may settle.
-///
-/// **So this door refuses over a BAND around a tangency, and the band is
-/// wide.** A caller reading "a tangent ray grazes" will assume a
-/// measure-zero nuisance; it is not, for the same reason the cone arm's
-/// apex refusal is not. Where the band surrounds a feature of the BODY —
-/// the tube's top and bottom circles, whose tangent plane is
-/// perpendicular to the axis — a near-horizontal ray from any point
-/// within a few tenths of a millimetre of that circle on a unit-sized
-/// torus reads in it at the default ε. `point_in_solid` sets such a ray
-/// aside and another answers, so the band leaves no shell about the body
+/// **So this door refuses a line that passes the tube within the band, and no
+/// other**: a touch ([`Unsettled::Tangency`]), or a turn in the band's gap.
+/// That is a band about a tangency and no measure-zero nuisance: a ray that
+/// runs within a band of the tube's top circle reads in it from anywhere.
+/// `point_in_solid` sets such a ray aside and another answers
 /// (`bool3_torus_doors::the_clamp_floor_clears_the_shell_about_the_top_circle`).
 ///
 /// # Errors
 ///
-/// [`RootRefusal::Escalated`] — an in-band classifying sign, which the
-/// caller wraps in its own error type — and [`RootRefusal::Unsettled`],
-/// a count the ladder does not certify, crossings that its roots do not part
-/// ([`Unsettled::Unparted`]), or one whose place is not shown
-/// ([`Unsettled::Reach`]).
+/// [`RootRefusal::Escalated`]: the line's side of the tube at a turn is in band,
+/// or not the same at every member of a box. [`RootRefusal::Unsettled`]: a touch
+/// ([`Unsettled::Tangency`]), or a place not shown ([`Unsettled::Reach`]).
+pub fn line_torus_crossings<T: Decide>(
+    line: geom::Line<T>,
+    torus: geom::Line<T>,
+    (major_radius, minor_radius): (T, T),
+    band: Band,
+) -> Result<Vec<TorusCrossing<T>>, RootRefusal> {
+    super::torus_place::LineOnTorus::new(line, torus, (major_radius, minor_radius)).crossings(band)
+}
+
+/// [`line_torus_crossings`]' places alone, in a root finder's shape.
+///
+/// # Errors
+///
+/// [`line_torus_crossings`]'.
 pub fn line_torus_roots<T: Decide>(
     line: geom::Line<T>,
     torus: geom::Line<T>,
     major_radius: T,
     minor_radius: T,
     band: Band,
-) -> Result<QuarticRoots<T>, RootRefusal> {
-    let ext = major_radius + minor_radius;
-    let LineTorusQuartic { p, q_hat, s, shift } =
-        LineTorusQuartic::of(line, torus, major_radius, minor_radius);
-    match depressed_quartic_roots(p, q_hat, s, ext, &crate::rows::LINE_TORUS, band)? {
-        // The depression undone (`t = y − b`), where to look for each crossing.
-        Roots::Certified(ys) => {
-            super::torus_place::LineOnTorus::new(line, torus, (major_radius, minor_radius))
-                .crossings(&ys.map(|y| y - shift))
-        }
-        Roots::Miss => Ok(Roots::Miss),
-    }
-}
-
-/// **Where a line's distance off a ring torus may turn**: the advances, in
-/// order, at which the quartic [`line_torus_roots`] solves is stationary,
-/// so between two neighbours it takes each value at most once. They are
-/// places, computed at the values' middles, and prove nothing: a reader
-/// decides on the surface at each. A pair of turns too close for the
-/// cubic to tell apart is left out, the quartic being flat between them.
-#[must_use]
-pub fn line_torus_turns<T: Decide>(
-    line: geom::Line<T>,
-    torus: geom::Line<T>,
-    major_radius: T,
-    minor_radius: T,
-) -> Vec<f64> {
-    let quartic = LineTorusQuartic::of(line, torus, major_radius, minor_radius);
-    let place = |x: T| x.middle().unwrap_or(f64::NAN);
-    let shift = place(quartic.shift);
-    crate::quartic::depressed_quartic_turns(place(quartic.p), place(quartic.q_hat))
-        .into_iter()
-        .map(|y| y - shift)
-        .collect()
-}
-
-/// **The depressed quartic [`line_torus_roots`] solves**: its
-/// coefficients `p`, `q̂`, `s` (that function's docs) and the shift
-/// `b = (q − c)·d` it was depressed by (`t = y − b`).
-#[derive(Clone, Copy, Debug)]
-pub struct LineTorusQuartic<T> {
-    /// The `y²` coefficient.
-    pub p: T,
-    /// The `y` coefficient.
-    pub q_hat: T,
-    /// The constant term.
-    pub s: T,
-    /// The depression's shift.
-    pub shift: T,
-}
-
-impl<T: Decide> LineTorusQuartic<T> {
-    /// The line's quartic against the torus `(center, axis, R, r)`: the
-    /// one formation, which [`line_torus_roots`] solves and
-    /// [`line_torus_quartic`] hands a pin.
-    pub(crate) fn of(
-        line: geom::Line<T>,
-        torus: geom::Line<T>,
-        major_radius: T,
-        minor_radius: T,
-    ) -> Self {
-        let geom::Line { origin: q, dir: d } = line;
-        let geom::Line {
-            origin: center,
-            dir: axis,
-        } = torus;
-        let w0 = q - center;
-        let e = d.get().dot(axis.get());
-        let shift = w0.dot(d.get());
-        // The component of `q − c` perpendicular to the ray: its norm is
-        // the line's distance from the centre and its axial part is the
-        // height at the line's closest approach.
-        let perp = w0 - d.get() * shift;
-        // About that approach `|q|² = y² + |perp|²`, the direction unit,
-        // and the height is `e·y + perp·â`.
-        let norm2 = Powers(vec![perp.norm_squared(), T::zero(), T::one()]);
-        let height = Powers(vec![perp.dot(axis.get()), e]);
-        let radial = norm2.minus(&height.squared());
-        // By the centre: the line's closest approach is anywhere, so its
-        // terms are not the tube's size, and by the axis the tube's
-        // `(R² + r²)²` is the larger of the two associations' terms.
-        let quartic = torus_by_centre(
-            centre_radii(major_radius, minor_radius),
-            &norm2,
-            &radial,
-            &Unweighted,
-        );
-        Self {
-            p: quartic.at(2),
-            q_hat: quartic.at(1),
-            s: quartic.at(0),
-            shift,
-        }
-    }
-}
-
-/// [`LineTorusQuartic::of`], for a pin outside this crate.
-#[cfg(any(test, feature = "test-support"))]
-#[must_use]
-pub fn line_torus_quartic<T: Decide>(
-    line: geom::Line<T>,
-    torus: geom::Line<T>,
-    major_radius: T,
-    minor_radius: T,
-) -> LineTorusQuartic<T> {
-    LineTorusQuartic::of(line, torus, major_radius, minor_radius)
+) -> Result<Roots<T, 4>, RootRefusal> {
+    let found = line_torus_crossings(line, torus, (major_radius, minor_radius), band)?;
+    let at: Vec<T> = found.into_iter().map(|crossing| crossing.t).collect();
+    Ok(Roots::of(&at).unwrap_or_else(|| unreachable!("three turns part four crossings")))
 }
 
 /// **How far along a line its roots against a cone lie from its point
@@ -2256,8 +2129,7 @@ pub mod fixtures {
     use geom_core::{Point3, Vec3};
 
     /// A unit ring's tube `10⁻⁴` thick: a hundred tolerances at
-    /// `ε = 10⁻⁶`, where a line through it reads its quartic's count in
-    /// the band ([`oblique_through_the_tube`]).
+    /// `ε = 10⁻⁶`.
     pub const THIN_TUBE: (f64, f64) = (1.0, 1e-4);
 
     /// The torus of major radius `rr` and minor radius `rm` about `+y`,
@@ -2279,8 +2151,7 @@ pub mod fixtures {
     }
 
     /// A generic oblique line through [`torus_about_y`]'s tube near
-    /// azimuth 0, with a unit direction and a nonzero odd coefficient
-    /// (`e ≠ 0`, `n ≠ 0`): the quartic's cube-root branch.
+    /// azimuth 0, with a unit direction.
     #[must_use]
     pub fn oblique_through_the_tube(rr: f64, rm: f64) -> geom::Line<f64> {
         geom::Line {
@@ -2295,39 +2166,28 @@ pub mod fixtures {
 mod door_rows {
     //! [`line_quadric_roots`] names the arm that refused.
 
-    use super::fixtures::{THIN_TUBE, oblique_through_the_tube, torus_about_y};
+    use super::fixtures::torus_about_y;
     use super::*;
 
-    /// **A line through a thin tube escalates as the torus arm**
-    /// ([`THIN_TUBE`]): the door's refusal is the torus arm's, under one
-    /// of the quartic's own rows.
+    /// **A line that passes a tube in the band's gap escalates as the torus
+    /// arm**: the door's refusal is the torus arm's, under its turn's row.
     #[test]
-    fn a_line_through_a_thin_tube_escalates_as_the_torus_arm() {
-        let (rr, rm) = THIN_TUBE;
+    fn a_line_in_band_of_a_tube_escalates_as_the_torus_arm() {
         let band = Band::new(1e-6, 1e-5).unwrap_or_else(|e| panic!("the band: {e:?}"));
+        let line = geom::Line {
+            origin: Point3::new(1.3 + 5e-6, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_y(),
+        };
         let got = line_quadric_roots(
-            oblique_through_the_tube(rr, rm),
+            line,
             (-1.0, 1.0),
-            &torus_about_y(rr, rm, geom_core::Tol::witness()),
+            &torus_about_y(1.0, 0.3, geom_core::Tol::witness()),
             band,
         );
         let Err(LineQuadricRefusal::Torus(DoorRefusal::Escalated(diag))) = got else {
             panic!("the torus arm escalates: {got:?}");
         };
-        assert!(
-            matches!(
-                diag.decided(),
-                Some(
-                    LineQuadricRead::TorusDisc
-                        | LineQuadricRead::TorusShape
-                        | LineQuadricRead::TorusDepth
-                        | LineQuadricRead::TorusOdd
-                        | LineQuadricRead::TorusSplit
-                        | LineQuadricRead::TorusSplitLead
-                )
-            ),
-            "named by the quartic's rows: {diag:?}"
-        );
+        assert_eq!(diag.decided(), Some(LineQuadricRead::TorusTurn), "{diag:?}");
     }
 }
 

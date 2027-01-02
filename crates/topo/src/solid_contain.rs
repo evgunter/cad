@@ -161,25 +161,11 @@
 //!   the face, its region read from its edges ([`crate::ruled_region`]).
 //! - **`SolidPointRead::RayConeIncidence`**: `d·n̂` at a cone hit, levered by the
 //!   local radius — the cone's analogue of the plane arm's `denom`.
-//! - **`geom_brep::LineQuadricRead::TorusDisc`**: the ray×torus QUARTIC's discriminant,
-//!   metered over `(R + r)¹¹` (a length: for a monic quartic the
-//!   discriminant is the squared product of root gaps), read exactly on
-//!   the coefficients. Zero ⇒ a repeated root — graze, retry. Its two
-//!   companions
-//!   **`geom_brep::LineQuadricRead::TorusShape`** and **`geom_brep::LineQuadricRead::TorusDepth`** split the
-//!   positive-discriminant case into four real roots and none; a Zero on
-//!   either leaves the count uncertain, which this door never answers
-//!   on. **`geom_brep::LineQuadricRead::TorusOdd`** selects the biquadratic closed form,
-//!   **`geom_brep::LineQuadricRead::TorusSplitLead`** and **`geom_brep::LineQuadricRead::TorusSplit`** are
-//!   the factorization's own certifications. A constructed root set
-//!   that disagrees with the certified count
-//!   ([`Unsettled::CountDisagrees`]) blocks the ray, carrying both
-//!   counts ([`PointInSolidError::RootCountDisagrees`]).
-//! - **`SolidPointRead::RayTorusTurn`**: the ray's elevation off the tube
-//!   (`torus_elevation`, metres) at each place where the quartic turns.
-//!   In band ⇒ a touch, graze, retry. The sides there are the count of
-//!   crossings read on the surface; one unlike the ladder's blocks the
-//!   ray in the same words.
+//! - **`geom_brep::LineQuadricRead::TorusTurn`**: the ray's distance off the
+//!   tube (metres) at each place where it turns, three at most, which is the
+//!   whole count of its crossings
+//!   ([`geom_brep::curve_face::line_quadric::line_torus_crossings`]). Zero ⇒ a
+//!   touch — graze, retry.
 //! - A torus face outside a closed group is read from its boundary
 //!   edges by [`crate::torus_region`], under its own rows
 //!   (`TorusRegionRead`).
@@ -260,7 +246,7 @@ use geom_brep::curve_face::line_quadric::{
     ConeRoots, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
     line_spheroid_roots, line_wall_roots,
 };
-use geom_brep::roots::{RootRefusal, Unsettled};
+use geom_brep::roots::RootRefusal;
 
 use crate::chain_parity::{ChainSideUnread, Side};
 use crate::pcurves::PIECE_VISITS;
@@ -302,9 +288,6 @@ geom_core::decisions! {
         RayConeNappe,
         /// Which way a ray crosses a cone.
         RayConeIncidence,
-        /// Which side of a torus a ray is on where its distance off the
-        /// tube turns.
-        RayTorusTurn,
         /// A crossing is ahead along the ray.
         Advance,
         /// The ray crosses a face's plane.
@@ -355,11 +338,6 @@ impl SolidContainment {
         }
     }
 }
-
-/// The note a refusal ends on where the kernel's own arithmetic, not
-/// the geometry, came apart ([`PointInSolidError::RootCountDisagrees`]):
-/// every door that renders it ends on this.
-pub(crate) const KERNEL_BUG_NOTE: &str = "this may indicate a kernel bug worth reporting";
 
 /// Typed failure of [`point_in_solid`].
 #[derive(Clone, Debug, PartialEq)]
@@ -437,8 +415,8 @@ pub enum PointInSolidError {
     /// point meets this refusal, so an operation the gate admits can
     /// still meet it downstream, and that boundary is the honest one
     /// until the kind has a containment arm. Issue 1011 has landed
-    /// whole — the ray×cone quadratic and the ray×torus quartic with
-    /// its certified root count, each root read against the face's
+    /// whole — the ray × cone quadratic and the ray × torus crossings
+    /// with their certified count, each read against the face's
     /// region — and what this variant now carries is the spline kinds.
     KindUnsupported {
         /// The face.
@@ -580,23 +558,6 @@ pub enum PointInSolidError {
         /// The cylinder wall face whose outline the walk cannot read.
         face: FaceKey,
     },
-    /// A test ray met a `Torus` face where the crossings built from its
-    /// quartic disagree in number with the count the quartic's signs
-    /// certify ([`Unsettled::CountDisagrees`]). The certified count is
-    /// the quartic's own (its signs are read exactly where its
-    /// coefficients' digits allow, and escalate where they do not), so
-    /// a disagreement is the factorization's own rounding building the
-    /// wrong number of roots: a kernel defect. Another ray's quartic is
-    /// another computation, so it blocks this ray only.
-    RootCountDisagrees {
-        /// The torus face.
-        face: FaceKey,
-        /// The count the sign ladder certified.
-        certified: usize,
-        /// The count the factorization built, or the surface's own at the
-        /// quartic's turns.
-        constructed: usize,
-    },
     /// [`point_in_solid_of`] was asked about a solid the body does not
     /// hold — an arena claim, like [`Self::CorruptFace`].
     NoSuchSolid {
@@ -729,8 +690,7 @@ impl PointInSolidError {
 
     /// A face or edge the door cannot read, refused only where it could
     /// decide the answer: the point on or near it, or a test ray that
-    /// definitely met it where no ray settled; or a ray whose quartic
-    /// against a torus face the kernel read wrong.
+    /// definitely met it where no ray settled.
     pub(crate) fn confined(&self) -> bool {
         matches!(
             self,
@@ -738,7 +698,6 @@ impl PointInSolidError {
                 | Self::EdgeCarrierUnsupported { .. }
                 | Self::SplineCrossingUnread { .. }
                 | Self::WallOutlineUnsupported { .. }
-                | Self::RootCountDisagrees { .. }
         )
     }
 
@@ -805,10 +764,6 @@ impl PointInSolidError {
             Self::WallOutlineUnsupported { .. } => {
                 "a probe ray from the material witness met a cylinder wall edged by a \
                  curve the test cannot read, so the hit cannot be placed on it exactly"
-            }
-            Self::RootCountDisagrees { .. } => {
-                "a probe ray from the material witness met a torus face where the kernel's \
-                 count of its crossings came apart"
             }
             Self::NoSuchSolid { .. } => "the instance's solid key does not resolve",
         }
@@ -968,18 +923,6 @@ impl PointInSolidError {
                  test cannot read could hold it. The solid itself is fine. Recourse: \
                  test a point farther from that wall"
             ),
-            Self::RootCountDisagrees {
-                certified,
-                constructed,
-                ..
-            } => write!(
-                f,
-                "cannot tell what is inside the solid: a test ray met one of its torus faces \
-                 where the crossings built from the ray's equation ({constructed}) disagree \
-                 with the count its signs certify ({certified}), and no other ray settled. \
-                 The solid itself is fine. Recourse: test a point farther from that face; \
-                 {KERNEL_BUG_NOTE}"
-            ),
             Self::NoSuchSolid { .. } => write!(
                 f,
                 "cannot tell what is inside the solid: the body holds no such solid"
@@ -1100,8 +1043,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// on every other member.
         representative: FaceKey,
     },
-    /// A torus face outside a closed group: the same ray/torus quartic as
-    /// [`FaceGeo::Torus`], with each root tested against the face's own
+    /// A torus face outside a closed group: the same ray × torus crossings as
+    /// [`FaceGeo::Torus`]'s, with each tested against the face's own
     /// region, read from its boundary edges ([`crate::torus_region`]).
     /// Like [`FaceGeo::SpherePatch`] this arm is per face.
     TorusPatch {
@@ -1836,7 +1779,7 @@ pub(super) fn torus_elevation<T: Decide>(
         dir: axis,
     }
     .height_and_distance(p);
-    ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius
+    geom_brep::implicit::core_circle_distance((rho, h), major_radius) - minor_radius
 }
 
 /// Is `p` (already in the face's plane) within the face's region —
@@ -3237,9 +3180,7 @@ fn region_hit(
 /// cannot read, and places a hit that only the band puts there on the
 /// face's boundary (a `Zero`, which the count grazes on where it
 /// reaches it) — so a block is one no tolerance moves
-/// ([`RayFault::Blocked`]). [`PointInSolidError::RootCountDisagrees`],
-/// the other confined refusal, is a reading of the ray itself and blocks
-/// it where it is raised ([`torus_crossings`]), never here.
+/// ([`RayFault::Blocked`]).
 fn at_hit(e: PointInSolidError) -> RayFault<PointInSolidError> {
     if e.in_band() {
         RayFault::InBand(e)
@@ -3364,28 +3305,17 @@ const fn oriented(sign: Sign, sense: geom_brep::FaceSense) -> Sign {
 /// **A ray's crossings of torus `face`**, as its walk reads them
 /// ([`TorusRay::crossings`]); none is a definite miss. A touch grazes, and
 /// so does a finder's fault
-/// (`work/splitdoor/ray-lanes-graze-on-a-root-finders-fault.md`). Two
-/// counts of the crossings that disagree block this ray
-/// ([`PointInSolidError::RootCountDisagrees`]): another ray's is another
-/// computation.
+/// (`work/splitdoor/ray-lanes-graze-on-a-root-finders-fault.md`).
 ///
 /// # Errors
 ///
-/// [`RayFault::Graze`] and [`RayFault::Blocked`], as above, and
-/// [`RayFault::InBand`] for a decision in band.
+/// [`RayFault::Graze`], as above, and [`RayFault::InBand`] for a decision in
+/// band.
 fn torus_crossings<T: Decide>(
     face: FaceKey,
     read: Result<Vec<Crossing<T>>, RootRefusal>,
 ) -> Result<Vec<Crossing<T>>, RayFault<PointInSolidError>> {
     read.map_err(|why| match why {
-        RootRefusal::Unsettled(Unsettled::CountDisagrees {
-            certified,
-            constructed,
-        }) => RayFault::Blocked(PointInSolidError::RootCountDisagrees {
-            face,
-            certified,
-            constructed,
-        }),
         RootRefusal::Escalated(diag) => {
             // reader_door: door — a ray, an attempt of the point's reader, ends on a turn in band
             RayFault::InBand(PointInSolidError::Escalated { face, diag })

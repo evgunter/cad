@@ -5,8 +5,8 @@
 //! Sphere}` and refused every torus face as `KindUnsupported` — a
 //! HEALTHY body and a missing capability, and the refusal every
 //! containment door downstream of the pair-scoped operand gate
-//! inherited. The arm this unit lands is the ray×torus QUARTIC, answered
-//! only on a CERTIFIED real-root count, plus the torus chart's own two
+//! inherited. The arm this unit lands is the ray×torus crossings, answered
+//! only on a CERTIFIED count, plus the torus chart's own two
 //! angular windows.
 //!
 //! # The two classes, and why there are only two
@@ -35,21 +35,23 @@
 //!
 //! - **interior / exterior / boundary** on a donut, whose every face is
 //!   a torus face, so nothing else can be answering;
-//! - **the four-root ray**: from the centre of the hole a ray in the
+//! - **the four-crossing ray**: from the centre of the hole a ray in the
 //!   midplane meets the tube FOUR times, at `±(R ± r)`. Every arm before
-//!   this one had at most two roots to fold, and a quartic answered as
-//!   if it were a quadratic reads the hole as material;
+//!   this one had at most two crossings to fold, and a torus answered
+//!   as if it were a quadric reads the hole as material;
 //! - **each window**, on the face class that carries it: a point on the
 //!   torus CARRIER but outside the face's own window is outside the
 //!   solid, not on its boundary;
-//! - **an uncertain root count sets its ray aside rather than
+//! - **an uncertain count sets its ray aside rather than
 //!   answering**, at the tube's top circle — the tangency locus, where
-//!   the plane `h = r` touches the torus along a whole circle and the
-//!   quartic's roots merge — and another ray answers;
+//!   the plane `h = r` touches the torus along a whole circle and a
+//!   ray's crossings merge — and another ray answers;
 //! - **the shell about that circle is the residual one**, measured and
-//!   guarded: the rays the quartic cannot count there are set aside
+//!   guarded: the rays whose crossings cannot be counted there are set aside
 //!   rather than refusing the query, so the circle leaves no shell of
 //!   its own;
+//! - **the faces of one torus beside a groove**: each is read by the whole
+//!   line's crossings of it, so two faces' crossings pair by their place;
 //! - **the consumer unlock**: a disjoint union whose no-crossings
 //!   fallback walks a containment door. Red on main as
 //!   `KindUnsupported { kind: Torus }`, green here;
@@ -65,7 +67,8 @@
 use crate::revolve_common;
 
 use crate::common::approx::band;
-use geom_core::{Band, Point2, Point3, Tol};
+use core::f64::consts::TAU;
+use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use revolve_common::*;
 use sweep::test_support::{brick, finished};
@@ -202,11 +205,11 @@ fn pis(body: &Body<f64>, q: Point3<f64>) -> SolidContainment {
 /// generic 45° surface point and above the tube's top circle alike.
 /// Every probe in this suite clears it by five orders.
 ///
-/// The quartic degenerates on a locus of (point, direction) pairs, and
+/// A ray's crossings merge on a locus of (point, direction) pairs, and
 /// the tube's top and bottom circles, where the tangent plane is
 /// perpendicular to the axis, put part of that locus about the BODY: a
-/// near-horizontal ray from a point above the top circle has two root
-/// pairs merging. Such a ray is set aside and another ray of the
+/// near-horizontal ray from a point above the top circle has two pairs
+/// of them merging. Such a ray is set aside and another ray of the
 /// schedule answers, so the locus leaves no shell wider than the
 /// residual one, which
 /// [`the_clamp_floor_clears_the_shell_about_the_top_circle`] measures.
@@ -275,12 +278,11 @@ fn torus_door_classifies_the_donut_interior_exterior_and_boundary() {
     }
 }
 
-/// **The four-root ray.** From the centre of the hole, a ray in the
-/// midplane meets the tube at `t = ±(R − r)` and `t = ±(R + r)` — four
-/// real roots, two of them ahead of the query. Every earlier arm in this
-/// door had at most two roots to fold, and a quartic folded as if it
-/// were a quadratic answers `In` here: it would see the far wall and
-/// miss the near one.
+/// **The four-crossing ray.** From the centre of the hole, a ray in the
+/// midplane meets the tube at `t = ±(R − r)` and `t = ±(R + r)`, two of
+/// them ahead of the query. Every earlier arm in this door had at most two
+/// crossings to fold, and a torus folded as if it were a quadric answers
+/// `In` here: it would see the far wall and miss the near one.
 ///
 /// The count is not asserted through a private door — it is the geometry
 /// itself: the midplane section of a ring torus is the pair of concentric
@@ -289,7 +291,7 @@ fn torus_door_classifies_the_donut_interior_exterior_and_boundary() {
 /// crossings and reports the hole as free space, and that a probe a
 /// hair's breadth inside the near wall reads `In`.
 #[test]
-fn the_four_root_ray_through_the_hole_reads_the_nearest_wall() {
+fn the_ray_that_crosses_four_times_through_the_hole_reads_the_nearest_wall() {
     let body = donut();
     assert_eq!(
         pis(&body, Point3::origin()),
@@ -297,7 +299,7 @@ fn the_four_root_ray_through_the_hole_reads_the_nearest_wall() {
         "the hole is free space, and every ray from it crosses four walls"
     );
     // Just inside the inner equator, on the same midplane: the same
-    // four-root rays, one wall nearer.
+    // four-crossing rays, one wall nearer.
     let d = away();
     assert_eq!(
         pis(&body, Point3::new(DONUT_R - DONUT_MINOR + d, 0.0, 0.0)),
@@ -477,14 +479,15 @@ fn both_windows_trim_the_quarter_spool() {
     );
 }
 
-/// **An uncertain root count sets its ray aside rather than answering.**
+/// **An uncertain count sets its ray aside rather than answering.**
 ///
 /// The plane `h = r` is TANGENT to the torus along its whole top circle,
 /// so a query point on the axis-parallel line through that circle sees
-/// near-horizontal rays whose root pairs have merged: the quartic's
-/// discriminant lands in the band (`topo`'s `torus_predicate_rows` reaches
-/// it at the tangent pose). Such a ray answers nothing — not a guessed
-/// parity, and not a miss — and another ray of the schedule answers.
+/// near-horizontal rays whose crossings have merged in pairs: the ray's
+/// side of the tube where it comes nearest lands in the band (`topo`'s
+/// `torus_predicate_rows` reaches it at the tangent pose). Such a ray
+/// answers nothing — not a guessed parity, and not a miss — and another ray
+/// of the schedule answers.
 /// Walked in from a distance the door answers at, every probe clear of
 /// the residual band reads `Out` above the circle and `In` below it. The
 /// probes below are the ones a miss would get wrong: there the `+x` ray,
@@ -508,6 +511,90 @@ fn an_uncertain_root_count_sets_its_ray_aside() {
             "{d:e} below the tube's top circle"
         );
         d /= 1.02;
+    }
+}
+
+/// **A ray reads each face of one torus by the torus's own crossings**: the
+/// donut with a groove round its outer side and one round its inner, whose
+/// four torus faces lie on one surface, read at points in it, in the grooves
+/// and about them, against the solid's own inequalities. `solid_contain` pairs
+/// the crossings of the faces on one surface by their place in the door's
+/// list, so the list must be the whole line's for each. Red where a face's
+/// list leaves one out.
+#[test]
+fn a_grooved_rings_faces_share_their_torus_crossings() {
+    let tol = Tol::witness();
+    let (half, floor) = (0.3 * DONUT_MINOR, 0.5 * DONUT_MINOR);
+    let washer = |from: f64, to: f64| {
+        let at = [(from, -half), (to, -half), (to, half), (from, half)];
+        let round = bulge_loop(at.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec());
+        revolve(&validated(vec![round]), axis_y(), Revolution::Full, tol)
+            .unwrap()
+            .body
+    };
+    let cut = |from: &topo::AtRestBody<f64>, tool| match topo::subtract(from, &tool, tol) {
+        Ok(topo::BooleanResult::Body(out)) => out.body,
+        other => panic!("the groove is cut: {other:?}"),
+    };
+    let ring = topo::finish(topo::Built::of(donut()), tol).unwrap();
+    let once = cut(&ring, washer(DONUT_R + floor, DONUT_R + 2.0 * DONUT_MINOR));
+    let grooved = cut(&once, washer(DONUT_R - 2.0 * DONUT_MINOR, DONUT_R - floor));
+    let mut on = std::collections::HashMap::new();
+    for (_, face) in grooved.faces() {
+        *on.entry(face.surface).or_insert(0) += 1;
+    }
+    assert_eq!(on.values().max(), Some(&4), "the faces left of the tube");
+
+    let mut rng = test_utils::fuzz::Rng::from_seed(0x6700);
+    for _ in 0..600 {
+        let (u, v) = (rng.range(0.0, TAU), rng.range(0.0, TAU));
+        let out = Vec3::new(u.cos(), 0.0, u.sin());
+        let off = (out * v.cos() + Vec3::unit_y() * v.sin()) * (DONUT_MINOR * rng.range(0.05, 1.5));
+        let q = Point3::origin() + out * DONUT_R + off;
+        // How far inside the tube and outside both grooves, or not.
+        let in_groove = (half - q.y.abs()).min((q.x.hypot(q.z) - DONUT_R).abs() - floor);
+        let depth = (-donut_clearance(q)).min(-in_groove);
+        if depth.abs() < 20.0 * tol.eps() {
+            continue;
+        }
+        let want = if depth > 0.0 {
+            SolidContainment::In
+        } else {
+            SolidContainment::Out
+        };
+        assert_eq!(pis(&grooved, q), want, "{q:?}, {depth:e} deep");
+    }
+}
+
+/// **The centre of a nearly closed ring reads outside**: the outer half of a
+/// ring whose tube all but reaches its axis, bored to the tube's middle, so
+/// every face is half a metre from the centre. Each ray from there passes the
+/// carrier's inner side within the gap. Red where a ray is set aside for being
+/// near the carrier at a place that the face does not hold, up to a gap of
+/// `√ε` or so.
+#[test]
+fn the_centre_of_a_nearly_closed_ring_reads_outside() {
+    let minor = 0.5;
+    for gap in [12.0, 1e2, 1e4, 1e6] {
+        let major = minor + gap * Tol::witness().eps();
+        let outer = bulge_loop(vec![
+            (Point2::new(major, -minor), 1.0),
+            (Point2::new(major, minor), 0.0),
+        ]);
+        let half = revolve(
+            &validated(vec![outer]),
+            axis_y(),
+            Revolution::Full,
+            Tol::witness(),
+        )
+        .unwrap()
+        .body
+        .into_body();
+        assert_eq!(
+            pis(&half, Point3::origin()),
+            SolidContainment::Out,
+            "the tube {gap} ε short of the axis"
+        );
     }
 }
 
@@ -564,7 +651,7 @@ fn top_circle_shell(body: &Body<f64>, b: Band) -> f64 {
 ///    off the body's own vertices;
 /// 2. the shell about the top circle is still the residual one — no
 ///    wider than the band — at the drawn ε, and LINEAR in ε at two
-///    fixed bands: a ray the quartic cannot count that refused the query
+///    fixed bands: a ray whose crossings cannot be counted that refused the query
 ///    again would widen it past the band, by the cube root of `K·ε` it
 ///    measured when it did;
 /// 3. the floor still CLEARS that shell.
@@ -583,7 +670,7 @@ fn the_clamp_floor_clears_the_shell_about_the_top_circle() {
     assert!(
         shell <= band().escalate(),
         "the shell {shell:e} about the tube's top circle is wider than the residual \
-         band {:e}: a ray the quartic cannot count refuses the query again",
+         band {:e}: a ray whose crossings cannot be counted refuses the query again",
         band().escalate()
     );
     // (2b) the EXPONENT, at two fixed bands three decades apart: linear

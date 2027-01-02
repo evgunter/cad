@@ -308,18 +308,18 @@ fn donut() -> AtRestBody<f64> {
     finished("the donut", donut, Tol::witness())
 }
 
-/// **A segment through the tube is pierced at both quartic roots, one
+/// **A segment through the tube is pierced at both crossings, one
 /// in each half of the donut.** The bar runs along `z` at `y ≈ 0.3`,
 /// from the hole (`z = 1`) to beyond the ring (`z = 3`): both ends are
 /// OUTSIDE the tube, so each of its four long edges is a
 /// `(Positive, Positive)` span whose residual dips through the tube —
 /// the belly the cylinder's convex bound covers and the torus's
-/// non-convex residual does not. The certified quartic finds both
-/// roots; each edge is split once in the donut's inner face and once
-/// in its outer face, so the sweep mints eight fragments. A missed root
+/// non-convex residual does not. The line's crossings with the
+/// torus are both found; each edge is split once in the donut's inner face and once
+/// in its outer face, so the sweep mints eight fragments. A missed crossing
 /// mints fewer; a skipped belly mints none.
 #[test]
-fn a_segment_through_the_tube_is_pierced_at_both_quartic_roots() {
+fn a_segment_through_the_tube_is_pierced_at_both_crossings() {
     let d = donut();
     let b = bar((-0.05, 0.05), (0.25, 0.35), (1.0, 3.0));
     let original: Vec<_> = b.edges().map(|(k, _)| k).collect();
@@ -354,13 +354,13 @@ fn a_segment_through_the_tube_is_pierced_at_both_quartic_roots() {
 /// `(Negative, Negative)` span, which a convex residual would clear at
 /// its endpoints and a torus's does not — the line leaves the tube,
 /// runs through the hole and re-enters, both times through the donut's
-/// INNER face. The quartic splits each long edge at both roots, so the
+/// INNER face. Each long edge is split at both crossings, so the
 /// sweep mints eight fragments.
 ///
 /// The middle fragment of each edge is a chord with both ends on the
 /// carrier, and it is also tested against the donut's OUTER face, whose
 /// box spans the hole. There the `(Zero, Zero)` arm gets
-/// `NoInterior` from the quartic and both ends certified `Elsewhere` by
+/// `NoInterior` from the crossings and both ends certified `Elsewhere` by
 /// the chart trim: the chord meets the outer face nowhere, so it is no
 /// event there. Nothing lands on the outer face — a chord recorded
 /// against it would be an incidence that does not exist.
@@ -424,7 +424,7 @@ fn a_chord_across_the_hole_is_pierced_not_passed() {
 /// `(Zero, Zero)` span: the long edges cross the hole; of the end
 /// squares' edges, the two along `x` dip toward the axis, out of the
 /// tube into the hole, and the two along `y` keep a constant `ρ` and run
-/// INSIDE the tube; and no quartic root lies strictly inside any of
+/// INSIDE the tube; and no crossing lies strictly inside any of
 /// them. (The lens those inside edges bound is what the union cannot
 /// yet see: `work/germ/torus-face-meeting-a-partner-only-in-an-interior-loop-while-crossings-exist-elsewhere`.) Against the inner face each edge's
 /// corners are `In`, so every edge records there, and those records are
@@ -662,16 +662,15 @@ fn the_torus_waisted_union_builds_like_the_cylinder_control() {
 }
 
 // -------------------------------------------------------------------
-// A certified root the landing point contradicts keeps the door.
+// A certified crossing the landing point contradicts keeps the door.
 // -------------------------------------------------------------------
 
 /// **A bar through the tube is never answered as disjoint.** A near-
-/// perpendicular pose puts a certified quartic root a hair off the
-/// tube, and the landing point then reads definitely OFF the carrier.
-/// That used to be taken for "outside this face's trim", the root was
-/// stepped over, and the union came back as an assembly of two solids
-/// that overlap. Whatever the band does with this pose, it must not
-/// be that: it refuses, or seams the two into one valid solid.
+/// perpendicular pose whose crossing, landed a hair off the tube, reads
+/// definitely OFF the carrier. Taken for "outside this face's trim" the
+/// crossing is stepped over, and the union comes back as an assembly of
+/// two solids that overlap. Whatever the band does with this pose, it must
+/// not be that: it refuses, or seams the two into one valid solid.
 #[test]
 fn a_near_perpendicular_bar_through_the_tube_never_comes_back_disjoint() {
     let d = geom_core::Vec3::new(
@@ -754,8 +753,8 @@ fn a_rod_inside_the_tube_is_not_passed_silently() {
 }
 
 /// **A grazing line keeps the door.** A rod along `y` whose edge
-/// touches the donut's outer equator at one point — a double root, a
-/// root count the quartic cannot certify — must refuse typed at the
+/// touches the donut's outer equator at one point — two crossings in one,
+/// whose count cannot be certified — must refuse typed at the
 /// crossing layer. An uncertain count read as a miss would pass the
 /// rod as clear.
 #[test]
@@ -769,7 +768,7 @@ fn a_rod_grazing_the_outer_equator_refuses_at_the_crossing_layer() {
         None,
         Tol::witness(),
     )
-    .expect_err("a tangent line has no certified root count");
+    .expect_err("a tangent line has no certified count of crossings");
     assert!(
         matches!(
             err,
@@ -782,14 +781,12 @@ fn a_rod_grazing_the_outer_equator_refuses_at_the_crossing_layer() {
     );
 }
 
-/// **A tilted segment through the tube, off the midplane** — the
-/// quartic's FERRARI arm (`e = d·a ≠ 0`, so the odd coefficient is
-/// definite and the resolvent cubic is solved), where every row above
-/// runs the biquadratic arm. The bar climbs from the hole to beyond the
+/// **A tilted segment through the tube, off the midplane**, neither square
+/// to the axis nor along it, as every row above is. The bar climbs from the hole to beyond the
 /// ring; each of its four long edges crosses the inner half and the
 /// outer half once, so the sweep mints eight fragments.
 #[test]
-fn a_tilted_segment_through_the_tube_is_pierced_on_the_ferrari_arm() {
+fn a_tilted_segment_through_the_tube_is_pierced_at_both_crossings_too() {
     let d = donut();
     let dir = geom_core::Vec3::new(0.0, 0.3, 1.0).normalize();
     let b = framed_bar(Point3::new(0.0, 0.25, 2.0), dir, -1.0, 1.0, 0.02);

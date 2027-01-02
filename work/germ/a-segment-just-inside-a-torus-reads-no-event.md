@@ -44,3 +44,8 @@ span).
 
 `curve_face::cross` now reads each span end against the surface (C5: an end the band reads in its gap owns no meeting, ruled on PR 9733). The generic segment `6ε` under the top, its ends about `6ε` deep and in the gap, refuses instead of reading no event (`section_cert_touch_doors_rows::a_segment_just_inside_the_torus_with_its_ends_in_the_gap_refuses`). A segment whose ends stand decided inside, past `Kε`, while its middle rises into the band is owed nothing at its ends and still reads as before: this row stays open for it.
 
+## 2027-01-02: what PR 12486 changes here
+
+The line's count is read by its side of the tube at each turn, in metres. So
+the whole line of this row, 4 ε to 9 ε deep at its shallowest, is refused and not
+given two roots past the span.

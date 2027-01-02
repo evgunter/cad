@@ -2,8 +2,10 @@
 id: the-ray-torus-quartic-readings-have-no-admission-family
 kind: issue
 title: the ray×torus quartic's readings in solid_contain have no admission-floor family test
-status: open
+status: closed
 opened: 2026-12-18
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -12,3 +14,11 @@ opened: 2026-12-18
 What is owed: a family test for the quartic's coefficients (or a showing that the exact read on f64 coefficients needs none, because the decision is taken on the rounded coefficients as data), measured in u·D against the 32 the floor allows.
 
 Found by the implementer of `the-admission-floor-is-a-distance-budget-at-the-box-diagonal`, which lists the families it built in its PR body.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+So there is no reading of coefficients to hold to the floor.

@@ -983,7 +983,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             R::RayConeIncidence
-            | R::RayTorusTurn
             | R::RootOffFace
             | R::Advance
             | R::Denom
@@ -7603,7 +7602,6 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> std::borrow::Cow<'sta
         }
         U::Exhausted => "its crossings could not be counted within the walk's budget",
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
-        U::Unparted => "its crossings are too near one another to be told apart",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {

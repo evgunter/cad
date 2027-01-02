@@ -34,7 +34,7 @@ fn placed(body: &Body<f64>, place: &Affine3<f64>, tol: Tol) -> Body<f64> {
 
 /// A ring of radii `1.5 m` and `1.5 / 300 m` about `+y`, and points 12 to 60 ε
 /// off its outer side and as far inside it. Red at ε = 1e-9 and
-/// finer where a root is the quartic's own.
+/// finer where a crossing is placed by the roots of the line's quartic.
 #[test]
 fn a_point_beside_a_thin_ring_reads_outside_it() {
     let tol = Tol::witness();
@@ -77,7 +77,7 @@ fn a_point_beside_a_thin_ring_reads_outside_it() {
 /// clear of each other where they face, up the side of each tube, and points in the first
 /// whose ray leaves it there and enters the second. Each wall is a ring's, so
 /// their order along the ray rests on both places. Red at ε = 1e-9 and finer
-/// where a root is the quartic's own.
+/// where a crossing is placed by the roots of the line's quartic.
 #[test]
 fn a_point_in_a_ring_cavity_beside_its_twin_is_out_of_the_material() {
     let tol = Tol::witness();
@@ -124,4 +124,40 @@ fn a_point_in_a_ring_cavity_beside_its_twin_is_out_of_the_material() {
     }
     assert!(read > 100, "{read} read");
     assert!(wrong.is_empty(), "{} of {read}: {wrong:?}", wrong.len());
+}
+
+/// **A point in a ring cavity reads outside the body**, where the cavity's wall is
+/// a few tens of ε under a flat face and a ray along the ring's axis crosses it
+/// twice, no deeper than that. Red where a ray's count loses such a pair.
+#[test]
+fn a_point_in_a_ring_cavity_by_a_face_reads_outside() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let (major, minor) = (300.0, 0.1);
+    let plain = ring((major, minor), tol);
+    let mut rng = Rng::from_seed(77);
+    for _ in 0..12 {
+        let face = major + minor + eps * rng.range(12.0, 60.0);
+        let mut body: Body<f64> = brick(
+            (-2.0 * major, 2.0 * major),
+            (-major, major),
+            (-2.0 * major, face),
+            tol,
+        );
+        let solids: Vec<_> = body.solids().map(|(key, _)| key).collect();
+        topo::insert_voids(&mut body, &solids, plain.clone(), &void_evidence(&plain)).unwrap();
+        let sign = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let by = sign * rng.log_uniform(1e-8, 1e-2);
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), by);
+        let body = placed(&body, &turn, tol);
+        for _ in 0..100 {
+            let deep = (eps * rng.log_uniform(12.0, 1e9)).min(1.9 * minor);
+            let round = rng.range(-1.0, 1.0) * 3.0 * ((2.0 * deep / major).sqrt() + by.abs());
+            let far = major + minor - deep;
+            let q = turn.transform_point(Point3::new(far * round.sin(), 0.0, far * round.cos()));
+            let got = topo::point_in_solid(&body, q, band, tol).unwrap();
+            assert_eq!(got, SolidContainment::Out, "{} ε deep", deep / eps);
+        }
+    }
 }

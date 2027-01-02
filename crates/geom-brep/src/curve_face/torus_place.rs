@@ -1,10 +1,6 @@
 //! **Where a line crosses a torus**, read on the line's own distance to it.
 //!
-//! The line's quartic ([`super::line_quadric::LineTorusQuartic`]) says how many
-//! crossings there are. Its roots are no places: its coefficients are
-//! differences of terms in `R²` and `R⁴`, so they move a root by a rounding of
-//! `R²/r`, and its biquadratic arm solves a neighbouring quartic. Here they
-//! only say where to look. A crossing is a zero of
+//! A crossing is a zero of
 //!
 //! ```text
 //! g(t) = √((ρ − R)² + z²) − r
@@ -15,60 +11,66 @@
 //! cancels nothing of the size of `R²`, so a crossing on it is off by a
 //! rounding of the point over the line's sine there.
 //!
-//! **Every crossing is held, and none twice.** The quartic's roots in order are
-//! parted half way between each two. In each window `g` has opposite signs at
-//! the two ends, or nothing is answered, so each holds a crossing; the windows
-//! are disjoint and as many as the certified count, so each holds one.
+//! **How many there are, and a part of the line about each, is what the places
+//! where `g` turns say** ([`super::torus_turns`]). Here each is placed.
 //!
 //! **At an enclosure the crossing is shown to be in the answer**
 //! ([`LineOnTorus::held`]), at every member of the inputs' box. The search only
 //! proposes, and its comparisons are on numbers it chose, the same at every
-//! member. What is read of the box is the two signs at each window's ends and
-//! the inclusion, and each holds at every member or refuses.
+//! member. What is read of the box is the inclusion, and it holds at every
+//! member or refuses.
 
-use geom_core::{Decide, UnitVec3, Vec3, bracket_mid};
+use geom_core::{Band, Decide, Vec3, bracket_mid};
 
-use crate::roots::{Found, RootRefusal, Roots, Unsettled};
+use super::line_quadric::TorusCrossing;
+use crate::roots::{RootRefusal, Unsettled};
 
-/// A line stated from a torus's centre, against the torus.
+/// A line stated from a torus's centre, against the torus: each part of it
+/// along the axis and across it by itself, so that a stretch of the line is no
+/// wider across than the line leans.
 pub(super) struct LineOnTorus<T: Decide> {
-    from_centre: Vec3<T>,
-    dir: UnitVec3<T>,
-    axis: UnitVec3<T>,
-    major: T,
-    minor: T,
+    /// Where `t = 0` is: its height along the axis and its offset across it.
+    height: T,
+    offset: Vec3<T>,
+    /// The same two parts of the line's direction.
+    climb: T,
+    pub(super) leaning: Vec3<T>,
+    /// How far along the line `t = 0` is from its point nearest the centre.
+    pub(super) along: T,
+    pub(super) major: T,
+    pub(super) minor: T,
 }
 
 /// `g` at a parameter, positive outside the tube, and its rate `g′` along the
 /// line.
 #[derive(Clone, Copy)]
-struct Standing<T> {
-    off: T,
-    rate: T,
+pub(super) struct Standing<T> {
+    pub(super) off: T,
+    pub(super) rate: T,
 }
 
-/// What the search reads of a [`Standing`]: `g`'s ends, one number at a point
-/// scalar, and the middle of Newton's step.
+/// What a search reads at a place: the ends of the value whose zero it is
+/// after, one number at a point scalar, and the middle of Newton's step to it.
 #[derive(Clone, Copy, PartialEq)]
-struct Told {
-    off: (f64, f64),
+pub(super) struct Told {
+    ends: (f64, f64),
     step: f64,
 }
 
 impl Told {
-    fn of<T: Decide>(standing: Standing<T>) -> Option<Self> {
+    pub(super) fn of<T: Decide>(value: T, rate: T) -> Option<Self> {
         Some(Self {
-            off: standing.off.structure_ends()?.pair(),
-            step: (standing.off / standing.rate).middle().unwrap_or(f64::NAN),
+            ends: value.structure_ends()?.pair(),
+            step: (value / rate).middle().unwrap_or(f64::NAN),
         })
     }
 
-    /// Whether `g` reads outside the tube, or inside it; `None` where it does
-    /// not read apart from zero.
-    fn outside(self) -> Option<bool> {
-        if self.off.0 > 0.0 {
+    /// Whether the value reads positive, or negative; `None` where it does not
+    /// read apart from zero.
+    fn positive(self) -> Option<bool> {
+        if self.ends.0 > 0.0 {
             Some(true)
-        } else if self.off.1 < 0.0 {
+        } else if self.ends.1 < 0.0 {
             Some(false)
         } else {
             None
@@ -76,146 +78,71 @@ impl Told {
     }
 }
 
-/// The part of the line that holds one crossing: its ends, and whether the
-/// line comes into the tube there or leaves it.
+/// A part of the line that holds one zero of a value: its ends, and whether
+/// the value is positive before it and negative past it.
 #[derive(Clone, Copy)]
-struct Window {
-    ends: (f64, f64),
-    enters: bool,
+pub(super) struct Window {
+    pub(super) ends: (f64, f64),
+    pub(super) falls: bool,
 }
 
 impl<T: Decide> LineOnTorus<T> {
     /// `line` against the torus of radii `major` and `minor` about `torus`, its
     /// centre and axis.
     pub(super) fn new(line: geom::Line<T>, torus: geom::Line<T>, (major, minor): (T, T)) -> Self {
+        let (from, dir, k) = (line.origin - torus.origin, line.dir.get(), torus.dir.get());
+        let (height, climb) = (from.dot(k), dir.dot(k));
         Self {
-            from_centre: line.origin - torus.origin,
-            dir: line.dir,
-            axis: torus.dir,
+            height,
+            offset: from - k * height,
+            climb,
+            leaning: dir - k * climb,
+            along: from.dot(dir),
             major,
             minor,
         }
     }
 
-    /// **The line's crossings with the torus**, ascending, one near each of
-    /// `roots`, the certified count of them (module docs).
+    /// **The line's crossings with the torus**, in order: one in each part of the
+    /// line that [`Self::parts`] says holds one.
     ///
     /// # Errors
     ///
-    /// [`Unsettled::Unparted`]: a window's ends do not read on either side of
-    /// the tube. [`Unsettled::Reach`]: the crossing in one is not shown to be
-    /// anywhere in it.
-    pub(super) fn crossings<const N: usize>(
-        &self,
-        roots: &Found<T, N>,
-    ) -> Result<Roots<T, N>, RootRefusal> {
-        let mut near = Vec::with_capacity(N);
-        for root in roots.roots() {
-            near.push(root.middle().ok_or(Unsettled::Reach)?);
+    /// Those of [`Self::parts`]. [`Unsettled::Reach`]: the crossing in one is
+    /// not shown to be anywhere in it.
+    pub(super) fn crossings(&self, band: Band) -> Result<Vec<TorusCrossing<T>>, RootRefusal> {
+        let (parts, clear) = self.parts(band)?;
+        let mut crossings = Vec::with_capacity(parts.len());
+        for (near, window) in parts {
+            let at = sought(near, window, |t| {
+                let here = self.standing(placed(t));
+                Told::of(here.off, here.rate)
+            });
+            let inner = |end: f64, clear: f64| end.total_cmp(&clear).is_ne().then(|| placed(end));
+            crossings.push(TorusCrossing {
+                t: self.held(at, window).ok_or(Unsettled::Reach)?,
+                enters: window.falls,
+                between: (inner(window.ends.0, clear.0), inner(window.ends.1, clear.1)),
+            });
         }
-        near.sort_by(f64::total_cmp);
-        let whole = (self.major + self.minor).middle().ok_or(Unsettled::Reach)?;
-        let mut answers = Vec::with_capacity(N);
-        for (i, &at) in near.iter().enumerate() {
-            // A root is within the ring's own reach `R + r` of the line's nearest
-            // point to its centre, so four of them past it is outside the tube.
-            let lo = match i.checked_sub(1) {
-                Some(before) => bracket_mid((near[before], at)),
-                None => at - 4.0 * whole,
-            };
-            let hi = match near.get(i + 1) {
-                Some(&after) => bracket_mid((at, after)),
-                None => at + 4.0 * whole,
-            };
-            let window = Window {
-                ends: (lo, hi),
-                enters: i % 2 == 0,
-            };
-            let at = self.sought(at, window)?;
-            answers.push(self.held(at, window).ok_or(Unsettled::Reach)?);
-        }
-        Ok(Roots::of(&answers).unwrap_or_else(|| unreachable!("one crossing a root")))
+        Ok(crossings)
+    }
+
+    /// The point at `t` as it stands off the axis.
+    pub(super) fn across(&self, t: T) -> Vec3<T> {
+        self.offset + self.leaning * t
     }
 
     /// The distance off the tube at `t`, and its rate.
-    fn standing(&self, t: T) -> Standing<T> {
-        let (d, k) = (self.dir.get(), self.axis.get());
-        let at = self.from_centre + d * t;
-        let z = at.dot(k);
-        let across = at - k * z;
+    pub(super) fn standing(&self, t: T) -> Standing<T> {
+        let (across, z) = (self.across(t), self.height + self.climb * t);
         let rho = across.norm();
         let past = rho - self.major;
-        let from_core = (past.powi(2) + z.powi(2)).sqrt();
+        let from_core = crate::implicit::core_circle_distance((rho, z), self.major);
         Standing {
             off: from_core - self.minor,
-            rate: (past * across.dot(d) / rho + z * d.dot(k)) / from_core,
+            rate: (past * across.dot(self.leaning) / rho + z * self.climb) / from_core,
         }
-    }
-
-    /// **The place in `window` where `g` changes sign**, from `at`: a proposal,
-    /// which [`Self::held`] reads.
-    ///
-    /// It takes Newton's step while each is at most half of the last. Where one
-    /// is not, the place is a rounding from the crossing and the window's other
-    /// end may be far, so it strides that step twice as long, and twice again,
-    /// until it is past the crossing. Where a stride leaves the window or is no
-    /// number, the next place is the window's half. It stops early where `g`
-    /// does not read apart from zero (at a point scalar, where it is zero), and
-    /// where `g` reads at a new place what it reads at the end that the place
-    /// would replace: nothing between the two is told apart, however fine the
-    /// numbers are there.
-    ///
-    /// It ends by what it loops on: a place strictly between the window's ends,
-    /// which then becomes one of them. Each turn leaves fewer numbers between
-    /// them, and where none is left there is no place to read.
-    ///
-    /// # Errors
-    ///
-    /// [`Unsettled::Unparted`]: `g` does not read on either side of the tube at
-    /// the window's two ends, at every member of the inputs' box.
-    fn sought(&self, mut at: f64, window: Window) -> Result<f64, Unsettled> {
-        let read = |t: f64| Told::of(self.standing(placed(t)));
-        let (mut lo, mut hi) = window.ends;
-        let side = |t: f64| read(t).and_then(Told::outside);
-        if side(lo) != Some(window.enters) || side(hi) != Some(!window.enters) {
-            return Err(Unsettled::Unparted);
-        }
-        // What was read where each end stands, once a place has become it.
-        let (mut read_lo, mut read_hi) = (None, None);
-        let (mut last, mut stride) = (f64::INFINITY, 1.0);
-        if !(lo < at && at < hi) {
-            at = bracket_mid((lo, hi));
-        }
-        while lo < at && at < hi {
-            let here = read(at).ok_or(Unsettled::Reach)?;
-            let Some(outside) = here.outside() else { break };
-            let (end, read_end) = if outside == window.enters {
-                (&mut lo, &mut read_lo)
-            } else {
-                (&mut hi, &mut read_hi)
-            };
-            if *read_end == Some(here) {
-                break;
-            }
-            (*end, *read_end) = (at, Some(here));
-            stride = if here.step.abs() <= 0.5 * last {
-                1.0
-            } else {
-                2.0 * stride
-            };
-            last = here.step.abs();
-            let next = at - stride * here.step;
-            if next == at {
-                break;
-            }
-            at = if lo < next && next < hi {
-                next
-            } else {
-                (last, stride) = (f64::INFINITY, 1.0);
-                bracket_mid((lo, hi))
-            };
-        }
-        Ok(at)
     }
 
     /// **The crossing about the place `c`**: `c − g(c)/g′(X)`, `X` a stretch
@@ -236,20 +163,37 @@ impl<T: Decide> LineOnTorus<T> {
     /// members of boxes drawn at large and 9,600 beside a tangency, none was
     /// missed by the first guess's answer. They are here for the argument.
     ///
-    /// At a point scalar `X` is `c`, and this is Newton's step from it. At a
-    /// dual the tangent is that of the crossing, `−∂g/g′`: read over `X` where
-    /// the value is read so.
+    /// **At a point scalar the answer is a place, and it is on the line and the
+    /// torus to a rounding**: the search's, or Newton's step from it where the
+    /// distance reads less there. Along the line it is as near the crossing as
+    /// the distance is steep there, and no nearer (`crates/geom-core/README.md`,
+    /// DL5.2). Where the line's distance has an inflection on the tube, `g′` is
+    /// a rounding at the crossing and Newton's step a rounding over a rounding,
+    /// which may be anywhere. So it is read before it is taken.
+    ///
+    /// At a dual the tangent is that of the crossing, `−∂g/g′`: about the place
+    /// that is answered at a point scalar, and over `X` where the value is read
+    /// so.
     ///
     /// `None` where the answer is not in `window`, or `g′` reaches zero on `X`.
-    fn held(&self, at: f64, window: Window) -> Option<T> {
+    pub(super) fn held(&self, at: f64, window: Window) -> Option<T> {
+        let (first, last) = window.ends;
         let c = placed::<T>(at);
         let here = self.standing(c);
         let step = c - here.off / here.rate;
-        let (mut lo, mut hi) = step.structure_ends()?.pair();
-        let (first, last) = window.ends;
-        if lo.total_cmp(&hi).is_eq() {
-            return (first < lo && lo < last).then_some(step);
+        if reads_numbers::<T>() {
+            let miss = |at: f64| {
+                let off = self.standing(placed(at)).off.middle();
+                off.map_or(f64::INFINITY, f64::abs)
+            };
+            let nearer = |step: &f64| first < *step && *step < last && miss(*step) < miss(at);
+            let place = step.middle().filter(nearer).unwrap_or(at);
+            let here = self.standing(placed(place));
+            let moves = (here.off - placed(here.off.middle()?)) / here.rate;
+            moves.middle()?;
+            return (first < place && place < last).then(|| placed::<T>(place) - moves);
         }
+        let (mut lo, mut hi) = step.structure_ends()?.pair();
         let (mut from, mut to) = (at, at);
         loop {
             let grown = (
@@ -271,8 +215,74 @@ impl<T: Decide> LineOnTorus<T> {
     }
 }
 
+/// **The place in `window` where a value changes sign**, from `at`: a
+/// proposal, and what it is used for reads it again.
+///
+/// It takes Newton's step while each is at most half of the last. Where one is
+/// not, the place is a rounding from the zero and the window's other end may be
+/// far, so it strides that step twice as long, and twice again, until it is
+/// past the zero. Where a stride leaves the window or is no number, the next
+/// place is the window's half. It stops early where the value does not read
+/// apart from zero (at a point scalar, where it is zero) or reads as no number,
+/// and where it reads at a new place what it reads at the end that the place
+/// would replace: nothing between the two is told apart, however fine the
+/// numbers are there.
+///
+/// It ends by what it loops on: a place strictly between the window's ends,
+/// which then becomes one of them. Each turn leaves fewer numbers between them,
+/// and where none is left there is no place to read.
+pub(super) fn sought(mut at: f64, window: Window, read: impl Fn(f64) -> Option<Told>) -> f64 {
+    let (mut lo, mut hi) = window.ends;
+    // What was read where each end stands, once a place has become it.
+    let (mut read_lo, mut read_hi) = (None, None);
+    let (mut last, mut stride) = (f64::INFINITY, 1.0);
+    if !(lo < at && at < hi) {
+        at = bracket_mid((lo, hi));
+    }
+    while lo < at && at < hi {
+        let Some(here) = read(at) else { break };
+        let Some(positive) = here.positive() else {
+            break;
+        };
+        let (end, read_end) = if positive == window.falls {
+            (&mut lo, &mut read_lo)
+        } else {
+            (&mut hi, &mut read_hi)
+        };
+        if *read_end == Some(here) {
+            break;
+        }
+        (*end, *read_end) = (at, Some(here));
+        stride = if here.step.abs() <= 0.5 * last {
+            1.0
+        } else {
+            2.0 * stride
+        };
+        last = here.step.abs();
+        let next = at - stride * here.step;
+        if next == at {
+            break;
+        }
+        at = if lo < next && next < hi {
+            next
+        } else {
+            (last, stride) = (f64::INFINITY, 1.0);
+            bracket_mid((lo, hi))
+        };
+    }
+    at
+}
+
+/// **Whether the scalar reads each value as one number**, so that a stretch of
+/// the line is a place of it.
+pub(super) fn reads_numbers<T: Decide>() -> bool {
+    T::between(T::zero(), T::one())
+        .structure_ends()
+        .is_some_and(|ends| ends.lo().total_cmp(&ends.hi()).is_eq())
+}
+
 /// **The step from a place to the scalar**: a parameter that the search chose
 /// to read at.
-fn placed<T: Decide>(t: f64) -> T {
+pub(super) fn placed<T: Decide>(t: f64) -> T {
     T::from_place(t)
 }

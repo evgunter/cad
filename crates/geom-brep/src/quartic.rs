@@ -228,8 +228,8 @@ fn cbrt<T: geom_core::Real>(x: T) -> T {
 /// cubic then has a TRIPLE root, i.e. a zero discriminant, which this
 /// branch's caller has decided definitely negative. And if a rounding
 /// ever did produce it, the NaN is loud where it lands: the caller's
-/// `LineQuadricRead::TorusSplitLead` reads a NaN margin as `Invalid` and
-/// escalates, rather than returning a plausible root.
+/// `split_lead` row reads a NaN margin as `Invalid` and escalates, rather
+/// than returning a plausible root.
 fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: bool) -> T {
     let three = T::from_f64(3.0);
     let two = T::from_f64(2.0);
@@ -259,26 +259,6 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
     let d = x - shift;
     let pair = (x / two + shift).powi(2) + T::from_f64(0.75) * (big_a + big_b).powi(2);
     (d.powi(3) - c0) / (d.powi(2) + pair)
-}
-
-/// **Where the depressed monic quartic `y⁴ + p y² + q̂ y + s` turns**: the
-/// real roots of `y³ + (p/2) y + q̂/4`, one or three, in order. Two that
-/// rounding cannot tell from a double root are left out.
-pub(crate) fn depressed_quartic_turns(p: f64, q_hat: f64) -> Vec<f64> {
-    let (c1, c0) = (p / 2.0, q_hat / 4.0);
-    let three_real = -4.0 * c1.powi(3) - 27.0 * c0.powi(2) > 0.0;
-    let first = cubic_largest_real_root(0.0, c1, c0, three_real);
-    // `y³` alone, whose one root is zero, is that finder's `0/0`.
-    let first = if c1 == 0.0 && c0 == 0.0 { 0.0 } else { first };
-    let mut turns = vec![first];
-    // The other two are the roots of `y² + y₁ y + (y₁² + p/2)`.
-    let spread = -3.0 * first.powi(2) - 4.0 * c1;
-    if three_real && spread > 0.0 {
-        let half = spread.sqrt() / 2.0;
-        turns.extend([-first / 2.0 - half, -first / 2.0 + half]);
-    }
-    turns.sort_by(f64::total_cmp);
-    turns
 }
 
 /// **The certified real roots of the depressed monic quartic**
@@ -320,8 +300,7 @@ pub(crate) fn depressed_quartic_turns(p: f64, q_hat: f64) -> Vec<f64> {
 /// off it would be the rounding's. Read exactly, the count a definite
 /// sign certifies is the coefficients' own; where `Δ` or `D` overflows
 /// both are poison and rung 1 escalates. What the coefficients' formation lost is
-/// the caller's
-/// (`work/inside/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`).
+/// the caller's.
 ///
 /// # The ladder, rung by rung
 ///
@@ -342,11 +321,9 @@ pub(crate) fn depressed_quartic_turns(p: f64, q_hat: f64) -> Vec<f64> {
 ///    `q̂` that is small rather than zero, and it then solves the quartic
 ///    with `q̂` SET to zero: the nearby quartic, not the posed one. The
 ///    root error is first order in the dropped term, `≈ q̂` over the
-///    quartic's slope at the root, which on a thin ring is many times the
-///    band. So a root is where to look for a crossing and no place:
-///    [`crate::curve_face::line_quadric::line_torus_roots`] reads the places
-///    on the line's own distance. The count is unaffected: it was certified
-///    from `Δ` before this branch was chosen.
+///    quartic's slope at the root. So a root is where to look and no place.
+///    The count is unaffected: it was certified from `Δ` before this branch
+///    was chosen.
 /// 3. **`split_lead` non-Positive**: the resolvent's largest real root
 ///    is not positive, which contradicts its own constant term `−q̂² < 0`
 ///    on the branch that computed it. [`Unsettled::Resolvent`]. It is
@@ -498,9 +475,8 @@ pub fn depressed_quartic_roots<N: geom_core::decision::Names, T: Decide>(
 /// ([`geom_core::exact::quartic_sign_algebra`]): `None` where `Δ` is
 /// exactly zero, `p` or `D` is on the positive branch, or the
 /// coefficients do not fit an exact expansion.
-#[cfg(any(test, feature = "test-support"))]
-#[must_use]
-pub fn exact_root_count(p: f64, q_hat: f64, s: f64) -> Option<usize> {
+#[cfg(test)]
+fn exact_root_count(p: f64, q_hat: f64, s: f64) -> Option<usize> {
     let [disc, depth] = geom_core::exact::quartic_sign_algebra(p, q_hat, s)?;
     let (disc, depth) = (disc.estimate(), depth.estimate());
     if disc < 0.0 {
@@ -511,6 +487,78 @@ pub fn exact_root_count(p: f64, q_hat: f64, s: f64) -> Option<usize> {
         Some(4)
     } else {
         Some(0)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod count_rows {
+    //! The ladder's count, on coefficients it was once wrong on.
+
+    use super::*;
+
+    /// **On a lane's coefficients the ladder certifies the exact count or
+    /// none.** These are the depressed quartics the half-angle lane hands
+    /// [`depressed_quartic_roots`] for `circle_wall_rows`' and
+    /// `ellipse_rows`' `a_graze_is_read_by_its_depth` (a circle crossing a
+    /// 500 m wall by 1e-8 m; ellipses on 50 m and 500 m walls), at their
+    /// band. Counted exactly on their `f64` coefficients they have 2, 4, 4
+    /// and 4 real roots, and two of the four are in band. Read off the plain
+    /// formula, `Δ/L¹¹` rounds by 3e-7 to 6e-6, far past the band, and rung 1
+    /// certified the wrong count on every one, which the factorization then
+    /// contradicted. Read exactly, each certifies its own count or reads in
+    /// band: never another count, never a contradiction.
+    #[test]
+    fn a_lanes_coefficients_certify_their_exact_count_or_none() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let rows = crate::rows::CONIC_QUADRIC_LADDER.quartic();
+        for (p, q, s, lever, exact) in [
+            (
+                -13_656_854.407_337_9,
+                -413.763_656_616_210_94,
+                46_627_416_997_969.55,
+                1000.0,
+                2,
+            ),
+            (
+                -49_164.676_076_010_146,
+                -0.121_574_014_425_277_71,
+                604_291_324.293_685_2,
+                60.0,
+                4,
+            ),
+            (
+                -4_916_467.545_374_04,
+                -24.314_849_853_515_625,
+                6_042_913_242_936.852,
+                600.0,
+                4,
+            ),
+            (
+                -49_164.676_853_847_835,
+                -0.243_148_043_751_716_6,
+                604_291_324.293_685_2,
+                60.0,
+                4,
+            ),
+        ] {
+            let at = format!("({p}, {q}, {s}, {lever})");
+            assert_eq!(
+                exact_root_count(p, q, s),
+                Some(exact),
+                "{at}: the fixture's exact count"
+            );
+            let answer = depressed_quartic_roots(p, q, s, lever, rows, band);
+            let read = match &answer {
+                Ok(QuarticRoots::Certified(found)) => found.count() == exact,
+                Ok(QuarticRoots::Miss) => exact == 0,
+                Err(RootRefusal::Escalated(_) | RootRefusal::Unsettled(Unsettled::Tangency)) => {
+                    true
+                }
+                _ => false,
+            };
+            assert!(read, "{at}: not its count, {answer:?}");
+        }
     }
 }
 

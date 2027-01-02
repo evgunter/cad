@@ -7156,6 +7156,7 @@ not (
   (binary_id(geom-brep) & (test(=wall_touch::rows::the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both) | test(=curve_face::composite::touch_rows::a_turn_is_read_against_the_band_wherever_it_stands))) |
   (binary_id(geom-brep) & test(=curve_face::composite::flat_at_a_knot_rows::a_plane_touching_the_rail_at_its_knot_is_not_missed)) |
   (binary_id(geom-brep) & test(=curve_face::composite::light_end_rows::a_light_end_on_a_plane_far_from_the_origin_is_kept)) |
+  (binary_id(geom-brep) & (test(=curve_face::torus_turns_rows::every_members_turns_are_in_the_stretches) | test(=curve_face::torus_turns_rows::a_pair_of_turns_that_some_members_have_is_no_count))) |
   (binary_id(geom-brep) & test(=curve_face::composite::light_end_rows::a_light_end_on_a_plane_is_kept)) |
   (binary_id(geom-brep) & test(=curve_face::composite::light_end_rows::a_light_end_on_a_slanted_plane_is_kept)) |
   (binary_id(geom-brep) & test(=curve_face::review_rows::a_spline_along_the_rim_refuses)) |

@@ -37,5 +37,5 @@ The draw is pinned as `pcurve_cache::circle_lane_rows::a_fat_toruss_coefficients
 
 (2026-11-25, INSIDE.) The ray–torus quartic's uncharged formation that the
 sweep above cites to `ray-torus-count-certifies-on-an-uncharged-discriminant`
-now lives in `work/inside/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`;
+now lives in `work/oneround/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`;
 the cited row closed with the discriminant read exactly (PR 7754).

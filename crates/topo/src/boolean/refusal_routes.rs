@@ -180,8 +180,9 @@ pub enum BooleanDecision {
     /// whether that plane is at an end of the wall
     /// (`geom_brep::screw_stand::ScrewStandRead`).
     ScrewStand,
-    /// How many times a straight edge crosses a torus: the certified
-    /// count of the line × torus quartic's real roots.
+    /// How many times a straight edge crosses a torus: the side of the
+    /// tube at each place where the edge's line turns in its distance to it
+    /// (`curve_face::line_quadric::line_torus_crossings`).
     TorusRoots,
     /// How many times an arc crosses a torus: the circle × torus lane's
     /// certified roots (`circle_torus`), whose rungs are a plane-height
@@ -2813,13 +2814,13 @@ impl BooleanDecision {
             Self::WallRoots(WallRung::Discriminant) => Ending::Lever(
                 "move the parts so the edge clearly crosses the wall or clearly misses it",
             ),
-            // Every rung of the quartic ladder asks whether the count is
-            // certain, and a definite sign of each reads it; a zero-band
-            // sign leaves it uncertain, refused at the frontier. The
-            // margins are the resolvent's signs metered over the lever,
-            // no size the user chose: clause-(i) debt, #214.
-            Self::TorusRoots => Ending::Lever(
+            // The margin is how far the edge's line passes off the tube, or
+            // into it, where it turns. Either side passes, and a zero is a
+            // tangency, refused at the frontier.
+            Self::TorusRoots => sized(
                 "move the parts so the edge clearly crosses the torus or clearly misses it",
+                "edge's distance off the torus or depth in it",
+                SizedPass::NonZero,
             ),
             // The lane's rungs pass on different sets (the plane-height
             // depth passes positive, a contour side either sign, the
@@ -3637,9 +3638,10 @@ pub(in crate::boolean) mod tests {
             ),
             BooleanDecision::TorusRoots => (
                 "how many times an edge crosses a torus",
-                Ending::Lever(
+                Ending::Sized(
                     "Recourse: move the parts so the edge clearly crosses the torus or clearly \
                      misses it",
+                    SizedPass::NonZero,
                 ),
             ),
             BooleanDecision::ArcTorusRoots => (

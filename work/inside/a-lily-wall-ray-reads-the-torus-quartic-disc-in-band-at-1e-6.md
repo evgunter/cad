@@ -2,11 +2,13 @@
 id: a-lily-wall-ray-reads-the-torus-quartic-disc-in-band-at-1e-6
 kind: issue
 title: k-lint (dev-probe): line_quadric_torus_disc lands in the band 14 times on the lily at 1e-6, at |m| 6.0e-6 and 7.8e-6
-status: open
+status: closed
 opened: 2026-11-10
 priority: P3
 cost: M
 refs: [k-lint-dev-probe-large-k-gate-fails-on-51730-margins-once-the-sweep-runs]
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -59,3 +61,13 @@ INSTR row named above. Otherwise fix the site. Reproduce:
 then grep the CSV for the row name and `indeterminate`.
 
 - 2026-12-26 (DEMOS) — **Only the `demo/lily` rows here can be read again now** (4 of the 14 at 1e-6), and on a changed plant; `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+The row `line_quadric_torus_disc` is gone. What is metered in its place is the
+ray's distance to the tube at a turn, which is a length. The lily was not
+recorded again.
