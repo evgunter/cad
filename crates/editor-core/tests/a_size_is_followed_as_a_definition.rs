@@ -18,7 +18,7 @@ use crate::a_threads_size_is_a_row_of_its_table::{
     declare, define, height, length, mm, name, near, post, refused, row, written,
 };
 use crate::blocks::{failure, run};
-use crate::fixture::{self, resolver, scl, step};
+use crate::fixture::{self, resolver, run_with_prior, scl, step};
 
 fn coarse(seed: &str) -> (ProfileDoc, VarId) {
     declare(
@@ -172,6 +172,28 @@ fn a_rows_diameter_is_not_its_pitch() {
     for size in [size, other] {
         assert_eq!(doc.definition_reads(size), [table]);
     }
+}
+
+/// **A written size is keyed by what it reads**: made to read another
+/// variable of the same value, it rebuilds its reader, whose height is
+/// another length now.
+#[test]
+fn a_written_size_that_reads_another_variable_rebuilds_its_reader() {
+    let (mut doc, table) = coarse("a_written_size_is_keyed");
+    for name in ["near", "far"] {
+        let free = VarDecl::Free(FreeVar::continuous(Dimension::Length, 5.0e-3));
+        doc = declare(doc, name, free).0;
+    }
+    let reads = |name| {
+        let (diameter, pitch) = (named(name), mm(1.0));
+        VarDecl::size(table, ThreadSize::Written { diameter, pitch })
+    };
+    let (doc, size) = declare(doc, "screw", reads("near"));
+    let (doc, block) = post(doc, length("screw", ThreadLength::Diameter));
+    let before = run(&doc);
+    let after = run_with_prior(&define(doc, size, reads("far")), &before);
+    assert_eq!(height(&after, block), height(&before, block));
+    assert_eq!(after.recomputed, 1);
 }
 
 /// A block 3 mm high, one 2 mm high, and the height measured off the
