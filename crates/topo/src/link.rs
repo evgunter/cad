@@ -2895,7 +2895,6 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// whose faces at the point do not pair up is refused, not read.
     /// `None` where a bound's reading is in band.
     fn closes(&self, rd: R::On) -> Option<bool> {
-        let p = self.p;
         let bounds: Vec<(Vec3<T>, R)> = self
             .sectors
             .iter()
@@ -2905,31 +2904,33 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         for &(m, q) in &bounds {
             let mut count = 0usize;
             for &(_, x) in &bounds {
-                // On the ray: within zero of its plane and of its line in
-                // that plane, and ahead. Any one reading decided otherwise
-                // puts `x` off it, whatever the others read. All three
-                // ask one thing about the ray, which its real point `q`
-                // fixes, so `x` is drawn in to `q`'s reach for each, the
-                // plane's too ([`within`]). [`Cone::side`] reads a point
-                // against a face's plane, a surface, at its own radius.
-                let readings = [
-                    q.side_along(p, m, x, rd).map(|s| s == Sign::Zero),
-                    q.turn(p, m, x, rd).ok().map(|s| s == Sign::Zero),
-                    q.ahead(p, x, rd).ok().map(|s| s == Sign::Positive),
-                ];
-                if readings.contains(&Some(false)) {
-                    continue;
-                }
-                if readings.contains(&None) {
-                    return None;
-                }
-                count += 1;
+                count += usize::from(self.on_ray((m, q), x, rd)?);
             }
             if count % 2 == 1 {
                 return Some(false);
             }
         }
         Some(true)
+    }
+
+    /// Whether `x` lies on `q`, a bound of the sector of normal `m`: within
+    /// zero of the sector's plane and of the ray's line in it, and ahead. Any
+    /// one reading decided otherwise puts `x` off it, whatever the others read.
+    /// All three ask one thing about the ray, which its real point `q` fixes,
+    /// so `x` is drawn in to `q`'s reach for each, the plane's too
+    /// ([`within`]). [`Cone::side`] reads a point against a face's plane, a
+    /// surface, at its own radius.
+    fn on_ray(&self, (m, q): (Vec3<T>, R), x: R, rd: R::On) -> Option<bool> {
+        let p = self.p;
+        let readings = [
+            q.side_along(p, m, x, rd).map(|s| s == Sign::Zero),
+            q.turn(p, m, x, rd).ok().map(|s| s == Sign::Zero),
+            q.ahead(p, x, rd).ok().map(|s| s == Sign::Positive),
+        ];
+        if readings.contains(&Some(false)) {
+            return Some(false);
+        }
+        readings.iter().all(Option::is_some).then_some(true)
     }
 
     /// The link's rays: every sector's bounds.
@@ -3094,12 +3095,15 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // side was taken where the cone read `q` on its plane strictly
         // inside it is a face `q` may be read off.
         let mut face = Vec::new();
+        // Whether the cone's own reading of `q`'s side of each plane decided.
+        let mut decided = Vec::with_capacity(self.sectors.len());
         let (read, certified): (Vec<(Against<T>, bool)>, Vec<bool>) = self
             .sectors
             .iter()
             .enumerate()
             .map(|(k, s)| {
                 let read = self.settle_side(s, q, rd);
+                decided.push(read.is_ok());
                 let decided_off = matches!(read, Ok(Sign::Positive | Sign::Negative));
                 // A given side is taken where the cone's own reading did not
                 // decide its sign, or a departure gave it.
@@ -3167,6 +3171,14 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Inside | Against::Bound => (None, None),
             })
             .unzip();
+        // The sides that place a crossing on a ray that two sectors share. One
+        // given where the cone reads the plane in band was read over a length
+        // that `q` may not run, and places nothing.
+        let at_a_ray: Vec<_> = sides
+            .iter()
+            .zip(&decided)
+            .map(|(side, decided)| side.filter(|_| *decided))
+            .collect();
         // Every reference reads one material where the cone closes, so any
         // reference that reads would answer alike. That is a premise about
         // the input, not a theorem of the rule
@@ -3246,7 +3258,13 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                     continue;
                 }
                 let end = end(w, &self.sectors[t], s);
-                match self.crossing(s, sides[k], q, end, reach[k], rd) {
+                let crossed = match self.crossing(s, sides[k], q, end, reach[k], rd) {
+                    Err(Unsettled::Unplaced) => self
+                        .crossing_at_a_shared_ray(k, &at_a_ray, q, end, rd)
+                        .ok_or(Unsettled::Unplaced),
+                    read => read,
+                };
+                match crossed {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -3340,6 +3358,84 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 }
             }
         }
+    }
+
+    /// **[`Cone::crossing`] of sector `k`, met on a bound that one other
+    /// sector shares**, placed by the other's plane. The bound is where the two
+    /// planes meet, so a crossing of `k`'s plane is on `k`'s side of it exactly
+    /// where it is on the other plane's side that `k` lies on. Where the arc
+    /// crosses the other plane there too, it passes the bound on one hand or on
+    /// the other, and the cone closing, both wind alike: the two are read as one
+    /// way round, the first sector's plane crossed first.
+    ///
+    /// `sides` are `q`'s of every plane, `None` where the cone's own reading of
+    /// one is in band. `None` where the crossing is not met so, where more
+    /// sectors than two end on the ray, or where a reading that this needs is in
+    /// band or decided zero (the two lie in one plane).
+    fn crossing_at_a_shared_ray(
+        &self,
+        k: usize,
+        sides: &[Option<Sign>],
+        q: R,
+        w: ArcEnd<R>,
+        rd: R::On,
+    ) -> Option<i32> {
+        let strict = |s: Sign| (s != Sign::Zero).then_some(s);
+        let of_w = |s: &Sector<T, R>| strict(self.settle_side(s, w.read_at, rd).ok()?);
+        let (p, s) = (self.p, &self.sectors[k]);
+        let (at_q, at_w) = (strict(sides[k]?)?, of_w(s)?);
+        if at_q == at_w {
+            return None;
+        }
+        let (oq, ow) = (q.offset(p, s.outward), w.drawn_to.offset(p, s.outward));
+        let oq = if at_q == Sign::Positive {
+            oq.abs()
+        } else {
+            -oq.abs()
+        };
+        let x = q.meet(w.drawn_to, (oq, at_q), (ow, at_w))?;
+        let [first, last] = s.bounds()?;
+        // The bound that `x` is on, and a ray of the sector beside it.
+        let (bound, beside) = if self.on_ray((s.outward, first), x, rd)? {
+            (first, s.wedges.first()?.1)
+        } else if self.on_ray((s.outward, last), x, rd)? {
+            (last, s.wedges.last()?.0)
+        } else {
+            return None;
+        };
+        let mut shared = None;
+        for (j, other) in self.sectors.iter().enumerate() {
+            for ray in other.bounds().into_iter().flatten() {
+                if j != k
+                    && self.on_ray((s.outward, bound), ray, rd)?
+                    && shared.replace(j).is_some()
+                {
+                    return None;
+                }
+            }
+        }
+        let j = shared?;
+        let other = &self.sectors[j];
+        let (other_q, other_w) = (strict(sides[j]?)?, of_w(other)?);
+        let on_it_too = || {
+            matches!(
+                self.crossing(other, sides[j], q, w, None, rd),
+                Err(Unsettled::Unplaced)
+            )
+        };
+        if other_q != other_w && !on_it_too() {
+            return None;
+        }
+        let crossed_on = if k < j { other_w } else { other_q };
+        Some(
+            if strict(self.settle_side(other, beside, rd).ok()?)? != crossed_on {
+                0
+            } else if at_q == Sign::Negative {
+                1
+            } else {
+                -1
+            },
+        )
     }
 
     /// **The winding just in front of sector `on` at `q`, less the
@@ -8148,6 +8244,170 @@ mod tests {
         assert!(
             !matches!(got, Ok(Material::In)),
             "on the lone sector's ray, not read off it: {got:?}"
+        );
+    }
+
+    /// The faces of the corner of a cube, the material in `x, y, z ≤ 0`
+    /// (`1`) or all but it (`-1`), counterclockwise about their outward
+    /// normals: the top `z = 0` and the wall `y = 0`, which share the edge
+    /// along `−x`, and the wall `x = 0`.
+    /// Its edge along `−x` is `long`.
+    fn cube_corner<T: Decide>(sign: f64, long: T) -> [Sector<T, Dir<T>>; 3] {
+        let k = T::from_f64;
+        let o = Point3::new(k(0.0), k(0.0), k(0.0));
+        let v = |x, y, z| Vec3::new(k(x), k(y), k(z));
+        let ray = |x: T, y: f64, z: f64| point_ray(o, Point3::new(-x, k(-y), k(-z)));
+        let (x, y, z) = (
+            ray(long, 0.0, 0.0),
+            ray(k(0.0), 1.0, 0.0),
+            ray(k(0.0), 0.0, 1.0),
+        );
+        let face = |outward: Vec3<T>, (a, b)| Sector {
+            outward: outward * k(sign),
+            apex: o,
+            wedges: vec![if sign > 0.0 { (a, b) } else { (b, a) }],
+            closed: false,
+        };
+        [
+            face(v(0.0, 0.0, 1.0), (x, y)),
+            face(v(0.0, 1.0, 0.0), (z, x)),
+            face(v(1.0, 0.0, 0.0), (y, z)),
+        ]
+    }
+
+    /// **An edge along an edge of the cone is read by its sides of the two
+    /// faces there**, whichever of them the arc is taken to cross first: along
+    /// `−x` at first order, it is in a cube's corner where it is behind the top
+    /// and the wall both, and out of a cube's notch where it is in front of
+    /// both. The faces are listed in every order, which is what says which of
+    /// two crossings at the ray comes first.
+    #[test]
+    fn an_edge_along_a_shared_ray_is_read_by_its_side_of_both_faces() {
+        let rd = Reading::plain(band());
+        let q = point_ray(O, p(-1.0, 0.0, 0.0));
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let strict = [Sign::Negative, Sign::Positive];
+        for sign in [1.0, -1.0] {
+            let faces = cube_corner(sign, 1.0);
+            for (top, wall) in strict.into_iter().flat_map(|s| strict.map(|t| (s, t))) {
+                let behind = [top, wall].map(|s| s == Sign::Negative);
+                let inside = if sign > 0.0 {
+                    behind[0] && behind[1]
+                } else {
+                    behind[0] || behind[1]
+                };
+                let want = if inside { Material::In } else { Material::Out };
+                for order in orders {
+                    let cone =
+                        Cone::of(O, order.map(|k| faces[k].clone()).to_vec()).expect("a cone");
+                    let given: Vec<_> = order
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(at, &k)| Some((at, *[top, wall].get(k)?)))
+                        .collect();
+                    let got = cone.reads_given(q, &given, rd.into());
+                    assert_eq!(
+                        got.as_ref().ok(),
+                        Some(&want),
+                        "sign {sign}, top {top:?}, wall {wall:?}, listed {order:?}: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The class of an edge that leaves a cube's corner along `(−1, by, 0)`, for
+    /// first-order readings that its bend gives sides of, behind the top and the
+    /// wall; with what went on the record.
+    fn along_the_cubes_edge<T: Decide>(
+        long: T,
+        by: T,
+    ) -> (Option<Material>, geom_core::k_stats::Recorded) {
+        let k = T::from_f64;
+        let o = Point3::new(k(0.0), k(0.0), k(0.0));
+        let cone = Cone::of(o, cube_corner(-1.0, long).to_vec()).expect("a cone");
+        let q = point_ray(o, Point3::new(k(-1.0), by, k(0.0)));
+        // In front of both faces of a notch: out of it.
+        let given = [(0, Sign::Positive), (1, Sign::Positive)];
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = cone.reads_given(q, &given, Reading::plain(band()).into());
+        (got.ok(), bracket.finish())
+    }
+
+    /// **A box of edges is placed at a shared ray as its members are.** Where
+    /// the cone's edge is longer or shorter, each member's crossing is on the
+    /// ray, and the box reads and records what they do. Where the other edge
+    /// turns, it is on the ray at one member and beside it at the others: the
+    /// box does not place it, and says so on the record.
+    #[test]
+    fn a_box_of_edges_is_placed_at_a_shared_ray_as_its_members_are() {
+        let half = 1e-3;
+        let about = |mid: f64| geom_core::Interval::from_bounds(mid - half, mid + half);
+        let point = |x: f64| geom_core::Interval::from_bounds(x, x);
+        let over = along_the_cubes_edge(about(1.0), point(0.0));
+        assert!(over.1.escalations.is_empty());
+        for long in [1.0 - half, 1.0, 1.0 + half] {
+            let member = along_the_cubes_edge(long, 0.0);
+            assert_eq!(member.0, Some(Material::Out), "{long}");
+            assert_eq!(over.0, member.0, "{long}");
+            assert_eq!(over.1.verdicts, member.1.verdicts, "{long}");
+        }
+        let turned = along_the_cubes_edge(point(1.0), about(0.0));
+        assert_eq!(turned.0, None);
+        assert!(!turned.1.escalations.is_empty(), "left open on the record");
+    }
+
+    /// **A ray that more than two faces end on places no crossing**, nor one
+    /// whose two faces lie in one plane: beside the top and the wall of a
+    /// cube's corner, a thin fin's two faces end on the same edge; and a top in
+    /// two halves meets itself along `−x`.
+    #[test]
+    fn a_crossing_on_a_ray_of_more_than_two_faces_is_left_unplaced() {
+        let rd = Reading::plain(band());
+        let q = point_ray(O, p(-1.0, 0.0, 0.0));
+        let end = ArcEnd::at(point_ray(O, p(0.0, -0.5, 0.5)));
+        let at = |k: usize, faces: Vec<_>, sides: &[Option<Sign>]| {
+            let cone = Cone::of(O, faces).expect("a cone");
+            cone.crossing_at_a_shared_ray(k, sides, q, end, rd.into())
+        };
+        let back = Some(Sign::Negative);
+        let [top, wall, side] = cube_corner(1.0, 1.0);
+        let two = vec![top.clone(), wall.clone(), side.clone()];
+        assert_eq!(at(0, two.clone(), &[back, back, back]), Some(1));
+        // The same two faces and a third: the fin's side in `y + z = 0`.
+        let fin = Sector {
+            outward: v(0.0, 1.0, 1.0) * std::f64::consts::FRAC_1_SQRT_2,
+            apex: O,
+            wedges: vec![(
+                point_ray(O, p(-1.0, 0.0, 0.0)),
+                point_ray(O, p(0.0, 0.5, -0.5)),
+            )],
+            closed: false,
+        };
+        let three = [two, vec![fin]].concat();
+        assert_eq!(
+            at(0, three, &[back, back, back, back]),
+            None,
+            "a third face"
+        );
+        let other_half = Sector {
+            wedges: vec![(
+                point_ray(O, p(0.0, 1.0, 0.0)),
+                point_ray(O, p(-1.0, 0.0, 0.0)),
+            )],
+            ..top.clone()
+        };
+        assert_eq!(
+            at(0, vec![top, other_half], &[back, back]),
+            None,
+            "one face, twice"
         );
     }
 

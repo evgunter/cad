@@ -9,8 +9,12 @@
 
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session;
-use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
-use sweep::test_support::{at_rest, prism_at};
+use geom_core::test_support::rigid;
+use geom_core::{
+    Affine3, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, RigidMotion, Sym, SymBudget,
+    Tol, Vec3,
+};
+use sweep::test_support::{at_rest, prism_at, revolved_about_y};
 use topo::test_support::{self as fx, finished};
 use topo::{AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanResult};
 
@@ -480,6 +484,70 @@ fn a_crescent_beside_the_faces_own_edge_is_an_overlap() {
             Builds(vb - both),
         ],
     );
+}
+
+/// **A rod whose rim leaves along the partner's own edge has every edge read at
+/// the point.** `a` is a slab under a block and a corner from 270° to 315°,
+/// whose top is two faces that meet at (0, 0, 1). The rod's wall passes there,
+/// turned so that its rim runs along the block's edge at first order and parts
+/// from the slab's top and from the block's wall by its bend. Red where a
+/// crossing on a ray that two faces share is not placed: each operation then
+/// leaves two vertices' edges unread, which a name refuses on.
+#[test]
+fn a_rod_whose_rim_leaves_along_the_partners_edge_is_read_off_both_faces() {
+    use std::f64::consts::PI;
+    let raised = |base: &[(f64, f64)], (from, to): (f64, f64)| {
+        let base: Vec<_> = (base.iter())
+            .map(|&(x, y)| [4.0 * x, 4.0 * y, 4.0 * from])
+            .collect();
+        prism(&base, [0.0, 0.0, 4.0 * (to - from)])
+    };
+    let block = raised(
+        &[(-0.9, 0.0), (0.9, 0.0), (0.9, 1.2), (-0.9, 1.2)],
+        (1.0, 2.0),
+    );
+    let corner = raised(&[(0.0, 0.0), (0.0, -0.5), (0.35, -0.35)], (1.0, 2.0));
+    let slab = raised(
+        &[(-0.6, -0.15), (0.6, -0.15), (0.6, 0.6), (-0.6, 0.6)],
+        (0.0, 1.0),
+    );
+    let a = unite(&unite(&block, &corner), &slab);
+
+    let (radius, long) = (0.2, 0.5);
+    let at = |x, y| (Point2::new(x, y), 0.0);
+    let outline = vec![
+        at(0.0, 0.0),
+        at(radius, 0.0),
+        at(radius, long),
+        at(0.0, long),
+    ];
+    let mut rod = revolved_about_y(outline, sweep::Revolution::Full, tol());
+    let [x, y, z] =
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|[x, y, z]| Vec3::new(x, y, z));
+    // The rod stands along `z`, then turns; the point of its wall goes along.
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let mut on = o + x * radius;
+    for (axis, by) in [(x, PI / 2.0), (z, PI), (y, PI / 4.0), (z, 1.5 * PI)] {
+        let turn = Affine3::rotation_about_axis(o, axis, by);
+        on = turn.transform_point(on);
+        rod = topo::transform_rigid(&rod, &rigid(&turn, tol())).unwrap();
+    }
+    let by = RigidMotion::translation(z - (on - o)).unwrap();
+    let b = at_rest(&topo::transform_rigid(&rod, &by).unwrap(), tol());
+
+    // What the rod has in common with each of the three pieces, summed.
+    let both = 0.018_436_239_944_739_79;
+    let (va, vb) = (volume(&a), volume(&b));
+    let want = [va + vb - both, both, va - both, vb - both];
+    for (k, want) in [0, 0, 1, 1, 2, 3].map(|k| want[k]).into_iter().enumerate() {
+        let name = OPS[k].0;
+        let Ok(BooleanResult::Body(r)) = operate(k, &a, &b) else {
+            panic!("{name} builds")
+        };
+        let got = volume(&r.body);
+        assert!((got - want).abs() < 1e-7, "{name}: {got}, want {want}");
+        assert_eq!(r.naming.unread_partners, [], "{name}");
+    }
 }
 
 /// A partner of the least document whose pose moves by one amount.
