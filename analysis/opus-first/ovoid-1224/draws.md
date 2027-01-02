@@ -269,3 +269,5 @@ PR 12425: byte 152, 2027-01-02T03:10:01Z, arm OO. Protocol 1a8bbd3642. R1 lane t
 PR 11952: R1 (p7) delivered 2027-01-02T03:27Z, NOT-MERGEABLE-AS-IS 2/3/5, 79a02f121a. Coding byte 69: A = q3, B = p7.
 
 PR 11952: coded blind; no tally candidate by the words of the rule (the foot lost is in both; the other foot is a MAJOR of R1 and a MINOR of R2).
+
+PR 11943: R2 (z6) delivered 2027-01-02T03:34Z, NOT-MERGEABLE-AS-IS 3/8/7, 5ad40c2ffb. Sent to the lane at once, with the order to push nothing while R1 reads the frozen head.
