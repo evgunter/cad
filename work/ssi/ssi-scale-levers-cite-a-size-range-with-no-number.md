@@ -2,10 +2,12 @@
 id: ssi-scale-levers-cite-a-size-range-with-no-number
 kind: issue
 title: Four SSI scale levers send the user 'within the model's size range', which names no number and may not be the lever for geometry already inside the 1 km box
-status: open
+status: closed
 opened: 2026-10-12
 priority: P4
 cost: E
+closed: 2026-12-26
+pr: 11490
 ---
 
 (Filed by the ENCL lane on `encl/eps-floor` from its sweep for text that claims a size range with no number.)
@@ -30,3 +32,9 @@ Four sized decisions in geom-brep's SSI end their recourse with "the model's siz
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
 
 **2026-12-24 (tracker clean-up): banded P4.** Wording of four recourses.
+
+## Closed (PR 11490, 2026-12-26)
+
+Each lever names the move that answers it, and none names a size range. A
+step that does not move its state (`STEP_RESOLUTION`) parts from one that
+collapses.

@@ -2,10 +2,11 @@
 id: a-faces-borders-follow-the-order-of-the-members-and-a-sketchs-first-corner
 kind: issue
 title: A flat face's Borders come and go with the members' order and with a sketch's first corner, though the names page promises that they do not
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: partorder/one-line-walls
 ---
 
 **A promise that is not kept, and not only a name that is lost.**

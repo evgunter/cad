@@ -252,17 +252,6 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
-    /// **The entry's steps, values erased** ([`LoopProgram::shape`]).
-    #[must_use]
-    pub fn shape(&self) -> Vec<StepShape> {
-        match self {
-            LoopEntry::Drawn(drawn) => drawn.shape(),
-            LoopEntry::Each { body, .. } => body.shape(),
-        }
-    }
-}
-
 /// **An authored step's address**: its index in its loop, and the
 /// loop's shape up to and including it, values erased.
 ///
@@ -325,7 +314,7 @@ impl AuthoredStep {
     /// Whether this is an address in `entry`: its prefix is that of
     /// `entry`'s own steps.
     #[must_use]
-    pub fn is_in<S>(&self, entry: &LoopEntry<S>) -> bool {
+    pub fn is_in<S: crate::expr::Slot>(&self, entry: &LoopEntry<S>) -> bool {
         entry.shape().starts_with(&self.prefix)
     }
 }
@@ -496,13 +485,15 @@ impl ProfileProgram {
 /// The grid is what `DocEdit::SetProgram` stores; this lowers to it.
 /// An old id listed twice lowers to a grid the door refuses
 /// ([`StepIdFault::Repeated`]), and a keep map with a different number
-/// of loops to one it refuses ([`StepIdFault::LoopCount`]).
+/// of loops to one it refuses ([`StepIdFault::LoopCount`]). A face's loop
+/// ([`LoopEntry::OfFace`]) has one row entry and no address, its step
+/// having no verb: a caller that keeps its id writes the entry itself.
 ///
 /// # Errors
 ///
 /// [`StepHandleRefusal::OffProgram`] for an address that is not a step
 /// of its loop's new program.
-pub fn keep_grid<S>(
+pub fn keep_grid<S: crate::expr::Slot>(
     loops: &[LoopEntry<S>],
     keep: &[Vec<(AuthoredStep, StepId)>],
 ) -> Result<Vec<Vec<Option<StepId>>>, StepHandleRefusal> {

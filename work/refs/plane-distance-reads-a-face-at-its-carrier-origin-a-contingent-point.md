@@ -2,12 +2,14 @@
 id: plane-distance-reads-a-face-at-its-carrier-origin-a-contingent-point
 kind: issue
 title: The PlaneDistance selector reads a face at its carrier origin, a point the construction is free to choose, so its answers follow a convention and not the face
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-11-15
 priority: P0
 cost: M
-design: true
 refs: [6972]
+pr: 11359
+branch: reads/offset-selector
 ---
 
 Filed by the BOXFINISH orchestrator from PR 6972's two reviews
@@ -46,6 +48,13 @@ offset only)?
 
 **Not checked:** which other selectors or measures read `entity_point`.
 
+**Decided** (Ev, PR 11359, 2026-12-26). A selection by position reads
+the offsets of every point of the entity, in PR 11282's words: `offset`,
+`min offset` and `max offset`. An entity whose offsets are not one value
+does not match a bare `offset`. `docs/SELECT-DESIGN.md` has the rule.
+**Review tier: single, full**, since a selection that matches wrongly
+says nothing.
+
 ## Run on an everyday part, and it is wider than faces (TOPO, 2026-12-26)
 
 At `122462aba6b`, eps 1e-9, through `pncad-py`:
@@ -67,3 +76,35 @@ From the review of PR 11736, at ε 1e-9. A 10 m block, (5..15, 5..15, 0..10), is
 | the same, the square drawn from its third corner | (10, 15, 0) | inside |
 
 The face runs from `y = 5` to `y = 15`, so no row is right, and main's is of a point that is not on the face. The last two were a version of PR 11736 that did not land. Main's answer hangs on where the part stands from the world's origin: the same part, moved, answers otherwise.
+
+## Closed
+
+**The atom.** `GeomPred::Offset { from, is }` replaces
+`GeomPred::PlaneDistance`. `is` is `OffsetIs::At` (every point), `Min` or
+`Max` (an end, compared). A comparison of the bare offset has no spelling.
+In Python they are `GeomPred.offset`, `min_offset` and `max_offset`. The
+old name is gone, with no alias.
+
+**The read** is `topo::query::offsets`: the least and the greatest offset
+of a face, an edge, a vertex or a whole body from a plane, each bounded
+from both sides. It decides nothing, so a measure can take it as it stands.
+
+**The question left open above**: the mate and the pose side read a plane
+for its normal and its offset, which any of the plane's points gives alike.
+`entity_point` had no reader but this atom, and is gone, as is
+`pose_distance_sign`.
+
+**The two runs above** are tests
+(`crates/editor-core/tests/a_selection_by_offset_reads_every_point.rs`): the
+2 m box as one block and as its halves in either order, its faces and its
+edges; two rods stacked either way; and a 10 m block cut in half at three
+places in the world, both halves' cut faces against the wall beside them.
+Each answers alike. "More than 0.5 m from the end wall" has to say which end
+it means: all of it is the far wall alone, and some of it is every face but
+the end wall.
+
+**Left**: two bounds that part on a spline and on a torus's plane section
+(`an-offset-of-a-spline-or-a-torus-section-is-bounded-loosely.md`), and a
+conjunction that answers by the order its atoms are written
+(`a-conjunction-with-one-undecided-atom-answers-by-the-order-its-atoms-are-written.md`),
+which the lean has too.

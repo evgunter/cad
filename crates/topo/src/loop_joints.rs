@@ -1,7 +1,7 @@
 //! **A face's loop, joint by joint, read off the body**: at each vertex
 //! of each loop of a face, the two loop edges that meet there and the
-//! third edge, the one between their two walls, read a corner or a
-//! tangent ([`face_loop_joints`]).
+//! third edge, the one between their two walls, read a corner, a tangent
+//! or a cusp ([`face_loop_joints`]).
 //!
 //! A joint is a fact of the body, so it is read where the body states
 //! it, never decided off the two loop edges' directions, which meet at
@@ -10,10 +10,10 @@
 //! is what the joint is. It is read in this order: the two walls on one
 //! surface record, a seam by identity (`edge_wedge`'s
 //! `one_surface_seam`), no margin read; then the whole-edge fold
-//! ([`crate::edge_wedge()`]), whose class must be a decided crease or
-//! seam. A decided end is a cusp of the loop, whatever the edge stores,
-//! and no tangent joint ([`LoopJointRefusal::Cusp`]). Only a stored
-//! tangency (`TangentIntersection`) stands in for a class the fold leaves
+//! ([`crate::edge_wedge()`]), whose class must be a decided crease, seam or
+//! end. A decided end is a cusp of the loop, whatever the edge stores: the
+//! walls turn back on each other there. Only a stored tangency
+//! (`TangentIntersection`) stands in for a class the fold leaves
 //! undecided: it is a seam or an end, so the fold must have a reach to
 //! read over ([`LoopJointRefusal::Unread`]). A stored `Intersection`
 //! states where the edge lies and not how the walls meet along it, so it
@@ -23,14 +23,16 @@ use geom_core::Band;
 
 use crate::{Body, EdgeKey, FaceKey, LoopKey, LoopRole, VertexKey};
 
-/// **What a loop's joint is**: the two loop edges meet at a corner, or
-/// run on through it tangentially.
+/// **What a loop's joint is**: the two loop edges meet at a corner, run
+/// on through it tangentially, or turn back on each other there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoopJointKind {
     /// The walls meet at a crease: the loop turns there.
     Corner,
     /// The walls meet at a seam: the loop runs on smoothly.
     Tangent,
+    /// The walls are tangent at an end: the loop turns back on itself.
+    Cusp,
 }
 
 /// **Where a joint's kind was read**, so a reader can tell a fact the
@@ -129,18 +131,6 @@ pub enum LoopJointRefusal {
         /// The fold's class.
         class: geom_brep::WedgeClass,
     },
-    /// The fold decides an end at the edge between the walls: they turn
-    /// back on each other, a cusp of the loop, no tangent joint.
-    Cusp {
-        /// The vertex.
-        vertex: VertexKey,
-        /// The loop edge arriving.
-        arriving: EdgeKey,
-        /// The loop edge leaving.
-        leaving: EdgeKey,
-        /// The edge between their walls.
-        between: EdgeKey,
-    },
     /// The edge between the walls has no wedge to read: it carries no
     /// certified curve, a face beside it has no surface yet, or the fold
     /// it needs has no reach to read over.
@@ -156,6 +146,29 @@ pub enum LoopJointRefusal {
     },
 }
 
+impl LoopJointRefusal {
+    /// **The two loop edges the joint is between**, the arriving first: one
+    /// edge twice where the loop passes it twice, and `None` where the face
+    /// does not resolve. By them a caller that names its edges says which
+    /// corner refused.
+    #[must_use]
+    pub fn between(&self) -> Option<(EdgeKey, EdgeKey)> {
+        match *self {
+            Self::NoFace { .. } => None,
+            Self::PassedTwice { edge, .. } => Some((edge, edge)),
+            Self::Valence {
+                arriving, leaving, ..
+            }
+            | Self::Undecided {
+                arriving, leaving, ..
+            }
+            | Self::Unread {
+                arriving, leaving, ..
+            } => Some((arriving, leaving)),
+        }
+    }
+}
+
 impl core::fmt::Display for LoopJointRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
@@ -166,8 +179,8 @@ impl core::fmt::Display for LoopJointRefusal {
                 edge,
             } => write!(
                 f,
-                "{lk} passes {edge} twice (a slit or a wrap seam), leaving {vertex}: one face \
-                 lies across both passes"
+                "{lk} passes {edge} twice (a slit or a wrap seam) as it leaves {vertex}, so one \
+                 face lies across both passes"
             ),
             Self::Valence {
                 vertex,
@@ -209,16 +222,6 @@ impl core::fmt::Display for LoopJointRefusal {
                     }
                 }
             }
-            Self::Cusp {
-                vertex,
-                arriving,
-                leaving,
-                between,
-            } => write!(
-                f,
-                "{vertex}, where {arriving} meets {leaving}: the edge between their walls, \
-                 {between}, is where the walls turn back on each other, a cusp: no tangent joint"
-            ),
             Self::Unread {
                 vertex,
                 arriving,
@@ -254,35 +257,67 @@ pub fn face_loop_joints<T: crate::props::AtRestPolicy>(
 ) -> Result<Vec<LoopJoints>, LoopJointRefusal> {
     let view = body.face(face).ok_or(LoopJointRefusal::NoFace { face })?;
     view.cycle_loops()
-        .map(|(cycle, role)| {
-            let walk = cycle.edges();
-            let edges: Vec<EdgeKey> = walk.iter().map(|m| m.edge.key()).collect();
-            if let Some((i, &edge)) = edges
-                .iter()
-                .enumerate()
-                .find(|&(i, e)| edges[i + 1..].contains(e))
-            {
-                return Err(LoopJointRefusal::PassedTwice {
-                    r#loop: cycle.key(),
-                    vertex: walk[i].half.start,
-                    edge,
-                });
-            }
-            let joints = walk
-                .iter()
-                .enumerate()
-                .map(|(i, leaving)| {
-                    let arriving = &walk[(i + walk.len() - 1) % walk.len()];
-                    joint(body, arriving, leaving, band)
-                })
-                .collect::<Result<_, _>>()?;
-            Ok(LoopJoints {
-                r#loop: cycle.key(),
-                role,
-                joints,
-            })
-        })
+        .map(|(cycle, role)| joints_of(body, cycle, role, band))
         .collect()
+}
+
+/// **One loop of `face`, joint by joint** (module docs), whatever the
+/// face's others refuse: `None` where `of` is no loop of the face, or is
+/// a lone vertex, which has no joint.
+///
+/// # Errors
+///
+/// [`LoopJointRefusal`], at the loop's first joint that has no read.
+///
+/// # Panics
+///
+/// As [`face_loop_joints`].
+pub fn one_loop_joints<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    face: FaceKey,
+    of: LoopKey,
+    band: Band,
+) -> Result<Option<LoopJoints>, LoopJointRefusal> {
+    let view = body.face(face).ok_or(LoopJointRefusal::NoFace { face })?;
+    view.cycle_loops()
+        .find(|(cycle, _)| cycle.key() == of)
+        .map(|(cycle, role)| joints_of(body, cycle, role, band))
+        .transpose()
+}
+
+/// The joints of one loop, at the start of each of its half-edges.
+fn joints_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    cycle: crate::live::CycleLoop<'_, T>,
+    role: LoopRole,
+    band: Band,
+) -> Result<LoopJoints, LoopJointRefusal> {
+    let walk = cycle.edges();
+    let edges: Vec<EdgeKey> = walk.iter().map(|m| m.edge.key()).collect();
+    if let Some((i, &edge)) = edges
+        .iter()
+        .enumerate()
+        .find(|&(i, e)| edges[i + 1..].contains(e))
+    {
+        return Err(LoopJointRefusal::PassedTwice {
+            r#loop: cycle.key(),
+            vertex: walk[i].half.start,
+            edge,
+        });
+    }
+    let joints = walk
+        .iter()
+        .enumerate()
+        .map(|(i, leaving)| {
+            let arriving = &walk[(i + walk.len() - 1) % walk.len()];
+            joint(body, arriving, leaving, band)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(LoopJoints {
+        r#loop: cycle.key(),
+        role,
+        joints,
+    })
 }
 
 /// The joint where loop member `arriving` hands on to `leaving`.
@@ -318,12 +353,6 @@ fn joint<T: crate::props::AtRestPolicy>(
             between,
             class,
         },
-        NoJoint::Cusp => LoopJointRefusal::Cusp {
-            vertex,
-            arriving: arriving_edge,
-            leaving: leaving_edge,
-            between,
-        },
         NoJoint::Unread => LoopJointRefusal::Unread {
             vertex,
             arriving: arriving_edge,
@@ -344,7 +373,6 @@ fn joint<T: crate::props::AtRestPolicy>(
 /// Why an edge between two walls makes no joint ([`wedge_of`]).
 enum NoJoint {
     Undecided(geom_brep::WedgeClass),
-    Cusp,
     Unread,
 }
 
@@ -374,7 +402,8 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         // A stored tangency, and a row or a crossing of the two walls, which
         // tells where the edge lies and not how they meet there: the walls of
         // a drawn cusp are described by any of the three.
-        (_, C::End { .. }) => Err(NoJoint::Cusp),
+        (true, C::End { .. }) => Ok((LoopJointKind::Cusp, JointRead::Stored)),
+        (false, C::End { .. }) => Ok((LoopJointKind::Cusp, JointRead::Fold(class))),
         (true, C::Lamina) => Err(NoJoint::Undecided(class)),
         (true, _) => Ok((LoopJointKind::Tangent, JointRead::Stored)),
         (false, C::Crease) => Ok((LoopJointKind::Corner, JointRead::Fold(class))),

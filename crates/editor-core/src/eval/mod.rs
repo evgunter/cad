@@ -3024,6 +3024,9 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
+    /// A loop that a profile holds of the face it is drawn on refused
+    /// ([`crate::FaceLoop`]), naming the loop.
+    FaceLoop(crate::face_loop::FaceLoopRefusal),
     /// The extrude op refused. A loop it names is the profile's written
     /// one ([`ProfilePieces::written_loop`]).
     Extrude(ExtrudeError),
@@ -3913,6 +3916,9 @@ impl crate::spoken::Say for NodeErrorKind {
                 say!(f, format_args!("{chain} refused at "), told)
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
+            Self::FaceLoop(refusal) => {
+                say!(f, "the profile refused at ", Said(refusal, by))
+            }
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
                 f,
@@ -4643,6 +4649,7 @@ impl NodeErrorKind {
             | Self::ProfileReplay { .. }
             | Self::ProfileLaneReplay { .. }
             | Self::Trace(_)
+            | Self::FaceLoop(_)
             | Self::Extrude(_)
             | Self::Revolve(_)
             | Self::Tube(_)
@@ -7661,7 +7668,7 @@ where
         }),
         Prior::None | Prior::Store(..) | Prior::Kept(..) => None,
     };
-    let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
+    let nominal_ev = ((doc_reads_a_face(doc) || (asserts_clearance && opts.param_box.is_none()))
         && T::nominal_results(&results::Results::of(&BTreeMap::new()), &env, &nominal_env)
             .is_none())
     .then(|| {
@@ -8462,12 +8469,13 @@ where
     }
 }
 
-/// **Whether a profile of `doc` reads a face's trace**: what needs the
+/// **Whether a profile of `doc` reads a face's body**, for its trace or
+/// for a loop of it: what needs the
 /// nominal document's bodies at a lane that is not its evaluation.
-fn doc_reads_a_trace(doc: &Doc<ProfileProgram>) -> bool {
+fn doc_reads_a_face(doc: &Doc<ProfileProgram>) -> bool {
     doc.ids()
         .into_iter()
-        .any(|id| matches!(doc.node(id), Some(crate::node::Node::Profile(p)) if p.reads_a_trace()))
+        .any(|id| matches!(doc.node(id), Some(crate::node::Node::Profile(p)) if p.reads_a_face()))
 }
 
 /// Whether `doc` asserts a clearance ([`crate::Claim::Clearance`]).
@@ -8498,6 +8506,7 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
             NodeErrorKind::Expr { slot, source }
         }
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
+        crate::program::ProgramResolveFault::FaceLoop(refusal) => NodeErrorKind::FaceLoop(refusal),
         // A block's count, refused as every reader's of its index is.
         crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
         crate::program::ProgramResolveFault::Unlisted { .. } => {
@@ -9286,9 +9295,10 @@ where
         // `f64`, whose lane is this pass (`ProfileLane`), and ahead of
         // the op's own replay and validation at every other scalar.
         crate::node::Node::Profile(program) => {
-            // A profile drawn on a frame reads its frame and its traced
-            // faces at the lane (`wire::trace`), and its first pass reads
-            // the faces off the nominal document's evaluation. A step
+            // A profile drawn on a frame reads its frame, its traced
+            // faces and the loops it holds of a face at the lane
+            // (`wire::trace`), and its first pass reads the faces off the
+            // nominal document's evaluation. A step
             // lowering against the pen (`crate::trace`) reads the run's
             // tolerance and band whether the profile is drawn or not.
             let drawn =
@@ -9304,7 +9314,7 @@ where
             // lane's own where it is that evaluation.
             let nominal = T::nominal_results(results, op_env.lane.params, op_env.lane.nominal)
                 .or(beside)
-                .filter(|_| program.reads_a_trace());
+                .filter(|_| program.reads_a_face());
             let nominal_drawn = match nominal {
                 Some(nominal) => {
                     let reads =
@@ -9322,11 +9332,13 @@ where
             };
             let nominal_traces = crate::trace::Traces {
                 faces: nominal_drawn.as_ref().map(|d| d.faces.as_slice()),
+                loops: nominal_drawn.as_ref().map_or(&[], |d| &d.loops),
                 records: None,
                 tol,
                 band,
             };
-            let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
+            let evaluated = program.resolves_in_an_evaluation();
+            let nominal_traces = evaluated.then_some(nominal_traces);
             let first_pass = T::is_first_pass(op_env.lane.params, op_env.lane.nominal);
             let resolved =
                 match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
@@ -9369,13 +9381,22 @@ where
                 None => {
                     let lane_traces = crate::trace::Traces {
                         faces: drawn.as_ref().map(|d| d.faces.as_slice()),
+                        loops: drawn.as_ref().map_or(&[], |d| &d.loops),
                         records: Some(&pre.structure.replay),
                         tol,
                         band,
                     };
-                    let lane_traces = program.runs_from_the_pen().then_some(lane_traces);
+                    let lane_traces = evaluated.then_some(lane_traces);
                     match program.resolve_with(env, lane_traces.as_ref(), doc) {
-                        Ok(r) => wire::ProfileForm::Lane(r),
+                        // The lane replays the structure that the first
+                        // pass chose, so a loop of a face has to have the
+                        // first pass's sides, in its order.
+                        Ok(r) => match program.face_loop_walked_apart(&pre.written, &r.written) {
+                            None => wire::ProfileForm::Lane(r),
+                            Some(refusal) => {
+                                return fail(bracket, NodeErrorKind::FaceLoop(refusal));
+                            }
+                        },
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
                 }
@@ -9398,12 +9419,16 @@ where
                 Ok(band) => band,
                 Err(kind) => return fail(bracket, kind),
             };
-            let nominal_traces = program.runs_from_the_pen().then_some(crate::trace::Traces {
-                faces: None,
-                records: None,
-                tol,
-                band,
-            });
+            let nominal_traces =
+                program
+                    .resolves_in_an_evaluation()
+                    .then_some(crate::trace::Traces {
+                        faces: None,
+                        loops: &[],
+                        records: None,
+                        tol,
+                        band,
+                    });
             let resolved =
                 match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
                     Ok(r) => r,
@@ -9422,12 +9447,16 @@ where
             let form = match op_env.lane.path_pass_one(&pre) {
                 Some(first) => wire::PathForm::FirstPass(first.clone()),
                 None => {
-                    let lane_traces = program.runs_from_the_pen().then_some(crate::trace::Traces {
-                        faces: None,
-                        records: Some(core::slice::from_ref(&pre.structure)),
-                        tol,
-                        band,
-                    });
+                    let lane_traces =
+                        program
+                            .resolves_in_an_evaluation()
+                            .then_some(crate::trace::Traces {
+                                faces: None,
+                                loops: &[],
+                                records: Some(core::slice::from_ref(&pre.structure)),
+                                tol,
+                                band,
+                            });
                     match program.resolve_with(env, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::PathForm::Lane(r.loops),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
@@ -12149,7 +12178,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             feed_member_at(h, at);
         }
     };
-    let pe = |h: &mut SegFeed<'a>, e: &crate::names::ProfileEdgeRef| match e {
+    let pe = |h: &mut SegFeed<'a>, e: &'a crate::names::ProfileEdgeRef| match e {
         crate::names::ProfileEdgeRef::Piece {
             step,
             role: r,
@@ -12165,6 +12194,11 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(circle(*c));
             role(h, *r);
         }
+        crate::names::ProfileEdgeRef::Edge { step, edge } => {
+            h.write_tag(5);
+            h.write_id(step.0);
+            h.name(edge);
+        }
     };
     let region = |h: &mut SegFeed<'a>, r: &crate::names::RegionRef| match r {
         crate::names::RegionRef::Drawn { step, member: at } => {
@@ -12177,7 +12211,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
     // A run of pieces: one piece feeds as that piece, so a one-piece
     // run digests as the bare locator did; several feed under a tag no
     // locator starts with, then the count and the pieces.
-    let run = |h: &mut SegFeed<'a>, r: &crate::names::PieceRun| match r.pieces() {
+    let run = |h: &mut SegFeed<'a>, r: &'a crate::names::PieceRun| match r.pieces() {
         [e] => pe(h, e),
         pieces => {
             h.write_tag(3);
@@ -12187,7 +12221,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             }
         }
     };
-    let pv = |h: &mut SegFeed<'a>, v: &crate::names::ProfileVertexRef| match v {
+    let pv = |h: &mut SegFeed<'a>, v: &'a crate::names::ProfileVertexRef| match v {
         crate::names::ProfileVertexRef::Piece {
             step,
             role: r,
@@ -12203,9 +12237,15 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(circle(*c));
             role(h, *r);
         }
+        crate::names::ProfileVertexRef::Between { step, from, to } => {
+            h.write_tag(5);
+            h.write_id(step.0);
+            h.name(from);
+            h.name(to);
+        }
     };
     // What a wrapped loft's strut faces as: which, then its locator.
-    let faces = |h: &mut SegFeed<'a>, at: &LoftFacing| match at {
+    let faces = |h: &mut SegFeed<'a>, at: &'a LoftFacing| match at {
         LoftFacing::Side(e) => {
             h.write_tag(0);
             pe(h, e);

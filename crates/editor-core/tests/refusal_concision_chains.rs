@@ -677,8 +677,8 @@ fn every_node_refusal_renders_within_the_budget() {
 }
 
 use editor_core::{
-    EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError, resolve::Diagnosis,
-    witness::BifurcationKind,
+    EvalError, FaceLoopFault, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
+    resolve::Diagnosis, witness::BifurcationKind,
 };
 
 test_utils::f6_variants! {
@@ -717,6 +717,14 @@ test_utils::f6_variants! {
 }
 
 test_utils::f6_variants! {
+    /// `FaceLoopFault`'s arms, for the `FaceLoop/` rows.
+    const FACE_LOOP_FAULT: FaceLoopFault = [
+        NotOnAFace, OtherBody, Unevaluated, OnTheOutline, NotOnTheFace, SeveralLoops, PartlyOff,
+        Unfollowed, Curve, Unread, Joint, Winding, AllCusps, AnotherWalk,
+    ];
+}
+
+test_utils::f6_variants! {
     /// `SeedError`'s arms, for the `Seed/` rows.
     const SEED_ERROR: SeedError = [
         UnknownVar,
@@ -737,7 +745,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, FaceLoop, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, ScrewSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberKeyUnfit, MemberLeftOut, MemberRefused, TwoBinders,
@@ -1077,6 +1085,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("ParamBoxError", PARAM_BOX_ERROR.identifiers()),
         ("SeedError", SEED_ERROR.identifiers()),
         ("PathSweepRefusal", PATH_SWEEP_REFUSAL.identifiers()),
+        ("FaceLoopFault", FACE_LOOP_FAULT.identifiers()),
         ("ResolveError", RESOLVE_ERROR.identifiers()),
         ("Diagnosis", DIAGNOSIS.identifiers()),
         ("BifurcationKind", BIFURCATION_KIND.identifiers()),
@@ -1215,6 +1224,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             }
             welded(levels)
         }
+        NodeErrorKind::FaceLoop(refusal) => one("FaceLoopFault", &refusal.fault),
         NodeErrorKind::Extrude(e) => one("ExtrudeError", e),
         NodeErrorKind::Revolve(e) => one("RevolveError", e),
         NodeErrorKind::Tube(e) => one("TubeError", e),
@@ -1780,6 +1790,7 @@ fn node_refusals() -> Vec<(String, NodeErrorKind)> {
     rows.extend(profile());
     rows.extend(profile_replay());
     rows.extend(trace());
+    rows.extend(face_loop());
     rows.extend(editor_payloads());
     rows.extend(document_arms());
     rows.extend(mate());
@@ -4337,9 +4348,10 @@ fn drawn(n: u64) -> editor_core::ProfilePieces {
     editor_core::ProfilePieces {
         vertices: edges
             .iter()
-            .map(|loop_| loop_.iter().map(ProfileEdgeRef::start).collect())
+            .map(|loop_| loop_.iter().filter_map(ProfileEdgeRef::start).collect())
             .collect(),
         reversed: vec![false; edges.len()],
+        joined: std::collections::BTreeMap::new(),
         regions: vec![editor_core::RegionRef::Section; edges.len()],
         written: (0..edges.len()).collect(),
         edges,
@@ -6503,6 +6515,105 @@ fn uncovered_face() -> topo::FaceUncovered {
         .expect("the seed vertex-face-shell");
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")
+}
+
+/// A loop a profile holds of its own face, refusing each way it has, and a
+/// joint of it each way that one has.
+fn face_loop() -> Vec<(String, NodeErrorKind)> {
+    use editor_core::{
+        CapEnd, EntityKind, FaceLoopFault as F, FaceLoopKind, FaceLoopRefusal, RoleSeg, StableName,
+    };
+    use topo::LoopJointRefusal as J;
+    let rim = |step| {
+        let piece = editor_core::ProfileEdgeRef::Piece {
+            step: editor_core::StepId::new(0, step),
+            role: profile::PieceRole::Leg,
+            member: Vec::new(),
+        };
+        StableName {
+            kind: EntityKind::Edge,
+            node: RecipeNodeId::new(0, 1),
+            path: vec![RoleSeg::RimEdge(CapEnd::End, piece.into())],
+        }
+    };
+    let joint = |why| F::Joint {
+        read: editor_core::VarId::new(0, 3),
+        between: [rim(1).into(), rim(2).into()],
+        why: Box::new(why),
+    };
+    let (vertex, edge) = (topo::VertexKey::default(), topo::EdgeKey::default());
+    let faults = vec![
+        ("NotOnAFace", F::NotOnAFace),
+        ("OtherBody", F::OtherBody),
+        ("Unevaluated", F::Unevaluated),
+        ("OnTheOutline", F::OnTheOutline),
+        ("NotOnTheFace", F::NotOnTheFace),
+        ("SeveralLoops", F::SeveralLoops { loops: 2 }),
+        ("PartlyOff", F::PartlyOff),
+        ("Unfollowed", F::Unfollowed),
+        (
+            "Curve",
+            F::Curve {
+                kind: geom::CurveKind::Nurbs,
+            },
+        ),
+        ("Unread", F::Unread(topo::ReadbackError::NoCarrier)),
+        (
+            "Joint/Valence",
+            joint(J::Valence {
+                vertex,
+                arriving: edge,
+                leaving: edge,
+                valence: 4,
+            }),
+        ),
+        (
+            "Joint/PassedTwice",
+            joint(J::PassedTwice {
+                r#loop: topo::LoopKey::default(),
+                vertex,
+                edge,
+            }),
+        ),
+        (
+            "Joint/Undecided",
+            joint(J::Undecided {
+                vertex,
+                arriving: edge,
+                leaving: edge,
+                between: edge,
+                class: geom_brep::WedgeClass::Lamina,
+            }),
+        ),
+        (
+            "Joint/Unread",
+            joint(J::Unread {
+                vertex,
+                arriving: edge,
+                leaving: edge,
+                between: edge,
+            }),
+        ),
+        (
+            "Winding",
+            F::Winding(payloads::named(topo::TraceRead::CrossingSense.erased())),
+        ),
+        ("AllCusps", F::AllCusps),
+        ("AnotherWalk", F::AnotherWalk),
+    ];
+    faults
+        .into_iter()
+        .map(|(name, fault)| {
+            row(
+                &format!("FaceLoop/{name}"),
+                NodeErrorKind::FaceLoop(FaceLoopRefusal {
+                    loop_: 1,
+                    of: FaceLoopKind::Hole,
+                    fault,
+                }),
+            )
+        })
+        .collect()
 }
 
 /// A profile step reading a trace, refusing each way it can.

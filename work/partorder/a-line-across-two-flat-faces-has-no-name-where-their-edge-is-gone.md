@@ -2,10 +2,11 @@
 id: a-line-across-two-flat-faces-has-no-name-where-their-edge-is-gone
 kind: issue
 title: A slab joined with two wedges that touch along a line in its top, one of them flush under it, refuses its names where they run out of the slab's end
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: partorder/line-across-two-faces
 ---
 
 ## What a user meets
