@@ -313,3 +313,5 @@ PR 12453 (a bound left out of a dual carries its rate; P1): letter M, tier singl
 PR 12459 (a spheroid against a plane wherever a sphere, piece 3): letter H, tier **dual**, as the dispatch said; logged 2027-01-02T14:38:40Z, before any draw. Frozen head d4309f4aaa, base main at dd113ab36e.
 
 PR 12459: byte 191, 2027-01-02T14:38:52Z, arm OF. Protocol 1a8bbd3642. R1 lane f3, R2 lane v2, local agents.
+
+PR 12471 (two lines are parted by the sides of their ends; before the switch, P0): letter M, tier **dual**, as the dispatch said; logged 2027-01-02T15:58:23Z, before any draw. Frozen head 01b2a0b6bf, base main at 431b877c07.
