@@ -4,7 +4,7 @@ kind: issue
 title: A bent pipe that tapers by 0.1 mm over half a metre refuses at the at-rest census: two edges that meet at a very small angle do not settle
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -38,6 +38,14 @@ filleted at 0.1, 0.03 or 0.01 at ε 1e-6 (`band_turn_overrun_fillet`'s needle).
 The body passes `validate_geometric` and has the volume of a closed form, and
 `validate_pseudomanifold` answers this on two edges. At 1e-9 and 0.01° it
 reads them.
+
+**A Boolean's body has it too** (2027-01-02, the cone-axis lane). A cone of
+radius and height 1, cut by a plane tilted −1.2 rad that passes its apex at
+0.1 mm, at ε 1e-6: every op in both orders builds and passes tier 3, and tier 3'
+answers this on all six. At 1 mm it reads, and at ε 1e-9 it reads at 10 µm and
+at 1 µm. Which pair refuses was not traced. Ranked P2 since: an import, a
+fillet and a Boolean each reach it, and the last two hand out a body that no
+reader can finish.
 
 ## Done when
 
