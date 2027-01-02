@@ -174,8 +174,8 @@ impl<T: Decide> ConicDistance<'_, T> {
     fn moves(&self, m: T, w: T) -> Option<T> {
         let top = self.fourth(m, w)?;
         let [_, d1, d2, d3] = self.jet(m);
-        let over = |n: f64| T::one() / T::from_f64(n);
-        let most = d2.abs() * over(2.0) + d3.abs() * w * over(6.0) + top * w.powi(2) * over(24.0);
+        let over = |n: i32| T::one() / T::integer(n);
+        let most = d2.abs() * over(2) + d3.abs() * w * over(6) + top * w.powi(2) * over(24);
         Some(d1.abs() * w + most * w.powi(2))
     }
 
