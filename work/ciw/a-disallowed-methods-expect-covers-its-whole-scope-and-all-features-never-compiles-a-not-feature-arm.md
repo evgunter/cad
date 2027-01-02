@@ -38,3 +38,15 @@ PR 9047 narrows its own two production sites to statement-scoped expects,
 which keeps B out of those functions but not out of the class. Also out of
 the gate's sight: examples and `demos/tour`, which deny nothing.
 
+
+## The ellipse's centre-held doors too (2026-12-26, review of PR 11604)
+
+PR 11604 lists `geom::Curve3::ellipse` and `geom::Ellipse::new`, so that no
+section of a plane is minted at its centre. An `Ellipse::new` planted in
+`EdgeCurveSpec::arc_of_circle` (`crates/geom-brep/src/certify.rs`), whose
+`#[expect]` is for `Circle::frame`, lints clean. `scripts/conic_centre_census.py`
+could count the two doors as it counts `Centre`'s, since its clippy is forced,
+but its pins file only falls against the base: a door added to it reds on the
+files that already hold a use (`geom/src/curves.rs`, the door's own home, and
+`step-import/src/entities.rs`). So it takes a pins file that may be set once
+for each door.

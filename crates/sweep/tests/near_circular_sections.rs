@@ -140,10 +140,10 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, rho) = about(p, apex, axis);
-            let (sin, cos) = slope.sin_cos();
+            let (sin, cos) = cone.slope().sin_cos();
             (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
@@ -341,19 +341,9 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
                 radius,
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            Surface::Cone {
-                frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                slope,
-            }
+        Surface::Cone(cone) => {
+            let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+            Surface::Cone(cone.placed(geom::Frame::new(p(held), v(axis), v(u_ref))))
         }
         _ => unreachable!("a plane, a cylinder or a cone"),
     }
@@ -542,14 +532,14 @@ fn frustum(scale: f64) -> Frustum {
     let apex = h + r1 / alpha.tan();
     Frustum {
         body,
-        cone: Surface::Cone {
-            frame: geom::Frame::new(
+        cone: Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, apex, 0.0),
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        },
+            geom::ConeSlope::fixture(0.5_f64),
+        )),
         r0,
         r1,
         apex,
@@ -791,7 +781,7 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
     let (a, b) = walls(banded_sine(r).asin());
     let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == geom_brep::CcDecision::Parallel.erased()),
         "{frame}, r {r:e} in the pose's band: got {got:?}"
     );
 }
@@ -806,9 +796,12 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
 /// On the second wall it stands to `u·r/φ` in any form where the frame
 /// turns: the stored axes' directions round, so they pass that far apart
 /// where they cross, a gap the pose decided zero.
+///
+/// It lies in the stored axes' own bisector plane, read exactly, to the
+/// same rounding: where the crossing's rounded coordinates place the plane
+/// they leave it by `u·r/φ`.
 #[test]
 fn a_long_bisector_ellipse_stands_on_its_wall_where_it_is_read() {
-    let mut held = 0;
     for (frame, map) in frames() {
         for phi in [1e-2_f64, 1e-4, 1e-5, 1e-6, 1e-7] {
             for (sense, off) in [(1.0, 0.0), (1.0, 3.0), (-1.0, 0.0)] {
@@ -830,9 +823,10 @@ fn a_long_bisector_ellipse_stands_on_its_wall_where_it_is_read() {
                     Ok(EqualCylinderSection::TwoEllipses { e1, e2, .. }) => (e1, e2),
                     // At a coarse tolerance the axes read parallel, and at a
                     // fine one the frame's rounding parts them where they
-                    // cross.
-                    _ if 8.0 * phi < 2.0 * band().escalate()
-                        || 8.0 * f64::EPSILON * r / phi > band().zero() =>
+                    // cross. At the widest angle neither does.
+                    _ if phi < 1e-2
+                        && (8.0 * phi < 2.0 * band().escalate()
+                            || 8.0 * f64::EPSILON * r / phi > band().zero()) =>
                     {
                         continue;
                     }
@@ -862,17 +856,42 @@ fn a_long_bisector_ellipse_stands_on_its_wall_where_it_is_read() {
                         "{what}: the ellipse misses the wall it is cut from by {on:e}, past \
                          {own:e}, at {p:?}"
                     );
+                    let (off_plane, leaves) = (off_bisector(p, [&a, &b], sense), 2.0 * own);
+                    assert!(
+                        off_plane <= leaves,
+                        "{what}: the ellipse leaves the axes' bisector plane by {off_plane:e}, \
+                         past {leaves:e}, at {p:?}"
+                    );
                     let gap = 8.0 * f64::EPSILON * scale / phi;
                     assert!(
                         across <= own + gap,
                         "{what}: the ellipse misses the second wall by {across:e} at {p:?}"
                     );
                 }
-                held += 1;
             }
         }
     }
-    assert!(held >= 6, "{held} poses held their ellipses");
+}
+
+/// How far `p` stands from the plane that mirrors the axes of `walls` in
+/// each other and has their difference (`sense` positive) or their sum for
+/// its normal, in double-double. The plane halves the step along that
+/// normal from the first axis's foot of `p` to the second axis.
+fn off_bisector(p: Point3<f64>, walls: [&Surface<f64>; 2], sense: f64) -> f64 {
+    let [(o1, a1), (o2, a2)] = walls.map(|s| match *s {
+        Surface::Cylinder { frame, .. } => (frame.origin(), frame.axis()),
+        _ => unreachable!("two cylinders"),
+    });
+    let unit = |x: V| axb(x, Dd::of(1.0) / dot(x, x).sqrt());
+    let (a1, a2) = (unit(v(a1)), axb(unit(v(a2)), Dd::of(sense)));
+    let (n, along) = (unit(minus(a1, a2)), unit(minus(a1, axb(a2, Dd::of(-1.0)))));
+    // From `p` to each axis, met in the plane of `along` through `p`.
+    let to = |o: Point3<f64>, a: V| {
+        let w = between(o, p);
+        minus(w, axb(a, dot(w, along) / dot(a, along)))
+    };
+    let (f1, f2) = (to(o1, a1), to(o2, a2));
+    (dot(f1, n) + dot(f2, n)).hi().abs() / 2.0
 }
 
 /// `r / sin(φ/2)` for the stored axes `a` and `b`, `φ` their angle,
@@ -935,7 +954,7 @@ fn a_sliver_crossing_serves_its_long_semi_axis_to_a_few_u() {
                     served += 1;
                 }
                 Err(SectionError::Escalated(d))
-                    if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                    if d.predicate == geom_brep::CcDecision::Parallel.erased()
                         && phi * r < 2.0 * band().escalate() => {}
                 // Parallel by the pose, through one origin: one wall.
                 Err(SectionError::CoincidentSurfaces) if phi * r < 2.0 * band().escalate() => {}

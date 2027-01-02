@@ -99,7 +99,9 @@ disallowed-methods = [
     # axis or a generator, so no section is minted so: it is held at a
     # point of its arc, whichever size it comes out at. What may call these
     # is a mint whose centre is its own datum, given it by a centre-form
-    # format, and it says so at the site.
+    # format, and it says so at the site. The lint is silent in a function
+    # whose `#[expect]` was written for another path listed here
+    # (`work/ciw/a-disallowed-methods-expect-covers-its-whole-scope-and-all-features-never-compiles-a-not-feature-arm.md`).
     { path = "geom::Curve3::ellipse", reason = "an ellipse held at its centre, which on a section runs off as the plane nears the axis: hold a point of the arc (geom_brep::TiltedSection, Curve3::ellipse_anchored, Curve3::ellipse_anchored_at)" },
     { path = "geom::Ellipse::new", reason = "an ellipse held at its centre, which on a section runs off as the plane nears the axis: hold a point of the arc (geom_brep::TiltedSection, Ellipse::anchored_on, Ellipse::anchored_at)" },
     # The motion doors under them. Two stay in production: the decided mints

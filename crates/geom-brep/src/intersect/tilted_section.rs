@@ -12,7 +12,7 @@
 use geom::Curve3;
 use geom_core::{Decide, Point3, Real, Size, UnitVec3, Vec3};
 
-use super::{SectionError, section_size, tilted_section_major};
+use super::{SectionError, held_level, section_size, tilted_section_major};
 
 /// **A cylinder's tilted section, not yet placed**: its plane's unit
 /// normal `n`, its principal directions and its two sizes. It is placed
@@ -166,20 +166,8 @@ impl<T: Decide> TiltedSection<T> {
     ) -> Result<(Curve3<T>, (T, T)), SectionError> {
         let (c, r) = (self.c, self.minor.get());
         let wn = self.w.dot(self.n.get());
-        let one = T::one();
-        let xi = T::zero() - height / (r * wn);
-        let held = one - c.abs() * T::from_f64(0.5);
-        // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
-        // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
-        // exactly, where `ξ` is not held.
-        // copysign-mint: owed — the held cos θ₀ takes ξ's sign; the nominal census not re-asked since
-        // it arrived;
-        // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-        let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
-        let excess = xi - c0;
-        let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
+        let ((c0, s0), s) = held_level(height, r * wn, c);
         let rho = self.w * c0 + self.v * s0;
-        let s = r * wn * excess / c;
         let section = self.held_at(f + rho * r + self.a.get() * s, (c0, s0))?;
         Ok((section, (c0, s0)))
     }

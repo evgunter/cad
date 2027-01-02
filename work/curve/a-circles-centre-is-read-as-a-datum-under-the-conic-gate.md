@@ -2,11 +2,10 @@
 id: a-circles-centre-is-read-as-a-datum-under-the-conic-gate
 kind: issue
 title: A circle's centre is read as a datum in about fifty functions pinned under the conic gate
-status: parked
+status: open
 opened: 2026-11-23
-priority: P2
+priority: P3
 cost: M
-blocked_on: [a-construction-whose-centre-runs-off-still-stores-a-centre]
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510]
 ---
@@ -16,6 +15,8 @@ Cut from `one-stored-form-waits-on-the-readers-of-a-conics-centre` on 2026-11-23
 
 No construction mints an arc-held circle today, so each of these reads a stored centre and converting them is spelling until one does. **Parked on the four-mints unit**, which is the one to find out whether the STEP import's `recognize_curve` brings an arc-held circle back; if it does, the readers that circle can reach come ahead of that mint.
 
+**Answered by PR 11604 (2027-01-02): the arc-held circle does not come back.** The import builds each edge from its description, and the recognised circle is evidence that no built body stores. So every read below reads a stored centre, and converting them stays spelling.
+
 ## The functions (every `°` not placed in another family)
 
 - geom-brep: `curve_face/circle_torus.rs` `axes`°; `edge_nurbs.rs` `arc_rim_measured`°; `pair_section/gap.rs` `read`°, `critical_gap`°; `pair_section/winds.rs` `azimuth`°, `clear`°; `tangent.rs` `tangent_span_bounds`°; `props/curved.rs` `require_one_chart_branch`°, `cylinder_windings`°, `cylinder_boundary`°, `require_on_cone`°, `cone_boundary`°, `sphere_loop`°, `sphere_boundary`°, `torus_chart_loop`°, `torus_classify`°
@@ -23,9 +24,9 @@ No construction mints an arc-held circle today, so each of these reads a stored 
 - geom: `curves/on_carrier.rs` `clearance` (its circle arm: a point's distance from the whole circle, from the stored centre's height and distance along its axis, which the carrier's clear/near decisions read) and `distance_within` (its circle arm: whether a point's foot lies in the arc, and its distance from the arc)
 - mesh: `sizing.rs` `sphere_face_widest_cos`° (one designer reads this as a linear height harmonic, so an extent read, not a datum)
 - step-import: `adopt.rs` `mapped_self_description`°; `normalize.rs` `mint_band`°, `seam_vertex_on_loop`°, `wall_inversion`°
-- sweep: `blend/arms.rs` `chamfer_setback_point`°, `frustum_rim_side`°; `blend/battery.rs` `frustum_arm`°, `curved_arm`°; `blend/reach.rs` `circular_reach`°; `blend/surgery.rs` `arc_past`°, `arc_distance`°, `arc_along`°, `of`°, `arc_within`°; `test_support.rs` `arcs_at`°, `circle_arcs_where`°
+- sweep: `blend/arms.rs` `chamfer_setback_point`°, `chamfer_rim_side`°; `blend/battery.rs` `chamfer_arm`°, `curved_arm`°; `blend/reach.rs` `circular_reach`°; `blend/surgery.rs` `arc_past`°, `arc_distance`°, `arc_along`°, `of`°, `arc_within`°; `test_support.rs` `arcs_at`°, `circle_arcs_where`°
 - topo: `chart_iso.rs` `traversal_kind`°; `injective.rs` `on_sphere`° (EMBED's second landing, PR 7679: whether a circle lies on a sphere, its centre's offset along and across the circle's axis); `region.rs` `swept`°, `arc`°, `heading`°; `solid_contain.rs` `wall_crosses_by_turn`°; `surface_group.rs` `coaxial_margins`°; `test_support_fixtures.rs` `arc_cap`°
-- added by `conic/centre` (PR 9143), each a decision on a circle's stored centre beside a read that `Centre` now takes: `injective.rs` `planes_through`'s sphere through a circle centred on its axis (a separator whose sign is read on the pieces, listed on the circle's zero set unchecked); `ring_path.rs` `path_parity`'s meridian-crest radial and plane (`split_ring_path_crest_radial`, then `plane_roots`); and `sweep` `blend/battery.rs` `frustum_arm` and `curved_arm` above, whose `Meridian` sheet mints the blend surface about the rim's axis (a `Centre::axis_line` caller once separated) and decides the supports' coaxiality on it
+- added by `conic/centre` (PR 9143), each a decision on a circle's stored centre beside a read that `Centre` now takes: `injective.rs` `planes_through`'s sphere through a circle centred on its axis (a separator whose sign is read on the pieces, listed on the circle's zero set unchecked); `ring_path.rs` `path_parity`'s meridian-crest radial and plane (`split_ring_path_crest_radial`, then `plane_roots`); and `sweep` `blend/battery.rs` `chamfer_arm` and `curved_arm` above, whose `Meridian` sheet mints the blend surface about the rim's axis (a `Centre::axis_line` caller once separated) and decides the supports' coaxiality on it
 
 `boolean/join.rs` `pt_germ_frame` left this list for `Centre` (PR 9143): a section loop's turning axis, a mint on its closed list.
 

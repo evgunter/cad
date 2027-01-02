@@ -49,5 +49,6 @@ edge's bound reads `On` from `Rides`, and a divider of a glued sector reads
 on the plane by `reduce.rs` `vertex_on_plane` with nothing measured. The rows
 that are red without them: `a_cut_body_answers_its_own_tool_again` and
 `a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner`. The torus's
-halves pass both and refuse at another reading
+halves pass both and unite, but for a cut through its hole, which refuses at
+another reading
 (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`).

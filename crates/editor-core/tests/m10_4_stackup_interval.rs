@@ -47,7 +47,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Dimension, Distribution, DocEdit,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId, VarName,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, ValuePayload, VarId, VarName,
 };
 use geom_core::Tol;
 
@@ -296,7 +296,7 @@ fn plate_spaced(
         }));
     }
     // The second hole joins the first's space where it stands.
-    holes[1] = r.against(holes[0], holes[1], &editor_core::Frame::IDENTITY);
+    holes[1] = r.against(holes[0], holes[1], &geom_core::RigidMotion::identity());
     // The wall names come from the selection door, the way a user gets
     // them: evaluate what is built so far, ask each hole for its
     // cylindrical faces, read at the extrude that owns them.
@@ -419,8 +419,30 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
         slide: editor_core::straight(),
     });
     let refs = vec![
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
     ];
     let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
     (r.doc, measured.outputs[0])
@@ -1744,7 +1766,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
         slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
-    let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
+    let pin = r.against(bore, pin, &geom_core::RigidMotion::identity());
     let ev = eval(&r.doc);
     let refs = vec![cyl_wall(&ev, &r.doc, bore), cyl_wall(&ev, &r.doc, pin)];
     let measured = r.measure(&[MeasurePrimitive::Gap { outer: 0, inner: 1 }], &refs);

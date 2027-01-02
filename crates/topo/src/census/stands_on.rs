@@ -27,7 +27,8 @@
 //!   along its length, and has to be on record as an edge ([`Held::edges`]).
 //!   Elsewhere its least height is at an end, or at the one trough of a
 //!   conic, which is an end's touch where an end is on `P` too
-//!   ([`trough_held`]); a spline's inside has none where [`rises`] proves it.
+//!   ([`trough_held`]); a spline's inside has none where [`rises`] proves it,
+//!   and those of [`touches_inside`] where the edge is on record.
 //! - **The carrier's crests** toward `P` ([`crate::cover::crests_toward`]),
 //!   for a kind that has them, each off `W`, above `P`, on `W`'s boundary,
 //!   which the edges answer for, or joined to a touch of that boundary
@@ -38,7 +39,7 @@
 //! lies in `P` whole where no edge of it rises, which is refused.
 //!
 //! Two sets are critical along a curve and not at a point: the lowest
-//! ruling of a cylinder or a cone lying on `P`, and the lowest circle of a
+//! ruling of a cylinder of either kind or a cone lying on `P`, and the lowest circle of a
 //! torus whose axis is square to `P`. Such a set crosses `W` between two
 //! boundary points, both at height nought, so between every two points of
 //! `W`'s boundary on `P` the ruling's middle ([`ruling_between`]) and the
@@ -48,8 +49,9 @@
 //! **What it does not read.** The height is over the whole of `P`, so a wall
 //! that goes below it beside `F` is not cleared, and neither is a wall on an
 //! approximating surface, an edge of a kind with no trough read that is not
-//! above `P` or on record, or a spline edge on record that touches `P` inside
-//! itself and does not lie in it. Nor is a spline that leaves `P` so level
+//! above `P` or on record, or a spline edge that touches `P` inside itself, but
+//! for one on record whose touches are all read and all in `F`
+//! ([`touches_inside`]). Nor is a spline that leaves `P` so level
 //! that the far side of the cell at its foot is not decided above `P`: under
 //! `Kε`, as `0.3·u⁴` is over the first of 80 cells or more. `false` says only
 //! that: arm 1 refuses the pair unless something else parts it.
@@ -71,6 +73,8 @@ use crate::spline_trim::{
     CellSide as Side, Cut, Patch, SidedCell as Cell, Trim, bezier_cells, curve_cells, sides_along,
 };
 use crate::validate::decide;
+
+pub(crate) mod one_side;
 
 geom_core::decisions! {
     /// Where a face touches another's plane.
@@ -95,10 +99,13 @@ geom_core::decisions! {
         Lean,
         /// A control height of a spline, or its rise.
         Rise,
+        /// How much more a face climbs over its own extent than one at the
+        /// least slope that is read.
+        Steep,
     }
 }
 
-/// The cells of one spline that [`rises`] reads before it gives up. It says
+/// The cells of one spline that [`rises`], or [`all_climb`], reads before it gives up. It says
 /// nothing of the wall, which may stand clear.
 // work-bound: cap — the pair is not cleared: arm 1 refuses it (`Undecidable::MayOverlap`) unless something else parts it
 const MOST_CELLS: usize = 4096;
@@ -113,9 +120,30 @@ pub(crate) struct Held {
     pub(crate) seats: BTreeSet<EdgeKey>,
     /// The edges of `W` whose touches with `F` are on record.
     pub(crate) edges: BTreeSet<EdgeKey>,
+    /// The other faces that an edge of `W` is on record with, each edge with
+    /// each: a touch of it on one of those is on record too.
+    pub(crate) elsewhere: BTreeSet<(EdgeKey, FaceKey)>,
 }
 
 impl Held {
+    /// **The whole boundary of `w`**, the edges it shares with the planar
+    /// face `seat` as its seats: what is held where every touch of `w`'s
+    /// edges and vertices is asked for elsewhere (`super::seat_between`).
+    pub(super) fn boundary<T: Real>(body: &Body<T>, w: FaceKey, seat: FaceKey) -> Self {
+        let edges: BTreeSet<_> = (body.proven_face(w).edges().into_iter())
+            .map(|e| e.edge)
+            .collect();
+        let shared = super::faces_across(body, w).into_iter();
+        Self {
+            vertices: (body.proven_face(w).boundary())
+                .map(|member| member.vertex())
+                .collect(),
+            seats: shared.filter(|s| s.1 == seat).map(|s| s.0).collect(),
+            edges,
+            elsewhere: BTreeSet::new(),
+        }
+    }
+
     /// Whether nothing is on record.
     pub(super) fn is_empty(&self) -> bool {
         self.vertices.is_empty() && self.seats.is_empty() && self.edges.is_empty()
@@ -157,12 +185,32 @@ fn show(shown: bool) -> Shown {
 
 /// The plane read against: a point of it, and `F`'s outward unit normal.
 #[derive(Clone, Copy)]
-struct Over<T: Real> {
+pub(super) struct Over<T: Real> {
     origin: Point3<T>,
     up: Vec3<T>,
 }
 
 impl<T: Decide> Over<T> {
+    /// The plane of the planar face `f`, up its outward normal.
+    pub(super) fn outward(body: &Body<T>, f: FaceKey, band: Band) -> Option<Self> {
+        let Ok(&Surface::Plane { frame }) = body.proven_face(f).surface() else {
+            return None;
+        };
+        let up = planar_axis(body, f, band)?.get();
+        Some(Self {
+            origin: frame.origin(),
+            up,
+        })
+    }
+
+    /// The same plane from its other side.
+    pub(super) fn reversed(self) -> Self {
+        Self {
+            origin: self.origin,
+            up: -self.up,
+        }
+    }
+
     fn height(&self, p: Point3<T>) -> T {
         (p - self.origin).dot(self.up)
     }
@@ -191,6 +239,9 @@ struct OnPlane<T: Real> {
     vertices: BTreeMap<VertexKey, Point3<T>>,
     edges: BTreeSet<EdgeKey>,
     troughs: Vec<Point3<T>>,
+    /// Whether a spline edge touches it inside itself, at a point that is not
+    /// among these ([`touches_inside`]).
+    inside_an_edge: bool,
     /// A height that no point of the boundary read so far is below.
     least: Option<T::Value>,
 }
@@ -235,24 +286,54 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     held: &Held,
     band: Band,
 ) -> Shown {
-    let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
-        return Err(Unshown::No);
+    let over = Over::outward(y, f, band).ok_or(Unshown::No)?;
+    let touches = |e| {
+        let elsewhere = held.elsewhere.iter().filter(|(of, _)| *of == e);
+        let on: Vec<FaceKey> = elsewhere.map(|&(_, on)| on).chain([f]).collect();
+        touches_inside((x, e), (y, &on), over, band)
     };
-    let up = planar_axis(y, f, band).ok_or(Unshown::No)?.get();
-    let over = Over {
-        origin: frame.origin(),
-        up,
-    };
-    let (on, rises) = boundary(x, w, over, held, band)?;
+    stands((x, w), over, (held, &touches), band)
+}
+
+/// [`touches_as_recorded`] against a plane, whichever face it is of. No
+/// touch inside a spline edge is read for: such an edge is not shown to stand
+/// on the plane.
+///
+/// # Errors
+///
+/// As [`touches_as_recorded`].
+pub(super) fn stands_over<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    held: &Held,
+    band: Band,
+) -> Shown {
+    stands((x, w), over, (held, &|_| Ok(None)), band)
+}
+
+/// [`touches_as_recorded`], the touches inside each spline edge on record read
+/// by `touches`.
+fn stands<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Shown<Option<T::Value>>),
+    band: Band,
+) -> Shown {
+    let (on, rises) = boundary(x, w, over, (held, touches), band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);
     };
     let joined = !on.points().is_empty() && low_in_one_piece(surface, over, band)?;
+    // The kinds whose inside is read between the boundary's points on the
+    // plane, of which such a touch is one that is not told.
+    if on.inside_an_edge && !matches!(surface, Surface::Plane { .. } | Surface::Nurbs(_)) {
+        return Err(Unshown::No);
+    }
     match surface {
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
-        Surface::Sphere { .. } => crests_held(x, w, over, joined, band),
-        Surface::Cylinder { .. } | Surface::Cone { .. } => {
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => crests_held(x, w, over, joined, band),
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_) => {
             crests_held(x, w, over, joined, band)?;
             ruling_between(x, w, surface, &on, band)
         }
@@ -264,8 +345,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
             let least = on.least.ok_or(Unshown::No)?;
             inside_rises(x, w, (surface, chart), (over.values(), least), band)
         }
-        // Where a spheroid crests toward a plane is not read yet.
-        Surface::Spheroid { .. } | Surface::Approx(_) => Err(Unshown::No),
+        Surface::Approx(_) => Err(Unshown::No),
     }
 }
 
@@ -276,13 +356,14 @@ fn boundary<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     over: Over<T>,
-    held: &Held,
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Shown<Option<T::Value>>),
     band: Band,
 ) -> Shown<(OnPlane<T>, bool)> {
     let mut on = OnPlane {
         vertices: BTreeMap::new(),
         edges: BTreeSet::new(),
         troughs: Vec::new(),
+        inside_an_edge: false,
         least: None,
     };
     let mut edges = BTreeSet::new();
@@ -321,7 +402,7 @@ fn boundary<T: geom_brep::ScalarLanes>(
     let mut rises = false;
     for &e in &edges {
         if !on.edges.contains(&e) {
-            edge_held(body, e, over, held, &mut on, band)?;
+            edge_held(body, e, over, (held, touches), &mut on, band)?;
             rises = true;
         }
     }
@@ -394,7 +475,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     over: Over<T>,
-    held: &Held,
+    (held, touches): (&Held, &impl Fn(EdgeKey) -> Shown<Option<T::Value>>),
     on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown {
@@ -405,8 +486,17 @@ fn edge_held<T: geom_brep::ScalarLanes>(
         // The curve's own cells say more than its cover, which goes below a
         // plane that the curve stands on.
         let least = both.map(|end| over.height(end.1).without_tangent());
+        let mut rises_at_an_end = false;
         for end in both {
-            vertex_held(end, over, held, on, band)?;
+            rises_at_an_end |= vertex_held(end, over, held, on, band)?;
+        }
+        if rises_at_an_end
+            && held.edges.contains(&e)
+            && let Some(least) = touches(e)?
+        {
+            on.inside_an_edge = true;
+            on.lowers_to(least);
+            return Ok(());
         }
         let span = (t0.value_channel(), t1.value_channel());
         let cells = curve_cells(&curve.value_view(), span).ok_or(Unshown::No)?;
@@ -440,6 +530,89 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     }
     Ok(())
 }
+
+/// **Where a spline edge on record touches the plane inside itself**, and a
+/// height that none of it is below; `None` where it has no such touch, or not
+/// every meeting of it with the plane is read.
+///
+/// The edge has an end decided above the plane. Its whole span is read
+/// against the plane ([`geom_brep::curve_face::cross()`]), and a window left,
+/// whatever its cause, reads nothing. With no crossing the edge stays on the
+/// side of that end, and is on the plane only at its ends and where it turns
+/// back, each a touch whose least point is within the band's zero. The edge
+/// turns once there, so what is within the zero runs to that point.
+///
+/// **Each touch has to be on record**: inside one of the faces `on` that the
+/// edge is on record with, the plane's own among them. A record names two
+/// cells and no point of them, so every touch of this edge inside such a face
+/// is one on record. One that lands elsewhere, on another face of the same
+/// plane say, is not. Whether one is on such a face's plane is decided, and
+/// one in the band's gap from it leaves the edge undecided.
+fn touches_inside<T: geom_brep::ScalarLanes>(
+    (x, e): (&Body<T>, EdgeKey),
+    (y, on): (&Body<T>, &[FaceKey]),
+    over: Over<T>,
+    band: Band,
+) -> Shown<Option<T::Value>> {
+    use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
+    let read = || {
+        let certified = x.proven_edge(e).certified()?;
+        let geom::Curve3::Nurbs(curve) = certified.carrier() else {
+            return None;
+        };
+        let plane = y.proven_face(*on.last()?).surface().ok()?;
+        let span = geom_brep::curve_pair::Span::new(certified.carrier(), certified.params());
+        let met = cross(&span, plane, band).ok()?;
+        matches!(met.pose, Pose::Isolated(_)).then_some((curve, met))
+    };
+    let Some((curve, met)) = read() else {
+        return Ok(None);
+    };
+    let mut heights = Vec::new();
+    for m in &met.meetings {
+        let arc = match (m.on_span, m.kind) {
+            (OnSpan::Inside, MeetingKind::Touch { arc }) => arc,
+            (OnSpan::Inside, MeetingKind::Cross) => return Ok(None),
+            // The vertex's own, which the caller reads.
+            (OnSpan::End(_) | OnSpan::Joined { .. }, _) => continue,
+        };
+        // cover-reader: namesake — a point's placement in the face, and no cover
+        let recorded = m.place.decide(|_, p| {
+            for &f in on {
+                let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
+                    continue;
+                };
+                let off = geom::plane_offset(frame.origin(), frame.axis(), p);
+                let height = decide(StandsOnRead::Height, Margin::of(off), band);
+                let there = height.map_err(geom_core::Escalation::erased)? == Sign::Zero;
+                let place = there.then(|| crate::cover::placement_in_face(y, f, p, band));
+                if place.flatten() == Some(FaceContainment::In) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        });
+        let recorded = recorded.map_err(Unshown::Undecided)?;
+        if !recorded {
+            return Ok(None);
+        }
+        let run = (arc.0.value_channel(), arc.1.value_channel());
+        let Some(mut cells) = curve_cells(&curve.value_view(), run) else {
+            return Ok(None);
+        };
+        for _ in 0..TOUCH_HALVINGS {
+            cells = cells.iter().flat_map(Cell::halved).collect();
+        }
+        heights.extend((cells.iter()).flat_map(|c| Heights::of(&c.patch, over.values()).heights()));
+    }
+    Ok(heights.into_iter().reduce(T::Value::min))
+}
+
+/// The halvings of a touch's stretch that its least height is read over. The
+/// stretch is within the band, and its control heights stand below the edge
+/// by a quarter as much each time.
+// work-bound: unspendable — always taken in full: more of them give a closer bound on the least height
+const TOUCH_HALVINGS: usize = 5;
 
 /// That the trough of a conic edge, the one inner point its height can be
 /// least at, is no touch off the record: a touch of an edge on record, or off
@@ -486,11 +659,12 @@ fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) 
         // the middle of each is asked for. So this says what is so of a level
         // ring, and clears or refuses nothing that is not decided there.
         Surface::Torus { .. } => leans(surface, over, band)?,
-        // A plane, a cylinder and a cone have no crest that is one point, a
+        // A plane, a cylinder of either kind and a cone have no crest that is one point, a
         // spindle meets itself at its axis, and nothing is said of a spline.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => false,
@@ -556,8 +730,8 @@ fn crests_held<T: geom_brep::ScalarLanes>(
     Ok(())
 }
 
-/// That no ruling of a cylinder or a cone runs through the face between
-/// two points of its boundary on the plane: a chord of either lies on it
+/// That no ruling of a cylinder of either kind or a cone runs through the face between
+/// two points of its boundary on the plane: a chord of one lies on it
 /// only along a ruling, so its middle is off the carrier, or
 /// [`OnPlane::answers_for`] it.
 fn ruling_between<T: geom_brep::ScalarLanes>(
@@ -627,19 +801,33 @@ fn pairs<T: Real>(points: &[Point3<T>]) -> impl Iterator<Item = (Point3<T>, Poin
 }
 
 /// That the height has no least point inside a face on a spline chart
-/// ([`rises`]), read over the window its trim lies in; over the whole chart
-/// where the trim does not read.
+/// ([`rises`]).
 fn inside_rises<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    (surface, chart): (&Surface<T>, &geom::NurbsSurface<T>),
+    carrier: (&Surface<T>, &geom::NurbsSurface<T>),
     over: (Over<T::Value>, T::Value),
     band: Band,
 ) -> Shown {
+    let (cells, ..) = chart_cells(body, face, carrier, band).ok_or(Unshown::No)?;
+    show(rises(cells, over, band).is_some())
+}
+
+/// A chart's cells over the window that a face's trim lies in, the chart's
+/// own whole cells, and the trim where it reads.
+type ChartCells<V> = (Vec<Cell<V>>, Vec<Patch<V>>, Option<Trim<V>>);
+
+/// The cells of `face`'s chart over the window its trim lies in, each with
+/// what its sides are to the face's inside; over the whole chart where the
+/// trim does not read. `None` where the chart does not cut into cells.
+fn chart_cells<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (surface, chart): (&Surface<T>, &geom::NurbsSurface<T>),
+    band: Band,
+) -> Option<ChartCells<T::Value>> {
     let values = chart.value_view();
-    let Some(patches) = bezier_cells(&values) else {
-        return Err(Unshown::No);
-    };
+    let patches = bezier_cells(&values)?;
     let (ku, kv) = (values.knot_values_u(), values.knot_values_v());
     let ends = |fixed| {
         [ChartEnd::Low, ChartEnd::High].map(|end| {
@@ -655,17 +843,17 @@ fn inside_rises<T: Decide>(
     let (ends_u, ends_v) = (ends(ChartAxis::U), ends(ChartAxis::V));
     let (su, sv) = (sides_along(ku, ends_u), sides_along(kv, ends_v));
     if patches.len() != su.len() * sv.len() {
-        return Err(Unshown::No);
+        return None;
     }
-    let window = Trim::of(
+    let trim = Trim::of(
         body,
         face,
         chart,
         &patches,
         crate::pcurves::PIECE_VISITS,
         band,
-    )
-    .map(|trim| trim.window().padded());
+    );
+    let window = trim.as_ref().map(|trim| trim.window().padded());
     let cells = patches.iter().enumerate().filter_map(|(k, patch)| {
         let ([ulo, uhi], [vlo, vhi]) = (su[k / sv.len()], sv[k % sv.len()]);
         let Some(window) = window else {
@@ -688,7 +876,154 @@ fn inside_rises<T: Decide>(
             patch,
         })
     });
-    show(rises(cells.collect(), over, band).is_some())
+    let cells = cells.collect();
+    Some((cells, patches, trim))
+}
+
+/// **That `w` climbs from the plane at no less than a least slope** wherever
+/// it is within the band of it, so that no point of it there is far from its
+/// boundary. Asked of a wall that [`stands_over`] shows (`super::seat_between`,
+/// which says what the slope is for).
+///
+/// The slope at a point is how fast the height grows along the wall, the sine
+/// of the angle between the wall and the plane: `√(1 − (n·up)²)`, `n` the
+/// wall's normal. The least of it is read in closed form over the points of the
+/// carrier near the plane that the face's extent allows ([`slope_near`]), and of
+/// a spline cell by cell ([`Cell::climbs`]).
+///
+/// # Errors
+///
+/// [`Unshown`], where that is not proven.
+pub(super) fn climbs<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    band: Band,
+) -> Shown {
+    let surface = x.proven_face(w).surface().map_err(|_| Unshown::No)?;
+    if let Surface::Nurbs(chart) = surface {
+        let (cells, ..) = chart_cells(x, w, (surface, chart), band).ok_or(Unshown::No)?;
+        return show(all_climb(cells, over.values(), band));
+    }
+    // cover-reader: refuses — the face's extent bounds how far along its axis a wall is on the plane, and is the lever of its slope: a looser cover allows more of the carrier and leaves the pair refused
+    let cover = crate::cover::face_cover(x, w, band).map_err(|_| Unshown::No)?;
+    let extent = cover.ball().1;
+    let near = band.escalate_width().at();
+    let least = slope_near(surface, over, near, |at, a| cover.range_along(at, a));
+    let more = (least.ok_or(Unshown::No)? - least_slope(band)) * extent;
+    show(decide(StandsOnRead::Steep, Margin::of(more), band)? == Sign::Positive)
+}
+
+/// **A lower bound on the slope of `surface` from the plane** at its points
+/// within `near` of it, in closed form, over the length of the carrier's axis
+/// that `range` allows. `None` of a spline.
+fn slope_near<T: Decide>(
+    surface: &Surface<T>,
+    over: Over<T>,
+    near: T,
+    range: impl Fn(Point3<T>, Vec3<T>) -> (T, T),
+) -> Option<T> {
+    let (nought, one) = (T::zero(), T::one());
+    // The greatest of how far a point of the axis `at + a·t` is from the
+    // height of a point near the plane, `t` over the range.
+    let off_axis = |at: Point3<T>, a: Vec3<T>| {
+        let (lo, hi) = range(at, a);
+        let [lo, hi] = [lo, hi].map(|t| (over.height(at) + a.dot(over.up) * t).abs());
+        lo.max(hi) + near
+    };
+    let root = |x: T| x.max(nought).sqrt();
+    Some(match surface {
+        Surface::Plane { frame } => frame.axis().cross(over.up).norm(),
+        // Along a ruling the height grows by `lean`. Round the section it goes
+        // as `y + H·sin θ`, `y` the axis's height there, at `√(H² − y²)` a
+        // radian, which is no longer than the greater semi-axis.
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            let (frame, [ru, rv]) = match surface {
+                Surface::Cylinder { frame, radius } => (frame, [radius.get(); 2]),
+                Surface::EllipticCylinder { frame, section } => {
+                    (frame, [section.semi_u(), section.semi_v()])
+                }
+                _ => return None,
+            };
+            let lean = frame.axis().dot(over.up);
+            let swing = (frame.u_ref().dot(over.up) * ru).powi(2)
+                + (frame.v_ref().dot(over.up) * rv).powi(2);
+            let y = off_axis(frame.origin(), frame.axis());
+            root(lean.powi(2) + (swing - y.powi(2)).max(nought) / ru.max(rv).powi(2))
+        }
+        // The unit sphere stretched: its height is `y + H·sin φ`.
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            let (frame, [across, along]) = match surface {
+                Surface::Sphere { frame, radius } => (frame, [radius.get(); 2]),
+                Surface::Spheroid { frame, radii } => {
+                    (frame, [radii.equatorial_radius(), radii.polar_radius()])
+                }
+                _ => return None,
+            };
+            let lean = frame.axis().dot(over.up).powi(2);
+            let swing = across.powi(2) * (one - lean).max(nought) + along.powi(2) * lean;
+            let y = over.height(frame.origin()).abs() + near;
+            root(swing - y.powi(2)) / across.max(along)
+        }
+        // `n = e·cos α − a·sin α`, `e` the azimuth, and on the plane
+        // `ρ·(e·up)` is the axis's own height.
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
+            let (at, a) = (cone.held_point(), cone.axis());
+            let lean = a.dot(over.up);
+            let (lo, hi) = range(at, a);
+            let rho = [lo, hi].map(|t| (cone.radius() + cone.slope().get() * t).abs());
+            // Where the face's extent has both nappes or the apex, no less
+            // than nought.
+            let whole = (lo - cone.apex_v() * cos) * (hi - cone.apex_v() * cos);
+            let rho = whole.select_le_zero(nought, rho[0].min(rho[1]));
+            let turned = root(one - lean.powi(2));
+            let azimuth = rho.select_le_zero(turned, turned.min(off_axis(at, a) / rho));
+            root(one - (azimuth * cos + lean.abs() * sin).powi(2))
+        }
+        // `n = e·cos v + a·sin v`, and on the plane `(R + r·cos v)·(e·up)`
+        // is `−y − r·sin v·(a·up)`, `y` the centre's height.
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major, minor) = surface.revolved_radii();
+            let lean = frame.axis().dot(over.up).abs();
+            let turned = root(one - lean.powi(2));
+            let y = over.height(frame.origin()).abs() + near;
+            let inner = major - minor;
+            let azimuth = inner.select_le_zero(turned, turned.min((y + minor * lean) / inner));
+            let normal = root(azimuth.powi(2) + lean.powi(2))
+                .min((y + major.abs() * azimuth) / minor)
+                .min(one);
+            root(one - normal.powi(2))
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+    })
+}
+
+/// **The least slope of [`climbs`]**: four zeros over the rest of the band.
+/// Two walls with the plane between them that come within a zero of each other
+/// have edges no farther apart than three zeros over the slope and one more,
+/// which at this slope is short of the band's escalation.
+fn least_slope<T: Real>(band: Band) -> T {
+    let (zero, escalate): (T, T) = (band.zero_width().at(), band.escalate_width().at());
+    count::<T>(4) * zero / (escalate - zero)
+}
+
+/// [`climbs`] of a spline's `cells`: each is above the band, or climbs along
+/// one channel ([`Cell::climbs`]), or is halved.
+fn all_climb<T: Decide<Value = T>>(mut open: Vec<Cell<T>>, over: Over<T>, band: Band) -> bool {
+    let mut visits = 0;
+    let mut wanting = Wanting::default();
+    while let Some(cell) = open.pop() {
+        visits += 1;
+        let extent = cell.patch.extent();
+        if visits > MOST_CELLS || extent.is_nan() || extent <= band.escalate() {
+            wanting.rests();
+            return false;
+        }
+        if !cell.climbs(over, band, &mut wanting) {
+            open.extend(cell.halved());
+        }
+    }
+    true
 }
 
 /// **The least height inside a spline**, a chart or a curve (a cell of
@@ -730,7 +1065,8 @@ fn inside_rises<T: Decide>(
 /// fall, however many cells there are.
 ///
 /// A cell that none answers for is halved, down to the band and up to
-/// [`MOST_CELLS`].
+/// [`MOST_CELLS`]. `one_side::lowest` is the same descent for a wall that may
+/// touch the plane anywhere.
 fn rises<T: Decide<Value = T>>(
     mut open: Vec<Cell<T>>,
     (over, ends): (Over<T>, T),
@@ -833,34 +1169,76 @@ impl<T: Decide<Value = T>> Cell<T> {
         None
     }
 
+    /// Whether no point of the cell is within the band of the plane, or the
+    /// height climbs along one channel, all over the cell, at no less than
+    /// [`least_slope`]. Along a [`Side::Crease`] only the climb that both of its
+    /// cells share is read, as in [`Self::least`].
+    ///
+    /// The rise of the height and of each coordinate along a channel are forms
+    /// over one weight, so the slope is no less than the least coefficient of
+    /// the first over the length of the greatest of the others.
+    fn climbs(&self, over: Over<T>, band: Band, wanting: &mut Wanting) -> bool {
+        let mut positive = |x: T| {
+            let why = "a proof: a cell not shown to climb is halved; read at one number alone, it \
+                       has no other member";
+            let read = one_sided(StandsOnRead::Steep, Margin::of(x), band, why);
+            wanting.note(&read);
+            read.prunes(SizedPass::Positive).is_some()
+        };
+        let net = Heights::of(&self.patch, over);
+        if net.heights().into_iter().all(&mut positive) {
+            return true;
+        }
+        let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+        let along = axes.map(|up| Heights::of(&self.patch, Over { up, ..over }));
+        let [ulo, uhi, vlo, vhi] = self.sides;
+        [
+            (true, self.patch.pu, [ulo, uhi]),
+            (false, self.patch.pv, [vlo, vhi]),
+        ]
+        .into_iter()
+        .any(|(along_u, degree, sides)| {
+            if degree == 0 || sides.contains(&Side::Crease) {
+                return false;
+            }
+            let most = |form: Vec<T>| form.into_iter().fold(T::zero(), |m, x| m.max(x.abs()));
+            let [x, y, z] = along.each_ref().map(|net| most(net.rise(along_u).0));
+            let length = Vec3::new(x, y, z).norm();
+            let (form, _) = net.rise(along_u);
+            [true, false].into_iter().any(|up| {
+                let form = form.iter().map(|&x| if up { x } else { -x });
+                form.reduce(T::min)
+                    .is_some_and(|least| positive(least - least_slope::<T>(band) * length))
+            })
+        })
+    }
+
     /// The cell's halves along each channel it has a degree in.
     fn halved(&self) -> Vec<Self> {
+        let halves = self.halved_along(true).into_iter();
+        halves.flat_map(|half| half.halved_along(false)).collect()
+    }
+
+    /// The cell's halves along `u` or `v`; the cell where it has no degree
+    /// there.
+    fn halved_along(&self, along_u: bool) -> Vec<Self> {
+        if (if along_u {
+            self.patch.pu
+        } else {
+            self.patch.pv
+        }) == 0
+        {
+            return vec![self.clone()];
+        }
         let [ulo, uhi, vlo, vhi] = self.sides;
-        let (low, high) = self.patch.split(true, Cut::Half);
-        let halves = [
-            (low, [ulo, Side::Smooth, vlo, vhi]),
-            (high, [Side::Smooth, uhi, vlo, vhi]),
-        ];
-        halves
-            .into_iter()
-            .flat_map(|(patch, sides)| {
-                if patch.pv == 0 {
-                    return vec![Self { patch, sides }];
-                }
-                let [ulo, uhi, vlo, vhi] = sides;
-                let (low, high) = patch.split(false, Cut::Half);
-                vec![
-                    Self {
-                        patch: low,
-                        sides: [ulo, uhi, vlo, Side::Smooth],
-                    },
-                    Self {
-                        patch: high,
-                        sides: [ulo, uhi, Side::Smooth, vhi],
-                    },
-                ]
-            })
-            .collect()
+        let (low, high) = self.patch.split(along_u, Cut::Half);
+        let sides = if along_u {
+            [[ulo, Side::Smooth, vlo, vhi], [Side::Smooth, uhi, vlo, vhi]]
+        } else {
+            [[ulo, uhi, vlo, Side::Smooth], [ulo, uhi, Side::Smooth, vhi]]
+        };
+        let of = |patch, sides| Self { patch, sides };
+        vec![of(low, sides[0]), of(high, sides[1])]
     }
 }
 

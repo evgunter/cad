@@ -53,9 +53,10 @@ ellipse the decision has to read.
 
 No shipped section reaches `Ellipse::seamed_across`'s two picks (ledger row
 F52). `chord_arc` hands it a plane's section of a wall, which is held on its
-arc, and one held so is returned as it is. The one section minted at its
-centre (`bisector_ellipses`, `crates/geom-brep/src/pair_section/cylinders.rs`)
-does not go through `chord_arc`. Measured by turning both picks round and
+arc, and one held so is returned as it is. Since PR 11604 no section at all is
+minted at its centre: two equal cylinders' ellipses
+(`CylinderCylinderPose::bisector_ellipses`), which did not go through
+`chord_arc`, are held on their arcs too. Measured by turning both picks round and
 counting them: none in 96 splits, 48 Booleans of a rod with a tilted
 block, and 36 of two crossed rods of one radius, nor in second cuts of them. So whoever moves the old
 doors can take this one with them.

@@ -6,7 +6,11 @@
 //! one number, a CERTIFIED upper bound in metres on the distance of every
 //! point of the printed carrier over its trim from the built carrier's
 //! locus, read at the file's band by the one decision
-//! `step_edge_on_description`.
+//! `step_edge_on_description`. That distance stands for the one from the
+//! description, which it bounds, and may be far the larger: two curves each
+//! within ε_in of two walls that cross at a small angle stand apart by ε_in
+//! over its sine. An edge that this number refuses there is read off its
+//! walls (`crate::build`'s `own_piece`).
 //!
 //! The certificate reads the locus alone: what the printed carrier is
 //! evidence of, never its parameter. **One general certificate serves
@@ -47,9 +51,13 @@
 //!   the distance of every printed point from the built conic, over the
 //!   whole printed conic and so over its trim. The built circle's `A₂`
 //!   is the printed seam direction projected into its plane, at the
-//!   built radius; a built ellipse's is the best of its eight principal
-//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)`. The frames' `f64` closed
-//!   forms are read as exact; the sums are outward.
+//!   built radius. A built ellipse's pair is the best of its principal
+//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)` and of the turns
+//!   `(c·A₂ + s·B₂, ±(c·B₂ − s·A₂))`, `c² + s² = 1`, that come nearest
+//!   `(A₁, B₁)` in the least squares, one for each sense: two ellipses
+//!   near a circle can share a locus to within ε and have their axes
+//!   anywhere, so their axes say nothing of the distance. The frames'
+//!   `f64` closed forms are read as exact; the sums are outward.
 //!
 //! A built carrier is its whole locus, a line infinite: the trim is the
 //! vertices' to keep, and the bound says how far the printed carrier
@@ -75,6 +83,7 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{certified_hi, max_bound, middle_of, norm_sup};
+use geom_core::scalar_map::Included as _;
 use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 
 use crate::entities::EdgeSpec;
@@ -175,6 +184,71 @@ fn same_basis(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
         && a.control().len() == b.control().len()
 }
 
+/// **How far two trims of one analytic kind stand apart, both ways**, in one
+/// evaluation: a certified bound, in metres, on the distance of every point of
+/// each from the other. `None` for any other pair. It may be loose, and it is
+/// never less than the distance, so past a band it says nothing.
+///
+/// Each point of one is paired with a point of the other, from start to end:
+///
+/// - two lines, by their share of the length: the pair's difference is linear
+///   in it, so it is greatest at an end;
+/// - two conics, by the angle `u` from the start. Each is
+///   `c + cos u·A + sin u·B` there, `A` and `B` its semi-diameters at its own
+///   start, so a pair stands within `|c₁ − c₂| + |A₁ − A₂| + |B₁ − B₂|`; and
+///   what one runs on past the other's end is no longer than the angle left
+///   by its greatest speed, `|A| + |B|` at most.
+///
+/// Two arcs of one circle between the same ends, the one way round and the
+/// other, have opposite `B`, and stand apart by the diameter here.
+pub(crate) fn one_kind_apart(
+    (printed, (t0, t1)): crate::stand_off::Trim<'_>,
+    (built, (b0, b1)): crate::stand_off::Trim<'_>,
+) -> Option<f64> {
+    let conic = |c: &Curve3<f64>| matches!(c, Curve3::Circle(_) | Curve3::Ellipse(_));
+    let lines = matches!((printed, built), (Curve3::Line(_), Curve3::Line(_)));
+    if !lines && !(conic(printed) && conic(built)) {
+        return None;
+    }
+    let (p, q) = (printed.included::<Interval>(), built.included::<Interval>());
+    let at = Interval::point;
+    let gap = |a: [Interval; 3], b: [Interval; 3]| norm_sup(&sub(a, b));
+    if lines {
+        let ends = [(t0, b0), (t1, b1)];
+        let off = ends.map(|(t, b)| gap(p.eval(at(t)).to_array(), q.eval(at(b)).to_array()));
+        return Some(max_bound(off[0], off[1]));
+    }
+    // The centre is the point and its second derivative added: `A` is that
+    // derivative turned about.
+    let start = |c: &Curve3<Interval>, t: f64| {
+        let (a, b) = (c.deriv2(at(t)), c.deriv(at(t)));
+        ((c.eval(at(t)) + a).to_array(), a.to_array(), b.to_array())
+    };
+    let ((c1, a1, d1), (c2, a2, d2)) = (start(&p, t0), start(&q, b0));
+    let left = (at(t1) - at(t0)) - (at(b1) - at(b0));
+    let speed = [norm_sup(&a1), norm_sup(&a2), norm_sup(&d1), norm_sup(&d2)];
+    let speed = at(max_bound(speed[0], speed[1])) + at(max_bound(speed[2], speed[3]));
+    let past = left * speed;
+    let past = max_bound(certified_hi(past), certified_hi(-past));
+    let sum = at(gap(c1, c2)) + at(gap(a1, a2)) + at(gap(d1, d2)) + at(past);
+    Some(certified_hi(sum))
+}
+
+/// Whether the printed carrier is the built spline to the digits printed:
+/// on its basis, its trim holding the built one, and within `zero` of it at
+/// every one parameter.
+pub(crate) fn repeats(
+    spec: &EdgeSpec,
+    (built, (b0, b1)): crate::stand_off::Trim<'_>,
+    zero: f64,
+) -> bool {
+    let (Curve3::Nurbs(printed), Curve3::Nurbs(on)) = (&spec.carrier, built) else {
+        return false;
+    };
+    let gap = same_basis_gap(printed, on, (spec.t0, spec.t1));
+    spec.t0 <= b0 && b1 <= spec.t1 && gap.is_some_and(|sup| sup <= zero)
+}
+
 /// **Two splines on one basis over a trim**: at each parameter they stand
 /// apart by at most their farthest pair of controls. With one degree, one
 /// knot vector and one set of weights (bit for bit) the two are
@@ -213,7 +287,7 @@ fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
 }
 
 /// A built line at the certification scalar: its origin exact, and its
-/// direction the polar enclosure of the `f64` direction's normalization
+/// direction an enclosure of the `f64` direction's normalization
 /// (`UnitVec3`'s walk), the same point set, since a
 /// line's distance reads its direction only up to length.
 fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<Interval> {
@@ -413,13 +487,13 @@ impl Conic {
     /// circle's plane).
     fn bound_from(&self, printed: &Self) -> f64 {
         let centre = norm_sup(&sub(pt(printed.center), pt(self.center)));
-        let gap = |a: Vec3<f64>, b: Vec3<f64>| {
+        let gap = |a: [Interval; 3], b: [Interval; 3]| {
             geom_core::interval::add_up(
-                norm_sup(&sub(vc(printed.a), vc(a))),
-                norm_sup(&sub(vc(printed.b), vc(b))),
+                norm_sup(&sub(vc(printed.a), a)),
+                norm_sup(&sub(vc(printed.b), b)),
             )
         };
-        let pairs: Vec<(Vec3<f64>, Vec3<f64>)> = match self.radius {
+        let pairs: Vec<([Interval; 3], [Interval; 3])> = match self.radius {
             Some(radius) => {
                 let n = self.normal;
                 let seam = printed.a - n * printed.a.dot(n);
@@ -431,18 +505,24 @@ impl Conic {
                 } else {
                     1.0
                 };
-                vec![(u * radius, n.cross(u) * (radius * turn))]
+                vec![(vc(u * radius), vc(n.cross(u) * (radius * turn)))]
             }
             None => {
                 let (a, b) = (self.a, self.b);
-                let mut pairs = Vec::with_capacity(8);
+                let mut pairs = Vec::with_capacity(10);
                 for (x, y) in [(a, b), (b, a)] {
                     for sx in [1.0, -1.0] {
                         for sy in [1.0, -1.0] {
-                            pairs.push((x * sx, y * sy));
+                            pairs.push((vc(x * sx), vc(y * sy)));
                         }
                     }
                 }
+                pairs.extend(
+                    [1.0, -1.0]
+                        .map(|sense| self.turned_to(printed, sense))
+                        .into_iter()
+                        .flatten(),
+                );
                 pairs
             }
         };
@@ -451,6 +531,26 @@ impl Conic {
             .map(|(a, b)| gap(a, b))
             .fold(f64::INFINITY, geom_core::interval::min_bound);
         geom_core::interval::add_up(centre, least)
+    }
+
+    /// This conic's conjugate semi-diameters turned to come nearest
+    /// `printed`'s in the least squares, `(c·A + s·B, σ(c·B − s·A))` for
+    /// the `sense` `σ`. The turn is chosen in `f64` and normalized outward,
+    /// so whichever turn it is, the pair encloses one of this conic's own.
+    /// `None` where every turn in that sense is as near, as of a circle's
+    /// against the other sense.
+    fn turned_to(&self, printed: &Self, sense: f64) -> Option<([Interval; 3], [Interval; 3])> {
+        let iv = Interval::point;
+        let along = printed.a.dot(self.a) + sense * printed.b.dot(self.b);
+        let across = printed.a.dot(self.b) - sense * printed.b.dot(self.a);
+        let size = (iv(along).sqr() + iv(across).sqr()).sqrt();
+        size.ends().filter(|size| size.lo() > 0.0)?;
+        let (c, s) = (iv(along) / size, iv(across) / size);
+        let (a, b) = (vc(self.a), vc(self.b));
+        Some((
+            [0, 1, 2].map(|i| c * a[i] + s * b[i]),
+            [0, 1, 2].map(|i| iv(sense) * (c * b[i] - s * a[i])),
+        ))
     }
 }
 
@@ -575,7 +675,7 @@ mod tests {
         let built = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
         let tilted = Curve3::line(
             Point3::new(0.0, 1e-6, 0.0),
-            geom_core::UnitVec3::squared(Vec3::new(1.0, 1e-6, 0.0)),
+            geom_core::UnitVec3::along(Vec3::new(1.0, 1e-6, 0.0)),
         );
         let printed = spec(tilted, (0.0, 3.0));
         let bound = closed_form(&printed, &built).unwrap();
@@ -585,6 +685,41 @@ mod tests {
             bound <= true_sup * (1.0 + 1e-9),
             "tight: {bound:e} vs {true_sup:e}"
         );
+    }
+
+    /// Two statements of one nearly round ellipse, or of it and the circle
+    /// it nearly is, name their axes apart, and are read by how far the
+    /// curves stand apart and not by the turn between their axes.
+    #[test]
+    fn a_nearly_round_ellipse_is_read_by_its_locus_whatever_its_axes() {
+        let (c, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let size = geom_core::Size::fixture;
+        let ellipse =
+            |gap: f64, axis, u| Curve3::ellipse(c, axis, size(2.0 + gap), size(2.0), u).unwrap();
+        for gap in [1e-13, 1e-9, 1e-4] {
+            for turn in [1e-5_f64, 0.3, 0.8, 2.0, -2.5] {
+                for axis in [n, n * -1.0] {
+                    let built = ellipse(gap, axis, Vec3::new(turn.cos(), turn.sin(), 0.0));
+                    let x = Vec3::new(1.0, 0.0, 0.0);
+                    for printed in [ellipse(gap, n, x), Curve3::circle(c, n, size(2.0), x)] {
+                        let printed = spec(printed, (0.0, 3.0));
+                        let bound = closed_form(&printed, &built).unwrap();
+                        // The built ellipse's radius along an azimuth, to
+                        // first order in `gap`.
+                        let true_sup = dense(&printed, |p| {
+                            let along = (p.y.atan2(p.x) - turn).cos();
+                            (p.x.hypot(p.y) - (2.0 + gap * along.powi(2))).abs()
+                        });
+                        let slack = 1e-14 + gap * gap;
+                        assert!(bound + slack >= true_sup, "{bound:e} < {true_sup:e}");
+                        assert!(
+                            bound <= 4.0 * gap + 1e-14,
+                            "turned {turn}: {bound:e} at {gap:e} from round"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

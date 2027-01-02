@@ -9,12 +9,14 @@
 //! tier-3 valid on a closed-form inventory; the volume moves by the
 //! PRISM closed form `ΔV = A_section · L` (`test_support::rod_section_cut`
 //! derives `A_section`); each band is the arm's exact cylinder and its
-//! cut-off arcs are exact circles of the band's radius about the
+//! cut-off arcs at a square cap are exact circles of the band's radius about the
 //! spine's crossing of the cap, described as the band×cap intersection;
 //! the trimlines are described as the band's tangent contact with the
 //! support they lie in; naming is total; the same shape spelled as a
 //! D-profile extrude (one 254° cap arc) carves too; an oblique cap cuts
-//! the band off in an ellipse, at the centroid closed form; the
+//! the band off in an ellipse held at a foot, at the centroid closed form,
+//! and a cap almost along the crease does where the ellipse's centre is
+//! past the kernel's reach; the
 //! kind-picker's arms and the lever it is metered at (the link's
 //! extent, shown through the battery on one tilt at two lengths); a
 //! curved end face refuses before metering; a mutant cut-off arc is
@@ -568,7 +570,7 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::CapTransverse.erased())
+        sweep::blend::BlendDecision::CapTransverse.erased()
     );
     let n = Vec3::new(t, 0.0, 1.0);
     let sliver = cap_transverse(v, n, tau, R, arm(1e3), band)
@@ -768,7 +770,7 @@ fn the_cap_lever_is_the_links_extent() {
                     assert_eq!(decision, BlendDecision::CapTransverse, "L = {len}");
                     assert_eq!(
                         source.predicate,
-                        Some(sweep::blend::BlendDecision::CapTransverse.erased()),
+                        sweep::blend::BlendDecision::CapTransverse.erased(),
                         "L = {len}"
                     );
                 }

@@ -24,9 +24,9 @@ semi-axis `r/c` at an end face whose normal makes a cosine `c` with the crease.
 band whose section's centre passed the rounding reach (731 km at ε 1e-9) was
 refused at certification. It is built now:
 `fillet_h7_transverse_cap::an_end_face_almost_along_the_crease_cuts_the_band_off_on_its_arc`
-carves at semi-axes of 1.0e6 and 1.4e6 m, where `u·a` is 1.6e-10 m. By
-arithmetic, not run, the box and the corner's independence margin admit up to
-about 6e7 m, 7e-9 m of rounding against an escalation edge of 1e-8.
+carves at semi-axes of 1.0e6 and 1.4e6 m, where `u·a` is 1.6e-10 m. Measured
+at ε 1e-9, such roofs build to 7.1e6 m and refuse at 1e7 m, so the rounding
+stays under 1e-9 m, a tenth of the escalation edge.
 
 **What could go wrong**: a hole or a boundary of the end face within that
 rounding of the sliver read clear, or refused. The carved body is still gated

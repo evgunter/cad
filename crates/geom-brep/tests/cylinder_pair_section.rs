@@ -248,8 +248,7 @@ fn a_region_that_cuts_the_loop_carries_cut_components() {
     }
     let carried = section.carry(Some(SsiLane::marched()), band()).unwrap();
     assert_eq!(carried.components().len(), arcs.len(), "one branch per arc");
-    // Each branch ends where its arc leaves the region, not past it on
-    // the march domain's cube.
+    // Each branch ends where its arc leaves the region.
     for c in carried.components() {
         for t in [c.span().0, c.span().1] {
             let off = (c.carrier().eval(t) - region.center()).norm() - region.radius();
@@ -272,6 +271,37 @@ fn a_region_that_cuts_the_loop_carries_cut_components() {
             .map(|c| c.shape)
             .collect::<Vec<_>>()
     );
+}
+
+/// **A region that cuts the loop carries wherever its sphere falls**
+/// (C3: a branch ends where it crosses the region). The ball's radius is
+/// placed in steps of a sixtieth of a millimetre about 0.6 m, at the
+/// positions where at ε 1e-6 a state of the march lands in the band
+/// beside the sphere. The march's steps are no size of the geometry, so
+/// none may refuse: each position lists two arcs and carries both, their
+/// ends on the sphere. A march that decides its end at the landed state
+/// is undecided at every one of them at that ε.
+#[test]
+fn a_region_carries_wherever_a_step_lands_beside_its_sphere() {
+    let (a, b) = (drum(), placed(Vec3::unit_x(), 0.7, (0.1, 0.35, 0.2)));
+    for k in [59, 105, 234, 310, 384, 456, 531, 562] {
+        let r = 0.6 + 5.0e-3 * (f64::from(k) - 300.0) / 300.0;
+        let section = built(&a, &b, ExtentBall::fixture(Point3::origin(), r));
+        let carried = section
+            .carry(Some(SsiLane::marched()), band())
+            .unwrap_or_else(|e| panic!("radius {r}: {e:?}"));
+        assert_eq!(carried.components().len(), 2, "radius {r}: two arcs");
+        for c in carried.components() {
+            for t in [c.span().0, c.span().1] {
+                let off = (c.carrier().eval(t) - Point3::origin()).norm() - r;
+                assert!(
+                    off.abs() <= c.pad + 10.0 * band().zero(),
+                    "radius {r}: an end on the sphere: {off:e} (pad {:e})",
+                    c.pad
+                );
+            }
+        }
+    }
 }
 
 /// **The survey's p4, equal radii on meeting axes**: two nodes in closed
@@ -391,11 +421,13 @@ fn walls_touching_outside_are_one_point() {
 /// each with its two cut ends on the region's sphere, with no 3-D sweep
 /// (at ε 1e-12 the tilt's inverse levers the meetings' rounding past the
 /// band, and the sweep escalates on `geom_brep::RulingRead::Cut` instead).
-/// The march then refuses typed: limb 3 cannot prove one arc in the tube
-/// of either 2 m, nearly parallel arc (`geom_brep::SectionLimbRead::TubeOneArc` undecided;
-/// `work/ssi/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
+/// Both carry: limb 3 proves one arc in the tube of each 2 m, nearly
+/// parallel arc, 1.9 mm from the other. Red where a long span is boxed
+/// with its neighbours' control points: the boxes are then longer than the
+/// tube is wide by more than the walk reads through, and it refuses
+/// (`geom_brep::SsiError::TubeNotOneArc`).
 #[test]
-fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
+fn thin_rods_read_crossing_at_the_region_and_carry() {
     let r = 1e-3;
     let tilt = 0.3 * band().zero() / r;
     let a = wall(Point3::origin(), Vec3::unit_z(), r);
@@ -417,7 +449,8 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
                 diag.predicate
-                    .is_some_and(|p| p.name().starts_with(geom_brep::RulingRead::Cut.key())),
+                    .name()
+                    .starts_with(geom_brep::RulingRead::Cut.key()),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),
@@ -448,15 +481,15 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
         }
     }
     let got = far.carry(Some(SsiLane::marched()), band());
-    assert!(
-        matches!(
-            got,
-            Err(CarryError::Refused(CarryRefusal::March(
-                geom_brep::SsiError::TubeNotOneArc { .. }
-            )))
-        ),
-        "{got:?}"
-    );
+    let carried = got.unwrap_or_else(|e| panic!("both arcs carry: {e:?}"));
+    assert_eq!(carried.components().len(), 2, "two arcs across the region");
+    for arc in carried.components() {
+        let (lo, hi) = arc.span();
+        for i in 0..=64 {
+            let p = arc.carrier().eval(lo + (hi - lo) * f64::from(i) / 64.0);
+            near_both(p, band().zero(), &a, &b, "a carried arc");
+        }
+    }
 }
 
 /// The section's listed components, counted.
@@ -773,7 +806,8 @@ fn a_region_through_a_branch_point_escalates() {
     ) {
         Err(SectionError::Escalated(diag)) => assert!(
             diag.predicate
-                .is_some_and(|p| p.name().starts_with(geom_brep::RulingRead::Branch.key())),
+                .name()
+                .starts_with(geom_brep::RulingRead::Branch.key()),
             "on the branch cell: {diag:?}"
         ),
         other => panic!("a sphere through the branch points escalates: {other:?}"),
@@ -1132,7 +1166,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, tight)
         .expect("closed forms carry");
     let escalates_on = |p: Point3<f64>| match tight_carried.site(p, tight) {
-        Err(SiteRefusal::Escalated(d)) => d.predicate,
+        Err(SiteRefusal::Escalated(d)) => Some(d.predicate),
         _ => None,
     };
     // Between two rays: decided off the node, within the band of each arc
@@ -1160,25 +1194,39 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
 /// radius apart at the origin and close at `φ` cross `1/φ` away, the
 /// centre of the long bisector ellipse, whose semi-axis is `2/φ`. The arc
 /// of it over ten metres about the origin is a body's edge between the
-/// two walls. Held on its arc it certifies at every `φ` the axes part at;
+/// two walls, as built and turned. Held on its arc it certifies at each `φ`
+/// here at which the axes read apart and, turned, still read as meeting;
 /// held at its centre it is refused once the semi-axis passes the run's
 /// rounding reach, its stored centre out of the scaled box.
 #[test]
 fn an_edge_of_two_walls_whose_axes_cross_far_off_certifies_in_place() {
     use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, SurfaceKey, SurfacePair};
     let region = ExtentBall::fixture(Point3::origin(), 12.0);
-    let a = wall(Point3::origin(), Vec3::unit_z(), 1.0);
     let mut arena: slotmap::SlotMap<SurfaceKey, Surface<f64>> = slotmap::SlotMap::with_key();
-    let ka = arena.insert(a.clone());
-    let mut certified = 0;
-    for phi in [1e-3_f64, 1e-5, 1e-6, 1e-7] {
-        // Definitely off parallel across the region.
-        if phi * region.radius() <= 20.0 * band().zero() {
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(0.3, -0.5, 0.8).normalize(),
+        0.7,
+    );
+    for (turned, phi) in [1e-3_f64, 1e-5, 1e-6, 1e-7]
+        .into_iter()
+        .flat_map(|phi| [(false, phi), (true, phi)])
+    {
+        let place = |p: Point3<f64>| if turned { turn.transform_point(p) } else { p };
+        let aim = |v: Vec3<f64>| if turned { turn.transform_vec(v) } else { v };
+        // Definitely off parallel across the region, and the turned axes'
+        // rounding, carried to where they cross, within the zero. Both hold
+        // at the widest angle at every tolerance.
+        let parted = phi * region.radius() > 20.0 * band().zero();
+        let meets = !turned || 8.0 * f64::EPSILON / phi < band().zero();
+        if phi < 1e-3 && !(parted && meets) {
             continue;
         }
+        let a = wall(Point3::origin(), aim(Vec3::unit_z()), 1.0);
+        let ka = arena.insert(a.clone());
         let b = wall(
-            Point3::new(1.0, 0.0, 0.0),
-            Vec3::new(phi.sin(), 0.0, phi.cos()),
+            place(Point3::new(1.0, 0.0, 0.0)),
+            aim(Vec3::new(phi.sin(), 0.0, phi.cos())),
             1.0,
         );
         let kb = arena.insert(b.clone());
@@ -1190,16 +1238,22 @@ fn an_edge_of_two_walls_whose_axes_cross_far_off_certifies_in_place() {
         // Midway between the axes, on the first wall.
         let at = |z: f64| {
             let x = 0.5 * (1.0 + z * phi);
-            let near = Point3::new(x, (1.0 - x * x).sqrt(), z);
+            let near = place(Point3::new(x, (1.0 - x * x).sqrt(), z));
             e1.conic().expect("an ellipse").azimuth(near).near(0.0)
         };
         let (lo, hi) = (at(-5.0).min(at(5.0)), at(-5.0).max(at(5.0)));
-        let what = format!("φ {phi:e}");
+        let what = format!("φ {phi:e}, turned {turned}");
         let run = (e1.eval(hi) - e1.eval(lo)).norm();
         assert!((run - 10.0).abs() < 0.1, "{what}: ten metres, got {run}");
         for k in 0..=32 {
             let p = e1.eval(lo + (hi - lo) * f64::from(k) / 32.0);
-            near_both(p, 1e-13, &a, &b, &what);
+            // Turned, the axes' rounding parts the second wall.
+            let pad = if turned {
+                1e-13 + 8.0 * f64::EPSILON / phi
+            } else {
+                1e-13
+            };
+            near_both(p, pad, &a, &b, &what);
         }
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
@@ -1220,7 +1274,5 @@ fn an_edge_of_two_walls_whose_axes_cross_far_off_certifies_in_place() {
             geom_brep::NurbsLane::certified(),
         );
         assert!(edge.is_ok(), "{what}: the edge certifies, got {edge:?}");
-        certified += 1;
     }
-    assert!(certified >= 1, "the coarsest crossing certifies at every ε");
 }

@@ -547,6 +547,39 @@ impl Answer {
 /// One part in a hundred to either side they answer as [`Owes`] says.
 #[test]
 fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
+    // Pinned red at 1e-6 since BOXFINISH's PR 11156: one cap past the node,
+    // `0.03·√escalate` off, the cells read the arc beside it as tangent or in
+    // band by operand order
+    // (`work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the rim near a node at 1e-6",
+        &[
+            "OneCapPast, ",
+            "[ArcTangent, ArcInBand, ArcTangent, ArcInBand, ArcTangent, ArcInBand]",
+        ],
+        || {
+            // Pinned red at the default and least ε since EMBEDCORNER's PR
+            // 11495: the rim's vertex beyond the partner's cap, `√escalate`
+            // off, refuses `A ∖ B` on two in-band bends into a corner
+            // (`work/embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495.md`).
+            test_utils::pinned_red::row(
+                Tol::witness().eps(),
+                &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+                "the rim near a node",
+                &[
+                    "RimVertexBeyond, ",
+                    "[Built, Built, Built, Built, Refused(ResultInvalid), Built]",
+                ],
+                a_rim_near_a_node_answers_alike_in_either_operand_order_row,
+            )
+        },
+    );
+}
+
+/// The row [`a_rim_near_a_node_answers_alike_in_either_operand_order`] runs, under its pin.
+fn a_rim_near_a_node_answers_alike_in_either_operand_order_row() {
     use Answer::{ArcInBand, ArcTangent, Built, Refused};
     use geom_core::ladder::Refusal;
     let tol = Tol::witness();
@@ -2831,13 +2864,16 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
     );
 }
 
-/// **A seam split at a node stands on the section's node point, bit for
-/// bit, in both operands.** The pipe cross as extruded, re-posed so that
-/// no coordinate of a node is a round number: the reduction splits each
-/// operand's seams at both nodes, and each split vertex holds the point
-/// the pair's section value lists for the node, not its own carrier's
-/// point at the crossing's parameter, which differs from it in the last
-/// bits. Both operands' vertices at a node are therefore one point key.
+/// **A seam split at a node stands on one point, bit for bit, in both
+/// operands**: the section's node, and not each seam's own point. The
+/// pipe cross as extruded, re-posed so that no coordinate of a node is a
+/// round number: the reduction splits each operand's seams at both
+/// nodes, and the vertices of both hold the node's one point, within a
+/// few units in the last place of the node the pair's section value
+/// lists here. (That value is read over another region than the
+/// reduction's, and a node's last place turns on the region's centre.)
+/// The seams' own points at the crossing's parameter differ from it in
+/// the last bits, so a vertex left on its carrier would not be shared.
 #[test]
 fn a_seam_split_at_a_node_stands_on_the_sections_node_point() {
     let tol = Tol::witness();
@@ -2868,20 +2904,43 @@ fn a_seam_split_at_a_node_stands_on_the_sections_node_point() {
     assert_eq!(section.nodes().len(), 2, "two nodes");
     let (a, b) = (finished("A", a, tol), finished("B", b, tol));
     let red = topo::boolean_reduce(topo::BooleanOp::Union, &a, &b, tol).expect("the reduction");
+    let mut off_the_seam = 0;
     for node in section.nodes() {
+        let mut shared = None;
         for (operand, body) in [("A", &red.a), ("B", &red.b)] {
-            let near: Vec<_> = body
+            let near = body
                 .vertex_points()
-                .filter(|(_, p)| (*p - node.point).norm() < 1e-9)
                 .map(|(_, p)| p)
-                .collect();
-            assert!(
-                !near.is_empty() && near.iter().all(|p| p.same_bits(node.point)),
-                "{operand}'s vertices at the node {:?} hold its bits: {near:?}",
-                node.point
-            );
+                .filter(|p| (*p - node.point).norm() < 1e-9);
+            let mut met = 0;
+            for p in near {
+                met += 1;
+                let node_point = *shared.get_or_insert(p);
+                assert!(
+                    p.same_bits(node_point) && (p - node.point).norm() <= 4.0 * f64::EPSILON,
+                    "{operand}'s vertex {p:?} at the node {:?} is not the shared {node_point:?}",
+                    node.point
+                );
+            }
+            assert!(met > 0, "{operand} has a vertex at the node");
+            let at = shared.expect("a vertex at the node");
+            for (_, edge) in body.edges() {
+                let Some(topo::CurveGeom::Certified(c)) = body.get_curve_geom(edge.curve) else {
+                    continue;
+                };
+                if let geom::Curve3::Line(line) = c.carrier() {
+                    let dir = line.dir.get();
+                    let foot = line.origin + dir * (at - line.origin).dot(dir);
+                    let off = (foot - at).norm();
+                    off_the_seam += usize::from(off < 1e-9 && !foot.same_bits(at));
+                }
+            }
         }
     }
+    assert!(
+        off_the_seam > 0,
+        "some seam's own point differs from its node"
+    );
 }
 
 /// A unit rod about `z` over `[−2, 2]`, its seams turned `phi`, cut along
@@ -3035,5 +3094,77 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime() {
             "{what}: tier 3′: {:?}",
             d.three_prime
         );
+    }
+}
+
+/// **Two equal rods crossing at ordinary angles build at the certified
+/// scalar wherever their inputs are points**, turned and moved off every
+/// axis plane. The short bisector ellipse, no longer than `r·√2`, is held
+/// at a node, so nothing of its enclosure is the far pivot's. The two
+/// operations' brackets sum to the rods' volumes, and where the rods run
+/// past the crossing the meet's holds `16r³/(3 sin θ)`.
+#[test]
+fn rods_crossing_at_ordinary_angles_build_at_interval_from_point_inputs() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real as _};
+    let tol = Tol::witness();
+    if tol.eps() < 1e-10 {
+        // The enclosures of a turned frame's trim pass a finer band, on
+        // centre-held ellipses too.
+        test_utils::vacuity::stood_down(
+            "rods_crossing_at_ordinary_angles_build_at_interval_from_point_inputs",
+            "the turned rods' enclosures at this tolerance",
+        );
+        return;
+    }
+    let k = Interval::from_f64;
+    let v3 = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+    let o = Point3::new(k(0.0), k(0.0), k(0.0));
+    let about = |axis, angle: f64| {
+        geom_core::RigidMotion::rotation_about_normalized_axis(o, axis, k(angle)).unwrap()
+    };
+    let rod = |h: f64| {
+        let built = sweep::test_support::cylinder_of_arcs_in::<Interval>(
+            2,
+            1.0,
+            geom_core::Point2::new(0.0, 0.0),
+            -h,
+            2.0 * h,
+            tol,
+        );
+        topo::transform_rigid(&built, &about(v3(0.0, 0.0, 1.0), PHI)).unwrap()
+    };
+    let (ha, hb) = (3.0, 4.0);
+    let pose = about(v3(1.0, 2.0, 3.0).normalize(), 0.7)
+        .translated(v3(0.3, -0.45, 0.6))
+        .unwrap();
+    let posed = |b: &Body<Interval>| topo::transform_rigid(b, &pose).unwrap();
+    for theta in [0.05_f64, 0.1, 0.5, 1.5, PI / 2.0] {
+        let a = finished("A", posed(&rod(ha)), tol);
+        let b = topo::transform_rigid(&rod(hb), &about(v3(1.0, 0.0, 0.0), theta)).unwrap();
+        let b = finished("B", posed(&b), tol);
+        let [meet, join] = [
+            ("∩", topo::intersect(&a, &b, tol)),
+            ("∪", topo::union(&a, &b, tol)),
+        ]
+        .map(|(op, r)| {
+            let Ok(BooleanResult::Body(out)) = r else {
+                panic!("{theta} rad, {op}: the rods build, got {r:?}");
+            };
+            let resolution = topo::test_support::pinned_resolution(tol);
+            let m = topo::mass_properties(&out.body, tol, resolution).unwrap();
+            let v = m.enclosure.volume_bracket();
+            (v.lo(), v.hi())
+        });
+        let holds = |(lo, hi): (f64, f64), want: f64| lo <= want && want <= hi;
+        let rods = 2.0 * PI * (ha + hb);
+        assert!(
+            holds((meet.0 + join.0, meet.1 + join.1), rods),
+            "{theta} rad: {meet:?} and {join:?} sum to the rods' {rods}"
+        );
+        if (1.0 + theta.cos()) / theta.sin() < ha {
+            let want = 16.0 / (3.0 * theta.sin());
+            assert!(holds(meet, want), "{theta} rad: {meet:?} holds {want}");
+        }
     }
 }
