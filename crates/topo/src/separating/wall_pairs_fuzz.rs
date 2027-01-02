@@ -89,8 +89,7 @@ fn walls_that_touch_are_never_parted() {
 
 /// **Walls a micrometre past the pads and the band are parted**, at every angle:
 /// what the count of steps is held to. The draws are fixed, since a walk of any
-/// fixed length loses some pair, and this asks of these. Red at twelve steps, and
-/// where the walk stops at a step that reads no nearer.
+/// fixed length loses some pair, and this asks of these. Red at twelve steps.
 #[test]
 fn walls_that_nearly_touch_are_parted() {
     let mut r = pinned("walls_that_nearly_touch_are_parted", 21);

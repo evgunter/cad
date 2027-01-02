@@ -175,31 +175,35 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
 /// the centre, is given for a part.
 #[test]
 fn a_part_turn_read_square_to_its_plane_answers_a_point_of_it() {
-    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
-    let frame = Frame::new(Point3::new(2.0, 1.0, -3.0), axis, Vec3::new(1.0, 0.2, 0.0));
-    let part = |lo, hi| CoverSpan::from(ParamWindow::new(lo, hi));
-    let from = Point3::new(0.5, 0.5, 0.5);
-    for (lo, hi) in [(0.2, 1.5), (-1.0, -0.9), (3.0, 5.5)] {
-        let arc = Cover::arc(&frame, (1.5, 0.7), part(lo, hi)).unwrap();
-        let round = Cover::arc(&frame, (1.5, 1.5), part(lo, hi)).unwrap();
-        for (what, cover) in [("an ellipse's arc", arc), ("a circle's", round)] {
-            for e in [axis, -axis] {
-                let at = from + cover.support_point_from(from, e);
-                let off = cover.nearest_from(&Site::Point(at));
-                assert!(off < 1e-12, "{what} over ({lo}, {hi}): {off} off it");
+    // Square to the world's axes a direction along this one reads no height at
+    // all; leaned, it reads what rounding leaves.
+    let leaned = Vec3::new(0.3, -0.5, 0.8).normalize();
+    for axis in [Vec3::unit_z(), leaned] {
+        let frame = Frame::new(Point3::new(2.0, 1.0, -3.0), axis, Vec3::new(1.0, 0.0, 0.0));
+        let part = |lo, hi| CoverSpan::from(ParamWindow::new(lo, hi));
+        let from = Point3::new(0.5, 0.5, 0.5);
+        for (lo, hi) in [(0.2, 1.5), (-1.0, -0.9), (3.0, 5.5)] {
+            let arc = Cover::arc(&frame, (1.5, 0.7), part(lo, hi)).unwrap();
+            let round = Cover::arc(&frame, (1.5, 1.5), part(lo, hi)).unwrap();
+            for (what, cover) in [("an ellipse's arc", arc), ("a circle's", round)] {
+                for e in [axis, -axis] {
+                    let at = from + cover.support_point_from(from, e);
+                    let off = cover.nearest_from(&Site::Point(at));
+                    assert!(off < 1e-12, "{what} over ({lo}, {hi}): {off} off it");
+                }
             }
-        }
-        for (what, major) in [("a ball's patch", 0.0), ("a ring's", 1.5)] {
-            let patch = Cover::patch(&frame, (major, 0.5), part(lo, hi), part(-0.6, 0.4));
-            for e in [axis, -axis] {
-                let at = from + patch.as_ref().unwrap().support_point_from(from, e);
-                let (x, y) = frame.in_plane(at);
-                // Its azimuth is in the part: the nearest turn of it to the middle.
-                let middle = 0.5 * (lo + hi);
-                let azimuth = y.atan2(x);
-                let turns = ((middle - azimuth) / TAU).round();
-                let inside = (azimuth + turns * TAU - middle).abs() <= 0.5 * (hi - lo) + 1e-12;
-                assert!(inside, "{what} over ({lo}, {hi}): at the azimuth {azimuth}");
+            for (what, major) in [("a ball's patch", 0.0), ("a ring's", 1.5)] {
+                let patch = Cover::patch(&frame, (major, 0.5), part(lo, hi), part(-0.6, 0.4));
+                for e in [axis, -axis] {
+                    let at = from + patch.as_ref().unwrap().support_point_from(from, e);
+                    let (x, y) = frame.in_plane(at);
+                    // Its azimuth is in the part: the nearest turn of it to the middle.
+                    let middle = 0.5 * (lo + hi);
+                    let azimuth = y.atan2(x);
+                    let turns = ((middle - azimuth) / TAU).round();
+                    let inside = (azimuth + turns * TAU - middle).abs() <= 0.5 * (hi - lo) + 1e-12;
+                    assert!(inside, "{what} over ({lo}, {hi}): at the azimuth {azimuth}");
+                }
             }
         }
     }

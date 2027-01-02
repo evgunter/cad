@@ -1377,9 +1377,24 @@ mod tests {
         }
     }
 
+    /// **Like walls crossed square, a micrometre past the pads and the band, part
+    /// whichever way they are turned.** Their corners lie as far to one side as to
+    /// the other, so a step that turns the direction can bring the vector nearer by
+    /// less than rounding shows. Red where the walk stops at one that reads no
+    /// nearer.
+    #[test]
+    fn a_direction_is_found_between_like_walls_however_they_are_turned() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let gap = 1e-6 + 2.0 * crate::boxes::sweep_pad(band) + 2.0 * band.escalate();
+        for turned in 0..24 {
+            let pair = touching::<f64>(Lies::AcrossAWall, gap, 0.26 * f64::from(turned), 0.0);
+            assert_eq!(found_apart(&pair), Some(true), "turn {turned}");
+        }
+    }
+
     /// **The other order looks along the same directions turned about, number for
     /// number**, so which of two faces is first never turns the answer. Red
-    /// where the supports are read from the first one's anchor.
+    /// where each support is read from its own face's anchor.
     #[test]
     fn a_direction_found_in_the_other_order_is_its_mirror() {
         let band = Band::linear(Tol::witness()).unwrap();
