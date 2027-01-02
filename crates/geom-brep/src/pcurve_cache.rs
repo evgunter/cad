@@ -9369,9 +9369,10 @@ impl<T: Real> PoledChart<T> {
     /// **The point of a parallel's circle that its image reads**, off the
     /// circle's height `h` and its radial `a_r`: its distance from the axis
     /// and its squashed height. Its direction from the centre is the
-    /// parallel's latitude, good to a rounding of the radius at every
-    /// latitude; read off the height alone (`asin`) it is good to that
-    /// times the radius over the parallel's, without bound at the pole. A
+    /// parallel's latitude, and at every latitude it moves along the
+    /// surface by no more than the point does. Read off the height alone
+    /// (`asin`) it moves by the height's error times the radius over the
+    /// parallel's, without bound at the pole. A
     /// circle whose winding decided Zero is within the band of the pole,
     /// and a still image cannot turn with it, so it reads the pole.
     fn parallel_point(self, beta: i32, a_r: Vec3<T>, h: T) -> (T, T) {

@@ -93,7 +93,7 @@ fn radius_term<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
 /// and spheroids the session-box door admits, at the corners of its box
 /// and anywhere in it, for parallels from the equator down to a
 /// ten-millionth of the radius. *Breaks if* the latitude is read off the
-/// height alone: from a hundredth of the radius down every family passes
+/// height alone: below a tenth of the radius every family then reads past
 /// the floor.
 #[test]
 fn a_parallels_miss_holds_the_floor_at_every_latitude() {

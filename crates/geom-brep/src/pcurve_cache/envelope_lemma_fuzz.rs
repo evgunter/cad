@@ -1592,8 +1592,8 @@ fn a_zero_winding_axis_circles_centre_off_the_axis_is_load_bearing() {
 
 /// **A zero-winding parallel near a sphere's pole**: a circle in band
 /// about the axis at a height where the sphere's own parallel has a radius
-/// of `ρ`, far past the circle's. Returns the envelope's total at `f64`, its upper
-/// end at `Interval`, the sampled sup and the noise floor.
+/// of `ρ`, far past the circle's. Returns the envelope's total at `f64`,
+/// its upper end at `Interval`, the sampled sup and the noise floor.
 fn zero_winding_near_the_pole(
     chart: &Surface<f64>,
     carrier: &Curve3<f64>,
