@@ -1322,7 +1322,7 @@ fn cone_root<T: Decide>(
     run: (T, T),
 ) -> T {
     let run = super::ascending(run);
-    let near = beside(line.param_within(cone.origin, run), run);
+    let near = placed(beside(line.param_within(cone.origin, run), run));
     let centred = cone_quadratic_from(line, (cone, slope), near);
     let least = one_way(&centred, run, T::one()).least;
     let disc = centred.disc().max(least.max(T::zero()).powi(2));

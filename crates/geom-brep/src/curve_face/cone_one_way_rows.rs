@@ -713,3 +713,31 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
         }
     }
 }
+
+/// **A root at one end of a run is no wider for the other end's moving**: a line
+/// square to the axis at height 1, from the right cone's wall toward the axis, over
+/// a run of 0.2 whose far end moves by a thousandth. The far end is the run's
+/// nearest point to the apex. The root is at the start, which stands still, and is
+/// read there to a rounding.
+///
+/// Red where the quadratic is read from the far end's box and not from one place in
+/// it.
+#[test]
+fn a_root_at_one_end_is_no_wider_for_the_other() {
+    let k = Interval::from_f64;
+    let line = geom::Line {
+        origin: Point3::new(k(1.0), k(0.0), k(1.0)),
+        dir: UnitVec3::along(Vec3::new(k(-1.0), k(0.0), k(0.0))),
+    };
+    let cone = geom::Line {
+        origin: Point3::origin(),
+        dir: UnitVec3::exact_z(),
+    };
+    let run = (k(0.0), Interval::from_bounds(0.199, 0.201));
+    let band = Band::linear(Tol::witness()).unwrap();
+    let got = line_cone_roots(line, (cone, geom::ConeSlope::fixture(k(RIGHT))), run, band);
+    let Ok(Ok(ConeRoots::One(t))) = got else {
+        panic!("{got:?}");
+    };
+    assert!(t.lo().abs() < 1e-14 && t.hi().abs() < 1e-14, "{t:?}");
+}
