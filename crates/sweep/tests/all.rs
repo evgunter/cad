@@ -947,6 +947,8 @@ mod two_rims_review_probes;
 mod two_rods_one_tilted_union;
 #[path = "two_round_rods_that_cross.rs"]
 mod two_round_rods_that_cross;
+#[path = "two_rounds_that_cross_square_are_cut_wherever_a_step_lands.rs"]
+mod two_rounds_that_cross_square_are_cut_wherever_a_step_lands;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]
