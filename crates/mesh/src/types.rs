@@ -208,6 +208,10 @@ pub enum TessellateError {
     /// - **The chart lane's walk** (a cylinder or cone face meshed as the
     ///   triangles between its two rows) lays no point and runs no
     ///   correction of its own.
+    /// - **A wall laid on the chart that it is straight along** is charged
+    ///   for how far its fit is off its screw, whatever the lattice
+    ///   (`nurbs_cert::Lean::charged`). A δ no greater than that charge is
+    ///   refused before the face is sized, with the charge as `bound`.
     CertificateExceeded {
         /// The face whose patch failed.
         face: FaceKey,
@@ -634,8 +638,8 @@ impl TessellateError {
                 "tessellate: a face's worst triangle certifies to only {bound:e} \
                  m of deviation against the requested δ = {requested:e} m — the \
                  conservative promise could not be established, and an \
-                 uncertified mesh is never shipped; this is a kernel-side defect \
-                 or degenerate geometry",
+                 uncertified mesh is never shipped; this is a kernel-side defect, \
+                 degenerate geometry, or a δ finer than the face's own fit",
             ),
             Self::Triangulation { .. } => f.write_str(
                 "tessellate: a face's constrained triangulation could not be built — \

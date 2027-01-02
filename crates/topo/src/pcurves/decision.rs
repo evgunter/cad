@@ -1,6 +1,7 @@
 //! **The walk and the one joint decision**: [`walk_cycle`] visits a
 //! cycle's joints and [`decide_joint`] decides each one's element.
 
+use crate::wedge_reach::KeptBound;
 use geom::Surface;
 use geom_brep::ChartAxis;
 use geom_brep::{
@@ -242,11 +243,13 @@ pub(super) type MintedFace<'f, T> = (&'f geom::Surface<T>, &'f [(geom::Curve3<T>
 /// **An edge's reach at a joint** ([`edge_reach`]): its bound from below,
 /// and its bound from above where one is read ([`geom_brep::ReachBounds`]),
 /// both read when a joint on the singular set asks for the edge's reach,
-/// not only on a Zero: a joint asks for it only there.
-#[derive(Clone, Copy)]
+/// not only on a Zero: a joint asks for it only there. What the bound from
+/// above left undecided is on the record of a turn that uses it, and of no
+/// other.
+#[derive(Clone)]
 pub(crate) struct TurnReach<T: Decide> {
     below: geom_core::Lever<T>,
-    above: Option<geom_core::Lever<T>>,
+    above: KeptBound<geom_core::Lever<T>>,
 }
 
 impl<T: Decide> TurnReach<T> {
@@ -255,7 +258,7 @@ impl<T: Decide> TurnReach<T> {
     pub(crate) fn exact(length: geom_core::Lever<T>) -> Self {
         Self {
             below: length,
-            above: Some(length),
+            above: KeptBound::apart(|| Some(length)),
         }
     }
 
@@ -266,7 +269,7 @@ impl<T: Decide> TurnReach<T> {
     {
         Self {
             below: read.below(),
-            above: read.above_now(),
+            above: KeptBound::apart(|| read.above_now()),
         }
     }
 }
@@ -280,7 +283,7 @@ pub(crate) struct Nearer<T: Decide>([TurnReach<T>; 2]);
 impl<T: Decide> Nearer<T> {
     /// The nearer bound from below.
     pub(crate) fn below(&self) -> geom_core::Lever<T> {
-        let [a, b] = self.0;
+        let [a, b] = &self.0;
         a.below.min(b.below)
     }
 
@@ -292,8 +295,8 @@ impl<T: Decide> Nearer<T> {
 
 impl<T: Decide> geom_brep::ReadAbove<T> for Nearer<T> {
     fn above(&self) -> Option<geom_core::Lever<T>> {
-        let [a, b] = self.0;
-        match (a.above, b.above) {
+        let [a, b] = &self.0;
+        match (a.above.read(), b.above.read()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (Some(one), None) | (None, Some(one)) => Some(one),
             (None, None) => None,
@@ -372,7 +375,8 @@ impl<'a, T: Decide> JointSides<'a, T> {
 /// **One reading, at rest and mid-door.** Tier 3 audits a stored element
 /// with the reach of the finished body's edge, over both its faces. A
 /// door decides before its faces are as it leaves them, so it reads the
-/// same measure over points that are among the finished faces':
+/// same measure over points that are among the finished faces', save where a
+/// later chord divides the face:
 /// - the mint's walk, the decided lift, a kill's turn and tier 3 read
 ///   the edge the body holds ([`stored_reach`]);
 /// - a split reads each child over its own span and its edge's faces,
@@ -380,11 +384,17 @@ impl<'a, T: Decide> JointSides<'a, T> {
 ///   only the split vertex, a child's own end), and a neighbour as the
 ///   body holds it, whose faces only gain that vertex;
 /// - a site mint reads the face it mints as the door leaves it, alone:
-///   the vertices of its loops ([`site_rows`]).
+///   the vertices of its loops, less those of a loop that a null edge
+///   holds open, whose section's chord may yet part them from the edge
+///   ([`site_rows`]).
 ///
 /// So a door's bound from below is the finished edge's or shorter, and a
 /// turn a door decides on it is one tier 3 decides the same way: a
-/// longer lever only moves a margin farther from its mark. The bound
+/// longer lever only moves a margin farther from its mark. Where a later
+/// chord parts some of those points from the edge, or a hole is homed to the
+/// other piece, the bound may have been longer than the finished edge's: tier 3
+/// reads the turn again on the finished body, and refuses one that its own
+/// lever does not decide. The bound
 /// from above is the faces' covers' ([`crate::wedge_reach::WedgeReach`]);
 /// the face a site mint walks is not in the body as the door leaves it,
 /// so its cover is read off what the door holds of it, its surface and
@@ -401,9 +411,11 @@ pub(super) fn edge_reach<T: Decide>(
     let points: Vec<_> = points.into_iter().collect();
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points.iter().copied());
     let at = carrier.mid_point(t0, t1);
-    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-    let above = crate::cover::minted_face_cover(face.0, face.1, &points, band)
-        .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever());
+    let above = KeptBound::apart(|| {
+        // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+        crate::cover::minted_face_cover(face.0, face.1, &points, band)
+            .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
+    });
     TurnReach { below, above }
 }
 
@@ -515,7 +527,7 @@ pub enum SingularMiss {
     /// stays itself): the turn about that point and the face's side of it
     /// have no reading on a spline chart yet, so the case refuses as
     /// unbuilt
-    /// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+    /// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
     ClosedSide,
 }
 
@@ -1167,7 +1179,7 @@ pub(super) fn singular_at<T: Decide>(
     }
     match decide(
         PcurveJointRead::PoleJoint,
-        net_reach(payload, NetChannel::U),
+        net_reach(chart.surface(), payload, NetChannel::U),
         band,
     ) {
         Ok(Sign::Zero) => Singular::Collapsed,
@@ -1216,10 +1228,12 @@ fn side_walked<T: Decide>(
     entry: geom_core::Point2<T>,
     band: Band,
 ) -> Result<SideWalk, PinMiss> {
-    let Some(net) = chart.surface().spline_chart() else {
+    let (Some(net), Some((sup_u, sup_v))) = (
+        chart.surface().spline_chart(),
+        geom_brep::chart_stretch_ends(chart.surface()),
+    ) else {
         return Ok(SideWalk::Off);
     };
-    let (sup_u, sup_v) = geom_brep::stretch_ends(net);
     let held = |side: geom_brep::ChartSide, p: geom_core::Point2<T>| {
         let (domain, at, arm) = match side.fixed {
             ChartAxis::U => (net.knot_values_u().domain(), p.x, sup_u),
@@ -1270,7 +1284,7 @@ fn side_walked<T: Decide>(
 /// **Which ends of `half_edge`'s edge lie on `surface`'s singular set**,
 /// for the image of `carrier` that reads them
 /// ([`geom_brep::reads_singular_ends`]: a conic's on a sphere, a
-/// spline's on a cone): each end's vertex decided on a pole or the apex
+/// spline's on a sphere or a cone): each end's vertex decided on a pole or the apex
 /// by [`singular_at`]'s reading,
 /// [`geom_brep::chart_singularity::vertex_at_singular_point`], the one the
 /// loop walk decides a joint there by. Every other pair decides nothing
@@ -1285,10 +1299,23 @@ pub(crate) fn singular_ends<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> geom_brep::SingularEnds {
+    let ends = || super::mint::edge_vertex_points(body, half_edge);
+    singular_ends_at(ends, carrier, surface, band)
+}
+
+/// [`singular_ends`] of an edge whose vertices' points are `ends`, in its
+/// `he_plus` order, read only where the pair reads a stated end: for a
+/// door that moves an end before the image is written.
+pub(super) fn singular_ends_at<T: Decide>(
+    ends: impl FnOnce() -> (geom_core::Point3<T>, geom_core::Point3<T>),
+    carrier: &geom::Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> geom_brep::SingularEnds {
     if !geom_brep::reads_singular_ends(carrier, surface) {
         return geom_brep::SingularEnds::default();
     }
-    let (start, end) = super::mint::edge_vertex_points(body, half_edge);
+    let (start, end) = ends();
     geom_brep::SingularEnds {
         start: on_a_pole(carrier, surface, start, band),
         end: on_a_pole(carrier, surface, end, band),
@@ -1298,7 +1325,7 @@ pub(crate) fn singular_ends<T: Decide>(
 /// Whether `point` is decided on one of `carrier`'s chart's singular
 /// points (a sphere's poles, a cone's apex), where `carrier`'s image on
 /// `surface` reads a stated end ([`geom_brep::reads_singular_ends`]: a
-/// conic's on a sphere, a spline's on a cone); `false`,
+/// conic's on a sphere, a spline's on a sphere or a cone); `false`,
 /// deciding nothing, for every other pair. The point is an end's vertex,
 /// or for an edge an Euler operator has yet to mint, or a split's new
 /// vertex, the carrier's point there: the point the site walk decides
@@ -1328,37 +1355,43 @@ pub(crate) fn has_singular_set<T: geom_core::Real>(surface: &Surface<T>) -> bool
 }
 
 /// The first channel's lever **at a joint**, read off the joint's
-/// vertex: on an azimuth chart, the vertex's distance from the chart's
-/// axis ([`axis_distance`]), exact at the vertex and so a sup there; on
+/// vertex: on an azimuth chart, the azimuth's rate at the vertex
+/// ([`azimuth_rate_at`]), exact there and so a sup; on
 /// a plane or a spline chart, [`chart_u_arm`]'s rate.
-pub(crate) fn joint_arm<T: Real>(
+pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
     chart: DescribedChart<'_, T>,
     vertex: geom_core::Point3<T>,
 ) -> SupSpeed<T> {
-    axis_distance(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
+    azimuth_rate_at(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
 }
 
-/// A vertex's distance from an azimuth chart's axis — cylinder `r`,
-/// sphere `r·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
+/// The rate of an azimuth chart's `u` at a vertex, in metres per radian:
+/// the vertex's distance from the chart's axis — cylinder `r`, sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone
+/// `|r + v·sin α|`, each at
 /// the vertex, but computed from the vertex point rather than from a
-/// stored latitude. `None` on a plane or a spline chart, which has no
-/// axis.
-fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point3<T>) -> Option<T> {
+/// stored latitude — and on an elliptic cylinder, which turns about no
+/// axis, the length of the section's semi-diameter conjugate to the one at
+/// the vertex. `None` on a plane or a spline chart, which has no azimuth.
+fn azimuth_rate_at<T: Real>(
+    chart: DescribedChart<'_, T>,
+    vertex: geom_core::Point3<T>,
+) -> Option<T> {
     let off_axis = |origin: geom_core::Point3<T>, axis: geom_core::UnitVec3<T>| {
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
+        Surface::EllipticCylinder { .. } => {
+            Some(geom_brep::curvature_lever_arm(chart.surface(), vertex).length())
+        }
         Surface::Sphere { frame, .. }
+        | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some(off_axis(center, axis))
         }
-        Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            Some(off_axis(apex, axis))
-        }
+        Surface::Cone(cone) => Some(off_axis(cone.held_point(), cone.axis_unit())),
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
@@ -1643,14 +1676,6 @@ fn half_turn_off<T: Decide>(
     }
 }
 
-/// A chart's axis, as a line: the axis its azimuth turns about. `None`
-/// on a chart with no azimuth.
-fn chart_axis<T: Real>(chart: DescribedChart<'_, T>) -> Option<geom::Line<T>> {
-    geom::ChartInverse::of(chart.surface())
-        .ok()
-        .map(|inverse| inverse.frame().axis_line())
-}
-
 /// **Which nappe of a cone an edge leaves its apex on**: `true` for
 /// the positive one (`v > 0`, along the axis), read as the side of the
 /// apex's normal plane the edge lies on (`PcurveJointRead::SingularNappe`), at
@@ -1663,9 +1688,10 @@ fn apex_nappe<T: Decide>(
     edge: EdgeEnd<'_, T>,
     band: Band,
 ) -> Result<bool, PinMiss> {
-    let Some(axis) = chart_axis(chart) else {
-        unreachable!("a cone's chart has an axis")
+    let Some(cone) = chart.surface().cone() else {
+        unreachable!("only a cone's chart has an apex of two nappes")
     };
+    let axis = cone.apex_frame().axis_line();
     let far = axis.height(edge.carrier.eval(edge.far));
     let mid = axis.height(edge.carrier.mid_point(edge.at, edge.far));
     let height = (mid.abs() - far.abs()).select_le_zero(far, mid);
@@ -1972,7 +1998,7 @@ fn decide_joint_by<T: Decide>(
             };
             match decide(
                 PcurveJointRead::VStretch,
-                net_reach(payload, NetChannel::V),
+                net_reach(surface, payload, NetChannel::V),
                 band,
             ) {
                 Ok(Sign::Positive) => period
@@ -2085,10 +2111,10 @@ pub(super) fn decide_plain_joint_from<T: Decide>(
     };
     // `u_ref·cos + v_ref·sin` over the chart's orthonormal frame, or `x̂`:
     // unit over the reals.
-    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::checked(along(prev.x)));
+    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::along(along(prev.x)));
     let leaving = geom::Curve3::line(
         vertex,
-        geom_core::UnitVec3::checked(along(image.eval(entry_t).x)),
+        geom_core::UnitVec3::along(along(image.eval(entry_t).x)),
     );
     let reach = || {
         Some(TurnReach::exact(geom_core::Lever::curvature_radius(
@@ -2383,6 +2409,16 @@ pub(super) struct JointStep<'c, T: Real> {
     pub(super) free: [bool; 2],
 }
 
+/// The least share of the whole net's stretch that a step's own box is read
+/// at ([`JointStep::near`]). **A loop's step may stand open in the chart by
+/// no more than 16 times what the whole chart's stretch allows**, because the
+/// chart's readers (the winding, a point's side, the trim, the area) take the
+/// loop as closed. It is a choice about the chart's shape, below which the
+/// chart is nearer to collapsing there than to being uneven, and pads no
+/// rounding. What those readers make of a loop open by the most it lets
+/// through is held by `spline_region_rows`.
+const LEAST_OF_WHOLE: f64 = 1.0 / 16.0;
+
 impl<T: Decide> JointStep<'_, T> {
     /// The gap on each channel.
     fn gaps(&self) -> [T; 2] {
@@ -2443,13 +2479,92 @@ impl<T: Decide> JointStep<'_, T> {
     /// whichever channel makes it. The shares are not summed, so a step
     /// closes where each is within the band. A margin printed can so be less
     /// than the step, where the step is longer than the share.
+    ///
+    /// **The chart's stretch is read over the whole net first, and over the
+    /// step's own box where that leaves the step open** ([`Self::near`]).
+    /// Both are upper bounds, and a definite gap is measured without either,
+    /// so the second read can only close a step that the first left open:
+    /// which is read first changes no answer.
     pub(super) fn decide(
         &self,
         name: PcurveJointRead,
         rounding: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
-        let (sup_u, sup_v) = geom_brep::stretch_ends(self.net);
+        let Some(whole) = geom_brep::chart_stretch_ends(self.chart.surface()) else {
+            unreachable!("a net's step is on a spline chart")
+        };
+        let read = self.decide_by(name, rounding, band, whole);
+        #[cfg(test)]
+        if super::mint::mutants::joint_box_unread() {
+            return read;
+        }
+        match read {
+            Ok(sign) => Ok(sign),
+            Err(open) => match self.near(whole) {
+                Some(near) => self.decide_by(name, rounding, band, near),
+                None => Err(open),
+            },
+        }
+    }
+
+    /// The chart's stretch over the box that the exit and the entry span,
+    /// which holds the way between them, `whole` being the net's.
+    ///
+    /// **No less than [`LEAST_OF_WHOLE`] of the whole net's on a channel**,
+    /// so the gap that closes in the chart is at most so many times the one
+    /// that the whole net's stretch closes. Beside a side that has nearly
+    /// collapsed the chart has next to no speed, and a step across all of it
+    /// is within the band in the model while the loop stands open in the
+    /// chart, where its readers walk it: that joint stays undecided.
+    ///
+    /// A channel the net does not close in is held to the net's side, as an
+    /// evaluation past it is. `None`, and the whole net's stretch stands, for
+    /// a step past a seam, which runs on more than one lap of the chart, and
+    /// where a bound is not read over the net or over the box
+    /// ([`geom::NurbsSurface::stretch_sup_over`]).
+    fn near(
+        &self,
+        whole: (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
+    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
+        let side = |axis: usize, (exit, entry): (T, T), (lo, hi): (T, T)| {
+            let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+            let ((a0, a1), (b0, b1)) = (ends(exit)?, ends(entry)?);
+            let ((_, lo), (hi, _)) = (ends(lo)?, ends(hi)?);
+            let (from, to) = (a0.min(b0), a1.max(b1));
+            if self.closed[axis] && !(lo <= from && to <= hi) {
+                return None;
+            }
+            #[cfg(test)]
+            let to = if super::mint::mutants::joint_box_at_its_foot() {
+                from
+            } else {
+                to
+            };
+            Some((from.clamp(lo, hi), to.clamp(lo, hi)))
+        };
+        let (exit, entry) = (self.exit, self.entry);
+        let u = side(0, (exit.x, entry.x), self.net.knot_values_u().domain())?;
+        let v = side(1, (exit.y, entry.y), self.net.knot_values_v().domain())?;
+        let (near_u, near_v) = self.net.stretch_sup_over(u, v)?;
+        let held = |near: geom_core::SupSpeedEnds, whole: geom_core::SupSpeedEnds| {
+            let least = whole.greatest().get() * LEAST_OF_WHOLE;
+            least
+                .is_finite()
+                .then(|| geom_core::SupSpeed::new(near.greatest().get().max(least)).into())
+        };
+        Some((held(near_u, whole.0)?, held(near_v, whole.1)?))
+    }
+
+    /// [`Self::decide`] at one pair of upper bounds on the chart's stretch
+    /// along the step.
+    fn decide_by(
+        &self,
+        name: PcurveJointRead,
+        rounding: T,
+        band: Band,
+        (sup_u, sup_v): (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
+    ) -> Result<Sign, Indeterminate> {
         let mut open = None;
         for (axis, sup) in [sup_u, sup_v].into_iter().enumerate() {
             if self.free[axis] {
@@ -2561,7 +2676,8 @@ fn spline_gap_closes<T: Decide>(
 /// the quarter chord, whose factor is at most `1/2`, by at most `ε`: the
 /// band is read padded by that `ε`. Anything else refuses — the
 /// conservative side. On a sphere that admits `d > 2√2·(K + 1)·ε`; on a
-/// cylinder, cone or torus, `d > 2·(K + 1)·ε`.
+/// cylinder, cone or torus, `d > 2·(K + 1)·ε`, `d` an elliptic cylinder's
+/// shorter semi-axis.
 ///
 /// A chart with no period decides no integer. A spline chart is exempt:
 /// each of its joints already decided its lifted chart-space gap within
@@ -2579,9 +2695,15 @@ pub(super) fn joint_has_room<T: Decide>(
     let Some(period) = u_period else {
         return true;
     };
-    // A periodic chart with no axis is a spline chart, exempt above.
-    let Some(distance) = axis_distance(chart, vertex) else {
-        return true;
+    // A periodic chart with no azimuth is a spline chart, exempt above.
+    let distance = match *chart.surface() {
+        // Two points of an ellipse a quarter or half turn apart are at
+        // least the chord apart that its shorter semi-axis's circle has.
+        Surface::EllipticCylinder { section, .. } => section.least(),
+        _ => match azimuth_rate_at(chart, vertex) {
+            Some(distance) => distance,
+            None => return true,
+        },
     };
     // The step the walk decided this joint's integer in.
     let step = orbit.step(period).length();
@@ -2595,6 +2717,39 @@ pub(super) fn joint_has_room<T: Decide>(
     )
 }
 
+#[cfg(test)]
+mod azimuth_rate_rows {
+    use super::{DescribedChart, azimuth_rate_at};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A vertex's azimuth rate is its chart's `|∂S/∂u|` there**: on a
+    /// spheroid its parallel's radius, and not its equator's; on an elliptic
+    /// cylinder neither semi-axis nor its distance from the axis.
+    #[test]
+    fn a_vertex_reads_its_charts_azimuth_rate() {
+        let frame = geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x());
+        let spheroid: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
+        };
+        let oval = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(2.0, 0.2, Tol::witness()),
+        };
+        for s in [spheroid, oval] {
+            for (u, v) in [(0.0, 0.0), (0.6, 0.8), (1.5, -1.4)] {
+                let got = azimuth_rate_at(DescribedChart::of(&s), s.eval(u, v));
+                let want = s.deriv_u(u, v).norm();
+                assert!(
+                    got.is_some_and(|d| (d - want).abs() < 1e-14),
+                    "{:?} at ({u}, {v}): {got:?}, {want}",
+                    s.kind()
+                );
+            }
+        }
+    }
+}
+
 /// **The turn's reach, between its two edges' reaches**: the rows that
 /// hold the turn on the mark to both bounds, and the nearer of two
 /// reaches to the nearer of the two bounds from above.
@@ -2605,7 +2760,7 @@ mod turn_reach_rows {
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Lever, Tol};
 
-    use super::{BranchMiss, Nearer, TurnReach, turn_at_reach};
+    use super::{BranchMiss, KeptBound, Nearer, TurnReach, turn_at_reach};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -2614,7 +2769,7 @@ mod turn_reach_rows {
     fn reach(below: f64, above: Option<f64>) -> TurnReach<f64> {
         TurnReach {
             below: fixture_lever(below),
-            above: above.map(fixture_lever),
+            above: KeptBound::apart(|| above.map(fixture_lever)),
         }
     }
 
@@ -2630,6 +2785,32 @@ mod turn_reach_rows {
         assert_eq!(one.above().map(Lever::length), Some(10.0));
         let none = Nearer([reach(1.0, None), reach(3.0, None)]);
         assert_eq!(none.above().map(Lever::length), None);
+    }
+
+    /// **What a bound from above left undecided is on the record of a turn
+    /// that uses it**, and of no other: a definite turn is decided at the bound
+    /// from below. Red where the bound records as it is read, and where it is
+    /// used in silence.
+    #[test]
+    fn an_open_bound_from_above_stands_on_the_turn_that_uses_it() {
+        use geom_core::k_stats::{decide, detached};
+        let open = || {
+            let gap = f64::midpoint(band().zero(), band().escalate());
+            let holds = crate::cover::CoverRead::HoldsPoint;
+            decide(holds, geom_core::Margin::of(gap), band()).unwrap_err();
+            Some(fixture_lever(2.0))
+        };
+        for (off, left) in [(1.0, 0), (0.0, 2)] {
+            let (_, log) = detached(|| {
+                let [a, b] = [1.0, 1.0].map(|below| TurnReach {
+                    below: fixture_lever(below),
+                    above: KeptBound::apart(open),
+                });
+                let turn = turn_at_reach(core::f64::consts::PI + off, &Nearer([a, b]), band());
+                assert_eq!(turn.is_ok(), off != 0.0, "{off}");
+            });
+            assert_eq!(log.recorded().escalations.len(), left, "{off}");
+        }
     }
 
     /// **A turn on the mark stands only where the bound from above reads
@@ -2657,7 +2838,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased()
             ),
             other => panic!("a straddle of the mark, got {other:?}"),
         }
@@ -2668,7 +2849,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurn.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurn.erased()
             ),
             other => panic!("a Zero no bound from above stands behind, got {other:?}"),
         }

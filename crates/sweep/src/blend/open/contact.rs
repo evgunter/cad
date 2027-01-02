@@ -1848,6 +1848,17 @@ impl ContactCarve {
         self.contact
     }
 
+    /// **Each face of the result that the carve gave more to**: the cap the
+    /// bands' arcs end in, which has the fill's end beside it now, and a face
+    /// that step 6 merged another source face into.
+    pub(in crate::blend) fn grown(&self) -> Vec<FaceKey> {
+        let of = |f: FaceKey| self.minted_from.get(&f).copied().unwrap_or(f);
+        let merged = self.merged_into.iter();
+        let merged = merged.filter(|&(&dies, &keeps)| of(dies) != of(keeps));
+        let grown = self.caps.iter().chain(merged.map(|(_, keeps)| keeps));
+        grown.map(|&f| self.follow(f)).collect()
+    }
+
     /// **Each edge step 6 merged across that another record holds**, with
     /// the face holding its interior now (through every later merge): the
     /// record rows on it are carried onto that face

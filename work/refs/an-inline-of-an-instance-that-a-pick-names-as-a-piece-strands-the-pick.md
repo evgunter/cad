@@ -23,3 +23,7 @@ of `refactor.rs` that handles a pick. Not run on main.
 
 **Wanted:** each pick whose `of` holds the read of what goes is defined over
 the read of what takes its place, as the member is.
+
+**A split does the same** (2026-12-29, run on main and on PR 11250's branch).
+Of a kept `⊔(x, y)`, `x` goes into the part: the split returns `Ok`, and a pick
+whose path starts at `x` then names no piece at step 1. The cure is the same.

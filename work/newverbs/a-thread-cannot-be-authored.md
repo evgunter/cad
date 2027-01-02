@@ -2,7 +2,7 @@
 id: a-thread-cannot-be-authored
 kind: issue
 title: no threads: a threaded rod or hole cannot be written
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: X

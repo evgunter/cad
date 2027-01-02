@@ -115,13 +115,13 @@ fn moved_cone(body: &Body<f64>, face: FaceKey) -> geom::Surface<f64> {
 /// `p` lies on the cone (`apex`, `axis`, `α`): its distance from the
 /// axis is its axial height from the apex times `tan α`.
 fn on_cone(cone: &geom::Surface<f64>, p: geom_core::Point3<f64>) -> bool {
-    let geom::Surface::Cone { frame, slope, .. } = *cone else {
+    let geom::Surface::Cone(cone) = *cone else {
         panic!("the moved face is a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let w = p - apex;
     let h = w.dot(axis);
-    ((w - axis * h).norm() - h.abs() * slope.get()).abs() < 1e-9
+    ((w - axis * h).norm() - h.abs() * cone.slope().get()).abs() < 1e-9
 }
 
 /// The moved cone's rims: each circle of `face`'s boundary lies on the
@@ -166,7 +166,7 @@ fn assert_rims_on_cylinders(body: &Body<f64>, face: FaceKey) {
 
 fn cone_face(body: &Body<f64>) -> FaceKey {
     body.faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cone { .. })))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cone(_))))
         .map(|(k, _)| k)
         .expect("the fixture has a cone face")
 }
@@ -269,13 +269,13 @@ fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let geom::Surface::Cone { frame, slope, .. } = moved_cone(&body, face) else {
+    let geom::Surface::Cone(cone) = moved_cone(&body, face) else {
         panic!("the moved face is a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     // The meridian height at radius `r` on the moved cone (the revolve
     // axis is `+y`, through the origin).
-    let y_at = |r: f64| apex.y + axis.y.signum() * r / slope.get();
+    let y_at = |r: f64| apex.y + axis.y.signum() * r / cone.slope().get();
     let (y1, y2) = (y_at(0.4), y_at(0.8));
     // The moved meridian line stands `|d|` off the old one, through
     // `(0.4, 0)` and `(0.8, 0.3)`.
@@ -413,7 +413,7 @@ fn every_err_path_leaves_the_body_bit_untouched() {
             geom_core::WorkAllowance::ONE,
         )
         .expect_err("the fitted boundary refuses");
-        common::approx::assert_seam_verdict("planar prism", false, d, &e);
+        common::approx::assert_seam_verdict("planar prism", d, &e);
         assert_eq!(
             dump(&body),
             before,
@@ -540,7 +540,7 @@ fn fitted_obstruction_holds(name: &str, mut body: Body<f64>, curved: bool) {
     )
     .expect_err("the fitted boundary refuses");
     match e {
-        ref e if !curved => common::approx::assert_seam_verdict(name, false, 5e-10, e),
+        ref e if !curved => common::approx::assert_seam_verdict(name, 5e-10, e),
         ReplaceFaceError::EdgeSection {
             kind: geom::SurfaceKind::Approx,
             other_kind: geom::SurfaceKind::Plane,
@@ -775,7 +775,7 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
         let ReplaceFaceError::ApexWindow {
             v_min,
             v_max,
-            shift,
+            slide,
             ..
         } = e
         else {
@@ -790,9 +790,9 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
             (v_max, -1.0)
         };
         assert!(
-            (near + shift) * sense <= 0.0,
+            (near + slide) * sense <= 0.0,
             "{what}: the derived window's near end reaches the moved apex \
-             (v [{v_min}, {v_max}], shift {shift})"
+             (v [{v_min}, {v_max}], slide {slide})"
         );
         assert_eq!(
             dump(&body),
@@ -959,7 +959,7 @@ fn a_fitted_walls_rims_answer_for_themselves_behind_its_seams() {
             let Ok(Some(e)) = seam else {
                 panic!("{name}: both seams refuse at their section; got {seam:?}");
             };
-            common::approx::assert_seam_verdict(name, curved, 5e-10, e);
+            common::approx::assert_seam_verdict(name, 5e-10, e);
         }
     }
 }

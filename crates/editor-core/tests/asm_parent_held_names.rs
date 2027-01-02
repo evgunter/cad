@@ -69,7 +69,9 @@ fn part() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap(),
+                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                    .unwrap()
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -144,7 +146,7 @@ fn a_parents_held_name_follows_its_step_across_a_pin_update() {
         Some(Node::Profile(p)) => p.kept_in_place().remove(0),
         other => panic!("the part's profile: {other:?}"),
     };
-    // The new leg is step 2 of the six: `at`, `line_to(2,0)`, the new
+    // The new leg is step 2 of the six: `start`, `line_to(2,0)`, the new
     // `line_to(3,1)`, then the four old ones' remainder.
     let mut ids = kept;
     ids.insert(2, None);
@@ -154,7 +156,8 @@ fn a_parents_held_name_follows_its_step_across_a_pin_update() {
             node: profile,
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (3.0, 1.0), (2.0, 2.0), (0.0, 2.0)])
-                    .unwrap(),
+                    .unwrap()
+                    .into(),
             ],
             ids: vec![ids],
             fresh: Vec::new(),
@@ -174,7 +177,7 @@ fn a_parents_held_name_follows_its_step_across_a_pin_update() {
 
     let parent = ProfileDoc::empty(DocumentId::derive("held-names-parent"), Tol::witness());
     let (parent, instance) = insert(parent, crate::fixture::mated_instance(r1));
-    let name = wall.clone();
+    let name = crate::fixture::marked(instance, wall.clone());
     let parent = apply(
         &parent,
         &DocEdit::SetAppearance {
@@ -241,7 +244,7 @@ fn with_leg(base: &ProfileDoc, profile: RecipeNodeId, at: usize, corner: (f64, f
         base,
         &DocEdit::SetProgram {
             node: profile,
-            loops: vec![LoopProgram::polygon(corners).unwrap()],
+            loops: vec![LoopProgram::polygon(corners).unwrap().into()],
             ids: vec![ids],
             fresh: Vec::new(),
         },
@@ -312,7 +315,7 @@ fn sibling_versions_mint_different_step_ids_and_a_held_name_vanishes_across_them
     };
     let parent = ProfileDoc::empty(DocumentId::derive("held-names-parent"), Tol::witness());
     let (parent, instance) = insert(parent, crate::fixture::mated_instance(ra));
-    let name = wall(a_new).clone();
+    let name = crate::fixture::marked(instance, wall(a_new).clone());
     let parent = apply(
         &parent,
         &DocEdit::SetAppearance {
@@ -355,7 +358,11 @@ fn sibling_versions_mint_different_step_ids_and_a_held_name_vanishes_across_them
         table(&after_ev, instance).lookup(&name).is_none(),
         "at B the held spelling denotes nothing"
     );
-    let b_leg = corners(&after_ev, instance, &wall(b_new).clone());
+    let b_leg = corners(
+        &after_ev,
+        instance,
+        &crate::fixture::marked(instance, wall(b_new).clone()),
+    );
     assert!(
         b_leg.contains(&(2.0, 2.0, 0.0)) && b_leg.contains(&(1.0, 3.0, 0.0)),
         "B's leg (2,2)→(1,3) is drawn, under B's own id: {b_leg:?}"
@@ -406,9 +413,20 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         !a.has_minted(taller) && !b.has_minted(tall),
         "and neither branch has minted the other's"
     );
-    for (what, doc, carried) in [("A's top on B", &b, tall), ("B's top on A", &a, taller)] {
+    for (what, doc, made_in, carried) in [
+        ("A's top on B", &b, &a, tall),
+        ("B's top on A", &a, &b, taller),
+    ] {
         let eval = corpus::eval::<f64>(doc);
-        let top = fixture::fname(carried, RoleSeg::Cap(editor_core::CapEnd::End));
+        let top = fixture::fname(
+            carried,
+            editor_core::test_support::cap_role(
+                made_in,
+                carried,
+                editor_core::CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        );
         match crate::fixture::resolve_at_mint(editor_core::RunCtx { doc, eval: &eval }, &top) {
             editor_core::Resolution::Failed(f) => assert!(
                 matches!(

@@ -91,10 +91,7 @@ fn pocketed_by(
     z: (f64, f64),
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, tool) = slab(doc, vec![outline], z.1 - z.0);
-    let at = editor_core::Frame {
-        translation: [0.0, 0.0, z.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([0.0, 0.0, z.0]);
     let (doc, tool) =
         fixture::against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at);
     fixture::insert(
@@ -371,7 +368,7 @@ fn a_name_carried_through_a_draft_returns_when_its_minter_is_deleted() {
     // The block's own four walls, and not the one the chamfer made.
     let walls = sides(&doc, block);
     let carried = far;
-    let base = caps(block)[0].clone();
+    let base = caps(&doc, block)[0].clone();
     let at = |name| Operand::select(read(copy), vec![name]);
     let node = Node::draft(
         read(copy),
@@ -401,16 +398,21 @@ fn a_placed_copy_drafts_as_its_source_does() {
     let (doc, block) = block();
     let walls = sides(&doc, block);
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        translation: [7.0, -2.0, 5.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([7.0, -2.0, 5.0]);
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     // The base and the axis are read off the copy's own faces.
     let read = Operand::output(copy, 0);
     let base = Operand::select(
         read.clone(),
-        vec![fname(block, RoleSeg::Cap(CapEnd::Start))],
+        vec![fname(
+            block,
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let plane = fixture::plane(base);
     let (doc, draft) = fixture::insert(
@@ -530,18 +532,18 @@ fn a_neutral_plane_off_another_part_refuses_at_the_door() {
 
 // ---- What it refuses. ----
 
-/// No wall is the kernel's own refusal, and a wall the part does not hold
+/// A draft of no wall is not written, and a wall the part does not hold
 /// stops at the selection, as it does for every verb.
 #[test]
 fn an_empty_and_a_stale_selection_refuse() {
     let (doc, block) = block();
-    let (none, draft) = fixture::insert(doc.clone(), from_level(&doc, block, Vec::new(), 1.0, TWO));
-    let (error, cited) = draft_refusal(&none, draft);
-    assert!(matches!(error, DraftError::NoWalls), "{error:?}");
-    assert!(cited.is_empty());
-    assert_eq!(
-        refusal(&none, draft).to_string(),
-        "the draft op refused: no wall was selected to draft. Recourse: select at least one wall"
+    let none = fixture::insert_refused(&doc, from_level(&doc, block, Vec::new(), 1.0, TWO));
+    assert!(
+        matches!(none, EditError::SelectionShape { .. })
+            && none
+                .to_string()
+                .contains("Recourse: name at least one face"),
+        "{none}"
     );
 
     let ghost = fname(block, RoleSeg::Lateral(fixture::no_piece_of(&doc).into()));
@@ -559,14 +561,18 @@ fn an_empty_and_a_stale_selection_refuse() {
 #[test]
 fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
     let (doc, block) = block();
-    let [_, top] = caps(block);
+    let [_, top] = caps(&doc, block);
     let (doc, draft) = fixture::insert(
         doc.clone(),
         from_level(&doc, block, sides(&doc, block), 1.0, TWO),
     );
     let (doc, shell) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![top]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![top]),
+        ),
     );
     let gone = apply(&doc, &DocEdit::DeleteNode { id: block }, Tol::witness());
     let doc = gone.expect("the kernel's delete strands").doc;
@@ -613,10 +619,14 @@ fn a_refusal_names_its_walls_as_the_document_does() {
 #[test]
 fn a_box_too_thin_for_the_angle_refuses_of_no_one_wall() {
     let (doc, block) = block();
-    let open = caps(block)[1].clone();
+    let open = caps(&doc, block)[1].clone();
     let (doc, part) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![open]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![open]),
+        ),
     );
     let walls = upright(&eval::<f64>(&doc), part);
     assert_eq!(walls.len(), 8);
@@ -659,7 +669,10 @@ fn a_wall_the_plane_misses_a_cap_and_a_right_angle_refuse() {
         "{error:?}"
     );
     assert_eq!(cited, std::slice::from_ref(&wall));
-    let cap = fname(block, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(
+        block,
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End, geom_core::Tol::witness()),
+    );
     let (error, cited) = one(&[&cap], 1.0, TWO);
     assert!(
         matches!(error, DraftError::ParallelToNeutral { .. }),
@@ -681,7 +694,18 @@ fn a_drafted_part_rests_by_a_face_the_box_named() {
     let block = doc.selected_names_body(draft);
     let (doc, floor, _) = fixture::floor(doc, Vec::new());
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(draft, 0)));
-    let base = fixture::head_at(draft, fname(block, RoleSeg::Cap(CapEnd::Start)));
+    let base = fixture::head_at(
+        draft,
+        fname(
+            block,
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        ),
+    );
     let (doc, _) = fixture::constrain_at(doc, copy, fixture::opposed(fixture::plane(base), floor));
     let poses = fixture::solve(&doc, &EvalOptions::default(), Tol::witness());
     let placed = poses.placement(&doc, copy);
@@ -700,7 +724,10 @@ fn a_face_the_draft_left_alone_is_the_boxs_own() {
         let read = doc.output(node, 0).expect("a body");
         construction(&doc, read, name, Tol::witness()).expect("the cell walks")
     };
-    let cap = fname(block, RoleSeg::Cap(CapEnd::Start));
+    let cap = fname(
+        block,
+        editor_core::test_support::cap_role(&doc, block, CapEnd::Start, geom_core::Tol::witness()),
+    );
     assert_eq!(maps(draft, &cap), maps(block, &cap));
     let edge = fixture::prism_edges(&doc, block, 4)[0].clone();
     for name in [&sides(&doc, block)[0], &edge] {
@@ -758,8 +785,13 @@ impl Scene {
 }
 
 /// The two caps of the extrude `solid`, start first.
-fn caps(solid: RecipeNodeId) -> [StableName; 2] {
-    [CapEnd::Start, CapEnd::End].map(|end| fname(solid, RoleSeg::Cap(end)))
+fn caps(doc: &ProfileDoc, solid: RecipeNodeId) -> [StableName; 2] {
+    [CapEnd::Start, CapEnd::End].map(|end| {
+        fname(
+            solid,
+            editor_core::test_support::cap_role(doc, solid, end, geom_core::Tol::witness()),
+        )
+    })
 }
 
 /// Two blocks of the outline `[0,4] × [0,3]`, 2 and 2.5 tall, one per
@@ -791,10 +823,10 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
 fn turned_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, block) = block();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [7.0, -2.0, 5.0],
-    };
+    let at = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [7.0, -2.0, 5.0],
+    );
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     (doc, block, copy)
 }
@@ -811,17 +843,23 @@ fn scenes() -> Vec<Scene> {
     let (doc, solid) = block();
     let walls = two(&doc, solid);
     let read = BodyRead::plain(Operand::output(solid, 0));
-    out.push(Scene::new("a plain box", doc, read, walls, caps(solid)));
+    out.push(Scene::new(
+        "a plain box",
+        doc.clone(),
+        read,
+        walls,
+        caps(&doc, solid),
+    ));
 
     let (doc, family) = blocks();
     let walls = two(&doc, family);
     let read = BodyRead::member(family, &[1]);
     out.push(Scene::new(
         "a family's member",
-        doc,
+        doc.clone(),
         read,
         walls,
-        caps(family),
+        caps(&doc, family),
     ));
 
     let (doc, solid) = block();
@@ -841,14 +879,20 @@ fn scenes() -> Vec<Scene> {
     // as the whole copy does.
     let walls = two(&doc, solid);
     let of_pair = |name| fixture::member_name(&doc, pair, here, name);
-    let caps_of = caps(solid).map(of_pair);
+    let caps_of = caps(&doc, solid).map(of_pair);
     let read = BodyRead::plain(Operand::pick(Operand::Node(copy), vec![piece]));
     out.push(Scene::new("a pick", doc.clone(), read, walls, caps_of));
 
     let (doc, solid, copy) = turned_copy();
     let walls = two(&doc, solid);
     let read = BodyRead::plain(Operand::output(copy, 0));
-    out.push(Scene::new("a turned copy", doc, read, walls, caps(solid)));
+    out.push(Scene::new(
+        "a turned copy",
+        doc.clone(),
+        read,
+        walls,
+        caps(&doc, solid),
+    ));
 
     let (doc, part) = pocketed();
     let level = facing(&doc, part, [0.0, 0.0, -1.0], [0.0, 0.0, 0.0]);
@@ -946,7 +990,13 @@ fn a_family_of_drafts_turns_each_members_own_walls() {
             )
         };
         let walls = sides(&doc, blocks)[1..3].to_vec();
-        let scene = Scene::new("a family", doc, read, walls.clone(), caps(blocks));
+        let scene = Scene::new(
+            "a family",
+            doc.clone(),
+            read,
+            walls.clone(),
+            caps(&doc, blocks),
+        );
         let (doc, drafts) = scene.drafted(scene.doc.clone(), TWO);
         let doc = fixture::yielded(doc, drafts);
         for i in 0..2 {
@@ -982,7 +1032,13 @@ fn two_drafts_of_one_member_share_what_both_left_alone() {
     let (doc, family) = blocks();
     let walls = sides(&doc, family);
     let read = BodyRead::member(family, &[0]);
-    let scene = Scene::new("a member", doc, read, walls.clone(), caps(family));
+    let scene = Scene::new(
+        "a member",
+        doc.clone(),
+        read,
+        walls.clone(),
+        caps(&doc, family),
+    );
     let (doc, a) = scene.drafted(scene.doc.clone(), TWO);
     let (doc, b) = scene.drafted(doc, 5.0 * DEG);
     let names: Vec<_> = planes(&doc, a).into_iter().map(|(name, _)| name).collect();
@@ -1016,7 +1072,7 @@ fn a_turned_copy_drafts_as_its_source_does() {
     let (doc, block, copy) = turned_copy();
     let read = BodyRead::plain(Operand::output(copy, 0));
     let walls = sides(&doc, block);
-    let scene = Scene::new("a turned copy", doc, read, walls, caps(block));
+    let scene = Scene::new("a turned copy", doc.clone(), read, walls, caps(&doc, block));
     let (doc, draft) = scene.drafted(scene.doc.clone(), TWO);
     volume_is(body(&eval::<f64>(&doc), draft), block_volume(0.0, TWO));
 }

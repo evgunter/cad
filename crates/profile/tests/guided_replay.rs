@@ -29,7 +29,7 @@ use common::{annulus, coverage_corpus, profile, rect, rounded_rect, tol};
 use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, Decision, DecisionValue, Open, PathError, ReplayErrorKind,
-    ReplayStructure, StructureRefusalKind, replay, replay_guided, replay_recording,
+    ReplayStructure, StructureRefusalKind, replay, replay_guided, replay_recording, start,
 };
 
 /// √3 — the vesica tip's height.
@@ -126,13 +126,10 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
             .expect("and is guided");
         for (li, ((a, b), c)) in plain
             .loops()
-            .iter()
             .zip(recorded.loops())
             .zip(guided.loops())
             .enumerate()
         {
-            assert_eq!(a.role(), b.role(), "{name} loop {li}: recorded role");
-            assert_eq!(a.role(), c.role(), "{name} loop {li}: guided role");
             for (k, ((u, v), w)) in a
                 .vertices()
                 .iter()
@@ -161,60 +158,25 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
 /// **Every entry verb installs the guide** — the census that keeps the
 /// per-arm convention honest.
 ///
-/// The guide reaches a chain through its core, and only an ENTRY row
-/// mints a core, so exactly the entry rows install it. That is five
-/// hand-written `adopt(guide())` calls today, and a sixth row added
-/// later that mints a core and forgets one would not fail loudly: it
-/// would elaborate under a fresh RECORDING guide, selecting structure
-/// freely while its caller believed it was guided. The driver checks
-/// that invariant directly — a guide no row took is still `Guided` in
-/// its hand after step 0 — and this row is what runs the check across
-/// the whole entry vocabulary instead of on whichever verb a fixture
-/// happened to start with.
+/// The guide reaches a chain through its core, so each row that mints a
+/// core installs it by hand (`adopt(guide())`). A row added later that
+/// mints one and forgets would not fail loudly: it would elaborate under a
+/// fresh RECORDING guide, selecting structure freely while its caller believed
+/// it was guided. The driver checks that invariant directly — a guide no row
+/// took is still `Guided` in its hand after step 0 — and this row is what runs
+/// the check across the whole entry vocabulary instead of on whichever verb a
+/// fixture happened to start with.
 ///
 /// Every row here guides against ITS OWN recorded structure, so the
 /// expected outcome is success; a forgotten install turns that into a
 /// `GuideNotInstalled` refusal, which is the failure this census is
-/// for. `Angle` and `Toward` get authored chains because no corpus
-/// program starts with either.
+/// for.
 #[test]
 fn every_entry_verb_installs_the_guide() {
     use profile::{Step, Verb};
-    use std::f64::consts::FRAC_PI_2;
-
-    // The angle slot is written out because `line` is a method of a tip
-    // with a bound angle alone.
-    let tail_from_directed = |chain: profile::PartialPath<f64, _, profile::path::HasAng>| {
-        chain
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .turn(FRAC_PI_2, Tol::witness())
-            .expect("turn")
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .turn(FRAC_PI_2, Tol::witness())
-            .expect("turn")
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .line_to(profile::Start, Tol::witness())
-            .expect("close")
-            .program
-    };
-    let angle_first = tail_from_directed(
-        Open.angle(0.0)
-            .at(Point2::new(0.0, 0.0), Tol::witness())
-            .expect("Angle then At binds"),
-    );
-    let toward_first = tail_from_directed(
-        Open.toward(1.0, 0.0, Tol::witness())
-            .expect("Toward binds at entry")
-            .at(Point2::new(0.0, 0.0), Tol::witness())
-            .expect("then At"),
-    );
 
     let mut seen: Vec<Verb> = Vec::new();
-    let mut rows: Vec<Vec<Step<f64>>> = vec![angle_first, toward_first];
-    rows.extend(coverage_corpus().into_iter().map(|c| c.program));
+    let rows: Vec<Vec<Step<f64>>> = coverage_corpus().into_iter().map(|c| c.program).collect();
     for (i, program) in rows.iter().enumerate() {
         let entry = program
             .first()
@@ -232,9 +194,7 @@ fn every_entry_verb_installs_the_guide() {
     }
     // The census half: every verb an entry row can bind is represented.
     for want in [
-        Verb::At,
-        Verb::Angle,
-        Verb::Toward,
+        Verb::Start,
         Verb::ArcFillet,
         Verb::ArcFilletArc,
         Verb::Circle,
@@ -402,7 +362,7 @@ fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
             };
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.erased()),
+                profile::Gate::CarrierCirclesInternal.erased(),
                 "the other pocket's joint is an arc/arc clearance the enclosure lane cannot \
                  certify at this eps; another predicate here is a different finding: \
                  {refused:?}"
@@ -630,9 +590,11 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
             "the interval lane reached {name}, which it is not supposed to be asked"
         );
     }
-    assert_eq!(vp.loops().len(), 2);
-    assert_eq!(vp.loops()[0].role(), profile::LoopRole::Outer);
-    assert_eq!(vp.loops()[1].role(), profile::LoopRole::Hole);
+    assert_eq!(vp.loops().count(), 2);
+    assert_eq!(
+        profile::test_support::loop_roles(&vp),
+        [profile::LoopRole::Outer, profile::LoopRole::Hole]
+    );
 }
 
 /// The three consistency checks D1 puts on a stored arc
@@ -710,8 +672,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
     use geom_core::{Interval, Real};
     use profile::{ArcData, Step};
     let t = tol();
-    let program = Open
-        .at(Point2::new(0.0, 0.0))
+    let program = start(Point2::new(0.0, 0.0))
         .arc_to(
             Center {
                 c: Point2::new(1.0, 0.0),
@@ -747,7 +708,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
         ReplayErrorKind::Path(PathError::Escalated { source, .. }) => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::PathArcCenterEquidistant.erased())
+                profile::Gate::PathArcCenterEquidistant.erased()
             );
         }
         other => panic!("expected the Center door's equidistance gate, got {other:?}"),
@@ -817,16 +778,19 @@ fn structure_refusal_renders_its_payloads_as_words_not_debug() {
     // The composed sentence: a `Flipped` refusal names both sides, and
     // each side is a `DecisionValue` arm rendering through the above.
     let refusal = StructureRefusal {
-        decision: Decision::Role { loop_: 1 },
+        decision: Decision::Containment {
+            loop_: 1,
+            against: 0,
+        },
         kind: StructureRefusalKind::Flipped {
-            recorded: DecisionValue::Role(LoopRole::Outer),
-            found: DecisionValue::Role(LoopRole::Hole),
+            recorded: DecisionValue::Inside(true),
+            found: DecisionValue::Inside(false),
         },
     };
     let rendered = refusal.to_string();
     assert!(
-        rendered.contains("selected outer, this binding gives hole"),
-        "the roles did not reach the sentence as words: {rendered}"
+        rendered.contains("selected inside = true, this binding gives inside = false"),
+        "the containment answers did not reach the sentence: {rendered}"
     );
 
     // The index-set arm keeps a `Debug` list — its members are
@@ -953,8 +917,7 @@ fn a_record_with_an_extra_radius_emission_refuses_at_its_shape() {
 #[test]
 fn a_guided_pass_reproduces_and_checks_an_arrival_carrier_emission() {
     use profile::{ArcSide, Radius, RadiusRole, Start, Sweep};
-    let three = Open
-        .at(Point2::new(0.0, 0.0))
+    let three = start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())
         .unwrap()
         .line(4.0, tol())

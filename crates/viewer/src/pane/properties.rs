@@ -5,9 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes, MateRef,
-    Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId,
-    VarName,
+    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, FreeVar, HeldNodes, MateRef, Node,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -78,6 +77,12 @@ const COPIES_LISTED: usize = 4;
 /// it is edited.
 pub(crate) const VARIABLE_EDITED_BELOW: &str =
     "its value is edited on its row in the Variables pane";
+
+/// What the inspector says of a selected table of threads or thread's
+/// size, which no field of the window edits
+/// (`work/newverbs/the-viewer-authors-a-table-of-threads-and-a-size.md`).
+pub(crate) const VARIABLE_EDITED_BY_A_SCRIPT: &str =
+    "no field here edits it, and a script can redefine it";
 
 /// What the folded display section is headed.
 pub(crate) const DISPLAY: &str = "Display";
@@ -244,9 +249,16 @@ impl ViewerBehavior<'_> {
             // pane: the inspector names it, and the header above says,
             // for an undeclared variable, that nothing is selected
             // ([`standing_verdict`]).
-            Selection::Variable(_) => {
+            Selection::Variable(var) => {
                 if standing.live() {
-                    ui.weak(VARIABLE_EDITED_BELOW);
+                    let kind = self.session.doc().var(*var).map(pncad::document::Var::kind);
+                    ui.weak(match kind {
+                        Some(
+                            pncad::document::VarKind::ThreadTable
+                            | pncad::document::VarKind::ThreadSize,
+                        ) => VARIABLE_EDITED_BY_A_SCRIPT,
+                        _ => VARIABLE_EDITED_BELOW,
+                    });
                 }
             }
         }
@@ -324,14 +336,21 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Variables pane**: the document's variables, each its own
-    /// row ([`Self::variables_ui`]), the named sources, and the door to
-    /// a new variable. It reads the document, never the selection, so
+    /// row ([`Self::variables_ui`]), the named sources, the tables of
+    /// threads and the sizes in them, and the door to a new variable. It reads the document, never the selection, so
     /// it does not move when the selection changes.
     pub(crate) fn variables_pane_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong(crate::app::VARIABLES_TAB_TITLE);
         self.variables_ui(ui);
         for row in crate::props::source_rows(self.session.doc()) {
             self.source_row_ui(ui, &row);
+        }
+        for row in crate::props::threads_rows(self.session.doc()) {
+            let said = format!("{} = {}", crate::nodes::spelled_var(&row.label), row.said);
+            if crate::widgets::message_link(ui, said).clicked() {
+                self.ops
+                    .push(SessionOp::Follow(Selection::Variable(row.var)));
+            }
         }
         self.add_variable_ui(ui);
     }
@@ -376,7 +395,7 @@ impl ViewerBehavior<'_> {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
                 self.match_row_ui(ui, node);
-                let flip = self.axis_row_ui(ui, node);
+                let flip = (self.axis_row_ui(ui, node)).or_else(|| self.lean_row_ui(ui, node));
                 self.slot_rows_ui(ui, node, &rows);
                 // After the rows, whose fields enter what was typed in
                 // them as the press leaves them.
@@ -760,23 +779,32 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A feature's slot rows**: its bound shape, for an assertion,
-    /// then one row per value ([`Self::slot_row_ui`]).
+    /// **A feature's slot rows**: its bound shape, for an assertion, and
+    /// how its walls end, for a shell that opens faces, then one row per value ([`Self::slot_row_ui`]).
     fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
             self.ops.push(SessionOp::SetBoundShape { node, shape });
         }
+        if let Some(Node::Shell { open, .. }) = self.session.committed_doc().node(node)
+            && let Some(opening) = open.opening()
+            && let Some(mode) = super::create::opening_mode_row(ui, opening.mode)
+        {
+            self.ops.push(SessionOp::SetOpeningMode { node, mode });
+        }
         for row in rows {
             self.slot_row_ui(ui, node, row);
         }
     }
 
-    /// **A revolve's axis, as a row above its values**: the line it turns
-    /// about in words ([`crate::axispick::axis_said`]), the door that picks
-    /// another in the picture, and **Flip**, which turns it the other way
-    /// by negating its angle. Nothing for a node with no such line. The
+    /// **The axis a node turns about, as a row above its values**: the
+    /// line in words ([`crate::axispick::axis_said`]), and, for a revolve,
+    /// the door that picks another in the picture, and **Flip**, which
+    /// turns it the other way by negating its angle. A screw's row says its
+    /// axis alone: the axis tool re-points a revolve
+    /// ([`crate::axispick::AxisTool::of`]), and a screw's hand is its
+    /// climb's sign. Nothing for a node with no such line. The
     /// numbers a moved axis has are rows of their own under it. Answers a
     /// press of Flip, for the caller to push once the angle's own field is
     /// drawn.
@@ -784,9 +812,13 @@ impl ViewerBehavior<'_> {
     fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
         let said = crate::axispick::axis_said(doc, node)?;
+        let tool = crate::axispick::AxisTool::of(doc, node);
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
+            if tool.is_none() {
+                return;
+            }
             pick = (ui.small_button(PICK_AXIS))
                 .on_hover_text("click the line it turns about in the picture")
                 .clicked();
@@ -794,12 +826,37 @@ impl ViewerBehavior<'_> {
                 .on_hover_text("turn the other way about the same line: the angle is negated")
                 .clicked();
         });
-        if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
+        if pick && let Some(tool) = tool {
             self.tools.open_axis(tool);
         }
         flip.then_some(SessionOp::NegateSlot {
             node,
             slot: SlotId::RevolveAngle,
+        })
+    }
+
+    /// **A draft's lean, as a row above its angle**: **Flip** leans the
+    /// walls the other way by negating the angle. Nothing for any other
+    /// node. Answers a press as [`Self::axis_row_ui`] does.
+    #[must_use = "a press of Flip does nothing until its op is pushed"]
+    fn lean_row_ui(&self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
+        let Some(Node::Draft { .. }) = self.session.committed_doc().node(node) else {
+            return None;
+        };
+        let mut flip = false;
+        crate::widgets::row(ui, |ui| {
+            ui.label("which way the walls lean")
+                .on_hover_text(crate::drafttool::FROM_THE_PULL);
+            flip = (ui.small_button(FLIP))
+                .on_hover_text(format!(
+                    "lean the walls the other way: the angle is negated; {}",
+                    crate::drafttool::FROM_THE_PULL
+                ))
+                .clicked();
+        });
+        flip.then_some(SessionOp::NegateSlot {
+            node,
+            slot: SlotId::DraftAngle,
         })
     }
 
@@ -1052,6 +1109,12 @@ impl ViewerBehavior<'_> {
                         let none = Formula::zero(Dimension::Length);
                         Some(formula(row.offset().unwrap_or(&none), Dimension::Length))
                     }
+                    PlacementField::WholeOffset(id) => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        let none = Formula::zero(Dimension::Length);
+                        let by = editor.whole_offset(row?)?.unwrap_or(&none);
+                        Some(formula(by, Dimension::Length))
+                    }
                 }
             }
         }
@@ -1096,6 +1159,10 @@ impl ViewerBehavior<'_> {
                 match field {
                     PlacementField::Offset(key) if by.dim() == Dimension::Length => {
                         editor.set_offset(editor.live_row(*key)?, Some(by));
+                    }
+                    PlacementField::WholeOffset(id) if by.dim() == Dimension::Length => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        editor.set_whole_offset(row?, Some(by));
                     }
                     PlacementField::Value(coord) if by.dim() == coord.dimension() => {
                         editor.type_value(coord.clone(), by);
@@ -1419,7 +1486,7 @@ impl ViewerBehavior<'_> {
                     .unseen_display
                     .moved
                     .get(key)
-                    .map_or([0.0; 3], |frame| frame.translation);
+                    .map_or([0.0; 3], |frame| frame.origin().to_array());
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
             None => {}
@@ -1532,7 +1599,8 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
+            crate::group::in_product_for(doc, var, body)
+                .is_some_and(|listed| listed.shows(doc, body))
         });
         let Settled {
             answer: act,
@@ -2493,9 +2561,10 @@ const WHOLE_NUMBER: &str = "whole number";
 /// its claim can take ([`crate::combine::shape_choices`]), the one it
 /// has chosen. It is named by what it chooses, and the value's row under
 /// it is the bound. Answers
-/// the shape a click chose, where it is another.
+/// the shape a click chose, where it is another, and draws nothing for a
+/// claim with no choice of bound.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
-    let held = claim.shape();
+    let held = claim.shape()?;
     let mut chosen = held;
     crate::widgets::row(ui, |ui| {
         ui.label("must be");
@@ -3608,7 +3677,10 @@ fn free_move_probe(
     // costs. Each preview composes the FULL frame from all three, so
     // dragging x does not zero y and z. The chrome offers the
     // translation components; the op vocabulary takes any rigid frame.
-    let frame_of = |written: [f64; 3]| Frame::translation(written.map(|v| field.authored(v)));
+    let frame_of = |written: [f64; 3]| {
+        let by = pncad::geom_core::Vec3::from_array(written.map(|v| field.authored(v)));
+        crate::session::ProbeFrame::from(pncad::geom_core::RigidMotion::translation(by))
+    };
     let ProbeOps { gesture, typed } = free_move_gesture(node, frame_of);
     // Under an id of its own, the node's, as a slot's value field is
     // (`widgets::slot_field_key`): the blocks above it come and go, and
@@ -4433,7 +4505,7 @@ mod tests {
     fn the_entity_headers_delete_is_the_feature_its_label_names() {
         use crate::nodes::PickedName;
         use crate::session::FaceSelection;
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         let node = |n| RecipeNodeId::new(0, test_utils::refusal::tagged(n));
         let (named, drawn) = (node(3), node(5));
         let face = |path| FaceSelection {
@@ -4465,7 +4537,7 @@ mod tests {
                 Some(named)
             ),
         );
-        let cap = face(vec![RoleSeg::Cap(CapEnd::End)]);
+        let cap = face(vec![editor_core::test_support::synthetic_cap(CapEnd::End)]);
         let (said, feature) = super::entity_header(&PickedName::face(&cap), by);
         assert_eq!(
             (said.to_string(), feature),
@@ -4559,7 +4631,7 @@ mod tests {
             .iter()
             .filter_map(|op| match op {
                 SessionOp::PreviewFreeMove { node, frame } if *node == NODE => {
-                    Some(frame.translation)
+                    frame.motion().ok().map(|at| at.origin().to_array())
                 }
                 _ => None,
             })
@@ -4778,7 +4850,7 @@ mod verdict_tests {
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
     };
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use pncad::select::{Resolution, ResolutionFailure, ResolveError, ResolveIndeterminate};
 
     use super::standing_verdict;
@@ -4792,7 +4864,7 @@ mod verdict_tests {
         StableName {
             kind,
             node: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         }
     }
 
@@ -4907,7 +4979,12 @@ mod verdict_tests {
         let name = StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         };
         let face = |resolution: Resolution| Standing::Face {
             face: FaceSelection {
@@ -4970,7 +5047,7 @@ mod verdict_tests {
         let stranded = StableName {
             kind: EntityKind::Face,
             node: deleted,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         };
         let (over_doc, _) = drawn_over(
             &face(Resolution::Failed(ResolutionFailure {
@@ -5007,7 +5084,12 @@ mod verdict_tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -5090,7 +5172,12 @@ mod verdict_tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -5128,7 +5215,7 @@ mod verdict_tests {
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         let added = session.perform(SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         });
         assert!(added.refusal.is_none(), "{:?}", added.refusal);
         let profile = *session.doc().ids().last().expect("the added profile");

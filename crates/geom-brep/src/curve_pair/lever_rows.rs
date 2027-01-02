@@ -6,17 +6,17 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::pose::{EdgePairPose, conic_of};
 use geom::Curve3;
 use geom_core::k_stats::Bracket;
-use geom_core::{Point3, Sign};
+use geom_core::{Point3, Sign, Vec3};
 
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
-use super::{MeetFault, Meetings, Span, meet};
+use super::{MeetFault, Meetings, Span, meet, meet_by_route};
 
-/// `meet(a, b, band)` and the signs its tilt read: over the nearer span as
-/// the level question answers it (`EdgePairPose::RunsLevel`, a yes the
-/// tilt's Zero), then the crossing's own.
+/// `meet_by_route(a, b, band)` and the signs its tilt read, which the record of
+/// [`meet`] does not hold: over the nearer span as the level question answers it
+/// (`EdgePairPose::RunsLevel`, a yes the tilt's Zero), then the crossing's own.
 fn meet_and_tilts<'a>(
     a: &Span<'a, f64>,
     b: &Span<'a, f64>,
@@ -24,7 +24,7 @@ fn meet_and_tilts<'a>(
 ) -> (Result<Meetings<f64>, super::MeetRefusal<f64>>, Vec<Sign>) {
     let [level, tilt] = [EdgePairPose::RunsLevel, EdgePairPose::Tilt].map(EdgePairPose::erased);
     let bracket = Bracket::open();
-    let got = meet(a, b, band);
+    let got = meet_by_route(a, b, band);
     let tilts = bracket
         .finish()
         .verdicts
@@ -68,7 +68,7 @@ fn a_line_on_a_short_arc_levers_its_tilt_by_the_spans() {
     ] {
         match got {
             Err(r) => assert!(
-                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased())),
+                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == EdgePairPose::Tilt.erased()),
                 "{what}: the tilt escalates: {r:?}"
             ),
             Ok(m) => panic!("{what}: a tilt in band over both spans decided: {m:?}"),
@@ -104,16 +104,28 @@ fn a_segment_over_a_short_arcs_far_side_meets_it_at_its_middle() {
 }
 
 /// **Where the pair can meet is bounded from above.** A hundred metres
-/// of line through the middle of an ellipse arc, tilted out of its plane
+/// of line through the top of an ellipse arc, tilted out of its plane
 /// so that the tilt levered by the arc's reach from that point reads
 /// Zero from below and in band from above: the level reading, which
-/// acts on its Zero, must not read Zero there. Red where the nearer
-/// span's reach is read from below.
+/// acts on its Zero, must not read Zero there. The arc is alike either
+/// side of its top, so the top is where the router reads the reach, the
+/// middle of the ellipse's extent along the line; and it runs past both
+/// of the major axis's ends, so its box's far corner is no point of it.
+/// Red where the nearer span's reach is read from below.
 #[test]
 fn the_level_tilt_reads_the_nearer_span_from_above() {
     let k = ellipse([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
-    let (t0, t1) = (0.2, 2.9);
-    let middle = k.eval(0.5 * (t0 + t1));
+    let (t0, t1) = (-0.6, core::f64::consts::PI + 0.6);
+    let middle = Point3::new(0.0, 1.0, 0.0);
+    let (least, most) = conic_of(&k)
+        .unwrap()
+        .height_along(middle, Vec3::new(1.0, 0.0, 0.0))
+        .extremes();
+    assert!(
+        (least + most).abs() < 1e-12,
+        "the premise: the point is the middle of the ellipse's extent along the line, \
+         where the router reads the reach: {least} to {most} from it"
+    );
     let (below, above) = reach(&k, (t0, t1), middle);
     let z = band().zero();
     let tilt = 2.0 * z / (below + above);
@@ -127,6 +139,7 @@ fn the_level_tilt_reads_the_nearer_span_from_above() {
         &Span::new(&k, (t0, t1)),
         band(),
     );
+    assert!(!tilts.is_empty(), "the tilt is read: {got:?}");
     assert!(
         !tilts.contains(&Sign::Zero),
         "no tilt read is Zero where the arc's reach straddles it: {tilts:?}, {got:?}"
@@ -158,7 +171,7 @@ fn a_crossing_reads_the_farther_span_from_below() {
         band(),
     );
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased()))),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == EdgePairPose::Tilt.erased())),
         "the tilt escalates over the arc: {got:?}"
     );
 }
@@ -176,31 +189,15 @@ fn the_reaches_are_read_from_the_overlaps_middle() {
     let t: f64 = 2.5e-9;
     let a = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let b = line([0.0, 0.0, 0.0], [t.cos(), t.sin(), 0.0]);
-    for (order, (got, tilts)) in [
-        (
-            "long first",
-            meet_and_tilts(
-                &Span::new(&a, (-5.0, 1.0)),
-                &Span::new(&b, (-0.5, 0.5)),
-                band(),
-            ),
-        ),
-        (
-            "short first",
-            meet_and_tilts(
-                &Span::new(&b, (-0.5, 0.5)),
-                &Span::new(&a, (-5.0, 1.0)),
-                band(),
-            ),
-        ),
+    let (long, short) = (Span::new(&a, (-5.0, 1.0)), Span::new(&b, (-0.5, 0.5)));
+    for (order, p, q) in [
+        ("long first", &long, &short),
+        ("short first", &short, &long),
     ] {
+        let got = super::pose::pose(p, q, band());
         assert!(
-            tilts.contains(&Sign::Positive),
-            "{order}: the tilt reads a crossing over the long span's reach from the origin: {tilts:?}, {got:?}"
-        );
-        assert!(
-            !matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased()))),
-            "{order}: the tilt does not escalate: {got:?}"
+            matches!(&got, Ok(super::Pose::Generic(at)) if at.len() == 1),
+            "{order}: the tilt crosses over the long span's reach from the origin: {got:?}"
         );
     }
 }

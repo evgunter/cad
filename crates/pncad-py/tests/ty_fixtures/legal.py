@@ -9,6 +9,8 @@ the guide's own executed blocks.
 from typing import Literal
 
 from pncad import (
+    Opening,
+    OpeningMode,
     Each,
     Var,
     IndexedRead,
@@ -47,6 +49,7 @@ from pncad import (
     Lean,
     ContentPin,
     CurveKind,
+    EdgeTurn,
     End,
     CheckFinding,
     Maintenance,
@@ -77,8 +80,10 @@ from pncad import (
     Body,
     CurvePromotion,
     FaceCensus,
+    HeldBy,
     ImportReport,
     MassProperties,
+    PassedOver,
     PlacedInstance,
     StructureNormalization,
     Mesh,
@@ -126,8 +131,10 @@ from pncad import (
     Piece,
     Role,
     RoleRead,
+    ScrewStance,
     StepId,
     SurfaceKind,
+    SweepMotion,
     Workspace,
     WorkspaceError,
     History,
@@ -142,6 +149,7 @@ from pncad import (
     CarriedCoincidence,
     CarriedInterference,
     canonical_bytes,
+    angle,
     circle,
     content_pin,
     deg,
@@ -171,6 +179,8 @@ from pncad import (
     run_checks,
     solve_document,
     split,
+    toward,
+    start,
     subject_body,
     update_references,
     ValidationError,
@@ -178,7 +188,7 @@ from pncad import (
 )
 
 outline = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((80 * mm, 0 * mm))
     .line_to((80 * mm, 40 * mm))
     .line_to((0 * mm, 40 * mm))
@@ -187,7 +197,7 @@ outline = (
 rectangle_vertices: int = outline.vertex_count
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))
     .toward(0.0, 1.0)
     .fillet(6 * mm)
@@ -196,10 +206,10 @@ rounded = (
     .line_to(Start)
 )
 
-# The angle-first entry, the incoming tangent, and the arc modes.
+# The incoming tangent, and the arc modes.
 walked = (
-    Open.angle(0 * deg)
-    .at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
+    .angle(0 * deg)
     .line(20 * mm)
     .turn(90 * deg)
     .line(10 * mm)
@@ -216,7 +226,7 @@ walked = (
 
 # A bound direction takes a straight leg to a point, and to the start.
 (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .angle(0 * deg)
     .line_to((20 * mm, 0 * mm))
     .turn(90 * deg)
@@ -293,6 +303,10 @@ undercut: GeomPred = GeomPred.face_lean(
     evaluate(doc).all_faces(upright)[0], [Lean.Against, Lean.Both]
 )
 
+# A turn rule: one way, or a set of them.
+convex: GeomPred = GeomPred.edge_turn(EdgeTurn.Convex)
+sharp: GeomPred = GeomPred.edge_turn([EdgeTurn.Convex, EdgeTurn.Concave])
+
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the
 # v-degree a plain int (a Count, structurally).
@@ -353,8 +367,9 @@ blended: NodeId = doc.insert(Node.fillet(upright, Formula.length_in(0.05, m), bl
 # Chamfer by NAME: the fillet's twin, and the SETBACK is a Length too.
 chamfered: NodeId = doc.insert(Node.chamfer(upright, Formula.length_in(0.05, m), blend_edges))
 open_faces: list[str] = evaluate(doc).all_faces(upright)[:1]
-hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), open_faces))
-sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), []))
+hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), Opening(open_faces, OpeningMode.Flat)))
+sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), None))
+doc.apply(DocEdit.set_shell_open(sealed, upright, Opening(open_faces, OpeningMode.Square)))
 
 # A draft's walls are names, its plane and its pull are poses (read whole
 # or through a role), and its angle is an Angle or a formula.
@@ -478,64 +493,69 @@ lens_vertices: int = lens.vertex_count
 # The seam's declared tangent arrival closes like bare `Start`, on
 # every closer that takes it.
 declared_d: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(90 * deg)
     .line(2 * m)
     .arc_to(Bulge((0 * m, -2 * m), 1.0))
     .line_to(Start.arrives_tangent())
 )
 declared_bulge: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((1 * m, 0 * m))
     .arc_to(Bulge(Start.arrives_tangent(), 1.0))
 )
 declared_via: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((1 * m, 0 * m))
     .arc_to(Via((1 * m, 1 * m), Start.arrives_tangent()))
 )
 declared_center: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((1 * m, 0 * m))
     .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, Start.arrives_tangent()))
 )
 declared_via_arrival: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .toward(1.0, 0.0)
     .line(2 * m)
     .toward(-1.0, 1.0)
     .fillet_arc(0.2 * m, Via((0 * m, 4 * m), Start.arrives_tangent()))
 )
 onto_landed: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
-    .arc_onto((3 * m, 2 * m))
-    .toward(0.0, 1.0)
+    .arc_onto(((3 * m, 2 * m), toward(0.0, 1.0)))
     .tangent()
     .line(1 * m)
     .line_to(Start)
 )
 onto_sharp_seam: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
-    .arc_onto(Start)
-    .angle(90 * deg)
+    .arc_onto(Start(angle(90 * deg)))
+)
+onto_from_a_bound_direction: ClosedLoop = (
+    start((0 * m, 0 * m))
+    .line_to((2 * m, 0 * m))
+    .tangent()
+    .arc_onto(((3 * m, 1 * m), toward(0.0, 1.0)))
+    .line_to(Start)
 )
 onto_declared: ClosedLoop = (
-    Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m)).arc_onto(Start.arrives_tangent())
+    start((0 * m, 0 * m)).line_to((1 * m, 0 * m)).arc_onto(Start.arrives_tangent())
 )
 declared_stadium: ClosedLoop = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(0 * deg)
     .line(2 * m)
     .tangent()
     .arc_to(End(Start.arrives_tangent()))
 )
 ended: PathDirectedPoint = (
-    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+    start((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
 )
 aimed: PathDirectedPoint = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(0 * deg)
     .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, (1 * m, 1 * m)))
     .tangent()
@@ -547,10 +567,10 @@ aimed_declared: ClosedLoop = aimed.tangent().arc_to(
 )
 ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
 ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
-_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+_directed = start((0 * m, 0 * m)).angle(0 * deg)
 rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
 rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
-_leg_end = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m))
+_leg_end = start((0 * m, 0 * m)).line_to((1 * m, 0 * m))
 continued: PathDirectedPoint = _leg_end.tangent().line(1 * m)
 continued_to: PathDirectedPoint = _leg_end.tangent().line_to((2 * m, 0 * m))
 rounded_ray: PathOpen = _leg_end.tangent().fillet(0.1 * m)
@@ -617,21 +637,21 @@ scanned: str = header_document_id(doc.save())
 store: Workspace = Workspace("parts")
 store_root: str = store.root
 listing: dict[str, str] = store.documents()
-written: str = store.create(doc)
-rewritten: str = store.resave(doc, replaces=content_pin(doc))
-overwritten: str = store.resave(doc, replaces="overwrite")
-saved_at: str = store.save_at(doc, "part.pncad", replaces="overwrite")
-forked: tuple[str, str] = store.save_as_new_document(doc, "fork.pncad")
+written: str = store.create(doc, missing="refuse")
+rewritten: str = store.resave(doc, replaces=content_pin(doc), missing="refuse")
+overwritten: str = store.resave(doc, replaces="overwrite", missing="refuse")
+saved_at: str = store.save_at(doc, "part.pncad", replaces="overwrite", missing="refuse")
+forked: tuple[str, str] = store.save_as_new_document(doc, "fork.pncad", missing="refuse")
 resolved: Doc = store.resolve(reference)
 current: ContentPin = store.current_pin(doc.id)
 head_doc, head_pin = store.head(doc.id)
 head_read: tuple[Doc, ContentPin] = (head_doc, head_pin)
 held: int = len(store)
 scratch: Workspace = Workspace.in_memory()
-sourced: str = scratch.create(doc, from_=store)
-sourced_many: str = scratch.resave(doc, replaces="overwrite", from_=[store, scratch])
+sourced: str = scratch.create(doc, from_=store, missing="refuse")
+sourced_many: str = scratch.resave(doc, replaces="overwrite", from_=[store, scratch], missing="refuse")
 sourced_at: str = scratch.save_at(doc, "a.pncad", replaces="overwrite", from_=None, missing="keep")
-sourced_fork: tuple[str, str] = scratch.save_as_new_document(doc, "b.pncad", from_=(store,))
+sourced_fork: tuple[str, str] = scratch.save_as_new_document(doc, "b.pncad", from_=(store,), missing="refuse")
 history: History = store.history(doc.id)
 history_nodes: dict[HistoryNodeId, HistoryNode] = history.nodes()
 history_at: HistoryNodeId | None = history.at
@@ -779,7 +799,7 @@ pocket_tool: NodeId = doc.insert(Node.extrude(boss_profile, -0.1 * m))
 on_the_face_level: NodeId = doc.draw_on_face(
     upright,
     cap_name,
-    [Chain.at(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
+    [Chain.start(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
     orient=Orientation.identity(),
     traced=[(upright, cap_name)],
 )
@@ -1000,12 +1020,14 @@ reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (uprigh
 which_verb: str = reach.verb
 which_refs: (
     tuple[
-        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
-        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | Var | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | Var | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | Var | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
@@ -1185,8 +1207,20 @@ for _instance in _report.instances:
     transform: int | None = _i.transform
     placement: Frame | None = _i.placement
     read_at: float = _i.eps_in
+    for _holder in _i.within:
+        _h: HeldBy = _holder
+        held_through: int = _h.relationship
+        held_by_map: int = _h.transform
+        held_occurrence: int | None = _h.occurrence
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
+
+for _passed in _report.passed_over:
+    _o: PassedOver = _passed
+    passed_id: int = _o.id
+    passed_type: str = _o.keyword
+    passed_in: int | None = _o.representation
+    passed_why: str = _o.why
 
 
 # The five role-name doors: a name MINTED from a role, answering the
@@ -1214,6 +1248,7 @@ _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(
 _along: Pose2Def = Pose2Def.along(_first)
 _moved: Pose2Def = Pose2Def.moved("x", (0 * m, 1 * mm), 90 * deg)
 _edited: DocEdit = DocEdit.set_param(_revolved, "axis_line", _along)
+DocEdit.set_param(_revolved, "tool", RoleRead(_revolved, "xy"))
 _line: Pose2Def | None = _names_doc.axis_line(_revolved)
 if _line is not None:
     _of: Piece | None = _line.piece
@@ -1229,7 +1264,7 @@ _blended: NodeId = _names_doc.insert(
     Node.fillet(_revolved, Formula.length_in(0.1, m), [minted_rim])
 )
 _hollowed: NodeId = _names_doc.insert(
-    Node.shell(_revolved, Formula.length_in(0.1, m), [minted_band])
+    Node.shell(_revolved, Formula.length_in(0.1, m), Opening([minted_band], OpeningMode.Flat))
 )
 
 # INTENT-LITERALS Q9: a slot takes a variable, a formula, or a value of
@@ -1237,6 +1272,10 @@ _hollowed: NodeId = _names_doc.insert(
 q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, length=5 * mm))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), -1 * mm, 2.5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.across((0 * m, 0 * m)), Formula.length_in(1, mm), 0.5))
 Node.fillet(q9_solid, 1 * mm, [])
 Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], LoftMatch.in_order(), 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)

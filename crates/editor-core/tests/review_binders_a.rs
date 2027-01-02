@@ -212,11 +212,22 @@ fn every_one_body_seat_refuses_a_family_at_the_door() {
     let plane = || {
         editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
             body,
-            vec![fname(body, RoleSeg::Cap(CapEnd::Start))],
+            vec![fname(
+                body,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            )],
         )))
     };
     let edge = fixture::ename(body, RoleSeg::LateralEdge(vpiece(&doc, body, 0, 0)));
-    let cap = fname(body, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
+    );
     let _ = ename;
     let sel = |read: BodyRead<Formula>, n: editor_core::StableName| Operand::Select {
         body: Box::new(read),
@@ -262,10 +273,7 @@ fn every_one_body_seat_refuses_a_family_at_the_door() {
         ),
         (
             "shell open",
-            Box::new(|r| Node::Shell {
-                open: sel(r, cap.clone()),
-                thickness: len(0.1),
-            }),
+            Box::new(|r| Node::shell(r, len(0.1), fixture::flat(vec![cap.clone()]))),
         ),
     ];
     let mut leaks = Vec::new();
@@ -308,11 +316,22 @@ fn every_one_body_seat_refuses_a_family_at_load() {
     let plane = || {
         editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
             body,
-            vec![fname(body, RoleSeg::Cap(CapEnd::Start))],
+            vec![fname(
+                body,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            )],
         )))
     };
     let edge = ename(body, RoleSeg::LateralEdge(vpiece(&doc, body, 0, 0)));
-    let cap = fname(body, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
+    );
     let sel = |read: BodyRead<Formula>, n: editor_core::StableName| Operand::Select {
         body: Box::new(read),
         names: vec![n],
@@ -357,14 +376,11 @@ fn every_one_body_seat_refuses_a_family_at_load() {
         ),
         (
             "shell open",
-            Box::new(|r| Node::Shell {
-                open: sel(r, cap.clone()),
-                thickness: len(0.1),
-            }),
+            Box::new(|r| Node::shell(r, len(0.1), fixture::flat(vec![cap.clone()]))),
         ),
     ];
     let split = |text: String| {
-        let (head, body) = text.split_once('\n').unwrap();
+        let (head, body) = crate::wire::header_and_body(&text);
         (
             head.to_string(),
             serde_json::from_str::<serde_json::Value>(body).unwrap(),
@@ -526,11 +542,19 @@ fn containment_a_redefinition_cannot_make_the_products_body_a_k_reader() {
 #[test]
 fn an_orphan_k_reader_is_admitted_and_reported_unused() {
     use crate::fixture::{fname, len};
-    use editor_core::{CapEnd, RoleSeg};
+    use editor_core::CapEnd;
     let (doc, body, row, k) = body_and_row();
     let plane = editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
         body,
-        vec![fname(body, RoleSeg::Cap(CapEnd::Start))],
+        vec![fname(
+            body,
+            editor_core::test_support::cap_role(
+                &doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     )));
     let _ = len;
     let doc = insert_raw(
@@ -622,7 +646,7 @@ fn a_grid_read_at_its_outer_index_is_a_row() {
 fn an_index_written_before_binders_refuses_at_load() {
     let (doc, _body, _row, k) = body_and_row();
     let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
-    let (head, body) = text.split_once('\n').unwrap();
+    let (head, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).unwrap();
     let kj = serde_json::to_value(k).unwrap();
     // Find the index's definition and strip its seat.

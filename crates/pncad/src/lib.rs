@@ -18,7 +18,7 @@
 //!    `sweep::blend::BlendError`, `topo::boolean::ContainError`,
 //!    `mesh::validate::MeshError`) — a longer path, never a second
 //!    crate — and it required **zero kernel edits**, which is the
-//!    ruling other crates cite when they need a payload type and find
+//!    rule other crates cite when they need a payload type and find
 //!    its owner does not re-export it: the answer is a direct edge on
 //!    the owning crate, never a new re-export added to somebody
 //!    else's root. `tests/all.rs` is the pin: it matches on the
@@ -74,17 +74,13 @@
 //! section has to name. It re-exports `geom_core`'s ε vocabulary and
 //! adds three doors that *report* the run's committed ε and where it
 //! came from. Two of them — [`tolerance::report`] and
-//! [`tolerance::eps_source`] — **commit the ambient bootstrap as a side
-//! effect of being asked**, exactly as `Tolerance::get` does, so a
-//! program that later loads a document turns that load into a
-//! `ToleranceConflict` by having asked. That is the one place in this
-//! façade where calling a wrapper changes the run, and
-//! [`tolerance::committed_report`] is the door that does not; the
-//! module says so at each of the three. **So the section's *"no numeric
-//! behavior"* is true of the geometry and false of ε**: nothing here
-//! computes a number, and two doors here can decide which ε every later
-//! predicate is evaluated at. Stating that is the whole reason this
-//! module is named in a section about what the façade contains.
+//! [`tolerance::eps_source`] — **commit the environment's tolerance as a
+//! side effect of being asked**, exactly as [`tolerance::try_witness`]
+//! does. That is the one place in this façade where calling a wrapper
+//! changes the run, and [`tolerance::committed_report`] is the door that
+//! does not. **So the section's *"no numeric behavior"* is true of the
+//! geometry and false of ε**: nothing here computes a number, and those
+//! doors can decide which ε every later predicate is evaluated at.
 //!
 //! [`validated`]: authoring::validated
 //! [`polygon`]: authoring::polygon
@@ -127,9 +123,8 @@
 //! use geom_core::Tol;
 //! use pncad::prelude::*;
 //!
-//! let tol = Tol::witness();
-//! let square: ClosedLoop<f64> = Open
-//!     .at(p2(0.0, 0.0))
+//! let tol = Tol::try_witness()?;
+//! let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
 //!     .line_to(p2(1.0, 0.0), tol)?
 //!     .line_to(p2(1.0, 1.0), tol)?
 //!     .line_to(p2(0.0, 1.0), tol)?

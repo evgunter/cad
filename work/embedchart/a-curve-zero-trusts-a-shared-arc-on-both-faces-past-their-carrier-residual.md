@@ -51,3 +51,14 @@ tighter than that.
 Not fixed here.
 
 2026-12-24, tracker clean-up: `design` set. The first step is a ruling on whether a band tighter than the carrier residual is in contract.
+
+## Read 2026-12-26 (nothing run)
+
+- On the open question, the code's own text does not forbid such a band.
+  `clearance::embedded`'s docs, "`band` beside a verdict decided at a
+  tolerance", say "Nothing ties the two: `of`'s facts carry no tolerance",
+  and that `band` "is the question's own".
+- They warn of one consequence only: an edge's class and a singular vertex
+  were read at the verdict's tolerance. The carriers' residual along a
+  shared edge is not named, so this row's case is neither a stated
+  precondition nor a stated limit today.

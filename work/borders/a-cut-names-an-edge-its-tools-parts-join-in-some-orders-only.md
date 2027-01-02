@@ -2,8 +2,9 @@
 id: a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only
 kind: issue
 title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
@@ -24,6 +25,18 @@ document that builds stops building when its members are reordered.
 On `main` at `a72ea3769d` the three orders panic: "internal error: entered
 unreachable code" in `one_operand_chord` or `senses_at`
 (`crates/editor-core/src/names/emit_topo.rs`).
+
+Bars that end flush with the plate under them do the same. Each scene builds
+in the other orders with one set of names and the right volume, and with one
+bar both orders build:
+
+| Plate | Bars, x ±1 × 0.2..0.4 | Cut from | Refuses |
+|---|---|---|---|
+| ±1 × ±0.5 × 0..0.2 | y -0.3..-0.2 and 0.2..0.3 | -1.2..1.3 × ±0.4 × 0.1..0.3 | 2 orders of 6 |
+| ±1 × ±0.5 × 0..0.2 | y -0.3..-0.2 and 0.2..0.5 | -1.2..1.3 × -0.4..0.35 × 0.1..0.3 | 1 order of 6 |
+
+The plate joins last in each that refuses. Not traced. Measured on the cure of
+`a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug`.
 
 P0: whether a plain cut builds follows the order of its tool's parts.
 
@@ -52,3 +65,23 @@ names, and `an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order`
 (`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`) admits no
 refusal. If that changes a name that the three building orders give today, say
 which.
+
+## Closed
+
+Each edge of the cut is read by where it lies along the parts' edges, and never by the
+key that the united tool's edge kept (`crates/editor-core/src/names/tool_edges.rs`). The
+six orders give one set of names. In the scene of this row the three that built keep
+theirs. Lower down, where the block holds any of the stretch between the two bars, the
+edge was named for the L, which does not reach there. It is now the seam of its two walls.
+`an_edge_the_fusing_joined_is_named_by_the_stretch_the_cut_holds` and
+`bars_flush_with_their_plates_edge_are_named_in_every_order` hold it.
+
+## The body itself can follow the order (from BOXFINISH, 2026-12-27)
+
+A slab over x in [-1, 5], y in [-0.5, 1], 6 m long along z, less four tools of one
+subtract, all with a corner at (2, 1): (1.6, 0.6), (2.4, 0.6) over z in [3, 7];
+(2.5, 1), (2.5, 1.5), (2, 1.5) over [3, 5]; (1.5, 1), (1.5, 0.5) over [3, 5]; and
+(1.5, 1.5), (1.5, 1) over [5, 6]. In this order the result has 67 names and with the
+four listed the other way round 69, on main `ee16296662a`. Not traced, and which of
+the two holds an edge too many or too few was not looked at. One of 327 drawn cuts
+and unions of such pieces.

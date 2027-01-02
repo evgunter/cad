@@ -4,8 +4,8 @@
 
 use crate::fixture::{insert, len, on_frame, place, square};
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    SitedRef, StableName,
+    CapEnd, DocEdit, EntityKind, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, SitedRef,
+    StableName,
 };
 use geom_core::Tol;
 
@@ -27,11 +27,16 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -50,8 +55,8 @@ fn r2_a_construction_reading_a_measures_world_copy_selection_by_var() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(p, cap(a, CapEnd::End)),
-            SitedRef::new(q, cap(b, CapEnd::End)),
+            SitedRef::new(p, cap(&doc, a, CapEnd::End)),
+            SitedRef::new(q, cap(&doc, b, CapEnd::End)),
         ],
     );
     let Some(Node::Measure {
@@ -114,8 +119,8 @@ fn r2_a_named_world_copy_selection_outlives_its_measure() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(p, cap(a, CapEnd::End)),
-            SitedRef::new(q, cap(b, CapEnd::End)),
+            SitedRef::new(p, cap(&doc, a, CapEnd::End)),
+            SitedRef::new(q, cap(&doc, b, CapEnd::End)),
         ],
     );
     let Some(Node::Measure {
@@ -200,7 +205,7 @@ mod interference {
 
     /// One copy of `body` in the world, `z` up the world's z axis.
     fn stand(doc: ProfileDoc, body: RecipeNodeId, z: f64) -> (ProfileDoc, RecipeNodeId) {
-        crate::fixture::in_world(doc, body, &editor_core::Frame::translation([0.0, 0.0, z]))
+        crate::fixture::in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z]))
     }
 
     fn assembled(doc: &ProfileDoc) -> Vec<InterferenceFinding> {
@@ -305,12 +310,14 @@ mod interference {
         let outline = crate::fixture::desc(vec![square(0.0, 0.0, 1.0)])
             .loops
             .remove(0);
-        let mut loops = vec![outline, circle(0.5)];
+        let mut loops = vec![outline, circle(0.5).into()];
         loops.extend(holes.iter().map(|&(cx, cy, r)| {
-            LoopProgram::<Formula>::circle(cx, cy, r).expect("a literal circle")
+            LoopProgram::<Formula>::circle(cx, cy, r)
+                .expect("a literal circle")
+                .into()
         }));
         let (doc, plate) = prism(doc, loops, 1.0);
-        let (doc, pin) = prism(doc, vec![circle(pin_r)], 2.0);
+        let (doc, pin) = prism(doc, vec![circle(pin_r).into()], 2.0);
         let (doc, p) = place(doc, plate);
         let (doc, q) = stand(doc, pin, -0.5);
         let lateral = |doc: &ProfileDoc, node, l| {
@@ -409,7 +416,11 @@ mod interference {
             let (doc, profile) = insert(
                 doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::<Formula>::circle(cx, cy, r).expect("a circle")],
+                    loops: vec![
+                        LoopProgram::<Formula>::circle(cx, cy, r)
+                            .expect("a circle")
+                            .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -538,8 +549,8 @@ mod interference {
         let outline = crate::fixture::desc(vec![square(0.0, 0.0, 1.0)])
             .loops
             .remove(0);
-        let (doc, plate) = prism(doc, vec![outline, circle(0.5)], 1.0);
-        let (doc, pin) = prism(doc, vec![circle(0.505)], 1.0);
+        let (doc, plate) = prism(doc, vec![outline, circle(0.5).into()], 1.0);
+        let (doc, pin) = prism(doc, vec![circle(0.505).into()], 1.0);
         let (doc, _) = place(doc, plate);
         let (doc, _) = place(doc, pin);
         let _ = piece;

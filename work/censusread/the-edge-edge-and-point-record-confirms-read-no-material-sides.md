@@ -2,8 +2,9 @@
 id: the-edge-edge-and-point-record-confirms-read-no-material-sides
 kind: issue
 title: The point and vertex record confirms, and an edge–edge crossing's, read only that the cells meet, never which sides their materials lie on
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -108,7 +109,7 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   with the curved pinch
   (`a_cylinder_and_an_annulus_pinched_along_one_circle`) and an
   in-band pair
-  (`…::two_wedges_a_hair_apart_on_one_line_refuse_undecided`).
+  (`…::two_wedges_in_band_of_each_other_on_one_line_refuse_undecided`).
 - **The title and body above are narrowed** to the lanes left: the
   point and edge–face lanes, a recorded crossing at a point, and the
   vertex records' confirms (found by that PR's sweep).
@@ -128,3 +129,54 @@ solid and `TouchInterference` between two, or
 (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
 The title and list above are narrowed to the point lane, a recorded
 crossing and the vertex confirms.
+
+## Read 2026-12-26 (nothing run)
+
+The lanes this row still lists, read again on main; all are as it says.
+
+- `census/point.rs`, `face_face` takes no `Reading`, so the gate's
+  `Reading::Sides` does not reach it. `sphere_sphere` confirms an internal
+  touch (the smaller sphere inside the larger, `coincident` at
+  `big - small`) as well as an external one. Which of the two is contact
+  depends on the faces' material sides, and `sphere_sphere` is handed only
+  centres, radii and arms.
+- `census.rs`, `confirm_vertex_vertex`, `confirm_vertex_on_edge` and
+  `confirm_vertex_on_face` take no `Reading` either. The first reads one
+  distance and is not handed the body, so a cone test there needs
+  `&Body` added to its arguments.
+- `confirm_edge_edge` has the `Reading`, and drops it at
+  `EdgesMeeting::Point`.
+- `point::skew_cylinders`, a third point touch, is not in the list above. It
+  is reached from `confirm_face_pair` too, takes no `Reading`, and is built
+  from the two carriers' frames and radii, with no face sense among them.
+
+Next step: the point lane is the smallest, since `sphere_sphere` already
+tells the external touch from the internal one and only the two faces'
+senses are missing.
+
+## 2026-12-25: read (CENSUSREAD, `censusread/record-sides`)
+
+Measured on main first: each lane's overlap passed the gate, and six
+recorded edge crossings (two tetrahedra through one another) passed the
+census too.
+
+- **Two faces touching at a point** are read for their sides by the
+  record's own confirm, at the gate and the census, between two solids and
+  inside one (`point::Sides`, `confirm_face_pair`).
+- **One solid's recorded points** at a vertex, where two of its edges cross
+  and where an edge touches a face are read at the gate, from every face
+  there (`read_self_touches`).
+- **Two solids' vertices and edge crossings** are read by the census. At
+  the gate they are confirmed as points, as `crates/topo/README.md` ("Two
+  solids are each outside the other", PR 9881) decides; where the solids lie
+  is REACHHOLD's to ask of whole pieces.
+- **A recorded line edge in another solid's face** is read by the census as
+  the gate reads it. An overlap there passed the census (found in the review
+  of PR 11035).
+
+What is left: a curved point that no reading reaches is held on its record
+(`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`),
+and `a-point-read-from-some-of-its-faces-can-be-called-a-crossing`.
+Rows: `topo a_recorded_point_is_read_for_sides`,
+`sweep a_recorded_point_touch_is_read_for_sides`,
+`sweep a_recorded_edge_in_a_face_is_read_for_sides`.

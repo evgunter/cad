@@ -123,11 +123,12 @@ mod tests {
                 doc: demo_tour::impeller::gallery_document(tol),
                 placements: 1,
                 at_rest: 0,
-                // The 24-gon hub's 26 faces, and each blade's three
+                // The hub's two caps and its wall in two seam halves (a
+                // `Circle` loop is two arcs), and each blade's three
                 // outer walls plus its top and bottom.
                 product: Some(Product {
                     solids: 1,
-                    faces: 26 + 6 * 5,
+                    faces: 4 + 6 * 5,
                 }),
                 why: "the union of the hub and the blade group, at the scene's first count; \
                       the union fuses the blade family, so its six blades are one body",
@@ -135,20 +136,77 @@ mod tests {
             Shape {
                 name: "clevis",
                 doc: demo_tour::clevis::gallery_document(tol),
-                placements: 1,
+                placements: 2,
                 at_rest: 0,
                 // The foot's six, each merged across the mirror plane;
                 // on each side the ear's five planes (its two faces,
                 // its two flanks, the hub's end) and its arc top, and
                 // the hub's wall and the bore's each in two seam halves
-                // (a `Circle` loop is two arcs).
+                // (a `Circle` loop is two arcs). The pin's two ends and its
+                // wall's two halves.
+                product: Some(Product {
+                    solids: 2,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2) + 4,
+                }),
+                why: "two placements, the bored part and its pin, which touch nowhere: the ear \
+                      and the hub are drawn, and the bore and the pin placed, in the foot's \
+                      space, not the world, and the mirror image is unioned into the half \
+                      before the bore",
+            },
+            Shape {
+                name: "soapdish",
+                doc: demo_tour::soapdish::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The plate's six, four walls to each of four slots, and
+                // to each of ten pegs its top and its wall's two halves.
                 product: Some(Product {
                     solids: 1,
-                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                    faces: 6 + 4 * 4 + 10 * 3,
                 }),
-                why: "one placement, the bored part: the ear, the hub and the bore are placed \
-                      in the foot's space, not the world, and the mirror image is unioned \
-                      into the half before the bore",
+                why: "one placement, the plate and its grid of pegs in one union, at the \
+                      scene's first counts",
+            },
+            Shape {
+                name: "s_duct",
+                doc: demo_tour::skinned::s_duct_gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // Two caps; the square's four sides on each arc, two of
+                // them planes that run on across the joint.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 2 + 2 + 2 * 2,
+                }),
+                why: "one placement, the sweep",
+            },
+            Shape {
+                name: "duct_adapter",
+                doc: demo_tour::adapter::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // Two ringed caps; outside and in the bore, four walls to
+                // the square collar, a triangle and a cone piece for each
+                // of its corners, and four to the round one, whose circle
+                // is cut where the triangles reach it.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 2 + 2 * (4 + 8 + 4),
+                }),
+                why: "one placement, the loft, its bore a hole in every section",
+            },
+            Shape {
+                name: "spring",
+                doc: demo_tour::springs::document(tol).0,
+                placements: 1,
+                at_rest: 0,
+                // The square wire's four walls and its two flat ends.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 4 + 2,
+                }),
+                why: "one placement, the spring swept along a screw; the scene's other spring \
+                      follows a path that leaves its plane, which no document holds",
             },
             Shape {
                 name: "plate",
@@ -184,7 +242,7 @@ mod tests {
                 }),
                 why: concat!(
                     "TEN placements — four bars, five pins, and the target pin — and TEN ",
-                    "copies: one bar extrude, each link placed against its parent, is ",
+                    "copies: one bar extrude, each link mated to its parent, is ",
                     "four copies, each its own output with its own names; the target ",
                     "stands in the world because the tip measure reads it beside the ",
                     "tip pin's copy. TEN at-rest findings, all interference and none ",
@@ -194,8 +252,7 @@ mod tests {
                     "with bars k-1 and k, the tip pin with bar 4 — and the target, standing ",
                     "where the tip pin does at nominal, with bar 4 and wholly with the ",
                     "tip pin (that one unlocalised, the two boundaries coinciding). ",
-                    "The bars' end caps only touch at the joints and are no at-rest finding. ",
-                    "No mate declares a joint",
+                    "The bars' end caps only touch at the joints and are no at-rest finding",
                 ),
             },
         ];
@@ -338,9 +395,9 @@ mod tests {
     /// the world. The product is one body, the cut part's own value.
     #[test]
     fn the_cut_plate_is_its_product() {
-        use demo_tour::plate::{RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND, cut_plate};
+        use demo_tour::plate::{CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, cut_plate};
         let tol = Tol::witness();
-        let cut = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+        let cut = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
         let evaluation = evaluate::<f64>(
             &cut.doc,
             None,

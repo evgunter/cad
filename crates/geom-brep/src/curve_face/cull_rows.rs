@@ -53,10 +53,10 @@ fn surface(
             frame,
             radius: geom::Radius::fixture(draw(0.3, 3.0), geom_core::Tol::witness()),
         },
-        Kind::Cone => geom::Surface::Cone {
+        Kind::Cone => geom::Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(draw(0.2, 1.3)),
-        },
+            geom::ConeSlope::fixture_half_angle(draw(0.2, 1.3)),
+        )),
         Kind::Torus => {
             let big = draw(1.2, 3.0);
             geom::Surface::Torus {
@@ -438,10 +438,10 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
             }
             Kind::Cone => {
                 let alpha = rng.range(0.2, 1.3);
-                let s = geom::Surface::Cone {
-                    frame: frame(o, axis),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                };
+                let s = geom::Surface::Cone(geom::Cone::at_apex(
+                    frame(o, axis),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                ));
                 // Along a generator, a distance past the circle's radius
                 // from the apex, then off it outward in the meridian
                 // plane.

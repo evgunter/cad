@@ -51,7 +51,7 @@ use std::collections::BTreeMap;
 use crate::blocks::{Spans, block, block_of, block_on, block_on_of, failure, run};
 use crate::emit_boolean_vertex_keys::named_geometry;
 use crate::fixture::{against, axes_at, desc, insert, len};
-use editor_core::{Evaluation, Node, NodeErrorKind, ProfileDoc, RecipeNodeId};
+use editor_core::{Evaluation, LoopProgram, Node, NodeErrorKind, ProfileDoc, RecipeNodeId};
 use geom_core::Tol;
 
 /// The orders sampled where a union's members have more than this
@@ -620,6 +620,101 @@ fn every_union_of_the_emit_corpus_decides_alike_in_every_member_order() {
     }
     assert!(compared > 0, "the emit corpus holds unions to compare");
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// `outline` over z from 0 to 1, placed against `root` at its own place.
+fn prism_on(
+    doc: ProfileDoc,
+    root: RecipeNodeId,
+    outline: &[(f64, f64)],
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = insert(doc, Node::Profile(desc(vec![outline.to_vec()])));
+    let (doc, prism) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        },
+    );
+    crate::fixture::slid(doc, root, prism, [0.0; 3])
+}
+
+/// A block, a plate under it that reaches past it, and a post on the plate
+/// that fills the gap between the block's wall and the plate's edge, touching
+/// each along an upright line.
+fn post_between(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, wall) = block(doc, (0.0, 4.0), (0.0, 4.0), 3.0);
+    let (doc, plate) = block_on(doc, wall, (0.0, 4.0), (0.0, 6.0), -1.0, 1.0);
+    let post = [(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, 6.0)];
+    let (doc, post) = prism_on(doc, wall, &post);
+    (doc, vec![wall, plate, post])
+}
+
+/// **A union whose members cut a face apart at a point decides alike in every
+/// member order**, the names of the two regions among the rest, each by all
+/// three walls that it borders. Where the plate comes last, the boolean
+/// divides its top after its join, and with it the edge along the wall
+/// (`topo`'s `boolean/cut_apart.rs`); in the other orders the join divides
+/// them. Red where the wall is not read across the edge's pieces: the two
+/// regions are then named by the post's sides alone. The orders are the two
+/// with the plate last, and one with each other member last.
+#[test]
+fn a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order() {
+    let first = decide(&post_between, &[0, 1, 2]);
+    assert!(
+        matches!(first, Decided::Built { topology, .. } if topology.0 == 14),
+        "14 faces: {first:?}"
+    );
+    for order in [[0, 2, 1], [2, 0, 1], [2, 1, 0]] {
+        if let Err(why) = compare(&first, &decide(&post_between, &order)) {
+            panic!("{order:?}: {why}");
+        }
+    }
+}
+
+/// [`post_between`] with a round post, whose circle starts away from the wall
+/// and from the edge, and the plate in two parts, joined off the touch.
+fn round_post_between(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, wall) = block(doc, (0.0, 4.0), (0.0, 4.0), 3.0);
+    let disc = LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: len(1.0),
+    };
+    let mut profile = desc(Vec::new());
+    profile.loops = vec![disc.into()];
+    let (doc, profile) = insert(doc, Node::Profile(profile));
+    let (doc, rod) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(3.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let at = axes_at([5.0, 2.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
+    let (doc, rod) = against(doc, wall, rod, &at);
+    let (doc, near) = block_on(doc, wall, (0.0, 6.0), (0.0, 3.2), -1.0, 1.0);
+    let (doc, far) = block_on(doc, wall, (0.0, 6.0), (3.2, 4.0), -1.0, 1.0);
+    (doc, vec![wall, rod, near, far])
+}
+
+/// **So does one whose divided edge was joined from an earlier step's seam and
+/// this step's**: with the far part of the plate before the near one, the
+/// wall's foot is one edge of the two, and the touch divides it. Red where
+/// the piece is not known for a seam: the vertex at the touch then has no name.
+#[test]
+fn a_union_that_divides_a_joined_seam_decides_alike_in_every_member_order() {
+    let first = decide(&round_post_between, &[0, 2, 1, 3]);
+    assert!(
+        matches!(first, Decided::Built { .. }),
+        "it builds: {first:?}"
+    );
+    for order in [[0, 3, 1, 2], [0, 1, 3, 2], [0, 1, 2, 3], [0, 2, 3, 1]] {
+        if let Err(why) = compare(&first, &decide(&round_post_between, &order)) {
+            panic!("{order:?}: {why}");
+        }
+    }
 }
 
 /// The L-prism and the tilted cube of `topo`'s

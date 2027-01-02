@@ -15,7 +15,7 @@ A `Sign::Zero` from `decide` is a band-decided reading — an exact zero, a stra
 ## What
 
 `crates/topo/src/offset_axial.rs`:
-- the `decide("offset_axial_branch", …)` call over the two azimuths' distances from the moved corner, `Ok(Sign::Zero)` arm: "the two azimuths stand the same distance from the corner being moved, so which one the offset keeps is not determined";
+- `tie`, on `BranchSide`'s Zero in `meet`: "two surfaces that touched here cross on both sides of the corner once they are moved, so which crossing the offset keeps is not determined". That they touched is a reading to the band;
 - `reauthor`'s `decide("offset_axial_reauthor_rise", …)`, `Ok(Sign::Zero)` arm: "an extruded point whose extrusion vector lies in its own sketch plane, so no station along it is read".
 
 ## Repair shape

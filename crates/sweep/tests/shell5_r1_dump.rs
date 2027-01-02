@@ -198,7 +198,7 @@ fn r1_dump_single_shell_corpus() {
     let top = planes_where(&boxy, (0.0, 0.0, 1.0), 4.0);
     dump(
         "box opened top",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", boxy.clone(), tol),
             0.25,
             &top,
@@ -211,7 +211,7 @@ fn r1_dump_single_shell_corpus() {
     both.extend(bottom);
     dump(
         "box opened top+bottom",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", boxy.clone(), tol),
             0.25,
             &both,
@@ -222,7 +222,7 @@ fn r1_dump_single_shell_corpus() {
     let ell_top = planes_where(&ell, (0.0, 0.0, 1.0), 2.0);
     dump(
         "ell opened top",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", ell.clone(), tol),
             0.2,
             &ell_top,
@@ -233,7 +233,7 @@ fn r1_dump_single_shell_corpus() {
     let vessel_top = planes_where(&vessel, (0.0, 1.0, 0.0), 2.0);
     dump(
         "vessel opened top",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", vessel.clone(), tol),
             0.2,
             &vessel_top,
@@ -244,7 +244,7 @@ fn r1_dump_single_shell_corpus() {
     let pot_top = planes_where(&pot, (0.0, 1.0, 0.0), 2.0);
     dump(
         "pot opened top",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", pot.clone(), tol),
             0.15,
             &pot_top,
@@ -255,7 +255,7 @@ fn r1_dump_single_shell_corpus() {
     let tube_top = planes_where(&tube, (0.0, 1.0, 0.0), 2.0);
     dump(
         "tube opened top",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", tube.clone(), tol),
             0.1,
             &tube_top,

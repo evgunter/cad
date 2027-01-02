@@ -111,7 +111,7 @@ fn dump(label: &str, body: &Body<f64>) {
 }
 
 fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[topo::FaceKey]) {
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), tol()),
         t,
         open,

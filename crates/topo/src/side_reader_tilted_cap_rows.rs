@@ -106,7 +106,7 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                 spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::line(
                     ends[0],
                     // A chord over its length, each an `f64` constant of the row.
-                    geom_core::UnitVec3::checked((d / len).map(iv)),
+                    geom_core::UnitVec3::along((d / len).map(iv)),
                 ));
                 spec.param_end = iv(len);
             } else {
@@ -114,7 +114,7 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                 let (base, sgn) = if p0.z == 0.0 { (p0, 1.0) } else { (p1, -1.0) };
                 spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::line(
                     ends[0],
-                    geom_core::UnitVec3::checked(Vec3::new(0.0, 0.0, sgn).map(iv)),
+                    geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, sgn).map(iv)),
                 ));
                 spec.param_end = top + iv(s * base.x + r * base.y);
             }

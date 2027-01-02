@@ -578,14 +578,14 @@ fn lune(r: f64, turn: f64) -> Body<f64> {
 /// margin: −0.7068583470577036 } } } } }` — the span `−π·r′` of a rim
 /// whose inner-equator end `param_on` read on `atan2`'s branch cut. One
 /// door earlier it was the equator seams' re-author
-/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `topo::OffsetAxialRead::ReauthorPlane`),
+/// (on `EdgeKey(3v1)`, `topo::OffsetRestateRead::ReauthorPlane`),
 /// and before that the latitude mint's `topo::OffsetAxialRead::Centre`.
 ///
 /// **What answers now.** The moved cap stands `t` off the axis and
 /// parallel to it, and cuts the moved torus in a SPIRIC — sampled
 /// below as the oval's own half-width against its half-height, which
 /// a circle would make equal — so the rim mints as `Curve3::Spiric`,
-/// its window read forward of its start (`topo::OffsetAxialRead::EdgeWindow`).
+/// its window read forward of its start (`topo::ReplaceFaceRead::MovedEdgeRun`).
 /// The disc's two profile vertices revolve into `RevolvedPoint`-declared
 /// equator seams whose ends the moved caps turn about the axis, and the
 /// declarations follow the corners. The hollow assembles and passes
@@ -887,7 +887,7 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         .collect();
     assert_eq!(caps.len(), 2, "a partial revolve has two meridian caps");
     let open = |designated: &[FaceKey]| {
-        topo::shell_open(
+        crate::common::shell_flat(
             &finished("the operand", body.clone(), tol()),
             t,
             designated,
@@ -1041,8 +1041,8 @@ fn torax_the_narrow_lune_refuses_where_the_cap_line_misses_the_circle() {
     };
     assert_eq!(surfaces, 3, "sphere wall + two meridian caps");
     assert!(
-        what.contains("tangent") && what.contains("misses"),
-        "the refusal names the tangent-or-miss posture, got {what}"
+        what.contains("only touches") && what.contains("has left it"),
+        "the refusal says that the line has left the circle or touches it, got {what}"
     );
 }
 
@@ -1099,15 +1099,15 @@ fn torax_the_lune_cavity_volume_closed_form_matches_quadrature() {
 /// caps are the same two perpendicular planes, moved into the OTHER
 /// material, so their meeting line again stands at `ρ_L = t√2` — but
 /// the mitre point now sits on the reflex material's own bisector, the
-/// branch the azimuth read and `nearest` keep against the old corner,
-/// distinct from the quarter turn's. Same closed form, `ρ = t√2`,
+/// side the azimuth read and the corner's own sense keep, distinct from
+/// the quarter turn's. Same closed form, `ρ = t√2`,
 /// `h = ±√((r − t)² − 2t²)`, and every corner is metered onto every
 /// moved surface AT ITS OWN FACES — three surfaces per rim corner,
 /// which is what pins the mitre's azimuth too (a corner off the
 /// material bisector satisfies neither moved cap plane). MEASURED at
-/// this head: worst corner residual `2.25e-18` m, a cap plane's residual
-/// read from its station's origin on the axis, a fraction of an ulp of
-/// the corner's coordinates; asserted at `1e-17`.
+/// this head: worst corner residual `2.8e-17` m, on the sphere, whose
+/// radius the corner's own rounding is read back against; asserted at the
+/// ulp of that radius, `0.25`.
 #[test]
 fn torax_the_reflex_lune_solves_the_mitre_on_the_material_bisector() {
     let (r, t) = (0.3_f64, 0.05_f64);
@@ -1133,7 +1133,7 @@ fn torax_the_reflex_lune_solves_the_mitre_on_the_material_bisector() {
     }
     println!("[torax] the reflex lune's worst corner residual: {worst:e}");
     assert!(
-        worst <= 1e-17,
+        worst <= 0.25 * f64::EPSILON,
         "a corner stands {worst:e} m off one of its own moved surfaces"
     );
 }

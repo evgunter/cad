@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use common::asm;
 use pncad::document::NodeStanding;
 use pncad::document::{
-    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Formula, Frame, Node,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Formula, Node,
     ProductError, ProfileProgram, RecipeNodeId, SlotId, SpokenNode, VarName,
 };
 use pncad::geom_core::{Point3, Tol};
@@ -231,10 +231,10 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 /// a reader met a separator that might be a boundary and might be the
 /// notice talking. Unfalsifiable at one notice, wrong at two.
 ///
-/// Both texts here are real faults' own renderings, not
-/// prose written for the row: `NonRigidFrame` writes a
-/// `LIST_SEPARATOR` inside one sentence — the hazard, present in the
-/// tree and not supposed — and `NotShown` writes an em-dash.
+/// Both texts here are real notices' own renderings, not
+/// prose written for the row: a preferences file naming a theme nobody
+/// registered is told so in a sentence that writes a `LIST_SEPARATOR`,
+/// and `NotShown` writes an em-dash.
 /// Under the old spelling the first alone makes this split return
 /// three pieces where two went in.
 ///
@@ -243,9 +243,11 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 /// says why a count passes over text that reads as one item too many.
 #[test]
 fn a_joined_line_splits_back_into_the_notices_it_was_made_from() {
+    let (prefs, _) = Prefs::from_toml("[appearance]\ntheme = \"aurora\"\n").expect("parses");
+    let (_, unknown) = prefs.resolve_theme();
     let nests = frame::Message::new(
         frame::Subject::Document,
-        DisplayFault::NonRigidFrame { determinant: 0.5 }.to_string(),
+        unknown.expect("no such theme").to_string(),
         frame::Retold::Again,
     );
     let dashes = frame::Message::new(
@@ -452,10 +454,8 @@ fn every_cause() -> Vec<AdmissionFault> {
 /// ordinals having to run from 0 with no hole, one ordinal per sentence
 /// where an arm chooses its sentence by a guard (`MovedSpace`'s two) —
 /// and this row is the
-/// claim over it. Before the narrowing the field was the whole of
-/// `DisplayFault`, where `NonRigidFrame` writes a `LIST_SEPARATOR`
-/// inside one sentence: the property was true only because neither
-/// test happened to raise it, which is not something a reader of
+/// claim over it. Over the whole of `DisplayFault` it would rest on which
+/// faults a prune happens to raise, which is not something a reader of
 /// either type could see.
 #[test]
 fn a_withdrawn_cause_never_carries_the_list_mark() {
@@ -1922,10 +1922,10 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
 }
 
 /// The checks badge is a BUTTON, and that is a decision rather than
-/// an accident (`crates/viewer/README.md`'s badge paragraph; no
-/// GUI-DESIGN clause rules it): a tooltip is the wrong home for text a reader needs to
-/// keep open while they act on it, because it is gone the moment the
-/// pointer moves toward the feature it names. A uniformity pass over
+/// an accident (`frame::Affordance::Opens` argues it; no GUI-DESIGN
+/// clause rules it): a tooltip is the wrong home for text a reader
+/// needs to keep open while they act on it, because it is gone the
+/// moment the pointer moves toward the feature it names. A uniformity pass over
 /// the family must not flatten it, so the value says so.
 #[test]
 fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
@@ -3914,7 +3914,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         SessionOp::BeginFreeMove { node: bench.post_b },
         SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: Frame::translation([0.04, 0.0, 0.0]),
+            frame: editor_core::test_support::shift([0.04, 0.0, 0.0]).into(),
         },
         SessionOp::CommitFreeMove { node: bench.post_b },
     ] {
@@ -4283,7 +4283,11 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
         (
             "mate: a held pick lost",
             ToolNotice::Place(PlacementEvent::PickLost {
-                row: 0,
+                row: viewer::placement::RowAt {
+                    row: 0,
+                    mate: 1,
+                    pair: None,
+                },
                 side: MateSide::To,
                 seat: viewer::placement::MateSeat::One,
                 pick: viewer::nodes::HeldPick::new(

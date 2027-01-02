@@ -8,8 +8,8 @@
 //! derives each missing one. It never re-derives a row it can reach, so
 //! a stale row a door left behind survives to the verdict and is
 //! refused there, never replaced. In construction state a door keeps a
-//! stored row current or drops it (the posture table in this module's
-//! parent); completion only fills what is absent.
+//! stored row current or drops it (`staleness_posture`'s module docs);
+//! completion only fills what is absent.
 //!
 //! Per face:
 //!
@@ -80,7 +80,7 @@ pub(crate) fn complete_pcurves<T: AtRestPolicy>(
 }
 
 /// **`faces`' pcurve rows completed** ([`complete_pcurves`] over those
-/// faces alone): for a door that dropped those faces' rows, so the door
+/// faces alone): for a door that left gaps in them, so the door
 /// leaves them complete rather than absent. Every other face is left as
 /// found.
 ///
@@ -94,6 +94,22 @@ pub(crate) fn complete_faces<T: AtRestPolicy>(
 ) -> Result<(), Vec<PcurveMintError>> {
     let band = Band::linear(tol).map_err(|e| vec![PcurveMintError::Band(e)])?;
     fill_faces(body, faces, band)
+}
+
+/// **A copy of `body` with `faces`' rows filled where they can be**, for a
+/// reader in the middle of an operation, whose new edges have no row yet,
+/// that is asking about a face's inside (`crate::stands`). A face that
+/// refuses is left as found, and its reader finds it unread; nothing is
+/// written to `body`, whose own completion reports the refusal.
+pub(crate) fn completed_copy<T: AtRestPolicy>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+) -> Body<T> {
+    let mut copy = body.clone();
+    match fill_faces(&mut copy, faces, band) {
+        Ok(()) | Err(_) => copy,
+    }
 }
 
 /// Each of `faces` filled ([`fill_face`]) before any is written, a face

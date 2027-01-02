@@ -239,22 +239,26 @@ fn held(got: &SplitResult<f64>, want: [f64; 2], told: &str) -> [AtRestBody<f64>;
     let mut out = Vec::new();
     for (part, want) in [&got.above, &got.below].into_iter().zip(want) {
         let half = part.body().expect("the plane cuts the loft");
-        let volume =
-            topo::mass_properties(half, tol(), topo::test_support::pinned_resolution(tol()))
-                .expect("the half has a volume")
-                .enclosure;
-        assert!(
-            (volume.volume - want).abs() <= volume.volume_pad + 1e-7
-                && volume.volume_pad <= widest_pad(),
-            "{told}: {} ± {:e}, and the clipped sections integrate to {want}",
-            volume.volume,
-            volume.volume_pad
-        );
+        measured(half, want, told);
         let mesh = mesh::tessellate(half, 0.02, tol()).expect("the half tessellates");
         mesh::validate::check_mesh(&mesh).expect("the half's mesh is closed");
         out.push(half.clone());
     }
     out.try_into().unwrap_or_else(|_| unreachable!("two sides"))
+}
+
+/// Holds `half` to its volume, and answers it with its error bar.
+fn measured(half: &AtRestBody<f64>, want: f64, told: &str) -> (f64, f64) {
+    let read = topo::mass_properties(half, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the half has a volume")
+        .enclosure;
+    assert!(
+        (read.volume - want).abs() <= read.volume_pad + 1e-7 && read.volume_pad <= widest_pad(),
+        "{told}: {} ± {:e}, and the clipped sections integrate to {want}",
+        read.volume,
+        read.volume_pad
+    );
+    (read.volume, read.volume_pad)
 }
 
 const BARREL: Loft = Loft {
@@ -422,7 +426,7 @@ fn past_the_knot(d: f64) -> Plane {
 
 /// **A cut at a loft's knot, or within a few ε of it, is two halves**, by
 /// the plane and by a block on each side of it: at the knot, one float step
-/// to either side, and at ±0.3, ±1 and ±30 ε. Each edge the plane cuts
+/// to either side, and at ±0.3, ±1, ±3, ±9 and ±30 ε. Each edge the plane cuts
 /// leaves a sliver of a knot span on one half or the other, which is no
 /// feature of the solid. Red where such a sliver is a refusal: of the
 /// crossing at the edge's end, or of the wall's row it is a part of.
@@ -443,6 +447,10 @@ fn a_barrel_cut_beside_its_knot_is_two_halves() {
         -0.3 * e,
         e,
         -e,
+        3.0 * e,
+        -3.0 * e,
+        9.0 * e,
+        -9.0 * e,
         30.0 * e,
         -30.0 * e,
     ] {
@@ -534,25 +542,6 @@ fn a_leaning_wall_cut_a_few_eps_from_its_knot_is_two_halves() {
     }
 }
 
-/// **A cut 3 to 9 ε from where the barrel is widest refuses by name**: the
-/// divider the star draws square to each corner edge lies that near the
-/// plane
-/// (`work/sectarms/a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane.md`).
-#[test]
-fn a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider() {
-    let loft = knotted();
-    for k in [3.0, -3.0, 9.0, -9.0] {
-        let got = split(&loft, past_the_knot(k * tol().eps()));
-        assert!(
-            matches!(
-                got,
-                Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
-            ),
-            "{k} ε past the knot: {got:?}"
-        );
-    }
-}
-
 #[test]
 fn a_barrel_cut_along_is_two_halves() {
     halves(BARREL, ALONG);
@@ -582,9 +571,8 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
 ///
 /// Where both leave it to one side with the material round them, a waist's
 /// ring, the plane cuts, and that side is two solids that touch along the
-/// ring, as a prism over the same outline is. *Not yet*: a block that takes
-/// the same side refuses
-/// (`work/sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal.md`).
+/// ring, as a prism over the same outline is, and as a block that takes the
+/// same side leaves (`a_spline_edge_lying_in_a_face.rs`).
 #[test]
 fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
     let x = Vec3::new(1.0, 0.0, 0.0);
@@ -695,27 +683,73 @@ fn a_half_is_cut_again_across_its_cap() {
     held(&again, want, "the half cut again");
 }
 
+/// **A cut through a notch's inner corner on a wall is two halves**: the
+/// frusta less the box `x > 0.3`, `y < 0.2`, `z > 1.5`, cut by a plane that
+/// holds the notch's inner edge along `x`, and by one that meets it at the
+/// wall alone. The section passes the point on the wall twice, between
+/// sides that are splines. Each half is held to the clipped sections, the
+/// two to the body they are cut from, and to closed meshes, but for the one
+/// whose wall passes the point twice
+/// (`work/tesslane/a-spline-wall-that-passes-one-point-twice-does-not-mesh.md`).
+///
+/// Red against: a spline side with no direction at a pinch.
+#[test]
+fn a_cut_through_a_notchs_corner_on_a_wall_is_two_halves() {
+    let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
+    let notched =
+        topo::subtract(&FRUSTA.body(), &finished("the notch", notch, tol()), tol()).unwrap();
+    let notched = &notched.body().unwrap().body;
+    let at = Point3::new(1.2, 0.2, 1.5);
+    // The clipped sections less what the notch takes off them, by the
+    // midpoint rule as they are.
+    let above = |n: Vec3<f64>| {
+        let steps = 40_000;
+        let h = 0.5 / f64::from(steps);
+        let gone = |z: f64| {
+            let r = 1.4 - 0.4 * (z - 1.0);
+            let c = n.x * at.x + n.y * at.y + n.z * (at.z - z);
+            clipped(&[(0.3, -r), (r, -r), (r, 0.2), (0.3, 0.2)], (n.x, n.y, c))
+        };
+        let gone: f64 = (0..steps)
+            .map(|k| gone(1.5 + h * (f64::from(k) + 0.5)) * h)
+            .sum();
+        FRUSTA.above((at, n)) - gone
+    };
+    for (n, meshes) in [
+        (Vec3::new(0.0, -1.0, 1.0), [true, true]),
+        (Vec3::new(0.2, -1.0, 1.0), [false, true]),
+    ] {
+        let told = format!("the notched frusta, {n:?}");
+        let got = split(notched, (at, n)).unwrap_or_else(|e| panic!("{told}: {e:?}"));
+        let halves = [&got.above, &got.below].map(|part| part.body().expect("a half"));
+        let [a, b] =
+            [(halves[0], n), (halves[1], -n)].map(|(half, n)| measured(half, above(n), &told));
+        for (half, _) in halves.iter().zip(meshes).filter(|(_, meshes)| *meshes) {
+            let mesh = mesh::tessellate(half, 0.02, tol()).expect("the half tessellates");
+            mesh::validate::check_mesh(&mesh).expect("the half's mesh is closed");
+        }
+        let whole = measured(notched, above(n) + above(-n), "the notched frusta");
+        assert!(
+            (a.0 + b.0 - whole.0).abs() <= a.1 + b.1 + whole.1,
+            "{told}: {a:?} and {b:?} of {whole:?}"
+        );
+    }
+}
+
+/// **Along two corner edges**, which the plane `x + y = 0` holds whole.
+#[test]
+fn a_barrel_cut_along_two_corner_edges_is_two_halves() {
+    for loft in [BARREL, FRUSTA] {
+        halves(loft, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
+    }
+}
+
 /// **What still refuses, by name**, each as the boolean refuses the same
 /// cut:
-/// - a plane that holds a spline edge whole (the barrel's two corner edges
-///   in `x + y = 0`), at a wall's side of the plane at the edge's end;
 /// - a plane whose section closes inside a wall, meeting none of its
 ///   edges (a round loft near its belly), at the wall.
-///
-/// And one that the boolean cuts: a plane through a notch's inner corner on
-/// a wall, at the finish.
 #[test]
 fn the_cuts_that_refuse_do_so_by_name() {
-    let square = BARREL.body();
-    let got = split(&square, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
-    assert!(
-        matches!(
-            got,
-            Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
-        ),
-        "the plane holds two edges: {:?}",
-        got.err()
-    );
     let got = split(
         &ROUND.body(),
         (Point3::new(0.92, 0.92, 1.0), Vec3::new(1.0, 1.0, 0.0)),
@@ -729,24 +763,6 @@ fn the_cuts_that_refuse_do_so_by_name() {
             }))
         ),
         "the section is a loop inside one wall: {:?}",
-        got.err()
-    );
-    let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
-    let notched =
-        topo::subtract(&FRUSTA.body(), &finished("the notch", notch, tol()), tol()).unwrap();
-    let notched = &notched.body().unwrap().body;
-    let got = split(
-        notched,
-        (Point3::new(1.2, 0.2, 1.5), Vec3::new(0.2, -1.0, 1.0)),
-    );
-    assert!(
-        matches!(
-            got,
-            Err(SplitError::Finish(
-                topo::splitting::SplitFinishError::ConeCornerUnread { .. }
-            ))
-        ),
-        "the plane passes the notch's inner corner on the wall, both runs paired: {:?}",
         got.err()
     );
 }

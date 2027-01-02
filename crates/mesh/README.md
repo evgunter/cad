@@ -119,7 +119,7 @@ the image's speed), and the first guess is then rarely corrected.
   rim's end where there is one. Nothing depends on the order of a visit.
   The means are `division.rs`'s.
 - **No boundary point stands in the lens of a chord of its own face**,
-  between the chord and its arc, on a plane, a cylinder or a cone. On a
+  between the chord and its arc, on a plane, a cylinder of either kind or a cone. On a
   plane such a point is outside what the chords bound, so no
   triangulation of that boundary is the face's. On the other two its
   triangle with the chord winds against the face. The chord takes a
@@ -127,6 +127,29 @@ the image's speed), and the first guess is then rarely corrected.
   because they were measured: on a torus an earlier read found points
   far across faces that mesh right, and no other surface was read. The
   three conditions of the read are `lens.rs`'s.
+
+**A spheroid's steps hold its own bound at both ends of a face's
+latitudes.** A spheroid is a unit sphere stretched to the radii `a, a,
+c`. In a cell `h_u` by `h_v` about latitude `v`, no point of a triangle
+is further from the surface than `s·(P + cos²v·Q)`, where
+
+- `P = 1 − cos(h_v/2)` is the meridian's part,
+- `Q = tan²(h_u/2)/2` is the part round the axis, and
+- `s = 1/√(cos²v/a² + sin²v/c²)` is the distance from the centre to the
+  tangent plane there: `a` at the equator and `c` at a pole.
+
+That is from mesh to surface, and does not say how far the surface is
+from the mesh. Held to δ at two latitudes it holds at every one between:
+`1/s²` is linear in `cos²v`, so `δ/s`, its root, is concave in it,
+whichever radius is the greater. So the lane reads both ends of the face
+and never which radius that is, and a pole's fan is held where the pole
+is the most curved point. The proof is at `sizing::spheroid_grid_steps`.
+*Not yet* as coarse as the bound allows
+(`work/tesslane/a-spheroids-lattice-is-finer-than-its-own-bound-asks.md`):
+no cell of a lattice is centred on the end that it is held at, and the
+rows are as close at the equator as at the pole. At a
+δ of a tenth of its lesser radius a 100:1 ball takes 3.9 times the
+triangles of the best uniform lattice, and 1.5 times at a hundredth.
 
 **The lattice keeps clear of the boundary.** A node is laid only where
 the box `BOUNDARY_CLEARANCE` of a step each way meets no side or point
@@ -163,6 +186,37 @@ a boundary has a chord point where it crosses one. *Not yet*: a trim edge
 close beside a crease can leave it no point inside
 (`work/tesslane/a-trim-edge-close-beside-a-crease-leaves-it-no-mesh-point.md`).
 
+**A wall may name the chart that it is laid on.** A lattice's two
+directions are its chart's, and each pays for how the wall bends along it.
+A thread's flank is straight, but along neither direction of its fit's
+chart: a row there is a cut square to the axis, and it runs round the
+thread. So a wall that a straight section sweeps along a screw is laid on
+the chart `(u, v − σu)`, `σ` how far the section climbs for its width,
+whose `u` runs along the line that was swept
+(`geom::surfaces::screw_fit::StraightWall`). Everything the lane holds in
+the chart is on that one, and two doors lead in and out of it
+(`nurbs_cert::Lean`).
+
+- **The bound is the screw's, in closed form, and covers its fit.** The
+  mesh's points are the fit's, and the wall is the screw. The certificate
+  is charged twice what the fit's own certificate says that the two are
+  apart, so δ holds from the mesh to either.
+- **No step is wider than the wall.** One past it buys no column fewer,
+  and the error it is charged would come out of the other step.
+- **It is triangulated as it is.** The CDT runs in the plane that shows the
+  wall rolled flat, so of a cell's two diagonals it takes the shorter one
+  in space. That plane squares no cell, so a cell is held to the aspect
+  that `MAX_RESIDUAL_SQ` allows a band over the lattice metric, computed
+  from it, which is under `ASPECT_CAP`.
+- **Its neighbours need not lean.** An edge is chorded to the finer of
+  what its two faces ask, each on its own chart.
+
+At a tenth of a millimetre an M6 thread takes 1,420 triangles a turn, where
+its fit's chart takes 26,000. **A wall that names no screw keeps its fit's
+chart**, and so that count: one with a curved section, and any wall read
+from a STEP file, which has no screw to state
+(`crates/step-import/tests/a_screw_round_trips.rs`).
+
 ## Where a body touches itself
 
 `[mesh.ties]`
@@ -181,10 +235,12 @@ holds by construction.
   reads a triangle's side from incidence and not from where two chains
   fall. Which edges form a tie is read from the body's records, never
   from a shared carrier or vertex pair: a circle cut at two vertices is
-  two such arcs, and no tie. *Not yet:* reading ties from the records,
-  or chording them alike. A face that holds both and whose chains differ
+  two such arcs, and no tie. A vertex that a vertex–edge record rests on
+  a straight edge is a point of that edge's chords, at the vertex's own
+  position (`mesh`'s `rests`). *Not yet:* a vertex on a curved edge, and
+  the two edges of an edge–edge record, which are chorded apart. A face that holds both and whose chains differ
   refuses `TieChainsApart`
-  (`work/tesslie/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
+  (`work/tesslane/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
 - **`tessellate` takes a finished body** (`AtRestBody`), whose records
   name the ties and whose gate has passed. A failed census is therefore
   the mesher's defect.
@@ -200,7 +256,7 @@ one.
 | Kind | Constants |
 |---|---|
 | **structural** | `MAX_ANGULAR_TURNS` (9/64 of a turn): the widest piece of an angle, so that a closed rim has at least eight chords, chosen so that the turns bodies have lie furthest from a count's edge. `LINE_MERGE`, `LINE_RESOLUTION`: when two lines of a run are one, as a share of a step and as a number of rounding allowances, since each covers where the other fails. `MAX_COUNT` caps allocation: an axis's count, an edge's chords, and the points of a spline wall's lattice, read before they are made |
-| **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips |
+| **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips. A leaning wall's cells are held to `nurbs_cert::true_aspect` instead, `√8`, computed from `MAX_RESIDUAL_SQ` |
 | **quality, and a debt** | `BOUNDARY_CLEARANCE` (1/16): its own value is 1/2, a node not laid where the boundary crosses its cell, and it goes there once the cost is measured. The rows laid on a cone face, which no bound asks for and which let its correction end in budget: without them about four such faces in ten refuse, and they go when a cone meshes without them |
 | **termination** | `MAX_FOLD_ROUNDS`, `MAX_CORRECTION_ROUNDS`: budgets and not proofs. Spent, the face refuses. The first is twice the most rounds a face was measured to take (12, beside a sphere's pole), rounded up to a power of two |
 | **work** | `MAX_PIECE_ASKS`: bounds the chord schedule's search, which past it is finer than need be |

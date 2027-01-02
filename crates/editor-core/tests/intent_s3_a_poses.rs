@@ -25,12 +25,12 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EditError, EvalOptions, Evaluation,
     Formula, FreeVar, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PoseValue,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId, VarKind, VarName,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SlotKind, UnitSym, VarId, VarKind, VarName,
     all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
+use geom_core::{Decide, Interval, SettledSign, Sign, Sym, Tol, UnitVec3};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -49,10 +49,13 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -118,7 +121,7 @@ fn split_by(
 /// **The frame at `at` in `body`'s own coordinates**, read off its
 /// geometry ([`editor_core::test_support::frame_on`]): a pose a definition reads
 /// through a role.
-fn frame_on(doc: &ProfileDoc, body: RecipeNodeId, at: &editor_core::Frame) -> Operand {
+fn frame_on(doc: &ProfileDoc, body: RecipeNodeId, at: &geom_core::RigidMotion<f64>) -> Operand {
     editor_core::test_support::frame_on(doc, &Operand::from(body), at, Tol::witness())
 }
 
@@ -139,7 +142,10 @@ fn near(a: f64, b: f64, what: &str) {
 fn a_face_reads_as_its_plane_with_the_outward_normal() {
     for (end, z, nz) in [(CapEnd::End, 2.0, 1.0), (CapEnd::Start, 0.0, -1.0)] {
         let (doc, cyl) = cylinder();
-        let cap = fixture::fname(cyl, RoleSeg::Cap(end));
+        let cap = fixture::fname(
+            cyl,
+            editor_core::test_support::cap_role(&doc, cyl, end, geom_core::Tol::witness()),
+        );
         let (doc, plane) = split_by(
             doc,
             cyl,
@@ -221,7 +227,7 @@ fn a_split_tool_refuses_an_axis_and_admits_a_frames_plane() {
     let frame = frame_on(
         &doc,
         cube,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let refused = fixture::insert_refused(
         &doc,
@@ -429,7 +435,7 @@ fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
     assert!(
         matches!(
             decided,
-            Ok(Decided {
+            Ok(SettledSign {
                 sign: Sign::Zero,
                 ..
             })
@@ -459,12 +465,15 @@ fn a_pose_moved_by_a_measured_length_is_observed() {
         &doc,
         editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            fixture::cap_ref(cube, CapEnd::Start),
-            fixture::cap_ref(cube, CapEnd::End),
+            fixture::cap_ref(&doc, cube, CapEnd::Start),
+            fixture::cap_ref(&doc, cube, CapEnd::End),
         ],
     );
     let out = fixture::output(&doc, measure);
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
+    );
     let refused = fixture::insert_refused(
         &doc,
         Node::Split {
@@ -510,7 +519,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
             slide: editor_core::straight(),
         },
     );
-    let own = frame_on(&doc, block, &editor_core::Frame::IDENTITY);
+    let own = frame_on(&doc, block, &geom_core::RigidMotion::identity());
     let axis = |role| RoleRead::through(own.clone(), role);
     let spun = pose(PoseDef::Spin {
         pose: axis(PoseRole::Yz),
@@ -677,11 +686,11 @@ fn meet_through_tool(f1: &Operand, f2: &Operand, point_frame: &Operand) -> Opera
 #[test]
 fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
     let (doc, cube) = unit_box();
-    let f1 = frame_on(&doc, cube, &editor_core::Frame::IDENTITY);
+    let f1 = frame_on(&doc, cube, &geom_core::RigidMotion::identity());
     let f2 = frame_on(
         &doc,
         cube,
-        &editor_core::Frame::translation([0.3, 0.2, 0.0]),
+        &editor_core::test_support::shift([0.3, 0.2, 0.0]),
     );
     let (first, split) = fixture::insert(
         doc,
@@ -696,7 +705,7 @@ fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
         &DocEdit::SetParam {
             node: split,
             slot: editor_core::SlotId::Operand(OperandSlot::Tool),
-            value: editor_core::SlotValue::Read(meet_through_tool(&f1, &f2, &f2)),
+            value: editor_core::SlotValue::from(meet_through_tool(&f1, &f2, &f2)),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -794,7 +803,10 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
             def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, -0.25)),
         },
     );
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
+    );
     let (doc, _split) = split_by(
         doc,
         cube,
@@ -809,8 +821,8 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
         &doc,
         editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            fixture::cap_ref(cube, CapEnd::Start),
-            fixture::cap_ref(cube, CapEnd::End),
+            fixture::cap_ref(&doc, cube, CapEnd::Start),
+            fixture::cap_ref(&doc, cube, CapEnd::End),
         ],
     );
     let out = fixture::output(&doc, measure);
@@ -842,7 +854,10 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
 /// and that split's tool variable.
 fn flipped_standoff() -> (ProfileDoc, VarId) {
     let (doc, cube) = unit_box();
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
+    );
     let (doc, tool) = split_by(
         doc,
         cube,
@@ -865,7 +880,10 @@ fn flipped_standoff() -> (ProfileDoc, VarId) {
 #[test]
 fn the_door_normalises_a_flip_of_a_flip() {
     let (doc, cube) = unit_box();
-    let cap = fixture::fname(cube, RoleSeg::Cap(CapEnd::End));
+    let cap = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
+    );
     let plane = || {
         pose(PoseDef::Plane {
             face: select(cube, cap.clone()),

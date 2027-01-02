@@ -49,6 +49,7 @@ all_classes! {
     Skin,
     Loft,
     PathSweep,
+    ScrewSweep,
     MissingInput,
     UnresolvedRead,
     LoftStrut,
@@ -94,6 +95,7 @@ all_classes! {
     ShellLaneUnsupported,
     Draft,
     DraftLaneUnsupported,
+    LeastDraft,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -143,7 +145,7 @@ fn diag(tol: Tol) -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band: band(tol),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     }
 }
@@ -244,7 +246,7 @@ fn witness(class: C, tol: Tol) -> K {
             face: Some(0),
             fault: crate::trace::TraceStepFault::NoTrace,
         }),
-        C::Extrude => K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
+        C::Extrude => K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),
         C::Split => K::Split(topo::SplitError::Finish(
@@ -279,6 +281,11 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
         C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
+        C::ScrewSweep => K::ScrewSweep(Box::new(crate::ScrewSweepRefusal {
+            source: sweep::ScrewSweepError::NoClimb,
+            section: n(3),
+            segments: Vec::new(),
+        })),
         C::MissingInput => K::MissingInput { input: n(3) },
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,
@@ -426,16 +433,22 @@ fn witness(class: C, tol: Tol) -> K {
             read: crate::VarId::new(2, 2),
             refusal: Box::new(K::UnschedulableCycle),
         },
-        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness {
-            thickness: 1e-12,
-            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
-        })),
+        C::Shell => K::Shell {
+            error: Box::new(topo::ShellError::Thickness {
+                thickness: 1e-12,
+                refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
+            }),
+            site: Box::default(),
+        },
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
         C::Draft => K::Draft {
             error: Box::new(topo::DraftError::NoWalls),
             site: super::super::Site::of(Vec::new()),
         },
         C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
+        C::LeastDraft => K::LeastDraft {
+            error: Box::new(crate::mould::LeastDraftRefusal::NoFaces),
+        },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {
@@ -569,11 +582,13 @@ fn witness(class: C, tol: Tol) -> K {
             b: "plane",
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         },
-        C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
-            verb: "distance",
-            a: "cylinder",
-            b: "torus",
-        }),
+        C::MeasureUnsupported => {
+            K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported::Pair {
+                verb: "distance",
+                a: "cylinder",
+                b: "torus",
+            })
+        }
         C::PayloadExpr => K::PayloadExpr {
             what: "the assertion's value",
             source: EvalError::NonFiniteResult,

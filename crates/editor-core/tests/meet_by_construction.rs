@@ -21,7 +21,8 @@ fn placed_on_a_meet(held_z: f64, angle: f64, cuts: bool) -> [f64; 3] {
     let p = r.insert(Node::Profile(editor_core::ProfileProgram {
         loops: vec![
             editor_core::LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite square corners"),
+                .expect("finite square corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

@@ -307,8 +307,8 @@ fn r1_c1_straddle_at_a_crease_interval() {
 /// `v`: the inserted row certifies; a constant non-unit carrier, a
 /// proportional carrier and a refined-knot carrier refuse (the shared
 /// space is bitwise, not up to a factor); case (b) non-unit accepts any
-/// constant carrier and refuses a varying one; a both-varying net
-/// refuses at the extractor.
+/// constant carrier and refuses a varying one; a both-varying net refuses at
+/// the extractor, and certifies with its computed weights charged.
 fn c2_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(lane: &str) {
     let s = cubic_chart(Net::CaseA, 1.0);
     let u = 0.5;
@@ -401,8 +401,8 @@ fn c2_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(lane: &str) {
         .expect_err("a varying carrier against a polynomial row refuses");
     assert!(read_off(&e, None, None), "{lane}: {e:?}");
     // A both-varying net: perturb a weight on a row NOT live at
-    // `u* = 0.5` (rows 1..=4 are), so the carrier stays the true curve,
-    // check 3 passes, and the refusal is the extractor's.
+    // `u* = 0.5` (rows 1..=4 are), so the carrier stays the true curve. The
+    // column's weights are computed, and it certifies to a rounding.
     let mut wts = s.weights().to_vec();
     wts[5 * 4 + 1] = 0.95;
     let sboth = NurbsSurface::new(
@@ -412,12 +412,9 @@ fn c2_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(lane: &str) {
         wts,
     )
     .unwrap();
-    let e = certify_line::<T>(&sboth, &row, (u, v0), (0.0, v1 - v0))
-        .expect_err("a both-varying net refuses");
-    assert!(
-        matches!(e, PcurveCertifyError::IsoUnsupported { what } if what.contains("weight net varies in both directions")),
-        "{lane}: {e:?}"
-    );
+    let ok = certify_line::<T>(&sboth, &row, (u, v0), (0.0, v1 - v0))
+        .unwrap_or_else(|e| panic!("{lane}: a both-varying net's column certifies: {e:?}"));
+    assert!(ok.certificate().envelope.hi() < 1e-12);
 }
 
 #[test]

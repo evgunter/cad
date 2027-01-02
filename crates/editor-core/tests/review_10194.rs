@@ -11,7 +11,7 @@ use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, len, out, step, stood};
 use editor_core::{
     Bodies, BodyRead, CapEnd, DocEdit, EntityKind, Formula, Node, Operand, OperandSlot, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, VarDecl, VarDef, VarId, VarName,
+    ProfileProgram, RecipeNodeId, SlotId, StableName, VarDecl, VarDef, VarId, VarName,
 };
 use geom_core::Tol;
 use test_utils::fuzz::Rng;
@@ -23,7 +23,7 @@ fn cap(node: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     }
 }
 
@@ -328,7 +328,10 @@ fn press(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Press> {
         })),
         6 => Press::Edit(insert(Node::Shell {
             thickness: len(0.1),
-            open: select(rng)?,
+            open: editor_core::ShellOpen::Faces(topo::Opening {
+                faces: select(rng)?,
+                mode: topo::OpeningMode::Flat,
+            }),
         })),
         7 => {
             let pieces: Vec<VarId> = (0..=rng.below(2)).filter_map(|_| some(rng)).collect();

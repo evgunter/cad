@@ -111,7 +111,9 @@
 //! the sketch placement, end chain at the rotated placement); latitude
 //! edges are `MappedSource::RevolvedPoint`. After all surfaces exist:
 //! wedge-cap meridians upgrade to `Intersection { cap, wall, witness }`,
-//! definitely-transverse latitude rims upgrade to
+//! a latitude rim that is a row of both its walls' charts is stated as that
+//! row, whether or not the walls cross definitely there, and any other
+//! definitely-transverse one upgrades to
 //! `Intersection { wall₁, wall₂, witness }` (witness = carrier
 //! mid-parameter point — the S2 witness contract; for a full-period rim
 //! that is the start point's antipode), a partial revolve's on-axis
@@ -146,7 +148,7 @@
 //! [`decide`](crate::swept::decide) funnel, which delegates to the
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
-mod axis;
+pub(crate) mod axis;
 mod full;
 pub(crate) mod leg;
 mod partial;
@@ -167,13 +169,13 @@ use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, InfSpeed, Point2, Point3, Real, Sign, Tol, Vec2,
 };
-use profile::ValidatedProfile;
+use profile::{RegionLoops, ValidatedProfile};
 use topo::readback::{Pose, ReadbackError, face_pose};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 
 /// The predicate names a revolve's cosurface decision reports under
 /// (the revolution walls: planes, cylinders and cones from lines,
-/// spheres and tori from arcs).
+/// spheres, spheroids and tori from arcs).
 pub(super) const WALL_COSURFACE: crate::swept::CosurfaceRows = crate::swept::WALL_COSURFACE;
 
 /// The revolve axis: a line in **sketch coordinates** (module docs).
@@ -208,8 +210,8 @@ pub enum Revolution<T: Real> {
 /// Everything [`revolve`] built, keyed (the `Extruded` key-bundle
 /// shape): the body plus the handles downstream passes address it by.
 ///
-/// Indexing convention: outer Vecs are per **canonical** loop (loop 0
-/// the outer, then holes); inner Vecs are per wall run (`bands`),
+/// Indexing convention: outer Vecs are per **canonical** loop
+/// ([`ValidatedProfile::loops`]); inner Vecs are per wall run (`bands`),
 /// canonical segment ([`Revolved::walls`]) or canonical vertex
 /// (`rims`). `None` marks the axis-contact special classes: an on-axis
 /// segment has no wall (partial: the edge is shared by the wedge caps;
@@ -227,19 +229,18 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     /// because its tangency is jet-determinate, read off the body: the
     /// revolve reads no record of it.
     pub body: B,
-    /// The solid.
-    pub solid: SolidKey,
-    /// The primary (outer-boundary) shell.
-    pub shell: ShellKey,
+    /// Per region of the profile ([`ValidatedProfile::regions`]), the
+    /// solid it swept.
+    pub regions: Vec<RevolvedRegion>,
     /// A full revolve only: the cavity shells, each keyed by the pocket
-    /// it is the revolved boundary of ([`CavityOrigin`]) — hole loops
-    /// in canonical order, then the gaps between the outer loop's axis
-    /// runs in ascending axial order. Empty for partial revolves (holes
-    /// there are extrude-shaped tunnels in the one shell) and for a
-    /// profile with no hole and at most one axis run. A gap's cavity
-    /// walls, rims, meridians and poles are the outer loop's own
-    /// entries in the per-loop maps below: they are swept by the outer
-    /// loop's segments.
+    /// it is the revolved boundary of ([`CavityOrigin`]) — region by
+    /// region, its hole loops in canonical order, then the gaps between
+    /// its outer loop's axis runs in ascending axial order. Empty for partial revolves (holes
+    /// there are extrude-shaped tunnels in the region's one shell) and
+    /// for a profile with no hole and at most one axis run per region. A
+    /// gap's cavity walls, rims, meridians and poles are its outer
+    /// loop's own entries in the per-loop maps below: they are swept by
+    /// that loop's segments.
     pub cavities: Vec<Cavity>,
     /// Wall faces, per loop, one per run of segments on one carrier
     /// (crate README, "Walls: one per run"), in swept order of their
@@ -273,14 +274,24 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     pub(crate) scalar: core::marker::PhantomData<fn() -> T>,
 }
 
+/// The solid one region of the profile revolved to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RevolvedRegion {
+    /// The canonical loops that bound the region.
+    pub loops: RegionLoops,
+    /// The solid.
+    pub solid: SolidKey,
+    /// Its primary (outer-boundary) shell.
+    pub shell: ShellKey,
+}
+
 impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
     /// The built body as its scalar's leaf ([`topo::AtRestPolicy::leaf`]),
     /// every key kept.
     pub(crate) fn leaf(self, tol: Tol) -> Result<Revolved<T>, topo::NotFinished> {
         let Self {
             body,
-            solid,
-            shell,
+            regions,
             cavities,
             bands,
             rims,
@@ -290,8 +301,7 @@ impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
         } = self;
         Ok(Revolved {
             body: T::leaf(topo::Built::of(body), tol)?,
-            solid,
-            shell,
+            regions,
             cavities,
             bands,
             rims,
@@ -315,16 +325,18 @@ pub struct Cavity {
 /// of (module docs: `revolve(filled) − Σ revolve(pocket)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CavityOrigin {
-    /// A hole loop, by canonical loop index (1 onwards).
+    /// A hole loop, by canonical loop index.
     Hole {
         /// Canonical index of the hole loop.
         loop_index: usize,
     },
-    /// The region a gap between two consecutive axis runs of the outer
-    /// loop closes: gap 0 lies between the two runs lowest along the
+    /// The area a gap between two consecutive axis runs of a region's
+    /// outer loop closes: gap 0 lies between the two runs lowest along the
     /// authored axis direction, gap 1 above it, and so on, whichever
     /// side of the axis the profile lies on.
     Pocket {
+        /// Canonical index of the outer loop.
+        loop_index: usize,
         /// The gap's rank along the authored axis direction.
         gap: usize,
     },
@@ -334,7 +346,9 @@ impl fmt::Display for CavityOrigin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Hole { loop_index } => write!(f, "hole loop {loop_index}"),
-            Self::Pocket { gap } => write!(f, "the pocket of axis gap {gap}"),
+            Self::Pocket { loop_index, gap } => {
+                write!(f, "the pocket of loop {loop_index}'s axis gap {gap}")
+            }
         }
     }
 }
@@ -403,15 +417,8 @@ pub(super) fn bands_of(walls: &[Option<FaceKey>], runs: &[Vec<usize>]) -> Vec<Ba
 pub enum RevolvedKind<T: Real> {
     /// θ < 2π: wedge caps plus both meridian chains.
     Partial {
-        /// The start cap — on the sketch plane; carries the profile's
-        /// canonical winding where the turn carries the profile toward
-        /// the plane's `−n` side: θ > 0 for a profile right of the
-        /// authored axis, θ < 0 for one to its left (module docs).
-        start_cap: FaceKey,
-        /// The end cap — on the sketch plane rotated by θ. The start
-        /// cap's own key where a half turn merged the two
-        /// (`closing_merge`).
-        end_cap: FaceKey,
+        /// Per region, its wedge caps.
+        caps: Vec<WedgeCaps<T>>,
         /// Start-chain meridian edges, per loop, per canonical segment:
         /// a run's segments read its one meridian. For an on-axis
         /// segment this is the shared axis edge of its run (the same
@@ -426,15 +433,11 @@ pub enum RevolvedKind<T: Real> {
         /// an edge ([`ClosingMerge`]), every key of this bundle read
         /// through it; `None` where the turn left nothing to merge.
         closing_merge: Option<ClosingMerge>,
-        /// The joint centres, start then end: the outer section's centre
-        /// ([`partial::section_centre`]) carried to each station, which
-        /// [`revolved_caps`] reports as each cap's frame origin.
-        joints: [Point3<T>; 2],
     },
     /// θ = 2π: no caps. Every case sweeps one full-period band:
     /// `walls`/`rims` carry the complete revolution patches and
     /// full-period rim self-loops, `meridians` the seam chain. In the
-    /// **wire** case (on-axis runs, omitted — the OUTER loop only; holes
+    /// **wire** case (on-axis runs, omitted — an OUTER loop only; holes
     /// are strictly off-axis by validated containment) a curved wall
     /// that reaches the axis ends its meridian there, at a pole or apex
     /// that is the wrap edge's tip. A PLANE wall is one face with no
@@ -443,36 +446,54 @@ pub enum RevolvedKind<T: Real> {
     /// is `None`. Hole loops are always lamina-shaped: their `meridians`
     /// entries are their cavity seam chains.
     Full {
-        /// The outer loop touches the axis (in one run or more): the
-        /// wire case.
-        wire: bool,
+        /// Per region, whether its outer loop touches the axis (in one
+        /// run or more): the wire case.
+        wire: Vec<bool>,
         /// Meridian edges (the `u = 0` seam chain, each its wall's wrap
         /// edge), per canonical loop, per canonical segment (`None`:
-        /// omitted on-axis segment of the outer loop, or a plane wall;
+        /// omitted on-axis segment of an outer loop, or a plane wall;
         /// a run's segments read its one meridian).
         meridians: Vec<Vec<Option<EdgeKey>>>,
     },
+}
+
+/// The wedge caps of one region of a partial revolve.
+#[derive(Clone, Copy, Debug)]
+pub struct WedgeCaps<T: Real> {
+    /// The start cap — on the sketch plane; carries the profile's
+    /// canonical winding where the turn carries the profile toward the
+    /// plane's `−n` side: θ > 0 for a profile right of the authored
+    /// axis, θ < 0 for one to its left (module docs).
+    pub start: FaceKey,
+    /// The end cap — on the sketch plane rotated by θ. The start cap's
+    /// own key where a half turn merged the two ([`ClosingMerge`]).
+    pub end: FaceKey,
+    /// The joint centres, start then end: the region's outer section's
+    /// centre ([`partial::section_centre`]) carried to each station,
+    /// which [`revolved_caps`] reports as each cap's frame origin.
+    pub joints: [Point3<T>; 2],
 }
 
 /// **The merge a partial turn ends with** (`docs/DESIGN.md`, maximal
 /// faces; Ev's PR 7891 ruling): every partial turn ends with
 /// `topo::Body::merge_coplanar_faces`, and where it acted the bundle
 /// reports it here ([`RevolvedKind::Partial`]'s `closing_merge`). A half
-/// turn's two caps are one plane facing one way on one record, and the
-/// merge makes them one cap; walls the turn builds on one record from
-/// arcs of one circle are glued as the merge glues any run.
+/// turn's two caps, where an axis edge joins them, are one plane facing
+/// one way on one record, and the merge makes them one cap; walls the
+/// turn builds on one record from arcs of one circle are glued as the
+/// merge glues any run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClosingMerge {
-    /// The caps' coincidence row where an axis edge joined them smoothly
-    /// (a half turn), both cells naming the one cap; `None` where the
-    /// caps stay two.
-    pub caps: Option<topo::OwnRow>,
+    /// Per region whose caps an axis edge joined smoothly (a half turn),
+    /// their coincidence row, both cells naming the one cap. A region
+    /// whose caps stay two has none.
+    pub caps: Vec<topo::OwnRow>,
     /// The merge's report.
     pub merge: Box<topo::MergeCoplanarOutcome>,
 }
 
-/// The two wedge-cap frames of a PARTIAL revolve, in the operation's
-/// own vocabulary.
+/// The two wedge-cap frames of one region of a PARTIAL revolve, in the
+/// operation's own vocabulary.
 #[derive(Clone, Copy, Debug)]
 pub struct WedgeFrames<T: Real> {
     /// The start joint: the section's centre on the sketch plane, the
@@ -501,7 +522,7 @@ impl From<ReadbackError> for WedgeCapsError {
 }
 
 /// **Where did the partial revolve's wedge caps land?** — the joint
-/// frames of a tube: at each end, the outer section's centre carried
+/// frames of a tube, per region: at each end, the outer section's centre carried
 /// to that station (a circle's centre; else the mean of its vertices
 /// and arc apexes), stated from the construction, with the cap's normal,
 /// which is exactly the tube's end tangent there when the profile is a
@@ -545,21 +566,15 @@ impl From<ReadbackError> for WedgeCapsError {
 /// let caps = revolved_caps(&quarter).expect("a partial revolve has caps");
 /// // The start cap IS the sketch plane, so its normal is the sketch
 /// // normal (+z) — and that is the tube's end tangent there.
-/// assert!(caps.start.axis.z.abs() > 0.99);
+/// assert!(caps[0].start.axis.z.abs() > 0.99);
 /// // A quarter turn about +y later, the end cap's normal has turned
 /// // with it, onto x.
-/// assert!(caps.end.axis.x.abs() > 0.99);
+/// assert!(caps[0].end.axis.x.abs() > 0.99);
 /// ```
 pub fn revolved_caps<T: topo::AtRestPolicy, B: core::ops::Deref<Target = Body<T>>>(
     r: &Revolved<T, B>,
-) -> Result<WedgeFrames<T>, WedgeCapsError> {
-    let RevolvedKind::Partial {
-        start_cap,
-        end_cap,
-        joints: [start, end],
-        ..
-    } = r.kind
-    else {
+) -> Result<Vec<WedgeFrames<T>>, WedgeCapsError> {
+    let RevolvedKind::Partial { caps, .. } = &r.kind else {
         return Err(WedgeCapsError::NoCaps);
     };
     let at = |face, origin| -> Result<Pose<T>, WedgeCapsError> {
@@ -568,15 +583,20 @@ pub fn revolved_caps<T: topo::AtRestPolicy, B: core::ops::Deref<Target = Body<T>
             ..face_pose(&r.body, face)?
         })
     };
-    Ok(WedgeFrames {
-        start: at(start_cap, start)?,
-        end: at(end_cap, end)?,
-    })
+    caps.iter()
+        .map(|cap| {
+            let [start, end] = cap.joints;
+            Ok(WedgeFrames {
+                start: at(cap.start, start)?,
+                end: at(cap.end, end)?,
+            })
+        })
+        .collect()
 }
 
 /// Typed failure of [`revolve`] (closed enum, D4 ¶3). Loop indices
-/// reference the **canonical** (validated) profile — loop 0 the outer,
-/// then holes; vertex/segment indices reference the canonical chain.
+/// reference the **canonical** (validated) profile
+/// ([`ValidatedProfile::loops`]); vertex/segment indices reference the canonical chain.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RevolveError {
     /// The run's tolerance could not form a classification band.
@@ -590,19 +610,19 @@ pub enum RevolveError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
-    /// A segment is an ellipse arc, whose wall is not built yet: a
-    /// spheroid where the arc's centre and a principal direction are on
-    /// the axis
-    /// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
-    /// and a NURBS wall otherwise
+    /// An ellipse arc sweeps no spheroid, since its centre is off the axis
+    /// or neither principal direction lies along it, and the NURBS wall it
+    /// sweeps instead is not built yet
     /// (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
-    /// The profile may be valid. Which of the two it is is not decided,
-    /// since both refuse.
+    /// An arc that certainly crosses the axis is
+    /// [`RevolveError::ArcCrossesAxis`] instead.
     EllipseUnbuilt {
         /// Canonical index of the loop.
         loop_index: usize,
         /// Canonical index of the segment.
         segment_index: usize,
+        /// What puts it off the axis.
+        off: EllipseOffAxis,
     },
     /// The axis direction's length is **not a finite number**: its
     /// components overflow the norm (past ~1e154), or one of them is
@@ -668,7 +688,8 @@ pub enum RevolveError {
     /// profile's own gate decided that radius positive on
     /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input; likewise a vertex's distance from the axis
-    /// that is no finite length. Carries no recourse.
+    /// that is no finite length, and a spheroid's radii, which are its
+    /// arc's semi-axes. Carries no recourse.
     WallInvariant {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -709,10 +730,11 @@ pub enum RevolveError {
         /// The mint's refusal.
         refusal: geom::ConeSlopeRefusal,
     },
-    /// An arc segment's interior definitely dips into `r < 0`: it
-    /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
-    /// a sphere's or a sheet's circle (`ClearanceDecision::ArcInterior`, the
-    /// half-plane check for arc interiors).
+    /// An arc segment's interior definitely dips into `r < 0`: it reaches
+    /// its carrier's point of least radius, which lies beyond the axis (a
+    /// circle's is `c − r·ê_r`), on a circle centred on the axis or
+    /// reaching it, or on any ellipse (`ClearanceDecision::ArcInterior`,
+    /// the half-plane check for arc interiors).
     ArcCrossesAxis {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -806,8 +828,10 @@ pub enum RevolveError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// The wedge of a latitude (wall–wall) join escalated at a station
-    /// of its whole-edge fold ([`topo::edge_wedge`]): a sliver dihedral,
+    /// The wedge of a latitude (wall–wall) join whose walls are not read to
+    /// run on to opposite sides of it ([`topo::edge_faces_run_on`])
+    /// escalated at a station of its whole-edge fold
+    /// ([`topo::edge_wedge`]): a sliver dihedral,
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text), or, past the class, a corner's sign or a smooth join's
     /// pairing, bend or end (its `escalation`'s rung).
@@ -909,15 +933,30 @@ geom_core::decisions! {
         LineRadial,
         /// A line's axial run: zero makes its wall a plane annulus.
         LineAxial,
-        /// An arc centre's distance from the axis: zero makes a sphere.
+        /// An arc centre's distance from the axis: zero makes a sphere, or
+        /// an ellipse arc's spheroid.
         ArcCenter,
+        /// How far an ellipse arc stands off the spheroid centred on the
+        /// axis with one of the arc's principal directions along it, zero
+        /// where that is its wall: the centre's distance from the axis,
+        /// plus the sine between the nearer direction and the axis at the
+        /// semi-axes' difference.
+        EllipsePrincipal,
+        /// Which of an ellipse arc's principal directions is nearer the
+        /// axis, and so has the spheroid's polar radius: the sine from the
+        /// axis to the second less the sine to the first, at the greater
+        /// semi-axis. Zero: either.
+        NearerPrincipal,
         /// Whether an arc whose circle reaches the axis stops short of the
         /// circle's point of least radius: the turn from its start to that
-        /// point less its span, at its radius.
+        /// point less its span, at its radius. An ellipse arc's turn is
+        /// its eccentric anomaly's, at the lesser semi-axis.
         ArcInterior,
         /// An off-axis arc's circle's reach of the axis: its centre's
         /// distance less its radius, positive a ring torus and otherwise a
-        /// spindle sheet.
+        /// spindle sheet. An ellipse's is its centre's distance less its
+        /// own reach toward the axis, asked only of an arc whose wall is
+        /// not built, and never an escalation.
         ArcReach,
         /// An arc's end on the axis against the apexes of the sheet its
         /// circle sweeps: its distance along the axis from the nearest,
@@ -926,13 +965,26 @@ geom_core::decisions! {
     }
 }
 
+/// **What keeps an ellipse arc's wall from being a spheroid**
+/// ([`RevolveError::EllipseUnbuilt`]), decided past the band.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EllipseOffAxis {
+    /// The centre is off the axis ([`ClearanceDecision::ArcCenter`]).
+    Centre,
+    /// The centre is on it, and neither principal direction lies along it
+    /// ([`ClearanceDecision::EllipsePrincipal`]).
+    Principal,
+}
+
 impl ClearanceDecision {
-    /// Whether the margin is a size the user chose. The interior's is
-    /// a turn. The line runs select the wall's form (zero a cylinder or
-    /// a plane annulus, either sign a cone), and the centre's distance
-    /// selects a sphere (zero) or not, each passing on any definite
-    /// sign. The reach is the distance the circle keeps from the axis,
-    /// whose sign picks ring or sheet.
+    /// Whether the margin is a size the user chose. The interior's is a
+    /// turn. The line runs select the wall's form (zero a cylinder or a
+    /// plane annulus, either sign a cone), the centre's distance selects a
+    /// sphere (zero) or not, and an ellipse arc's distance from its
+    /// spheroid that spheroid or no wall, and the nearer direction one of
+    /// the ellipse's two, each passing on any definite sign. The reach is
+    /// the distance the circle keeps from the axis, whose sign picks ring
+    /// or sheet.
     #[must_use]
     pub const fn sized(self) -> bool {
         matches!(self, Self::ArcReach | Self::ApexEnd)
@@ -945,6 +997,15 @@ impl ClearanceDecision {
             Self::LineRadial => ("the line", "runs parallel to the revolve axis"),
             Self::LineAxial => ("the line", "runs square to the revolve axis"),
             Self::ArcCenter => ("the centre of the arc", "lies on the revolve axis"),
+            Self::EllipsePrincipal => (
+                "the ellipse arc",
+                "lies on the spheroid centred on the revolve axis with an axis of the ellipse \
+                 along it",
+            ),
+            Self::NearerPrincipal => (
+                "the first axis of the ellipse arc",
+                "is nearer the revolve axis's direction than the second",
+            ),
             Self::ArcInterior => ("the arc", "keeps its interior off the revolve axis"),
             Self::ArcReach => ("the circle of the arc", "stays clear of the revolve axis"),
             Self::ApexEnd => (
@@ -986,10 +1047,17 @@ impl RevolveError {
             Self::EllipseUnbuilt {
                 loop_index,
                 segment_index,
+                off,
             } => write!(
                 f,
-                "profile loop {loop_index} segment {segment_index} {}",
-                crate::swept::ELLIPSE_UNBUILT
+                "profile loop {loop_index} segment {segment_index} is an ellipse arc {}, whose \
+                 wall the kernel does not build yet. Recourse: draw the segment with lines and \
+                 circular arcs, or, where it is half the ellipse or less, centre the ellipse on \
+                 the revolve axis with one of its axes along it",
+                match off {
+                    EllipseOffAxis::Centre => "centred off the revolve axis",
+                    EllipseOffAxis::Principal => "with neither of its axes along the revolve axis",
+                }
             ),
             Self::NonFiniteAxis => write!(
                 f,
@@ -1046,7 +1114,7 @@ impl RevolveError {
                 f,
                 "profile loop {loop_index} vertex {vertex_index} lies definitely on the other \
                  side of the revolve axis from the profile's widest reach, so the profile \
-                 crosses the axis, and a revolve never carries material through its axis. \
+                 crosses the axis, and a revolve takes one that stands on one side of it. \
                  Recourse: move the profile to one side of the axis; if the vertex should \
                  sit exactly on the axis, {}",
                 geom_core::COINCIDENCE_RECOURSE
@@ -1179,7 +1247,7 @@ impl RevolveError {
                 escalation,
             } => {
                 let join = format!("the join at loop {loop_index} vertex {vertex_index}");
-                crate::swept::sliver_text(f, &join, *escalation)
+                crate::swept::sliver_text(f, &join, *escalation, None, at)
             }
             Self::SliverRim {
                 loop_index,
@@ -1187,7 +1255,7 @@ impl RevolveError {
                 escalation,
             } => {
                 let rim = format!("the cap rim at loop {loop_index} segment {segment_index}");
-                crate::swept::sliver_text(f, &rim, *escalation)
+                crate::swept::sliver_text(f, &rim, *escalation, None, at)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
@@ -1221,15 +1289,48 @@ impl RevolveError {
 geom_brep::ended_by_write!(RevolveError);
 
 impl RevolveError {
-    /// The refusal of an ellipse arc of loop `loop_index`.
-    pub(crate) fn ellipse_unbuilt(
-        loop_index: usize,
-        crate::swept::EllipseUnbuilt { segment_index }: crate::swept::EllipseUnbuilt,
-    ) -> Self {
-        Self::EllipseUnbuilt {
-            loop_index,
-            segment_index,
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**: for a reader who counts the loops in another order, as a
+    /// document counts the ones it writes.
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::EllipseUnbuilt { loop_index, .. }
+            | Self::VertexCrossesAxis { loop_index, .. }
+            | Self::SliverRadius { loop_index, .. }
+            | Self::WallInvariant { loop_index, .. }
+            | Self::WallRadius { loop_index, .. }
+            | Self::WallSlope { loop_index, .. }
+            | Self::ArcCrossesAxis { loop_index, .. }
+            | Self::SliverAxisClearance { loop_index, .. }
+            | Self::ApexEndOffSheet { loop_index, .. }
+            | Self::NonManifoldAxisContact { loop_index, .. }
+            | Self::AxisGapEscalated { loop_index, .. }
+            | Self::HoleTouchesAxis { loop_index }
+            | Self::VoidInsertion {
+                cavity: CavityOrigin::Hole { loop_index } | CavityOrigin::Pocket { loop_index, .. },
+                ..
+            }
+            | Self::CosurfaceEscalated { loop_index, .. }
+            | Self::SliverJoin { loop_index, .. }
+            | Self::SliverRim { loop_index, .. }
+            | Self::PinnedRunStation { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::Band(_)
+            | Self::NotFinished { .. }
+            | Self::EmptyProfile
+            | Self::NonFiniteAxis
+            | Self::UnderflowedAxis
+            | Self::DegenerateAxis
+            | Self::AxisEscalated { .. }
+            | Self::Turn(_)
+            | Self::DegenerateAngle
+            | Self::FullRangeAngle
+            | Self::AngleEscalated { .. }
+            | Self::SmoothJoinRefuted { .. }
+            | Self::MergeUndecided { .. }
+            | Self::Op { .. } => {}
         }
+        self
     }
 }
 
@@ -1250,7 +1351,20 @@ impl From<EulerOpError> for RevolveError {
 /// decided per wall class (`axis::WallKind`, `axis::classify_segment`)
 /// and not per segment, so this verb needs nothing beyond the shared
 /// record — unlike `extrude`, which wraps it to add an orientation bit.
-pub(super) use crate::swept::{SweptSeg, swept_segments};
+///
+/// An ellipse arc is one of its kinds: whether the revolve builds its wall
+/// is the axis's to say ([`axis::classify_segment`]). A path sweep's turn
+/// ([`leg`]) refuses one, and holds the traversal that has none.
+pub(super) type SweptSeg<T, E = crate::swept::SweptEllipse<T>> = crate::swept::SweptSeg<T, E>;
+
+/// [`crate::swept::swept_segments`], every kind taken.
+pub(super) fn swept_segments<T: Real>(
+    lp: &profile::ValidatedLoop<T>,
+    reverse: bool,
+) -> Vec<SweptSeg<T>> {
+    let Ok(segs) = crate::swept::swept_segments(lp, reverse);
+    segs
+}
 
 /// **A partial revolve's angle `t`, classified** (module docs) at the
 /// profile's widest radius `r_max`: definitely nonzero
@@ -1273,8 +1387,8 @@ fn partial_angle_reverses<T: Decide>(t: T, r_max: T, band: Band) -> Result<bool,
     }
 }
 
-/// Revolves a validated profile about an in-sketch-plane axis into a
-/// closed solid.
+/// Revolves a validated profile about an in-sketch-plane axis into one
+/// body, a closed solid per region.
 ///
 /// The sketch placement is the profile's own; the axis and angle
 /// classify per the module docs' conventions (named trilean predicates
@@ -1326,10 +1440,11 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
         full,
         band,
     } = Classified::of(profile, axis, revolution, tol)?;
+    let regions = profile.region_loops();
     if full {
-        full::build_full(&frame, &loops, &classes, theta, band, tol)
+        full::build_full(&frame, regions, &loops, &classes, theta, band, tol)
     } else {
-        partial::build_partial(&frame, &loops, &classes, theta, reverse, band, tol)
+        partial::build_partial(&frame, regions, &loops, &classes, theta, reverse, band, tol)
     }
 }
 
@@ -1384,7 +1499,7 @@ pub fn revolve_admits<T: Decide>(
         ..
     } = Classified::of(profile, axis, revolution, tol)?;
     if full {
-        full::axis_contact(&frame, &loops, &classes, band)?;
+        full::axis_contact(&frame, &profile.region_loops(), &loops, &classes, band)?;
     }
     Ok(())
 }
@@ -1400,7 +1515,7 @@ struct Classified<T: Decide> {
     classes: Vec<axis::LoopClasses<T>>,
     /// The angle swept.
     theta: T,
-    /// Whether the outer loop's traversal is reversed.
+    /// Whether each outer loop's traversal is reversed.
     reverse: bool,
     /// Whether it is a full turn.
     full: bool,
@@ -1416,13 +1531,13 @@ impl<T: Decide> Classified<T> {
         tol: Tol,
     ) -> Result<Self, RevolveError> {
         let band = Band::linear(tol).map_err(RevolveError::Band)?;
-        if profile.loops().is_empty() {
+        if profile.regions().is_empty() {
             return Err(RevolveError::EmptyProfile);
         }
         let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
         // ---- The side (module docs: axis): a profile to the axis's left
         // builds as the same turn about the reversed axis. ----
-        let reach = axis::RadialReach::of(profile, &authored)?;
+        let reach = axis::RadialReach::of(profile, &authored);
         let (frame, revolution) = if reach.lies_left(band) {
             let revolution = match revolution {
                 Revolution::Full => Revolution::Full,
@@ -1452,15 +1567,12 @@ impl<T: Decide> Classified<T> {
         // material-left side is the hole's interior — the cavity solid's
         // own material, which is what each hole builds as before the door
         // reverses it.
-        let loops: Vec<Vec<SweptSeg<T>>> = profile
-            .loops()
-            .iter()
-            .enumerate()
-            .map(|(li, lp)| {
-                swept_segments(lp, if full && li > 0 { false } else { reverse })
-                    .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))
-            })
-            .collect::<Result<_, _>>()?;
+        let mut loops: Vec<Vec<SweptSeg<T>>> = Vec::new();
+        for region in profile.regions() {
+            loops.push(swept_segments(region.outer(), reverse));
+            let holes = region.holes().iter();
+            loops.extend(holes.map(|hole| swept_segments(hole, reverse && !full)));
+        }
         let mut classes = Vec::with_capacity(loops.len());
         for (li, segs) in loops.iter().enumerate() {
             classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
@@ -1478,6 +1590,10 @@ impl<T: Decide> Classified<T> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
+mod spheroid_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
@@ -1485,8 +1601,9 @@ mod tests {
     /// **A revolve escalation ends by its decision's kind.** The angle
     /// and the arc's interior (the turn to its circle's point of least
     /// radius) are angles, the axis direction's length is a gauge, and
-    /// the line runs, the arc centre and the cosurface distance select
-    /// a form: each ends in the lever alone on every reading. The arc
+    /// the line runs, the arc centre, the nearer axis of an ellipse and the
+    /// cosurface distance select a form: each ends in the lever alone on
+    /// every reading. The arc
     /// circle's reach is a distance it keeps from the axis, an arc end's
     /// distance from its sheet's apex one the profile draws, and the gap
     /// between two axis runs a distance the profile keeps between them:
@@ -1508,6 +1625,18 @@ mod tests {
             (
                 ClearanceDecision::ArcCenter,
                 "whether the centre of the arc at loop 0 segment 2 lies on the revolve axis",
+                LEVER,
+            ),
+            (
+                ClearanceDecision::EllipsePrincipal,
+                "whether the ellipse arc at loop 0 segment 2 lies on the spheroid centred on the \
+                 revolve axis with an axis of the ellipse along it",
+                LEVER,
+            ),
+            (
+                ClearanceDecision::NearerPrincipal,
+                "whether the first axis of the ellipse arc at loop 0 segment 2 is nearer the \
+                 revolve axis's direction than the second",
                 LEVER,
             ),
             (
@@ -1652,6 +1781,32 @@ mod tests {
         assert!(!text.contains(geom_core::COINCIDENCE_RECOURSE), "{text}");
     }
 
+    /// **A join or rim the kernel cannot read is told as the kernel's
+    /// limit**, at every rung no lever of the wedge reaches: nothing in it
+    /// sends the user to their inputs. Mutant: the ending taken from the
+    /// margin at any of them.
+    #[test]
+    fn a_sliver_at_a_limit_of_the_reading_blames_no_input() {
+        use geom_brep::{WedgeEscalation, WedgeRung};
+        let diag = Indeterminate {
+            margin: geom_core::MarginDiag::INVALID,
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+            terminal_sliver: false,
+        };
+        for rung in [WedgeRung::Normal, WedgeRung::Image, WedgeRung::Span] {
+            assert!(rung.is_chart_limit());
+            let text = RevolveError::SliverJoin {
+                loop_index: 0,
+                vertex_index: 1,
+                escalation: WedgeEscalation::at(rung, diag),
+            }
+            .render(geom_brep::recourse::Reading::Build);
+            assert!(text.contains(geom_core::NOT_YET_ENDING), "{rung:?}: {text}");
+            assert!(!text.contains("Recourse:"), "{rung:?}: {text}");
+        }
+    }
+
     /// S6 (two-tolerance, D4 ¶1 addendum): the three revolve pairs —
     /// axis length, angle, and vertex radius — each describe one user
     /// situation across their definite and in-band arms; every arm
@@ -1661,7 +1816,7 @@ mod tests {
         let diag = |name| Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let errors = [

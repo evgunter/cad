@@ -2,7 +2,7 @@
 //! cast rays from a query point `q`: the driver that tries a fixed
 //! schedule's rays in order ([`walk`]), the vocabulary of what one ray
 //! says ([`RayFault`]), the one sentence for a schedule no ray settled
-//! ([`NoRaySettled`]), and the two readings a ray takes.
+//! ([`NoRaySettled`]), and the three readings a ray takes.
 //!
 //! # The driver
 //!
@@ -29,18 +29,21 @@
 //! carrier within the band may or may not meet the face on it, and is
 //! set aside too, never skipped past the face.
 //!
-//! # The two readings
+//! # The three readings
 //!
-//! - **Parity** ([`on_boundary`], [`ray_crossings`], [`ray_verdict`]):
+//! - **Parity** ([`any_segment`], [`ray_crossings`], [`ray_verdict`]):
 //!   count proper crossings of a closed planar boundary; odd ⇒ inside.
 //!   Orientation-blind, which the chord join's ring re-homing and
 //!   validation's ring nesting rely on. Served to a planar loop in
 //!   3-space (`containment`) and a chart-space polygon
 //!   (`chart_region`).
-//! - **The closest crossing** ([`Crossings`], [`crossing_side`]): keep the
-//!   crossing nearest `q` and read the material side from the ray's
-//!   heading there — the 3-D sweep (`solid_contain`) and a
-//!   trimmed sphere face's great circles (`sphere_region`).
+//! - **The closest crossing** ([`Crossings::closest`], [`crossing_side`]):
+//!   keep the crossing nearest `q` and read the material side from the
+//!   ray's heading there. Served to a curved face's region, read on a path
+//!   of its surface (`region`).
+//! - **The running count** ([`Crossings::first_count_as`]): add the signed
+//!   crossings from `q` outward to the first place where they do not cancel.
+//!   Served to a ray through a body (`solid_contain`, `side_reader`).
 //!
 //! Each reader keeps what genuinely differs: its schedule and the frame
 //! it builds from each member, its crossing arithmetic, what a ray that
@@ -310,6 +313,34 @@ pub(crate) fn crossing_side(
     }
 }
 
+/// **How the running count shows that the ray meets one thing before
+/// another** ([`Crossings::first_count_as`]): each crossing with the span
+/// it was offered in. A margin is definitely negative only where the first
+/// lies wholly before the second, whatever it is measured along.
+pub(crate) trait OnRay<T, H, W> {
+    /// How far the far end of `a` lies past the near end of `b`.
+    fn past(&self, a: (&H, (T, T)), b: (&H, (T, T))) -> Margin<T>;
+
+    /// How far the far end of `a` lies past `place`, waiting at advance `at`.
+    fn past_place(&self, a: (&H, (T, T)), at: T, place: &W) -> Margin<T>;
+}
+
+/// [`OnRay`] along the ray itself, by the spans alone: for crossings whose
+/// spans hold all they could be off by.
+#[cfg(test)]
+pub(crate) struct BySpans;
+
+#[cfg(test)]
+impl<T: Decide, H, W> OnRay<T, H, W> for BySpans {
+    fn past(&self, (_, a): (&H, (T, T)), (_, b): (&H, (T, T))) -> Margin<T> {
+        Margin::of(a.1 - b.0)
+    }
+
+    fn past_place(&self, (_, a): (&H, (T, T)), at: T, _: &W) -> Margin<T> {
+        Margin::of(a.1 - at)
+    }
+}
+
 /// **One ray's crossings ahead of its start, read to the closest** — the
 /// fold the closest-crossing readers share. Each crossing is offered with
 /// its advance along the ray's line in metres, already decided ahead of
@@ -489,11 +520,26 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// crossing counts `count(hit)` (`+1` leaving material, `−1`
     /// entering it, `0` a meeting it passes without crossing), and the
     /// running count is read at each gap the caller's `order` row
-    /// decides definite. Crossings in band of each other are summed,
-    /// never ordered: a cluster is every crossing whose span does not lie
+    /// decides definite, by the caller's reading of which comes first
+    /// (`along`). Crossings in band of each other are summed,
+    /// never ordered: a cluster is every crossing that does not lie
     /// definitely after one already in it, so each crossing outside it
     /// lies definitely after every crossing inside it. `None` where every
     /// cluster sums to zero.
+    ///
+    /// **What a sum hides is no side.** The gap after a cluster is behind
+    /// every crossing in it and before every other, so the running count there
+    /// is the boundary's net crossing from the start, in whatever order the
+    /// members lie. A closed boundary is left once more than it is entered
+    /// before such a gap where the start is inside and the gap is outside, and
+    /// the other way about where the two are exchanged. So:
+    /// - at zero the gap is on the start's side, and the count goes on from it
+    ///   with that cluster gone. Each turn of the loop takes a crossing or a
+    ///   waiting place, so it ends;
+    /// - at one either way the gap is on the other side, which says the
+    ///   start's. A sum that passed over an earlier gap on that other side has
+    ///   lost nothing: the count there would have been the same one;
+    /// - at more no closed boundary was crossed, and the ray is set aside.
     ///
     /// **A waiting place is read only where the count reaches it**
     /// ([`Self::push_waiting`]): `read` says what mark it is, `None` where
@@ -503,7 +549,8 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// where none is, the cluster is counted. A count that runs out of
     /// crossings has reached every place left. So a place left unread lies
     /// after every cluster counted, and the count is the one that reading
-    /// every place first gives ([`first_cluster`]).
+    /// every place first gives, or that reading sets the ray aside
+    /// ([`first_cluster`]).
     ///
     /// A cluster read before the count turns is read in this order:
     /// - a sideless crossing in it sets the ray aside as `sideless` reads
@@ -530,7 +577,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// [`RayFault::Graze`] or [`RayFault::InBand`].
     pub(crate) fn first_count_as<N: geom_core::decision::Names, E>(
         self,
-        order: N,
+        (order, along): (N, &impl OnRay<T, H, W>),
         band: Band,
         count: impl Fn(&H) -> i32,
         mut read: impl FnMut(T, W) -> Result<Option<H>, RayFault<E>>,
@@ -548,11 +595,11 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
         let mut unordered: Vec<([usize; 2], OneSided)> = Vec::new();
         // Whether all of `k`'s span is shown to lie before all of `b`'s,
         // read once per ordered pair.
-        let mut before = |unordered: &mut Vec<_>, spans: &[(T, T)], k: usize, b: usize| {
+        let mut before = |unordered: &mut Vec<_>, held: Held<'_, T, H>, k: usize, b: usize| {
             *spanned.entry([k, b]).or_insert_with(|| {
                 let read = one_sided(
                     order,
-                    Margin::of(spans[k].1 - spans[b].0),
+                    along.past(held.of(k), held.of(b)),
                     band,
                     "a proof: a closed boundary's crossings alternate, so a sum over any of them in \
                      a row turns as the first of them does, and a member sums fewer",
@@ -569,21 +616,23 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
         let mut summed: Vec<usize> = Vec::new();
         let mut running = 0;
         loop {
-            let (cluster, rest) = first_cluster(&left, |k, b| before(&mut unordered, &spans, k, b));
-            let (reached, beyond): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|&(at, _)| {
-                cluster.is_empty()
-                    || !cluster.iter().all(|&j| {
-                        one_sided(
+            let held = Held(&ahead, &spans);
+            let (cluster, rest) = first_cluster(&left, |k, b| before(&mut unordered, held, k, b));
+            let (reached, beyond): (Vec<_>, Vec<_>) =
+                waiting.into_iter().partition(|(at, place)| {
+                    cluster.is_empty()
+                        || !cluster.iter().all(|&j| {
+                            one_sided(
                             order,
-                            Margin::of(spans[j].1 - at),
+                            along.past_place(held.of(j), *at, place),
                             band,
                             "a proof: a place past the cluster is no part of its sum, and one read \
                              early can only set the box's ray aside",
                         )
                         .prunes(SizedPass::Negative)
                         .is_some()
-                    })
-            });
+                        })
+                });
             waiting = beyond;
             let mut marks = Vec::new();
             for (at, place) in reached {
@@ -640,6 +689,23 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     }
 }
 
+/// The crossings a count holds, each with its span.
+struct Held<'a, T, H>(&'a [(T, H, bool)], &'a [(T, T)]);
+
+impl<T, H> Clone for Held<'_, T, H> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T, H> Copy for Held<'_, T, H> {}
+
+impl<'a, T: Copy, H> Held<'a, T, H> {
+    fn of(self, k: usize) -> (&'a H, (T, T)) {
+        (&self.0[k].1, self.1[k])
+    }
+}
+
 /// **The first cluster of `left`, and what lies after it**; both empty
 /// where `left` is. `before(a, b)` is whether `a` is shown to lie wholly
 /// before `b`.
@@ -649,9 +715,13 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
 /// ray's count at a gap.
 ///
 /// **Which cluster it is does not turn on `left`'s order, where `before` is
-/// transitive.** It is at `f64`, to a rounding far inside the band. Over a
-/// box it need not be: `a` shown before `b` and `b` before `c` leave `a`
-/// before `c` true and perhaps not shown. Given it:
+/// transitive**, and what is shown need not be: `a` shown before `b` and
+/// `b` before `c` leave `a` before `c` true, and perhaps not shown, over a
+/// box or where each is read at another sine ([`OnRay`]). Another order may
+/// then give a larger cluster. Its sum is still the count at a gap, and a
+/// closed boundary's count turns to one side at every gap where it is not
+/// zero, so it answers the same or, at a mark, sets the ray aside. Where
+/// `before` is transitive:
 /// - nothing is before the seed: what the scan passed over is not before
 ///   what it held then, and so not before anything it took later;
 /// - anything else that nothing is before is not after the seed, so it
@@ -765,21 +835,8 @@ impl<T: Decide> RaySpace<T> for Point2<T> {
     }
 }
 
-/// The boundary pre-pass: is `q` within the band of any closed
-/// segment of the cycle `verts`?
-///
-/// Run once, before any ray. A `true` here is the `OnBoundary` verdict, and
-/// the record holds that answer alone, under `question`. It also licenses
-/// [`ray_verdict`] to treat a zero advance as a grazing retry rather than a
-/// real answer.
-///
-/// # Errors
-///
-/// The raw [`Indeterminate`] of an in-band margin on the
-/// [`ParityRows::segment`] or [`ParityRows::boundary`] row. It is
-/// returned rather than wrapped: the caller's own
-/// `.map_err(escalate)` stays visible at the call site, and this
-/// module has no way to drop the diagnostic on the way out.
+/// [`any_segment`] of the polygon `verts` and the point `q`.
+#[cfg(test)]
 pub(crate) fn on_boundary<N: geom_core::decision::Names, T, P>(
     question: N,
     verts: &[P],
@@ -797,14 +854,22 @@ where
     })
 }
 
-/// **Whether any of a cycle's `n` closed segments holds a point**
-/// (`question`), each as `holds` reads it: one that does puts the point on
-/// the boundary, whatever an earlier one read ([`climb_any`]), and one read
-/// in band is kept, refusing only where none does.
+/// **The boundary pre-pass: whether any of a cycle's `n` closed edges holds
+/// a point** (`question`), each as `holds` reads it: one that does puts the
+/// point on the boundary, whatever an earlier one read ([`climb_any`]), and
+/// one read in band is kept, refusing only where none does.
+///
+/// Run once, before any ray. A `true` here is the `OnBoundary` verdict, and
+/// the record holds that answer alone. It also licenses [`ray_verdict`] to
+/// treat a zero advance as a grazing retry rather than a real answer.
 ///
 /// # Errors
 ///
-/// As [`on_boundary`].
+/// The raw [`Indeterminate`] of an in-band margin on the
+/// [`ParityRows::segment`] or [`ParityRows::boundary`] row. It is
+/// returned rather than wrapped: the caller's own
+/// `.map_err(escalate)` stays visible at the call site, and this
+/// module has no way to drop the diagnostic on the way out.
 pub(crate) fn any_segment(
     question: impl geom_core::decision::Names,
     n: usize,
@@ -815,12 +880,12 @@ pub(crate) fn any_segment(
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], between two bare points: a polygon's corners. A caller
+/// [`any_segment`], between two bare points: a polygon's corners. A caller
 /// that holds an edge reads the edge's own line ([`on_segment_margin`]).
 ///
 /// # Errors
 ///
-/// As [`on_boundary`].
+/// As [`any_segment`].
 pub(crate) fn on_segment<N: geom_core::decision::Names, T, P>(
     a: P,
     b: P,
@@ -881,7 +946,7 @@ where
 ///
 /// The raw [`Indeterminate`] of an in-band margin on the
 /// [`ParityRows::side`] or [`ParityRows::advance`] row — see
-/// [`on_boundary`] on why it is not wrapped here.
+/// [`any_segment`] on why it is not wrapped here.
 pub(crate) fn ray_verdict<N: geom_core::decision::Names, T, P>(
     verts: &[P],
     q: P,
@@ -1552,7 +1617,7 @@ mod tests {
             c.push_reaching(at, None, (at, count, party), sideless);
         }
         c.first_count_as(
-            geom_core::test_support::StandIn::Reading,
+            (geom_core::test_support::StandIn::Reading, &BySpans),
             band(),
             |h| h.1,
             |_, place: core::convert::Infallible| match place {},
@@ -1608,7 +1673,7 @@ mod tests {
             c.push_reaching(1.0, reach, 1, false);
             c.push_reaching(1.05, reach, -1, false);
             c.first_count_as(
-                geom_core::test_support::StandIn::Reading,
+                (geom_core::test_support::StandIn::Reading, &BySpans),
                 band(),
                 |h| *h,
                 |_, place: core::convert::Infallible| match place {},
@@ -1638,7 +1703,7 @@ mod tests {
             let frame = Bracket::open();
             let got = c
                 .first_count_as(
-                    geom_core::test_support::StandIn::Reading,
+                    (geom_core::test_support::StandIn::Reading, &BySpans),
                     band(),
                     |h| *h,
                     |_, place: core::convert::Infallible| match place {},
@@ -1691,7 +1756,7 @@ mod tests {
         let mut read = Vec::new();
         let got = c
             .first_count_as(
-                geom_core::test_support::StandIn::Reading,
+                (geom_core::test_support::StandIn::Reading, &BySpans),
                 band(),
                 |h| *h,
                 |at, mark: bool| {
@@ -1960,7 +2025,7 @@ mod tests {
                 c.push_reaching(at[2], None, 0, true);
             }
             c.first_count_as(
-                geom_core::test_support::StandIn::Reading,
+                (geom_core::test_support::StandIn::Reading, &BySpans),
                 band(),
                 |h| *h,
                 |_, mark| Ok(Some(mark)),
@@ -1998,7 +2063,7 @@ mod tests {
             c.push_reaching(2.0, None, (2.0, 0), true);
             let bracket = geom_core::k_stats::Bracket::open();
             let got = c.first_count_as(
-                geom_core::test_support::StandIn::Reading,
+                (geom_core::test_support::StandIn::Reading, &BySpans),
                 band(),
                 |h| h.1,
                 |_, place: core::convert::Infallible| match place {},
@@ -2057,7 +2122,7 @@ mod tests {
                 }
             }
             c.first_count_as(
-                NAME,
+                (NAME, &BySpans),
                 band(),
                 |h| h.0,
                 |_, d| Ok(mark(d)),
@@ -2195,7 +2260,7 @@ mod tests {
                         false => c.push_reaching(one, None, mark(), true),
                     }
                     c.first_count_as(
-                        NAME,
+                        (NAME, &BySpans),
                         band(),
                         |h: &Option<geom_core::Indeterminate>| -i32::from(h.is_none()),
                         |_, ()| Ok(Some(mark())),
@@ -2261,7 +2326,7 @@ mod tests {
                 c.push_reaching(one + gap, None, -1, false);
                 c.push_reaching(one + one, None, 0, true);
                 c.first_count_as(
-                    geom_core::test_support::StandIn::Reading,
+                    (geom_core::test_support::StandIn::Reading, &BySpans),
                     band(),
                     |h| *h,
                     |_, place: core::convert::Infallible| match place {},

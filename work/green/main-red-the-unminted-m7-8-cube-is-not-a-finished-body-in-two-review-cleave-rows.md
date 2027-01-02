@@ -37,3 +37,12 @@ Both panic at `crates/topo/tests/review_cleave_nurbs_lane.rs:185`: "the
 unminted M7-8 cube is not a finished body", so the fixture the two rows
 share no longer passes the finished-body gate, before either row reaches
 what it tests.
+
+## Past the fixture (2026-12-29)
+
+With the fixture's check on the unminted cube taken out, on the branch of
+PR 12107 at ε 1e-9: the disjoint union passes, and the subtraction of the
+enclosed cube is red for its own reason, since it now builds, one solid of two
+shells. An edge a gap off a wall is read clear of it there. So the row's
+refusal comes out with the fixture's repair, and the body it builds wants its
+volume held.

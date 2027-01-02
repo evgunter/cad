@@ -140,7 +140,7 @@ fn circle(session: &mut DocSession, radius: f64) -> RecipeNodeId {
     session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], radius)],
+            loops: vec![circle_at([0.0, 0.0], radius).into()],
         },
     )
 }
@@ -361,11 +361,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     let block_profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_at(
-                [MERLON_OFF, MERLON_OFF],
-                MERLON_S,
-                MERLON_S,
-            )],
+            loops: vec![common::rectangle_at([MERLON_OFF, MERLON_OFF], MERLON_S, MERLON_S).into()],
         },
     );
     let block = session_insert(

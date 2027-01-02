@@ -283,7 +283,8 @@ fn cited_faces(doc: &ProfileDoc, side: &StableName) -> Vec<(RecipeNodeId, Stable
 /// runs from x = 1 to x = 0 (segment 2 of `a`'s profile), and the
 /// slab's walls cut the line at 0.3 and 0.4: 0.0..0.3 lies within `a`'s
 /// rim alone, 0.3..0.4 lies inside `g`, and 0.4..1.5 runs along `a`'s
-/// rim and on along `b`'s, which together cover it. This order once
+/// rim and on along `b`'s, which together cover it. Both lie along `a`'s
+/// rim, so each states its ends (N2). This order once
 /// refused `SharedRim { found: Several }`.
 #[test]
 fn the_chord_is_named_for_the_rims_it_lies_along() {
@@ -320,16 +321,22 @@ fn the_chord_is_named_for_the_rims_it_lies_along() {
         crate::fixture::member_entity(union, out(&docx, b), rim(b, 2), EntityKind::Edge),
     ];
     set.sort();
-    let joined = StableName {
-        kind: EntityKind::Edge,
-        node: union,
-        path: vec![RoleSeg::Merged(set)],
+    let joined: Vec<&StableName> = t
+        .iter()
+        .map(|(n, _)| n)
+        .filter(|n| n.kind == EntityKind::Edge && n.path[0] == RoleSeg::Merged(set.clone()))
+        .collect();
+    let [joined] = joined[..] else {
+        panic!("one edge is named for the set: {joined:?}");
     };
-    assert_eq!(
-        span(&joined),
-        (micro(0.4), micro(1.5)),
-        "the set-named edge"
+    assert!(
+        matches!(
+            joined.path[1..],
+            [RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
+        ),
+        "it states its ends: {joined:?}"
     );
+    assert_eq!(span(joined), (micro(0.4), micro(1.5)), "the set-named edge");
 }
 
 /// PR 3112's review corpus: `a` and `b` flush on all four
@@ -528,13 +535,15 @@ fn one_table(label: &str, fused: &[(Vec<usize>, RecipeNodeId, BTreeMap<StableNam
 }
 
 /// The set-named edges of a published table, each as the x-sorted
-/// member indices its constituents name, by the members' reads.
+/// member indices its constituents name, by the members' reads, whether or not
+/// one says which stretch of the set it is.
 fn sets(table: &BTreeMap<StableName, String>, ids: impl Fn(VarId) -> usize) -> Vec<Vec<usize>> {
     let mut out: Vec<Vec<usize>> = table
         .keys()
         .filter(|n| n.kind == EntityKind::Edge)
         .filter_map(|n| match n.path.as_slice() {
-            [RoleSeg::Merged(set)] => Some(
+            [RoleSeg::Merged(set)]
+            | [RoleSeg::Merged(set), RoleSeg::Fragment(Qualifier::Ends(_))] => Some(
                 set.iter()
                     .map(|c| match c.path.as_slice() {
                         [RoleSeg::From { read, .. }] => ids(*read),
@@ -577,7 +586,7 @@ fn four_flush_boxes_in_a_line_publish_one_table_in_every_order() {
 /// first tenth of `c`'s rim, and 2.7..5 along the last stretch of `b`'s,
 /// `c`'s and `d`'s, so `b`'s and `c`'s rims are in both sets, as the
 /// rims a cell runs along
-/// (`names/README.md`). In every order, one table. A reference to a
+/// (`names/README.md`), and each states its ends. In every order, one table. A reference to a
 /// piece of `c`'s rim is offered both sets that list it.
 #[test]
 fn partial_overlaps_name_each_joined_edge_for_the_rims_it_runs_along() {
@@ -608,6 +617,14 @@ fn partial_overlaps_name_each_joined_edge_for_the_rims_it_runs_along() {
         ],
         "the bottom rims whole, each top rim in two"
     );
+    let bare = fused[0].2.keys().filter(|n| {
+        n.kind == EntityKind::Edge && matches!(n.path.as_slice(), [RoleSeg::Merged(_)])
+    });
+    assert_eq!(
+        bare.count(),
+        2,
+        "each half of a top rim states its ends (N2)"
+    );
 
     // The offers for a piece of `c`'s top y = 0 rim (segment 0).
     let (docx, union) = crate::fixture::union_over(doc, &ids);
@@ -629,7 +646,7 @@ fn partial_overlaps_name_each_joined_edge_for_the_rims_it_runs_along() {
     let listing: Vec<StableName> = table(&ev, union)
         .iter()
         .map(|(n, _)| n.clone())
-        .filter(|n| matches!(n.path.as_slice(), [RoleSeg::Merged(set)] if set.contains(&rim)))
+        .filter(|n| matches!(n.path.first(), Some(RoleSeg::Merged(set)) if set.contains(&rim)))
         .collect();
     assert_eq!(
         listing.len(),

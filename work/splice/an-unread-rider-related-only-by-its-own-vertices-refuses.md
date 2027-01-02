@@ -231,8 +231,8 @@ no edge-on-face record and no crossing (`Names { ends: true, record:
 false }`). The edge and the face are both the leaf's (the stem has no
 spline face), so this is the same-operand case this row's exemption
 would read, the lofted cylinder's shape before LATHE cut its walls at
-the sub-arc joints. The wall's pin now names this row
-(`walls::CURVED_JOIN_STOPS`). At 1e-6 the union stops before here, in the join
+the sub-arc joints. The wall's pin now names this row.
+At 1e-6 the union stops before here, in the join
 (`ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`).
 
 ## Lily wall 8 no longer reaches it (2026-12-11, SECTARMS `sectarms/join-spline-edge-in-face`)
@@ -248,7 +248,7 @@ embedding. Lily wall 8's rim arc meets the leaf's other wall's chart at
 its two ends alone, so it reads `Off`. The union builds and stops at
 its result's volume
 (`quad/a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane`);
-the probe and `walls::CURVED_JOIN_STOPS` are re-pinned there. The
+the probe is re-pinned there. The
 same reading covers a NURBS span against a plane it ends on: the
 composite door reads such a plane too, past the net's hull. The rows
 left here are the ones an `Unread` carrier still reaches: a spiric
@@ -266,3 +266,13 @@ longer wait here. The three lofted-cylinder builds this row was filed on
 build too (2026-11-22, above), and the tilted rod's row is closed. This
 row's trigger is unchanged. Its P0 was given for those builds and for the
 wall, so the band is the owner's to re-read.
+
+## 2026-12-29: the notch keel is read now, and is no row of this one's
+
+A spline that a plane holds along its whole span reads as on it
+(`slit::spline_on_analytic`), so the keel across a notch is a rider in its
+face as its straight line is
+(`slit::spline_rider::a_spline_keel_across_a_notch_is_a_rider_in_the_face`).
+The row that an exemption has to keep refusing is
+`slit::spline_rider::a_spline_keel_in_the_band_of_a_plane_face_refuses_unread`:
+a keel one and a half zeros off the face, both its ends on it by records.

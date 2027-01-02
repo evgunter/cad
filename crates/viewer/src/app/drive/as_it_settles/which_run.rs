@@ -302,7 +302,12 @@ fn a_tool_refuses_an_input_until_the_body_is_drawn() {
     bench.frames(2);
     bench.click_at([0.005, 0.02, 0.01]);
     bench.frames(2);
-    let took = bench.driver.app.tools.shell().and_then(|t| t.target());
+    let took = bench
+        .driver
+        .app
+        .tools
+        .shell()
+        .and_then(|t| t.faces.target());
     shut.store(false, std::sync::atomic::Ordering::SeqCst);
     bench.driver.settle().expect("settles");
     assert!(took.is_none(), "the uncut plate is taken: {took:?}");
@@ -322,7 +327,12 @@ fn a_tool_opened_on_a_selected_input_does_not_take_it() {
     assert_eq!(selected.seat_node(), Some(bench.inputs[0]), "the premise");
     bench.driver.app.tools.open_on(ToolKind::Shell, &selected);
     bench.frames(3);
-    let took = bench.driver.app.tools.shell().and_then(|t| t.target());
+    let took = bench
+        .driver
+        .app
+        .tools
+        .shell()
+        .and_then(|t| t.faces.target());
     assert!(took.is_none(), "the uncut plate is taken: {took:?}");
 }
 
@@ -515,7 +525,11 @@ fn a_curved_face_is_not_latched_while_its_body_is_worked_out() {
     let tol = Tol::witness();
     let doc = bench.driver.session().doc().clone();
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![pncad::document::LoopProgram::circle(0.02, 0.1, 0.02).expect("a circle")],
+        loops: vec![
+            pncad::document::LoopProgram::circle(0.02, 0.1, 0.02)
+                .expect("a circle")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });

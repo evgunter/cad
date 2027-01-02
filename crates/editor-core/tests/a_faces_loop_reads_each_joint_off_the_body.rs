@@ -1,19 +1,20 @@
 //! **A face's loop reads each joint off the body, at every lane**
 //! (`topo::face_loop_joints`; FACELOOP U1). Each joint of a planar
-//! face's loop is the edge between its two walls: a corner where that
-//! edge stores a transverse `Intersection`, a tangent where the walls
-//! lie on one surface record or the edge stores a `TangentIntersection`
-//! that the fold read beside it does not refute as an end. Each fixture
+//! face's loop is the edge between its two walls: a tangent where the
+//! walls lie on one surface record, or where the edge stores a
+//! `TangentIntersection` that the fold read beside it does not refute as
+//! an end, and otherwise what the fold of its whole wedge decides. Each fixture
 //! is read at `f64`, at `Interval`, at `Sym<Interval>` over the box of
 //! its variables, and in the door's replay with every variable a symbol
 //! (`coincide::with_replay_session`).
 //!
-//! - **A box's top**: four corners, each stored.
+//! - **A box's top**: four corners, each read by the fold.
 //! - **A pipe's end cap**: two circles of two arcs each; the arcs'
 //!   walls lie on one cylinder record, so each joint is a seam by
 //!   identity.
-//! - **A stadium, extruded**: the sweep mints each lateral edge at a
-//!   drawn tangent joint as a `TangentIntersection`.
+//! - **A stadium, extruded**: the sweep states each lateral edge as the
+//!   row its two walls share, which says nothing of how they meet, and the
+//!   fold reads each drawn tangent joint.
 //! - **A box with its four vertical edges filleted, read on its top**:
 //!   eight joints, each between a wall and a blend, whose contact edge
 //!   the blend stores as a `TangentIntersection`.
@@ -29,8 +30,8 @@ use editor_core::names::{EntityKey, Entry};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, ProgramArcData, RecipeNodeId,
-    RoleSeg, StableName, VarDecl, VarName,
+    LoopEntry, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, ProgramArcData,
+    RecipeNodeId, RoleSeg, StableName, VarDecl, VarName,
 };
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};
@@ -60,7 +61,7 @@ fn var(doc: ProfileDoc, name: &'static str, value: f64) -> (ProfileDoc, Formula)
 /// `loops` drawn on the document's own xy and extruded `distance`.
 fn extruded(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     distance: Formula,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
@@ -82,11 +83,16 @@ fn extruded(
 }
 
 /// The name of an extrusion's end cap.
-fn end_cap(extrude: RecipeNodeId) -> StableName {
+fn end_cap(doc: &editor_core::ProfileDoc, extrude: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: extrude,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            extrude,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -106,17 +112,20 @@ fn a_box() -> Fixture {
     let (doc, d) = var(doc, "d", 1.0);
     let (doc, node) = extruded(
         doc,
-        vec![LoopProgram::Rectangle {
-            centre: [len(0.0), len(0.0)],
-            width: w,
-            height: h,
-        }],
+        vec![
+            LoopProgram::Rectangle {
+                centre: [len(0.0), len(0.0)],
+                width: w,
+                height: h,
+            }
+            .into(),
+        ],
         d,
     );
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
-        face: end_cap(node),
+        face: end_cap(&doc, node),
     }
 }
 
@@ -131,11 +140,11 @@ fn a_pipe() -> Fixture {
         centre: [len(0.0), len(0.0)],
         radius,
     };
-    let (doc, node) = extruded(doc, vec![circle(big), circle(small)], d);
+    let (doc, node) = extruded(doc, vec![circle(big).into(), circle(small).into()], d);
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
-        face: end_cap(node),
+        face: end_cap(&doc, node),
     }
 }
 
@@ -147,7 +156,7 @@ fn a_stadium() -> Fixture {
     let (doc, long) = var(doc, "L", 2.0);
     let (doc, wide) = var(doc, "D", 2.0);
     let chain = LoopProgram::Chain(vec![
-        S::At([len(0.0), len(0.0)]),
+        S::Start([len(0.0), len(0.0)]),
         S::Angle(ang(0.0)),
         S::Line(long.clone()),
         S::Tangent,
@@ -161,11 +170,11 @@ fn a_stadium() -> Fixture {
             target: ProgramTarget::StartArriving,
         }),
     ]);
-    let (doc, node) = extruded(doc, vec![chain], len(1.0));
+    let (doc, node) = extruded(doc, vec![chain.into()], len(1.0));
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
-        face: end_cap(node),
+        face: end_cap(&doc, node),
     }
 }
 
@@ -176,7 +185,7 @@ fn a_lune() -> Fixture {
     use editor_core::{ProgramStep as S, ProgramTarget};
     use std::f64::consts::FRAC_PI_2;
     let chain = LoopProgram::Chain(vec![
-        S::At([len(0.0), len(4.0)]),
+        S::Start([len(0.0), len(4.0)]),
         S::Angle(ang(-FRAC_PI_2)),
         S::Line(len(2.0)),
         S::Turn(ang(FRAC_PI_2)),
@@ -189,11 +198,11 @@ fn a_lune() -> Fixture {
         }),
     ]);
     let doc = ProfileDoc::empty_derived("joint-lune", Tol::witness());
-    let (doc, node) = extruded(doc, vec![chain], len(1.0));
+    let (doc, node) = extruded(doc, vec![chain.into()], len(1.0));
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
-        face: end_cap(node),
+        face: end_cap(&doc, node),
     }
 }
 
@@ -355,12 +364,13 @@ fn all(n: usize, joint: (LoopJointKind, Read)) -> Vec<(LoopJointKind, Read)> {
     vec![joint; n]
 }
 
-const CORNER_STORED: (LoopJointKind, Read) = (LoopJointKind::Corner, Read::Stored);
+const CORNER_FOLDED: (LoopJointKind, Read) = (LoopJointKind::Corner, Read::Fold);
+const TANGENT_FOLDED: (LoopJointKind, Read) = (LoopJointKind::Tangent, Read::Fold);
 const TANGENT_STORED: (LoopJointKind, Read) = (LoopJointKind::Tangent, Read::Stored);
 const TANGENT_BY_IDENTITY: (LoopJointKind, Read) = (LoopJointKind::Tangent, Read::OneSurface);
 
 fn box_top() -> Result<Loops, Refused> {
-    Ok(vec![(LoopRole::Outer, all(4, CORNER_STORED))])
+    Ok(vec![(LoopRole::Outer, all(4, CORNER_FOLDED))])
 }
 
 fn pipe_cap() -> Result<Loops, Refused> {
@@ -371,7 +381,7 @@ fn pipe_cap() -> Result<Loops, Refused> {
 }
 
 fn stadium_cap() -> Result<Loops, Refused> {
-    Ok(vec![(LoopRole::Outer, all(4, TANGENT_STORED))])
+    Ok(vec![(LoopRole::Outer, all(4, TANGENT_FOLDED))])
 }
 
 fn filleted_top() -> Result<Loops, Refused> {
@@ -379,14 +389,14 @@ fn filleted_top() -> Result<Loops, Refused> {
 }
 
 #[test]
-fn a_boxs_top_reads_four_stored_corners_at_f64_and_interval() {
+fn a_boxs_top_reads_four_corners_by_the_fold_at_f64_and_interval() {
     let f = a_box();
     assert_eq!(at_f64(&f), box_top(), "f64");
     assert_eq!(at_interval(&f), box_top(), "Interval");
 }
 
 #[test]
-fn a_boxs_top_reads_four_stored_corners_over_its_box_and_in_the_replay() {
+fn a_boxs_top_reads_four_corners_by_the_fold_over_its_box_and_in_the_replay() {
     let f = a_box();
     assert_eq!(over_the_box(&f), box_top(), "Sym<Interval> over the box");
     assert_eq!(in_the_replay(&f), box_top(), "the replay");
@@ -407,7 +417,7 @@ fn a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_r
 }
 
 #[test]
-fn a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay() {
+fn a_stadiums_drawn_tangent_joints_read_by_the_fold_at_f64_interval_and_in_the_replay() {
     let f = a_stadium();
     assert_eq!(at_f64(&f), stadium_cap(), "f64");
     assert_eq!(at_interval(&f), stadium_cap(), "Interval");
@@ -415,7 +425,7 @@ fn a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay
 }
 
 #[test]
-fn a_stadiums_drawn_tangent_joints_read_stored_over_its_box() {
+fn a_stadiums_drawn_tangent_joints_read_by_the_fold_over_its_box() {
     assert_eq!(
         over_the_box(&a_stadium()),
         stadium_cap(),
@@ -445,9 +455,9 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
     );
 }
 
-/// **A drawn cusp is no tangent joint**: the lune's kiss stores a
-/// tangency (the two walls are tangent cylinders), and the fold decides
-/// an end there, so the read refuses it as a cusp, at every lane.
+/// **A drawn cusp is no tangent joint**: the lune's walls are tangent
+/// cylinders on the ruling they share, and the fold decides an end there,
+/// so the read refuses it as a cusp, at every lane.
 #[test]
 fn a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay() {
     let f = a_lune();

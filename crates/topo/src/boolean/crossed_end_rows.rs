@@ -326,8 +326,8 @@ fn dips() -> [f64; 2] {
 /// **An edge that dips through a face by less than the band is never two
 /// crossings**, though its two roots stand far more than the band apart:
 /// each lane reads how deep the edge goes, and not the roots' chord. Such a
-/// dip is one coincidence, so a circle's is one touch, by a margin, and a
-/// lane with no arm for a touch refuses. Ten escalations deep it is two
+/// dip is one coincidence, so a circle's and a spline's are one touch, by a
+/// margin, and a lane with no arm for a touch refuses. Ten escalations deep it is two
 /// crossings, and nothing coincides. Red where two roots stand for a dip the
 /// band reads zero, and red where a crossing past it takes a margin.
 #[test]
@@ -367,10 +367,10 @@ fn a_dip_within_the_band_is_never_two_crossings() {
         matches!(on_wall, Err(BooleanError::CurvedPierceUnsupported { .. })),
         "a line within the band of a cylinder: {on_wall:?}"
     );
-    let on_lid = lid(within);
-    assert!(
-        matches!(on_lid, Err(BooleanError::Escalated { .. })),
-        "a spline within the band of a plane: {on_lid:?}"
+    assert_landings(
+        "a spline within the band of a plane",
+        &lid(within).unwrap(),
+        &[([1.0, 1.0, 0.0], true)],
     );
 
     let (c, y) = (1.0 - past / h, 1.0 - past);

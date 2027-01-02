@@ -47,9 +47,7 @@ use crate::node::RecipeNodeId;
 /// **The successor in `table` of each name it carries on from any of
 /// `reads` under another name**, keyed by that name. `op` is the
 /// operation whose table it is, and `passing` those that passed one of
-/// the reads' names on to it, `op` first, empty where none did. `placed`
-/// is the placed part whose names the read holds bare, where it does: what
-/// `op` carries of it holds the part's mark ([`super::PlacedPart`]).
+/// the reads' names on to it, `op` first, empty where none did.
 ///
 /// A carry counts when a row's whole path is `[From { read, of }]`,
 /// written by `op` with `read` among `reads`, or `[Merged(set)]` with
@@ -64,18 +62,14 @@ use crate::node::RecipeNodeId;
 /// kept its name.
 pub fn successors(
     table: &NameTable,
-    (op, passing, placed): (RecipeNodeId, &[RecipeNodeId], Option<&super::PlacedPart>),
+    (op, passing): (RecipeNodeId, &[RecipeNodeId]),
     reads: &[VarId],
 ) -> BTreeMap<StableName, StableName> {
     let carried_in = |name: &'_ StableName| match name.path.as_slice() {
         [RoleSeg::From { read, of }] if name.node == op && reads.contains(read) => {
             Some(of.name().clone())
         }
-        _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| {
-            placed
-                .and_then(|part| part.unmarked(name))
-                .unwrap_or_else(|| name.clone())
-        }),
+        _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| name.clone()),
     };
     let mut found: BTreeMap<StableName, Vec<(&StableName, bool)>> = BTreeMap::new();
     for (row, entry) in table.iter() {
@@ -101,9 +95,9 @@ pub fn successors(
 
 /// **Where a rewrite carries a name carried in from a read**: the name
 /// `of`, carried in from `read`, carries instead, or `None` where it
-/// stays. The one question [`recarried_by`]'s walk asks: the takeover
-/// answers it from a successor map ([`recarried`]), a delete's splice
-/// from the names themselves (`continuation`).
+/// stays. The one question [`recarried`]'s walk asks: the takeover
+/// answers it from a successor map, a delete's splice from the names
+/// themselves (`continuation`).
 pub(crate) trait Carries {
     /// What `of`, carried in from `read`, carries instead.
     fn carried(&self, read: VarId, of: &StableName) -> Option<StableName>;
@@ -117,38 +111,19 @@ impl<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>> Carries for BTre
     }
 }
 
-/// **`name` with every entity it carries in from one of `moved`'s
-/// reads carried on**: each `From { read, of }` segment, at any depth,
-/// whose `read` is a key of `moved` and whose `of` that read's map
-/// holds, carries the mapped name instead. `None` where nothing it
-/// carries moved.
-pub(crate) fn recarried<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>>(
-    name: &StableName,
-    moved: &BTreeMap<VarId, M>,
-) -> Option<StableName> {
-    recarried_by(name, moved, &|_| false)
-}
-
 /// **`name` with every entity it carries in carried as `carries`
 /// says**: each `From { read, of }` segment, at any depth, `carries`
 /// answers for carries its answer instead. `None` where nothing moved.
-/// A level `part` marks is another document's, whose reads `carries` does
-/// not answer for: it is kept.
-pub(crate) fn recarried_by<C: Carries + ?Sized>(
-    name: &StableName,
-    carries: &C,
-    part: &dyn Fn(super::Level<'_>) -> bool,
-) -> Option<StableName> {
-    let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries, part });
+pub(crate) fn recarried<C: Carries + ?Sized>(name: &StableName, carries: &C) -> Option<StableName> {
+    let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries });
     (now != *name).then_some(now)
 }
 
-/// [`recarried_by`]'s walk: a carry is answered from the pair it is, its
+/// [`recarried`]'s walk: a carry is answered from the pair it is, its
 /// read and its name ([`super::SegRewrite::carried`]); every other carried
-/// name but a part's is descended, for the carries inside it.
+/// name is descended, for the carries inside it.
 struct Recarry<'m, C: Carries + ?Sized> {
     carries: &'m C,
-    part: &'m dyn Fn(super::Level<'_>) -> bool,
 }
 
 impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
@@ -172,7 +147,6 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
             .and_then(|read| self.carries.carried(read, level.name));
         Ok(match to {
             Some(to) => super::Carry::Replace(to),
-            None if (self.part)(level) => super::Carry::Keep,
             None => super::Carry::Descend,
         })
     }
@@ -287,7 +261,7 @@ mod a_successor_is_one_whole_unique_row {
         table
             .insert_tied(from(READ, own(3)), vec![ent(10), ent(11)])
             .expect("a tie");
-        let found = successors(&table, (OP, &[], None), &[READ]);
+        let found = successors(&table, (OP, &[]), &[READ]);
         assert_eq!(
             found,
             BTreeMap::from([(own(0), whole.clone()), (own(1), set.clone())]),
@@ -312,12 +286,12 @@ mod a_successor_is_one_whole_unique_row {
         );
         table.insert(set.clone(), ent(0)).expect("one row");
         assert_eq!(
-            successors(&table, (OP, &[], None), &[READ, OTHER]),
+            successors(&table, (OP, &[]), &[READ, OTHER]),
             BTreeMap::from([(own(1), set.clone()), (own(2), set.clone())]),
             "both members, through the one set"
         );
         assert_eq!(
-            successors(&table, (OP, &[], None), &[OTHER]),
+            successors(&table, (OP, &[]), &[OTHER]),
             BTreeMap::from([(own(2), set)]),
             "asked about one read, its member alone"
         );
@@ -337,11 +311,11 @@ mod a_successor_is_one_whole_unique_row {
         rows.insert(first.clone(), ent(0)).expect("distinct rows");
         rows.insert(second, ent(1)).expect("distinct rows");
         assert!(
-            successors(&rows, (OP, &[], None), &[READ, OTHER]).is_empty(),
+            successors(&rows, (OP, &[]), &[READ, OTHER]).is_empty(),
             "two rows carry the name: none"
         );
         assert_eq!(
-            successors(&rows, (OP, &[], None), &[READ]),
+            successors(&rows, (OP, &[]), &[READ]),
             BTreeMap::from([(own(3), first)]),
             "one read asked about: its row"
         );
@@ -356,11 +330,11 @@ mod a_successor_is_one_whole_unique_row {
         );
         set.insert(both.clone(), ent(0)).expect("one row");
         assert!(
-            successors(&set, (OP, &[], None), &[READ, OTHER]).is_empty(),
+            successors(&set, (OP, &[]), &[READ, OTHER]).is_empty(),
             "two members of one set carry the name: none"
         );
         assert_eq!(
-            successors(&set, (OP, &[], None), &[OTHER]),
+            successors(&set, (OP, &[]), &[OTHER]),
             BTreeMap::from([(own(4), both)]),
             "one read asked about: the set"
         );
@@ -378,7 +352,7 @@ mod a_successor_is_one_whole_unique_row {
         table.insert(own_cut.clone(), ent(0)).expect("a row");
         table.insert(earlier, ent(1)).expect("another row");
         assert_eq!(
-            successors(&table, (OP, &[OP, RecipeNodeId::new(0, 3)], None), &[READ]),
+            successors(&table, (OP, &[OP, RecipeNodeId::new(0, 3)]), &[READ]),
             BTreeMap::from([(own(0), own_cut)]),
         );
     }
@@ -407,7 +381,7 @@ mod a_successor_is_one_whole_unique_row {
         }
         let passing = [OP, earlier];
         assert_eq!(
-            successors(&table, (OP, &passing, None), &[READ]),
+            successors(&table, (OP, &passing), &[READ]),
             BTreeMap::from([
                 (own(1), sets[0].clone()),
                 (own(2), sets[1].clone()),
@@ -415,7 +389,7 @@ mod a_successor_is_one_whole_unique_row {
             ]),
         );
         assert!(
-            successors(&table, (OP, &[], None), &[READ]).is_empty(),
+            successors(&table, (OP, &[]), &[READ]).is_empty(),
             "nothing is passed on by an operation that gathers"
         );
     }

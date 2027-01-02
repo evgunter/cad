@@ -13,8 +13,7 @@
 //! vertex each strut is wired to.
 //!
 //! At `Interval` the loft validates its sections and builds its walls
-//! at the lane scalar. The cone's arc sections refuse there at the
-//! carrier's door, pinned below; and a section whose `f64` validation
+//! at the lane scalar, and the struts' ends hold the `f64` ones. A section whose `f64` validation
 //! decides and whose `Interval` validation escalates refuses at the
 //! profile door, since every decision is certified at the lane.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -53,7 +52,8 @@ fn canonical_world_points(section: &Section, place: &SketchPlane<f64>) -> Vec<Po
     let validated = Profile::new(*place, section.clone())
         .validate(Tol::witness())
         .expect("the section validates at f64");
-    validated.loops()[0]
+    validated.regions()[0]
+        .outer()
         .vertices()
         .iter()
         .map(|v| place.to_world(*v))
@@ -300,33 +300,42 @@ mod interval {
         );
     }
 
-    /// **The cone loft at `Interval` refuses at the carrier's door.**
-    /// Its sections are circles, and an arc's weight `cos(Δ/2)` built
-    /// at `Interval` is an enclosure, which a carrier does not hold yet
-    /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
-    /// The refusal is pinned so the row goes red when that lands: once
-    /// the loft builds, ask here that each seam strut's two ends hold
-    /// the `f64` world points `expected_struts` lists.
+    /// **The cone loft's struts at `Interval` join the vertices' `f64`
+    /// points**: its sections are circles, whose arcs' weights are
+    /// enclosures there, and each strut's two ends hold the two world
+    /// points of its canonical vertex, and no more than rounding beside.
     #[test]
-    fn the_cone_loft_refuses_at_the_carriers_door_at_interval() {
-        use geom_core::spline::SplineError;
+    fn the_cone_lofts_struts_at_interval_hold_the_f64_world_points() {
+        use geom_core::test_support::RawEnds as _;
         let (sections, places) = cone_sections();
-        match sweep::test_support::loft_body_construction::<Interval>(
+        let lofted = sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
             &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
-        ) {
-            Err(LoftError::Skin(SkinError::Section {
-                section: 0,
-                source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
-            })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
-            other => panic!(
-                "the cone loft at Interval refuses its arc weights at the carrier's door; \
-                 once it builds, ask its struts here: {:?}",
-                other.map(|_| ())
-            ),
+        )
+        .expect("the cone lofts at Interval");
+        let world: Vec<Vec<Point3<f64>>> = (sections.iter().zip(&places))
+            .map(|(s, p)| super::canonical_world_points(s, p))
+            .collect();
+        assert_eq!(
+            lofted.seam_edges[0].len(),
+            world[0].len(),
+            "one strut a vertex"
+        );
+        let holds = |p: &Point3<Interval>, q: &Point3<f64>| {
+            [(p.x, q.x), (p.y, q.y), (p.z, q.z)]
+                .iter()
+                .all(|(p, q)| p.lo() <= *q && *q <= p.hi() && p.hi() - p.lo() < 1e-13)
+        };
+        for (j, e) in lofted.seam_edges[0].iter().flatten().enumerate() {
+            let [a, b] = super::edge_points(&lofted.body, e.own().unwrap().first());
+            let (low, high) = (&world[0][j], &world[1][j]);
+            assert!(
+                (holds(&a, low) && holds(&b, high)) || (holds(&b, low) && holds(&a, high)),
+                "strut {j} joins {a:?} and {b:?}, its vertex's points {low:?} and {high:?}"
+            );
         }
     }
 }

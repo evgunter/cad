@@ -50,7 +50,7 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
-    /// Cone; v = slant meters from the apex.
+    /// Cone; v = slant meters from the circle it is held at.
     Cone {
         /// The slope `tan α`.
         slope: geom::ConeSlope<T>,
@@ -60,6 +60,11 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
+    /// Elliptic cylinder; u = the section's eccentric anomaly, v = metres
+    /// along the axis.
+    EllipticCylinder,
+    /// Spheroid; v = parametric latitude.
+    Spheroid,
     /// Torus; v = minor angle (periodic).
     Torus {
         /// The major radius R.
@@ -87,8 +92,12 @@ impl<T: Real> Chart<T> {
         let kind = match inverse.arm() {
             ChartArm::Plane => return None,
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
-            ChartArm::Cone { slope } => ChartKind::Cone { slope },
+            ChartArm::Cone(cone) => ChartKind::Cone {
+                slope: cone.slope(),
+            },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
+            ChartArm::EllipticCylinder { .. } => ChartKind::EllipticCylinder,
+            ChartArm::Spheroid { .. } => ChartKind::Spheroid,
             ChartArm::Torus { major, minor } => ChartKind::Torus { major, minor },
             ChartArm::Spindle { major, minor } => ChartKind::Spindle { major, minor },
         };
@@ -99,8 +108,8 @@ impl<T: Real> Chart<T> {
         })
     }
 
-    /// The surface's placement: its axis point (apex, centre or
-    /// origin), axis and seam ([`geom::Surface::frame`]).
+    /// The surface's placement: its axis point (a cone's held point, a
+    /// centre or an origin), axis and seam ([`geom::Surface::frame`]).
     pub fn frame(&self) -> &geom::Frame<T> {
         self.inverse.frame()
     }
@@ -112,7 +121,7 @@ impl<T: Real> Chart<T> {
     ///
     /// Kind-free on purpose: it reads the POINT, not the surface
     /// parameters, so the cone — whose radius varies along the loop as
-    /// `v·sin α` rather than sitting in `ChartKind` — needs no special
+    /// `r + v·sin α` rather than sitting in `ChartKind` — needs no special
     /// case, and a point on the axis correctly reports 0.
     pub fn radial(&self, p: Point3<T>) -> T {
         let (x, y) = self.frame().in_plane(p);
@@ -122,36 +131,43 @@ impl<T: Real> Chart<T> {
     /// The v counterpart of [`Self::radial`]: `|∂S/∂v|`, the length
     /// one unit of the chart's v coordinate displaces a point by.
     ///
-    /// Constant per kind because v is either already a length
+    /// One length for the whole chart where v is already a length
     /// (cylinder — axial metres; cone — slant metres, both
     /// `|∂S/∂v| = 1`) or an angle turning on a fixed radius (sphere —
-    /// latitude on `r`; torus, spindle — minor angle on `r`). u needs the point
-    /// because its lever arm is the *distance from the axis*, which
-    /// varies over a cone and a sphere; v's does not, so this takes
-    /// none.
+    /// latitude on `r`; torus, spindle — minor angle on `r`), so this
+    /// takes no point, as u's lever does: that is the *distance from
+    /// the axis*, which varies over a cone and a sphere. `None` on a
+    /// spheroid, whose `|∂S/∂v|` runs between its two radii with the
+    /// latitude, so no one length levers its `v`.
     ///
     /// Together `(radial(p), v_lever())` convert a UV discrepancy into
     /// metres, which is the only honest unit to compare against ε.
-    pub fn v_lever(&self) -> T {
+    pub fn v_lever(&self) -> Option<T> {
         match self.kind {
-            ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => T::one(),
-            ChartKind::Sphere { r } => r,
-            ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => minor,
+            ChartKind::Cylinder { .. } | ChartKind::EllipticCylinder | ChartKind::Cone { .. } => {
+                Some(T::one())
+            }
+            ChartKind::Sphere { r } => Some(r),
+            ChartKind::Spheroid => None,
+            ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => Some(minor),
         }
     }
 
     /// **Whether the chart's domain wraps in `v`**: the torus's minor
     /// angle does; a spindle sheet's is closed between its apexes, and a
-    /// sphere's latitude spans `[−π/2, π/2]` without wrapping. This is
-    /// not whether `S` is periodic in `v` (`geom::Surface::angle_periods`,
-    /// which answers `τ` for a sphere's latitude too, as a lifted copy
-    /// reads it): the two questions differ on the sphere and the spindle.
+    /// sphere's or a spheroid's latitude spans `[−π/2, π/2]` without
+    /// wrapping. This is not whether `S` is periodic in `v`
+    /// (`geom::Surface::angle_periods`, which answers `τ` for a sphere's
+    /// latitude too, as a lifted copy reads it): the two questions differ
+    /// on the sphere and the spindle.
     pub fn v_domain_wraps(&self) -> bool {
         match self.kind {
             ChartKind::Torus { .. } => true,
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
+            | ChartKind::Spheroid
             | ChartKind::Spindle { .. } => false,
         }
     }
@@ -193,10 +209,11 @@ impl<T: Decide> Chart<T> {
 
 impl Chart<f64> {
     /// The chart's singular points with their v values: the list
-    /// [`geom_brep::chart_singularity::singular_points`] states (sphere
-    /// poles, cone apex, a spindle sheet's apexes at `v = ±v*`; empty
-    /// otherwise). A horn's apexes are one cusp at `v = ±π`, listed at
-    /// both copies: which one a face reaches is its lift's `v` there.
+    /// [`geom_brep::chart_singularity::singular_points`] states (a sphere's
+    /// or a spheroid's poles, a cone's apex ([`geom::Cone::apex_v`]), a spindle sheet's apexes at `v =
+    /// ±v*`; empty otherwise). A horn's apexes are one cusp at `v = ±π`,
+    /// listed at both copies: which one a face reaches is its lift's `v`
+    /// there.
     pub fn poles(&self) -> Vec<(Point3<f64>, f64)> {
         use geom_brep::chart_singularity::Singularity;
         let v_star = || match self.kind {
@@ -204,6 +221,8 @@ impl Chart<f64> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
+            | ChartKind::Spheroid
             | ChartKind::Torus { .. } => {
                 unreachable!("Chart::poles: only a spindle sheet has sheet apexes")
             }
@@ -214,7 +233,10 @@ impl Chart<f64> {
                 let v = match which {
                     Singularity::North => core::f64::consts::FRAC_PI_2,
                     Singularity::South => -core::f64::consts::FRAC_PI_2,
-                    Singularity::Apex => 0.0,
+                    Singularity::Apex => match self.surface {
+                        Surface::Cone(cone) => cone.apex_v(),
+                        _ => unreachable!("Chart::poles: only a cone has an apex"),
+                    },
                     Singularity::SheetApexUp => v_star(),
                     Singularity::SheetApexDown => -v_star(),
                     // `Chart::of` admits the analytic kinds alone.
@@ -246,20 +268,52 @@ mod tests {
 
     #[test]
     fn cone_mirror_nappe_u_of() {
-        let chart = Chart::of(&Surface::Cone {
-            frame: geom::Frame::new(
+        let chart = Chart::of(&Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        })
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )))
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
         assert!(
             (u - core::f64::consts::PI).abs() < 1e-12,
             "expected pi, got {u}"
         );
+    }
+
+    /// **A cone's pole is its apex, at the `v` the chart has there**,
+    /// wherever the cone is held: that `v` evaluates to the apex at every
+    /// `u`.
+    #[test]
+    fn a_cones_pole_is_its_apex_wherever_it_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let frame =
+                |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = geom::Radius::fixture(1.0 + k * h, geom_core::Tol::witness());
+                geom::Cone::at_circle(frame(h), radius, slope)
+            };
+            let far = 4.0 * f64::EPSILON / k;
+            for cone in [
+                geom::Cone::at_apex(frame(-1.0 / k), slope),
+                circle(0.0),
+                circle(0.5),
+            ] {
+                let surface = Surface::Cone(cone);
+                let poles = Chart::of(&surface).unwrap().poles();
+                let [(p, v)] = poles[..] else {
+                    panic!("one apex: {poles:?}")
+                };
+                for u in [0.0, 2.0] {
+                    let off = surface.eval(u, v).distance(p);
+                    assert!(off <= far, "k = {k:e}, {:?}: {off:e} off", cone.hold());
+                }
+            }
+        }
     }
 
     /// **A sheet's poles are its own apexes**: each pole's `v` evaluates,
@@ -323,9 +377,11 @@ mod tests {
     /// different points. On a 45° cone from the origin, radius = height.
     #[test]
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
-        let c = z_chart(|apex, axis, u_ref| Surface::Cone {
-            frame: geom::Frame::new(apex, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        let c = z_chart(|apex, axis, u_ref| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            ))
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));
@@ -371,19 +427,26 @@ mod tests {
     /// The lever arms are the chart's own, and the two axes take
     /// different ones for a reason the type carries: u's varies over a
     /// cone and a sphere because it is the point's distance from the
-    /// axis, and v's does not.
+    /// axis, and v's is one length for the chart, or none: a spheroid's
+    /// changes with the latitude.
     #[test]
     fn the_two_axes_take_the_levers_their_charts_state() {
         let sphere = z_chart(|center, axis, u_ref| Surface::Sphere {
             frame: geom::Frame::new(center, axis, u_ref),
             radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
         });
-        assert!((sphere.v_lever() - 3.0).abs() < 1e-15);
+        assert!((sphere.v_lever().unwrap() - 3.0).abs() < 1e-15);
         assert!((sphere.radial(Point3::new(3.0, 0.0, 0.0)) - 3.0).abs() < 1e-15);
         assert!(
             sphere.radial(Point3::new(0.0, 0.0, 3.0)).abs() < 1e-15,
             "a pole"
         );
+        let spheroid = z_chart(|center, axis, u_ref| Surface::Spheroid {
+            frame: geom::Frame::new(center, axis, u_ref),
+            radii: geom::SpheroidRadii::fixture(3.0, 1.0, geom_core::Tol::witness()),
+        });
+        assert!(spheroid.v_lever().is_none(), "{:?}", spheroid.v_lever());
+        assert!((spheroid.radial(Point3::new(3.0, 0.0, 0.0)) - 3.0).abs() < 1e-15);
     }
 
     /// A plane is out of the chart's domain: it carries no chart, so

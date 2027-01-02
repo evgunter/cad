@@ -112,7 +112,6 @@ from pncad import (
     RoleRead,
     SegTag,
     CheckId,
-    VarDecl,
     VarName,
     Workspace,
     content_pin,
@@ -284,6 +283,25 @@ class TestBenchLayout(BenchWorkspace):
             delta=1e-12,
         )
 
+    def test_a_pattern_without_the_mark_is_refused_at_an_instance(self):
+        """The part's own pattern matches nothing at its instance, whose
+        names all have the mark, and an empty list would say that the copy
+        has no cap."""
+        doc = Doc("pncad-unmarked-pattern")
+        post_i = self.pinned(doc, self.post_ref)
+        ev = evaluate(doc, resolver=self.ws)
+        for ask in (
+            lambda pat: ev.select(post_i, pat),
+            lambda pat: ev.select_where(post_i, pat, []),
+        ):
+            with self.assertRaises(pncad.SelectRefusal) as caught:
+                ask(cap_selector(CapEnd.End))
+            self.assertEqual(caught.exception.reason, "unmarked")
+            self.assertIn("OfPart", str(caught.exception))
+            self.assertEqual(
+                ask(cap_selector(CapEnd.End, PART_FACE)), [caught.exception.name]
+            )
+
     def test_a_mate_head_stands_on_a_patterned_copy(self):
         """The mate side of the scene's placed family, measured — NOT
         the scene, which declares nothing.
@@ -297,20 +315,16 @@ class TestBenchLayout(BenchWorkspace):
         """
         doc = Doc("pncad-mate-onto-pattern")
         post_i = self.pinned(doc, self.post_ref)
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(PATTERN_COUNT)))
-        family = doc.insert(
-            Node.linear_pattern(
-                VarName("k"),
-                post_i,
-                doc.world,
-                [("y", Formula.length_in(SHELF_LENGTH, m))],
-            )
+        family = doc.linear_pattern(
+            PATTERN_COUNT,
+            post_i,
+            doc.world,
+            [("y", Formula.length_in(SHELF_LENGTH, m))],
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
         first = doc.place(family[0], doc.world, Placed.identity())
         shelf_i = doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         ev = evaluate(doc, resolver=self.ws)
-        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member])))
+        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member, SegTag.OfPart])))
         bottom = one(ev.select(shelf_i, cap_selector(CapEnd.Start, PART_FACE)))
         joint, values = rest(
             doc, shelf_i, (shelf_i, bottom), (first, cap), SHELF_ON_POST
@@ -622,7 +636,7 @@ class TestBenchStand(BenchWorkspace):
             [m.variant for m in doc.last_maintenance], ["anonymous_var_removed"] * 6
         )
 
-        self.ws.create(outcome.part)
+        self.ws.create(outcome.part, missing="refuse")
         spliced = pncad.inline(outcome.remainder, outcome.instance, self.ws)
         self.assertEqual(
             {m.variant for m in spliced.doc.last_maintenance} - {"anonymous_var_removed"},
@@ -993,7 +1007,7 @@ class TestAssemblyRefusals(BenchWorkspace):
         # the old version, which the store kept, and is never silently
         # retargeted.
         taller = bench_scene.post(height=POST_HEIGHT * 2)
-        self.ws.resave(taller, replaces=self.post_ref.pin)
+        self.ws.resave(taller, replaces=self.post_ref.pin, missing="refuse")
         self.assertEqual(self.ws.current_pin(self.post.id), content_pin(taller))
         self.assertTrue(evaluate(doc, resolver=self.ws).succeeded(post_i))
         self.assertEqual(content_pin(self.ws.resolve(self.post_ref)), self.post_ref.pin)
@@ -1033,9 +1047,9 @@ class TestAssemblyRefusals(BenchWorkspace):
         doc.insert(Node.instantiate_part(unsaved, doc.world))
         doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         for save in (
-            lambda **kw: self.ws.create(doc, **kw),
-            lambda **kw: self.ws.save_at(doc, "anyway.pncad", replaces="overwrite", **kw),
-            lambda **kw: self.ws.save_as_new_document(doc, "fork.pncad", **kw),
+            lambda **kw: self.ws.create(doc, missing="refuse", **kw),
+            lambda **kw: self.ws.save_at(doc, "anyway.pncad", replaces="overwrite", missing="refuse", **kw),
+            lambda **kw: self.ws.save_as_new_document(doc, "fork.pncad", missing="refuse", **kw),
         ):
             with self.assertRaises(pncad.WorkspaceError) as caught:
                 save()
@@ -1133,7 +1147,7 @@ class TestPinUpdateDoor(BenchWorkspace):
     def thicker_shelf(self):
         """The shelf, changed on disk. Same id, new content, new pin."""
         thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 2)
-        self.ws.resave(thicker, replaces=self.shelf_ref.pin)
+        self.ws.resave(thicker, replaces=self.shelf_ref.pin, missing="refuse")
         return thicker
 
     def test_update_references_reads_no_store_and_takes_the_pin_as_given(self):
@@ -1186,7 +1200,7 @@ class TestPinUpdateDoor(BenchWorkspace):
         # snapshot, not a subscription. This is the contract stated at
         # the door, executed.
         second = bench_scene.shelf(thickness=SHELF_THICKNESS * 3)
-        self.ws.resave(second, replaces=content_pin(first))
+        self.ws.resave(second, replaces=content_pin(first), missing="refuse")
         for edit in edits:
             doc.apply(edit)
         self.assertEqual(doc.reference(shelf_i).pin, content_pin(first))
@@ -1262,7 +1276,7 @@ class TestRefactorings(BenchWorkspace):
         self.assertEqual(outcome.part.node_kind(assembled), "assemble")
         self.assertEqual([b for _, b in outcome.node_map], carried)
 
-        self.ws.create(outcome.part)
+        self.ws.create(outcome.part, missing="refuse")
         spliced = pncad.inline(outcome.remainder, outcome.instance, self.ws)
         self.assertEqual([a for a, _ in spliced.node_map], outcome.part.order())
         landed = {b for _, b in spliced.node_map}
@@ -1296,7 +1310,7 @@ class TestRefactorings(BenchWorkspace):
         self.assertEqual(outcome.remainder.interface(outcome.instance).crossings, [])
 
         # Persisting is the STORE's write side, not the refactoring's.
-        self.ws.create(outcome.part)
+        self.ws.create(outcome.part, missing="refuse")
         self.assertEqual(self.volume(outcome.remainder), before)
 
         spliced = pncad.inline(outcome.remainder, outcome.instance, self.ws)
@@ -1356,7 +1370,7 @@ class TestRefactorings(BenchWorkspace):
         pose = part.slot(cut, "tool")
         part.apply(DocEdit.rename_var(pose, VarName("cut_plane")))
         part.apply(DocEdit.delete_node(cut))
-        self.ws.create(part)
+        self.ws.create(part, missing="refuse")
         host = Doc("unread-pose-host")
         instance = host.insert(Node.instantiate_part(DocRef(part.id, content_pin(part)), host.world))
         with self.assertRaises(pncad.InlineError) as caught:
@@ -1563,7 +1577,7 @@ class TestNestedAcrossTheSeam(BenchWorkspace):
             ],
         )
         assemble_world_copies(doc)
-        self.ws.create(doc)
+        self.ws.create(doc, missing="refuse")
         return DocRef(doc.id, content_pin(doc))
 
     def test_two_nested_stands_assemble_in_the_outer_document(self):
@@ -1637,7 +1651,7 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
         self.post.apply(
             DocEdit.set_param(extrude, "distance", Formula.length_in(POST_HEIGHT + 0.1, m))
         )
-        self.ws.resave(self.post, replaces=self.post_ref.pin)
+        self.ws.resave(self.post, replaces=self.post_ref.pin, missing="refuse")
         for edit in pncad.update_references(doc, self.post.id, content_pin(self.post)):
             doc.apply(edit)
         evaluate(doc, resolver=self.ws).value(mate.placement)
@@ -1687,15 +1701,15 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
         self.assertNotEqual(plus, MateValue(Coord.slide("y"), 0.1 * m))
 
     def test_a_vanished_face_refuses_where_the_placement_evaluates(self):
-        # The post's own cap, as the instance's copy carries it verbatim,
-        # re-headed at a node the post does not have: the shape of a
+        # The post's own cap under the instance's mark, re-headed there
+        # at a node the post does not have: the shape of a
         # name whose face an edit removed.
         import json
 
         probe = Doc("from-face-vanished-probe")
         probe_i = self.pinned(probe, self.post_ref)
         spelled = json.loads(self.instance_face(probe, probe_i, CapEnd.End))
-        spelled["node"] = "0:0000000000000063"
+        spelled["path"][0]["OfPart"]["node"] = "0:0000000000000063"
         # The door is structural, so the mate is admitted; the pose it
         # reads does not evaluate, which is the placement's refusal.
         doc, _, shelf_i, mate, _ = self.seated(

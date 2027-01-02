@@ -215,7 +215,7 @@ fn meets<T: Decide>(p: T, bounds: &[[(f64, f64, usize); 2]]) -> Option<bool> {
             o,
         );
         super::Leaving::halves(
-            geom_core::UnitVec3::squared(v),
+            geom_core::UnitVec3::along(v),
             Some(lift([0.0; 3])),
             (reach, reach),
             true,
@@ -328,6 +328,46 @@ fn each_question_has_the_words_its_readings_had() {
         (
             crate::boolean::vtxfac::PartnerSideRead::Side.erased(),
             crate::bound_side::BoundSideRead::ChordSide.erased(),
+        ),
+        (
+            geom_brep::EndRunRead::Throughout.erased(),
+            geom_brep::EndRunRead::Run.erased(),
+        ),
+        (
+            geom_brep::MeetRead::OnFirst.erased(),
+            geom_brep::EndRunRead::Run.erased(),
+        ),
+        (
+            geom_brep::MeetRead::OnSecond.erased(),
+            geom_brep::EndRunRead::Run.erased(),
+        ),
+        (
+            geom_brep::MeetRead::Alike.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::Whole.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::Crosses.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::FirstFlank.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::SecondFlank.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::BesideRun.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::TookIn.erased(),
+            geom_brep::MeetRead::Meets.erased(),
         ),
     ];
     let mute: Vec<_> = pairs

@@ -51,8 +51,9 @@ impl Pose {
         }
     }
 
-    /// Whether it turns the drum's axis off `z`, where the split refuses
-    /// at `Interval` ([`sliver`]).
+    /// Whether it turns the drum's axis off `z`, where the section's edge is
+    /// wider at `Interval` than the least ε
+    /// (`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
     #[must_use]
     pub const fn turns_the_axis(self) -> bool {
         match self {
@@ -161,30 +162,13 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str, tol: Tol) -> Vec<Posed<T>> {
 
 /// The piece of the drum on the normal's side of the plane through the
 /// pose's origin: the sliver, as `above` splits it off (`topo::split`,
-/// handed in: a fixture at the root names no engine's door). `None` where
-/// the split refuses at `Interval` in a pose that turns the drum's axis off
-/// `z`, as it does at its ring path's turn
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
-/// every other pose splits.
+/// handed in: a fixture at the root names no engine's door).
 pub fn sliver<T: AtRestPolicy>(
     p: &Posed<T>,
-    interval: bool,
     above: impl Fn(&T::Finished, Point3<T>, Vec3<T>) -> Result<Body<T>, String>,
-) -> Option<Body<T>> {
-    let body = match above(&p.drum, p.origin, p.normal) {
-        Ok(body) => body,
-        Err(read) => {
-            assert!(
-                interval
-                    && p.pose.turns_the_axis()
-                    && read.starts_with("Join(Escalated")
-                    && read.contains(crate::RingPathRead::Turn.key()),
-                "{}: splits: {read}",
-                p.what
-            );
-            return None;
-        }
-    };
+) -> Body<T> {
+    let body = above(&p.drum, p.origin, p.normal)
+        .unwrap_or_else(|read| panic!("{}: splits: {read}", p.what));
     assert_eq!(
         (
             body.vertices().count(),
@@ -195,5 +179,5 @@ pub fn sliver<T: AtRestPolicy>(
         "{}: one vertex, two edges, three faces",
         p.what
     );
-    Some(body)
+    body
 }

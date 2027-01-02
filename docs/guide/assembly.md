@@ -30,6 +30,9 @@ its version.
 - A save names the head it replaces (`replaces=`), and refuses if
   somebody else has saved meanwhile. Where there is no head yet, write
   `replaces="overwrite"`.
+- A save says what to do if the document pins a version that is held
+  nowhere (`missing=`). With `"refuse"` nothing is written. With `"keep"`
+  the document is saved anyway, and that version stays not held.
 
 ```python
 import tempfile
@@ -64,8 +67,8 @@ store = Workspace(tempfile.mkdtemp())
 
 post = prism("bench-post", 0.12, 0.12, 0.5)
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 assert len(store) == 2
 assert set(store.documents()) == {post.id, shelf.id}
 
@@ -78,7 +81,7 @@ assert store.resolve(shelf_ref).id == shelf.id
 thicker = prism("bench-shelf", 0.9, 0.30, 0.08)
 assert thicker.id == shelf.id, "same seed, same part"
 assert content_pin(thicker) != content_pin(shelf)
-store.resave(thicker, replaces=content_pin(shelf))
+store.resave(thicker, replaces=content_pin(shelf), missing="refuse")
 
 # The old reference is not retargeted onto it: the store kept the
 # version it names, and serves that.
@@ -108,7 +111,7 @@ except WorkspaceError as refusal:
 # A save naming a head that has since moved refuses, and writes
 # nothing: another writer's save is never overwritten unread.
 try:
-    store.resave(shelf, replaces=content_pin(shelf))
+    store.resave(shelf, replaces=content_pin(shelf), missing="refuse")
     raise AssertionError("expected a typed refusal")
 except WorkspaceError as refusal:
     assert refusal.variant == "head_moved"
@@ -189,8 +192,12 @@ block's, as `top` does here. If a side is later drafted, the block stays
 seated with its edge on the line.
 
 `doc.finer_mate(held, by)` writes the one mate from two that you would
-otherwise state apart, or raises `NoFinerMate` where no one mate says
-both. Its `variant` says why:
+otherwise state apart: two plane mates make a flag, a plane and an axis
+that crosses it make a pivot, and a plane and an axis read off an edge of
+its own face make a flag. It raises `NoFinerMate` where no one mate says
+both. The one exception is a face with its edge where the plane mate
+stands off: the two edges then stand off by as much, one over the other,
+and are not on one line. The refusal's `variant` says why:
 
 - `mates_opposite`: the two face opposite ways. Write the other sense in
   one of them.
@@ -249,9 +256,10 @@ bundle back.
 
 ### Naming a face of an instance
 
-`Evaluation.select`, asked of the instance, gives the name. Two
-instances of one part give their faces the same names, and the node you
-read says which copy is meant.
+`Evaluation.select`, asked of the instance, gives the name. An
+instance marks each name of its copy as its own, so two instances of one
+part share no name. A pattern says the mark as an `OfPart` segment over the
+part's own name, and one that leaves it out raises `SelectRefusal`.
 
 ```python
 import tempfile
@@ -300,12 +308,12 @@ def prism(seed, width, depth, height):
 def instance_cap(ev, instance, side):
     """One instance's cap face, read at the instance.
 
-    The part's own cap name: the part's placement copies its body's
-    names as they are, and the instance copies the part's product as
-    it is. Nothing reads inside a name.
+    The part's own cap name under the instance's mark. Nothing reads
+    inside a name.
     """
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    found = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
+    found = ev.select(instance, Selector.of(marked))
     assert len(found) == 1, f"expected one face, got {found}"
     return found[0]
 
@@ -313,8 +321,8 @@ def instance_cap(ev, instance, side):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 post_ref = DocRef(post.id, content_pin(post))
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 
@@ -491,8 +499,8 @@ def prism(seed, width, depth, height):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 
 # The flat-pack layout: a post and the shelf beside it, nothing
 # touching. No mates between them: each instance is pinned to the
@@ -569,7 +577,7 @@ def prism(seed, width, depth, height):
 
 store = Workspace(tempfile.mkdtemp())
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(shelf)
+store.create(shelf, missing="refuse")
 
 layout = Doc("bench-layout")
 shelf_i = layout.insert(Node.instantiate_part(DocRef(shelf.id, content_pin(shelf)), layout.world))
@@ -687,7 +695,8 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    (found,) = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
+    (found,) = ev.select(instance, Selector.of(marked))
     return found
 
 
@@ -708,8 +717,8 @@ def rest(doc, placement, on, to, slides):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 post_ref = DocRef(post.id, content_pin(post))
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 
@@ -830,15 +839,16 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    (found,) = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
+    (found,) = ev.select(instance, Selector.of(marked))
     return found
 
 
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 post_ref = DocRef(post.id, content_pin(post))
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 
@@ -1038,8 +1048,8 @@ def prism(seed, width, depth, height):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", 0.12, 0.12, 0.5)
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 
 layout = Doc("bench-layout")
 post_i = layout.insert(Node.instantiate_part(DocRef(post.id, content_pin(post)), layout.world))
@@ -1077,7 +1087,7 @@ assert outcome.remainder.interface(outcome.instance).crossings == []
 
 # Persisting is the store's job, and then the remainder measures the
 # same material through one more document boundary.
-store.create(outcome.part)
+store.create(outcome.part, missing="refuse")
 assert volume(outcome.remainder) == before
 
 # ...and inlining it back returns the material exactly: the part's
@@ -1160,7 +1170,7 @@ def prism(seed, width, depth, height):
 
 store = Workspace(tempfile.mkdtemp())
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(shelf)
+store.create(shelf, missing="refuse")
 old_pin = content_pin(shelf)
 
 doc = Doc("bench-layout")
@@ -1170,7 +1180,7 @@ first = doc.insert(Node.instantiate_part(DocRef(shelf.id, old_pin), doc.world))
 # NEW version while the first still names the old one. That is a
 # staged migration, and it is a legal state: the store holds both.
 thicker = prism("bench-shelf", 0.9, 0.30, 0.08)
-store.resave(thicker, replaces=old_pin)
+store.resave(thicker, replaces=old_pin, missing="refuse")
 new_pin = content_pin(thicker)
 second = doc.insert(Node.instantiate_part(DocRef(shelf.id, new_pin), doc.world))
 

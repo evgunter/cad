@@ -84,7 +84,7 @@ fn cone_face_with_tan(body: &Body<f64>, tan_a: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(Surface::Cone { slope, .. }) if (slope.get() - tan_a).abs() < 1e-9
+                Ok(Surface::Cone(cone)) if (cone.slope().get() - tan_a).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)
@@ -114,7 +114,7 @@ fn plane_face(body: &Body<f64>, y: f64) -> FaceKey {
 /// The body's one cone face.
 fn cone_face(body: &Body<f64>) -> FaceKey {
     body.faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .expect("the fixture has a cone face")
 }
@@ -311,10 +311,12 @@ fn the_radius_floor_refuses_typed() {
 }
 
 /// **A cone moves against a cone.** The rim between two coaxial cones is
-/// a section the general rung marches, and the moved cone's follows it:
-/// a fit of the circle where `r = 0.8 − 2z/3 + 0.05·√(1 + 4/9)` meets
-/// `r = 0.75 − z/2`, up the untouched cone. The body is the outer walls'
-/// two frusta less the bore.
+/// one of the circles their section value lists in closed form, and the
+/// moved cone's follows it: the circle where
+/// `r = 0.8 − 2z/3 + 0.05·√(1 + 4/9)` meets `r = 0.75 − z/2`, up the
+/// untouched cone, stored as a circle. The body is the outer walls' two
+/// frusta less the bore. A rim stored as a fit (the general rung's march):
+/// red.
 #[test]
 fn a_cone_moves_along_its_cone_neighbour() {
     let tol = Tol::witness();
@@ -335,6 +337,11 @@ fn a_cone_moves_along_its_cone_neighbour() {
         })
         .count();
     assert_eq!(on_rim, 1, "the rim's vertex stands at r {rim}, height {z}");
+    let radii = circle_radii(&body);
+    assert!(
+        radii.iter().any(|r| (r - rim).abs() < 1e-12),
+        "the rim is stored as a circle of radius {rim}: {radii:?}"
+    );
     let frustum =
         |a: f64, b: f64, h: f64| core::f64::consts::PI * h * (a * a + a * b + b * b) / 3.0;
     let want = frustum(foot, rim, z) + frustum(rim, 0.4, 0.7 - z) - frustum(0.4, 0.4, 0.7);
@@ -342,7 +349,7 @@ fn a_cone_moves_along_its_cone_neighbour() {
         .unwrap()
         .enclosure
         .volume;
-    // The rim is a fit within ε, over walls of 6 m² at most.
+    // The volume's own reading, within ε over walls of 6 m² at most.
     assert!(
         (got - want).abs() < 1e-9 + 6.0 * tol.eps(),
         "{got}, want {want}"
@@ -369,14 +376,14 @@ fn the_routed_cone_reaches_past_c5_and_its_rims_stay_on_the_cylinders() {
     )
     .expect("the cone moves between its untouched cylinders");
     let cone = body.face_surface(face).cloned().expect("the moved cone");
-    let geom::Surface::Cone { frame, slope, .. } = cone else {
+    let geom::Surface::Cone(cone) = cone else {
         panic!("the moved face is a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let on_cone = |p: geom_core::Point3<f64>| {
         let w = p - apex;
         let h = w.dot(axis);
-        ((w - axis * h).norm() - h.abs() * slope.get()).abs() < 1e-9
+        ((w - axis * h).norm() - h.abs() * cone.slope().get()).abs() < 1e-9
     };
     let cylinders: Vec<f64> = body
         .faces()
@@ -523,7 +530,7 @@ fn the_fitted_lane_refuses_at_a_seam_with_a_held_spline_wall() {
             geom_core::WorkAllowance::ONE,
         )
         .expect_err("a fitted face's shared seam has nowhere to go");
-        common::approx::assert_seam_verdict("planar prism", false, d, &e);
+        common::approx::assert_seam_verdict("planar prism", d, &e);
         assert_eq!(
             format!("{:?}", body.faces().collect::<Vec<_>>()),
             format!("{:?}", before.faces().collect::<Vec<_>>()),
@@ -669,7 +676,7 @@ fn an_offset_keeps_the_same_rows_on_a_turned_body() {
             for k in 0..8 {
                 let turn = geom_core::RigidMotion::rotation_about_axis(
                     geom_core::Point3::new(0.3, -1.2, 0.7),
-                    geom_core::UnitVec3::squared(geom_core::Vec3::new(
+                    geom_core::UnitVec3::along(geom_core::Vec3::new(
                         0.3,
                         -0.7,
                         0.2 + 0.1 * f64::from(k),

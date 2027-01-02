@@ -37,7 +37,7 @@ fn above<T: AtRestPolicy>(
 /// The CONIC row whose `Interval` width [`the_sections_interval_width`]
 /// pins.
 const CONIC: &str =
-    "work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
+    "work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
 
 /// The half-width the minted section edge's residual on the drum's wall
 /// reaches at `Interval`, in the poses that turn the drum's axis off `z`
@@ -52,8 +52,8 @@ fn section_width(pose: Pose) -> Option<f64> {
 
 /// Whether the pose's split is pinned refusing on the section's
 /// `Interval` width: at `Interval`, where that width ([`section_width`])
-/// is past the band's zero. Everywhere else the row reads the fixture's
-/// [`sliver`], which excuses only the ring path's turn.
+/// is past the band's zero. Everywhere else the split builds the fixture's
+/// [`sliver`].
 fn pinned<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> bool {
     interval && section_width(p.pose).is_some_and(|width| width > tol().eps())
 }
@@ -91,20 +91,18 @@ fn requires_the_pinned_refusal<T: AtRestPolicy>(p: &Posed<T>) {
 /// `±1.178e-12` (sample 6); the mirrored pose's run to `±2.72e-12`
 /// (sample 6), so its refusal starts near `ε = 2.7·10⁻¹²`. Where ε is
 /// past a pose's width the same residuals sit inside the band (the
-/// turned pose's at the least ε, both at `ε ≥ 10⁻⁹`), and the split
-/// refuses later, at its ring path's turn, where the fixture's
-/// [`sliver`] excuses it; neither pose builds at `Interval` at any `ε`,
-/// so this pin costs no `Embedded` reading. The width is the construction's ([`CONIC`], traced for
+/// turned pose's at the least ε, both at `ε ≥ 10⁻⁹`), and the split builds.
+/// The width is the construction's ([`CONIC`], traced for
 /// `work/embedcorner/main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed.md`).
 /// [`requires_the_pinned_refusal`] requires this refusal of each pose
 /// whose width is past ε and reds when it builds or refuses otherwise; the
-/// row then skips the pose, as the fixture's [`sliver`] skips a refusal.
+/// row then skips the pose.
 ///
 /// **Remove this pin when that row lands** (with [`pinned`],
 /// [`requires_the_pinned_refusal`], [`enclosure`] and [`CONIC`]; the
 /// fixture is untouched): once it narrows the anchor
-/// and the parameter read off it, the turned pose reaches the ring
-/// path's turn at every ε; the mirrored one needs the parameter read narrowed too,
+/// and the parameter read off it, the turned pose builds at every ε; the
+/// mirrored one needs the parameter read narrowed too,
 /// since it carries a second width past the band on the split plane
 /// `4v1` (`CertifyRead::OnSurface2`, `±1.02e-12` once the wall's narrows).
 fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> bool {
@@ -153,15 +151,13 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// **A sliver whose wall closes a lens at one vertex reads its wall
 /// against both its neighbours in every pose**: the crescent against the
 /// cap and against the section is embedded, as built, turned, a hundred
-/// units out and mirrored at `f64`, and as built and a hundred units out
-/// at `Interval`, where the turned and mirrored drums refuse the split
-/// itself ([`sliver`]; pinned on the section's width where that is past
-/// ε, [`requires_the_pinned_refusal`]). The cap against the section,
+/// units out and mirrored, at both scalars, but where the split itself
+/// refuses on the section's width ([`requires_the_pinned_refusal`]). The cap against the section,
 /// tangent at the vertex they share alone, is refused there at once
 /// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
 ///
 /// What it holds is the body's own: that the split builds the sliver of
-/// one vertex, two edges and three faces in every pose but the two named,
+/// one vertex, two edges and three faces in every pose but the pinned,
 /// and the door's three verdicts on it. It does not hold the crescent's
 /// lens reading, which neither crescent pair needs: in each the other
 /// face is read at the vertex and the pair is parted with the crescent
@@ -178,9 +174,7 @@ fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, inter
             requires_the_pinned_refusal(&p);
             continue;
         }
-        let Some(body) = sliver(&p, interval, above) else {
-            continue;
-        };
+        let body = sliver(&p, above);
         let (walls, planes): (Vec<FaceKey>, Vec<FaceKey>) = body
             .faces()
             .map(|(f, _)| f)

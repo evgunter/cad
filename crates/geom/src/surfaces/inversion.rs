@@ -33,7 +33,23 @@
 //!   best iterate the caller reads as a foot and that lands in the cell
 //!   has found that foot, and the cell is settled. One
 //!   that lands elsewhere has found some other cell's foot, which says
-//!   nothing of this one, and the cell is cut again.
+//!   nothing of this one by itself (but see next), and the cell is cut
+//!   again.
+//! - **Proved to hold no foot, or none but the one Newton reached.** On
+//!   a chart whose directions are nearly parallel in space, or beside a
+//!   line the foot lies on, a run from a proved cell's centre lands past
+//!   the cell's edge, and the cell's partials keep no sign until it is
+//!   minute. Interval Newton says more: from the cell's point nearest the
+//!   foot reached, the partials there and the Hessian's enclosure over the
+//!   cell bound where in it a foot can lie, stationary or clamped to a
+//!   side. All of it is read on the cell's own piece of the surface, so a
+//!   foot past a knot line is weighed as one past a halving's line is.
+//!   Where that leaves nowhere, and the foot reached is told apart from the
+//!   cell ([`INVERT_SAME_FOOT`]), the cell is settled. Where it leaves no
+//!   place farther from the foot reached than feet are told apart, that is
+//!   the only foot the cell can hold: the cell is cut again, and a cut of
+//!   it farther than that from the foot is settled with no proof of its
+//!   own.
 //! - **The floor.** A cell none of the above settles is cut, across the
 //!   chart direction it runs farther along in space, until along each
 //!   direction it runs no farther than [`INVERT_FLOOR`] of the radius or
@@ -55,7 +71,8 @@
 //! foot or lies in a patch one was read in, and every patch a floor cell
 //! lies in holds a foot. So no stretch of the surface within the radius
 //! goes unanswered, and an empty answer means no foot is within the
-//! radius. A floor cell Newton does not settle from, in a patch with a
+//! radius, but for one so near it that Newton's rounded copy lies past
+//! it. A floor cell Newton does not settle from, in a patch with a
 //! foot, is not reported: it is that foot's surroundings (a point near a
 //! focal line or a collapsed side of the surface leaves them round its
 //! foot), and it may hold a foot of its own the answer lacks, within the
@@ -96,7 +113,8 @@ pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one
 /// answer (D9): Newton reaches one foot from neighbouring cells to a few
-/// ulps of the parameter, far inside this.
+/// ulps of the parameter, far inside this. So it is also how far past a
+/// cell's edge a foot of the cell may be reached (module docs).
 pub const INVERT_SAME_FOOT: f64 = 1e-9;
 
 /// The share of the radius a cell that is not proved is cut down to in
@@ -221,6 +239,21 @@ struct Cut {
 }
 
 impl Cut {
+    /// The cut's point nearest `x`, in the cut's unit parameter.
+    fn unit(self, x: f64) -> Interval {
+        let (a, b) = (point(self.a), point(self.b));
+        (point(x.clamp(self.a, self.b)) - a) / (b - a)
+    }
+
+    /// Whether every unit parameter of `x` is the chart's no farther from
+    /// `foot` than `slack`.
+    fn near(self, x: Interval, foot: f64, slack: f64) -> bool {
+        let (a, b) = (point(self.a), point(self.b));
+        (a + x * (b - a) - point(foot))
+            .ends()
+            .is_some_and(|gap| -slack <= gap.lo() && gap.hi() <= slack)
+    }
+
     /// Whether each end of the cut is a side of the surface.
     fn sides(self) -> (bool, bool) {
         (
@@ -231,10 +264,17 @@ impl Cut {
 }
 
 /// What the subdivision still holds: a block of knot cells (index ranges
-/// into each direction's), or one cell of a knot cell.
+/// into each direction's), or one cell of a knot cell, its depth, and the
+/// one foot it can hold where a cell it is cut from proved that (module
+/// docs).
 enum Held {
     Block(core::ops::Range<usize>, core::ops::Range<usize>),
-    Cell(Cut, Cut, u32),
+    Cell(Cut, Cut, u32, Option<(f64, f64)>),
+}
+
+/// Whether `x` lies in `[a, b]` or past it by no more than `slack`.
+fn within(x: f64, (a, b): (f64, f64), slack: f64) -> bool {
+    a - slack <= x && x <= b + slack
 }
 
 /// The largest gap along an axis between `p` and the box `[lo, hi]`,
@@ -349,27 +389,29 @@ fn partial(net: &[Vec<Hom>], du: usize, dv: usize) -> Hom {
     hull.unwrap_or([Interval::zero(); 4])
 }
 
+/// The Hessian of `½|h|²` in a cell's unit parameters `(s, t)`.
+#[derive(Clone, Copy)]
+struct Hessian {
+    ss: Interval,
+    st: Interval,
+    tt: Interval,
+}
+
 /// What a cell's enclosures prove of the feet it holds (module docs).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 enum Proved {
     /// No foot.
     Empty,
-    /// One foot at most.
-    One,
+    /// One foot at most, by a Hessian whose determinant keeps a sign: its
+    /// enclosure over the cell.
+    One(Hessian),
     /// Nothing.
     Nothing,
 }
 
-/// What the Bernstein net of a cell proves of the feet of `target` in
-/// it: with `h = S − target`, the partials of `½|h|²` in the cell's unit
-/// parameters, `h·h_s` and `h·h_t`, and its Hessian
-/// `h_a·h_b + h·h_ab`, each enclosed over the cell. `h` is the hull of
-/// the net's own points; its partials follow from the homogeneous
-/// net's by the quotient rule, `h·w = N − target·w`.
-fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, bool)) -> Proved {
-    // The net about the target, `(N − target·w, w)`.
-    let about: Vec<Vec<Hom>> = net
-        .iter()
+/// A cell's Bernstein net about the target, `(N − target·w, w)`.
+fn net_about(net: &[Vec<Hom>], target: [Interval; 3]) -> Vec<Vec<Hom>> {
+    net.iter()
         .map(|row| {
             row.iter()
                 .map(|n| {
@@ -382,7 +424,123 @@ fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, 
                 })
                 .collect()
         })
-        .collect();
+        .collect()
+}
+
+/// A Bernstein row's value and derivative at `x`, by de Casteljau's cuts:
+/// the last two points the cuts leave are the tangent's.
+fn value_and_slope(mut row: Vec<Hom>, x: Interval) -> (Hom, Hom) {
+    #[allow(clippy::cast_precision_loss)]
+    let degree = point((row.len() - 1) as f64);
+    let rest = point(1.0) - x;
+    let cut =
+        |q: &[Hom]| -> Hom { core::array::from_fn(|c| rest * q[0][c] + x * q[q.len() - 1][c]) };
+    while row.len() > 2 {
+        row = row.windows(2).map(cut).collect();
+    }
+    let slope = core::array::from_fn(|c| degree * (row[row.len() - 1][c] - row[0][c]));
+    (cut(&row), slope)
+}
+
+/// The partials of `½|h|²` at one point `(s, t)` of a cell, from its net
+/// about the target ([`net_about`]), in the cell's unit parameters.
+fn gradient(about: &[Vec<Hom>], s: Interval, t: Interval) -> (Interval, Interval) {
+    let (values, slopes): (Vec<Hom>, Vec<Hom>) = about
+        .iter()
+        .map(|row| value_and_slope(row.clone(), t))
+        .unzip();
+    let ((n, ns), (nt, _)) = (value_and_slope(values, s), value_and_slope(slopes, s));
+    let h = [0, 1, 2].map(|c| n[c] / n[3]);
+    let along = |d: Hom| dot(&h, &[0, 1, 2].map(|c| (d[c] - h[c] * d[3]) / n[3]));
+    (along(ns), along(nt))
+}
+
+/// The part of `x` in `[0, 1]`: `None` where there is none, and all of
+/// `[0, 1]` where `x` does not certify.
+fn in_unit(x: Interval) -> Option<Interval> {
+    let (lo, hi) = x
+        .ends()
+        .map_or((0.0, 1.0), |x| (x.lo().max(0.0), x.hi().min(1.0)));
+    (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+}
+
+/// **Where in a cell its feet can lie** (interval Newton, module docs):
+/// boxes of the cell's unit parameters that hold every foot of the target
+/// in it, read from the partials of `f = ½|h|²` at the cell's point `at`
+/// and the enclosure `d2` of its Hessian over the cell.
+///
+/// At a foot `y` a partial of `f` is zero along each direction `y` is not
+/// clamped in, and `∇f(y) − ∇f(x) = H·(y − x)` for a matrix `H` of the
+/// enclosure and any `x` of the cell. So a stationary foot is where that
+/// solves to from `at`; one clamped to a side in one direction is where
+/// the other partial solves to along the side; one clamped in both is a
+/// corner, where neither partial may fall into the cell.
+fn feet_boxes(
+    about: &[Vec<Hom>],
+    at: (Interval, Interval),
+    d2: Hessian,
+    (su, sv): ((bool, bool), (bool, bool)),
+) -> Vec<(Interval, Interval)> {
+    let (at_s, at_t) = at;
+    let partials = |s: Interval, t: Interval| gradient(about, s, t);
+    let mut boxes = Vec::new();
+    // Clamped in neither direction.
+    let (gs, gt) = partials(at_s, at_t);
+    let det = d2.ss * d2.tt - d2.st.powi(2);
+    if let (Some(s), Some(t)) = (
+        in_unit(at_s - (d2.tt * gs - d2.st * gt) / det),
+        in_unit(at_t - (d2.ss * gt - d2.st * gs) / det),
+    ) {
+        boxes.push((s, t));
+    }
+    // The ends of a direction that are sides, each with whether a partial
+    // there can be a clamped foot's: `f` not falling into the cell.
+    let ends = |(low, high): (bool, bool)| {
+        [(low, 0.0, 1.0), (high, 1.0, -1.0)]
+            .into_iter()
+            .filter(|end| end.0)
+            .map(|(_, end, into)| {
+                let clamps =
+                    move |g: Interval| (point(into) * g).ends().is_none_or(|g| g.hi() >= 0.0);
+                (point(end), clamps)
+            })
+    };
+    // Clamped in one direction, stationary along that side.
+    for (side, clamps) in ends(su) {
+        let along = in_unit(at_t - partials(side, at_t).1 / d2.tt);
+        boxes.extend(
+            along
+                .filter(|&t| clamps(partials(side, t).0))
+                .map(|t| (side, t)),
+        );
+    }
+    for (side, clamps) in ends(sv) {
+        let along = in_unit(at_s - partials(at_s, side).0 / d2.ss);
+        boxes.extend(
+            along
+                .filter(|&s| clamps(partials(s, side).1))
+                .map(|s| (s, side)),
+        );
+    }
+    // Clamped in both.
+    for (s, clamps_s) in ends(su) {
+        for (t, clamps_t) in ends(sv) {
+            let (gs, gt) = partials(s, t);
+            if clamps_s(gs) && clamps_t(gt) {
+                boxes.push((s, t));
+            }
+        }
+    }
+    boxes
+}
+
+/// What the Bernstein net of a cell about the target ([`net_about`])
+/// proves of the target's feet in it: with `h = S − target`, the partials
+/// of `½|h|²` in the cell's unit parameters, `h·h_s` and `h·h_t`, and its
+/// Hessian `h_a·h_b + h·h_ab`, each enclosed over the cell. `h` is the
+/// hull of the net's own points; its partials follow from the homogeneous
+/// net's by the quotient rule, `h·w = N − target·w`.
+fn proved(about: &[Vec<Hom>], su: (bool, bool), sv: (bool, bool)) -> Proved {
     let split = |g: Hom| ([g[0], g[1], g[2]], g[3]);
     let hull = |points: &mut dyn Iterator<Item = Interval>| {
         points
@@ -392,11 +550,11 @@ fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, 
     let cells = || about.iter().flatten();
     let w = hull(&mut cells().map(|g| g[3]));
     let h = [0, 1, 2].map(|c| hull(&mut cells().map(|g| g[c] / g[3])));
-    let (gs, ws) = split(partial(&about, 1, 0));
-    let (gt, wt) = split(partial(&about, 0, 1));
-    let (gss, wss) = split(partial(&about, 2, 0));
-    let (gst, wst) = split(partial(&about, 1, 1));
-    let (gtt, wtt) = split(partial(&about, 0, 2));
+    let (gs, ws) = split(partial(about, 1, 0));
+    let (gt, wt) = split(partial(about, 0, 1));
+    let (gss, wss) = split(partial(about, 2, 0));
+    let (gst, wst) = split(partial(about, 1, 1));
+    let (gtt, wtt) = split(partial(about, 0, 2));
     let two = point(2.0);
     let hs = [0, 1, 2].map(|c| (gs[c] - h[c] * ws) / w);
     let ht = [0, 1, 2].map(|c| (gt[c] - h[c] * wt) / w);
@@ -422,7 +580,11 @@ fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, 
     let regular = positive(det) || negative(det);
     let sided = su.0 || su.1 || sv.0 || sv.1;
     if convex || (regular && !sided) {
-        Proved::One
+        Proved::One(Hessian {
+            ss: h11,
+            st: h12,
+            tt: h22,
+        })
     } else {
         Proved::Nothing
     }
@@ -473,7 +635,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             .collect();
         let lifted: Vec<Hom> = points
             .iter()
-            .zip(self.weights())
+            .zip(self.held_weights())
             .map(|(q, w)| {
                 let w = lift(*w);
                 [q[0] * w, q[1] * w, q[2] * w, w]
@@ -488,6 +650,10 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             _ => 0.0,
         };
         let same = (INVERT_SAME_FOOT * width(&su), INVERT_SAME_FOOT * width(&sv));
+        // Whether a foot is told apart from every point of a cell.
+        let apart = |(u, v): (f64, f64), cu: Cut, cv: Cut| {
+            !(within(u, (cu.a, cu.b), same.0) && within(v, (cv.a, cv.b), same.1))
+        };
         let mut out = SurfaceInversion {
             feet: Vec::new(),
             unsettled: Vec::new(),
@@ -501,7 +667,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         // it is settled.
         let mut leaves: Vec<([f64; 4], bool)> = Vec::new();
         while let Some(held) = stack.pop() {
-            let (cu, cv, depth) = match held {
+            let (cu, cv, depth, mut only) = match held {
                 Held::Block(iu, iv) => {
                     // The control points active over the block's knot
                     // cells: the block's piece of the surface lies in
@@ -529,7 +695,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                             a: of.a,
                             b: of.b,
                         };
-                        stack.push(Held::Cell(cut(su[iu.start]), cut(sv[iv.start]), 0));
+                        stack.push(Held::Cell(cut(su[iu.start]), cut(sv[iv.start]), 0, None));
                     } else if iu.len() >= iv.len() {
                         let half = iu.start + iu.len() / 2;
                         stack.push(Held::Block(half..iu.end, iv.clone()));
@@ -541,7 +707,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     }
                     continue;
                 }
-                Held::Cell(cu, cv, depth) => (cu, cv, depth),
+                Held::Cell(cu, cv, depth, only) => (cu, cv, depth, only),
             };
             let net = self
                 .window(cu.of.span, cv.of.span)
@@ -559,8 +725,15 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 return Err(SurfaceInversionRefusal::Budget { cells });
             }
             let rectangle = [cu.a, cu.b, cv.a, cv.b];
-            let what = proved(&net, target, cu.sides(), cv.sides());
-            if what == Proved::Empty {
+            // The one foot the cell can hold is told apart from every
+            // point of it.
+            if only.is_some_and(|foot| apart(foot, cu, cv)) {
+                leaves.push((rectangle, true));
+                continue;
+            }
+            let about = net_about(&net, target);
+            let what = proved(&about, cu.sides(), cv.sides());
+            if matches!(what, Proved::Empty) {
                 leaves.push((rectangle, true));
                 continue;
             }
@@ -593,14 +766,13 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let cuts_u = cu.a < mu && mu < cu.b && cu.b - cu.a > same.0 && run_u > small;
             let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1 && run_v > small;
             let floor = depth >= INVERT_DEPTH || !(cuts_u || cuts_v);
-            if what == Proved::One || floor {
+            if matches!(what, Proved::One(_)) || floor {
                 // At the floor a foot lies within what the chart tells
                 // apart of its cell. Above it a proved cell's lies in it,
                 // and one just past an edge can be the next cell's.
                 let slack = if floor { same } else { (0.0, 0.0) };
-                let within =
-                    |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
-                let landed = foot(self.project_from_seed(p, mu, mv)).filter(|foot| {
+                let reached = foot(self.project_from_seed(p, mu, mv));
+                let landed = reached.filter(|foot| {
                     within(foot.u, (cu.a, cu.b), slack.0) && within(foot.v, (cv.a, cv.b), slack.1)
                 });
                 if let Some(foot) = &landed {
@@ -619,6 +791,26 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     leaves.push((rectangle, landed.is_some()));
                     continue;
                 }
+                // What the foot reached says of the cell it is not in: that
+                // the cell holds none, or at most that one.
+                if let (None, Proved::One(d2), Some(foot)) = (only, what, reached) {
+                    let boxes = feet_boxes(
+                        &about,
+                        (cu.unit(foot.u), cv.unit(foot.v)),
+                        d2,
+                        (cu.sides(), cv.sides()),
+                    );
+                    if boxes
+                        .iter()
+                        .all(|&(s, t)| cu.near(s, foot.u, same.0) && cv.near(t, foot.v, same.1))
+                    {
+                        only = Some((foot.u, foot.v));
+                        if apart((foot.u, foot.v), cu, cv) {
+                            leaves.push((rectangle, true));
+                            continue;
+                        }
+                    }
+                }
             }
             // The cut goes across the direction the cell runs farther
             // along, so a long thin cell is not cut along its length.
@@ -630,11 +822,11 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // The far half first, so the near one is read next and the
             // order of the feet is the chart's.
             if along_u {
-                stack.push(Held::Cell(Cut { a: mu, ..cu }, cv, depth + 1));
-                stack.push(Held::Cell(Cut { b: mu, ..cu }, cv, depth + 1));
+                stack.push(Held::Cell(Cut { a: mu, ..cu }, cv, depth + 1, only));
+                stack.push(Held::Cell(Cut { b: mu, ..cu }, cv, depth + 1, only));
             } else {
-                stack.push(Held::Cell(cu, Cut { a: mv, ..cv }, depth + 1));
-                stack.push(Held::Cell(cu, Cut { b: mv, ..cv }, depth + 1));
+                stack.push(Held::Cell(cu, Cut { a: mv, ..cv }, depth + 1, only));
+                stack.push(Held::Cell(cu, Cut { b: mv, ..cv }, depth + 1, only));
             }
         }
         out.unsettled = unanswered(&leaves, &out.feet);
@@ -739,5 +931,54 @@ mod tests {
             Vec::new(),
             "a foot in each patch"
         );
+    }
+
+    /// **A cell's boxes hold its foot, however the foot is clamped.** The
+    /// flat unit square and points above it, over it and past each side
+    /// and corner: with every end a side one box is left, the nearest
+    /// point of the square, and with none only the point over the square
+    /// has one.
+    ///
+    /// Red against: the feet clamped to a side, or to a corner, left out.
+    #[test]
+    fn the_boxes_of_a_cell_hold_its_foot_however_it_is_clamped() {
+        let one = point(1.0);
+        let net: Vec<Vec<Hom>> = [0.0, 1.0]
+            .into_iter()
+            .map(|x| {
+                [0.0, 1.0]
+                    .into_iter()
+                    .map(|y| [point(x), point(y), point(0.0), one])
+                    .collect()
+            })
+            .collect();
+        let at = (point(0.75), point(0.25));
+        for x in [-1.0, 0.3, 2.0] {
+            for y in [-1.0, 0.6, 2.0] {
+                let about = net_about(&net, [point(x), point(y), one]);
+                let feet = |side: (bool, bool)| {
+                    let Proved::One(d2) = proved(&about, side, side) else {
+                        return Vec::new();
+                    };
+                    feet_boxes(&about, at, d2, (side, side))
+                };
+                let foot: (f64, f64) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+                let is = |x: Interval, foot: f64| {
+                    x.ends()
+                        .is_some_and(|x| (x.lo() - foot).abs().max((x.hi() - foot).abs()) <= 1e-12)
+                };
+                let sided = feet((true, true));
+                assert!(
+                    matches!(sided.as_slice(), [(s, t)] if is(*s, foot.0) && is(*t, foot.1)),
+                    "every end a side, at ({x}, {y}): {sided:?}"
+                );
+                let free = feet((false, false));
+                assert_eq!(
+                    free.len(),
+                    usize::from(foot == (x, y)),
+                    "no end a side, at ({x}, {y}): {free:?}"
+                );
+            }
+        }
     }
 }

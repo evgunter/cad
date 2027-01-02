@@ -1,28 +1,24 @@
 # BYPIECE — plan
 
-**Order.** Two lines of work that do not wait on each other, and what
-stands on them:
+**Done.** The kernel's Boolean of an assembly is run solid by solid, on either
+side of a cut (piece A: PR 9739 for the split, PR 11130 for the Boolean). What
+a shell, a split, a blend and a draft made is read once against the other
+pieces (pieces B and D, PR 11151 and PR 11330 among them). A blend builds where
+another piece rests on the blended one within its reach (PR 11327).
 
-1. **The kernel Boolean answers per operand solid** (piece A).
-   `a-cut-by-a-body-whose-solids-overlap-keeps-what-one-of-them-holds`
-   (P0) is the tool's side of it, and
-   `a-boolean-of-a-body-whose-solids-overlap-refuses` (P1) the target's.
-   `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands`
-   (P2, from SEAL) is the tool's side again, read in the code: `[topo.cut-material]`
-   unites a tool's solids only where they rest on each other. The result
-   says which operand solid each of its solids came from.
-2. **The made-cell read at shell, split and blend** (pieces B and D):
-   `an-ops-made-cells-are-read-once-against-the-other-pieces`.
-3. After 1: the editor's distribution keeps the `⊔`'s records and reads
-   only made cells, or retires for the kernel's answer (piece C, and
-   TALLY's `the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean`).
-4. Piece (E), pin 4 (a `∪` fusing overlapping pieces refuses on the
-   per-solid certificate), after EMBEDGATE's lane C lands.
+**Order of what is left**
 
-The split's half of piece (A) is closed (PR 9739). Its residues at P3:
-`a-split-of-curved-overlapping-pieces-is-unprobed` and
-`a-splits-island-naming-reads-rings-across-operand-solids`.
+1. **A flat rest that a round tool cuts** refuses `CarryRefused` `Unread`: 48 of
+   the 768 probe documents, which build today only by the editor's own path. The
+   row is `work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`.
+   The last entry of `log.md` says where the work on it stands.
+2. **Piece C**, the editor's distribution retires for the kernel's answer:
+   `the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean`
+   (P1). Its row has the probes, what the door lacks for it and the pins. It
+   waits on 1, since a document that builds today must go on building.
+   It takes a run for every solid, and no census of the operand.
+3. **Piece E**, pin 4 (a `∪` fusing overlapping pieces refuses on the per-solid
+   certificate), after EMBEDGATE's lane C lands.
 
-**Elsewhere:** `work/shell/a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval.md`
-and `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`
-(P1 each), found by the probes; the first is fixed (PR 8511).
+The rest of the slate is P2 and P3: refusals of flush pieces, and what is said
+undecided or twice.

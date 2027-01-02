@@ -435,27 +435,26 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
             // enclosure (about ±8.2e-12, measured) straddles zero inside
             // the band, wider than the zero band.
             let contact_touch_in_band = |diag: &geom_core::Indeterminate| {
-                diag.predicate == Some(topo::ContactVerifyRead::Touch.erased())
+                diag.predicate == topo::ContactVerifyRead::Touch.erased()
                     && geom_core::test_support::lower(diag.margin) < 0.0
                     && geom_core::test_support::upper(diag.margin) > 0.0
                     && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
             };
             assert!(
-                matches!(
-                    err,
-                    BooleanError::CurvedPierceUnsupported { .. }
-                        | BooleanError::CurvedPierceEscalated {
-                            decision: topo::BooleanDecision::ArcTorusRoots,
-                            ..
-                        }
-                ) || (Tol::witness().eps() <= test_utils::least_eps()
-                    && matches!(
-                        err.escalated(),
-                        Some((
-                            topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
-                            diag,
-                        )) if contact_touch_in_band(&diag)
-                    )),
+                matches!(err, BooleanError::CurvedPierceUnsupported { .. })
+                    || matches!(
+                        err,
+                        BooleanError::CurvedPierceEscalated { asked, .. }
+                            if matches!(asked.decision(), topo::BooleanDecision::ArcTorusRoots)
+                    )
+                    || (Tol::witness().eps() <= test_utils::least_eps()
+                        && matches!(
+                            err.escalated(),
+                            Some((
+                                topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
+                                diag,
+                            )) if contact_touch_in_band(&diag)
+                        )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );
         }
@@ -523,10 +522,10 @@ fn the_chain_fixture_is_g1_with_one_shared_rim() {
         sweep::revolved_caps(&tb).expect("a windowed tube has caps"),
     );
     assert!(
-        (ca.end.origin - cb.start.origin).norm() < 1e-12,
+        (ca[0].end.origin - cb[0].start.origin).norm() < 1e-12,
         "the shared cap is centred at one point: A ends at {:?}, B starts at {:?}",
-        ca.end.origin,
-        cb.start.origin
+        ca[0].end.origin,
+        cb[0].start.origin
     );
 }
 

@@ -117,6 +117,42 @@ impl OneRecord {
     }
 }
 
+/// **The edges a merge's act took the curves of**, each with the
+/// description it would rest by. While this is held, each such edge has no
+/// carrier by type ([`crate::null::NoCarrier::Withheld`]): nothing can read
+/// how it was described. [`Body::settle_withheld`] consumes it, at the end
+/// of its class's surgery and before any gate: the merge records a curved
+/// run's refusing gate as a skip, so a gate that met one of these would
+/// lose a merge and say nothing of why.
+#[must_use = "each edge is gone after the surgery or refuses: settle it"]
+#[derive(Clone, Debug)]
+pub(crate) struct Withheld<T: Real> {
+    edges: Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)>,
+}
+
+impl<T: Real> Default for Withheld<T> {
+    fn default() -> Self {
+        Self { edges: Vec::new() }
+    }
+}
+
+impl<T: Real> Withheld<T> {
+    /// The edges a re-chart withheld.
+    pub(crate) fn of(edges: Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)>) -> Self {
+        Self { edges }
+    }
+
+    /// Whether the act withheld none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.edges.is_empty()
+    }
+
+    /// The edges, to be settled.
+    pub(crate) fn into_edges(self) -> Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)> {
+        self.edges
+    }
+}
+
 /// **Whether two faces of one carrier have charts facing one way**,
 /// given whether their material sides agree and each face's sense, which
 /// turns its material side to its chart's normal: they face one way
@@ -621,6 +657,16 @@ fn spline_gap<T: Decide>(
     }
 }
 
+/// How far two spline records stand apart at most, whichever way their
+/// charts face: a point of either is within it of the other. `None` where
+/// either is no spline, or where nothing bounds the two.
+fn parted_either_way<T: Decide>(a: &geom::Surface<T>, b: &geom::Surface<T>) -> Option<T> {
+    [true, false]
+        .into_iter()
+        .filter_map(|agree| spline_gap(a, b, agree).flatten())
+        .reduce(T::min)
+}
+
 /// **Every cell of `faces` against the spline record `kept`**, by what the
 /// body's certificates hold (the rule of [`worst_cell`]'s two splines).
 ///
@@ -630,7 +676,11 @@ fn spline_gap<T: Decide>(
 ///   other stands no farther than the two surfaces stand apart plus what it
 ///   was from its face's: within its certificate's where its description
 ///   names the face's record, and within its row's on this face
-///   ([`crate::PcurveCache`]) otherwise. An edge with none of these reads
+///   ([`crate::PcurveCache`]) otherwise. An edge with none of these whose
+///   description names another spline record of the body stands no farther
+///   than that record's surface and the kept one stand apart plus its
+///   certificate's: so reads the edge between two faces of a class that both
+///   leave their records for a third. An edge that names no spline reads
 ///   nothing.
 /// - A vertex was within that of one of the face's edges at it and how far
 ///   it stands from the edge's end there.
@@ -738,6 +788,11 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                     (gap, certified)
                 } else if let Some(row) = body.pcurve(he) {
                     (gap, row.certificate().limbs())
+                } else if let Some(through) = (named.keys())
+                    .filter_map(|k| parted_either_way(body.get_surface(k).ok()?, kept))
+                    .reduce(T::min)
+                {
+                    (through, certified)
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
@@ -848,7 +903,7 @@ impl<T: Decide> Worst<T> {
 /// whole region ([`PlaneGap::at`]). The class reading reads a moved
 /// face's own plane against the kept one by them ([`worst_cell`]), and
 /// the face-pair door two planes' gap over the faces it decides
-/// ([`crate::boolean::carrier_pair_decided`]).
+/// ([`crate::carrier_pair::carrier_pair_decided`]).
 ///
 /// # Errors
 ///
@@ -1244,23 +1299,35 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The re-chart door's
     /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)).
     /// The token's reading held every cell it moves within ε of the kept
-    /// record, read with the gate's own instruments ([`mint`]), so a
-    /// boundary that does not certify on the kept chart is a kernel
-    /// defect, which the caller types as one: the two disagreeing, or a
-    /// reading of the gate's the class does not take. Those are, of the
-    /// edge certificate on the kept chart:
+    /// record, read with the gate's own instruments ([`mint`]), so where a
+    /// boundary does not certify on the kept chart by one of those
+    /// readings, the two disagree: a kernel defect, which the caller types
+    /// as one. A refusal of a reading that the class does not take is the
+    /// kernel's limit ([`EulerOpError::past_the_class_reading`]). Those
+    /// are, of the edge certificate on the kept chart:
     ///
     /// - a collapsed edge's chart arm (`geom_brep::EnvelopeRead::MapResidual`,
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
-    ///   rounding the class's residual does not hold;
+    ///   rounding the class's residual does not hold. It is a limit in
+    ///   band, and a defect past it, which no rounding reaches;
+    /// - a chart image the gate has no lane to derive
+    ///   (`geom_brep::CertifyError::NoGeneralLane`: none written for the
+    ///   pair, or none that images this pose, as a circle through a
+    ///   sphere's pole), or whose derivation reads in band
+    ///   (`geom_brep::CertCheck::GeneralLane`): the class's residual asks
+    ///   for no image;
+    /// - an edge left between two faces of one spline record: no image is
+    ///   derived on a spline chart, so it is certified by the image it had
+    ///   on the record it leaves, where that lies on the kept one, or
+    ///   refuses. A merge does not ask this of it here
+    ///   ([`Body::one_record_before_surgery`]);
     /// - a carried edge's new pair, read again whole: its transversality
     ///   at the interior samples, a tangent edge's touch and orientation,
     ///   the uniqueness tube, and a spline carrier's composite;
-    /// - its reading against the edge's other face, which the edge passed
-    ///   before the act.
+    /// - its reading against the edge's other face. The edge passed it
+    ///   before the act, so a miss there is still typed a defect.
     ///
-    /// `[topo.one-record.act]` states this list; the other refusals that
-    /// call it a kernel defect point here.
+    /// The refusals that carry this one point here for the list.
     pub(crate) fn one_record(
         &mut self,
         site: crate::policy_lane::KernelSite,
@@ -1609,6 +1676,34 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             }
         }
         mint(self, &class, band)
+    }
+}
+
+impl EulerOpError {
+    /// **Whether the act's gate refused by a reading that the class reading
+    /// does not take** ([`Body::one_record`] lists them), so the two do not
+    /// disagree and the refusal is the kernel's limit: how the edge's two
+    /// surfaces meet ([`geom_brep::CertifyError::of_the_pair`]), a chart
+    /// image that rounding tips into the band, a chart image the gate has no
+    /// lane to derive (whatever its [`geom_brep::LaneGap`]) or reads in
+    /// band, and an edge that outlives a merge. Any other refusal of the act
+    /// is a defect.
+    pub(crate) fn past_the_class_reading(&self) -> bool {
+        match self {
+            Self::OutlivesMerge { .. } => true,
+            Self::DescriptionUncertified { error, .. } => {
+                error.of_the_pair()
+                    || matches!(error, geom_brep::CertifyError::NoGeneralLane { .. })
+                    || matches!(
+                        error.decision(),
+                        Some((
+                            geom_brep::CertCheck::ChartResidual | geom_brep::CertCheck::GeneralLane,
+                            geom_brep::recourse::RefusedArm::Undecided(_)
+                        ))
+                    )
+            }
+            _ => false,
+        }
     }
 }
 

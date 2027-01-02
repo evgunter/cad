@@ -75,7 +75,7 @@
 //!
 //! What a pair IS, precisely: two points, one on each FACE — stations
 //! the faces' point doors place `In`, `OnEdge` or `OnVertex`
-//! ([`topo::cell_region::station_region`]) — whose separation the same
+//! ([`topo::cell_region::station_on_its_sheet`]) — whose separation the same
 //! funnel site reads against the bound ([`topo::clearance::Ask::confirms`]).
 //! A violation's pair is the closest the rebuild's station lattice
 //! FOUND, not the infimum over the two cells — on a flat pair the
@@ -221,7 +221,7 @@ impl Default for ClearanceConfig {
 /// **The claim is the implementor's, and the engine cannot check it.**
 /// A sign-definite enclosure of `∂d/∂pᵢ` over the leaf's box is what
 /// earns a `Some` here (at which scalar one is read is open:
-/// `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
+/// `work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
 /// produces one is a sibling unit's, and until it lands the shipped
 /// implementor is [`NoTangents`], which forfeits every pruning. That is
 /// why the accelerator is defined as a value the caller supplies rather
@@ -420,11 +420,7 @@ pub enum ClearanceVerdict {
 impl ClearanceVerdict {
     /// The verdict's state as a word, for reports.
     pub fn label(&self) -> &'static str {
-        match self {
-            Self::Holds | Self::Within(_) => "Holds",
-            Self::Violated(_) | Self::Crosses(_) | Self::Exceeded => "Violated",
-            Self::Refused(_) => "Refused",
-        }
+        crate::measure::state_label(self.holds(), "Refused")
     }
 
     /// Does the bound hold? `None` when there is no verdict — the three
@@ -1246,6 +1242,15 @@ impl ClearanceReport {
         &self.verdict
     }
 
+    /// A report of `verdict` alone, for a test of what a reader makes of one.
+    #[cfg(test)]
+    pub(crate) fn of_verdict(verdict: ClearanceVerdict) -> Self {
+        Self {
+            verdict,
+            ..Self::refused(ClearanceRefusal::Stopped(crate::Stopped::Canceled))
+        }
+    }
+
     /// The counting receipt.
     pub fn receipt(&self) -> CellReceipt {
         self.receipt
@@ -1260,7 +1265,7 @@ impl ClearanceReport {
     /// distinct (window, cell) pairs [`topo::cell_region`] read as
     /// `Inside` or `Outside`, whichever partner they were paired with,
     /// and distinct witness stations a face's point door placed
-    /// ([`topo::cell_region::station_region`]). Zero says the faces'
+    /// ([`topo::cell_region::station_on_its_sheet`]). Zero says the faces'
     /// regions were never read into the answer.
     pub fn decided(&self) -> usize {
         self.decided

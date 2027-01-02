@@ -92,16 +92,19 @@ fn golden() -> ProfileDoc {
     // segment authors as a chain whose arc step carries its AUTHORED
     // bulge — the same 0.25 the retired form stored on vertex 1.
     let mut d = desc(vec![]);
-    d.loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([2.0, 1.0])),
-            b: scl(0.25),
-        }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])];
+    d.loops = vec![
+        LoopProgram::Chain(vec![
+            ProgramStep::Start(len2([0.0, 0.0])),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([2.0, 1.0])),
+                b: scl(0.25),
+            }),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+        .into(),
+    ];
     doc = push(
         &doc,
         &DocEdit::InsertNode {
@@ -135,7 +138,7 @@ fn golden() -> ProfileDoc {
     // bracket's own program form; the arc bulge is now the tangent-arc
     // derivation, the W1 ulp class).
     let bracket = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]))),
@@ -155,7 +158,7 @@ fn golden() -> ProfileDoc {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![bracket],
+                loops: vec![bracket.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -165,7 +168,7 @@ fn golden() -> ProfileDoc {
     // v4: the constructed fillet authors as the chain fillet form
     // (exact `toward` directors — G1/VQ4).
     let fillet_loop = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::Toward {
@@ -185,7 +188,7 @@ fn golden() -> ProfileDoc {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![fillet_loop],
+                loops: vec![fillet_loop.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -280,14 +283,23 @@ fn golden() -> ProfileDoc {
     // the bulged extrude's caps, which is its depth: the golden must
     // evaluate GREEN. The other primitives' wire forms are pinned by
     // round-trip in `m10_2_measure_wire.rs`.
-    let cap = |end| editor_core::SitedRef::new(bulged, fixture::fname(bulged, RoleSeg::Cap(end)));
+    let cap = |end| {
+        editor_core::SitedRef::new(
+            bulged,
+            fixture::fname(
+                bulged,
+                editor_core::test_support::cap_role(&doc, bulged, end, geom_core::Tol::witness()),
+            ),
+        )
+    };
+    let caps = [
+        cap(editor_core::CapEnd::Start),
+        cap(editor_core::CapEnd::End),
+    ];
     let (measured_doc, measured) = fixture::measure(
         doc,
         &[editor_core::MeasurePrimitive::Distance { a: 0, b: 1 }],
-        &[
-            cap(editor_core::CapEnd::Start),
-            cap(editor_core::CapEnd::End),
-        ],
+        &caps,
     );
     let value = Formula::sub(
         fixture::read_var(&measured_doc, measured.outputs[0]),
@@ -381,17 +393,23 @@ fn golden() -> ProfileDoc {
         },
     );
     let block = last(&doc);
+    let top = editor_core::test_support::cap_role(
+        &doc,
+        block,
+        editor_core::CapEnd::End,
+        geom_core::Tol::witness(),
+    );
     doc = push(
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::shell(
                 block,
                 len(0.0625),
-                vec![StableName {
+                crate::fixture::flat(vec![StableName {
                     kind: EntityKind::Face,
                     node: block,
-                    path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
-                }],
+                    path: vec![top],
+                }]),
             )),
             fresh: Vec::new(),
         },

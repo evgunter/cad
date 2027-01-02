@@ -11,6 +11,10 @@ and this crate carries the published ones and runs them.
   what is in it. One is added and none is ever changed or taken away.
 - `font-readers/`, at the top of the repository, holds their sources, and
   `CALL.md` there defines what a reader is asked and what it answers.
+- `fonts/` holds the font that ships with the program, whose letters are
+  straight strokes (`STRAIGHT`), and the script that draws it. The script
+  refuses a letter whose outlines cross or come near each other, since a
+  word is drawn from outlines that do not meet.
 
 ## What a reader may do
 

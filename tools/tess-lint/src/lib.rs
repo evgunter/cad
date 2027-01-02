@@ -160,18 +160,19 @@
 //! growth.
 //!
 //! The SHAPE of the hole: each pair is two walls of one body, and
-//! among the sized rows the identity list is mostly constant — `chart`
-//! is `nurbs` on every one of them and the trim box is the whole unit
-//! square on every one a boolean did not cut. A re-cut moves which
-//! entries discriminate: a wall a union trimmed reads its own `v`
-//! interval, so `v0`/`v1` separate the rows a cut reaches and `nu`/`nv`
-//! are the live pair everywhere else. Corpus-wide every entry separates
-//! a sized row from an unsized one — `identity` reads the six numeric
-//! columns as `Reading::Absent` off the sized lane — and `chart` is
-//! where that separation is ANNOUNCED, being entry zero, which is the
-//! argument [`IDENTITY_COLUMNS`]' own doc makes. A reader sizing up the
-//! hole should size up the discriminating entries the census names, not
-//! a list written here. The census test
+//! among the sized rows of one scene the identity list is mostly
+//! constant — `chart` is one tag and the trim box is the whole unit
+//! square on every one that no boolean and no screw's end cut. A
+//! re-cut moves which entries discriminate: a wall a union trimmed
+//! reads its own `v` interval, so `v0`/`v1` separate the rows a cut
+//! reaches and `nu`/`nv` are the live pair everywhere else.
+//! Corpus-wide every entry separates a sized row from an unsized one
+//! — `identity` reads the six numeric columns as `Reading::Absent`
+//! off the sized lane — and `chart` is where that separation is
+//! ANNOUNCED, being entry zero, which is the argument
+//! [`IDENTITY_COLUMNS`]' own doc makes. A reader sizing up the hole
+//! should size up the discriminating entries the census names, not a
+//! list written here. The census test
 //! `these_identity_entries_discriminate_nothing_among_the_sized_rows`
 //! names both lists in full, deriving the split column by column from
 //! [`identity_readings`] rather than spot-checking members of it.
@@ -379,7 +380,8 @@ pub struct Nurbs {
     /// Bands the shipped schedule emitted.
     pub bands: f64,
     /// The constraint-activity indicator (TESS-SPLIT): bands whose
-    /// step selection the 3-D aspect cap clamped.
+    /// step selection a 3-D aspect bound clamped: the cap at 16, or a
+    /// leaning wall's own, which is tighter.
     pub cap_bands: f64,
     /// Always 0: no band schedule projects a band onto another column
     /// count. The column stays until the budget lane's re-cut drops it
@@ -856,8 +858,17 @@ pub const EXPECTED_HEADER: &str = "scene,face,name,chart,delta,triangles,u0,u1,v
 /// `the_lints_roster_admits_every_tag_this_crate_emits` reads this
 /// declaration out of this file and asserts it admits every tag
 /// `SurfaceKind::name` emits, with its own falsification guard.
-pub const CHART_TAGS: [&str; 8] = [
-    "plane", "cylinder", "cone", "sphere", "torus", "spindle", "nurbs", "approx",
+pub const CHART_TAGS: [&str; 10] = [
+    "plane",
+    "cylinder",
+    "elliptic cylinder",
+    "cone",
+    "sphere",
+    "spheroid",
+    "torus",
+    "spindle",
+    "nurbs",
+    "approx",
 ];
 
 /// The [`CHART_TAGS`] whose faces the Hessian-sized lane sizes, so
@@ -891,10 +902,8 @@ pub const CHART_TAGS: [&str; 8] = [
 /// the only guard on the split that reads the enum; this crate's own
 /// tests can only check that the literal is what its rows expect.
 ///
-/// **`approx` has no corpus witness.** No row of any committed blob of
-/// `docs/tess-budget-data/tess-budget-baseline.csv` carries that tag,
-/// so the member is exercised by this crate's fixtures and by the
-/// meter-side pin, and by nothing the gate actually parses.
+/// `approx`'s corpus witness is one scene, `springs/spring_on_a_screw`:
+/// a screw's walls are fitted.
 pub const SIZED_CHART_TAGS: [&str; 2] = ["nurbs", "approx"];
 
 /// The provenance line `scripts/tess_budget_cut.sh` writes above
@@ -3334,7 +3343,7 @@ mod tests {
         // pairing's voice, saying nothing about a roster the gate
         // joins on.
         const REFUSED: &str = "chart: \"hessian\" is not one of \
-                               plane, cylinder, cone, sphere, torus, spindle, nurbs, approx \
+                               plane, cylinder, elliptic cylinder, cone, sphere, spheroid, torus, spindle, nurbs, approx \
                                (sweep drift?)";
         for (text, line) in [
             (with_field(&scene(100, 2.5e1), CHART, "hessian"), 3),
@@ -3358,7 +3367,16 @@ mod tests {
         assert_eq!(
             CHART_TAGS,
             [
-                "plane", "cylinder", "cone", "sphere", "torus", "spindle", "nurbs", "approx"
+                "plane",
+                "cylinder",
+                "elliptic cylinder",
+                "cone",
+                "sphere",
+                "spheroid",
+                "torus",
+                "spindle",
+                "nurbs",
+                "approx"
             ],
             "the tags `geom::SurfaceKind::name` emits"
         );

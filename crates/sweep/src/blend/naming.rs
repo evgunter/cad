@@ -59,6 +59,7 @@
 //! above**, which the emitter cannot check at all: an entity
 //! destroyed WITHOUT a record leaves no output key to ask about.
 
+use geom_brep::Convexity;
 use topo::{EdgeKey, FaceKey, VertexKey};
 
 /// Which of a rim band's two supports a trim arc lies on.
@@ -129,6 +130,19 @@ pub enum RimSide {
 /// band trimline, silently, at the planarity boundary.
 pub fn second_support_is_host(first_planar: bool, second_planar: bool) -> bool {
     second_planar && !first_planar
+}
+
+/// **Which way a source edge runs where a band's trimline cuts it**, as
+/// the source body stores the edge. One band can cut one source edge at
+/// both ends of the stretch it takes, so the band alone does not tell the
+/// two cuts apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BandSense {
+    /// Into the band's stretch: the piece that ends at the cut survives.
+    Enters,
+    /// Out of the band's stretch: the piece that starts at the cut
+    /// survives.
+    Leaves,
 }
 
 /// The source keys the blend retired: faces, edges and vertices — the
@@ -239,19 +253,22 @@ pub struct BlendNaming {
     /// Rim trim arc ← (the source rim edge it replaces, which support
     /// it lies on).
     pub rim_trims: Vec<(EdgeKey, EdgeKey, RimSide)>,
-    /// Rim foot vertex ← the source rim vertex it retracts from, on
-    /// the HOST support (planar wherever the rim has one, and a rim
-    /// between two curved walls still mints these); at an open band's
-    /// junction, the host foot of the junction vertex.
+    /// Rim foot vertex ← the source rim vertex it retracts from: the end
+    /// of a strut, on the support that has no edge there to split. That is
+    /// the HOST at a rim with an arm and at an open band's junction, and
+    /// either support at a crossing of a run with none.
     pub rim_feet: Vec<(VertexKey, VertexKey)>,
     /// Meridian split vertex ← (the source meridian edge it split, the
-    /// splitting band's identity): where the band's MATE trimline crosses
-    /// a source edge running off the rim — a seam meridian, or a
-    /// junction's edge between two mates (its mate foot), on a mixed rim
-    /// or an open band. Two bands whose rims are the two
+    /// splitting band's identity, which way the edge runs there): where a
+    /// trimline of the band crosses a source edge running off the rim, a
+    /// seam meridian of the support whose trim it is, or a junction's edge
+    /// between two mates (its mate foot), on a mixed rim or an open band.
+    /// Two bands whose rims are the two
     /// ends of one meridian segment each split that segment's seam, so
-    /// the band discriminates.
-    pub meridian_splits: Vec<(VertexKey, EdgeKey, Vec<EdgeKey>)>,
+    /// the band discriminates. One band can also split one edge twice: a
+    /// pipe's seam runs into the rim of a hole across the pipe and out of
+    /// it again. There the sense discriminates.
+    pub meridian_splits: Vec<(VertexKey, EdgeKey, Vec<EdgeKey>, BandSense)>,
     /// The SURVIVING piece of a source edge the band's carve split ←
     /// that source edge: a seam meridian at a ladder rim's or an
     /// annulus rim's crossing, a rim at either open band's cut-off, or
@@ -300,6 +317,18 @@ pub struct BlendNaming {
     /// face, as the coplanar merge carries one
     /// ([`topo::MergedGroup::substitutions`]).
     pub contact_substitutions: Vec<(topo::Cell, topo::Cell)>,
+    /// Each face of the result that a contact's carve gave more to, its fill's
+    /// ends or another source face.
+    pub contact_grown: Vec<FaceKey>,
+    /// What the carves cut off the source's faces for a band to take away or
+    /// to cover ([`super::cut_parts`]).
+    pub cut_parts: Vec<super::cut_parts::CutPart>,
+    /// Where the carves split the source's edges, and the piece that each split
+    /// cut off: the other side of it from a [`Self::meridian_remnants`] row.
+    pub splits: Vec<super::cut_parts::Split>,
+    /// Each face that a band gave more to, whether or not another band took of
+    /// it: an end face whose corner points in, as the top that a fill ends in.
+    pub grown: Vec<FaceKey>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -343,13 +372,57 @@ impl BlendNaming {
             contact_feet: Vec::new(),
             contact_fates: Vec::new(),
             contact_substitutions: Vec::new(),
+            contact_grown: Vec::new(),
+            cut_parts: Vec::new(),
+            splits: Vec::new(),
+            grown: Vec::new(),
             dead: Retired::default(),
             edge_joins: Vec::new(),
             source: topo::SourceGeometry::default(),
         }
     }
 
-    /// **What the blend made of each source cell** (D1), read through the
+    /// **A carve cut a strip for the band of `crease` off a face of `body`**,
+    /// `cut` the cut, which leaves that face its key.
+    pub(super) fn cut_part<T: geom_core::Real>(
+        &mut self,
+        body: &topo::Body<T>,
+        cut: &topo::construction::MefCreated,
+        (crease, convexity): (EdgeKey, Convexity),
+    ) {
+        // The cut's two sides were one face, and `he_plus` is in its old loop.
+        let of = body.face_of_half_edge(cut.he_plus).unwrap_or(cut.face);
+        self.cut_parts.push(super::cut_parts::CutPart {
+            face: cut.face,
+            of,
+            by: cut.edge,
+            crease,
+            filled: convexity == Convexity::Concave,
+        });
+    }
+
+    /// **The strips that the request leaves under material whole**: those of an
+    /// edge of `source` that a band fills, where no band that takes material off
+    /// meets the edge. At a corner that one does, it takes some of what the
+    /// first adds, and may leave a part of the strip bare: a mixed corner's cut
+    /// goes over the walls beside it. There what is under the fill is read of
+    /// the added material itself ([`super::reach`]).
+    pub(super) fn covered_parts<T: geom_core::Real>(
+        &self,
+        source: &topo::Body<T>,
+    ) -> impl Iterator<Item = &super::cut_parts::CutPart> {
+        let ends = |edge| source.edge_vertices(edge).map(|(a, b)| [a, b]);
+        let cut: std::collections::BTreeSet<VertexKey> = (self.cut_parts.iter())
+            .filter(|s| !s.filled)
+            .filter_map(|s| ends(s.crease))
+            .flatten()
+            .collect();
+        self.cut_parts.iter().filter(move |s| {
+            s.filled && ends(s.crease).is_some_and(|of| of.iter().all(|v| !cut.contains(v)))
+        })
+    }
+
+    /// **What the blend made of each source cell** (`[topology.records]`), read through the
     /// closing join. The blend keeps every key it does not carve away,
     /// in place. It removes each edge it replaces with a band
     /// ([`Self::blends`]), each corner it
@@ -357,14 +430,18 @@ impl BlendNaming {
     /// arc replaces, and whatever else it retired: a blend face holds
     /// none of the points of the cell it replaces, so it takes no record
     /// from it. A source edge the band's carve split is divided into its
-    /// surviving pieces ([`Self::meridian_remnants`],
-    /// [`Self::slits`], [`Self::sections`]) and the vertices that split
-    /// it; a support face is divided into itself and the trimlines and
-    /// feet the blend minted in it. The carved span and strip are named
-    /// as no removed member, so a record on a carved edge or a support
-    /// face lands on its pieces or refuses stale. Every other cell whose geometry the blend
-    /// changed under its key is read, not kept: the lineage carries the
-    /// source's geometry ([`topo::Lineage::from_source`]).
+    /// surviving pieces ([`Self::meridian_remnants`]) and the vertices that
+    /// split it, the piece the carve cut off removed ([`Self::splits`]). Where
+    /// that piece's key goes to a band's slit or section, the slit or section
+    /// lies on the band and holds nothing of the edge, so it is no piece of it.
+    /// A face that a band goes over or ends in is divided into itself and the
+    /// edges and feet the blend minted in it, and the strips cut from it are its
+    /// removed members ([`Self::cut_parts`]); one that a band gave more to is grown
+    /// too ([`Self::grown`]). So a record on any of these lands on
+    /// what is left, is consumed where its touch is read on what was cut off,
+    /// or refuses stale. Every other cell whose geometry the blend changed under
+    /// its key is read, not kept: the lineage carries the source's geometry
+    /// ([`topo::Lineage::from_source`]).
     #[must_use]
     pub fn lineage(&self) -> topo::Lineage {
         use topo::{Cell, Division, Fate};
@@ -415,40 +492,41 @@ impl BlendNaming {
         for &(remnant, source) in &self.meridian_remnants {
             piece(source, Cell::Edge(remnant), false);
         }
-        for &(slit, source, _) in &self.slits {
-            piece(source, Cell::Edge(slit), false);
-        }
-        for &(section, source, _) in &self.sections {
-            piece(source, Cell::Edge(section), false);
-        }
-        for &(v, source, _) in &self.meridian_splits {
+        for &(v, source, _, _) in &self.meridian_splits {
             piece(source, Cell::Vertex(v), true);
         }
-        for (source, division) in carved {
+        for (source, mut division) in carved {
+            for split in self.splits.iter().filter(|split| split.of == source) {
+                let at = Cell::Vertex(split.at);
+                if !division.minted.contains(&at) {
+                    division.minted.push(at);
+                }
+                division.removed.push(Cell::Edge(split.off));
+            }
             lineage = remove(lineage, Cell::Edge(source), Fate::Divided(division));
         }
-        let mut supports: Vec<(topo::FaceKey, Vec<Cell>)> = Vec::new();
-        let minted_in = self
-            .trims
-            .iter()
-            .map(|&(t, _, f)| (f, Cell::Edge(t)))
-            .chain(self.feet.iter().map(|&(v, _, f)| (f, Cell::Vertex(v))));
-        for (f, cell) in minted_in {
-            match supports.iter_mut().find(|(g, _)| *g == f) {
-                Some((_, cells)) => cells.push(cell),
-                None => supports.push((f, vec![cell])),
-            }
+        let mut faces: std::collections::BTreeMap<FaceKey, Division> = Default::default();
+        let mut of = |face: FaceKey, minted: Option<Cell>, removed: Option<Cell>| {
+            let division = faces.entry(face).or_insert_with(|| Division {
+                pieces: vec![Cell::Face(face)],
+                minted: Vec::new(),
+                removed: Vec::new(),
+            });
+            division.minted.extend(minted);
+            division.removed.extend(removed);
+        };
+        for part in &self.cut_parts {
+            let cut = (Cell::Edge(part.by), Cell::Face(part.face));
+            of(part.of, Some(cut.0), Some(cut.1));
         }
-        for (f, minted) in supports {
-            lineage = remove(
-                lineage,
-                Cell::Face(f),
-                Fate::Divided(Division {
-                    pieces: vec![Cell::Face(f)],
-                    minted,
-                    removed: Vec::new(),
-                }),
-            );
+        for &(foot, _, face) in &self.feet {
+            of(face, Some(Cell::Vertex(foot)), None);
+        }
+        for &face in &self.grown {
+            of(face, None, None);
+        }
+        for (face, division) in faces {
+            lineage = remove(lineage, Cell::Face(face), Fate::Divided(division));
         }
         for (cell, fate) in &self.contact_fates {
             lineage = remove(lineage, *cell, fate.clone());
@@ -462,30 +540,28 @@ impl BlendNaming {
                     )
                 });
         }
-        lineage.from_source(self.source.clone())
+        let grown = self.grown.iter().chain(&self.contact_grown);
+        let grown = grown.map(|&f| Cell::Face(f));
+        lineage.with_grown(grown).from_source(self.source.clone())
     }
 
     /// `records`, the operand's, carried onto `body`, the blended body
-    /// these records describe, through [`Self::lineage`]
-    /// ([`topo::ContactRecords::carried_through`], at `band` through
-    /// `region`).
+    /// these records describe, through [`Self::lineage`], what it names removed
+    /// read in `removed`, with each record consumed there
+    /// ([`topo::ContactRecords::carried_through_removing`], at `band` through
+    /// `region`), and the cells of `body` that were left unread.
     ///
     /// # Errors
     ///
-    /// As [`topo::ContactRecords::carried_through`].
+    /// As [`topo::ContactRecords::carried_through_removing`].
     pub(super) fn carry_contacts<T: topo::AtRestPolicy>(
         &self,
         records: &topo::ContactRecords,
         body: &topo::Body<T>,
-        removed: Option<&topo::Body<T>>,
+        removed: &[(&topo::Body<T>, Vec<topo::Cell>)],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-    ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
-        match removed {
-            Some(removed) => {
-                records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
-            }
-            None => records.carried_through(0, &self.lineage(), body, band, region),
-        }
+    ) -> Result<(topo::ContactRecords, Vec<topo::Cell>), topo::CarryRefusal> {
+        records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
     }
 }

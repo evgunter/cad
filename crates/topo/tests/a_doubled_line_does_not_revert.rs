@@ -21,8 +21,8 @@ use common::split_plane;
 use geom_core::{Point3, Tol, Vec3};
 use topo::{
     AtRestBody, Backing, Body, BooleanError, BooleanResult, Cell, CensusContact, Cited, Cites,
-    Contact, ContactRecords, EdgeKey, LineWedgeFault, Operand, RevertError, SplitPart,
-    ValidationError, VoidContainment, VoidEvidence, VoidInsertError, insert_void, split, subtract,
+    Contact, ContactRecords, EdgeKey, Operand, RevertError, SplitPart, ValidationError,
+    VoidContainment, VoidEvidence, VoidInsertError, WedgeFault, insert_void, split, subtract,
     validate_geometric, validate_pseudomanifold,
 };
 
@@ -212,8 +212,8 @@ fn subtracting_a_slit_tool_refuses_where_it_keeps_the_slit() {
             let a = posed_box(&what, slab, &pose, t());
             match (subtract(&a, &tool, t()), seamed) {
                 (
-                    Err(BooleanError::LineWedges {
-                        fault: LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: WedgeFault::Overlap { .. },
                         ..
                     }),
                     true,
@@ -290,8 +290,8 @@ fn a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract() {
         };
         let b = posed_box(what, [(-0.5, 0.5), (-0.5, 0.5), (0.0, 1.0)], &pose, t());
         match subtract(&b, &pinch.body, t()) {
-            Err(BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap { .. },
+            Err(BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap { .. },
                 ..
             }) => {}
             other => panic!("{what}: B − pinch: {other:?}, not the overlap's refusal"),
@@ -556,23 +556,13 @@ fn on_the_line(
     }
 }
 
-/// **Two wedges on one line a hair apart refuse undecided, named.** The
-/// brick over quadrant 1 and a prism beside it along the z-axis, each
-/// its own solid with the touch recorded, both `h = 0.1` tall. The
-/// prism's wall leans `δ = 40 ε` off the brick's `x = 0` face across
-/// its unit width, so every point of the two lies decided apart or
-/// decided on, but the sheets' angle `δ` read at the edge's length `h`
-/// is `4 ε`, in band. The two findings are exactly the wedges' own
-/// `CoincidentWedgesOverlapUndecided { why: InBand }` and arm 2's
-/// reading of it for the two solids, an undecided touch. The finish
-/// gate, handed the same records, refuses the wedges' undecided finding
-/// alone: red if its confirm passes a recorded overlap whose sides it
-/// could not read.
-#[test]
-fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
+/// The brick over quadrant 1 and a prism beside it along the z-axis, each its
+/// own solid, both 0.1 tall, the touch recorded. The prism's wall leaves the
+/// brick's `x = 0` face by `gap` ε across its unit width, or goes into it.
+fn two_wedges_on_one_line(gap: f64) -> (Body<f64>, ContactRecords) {
     use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
     let tol = t();
-    let (d, h) = (40.0 * tol.eps(), 0.1);
+    let (d, h) = (gap * tol.eps(), 0.1);
     let mut body = posed_box(
         "the brick",
         [(0.0, 1.0), (0.0, 1.0), (0.5, 0.5 + h)],
@@ -608,41 +598,48 @@ fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
             _ => None,
         }),
     );
-    let errors = validate_pseudomanifold(&body, &records, tol)
-        .expect_err("tier 3′ refuses the wedges a hair apart");
-    let [
-        ValidationError::CoincidentWedgesOverlapUndecided {
-            edges: [ea, eb],
-            unread: None,
-            why: topo::TouchUnread::InBand,
-            ..
-        },
-        ValidationError::CensusUndecidable { what, .. },
-    ] = &errors[..]
-    else {
-        panic!("only the wedges refuse, in band, then arm 2: {unrecorded:?} then {errors:?}");
-    };
-    assert_ne!(ea, eb, "two edges");
-    assert!(
-        what.starts_with("they touch, and whether they overlap there is undecided"),
-        "arm 2 reads the wedges' in-band reading as an undecided touch: {what}"
-    );
-    let edges = [*ea, *eb];
-    let refusal = topo::finish(topo::Built::of(body).recording(records), tol)
+    (body, records)
+}
+
+/// **Two wedges on one line a hair apart rest on it**: their sheets are 40 ε
+/// apart where they end. Red where the angle between them is weighed over the
+/// edge, 0.1 long, over which it is 4 ε, in band.
+#[test]
+fn two_wedges_a_hair_apart_on_one_line_rest() {
+    let (body, records) = two_wedges_on_one_line(40.0);
+    assert_eq!(validate_pseudomanifold(&body, &records, t()), Ok(()));
+    topo::finish(topo::Built::of(body).recording(records), t())
         .map(|done| done.bar())
-        .expect_err("the gate refuses the wedges a hair apart");
-    assert!(
-        matches!(
-            refusal.as_slice(),
-            [ValidationError::CoincidentWedgesOverlapUndecided {
-                edges: at,
-                unread: None,
-                why: topo::TouchUnread::InBand,
-                ..
-            }] if *at == edges
-        ),
-        "the gate's confirm reads the recorded pair's wedges in band, unread: {refusal:?}"
-    );
+        .expect("the gate passes two wedges a hair apart");
+}
+
+/// **Two wedges on one line that go into each other by what is in band refuse
+/// undecided, named**, at 4 ε where their sheets end: tier 3′ as the wedges'
+/// own `CoincidentWedgesOverlapUndecided { why: InBand }`, and the finish gate,
+/// handed the records, by the same. Red if the gate's confirm passes a recorded
+/// overlap whose sides it could not read.
+#[test]
+fn two_wedges_in_band_of_each_other_on_one_line_refuse_undecided() {
+    let (body, records) = two_wedges_on_one_line(-4.0);
+    let in_band = |found: &[ValidationError]| {
+        found.iter().any(|e| {
+            matches!(
+                e,
+                ValidationError::CoincidentWedgesOverlapUndecided {
+                    unread: None,
+                    why: topo::TouchUnread::InBand,
+                    ..
+                }
+            )
+        })
+    };
+    let errors =
+        validate_pseudomanifold(&body, &records, t()).expect_err("tier 3′ refuses the two wedges");
+    assert!(in_band(&errors), "tier 3′: {errors:?}");
+    let refusal = topo::finish(topo::Built::of(body).recording(records), t())
+        .map(|done| done.bar())
+        .expect_err("the gate refuses the two wedges");
+    assert!(in_band(refusal.as_slice()), "the gate: {refusal:?}");
 }
 
 /// The slit body reverted without re-pairing, at `pose`, and the
@@ -1088,12 +1085,9 @@ fn a_brick_balanced_on_an_edge_at_a_shallow_angle_is_refused_its_revert() {
         tol,
     );
     let turned = |body: &AtRestBody<f64>, at: f64, axis: Vec3<f64>, by: f64| {
-        let motion = RigidMotion::rotation_about_axis(
-            Point3::new(at, 0.0, 1.0),
-            UnitVec3::squared(axis),
-            by,
-        )
-        .unwrap();
+        let motion =
+            RigidMotion::rotation_about_axis(Point3::new(at, 0.0, 1.0), UnitVec3::along(axis), by)
+                .unwrap();
         body.moved_by(&topo::Isometry::Proper(motion), tol).unwrap()
     };
     let balanced = turned(&brick, start, Vec3::unit_x(), core::f64::consts::FRAC_PI_4);

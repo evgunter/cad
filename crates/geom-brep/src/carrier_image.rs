@@ -733,6 +733,161 @@ fn mid<T: Decide>(x: T) -> f64 {
     x.middle().unwrap_or(f64::NAN)
 }
 
+/// **An image proposed, sealed with the readings that placed it**: the feet
+/// that a search came to on the wall ([`WallFoot::Image`]), and whether the
+/// wall closes where its path came to a side. How many it reads is its route,
+/// and differs between a box and a member, so by ERROR-DESIGN E6 ("a reader
+/// that tries several sufficient readings owns its attempts") they leave
+/// nothing where the image's certificate holds (ledger row F100 has the
+/// argument). Two things that the search chose by are the certificate's to
+/// say, at every member (`chart_cover::laps::NetClosure`): whether the wall
+/// closes, in each channel, and in a closed one which end of it the image
+/// stands at, since along a seam there are two images a lap apart. Where the
+/// certificate refuses, all that the search read stands. A search that
+/// proposes no image has left it already ([`Self::of`]), being all that its
+/// refusal rests on.
+///
+/// **The image comes out by [`Self::settle`]**, with its certificate, or by
+/// [`Self::uncertified`], what placed it on the record. Dropped with neither,
+/// that stands too, as `geom_core::k_stats::OpenRuns` does; it is not that
+/// holder, whose runs that are passed leave their verdicts.
+#[must_use = "an image and what placed it reach no caller until its certificate settles them"]
+#[derive(Debug)]
+pub(crate) struct Proposed<I> {
+    image: I,
+    placed: Placed,
+}
+
+/// The run that placed an image, `None` once it is settled. Dropped before
+/// that, it stands, as `k_stats::OpenRuns` does.
+#[derive(Debug)]
+struct Placed(Option<geom_core::k_stats::Sealed<()>>);
+
+impl Placed {
+    /// The image's certificate holds at every member: what placed it leaves.
+    fn left(mut self) {
+        if let Some(run) = self.0.take() {
+            run.dropped_under("F100");
+        }
+    }
+}
+
+impl Drop for Placed {
+    fn drop(&mut self) {
+        if let Some(run) = self.0.take() {
+            run.splice();
+        }
+    }
+}
+
+impl<I> Proposed<I> {
+    /// The image that `search` finds, sealed with what the search read.
+    ///
+    /// # Errors
+    ///
+    /// `search`'s refusal, its readings on the record.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door: a refused search's readings are spliced whole, and a found image's leave with its certificate (`Proposed::settle`)"
+    )]
+    fn of(search: impl FnOnce() -> Result<I, ImageRefusal>) -> Result<Self, ImageRefusal> {
+        let mut found = None;
+        let placed = geom_core::k_stats::sealed(|| found = Some(search()));
+        match found {
+            Some(Ok(image)) => Ok(Self {
+                image,
+                placed: Placed(Some(placed)),
+            }),
+            Some(Err(refusal)) => {
+                placed.splice();
+                Err(refusal)
+            }
+            None => unreachable!("a sealed run has run"),
+        }
+    }
+
+    /// An image that no search placed, or none at all: it has no readings.
+    pub(crate) fn unsearched(image: I) -> Self {
+        Self {
+            image,
+            placed: Placed(None),
+        }
+    }
+
+    /// The image in another form, with the readings that placed it.
+    pub(crate) fn map<J>(self, f: impl FnOnce(I) -> J) -> Proposed<J> {
+        Proposed {
+            image: f(self.image),
+            placed: self.placed,
+        }
+    }
+
+    /// The image alone, for a door that hands it on with no certificate:
+    /// what placed it is on the record.
+    pub(crate) fn uncertified(self) -> I {
+        self.image
+    }
+
+    /// **The image with the certificate that `certify` gives it**, what
+    /// placed it dropped where that holds (ledger row F100) and on the record,
+    /// ahead of what the certificate read, where it refuses.
+    ///
+    /// # Errors
+    ///
+    /// `certify`'s refusal.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door: the certificate's run, held until what placed the image has gone before it or left, and spliced whole"
+    )]
+    pub(crate) fn settle<R, E>(
+        self,
+        certify: impl FnOnce(&I) -> Result<R, E>,
+    ) -> Result<(I, R), E> {
+        let Self { image, placed } = self;
+        let certified = geom_core::k_stats::sealed(|| certify(&image));
+        let holds = certified.look().is_ok();
+        #[cfg(test)]
+        let holds = crate::pcurve_cache::mutants::feet_leave(holds);
+        if holds {
+            placed.left();
+        } else {
+            drop(placed);
+        }
+        certified.splice().map(|r| (image, r))
+    }
+}
+
+/// The images alone, for rows that read their structure and certify nothing.
+#[cfg(test)]
+pub(crate) mod alone {
+    use super::{Band, Curve3, ImageRefusal, Images, NurbsCurve2, NurbsSurface, Proposed};
+
+    /// [`super::carrier_image`]'s image.
+    pub(crate) fn carrier_image(
+        carrier: &Curve3<f64>,
+        params: (f64, f64),
+        wall: &NurbsSurface<f64>,
+        band: Band,
+    ) -> Result<NurbsCurve2<f64>, ImageRefusal> {
+        super::carrier_image(carrier, params, wall, band).map(image)
+    }
+
+    /// [`super::carrier_images`]' images.
+    pub(crate) fn carrier_images(
+        carrier: &Curve3<f64>,
+        params: (f64, f64),
+        walls: (&NurbsSurface<f64>, &NurbsSurface<f64>),
+        band: Band,
+    ) -> Result<Images, ImageRefusal> {
+        super::carrier_images(carrier, params, walls, band).map(image)
+    }
+
+    /// The image of a proposal, its readings on the record.
+    pub(crate) fn image<I>(proposed: Proposed<I>) -> I {
+        proposed.image
+    }
+}
+
 /// **The image of `carrier` on `wall`** (module docs), on the carrier's
 /// certificate span ([`crate::carrier_net::carrier_span`]). It is `f64`:
 /// a proposal, which its consumer enters at its own scalar through the
@@ -750,15 +905,20 @@ pub(crate) fn carrier_image<T>(
     params: (T, T),
     wall: &NurbsSurface<T>,
     band: Band,
-) -> Result<NurbsCurve2<f64>, ImageRefusal>
+) -> Result<Proposed<NurbsCurve2<f64>>, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let (image, (t0, t1)) = on_unit(carrier, params, wall, band)?;
-    image
-        .on_domain(t0, t1)
-        .map_err(|e| domain_refusal(t0, t1, &e))
+    Proposed::of(|| {
+        let (image, (t0, t1)) = on_unit(carrier, params, wall, band)?;
+        image
+            .on_domain(t0, t1)
+            .map_err(|e| domain_refusal(t0, t1, &e))
+    })
 }
+
+/// A curve's images on two walls, in the walls' order.
+type Images = (NurbsCurve2<f64>, NurbsCurve2<f64>);
 
 /// **The images of `carrier` on two walls**, each [`carrier_image`]'s
 /// and then written on the union of the two's knots (evaluation-invariant
@@ -775,16 +935,19 @@ pub(crate) fn carrier_images<T>(
     params: (T, T),
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     band: Band,
-) -> Result<(NurbsCurve2<f64>, NurbsCurve2<f64>), ImageRefusal>
+) -> Result<Proposed<Images>, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let (pa, (t0, t1)) = on_unit(carrier, params, a, band)?;
-    let (pb, _) = on_unit(carrier, params, b, band)?;
-    let both = NurbsCurve2::refine_to_union([&pa, &pb]).map_err(|_| ImageRefusal::Fit)?;
-    let [pa, pb] = <[_; 2]>::try_from(both).map_err(|_| ImageRefusal::Fit)?;
-    let lift = |p: NurbsCurve2<f64>| p.on_domain(t0, t1).map_err(|e| domain_refusal(t0, t1, &e));
-    Ok((lift(pa)?, lift(pb)?))
+    Proposed::of(|| {
+        let (pa, (t0, t1)) = on_unit(carrier, params, a, band)?;
+        let (pb, _) = on_unit(carrier, params, b, band)?;
+        let both = NurbsCurve2::refine_to_union([&pa, &pb]).map_err(|_| ImageRefusal::Fit)?;
+        let [pa, pb] = <[_; 2]>::try_from(both).map_err(|_| ImageRefusal::Fit)?;
+        let lift =
+            |p: NurbsCurve2<f64>| p.on_domain(t0, t1).map_err(|e| domain_refusal(t0, t1, &e));
+        Ok((lift(pa)?, lift(pb)?))
+    })
 }
 
 fn domain_refusal(t0: f64, t1: f64, e: &geom_core::spline::SplineError) -> ImageRefusal {
@@ -816,6 +979,9 @@ where
     KnotVector::unit_segment(core::num::NonZeroUsize::MIN)
         .on_domain(t0, t1)
         .map_err(|e| domain_refusal(t0, t1, &e))?;
+    if let Some(image) = side_from_a_pole(carrier, wall) {
+        return Ok((image, domain));
+    }
     let read = Read { carrier, span };
     let refused = |halt| match halt {
         Halt::Refused(refusal) => refusal,
@@ -832,6 +998,59 @@ where
         }
         Err(halt) => Err(refused(halt)),
     }
+}
+
+/// **The image of a carrier that is a side of `wall`'s chart running from a
+/// pole of it**, on the unit interval: the side's own line, run either way.
+/// `None` for any other carrier.
+///
+/// Beside a pole the carrier's points have feet all along the collapsed side,
+/// so the foot path does not start there. The side's row is the carrier number
+/// for number, which says the image with no foot read. The edge has no proof to
+/// read a line off (`FittedLane::proved_line`): it is one that its body was
+/// built with, asked for beside the plane for the first time.
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: a proposal read off the
+// carrier's own numbers, at carrier_image's bound; reads the wall's domain through its middles
+fn side_from_a_pole<T: Decide + Bounds>(
+    carrier: &Curve3<T>,
+    wall: &NurbsSurface<T>,
+) -> Option<NurbsCurve2<f64>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let Curve3::Nurbs(_) = carrier else {
+        return None;
+    };
+    let poles = crate::chart_singularity::collapsed_sides(wall);
+    let ends = |(lo, hi): (T, T)| (mid(lo), mid(hi));
+    let (u0, u1) = ends(wall.knot_values_u().domain());
+    let (v0, v1) = ends(wall.knot_values_v().domain());
+    crate::ssi::boundary::SIDES
+        .into_iter()
+        .filter(|side| poles.iter().any(|(pole, _)| pole.fixed != side.fixed))
+        .find_map(|side| {
+            let high = side.end == ChartEnd::High;
+            let (row, ends) = match side.fixed {
+                ChartAxis::U => {
+                    let u = if high { u1 } else { u0 };
+                    let row = crate::nurbs_iso::boundary_iso_u(wall, high).ok()?;
+                    (row, [Point2::new(u, v0), Point2::new(u, v1)])
+                }
+                ChartAxis::V => {
+                    let v = if high { v1 } else { v0 };
+                    let row = crate::nurbs_iso::boundary_iso_v(wall, high).ok()?;
+                    (row, [Point2::new(u0, v), Point2::new(u1, v)])
+                }
+            };
+            let row = Curve3::Nurbs(std::sync::Arc::new(row));
+            let [a, b] = if row.same_content_by(carrier, T::same_value) {
+                ends
+            } else if row.reversed().same_content_by(carrier, T::same_value) {
+                [ends[1], ends[0]]
+            } else {
+                return None;
+            };
+            let knots = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+            NurbsCurve2::new(knots, vec![a, b], vec![1.0; 2]).ok()
+        })
 }
 
 /// `image` moved whole laps until its point at the unit fraction `middle`
@@ -1345,7 +1564,8 @@ fn lands(rectangle: [(f64, f64); 2], a: &Foot, b: &Foot) -> Option<(usize, f64)>
 fn chain_degree<T: geom_core::Real>(carrier: &Curve3<T>) -> usize {
     match carrier {
         Curve3::Nurbs(net) => net.degree().max(IMAGE_DEGREE),
-        // A periodic carrier is a cubic, as its clamped view is.
+        // As its clamped view's.
+        Curve3::Periodic(loop_) => loop_.degree().max(IMAGE_DEGREE),
         _ => IMAGE_DEGREE,
     }
 }
@@ -1393,7 +1613,7 @@ where
 /// The Greville abscissae of a clamped knot list: one per control point,
 /// the first and last the domain's ends exactly, and a knot of full
 /// multiplicity exactly itself.
-fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
+pub(crate) fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
     let n = knots.len() - degree - 1;
     (0..n)
         .map(|j| {

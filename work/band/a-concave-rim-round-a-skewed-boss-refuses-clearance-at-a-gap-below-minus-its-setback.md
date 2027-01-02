@@ -2,10 +2,12 @@
 id: a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback
 kind: issue
 title: The face-clearance screen refuses mitres over a reflex sector at negative gaps the part does not have
-status: open
+status: closed
 opened: 2026-11-04
 priority: P0
 cost: M
+closed: 2026-12-26
+branch: band/round-rim-corner-carve
 ---
 
 
@@ -81,3 +83,40 @@ about 2.8 away. The gap that the message names, -1.273 = -1.8/√2, is how far
 those shadows overlap, and no distance.
 
 **The cure**: read the other edge's own direction as well.
+
+## Read 2026-12-26 (nothing run)
+
+Which caller refuses, and against which edge: `surgery::strip_clearance`,
+against the plate's own front edge (y = 0, x from 0 to 6, taking the plate's
+corner as the origin). Its margin, worked by hand for the skewed front root
+edge at d = 0.1, gives the witness's numbers at all three skews:
+
+- s = 0.3: `lo_m` = 0.0857 × (5 − 6) = −0.0857, margin −0.1857;
+- s = −0.1: `lo_m` = 0.4903 − 5 × 0.1961 = −0.4903, margin −0.5903;
+- s = −0.3: `lo_m − across` is −2.24, and `−hi_m` = −0.9432 is the largest
+  term, so it is the margin, and the gap printed is that plus 0.1.
+
+At s = 0.1 `lo_m` is +0.294, which is why it builds. So the four root edges
+are not what is read (requested edges are skipped); the plate's outer cycle
+is, and the skew alone decides: an unrequested edge oblique to the strip that
+runs past the requested edge's line.
+
+The four terms are the gaps along `m` and `d` of the rectangle. For a `Line`
+edge a fifth, the gap along the edge's own normal in the support's plane
+(over `corners`), makes the test complete for a segment and a rectangle. A
+circle, and a `boxed_reach` carrier, still read on `m` and `d` alone. The
+claim's `room` is `lo_m`, so the refusal's "to another edge" length is not a
+distance either wherever `lo_m` is negative.
+
+## Closed
+
+`surgery::strip_clearance` reads the other edge along a direction of its own
+as well: square to a line, and for an arc square to its chord, toward its
+centre, and whether its circle holds the whole strip. The largest separation
+is the margin. Where an edge does cut the strip the refusal stands, and it
+states a distance only where there is one. `reach::screened`, the other
+suspect, had no part in it.
+
+Every outline named above builds, foot and mouth, both verbs, to 0.9 of the
+size at which its corners close, and moves a closed form's volume; so do the
+two edges in a crook of 60° (`crates/sweep/tests/band_feet_and_mouths.rs`).

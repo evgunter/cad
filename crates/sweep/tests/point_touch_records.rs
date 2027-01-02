@@ -858,11 +858,12 @@ fn a_join_that_lengthens_an_arc_gives_its_touch_to_its_end() {
             assert_eq!(findings(&body, &[at_end]), [], "{what}: after");
             // On the slab's edge the disc leans out over its side, and the
             // record of two edges' cells says nothing of the faces beside them:
-            // two walls and an end against the slab's top and its side.
-            let (wall, end, solids) = ("Cylinder-Plane", "Plane-Plane", "Solid-Solid");
+            // two walls against the slab's top and its side. The disc's end is
+            // read against both, as the sweeps see all that its arcs meet.
+            let (wall, solids) = ("Cylinder-Plane", "Solid-Solid");
             let left = match on {
                 Cell::Face(_) => vec![],
-                _ => vec![wall, wall, wall, wall, end, end, solids],
+                _ => vec![wall, wall, wall, wall, solids],
             };
             assert_eq!(unread(&body, &[at_end]), left, "{what}: after");
         }
@@ -913,7 +914,7 @@ fn a_touch_restated_on_an_arc_that_meets_the_edge_twice_stands() {
         let stale =
             |e: &ValidationError| matches!(e, ValidationError::StaleContactDeclaration { .. });
         assert!(!of_end.iter().any(stale), "the end at {x}: {of_end:?}");
-        let left = [["Cylinder-Plane"; 2], ["Plane-Plane"; 2]].concat();
+        let left = ["Cylinder-Plane"; 2];
         assert_eq!(unread(&body, &[(end, line)]), left, "the end at {x}");
     }
 }

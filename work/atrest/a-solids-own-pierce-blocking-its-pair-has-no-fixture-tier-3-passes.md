@@ -17,7 +17,7 @@ Filed by `onecopy/shell-winding`.
 
 Check 10 used to read a shell at its first decisive witness. It now reads every witness (`stands::witness_insides_everywhere`), and refuses that body at tier 3 with `ShellWinding`, so `validate_pseudomanifold` never reaches the census on it. The test is re-pointed to the tier-3 refusal (`a_solid_whose_cavity_crosses_its_wall_is_refused_by_check_10_in_either_order`).
 
-**Since that change, any crossing between two shells of one solid trips check 10.** Each crossing shell has a witness off the other shell, and that witness winds wrong. So no multi-shell fixture can reach this census arm.
+**Since that change, a crossing between two shells of one solid trips check 10 wherever a shell's own witness, one of its vertices or edges, winds wrong.** It does not where no place that the check reads is across: a round cavity that pokes out through its block's flat side passes tier 3 (`a-round-cavity-poking-through-its-blocks-side-passes-the-gate`). The cavity's two end arcs cross that side, so beside a second solid the body may be the fixture owed below. Not tried.
 
 The `CROSSING` refusal itself is still asserted elsewhere, by `a_doubled_line_does_not_revert`'s coincident-wedges host (`crates/topo/tests/a_doubled_line_does_not_revert.rs`). What has no fixture is the pierce shape: one solid's own edge-face pierces, no placement read beside them.
 

@@ -1576,7 +1576,7 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// straight chord ([`refused_across_a_straight_chord`]), and any other
 /// refusal is red but one, pinned: at the least ε the half below the seams
 /// at `1`, mirrored, refuses across an arc of the section's ellipse
-/// (`work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`:
+/// (`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`:
 /// un-pin when it lands).
 ///
 /// Red, a cylinder wall against a section face across an arc split to

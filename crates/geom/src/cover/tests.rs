@@ -84,7 +84,7 @@ fn core_about(center: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Around<f64> 
         axis: crate::Line {
             origin: center,
             // The circle names its axis by direction alone.
-            dir: geom_core::UnitVec3::squared(axis),
+            dir: geom_core::UnitVec3::along(axis),
         },
         radius,
     })
@@ -316,7 +316,7 @@ fn sites(rng: &mut Rng, center: Point3<f64>, scale: f64) -> Vec<Site<f64>> {
             // A site line's distance reads its direction alone; the
             // length's draw is kept, so every later draw is the stream it
             // was.
-            dir: geom_core::UnitVec3::squared(unit(rng) * rng.range(0.5, 2.0)),
+            dir: geom_core::UnitVec3::along(unit(rng) * rng.range(0.5, 2.0)),
         }));
     }
     out
@@ -574,7 +574,7 @@ fn a_curves_cover_over_a_span_holds_it() {
         };
         let line = Curve3::Line(Line {
             origin: center,
-            dir: geom_core::UnitVec3::squared(unit(&mut rng) * scale),
+            dir: geom_core::UnitVec3::along(unit(&mut rng) * scale),
         });
         run("line", line, vec![]);
         let conic_extremes = |a: f64, b: f64| {
@@ -1055,10 +1055,10 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
             SurfaceKind::Cylinder,
         ),
         (
-            Surface::Cone {
-                frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: crate::ConeSlope::fixture_half_angle(0.3),
-            },
+            Surface::Cone(crate::Cone::at_apex(
+                crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                crate::ConeSlope::fixture_half_angle(0.3),
+            )),
             SurfaceKind::Cone,
         ),
     ] {
@@ -2412,8 +2412,8 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
 
 /// **A chain as long as the entities it joins is one node** (`Node`): a
 /// hull of a hundred thousand point covers, built left to right as an
-/// operand's faces are, is cloned, read and dropped on a thread with a
-/// 256 KiB stack. As a left-deep tree, its clone and drop recursed once
+/// operand's faces are, is copied, read, joined to beside its copy and
+/// dropped on a thread with a 256 KiB stack. As a left-deep tree, its clone and drop recursed once
 /// per operand and overflowed a test thread's 2 MiB stack at about a
 /// hundred (the `Dual<Interval>` corpus rows that filed
 /// `main-red-two-dual-interval-corpus-rows-overflow-the-stack`). Its
@@ -2430,7 +2430,8 @@ fn a_hull_of_a_hundred_thousand_covers_is_read_and_dropped_on_a_small_stack() {
                 .reduce(Cover::hull)
                 .unwrap();
             let copy = chain.clone();
-            let far = copy.support(Vec3::new(1.0, 0.0, 0.0));
+            let last = Cover::points(vec![Point3::new(f64::from(n), 0.0, 0.0)]).unwrap();
+            let far = copy.hull(last).support(Vec3::new(1.0, 0.0, 0.0));
             let near = chain
                 .meet(Cover::points(vec![Point3::new(0.5, 0.0, 0.0)]).unwrap())
                 .support(Vec3::new(1.0, 0.0, 0.0));
@@ -2439,7 +2440,7 @@ fn a_hull_of_a_hundred_thousand_covers_is_read_and_dropped_on_a_small_stack() {
         .unwrap();
     let (far, near) = run.join().expect("the chain is read on a small stack");
     assert_eq!(
-        far, 99_999.0,
+        far, 100_000.0,
         "the hull's support is its greatest operand's"
     );
     assert_eq!(near, 0.5, "a meet with a point reads that point's support");
@@ -2465,11 +2466,11 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
     let left = at(0.0).hull(at(10.0)).hull(at(10.0));
     let right = at(0.0).hull(at(10.0).hull(at(10.0)));
     assert!(
-        matches!(&right.0, super::Node::Hull(chain) if chain.rest.len() == 1 && matches!(chain.rest[0], super::Node::Hull(_))),
+        matches!(&right.0, super::Node::Hull(chain) if chain.0.rest.len() == 1 && matches!(chain.0.rest[0], super::Node::Hull(_))),
         "the right operand stays one, nested"
     );
     assert!(
-        matches!(&left.0, super::Node::Hull(chain) if chain.rest.len() == 2),
+        matches!(&left.0, super::Node::Hull(chain) if chain.0.rest.len() == 2),
         "the left fold is one chain"
     );
     let read = |x: &Cover<f64>| {
@@ -2478,6 +2479,66 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
     };
     assert_eq!(read(&left), (5.0, 0.0, 0.0, 38.0_f64.sqrt()));
     assert_eq!(read(&right), (5.0, 0.0, 0.0, 6.0));
+}
+
+/// **A chain joined to is read as one built afresh, and its copy as it
+/// was** (`Chain`): a hull's and a meet's copies share their operands and
+/// their extent once read, so each is read, copied, joined to and read
+/// again, beside the same chains built with no reading between. Red where
+/// a join keeps the extent read before it, where it reaches the copy, and
+/// where a copy does not hold what the chain it was made from has read.
+#[test]
+fn a_joined_chain_drops_its_extent_and_leaves_its_copy() {
+    type Join = fn(Cover<f64>, Cover<f64>) -> Cover<f64>;
+    let at = |x: f64, r: f64| {
+        let about = Frame::new(Point3::new(x, 0.3, -0.1), Vec3::unit_z(), Vec3::unit_x());
+        Cover::sphere(&about, r).unwrap()
+    };
+    let text = |x: &Cover<f64>| format!("{:?}", x.extent());
+    for join in [Cover::hull as Join, Cover::meet as Join] {
+        let two = || join(at(0.0, 1.0), at(0.7, 0.9));
+        let three = || join(two(), at(1.1, 0.4));
+        let read = two();
+        assert_eq!(text(&read), text(&two()));
+        let copy = read.clone();
+        assert!(std::sync::Arc::ptr_eq(&chain(&read).0, &chain(&copy).0));
+        assert!(chain(&copy).0.extent.get().is_some(), "read by the first");
+        let joined = join(read, at(1.1, 0.4));
+        assert_eq!(text(&joined), text(&three()), "the extent of all three");
+        assert_ne!(text(&joined), text(&copy), "the third narrows or widens it");
+        assert_eq!(text(&copy), text(&two()), "the copy is of two");
+        assert_eq!(format!("{copy:?}"), format!("{:?}", two()));
+        // No copy stands: the chain is joined to in place.
+        let alone = two();
+        let _ = alone.extent();
+        assert_eq!(text(&join(alone, at(1.1, 0.4))), text(&three()));
+    }
+}
+
+/// The operands of a meet's or a hull's cover.
+fn chain<T: Real>(cover: &Cover<T>) -> &super::Chain<T> {
+    let (super::Node::Meet(chain) | super::Node::Hull(chain)) = &cover.0 else {
+        panic!("a meet or a hull");
+    };
+    chain
+}
+
+/// A chain read inside a symbolic session keeps no extent, as a spline
+/// keeps none of its readings there (`crate::memo`); one read outside
+/// one does.
+#[test]
+fn a_session_never_fills_a_chains_extent() {
+    let at =
+        |x: f64| Cover::points(vec![Point3::new(x, 0.0, 0.0).map(Sym::<f64>::from_f64)]).unwrap();
+    let hull = at(0.0).hull(at(1.0));
+    let budget = geom_core::SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let _ = geom_core::sym::with_session(budget, || hull.extent());
+    assert!(chain(&hull).0.extent.get().is_none(), "read in a session");
+    let _ = hull.extent();
+    assert!(chain(&hull).0.extent.get().is_some(), "read outside one");
 }
 
 /// The curve an arc-held ellipse's stored numbers state, in
@@ -2932,7 +2993,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
     ];
     let weights = vec![1.0, 2.0, 0.5, 1.0, 3.0, 1.0];
     let curves = [
-        Curve3::line(center, UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5))),
+        Curve3::line(center, UnitVec3::along(Vec3::new(1.0, 2.0, -0.5))),
         Curve3::circle(center, axis, geom_core::Size::fixture(2.0), u_ref),
         Curve3::ellipse(
             center,
@@ -2973,7 +3034,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
         Site::Point(center),
         Site::Line(Line {
             origin: Point3::new(0.2, 0.1, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.1, -0.3, 1.0)),
+            dir: UnitVec3::along(Vec3::new(0.1, -0.3, 1.0)),
         }),
     ];
     for (index, curve) in curves.iter().enumerate() {
@@ -3009,6 +3070,145 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
     }
 }
 
+/// **A region widened by a length moves every bound out by it**
+/// ([`Cover::within`]): the segment from `(0, 0, 0)` to `(1, 0, 0)`
+/// widened by `0.25` supports `x` to `1.25` and `−x` to `0.25`, `y` to
+/// `0.25` and `(1, 1, 0)` to `1 + 0.25·√2`; its nearest from `(3, 0, 0)`
+/// is `1.75` and its farthest `3.25`, from a point on it zero, never
+/// below; its ball's radius and its box's sides move out by the pad; its
+/// range about a circle about its axis moves out by the pad either way,
+/// floored at zero; and it proposes the segment's sites, none. Every
+/// sampled point within the pad of the segment lies in each bound. Red
+/// on a widening that moves a bound in, or not at all.
+#[test]
+fn a_region_widened_by_a_length_moves_every_bound_out_by_it() {
+    let seg = Cover::segment(Point3::origin(), Point3::new(1.0, 0.0, 0.0)).unwrap();
+    let pad = 0.25;
+    let wide = seg.clone().within(pad);
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 1e-12, "{what}: {a} vs {b}");
+    close(wide.support(Vec3::new(1.0, 0.0, 0.0)), 1.25, "support +x");
+    close(wide.support(Vec3::new(-1.0, 0.0, 0.0)), 0.25, "support −x");
+    close(wide.support(Vec3::new(0.0, 1.0, 0.0)), 0.25, "support +y");
+    close(
+        wide.support(Vec3::new(1.0, 1.0, 0.0)),
+        1.0 + pad * 2f64.sqrt(),
+        "support along an unnormalised direction",
+    );
+    let far = Site::Point(Point3::new(3.0, 0.0, 0.0));
+    close(wide.nearest_from(&far), 1.75, "nearest");
+    close(wide.farthest_from(&far), 3.25, "farthest");
+    close(
+        wide.nearest_from(&Site::Point(Point3::new(0.5, 0.1, 0.0))),
+        0.0,
+        "nearest from inside, floored",
+    );
+    let (c, r) = seg.ball();
+    let (cw, rw) = wide.ball();
+    close((cw - c).norm(), 0.0, "ball centre");
+    close(rw, r + pad, "ball radius");
+    let (lo, hi) = wide.box_in(&BoxAxes::World);
+    close(lo.y, -pad, "box low");
+    close(hi.x, 1.0 + pad, "box high");
+    let core = Core {
+        axis: Line {
+            origin: Point3::new(0.5, 0.0, 0.0),
+            dir: UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
+        },
+        radius: 2.0,
+    };
+    let (near, far_c) = seg.range_about(&Around::Circle(core));
+    let (wn, wf) = wide.range_about(&Around::Circle(core));
+    close(wn, (near - pad).max(0.0), "circle range near");
+    close(wf, far_c + pad, "circle range far");
+    let mut rng = Rng::from_seed(0x5eed_0f0a_1d00);
+    for _ in 0..200 {
+        let t = rng.unit();
+        let dir = Vec3::new(rng.unit() - 0.5, rng.unit() - 0.5, rng.unit() - 0.5).normalize();
+        let q = Point3::new(t, 0.0, 0.0) + dir * (pad * rng.unit());
+        for e in [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.3, -0.7, 0.2),
+            Vec3::new(0.0, 0.0, -1.0),
+        ] {
+            assert!(
+                (q - Point3::origin()).dot(e) <= wide.support(e) + 1e-12,
+                "{q:?} along {e:?}"
+            );
+        }
+        assert!((q - far_point()).norm() <= wide.farthest_from(&Site::Point(far_point())) + 1e-12);
+        assert!((q - far_point()).norm() >= wide.nearest_from(&Site::Point(far_point())) - 1e-12);
+    }
+}
+
+fn far_point() -> Point3<f64> {
+    Point3::new(3.0, -1.0, 0.5)
+}
+
+/// **A widened region's other bounds move out by the pad too**
+/// ([`Cover::within`]): the segment from `(1, 0, 2)` to `(1, 0, 3)`
+/// widened by `0.25` is `0.75` from the `z` axis at its nearest and `1.25`
+/// at its farthest; its range off a line of the cone of slope `0.5` about
+/// `z` (the measure with a sign, [`Around::Meridian`]) moves out by the
+/// pad either way; the cone over it ([`Cover::cone`], read off its feet
+/// on the rulings) reaches past the cone over the segment both ways along
+/// the axis; and a widened cone proposes the cone's sites, its axis and its
+/// two lines. Red on a widening that leaves any of these as the region's.
+#[test]
+fn a_widened_region_reads_its_line_meridian_feet_and_sites_out_by_the_pad() {
+    let seg = Cover::segment(Point3::new(1.0, 0.0, 2.0), Point3::new(1.0, 0.0, 3.0)).unwrap();
+    let pad = 0.25;
+    let wide = seg.clone().within(pad);
+    let close = |a: f64, b: f64, what: &str| assert!((a - b).abs() < 1e-12, "{what}: {a} vs {b}");
+    let z = Line {
+        origin: Point3::origin(),
+        dir: UnitVec3::along(Vec3::unit_z()),
+    };
+    close(
+        wide.nearest_from(&Site::Line(z)),
+        1.0 - pad,
+        "nearest from the axis",
+    );
+    close(
+        wide.farthest_from(&Site::Line(z)),
+        1.0 + pad,
+        "farthest from the axis",
+    );
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let slope = ConeSlope::fixture(0.5);
+    let cone = Cover::cone_between(&frame, slope, ParamWindow::new(1.0, 2.0)).unwrap();
+    let sites = cone.about();
+    let meridians: Vec<_> = sites
+        .iter()
+        .filter(|s| matches!(s, Around::Meridian(_)))
+        .collect();
+    assert!(
+        !meridians.is_empty(),
+        "a cone proposes its lines: {sites:?}"
+    );
+    for m in meridians {
+        let (lo, hi) = seg.range_about(m);
+        let (wlo, whi) = wide.range_about(m);
+        close(wlo, lo - pad, "meridian range low");
+        close(whi, hi + pad, "meridian range high");
+    }
+    let along = |c: &Cover<f64>| c.range_along(Point3::origin(), Vec3::unit_z());
+    let (lo, hi) = along(&Cover::cone(&frame, slope, &seg).unwrap());
+    let (wlo, whi) = along(&Cover::cone(&frame, slope, &wide).unwrap());
+    assert!(
+        wlo < lo - 0.1 * pad && whi > hi + 0.1 * pad,
+        "the cone over the widened segment, [{wlo}, {whi}], past the segment's, [{lo}, {hi}]"
+    );
+    let widened = cone.clone().within(pad).about();
+    assert_eq!(widened.len(), sites.len(), "{widened:?} against {sites:?}");
+    for (w, s) in widened.iter().zip(&sites) {
+        assert_eq!(
+            core::mem::discriminant(w),
+            core::mem::discriminant(s),
+            "{w:?} against {s:?}"
+        );
+    }
+}
+
 /// **A loop's cover over a window ends where the window does, motion and
 /// all**: at a dual the first piece's net starts at the loop's point at the
 /// window's start and the last ends at its end's, each with the tangent the
@@ -3031,11 +3231,8 @@ fn a_loops_cover_ends_with_its_windows_motion() {
     // The pieces are the last thing the cover is met with, hulled in order.
     fn pieces(node: &Node<Dual<f64>>) -> Vec<&[Point3<Dual<f64>>]> {
         match node {
-            Node::Meet(chain) => pieces(chain.rest.last().unwrap()),
-            Node::Hull(chain) => core::iter::once(&*chain.first)
-                .chain(&chain.rest)
-                .flat_map(pieces)
-                .collect(),
+            Node::Meet(chain) => pieces(chain.0.rest.last().unwrap()),
+            Node::Hull(chain) => chain.iter().flat_map(pieces).collect(),
             Node::Piece(Piece::Net(net)) => vec![net],
             other => panic!("a loop's cover is made of nets: {other:?}"),
         }
@@ -3055,6 +3252,55 @@ fn a_loops_cover_ends_with_its_windows_motion() {
                 );
             }
             assert!(q.y.deriv.abs() + q.x.deriv.abs() > 0.1, "the end moves");
+        }
+    }
+}
+
+/// **An arc's farthest from a point is never short of the arc, and on a long
+/// ellipse is no farther than its box**: many arcs of many ellipses, held
+/// from a point of them and from their centre, against the farthest of points
+/// along each, from sites in and round it.
+#[test]
+fn an_arcs_farthest_from_a_point_holds_it_and_is_within_its_box() {
+    let rng =
+        &mut fuzz::start("cover::an_arcs_farthest_from_a_point_holds_it_and_is_within_its_box");
+    for _ in 0..fuzz::scaled(400) {
+        let (at, axis, toward) = (point(rng, 3.0), unit(rng), unit(rng));
+        let semi = (
+            geom_core::Size::fixture(rng.range(0.1, 9.0)),
+            geom_core::Size::fixture(1.0),
+        );
+        let e = if rng.range(0.0, 1.0) < 0.5 {
+            crate::Ellipse::anchored(at, axis, toward, semi.0, semi.1)
+        } else {
+            crate::Ellipse::new(Frame::new(at, axis, toward), semi.0, semi.1)
+        };
+        let curve = Curve3::Ellipse(e);
+        let from = rng.range(-3.0, 3.0);
+        let run = rng.range(0.01, TAU);
+        let cover = curve
+            .cover_over(ParamWindow::new(from, from + run))
+            .unwrap();
+        let (centre, radius) = cover.ball();
+        for reach in [0.0, 0.1, 1.0, 5.0] {
+            let site = centre + unit(rng) * (reach * radius);
+            let sampled = (0..=400).fold(0.0_f64, |far, k| {
+                let p = curve.eval(from + run * f64::from(k) / 400.0);
+                far.max(p.distance(site))
+            });
+            let got = cover.farthest_from(&Site::Point(site));
+            let slack = 1e-13 * (1.0 + got + (site - Point3::origin()).norm());
+            assert!(
+                sampled <= got + slack,
+                "{got} is short of {sampled}; {}",
+                fuzz::replay()
+            );
+            let boxed = super::box_farthest(cover.box_in(&BoxAxes::World), site);
+            assert!(
+                got <= boxed + slack,
+                "{got} is past the box's {boxed}; {}",
+                fuzz::replay()
+            );
         }
     }
 }

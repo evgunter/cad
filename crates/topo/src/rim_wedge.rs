@@ -9,11 +9,11 @@
 //!   two faces leave it on opposite sides ([`departures`]): the
 //!   composed material is smooth through it, and the rim is a SEAM of
 //!   one composite wall, whatever its bend. Between two operands the
-//!   boolean glues it a `Junction` where each operand's own rim edge is
-//!   also a convex crease ([`rim_edges_convex`]): the rim's identity,
-//!   this wedge (whose fold reads `second_order_walk` at each station,
-//!   so an in-band bend still stops it), the departures and those edges,
-//!   no touch read along the rim. The seam is read on the result; inside
+//!   boolean glues it a `Junction` where the operands' own rim edges are
+//!   as C4 asks (the topo README, [`rim_edges_convex`]): the rim's
+//!   identity, this wedge (whose fold reads `second_order_walk` at each
+//!   station, so an in-band bend still stops it), the departures and those
+//!   edges, no touch read along the rim. The seam is read on the result; inside
 //!   one body it is structural.
 //! - **a corner all round** — no junction to glue: the crossing lanes
 //!   meet the two faces as any corner.
@@ -111,7 +111,7 @@ impl<T: Real> Rim<T> {
     /// The circle's stored centre, which the rim's readers decide on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub(crate) fn center(&self) -> Point3<T> {
         self.circle.frame().origin()
@@ -213,9 +213,10 @@ pub(crate) enum RimRouting {
     /// they make, named by their phases (`0..CERT_SAMPLES`): the rim is
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
-    /// A spline face whose normal the kernel cannot read along the rim:
-    /// no image of it on the face's chart ([`rim_image`]), a station off
-    /// a regular chart point ([`geom_brep::WedgeRung::Image`],
+    /// A face the kernel cannot read along the rim, a spline face whose
+    /// normal is not read: no image of it on the face's chart
+    /// ([`rim_image`]), a station off a regular chart point
+    /// ([`geom_brep::WedgeRung::Image`],
     /// [`geom_brep::WedgeRung::Normal`]), or a reading its stations agree
     /// on that the faces' normal bound does not carry across some span
     /// between them, or a tangency, which no span carries
@@ -661,19 +662,16 @@ fn touch_of<T: geom_brep::ScalarLanes>(
     // traversals there compare the two banks locally.
     for x in &ra.rides {
         for y in &rb.rides {
-            let at = if x.to == y.from {
-                x.to
-            } else if x.from == y.to {
-                x.from
-            } else {
-                continue;
-            };
-            if x.sign == y.sign {
-                same = true;
-            } else {
-                opposite = true;
-                held.pieces
-                    .push((Stretch::Point(places.stops[at].at), x.sign));
+            // Two arcs that make up the whole turn abut at both ends.
+            let ends = [(x.to, y.from), (x.from, y.to)];
+            for (at, _) in ends.into_iter().filter(|(p, q)| p == q) {
+                if x.sign == y.sign {
+                    same = true;
+                } else {
+                    opposite = true;
+                    held.pieces
+                        .push((Stretch::Point(places.stops[at].at), x.sign));
+                }
             }
         }
     }
@@ -826,6 +824,12 @@ pub(crate) struct Stop<T: Real> {
 }
 
 impl<T: Real> Touch<T> {
+    /// Whether no length of the rim is in it: asked of a touch that was read,
+    /// which holds a piece.
+    pub(crate) fn at_points_alone(&self) -> bool {
+        (self.pieces.iter()).all(|(stretch, _)| matches!(stretch, Stretch::Point(_)))
+    }
+
     /// A touch of these stretches of `rim`, for the rows that read one: each
     /// from an angle of the rim's own frame to another, the first one's
     /// start ahead of the rest.
@@ -1245,8 +1249,8 @@ impl Rides {
 /// `true`, `Out` is `false`, and a point the read does not place is
 /// `None`. The rim was decided one with the face's boundary carrier
 /// (a decision on the carriers' data, not a construction, and no margin
-/// of the point itself is in hand), so the midpoint is held in band
-/// ([`crate::held::Held::in_band`]) and no on-plane margin is decided
+/// of the point itself is in hand), so the midpoint is settled there
+/// ([`crate::held::Held::settled`]) and no on-plane margin is decided
 /// again. A reading definitely off a curved face's carrier (a planar
 /// face's placement never says so) contradicts that decision, a fault.
 ///
@@ -1264,7 +1268,7 @@ fn contains<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, RimUnread> {
-    let held = crate::held::Held::in_band(p);
+    let held = crate::held::Held::settled(p);
     let read = match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(read) => read,
         // The boundary pass placed the point at an arc's end and clear of
@@ -1435,7 +1439,7 @@ pub(crate) fn circle_is_rim<T: Decide>(
 
 /// **Where an edge, `carrier` over `params`, meets the rim strictly inside
 /// itself**, as any two edges' meetings are read
-/// ([`crate::census::meet_unlogged_past`]), the rim a span of its whole turn:
+/// ([`crate::census::meet_or_apart_unlogged`]), the rim a span of its whole turn:
 /// `None` where the reader reached a limit of its own
 /// ([`geom_brep::curve_pair::MeetKind::Unread`]). Where it leaves the
 /// question open and the two are shown to stand apart everywhere, they do not
@@ -1449,7 +1453,7 @@ pub(crate) fn circle_is_rim<T: Decide>(
 /// it, is a point of the edge like any other.
 ///
 /// An edge can run along the rim for a stretch and be no part of its circle
-/// ([`geom_brep::curve_pair::Meetings::shared`], a spline): the ends of the
+/// ([`geom_brep::curve_pair::Meetings::as_one`], a spline): the ends of the
 /// stretch are its meetings, and the stretch between two of them is a piece
 /// whose midpoint is on the face's boundary, which [`contains`] places
 /// nowhere.
@@ -1465,10 +1469,10 @@ fn crossings<T: geom::StoresFoot>(
 ) -> Result<Option<Vec<Point3<T>>>, RimUnread> {
     use geom_brep::curve_pair::{Hit, MeetKind, Meeting, Span};
     let whole = rim.circle();
-    let (met, open) = crate::census::meet_unlogged_past(
+    let (met, open) = crate::census::meet_or_apart_unlogged(
         &Span::new(carrier, params),
         &Span::new(&whole, Locus::<T>::period()),
-        Some((&[], rim.axis().get())),
+        Some((&[], Some(rim.axis().get()))),
         crate::census::MeetingAsked::Whole,
         band,
     );
@@ -1488,8 +1492,7 @@ fn crossings<T: geom::StoresFoot>(
         Hit::On { .. } => Some(m.point),
         Hit::End(_) => None,
     };
-    let all = met.points.iter().chain(&*met.beside);
-    Ok(Some(all.filter_map(inside).collect()))
+    Ok(Some(met.every().filter_map(inside).collect()))
 }
 
 /// Whether a boundary curve rides `rim`: a circle decided the rim's own.
@@ -1651,7 +1654,8 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// parameters on its own image of the rim (`images`, plus's first,
 /// [`rim_image`]), as check 4 reads one beside an edge; one given no
 /// image, or read off a regular chart point nowhere, is
-/// [`RimRouting::ChartUnread`].
+/// [`RimRouting::ChartUnread`], as is every limit of a face's reading
+/// ([`geom_brep::WedgeRung::is_chart_limit`]).
 ///
 /// The samples are the certification schedule's
 /// (`geom_brep::CERT_SAMPLES`), taken at uniform phase around the CLOSED
@@ -1691,16 +1695,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
         V::End { end, .. } => Ok(RimRouting::Cusp(end)),
         V::Lamina => Ok(RimRouting::Lamina),
         V::Mixed(stations) => Ok(RimRouting::Mixed(stations)),
-        V::InBand(escalation)
-            if matches!(
-                escalation.rung(),
-                geom_brep::WedgeRung::Image
-                    | geom_brep::WedgeRung::Normal
-                    | geom_brep::WedgeRung::Span
-            ) =>
-        {
-            Ok(RimRouting::ChartUnread)
-        }
+        V::InBand(escalation) if escalation.rung().is_chart_limit() => Ok(RimRouting::ChartUnread),
         V::InBand(escalation) => Err(escalation),
     }
 }
@@ -1944,7 +1939,7 @@ mod redfirst {
         Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::from_array(center),
-                geom_core::UnitVec3::squared(Vec3::from_array(axis)),
+                geom_core::UnitVec3::along(Vec3::from_array(axis)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(radius),
@@ -2462,7 +2457,7 @@ mod arc_end_rows {
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
         let is_straddle =
-            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.erased());
+            |d: &Indeterminate| d.predicate == geom_brep::SpanRead::EndStraddle.erased();
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
@@ -2735,7 +2730,7 @@ mod boundary_midpoint_rows {
             "{what}: a midpoint on the boundary is not placed, never `NoEdge`"
         );
         assert!(
-            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == Some(predicate)),
+            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == predicate),
             "{what}: a midpoint in the band escalates on `{predicate}`, got {:?}",
             got[1]
         );
@@ -2805,7 +2800,7 @@ mod boundary_midpoint_rows {
             assert_eq!(got[0], Ok(false), "alpha {alpha}: cut at the corner");
             assert!(
                 matches!(got[1], Err(RimUnread::ReaderInBand(r))
-                    if r.reading().predicate == Some(geom::CarrierRead::Gap.erased())),
+                    if r.reading().predicate == geom::CarrierRead::Gap.erased()),
                 "alpha {alpha}: {:?}",
                 got[1]
             );
@@ -3255,6 +3250,52 @@ mod unplaced_rows {
                 ),
                 "the ringed top on the {side:?} side reads as the plain one: {got:?}, {bare:?}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod spheroid_rows {
+    use super::*;
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A rim beside a spheroid is routed as one beside the sphere that
+    /// holds it**, on either side: the plane through the equator crosses
+    /// both.
+    #[test]
+    fn a_rim_beside_a_spheroid_is_routed() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let plane = geom::Surface::Plane { frame };
+        let sphere = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let spheroid = geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol),
+        };
+        let circle = geom::Circle::new(frame, geom_core::Size::fixture(1.0));
+        let route = |a, b| {
+            let side = |surface| geom_brep::SideFace {
+                surface,
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            classify_shared_rim(
+                side(a),
+                side(b),
+                rim_of(&geom::Curve3::Circle(circle)).expect("a circle is a rim"),
+                [None, None],
+                None::<geom_core::NoLane>,
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(2.0)),
+                Band::linear(tol).expect("a band"),
+            )
+        };
+        assert!(matches!(route(&sphere, &plane), Ok(RimRouting::Transverse)));
+        for (a, b) in [(&spheroid, &plane), (&plane, &spheroid)] {
+            let got = route(a, b);
+            assert!(matches!(got, Ok(RimRouting::Transverse)), "{got:?}");
         }
     }
 }

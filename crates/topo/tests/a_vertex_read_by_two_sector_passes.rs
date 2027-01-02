@@ -426,7 +426,7 @@ fn builds_along(
 /// The cells that refuse, by scene label and op, at every pose, and the
 /// kind each refuses; every other cell builds.
 ///
-/// - `LineWedges`: the result gate refuses coincident edges whose
+/// - `CoincidentWedges`: the result gate refuses coincident edges whose
 ///   wedges overlap, which every tier passed. They return with the
 ///   re-pairing
 ///   (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
@@ -438,15 +438,15 @@ fn builds_along(
 const REFUSING: &[(&str, BooleanErrorKind)] = &[
     (
         "around the lying pyramid, x − y",
-        BooleanErrorKind::LineWedges,
+        BooleanErrorKind::CoincidentWedges,
     ),
     (
         "inside the lying pyramid, y − x",
-        BooleanErrorKind::LineWedges,
+        BooleanErrorKind::CoincidentWedges,
     ),
     (
         "on the lying pyramid's ray, beside it, mirrored into the void, y − x",
-        BooleanErrorKind::LineWedges,
+        BooleanErrorKind::CoincidentWedges,
     ),
     (
         "a pyramid through the glued faces, out the bottom, y − x",
@@ -1939,7 +1939,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 other => {
                     assert!(
                         (2.0..=5.0).contains(&f64::abs(k))
-                            && matches!(other, Err(BooleanError::Escalated { .. })),
+                            && matches!(other, Err(BooleanError::Escalated(..))),
                         "the plate and a pyramid lying {k}ε off the top, {}: builds out of \
                          band, escalates in it, got {:?}",
                         pose.label,
@@ -1972,7 +1972,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 let pins = (f64::abs(k) < 1.0).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
-                    matches!(e, BooleanError::Escalated { .. })
+                    matches!(e, BooleanError::Escalated(..))
                         || (faced
                             && matches!(
                                 e,

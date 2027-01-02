@@ -2,10 +2,12 @@
 id: a-wall-with-a-wide-slot-in-its-side-is-refused-as-inside-out
 kind: issue
 title: step-import: a cylinder or cone wall whose only two circle arcs are the sides of a slot open to its edge is refused as inside out, though it is not
-status: open
+status: closed
 opened: 2026-12-25
 priority: P3
 cost: E
+closed: 2026-12-27
+pr: 11932
 ---
 
 
@@ -54,3 +56,16 @@ kernel's sense gate, as the doc says anything unlike a rectangle is. The
 refusal is also only an earlier wording of the kernel's own
 (`CurvedSenseInverted`), so removing the pass for this shape loses no
 check. A row with the wall above, in both senses.
+
+## Closed
+
+`wall_inversion` reads the rim pair only where every other edge of the outer
+loop is a line, which on a cylinder or a cone is a generator. Generators keep
+their azimuth, so two arcs beside them alone bound a chart rectangle, and no
+level of a generator's end has to be read. Any other wall goes to the at-rest
+gate, which reads its side by its area. Run before the change, the wall of
+this row refused as described. Pinned by
+`a_wall_slotted_from_its_side_reads_back`
+(`crates/step-import/tests/a_wall_slotted_from_its_side_reads_back.rs`): six
+walls, on a rod, a ring and a frustum, and each with the wall stated inside
+out, which the gate refuses.

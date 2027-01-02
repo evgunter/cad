@@ -3,8 +3,8 @@
 //! carriers, and its same-side reading of an arc-bounded disc): two
 //! revolved cylinders or balls of one volume are one
 //! [`ValidationError::SameSideInterference`], however every boundary
-//! cell of the two coincides, and copies that only abut or stand off in
-//! the band are none.
+//! cell of the two coincides. Copies that only abut are none, and walls that
+//! stand off each other in the band are none by themselves.
 //!
 //! Every body is turned off the world axes and moved off the origin
 //! ([`tilted`]), so no reading rests on an axis-aligned carrier.
@@ -17,8 +17,10 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use sweep::Revolution;
-use sweep::test_support::revolved_about_y;
+use sweep::test_support::{brick, revolved_about_y};
 use topo::{Body, ContactRecords, EntityId, ValidationError};
+
+use crate::common::arc_seats::prism;
 
 /// The rectangle `[r0, r1] × [y0, y1]` of the sketch, revolved about `y`
 /// by `turn`: a cylinder (`r0 = 0`) or a tube, or a wedge of either.
@@ -420,33 +422,84 @@ fn copies_that_abut_along_a_rim_or_a_seam_are_no_interference() {
     }
 }
 
-/// **Copies apart within the band are no interference.** A copy of the
-/// cylinder and of the ball moved off the other across the axis, by a
-/// distance mid-way between the band's zero edge and its escalation
-/// edge: Door 1 reads the carriers in band, so the
-/// curved arm does not read them as one, and no `SameSideInterference`
-/// is decided off a reading in the band. Red if the curved arm or the
-/// disc reading runs on an in-band carrier.
+/// **Copies apart within the band are no interference by their walls.** A copy
+/// of the cylinder, of the ball and of a square block moved off the other across
+/// the axis, by a distance mid-way between the band's zero edge and its
+/// escalation edge: Door 1 reads the walls' carriers in band, so no arm reads
+/// two of them as one, and no `SameSideInterference` is decided off a reading in
+/// the band. The ends of the cylinder and of the block lie in one plane with
+/// their copies' whatever the band, share all but a sliver of their area, and
+/// so are the interference that the two solids are (C6), round or square. Red
+/// if two walls read in band are reported as an overlap, or if a round end is
+/// read otherwise than a square one.
 #[test]
-fn copies_apart_within_the_band_are_no_interference() {
+fn copies_apart_within_the_band_are_no_interference_by_their_walls() {
     let (eps, k) = (Tol::witness().eps(), Tol::witness().k());
     let d = 0.5 * (1.0 + k) * eps;
     let off = RigidMotion::translation(Vec3::new(0.8 * d, 0.0, 0.6 * d)).unwrap();
-    for (label, body) in [
-        ("cylinder", cylinder(1.0, Revolution::Full)),
-        ("ball", ball()),
+    let block = brick((-1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), Tol::witness());
+    // One finding answers for the two solids, whichever pair of ends has it.
+    for (label, body, ends) in [
+        ("cylinder", cylinder(1.0, Revolution::Full), 1),
+        ("ball", ball(), 0),
+        ("block", block, 1),
     ] {
         let both = two(&placed(&body, spun(0.0)), &placed(&body, off));
         let (recorded, flush) = at_rest(&both);
+        let all = flush.findings.iter().chain(&recorded.findings);
+        let same_side: Vec<[topo::FaceKey; 2]> = all
+            .filter_map(|f| match f {
+                ValidationError::SameSideInterference { a, b, .. } => Some([*a, *b]),
+                _ => None,
+            })
+            .collect();
+        let axis = tilted().transform_vec(Vec3::unit_y());
+        let is_end = |f: &topo::FaceKey| match both.face_surface(*f) {
+            Ok(geom::Surface::Plane { frame, .. }) => frame.axis().dot(axis).abs() > 0.5,
+            _ => false,
+        };
         assert!(
-            !flush
-                .findings
-                .iter()
-                .chain(&recorded.findings)
-                .any(|f| matches!(f, ValidationError::SameSideInterference { .. })),
+            same_side.iter().flatten().all(is_end),
             "{label}: no same-side pair off an in-band reading: {:?}",
             recorded.findings
         );
+        assert_eq!(same_side.len(), ends, "{label}: {:?}", recorded.findings);
+    }
+}
+
+/// **A flush pair whose area is undecided is named, with an arc in it as
+/// without.** An L beside a plate and level with it lies along one side of
+/// it and round the corner, where a gap in the band stands between the two:
+/// their tops share a run of boundary, and whether they share an area is not
+/// decided. The flush door says so of the tops and of the bottoms. With the
+/// gap closed both pairs are flush. Red if the door drops a pair whose area it
+/// did not read.
+#[test]
+fn a_flush_pair_whose_area_is_undecided_is_named() {
+    let (eps, k) = (Tol::witness().eps(), Tol::witness().k());
+    let square = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (4.0, 3.0, 0.0)];
+    let left = [(0.0, 3.0, 0.0)];
+    let rounded = [(0.5, 3.0, 2.0_f64.sqrt() - 1.0), (0.0, 2.5, 0.0)];
+    for (label, end) in [("square", &left[..]), ("a rounded corner", &rounded[..])] {
+        let plate = prism::<f64>(&[&square[..], end].concat(), 0.0, 1.0);
+        for (gap, named) in [(0.0, false), (0.5 * (1.0 + k) * eps, true)] {
+            let beside = prism::<f64>(
+                &[
+                    (4.0, 1.0, 0.0),
+                    (5.0, 1.0, 0.0),
+                    (5.0, 4.0, 0.0),
+                    (2.0, 4.0, 0.0),
+                    (2.0, 3.0 + gap, 0.0),
+                    (4.0, 3.0 + gap, 0.0),
+                ],
+                0.0,
+                1.0,
+            );
+            let (_, flush) = at_rest(&two(&plate, &beside));
+            let want = if named { (0, 2) } else { (2, 0) };
+            let got = (flush.rows.len(), flush.findings.len());
+            assert_eq!(got, want, "{label}, a gap of {gap:e}: {flush:?}");
+        }
     }
 }
 

@@ -40,12 +40,14 @@
 //! its cut is well conditioned); this arm walks the cells and places each
 //! kept cell and foot through it.
 
+use core::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
-use geom_core::SizedPass;
-use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
+use geom_brep::screw_stand::screw_rows_near;
+use geom_core::k_stats::{OpenRuns, Wanting, one_sided};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{GOLDEN_SECTION, SizedPass};
 
 use crate::Escalation;
 use crate::body::Body;
@@ -53,7 +55,7 @@ use crate::chain_parity::{ChainSideUnread, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
-use crate::spline_trim::{ChartBands, Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{ChartBands, ChartCells, Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
@@ -131,7 +133,7 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.erased()))
+            let decision = (diag.predicate == SplineRegionRead::Carrier.erased())
                 .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
@@ -142,51 +144,134 @@ pub(super) fn spline_face_placement<T: Decide>(
     })
 }
 
-/// **A point of a spline face's chart, against the face's trim**: the
-/// chart point `(u, v)` a meeting was found at, placed by the trim alone
-/// ([`Trim::place`]), so it is read on the sheet it lies on. A point
-/// read in space, as [`spline_face_placement`] reads one, is in where any
-/// sheet within the band of it is, and a meeting's own sheet may be
-/// outside the trim where another passing within the band is inside it.
+/// **Where a place of a spline face's chart lies against its trim**
+/// ([`spline_chart_placement`]): what the chart alone says, and no more. What to make of
+/// a place it gives no side is each caller's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ChartSide {
+    /// Inside the trim, decided clear of it.
+    In,
+    /// Outside it, decided clear of it.
+    Out,
+    /// Not decided clear of the trim: the decision in band. The chart meters
+    /// the gap by its slowest speed over a window about the place, so the
+    /// place may stand off the trim in space by many times the band.
+    Near(Indeterminate),
+    /// No side, and no decision to name: the trim is not read, or the place is
+    /// on it, where no halving parts the two.
+    Unread,
+}
+
+/// **A place `(u, v)` of a spline face's chart, against the face's trim**,
+/// placed by the trim alone ([`Trim::place`]), so it is read on the sheet it
+/// lies on. A point read in space, as [`spline_face_placement`] reads one, is
+/// in where any sheet within the band of it is, and the place's own sheet may
+/// be outside the trim where another passing within the band is inside it.
 ///
 /// `bands` says what the chart is decided at and how far off the trim the
-/// point must lie ([`ChartBands`]).
-///
-/// `None` where the trim is not read, or the point lies within the band
-/// of it along the chart with no decision to name.
-///
-/// # Errors
-///
-/// [`ContainError::Escalated`] where the trim's reading stopped on an
-/// in-band decision.
+/// place must lie ([`ChartBands`]).
 pub(super) fn spline_chart_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
     bands: ChartBands,
-) -> Result<Option<FaceContainment>, ContainError> {
+) -> ChartSide {
     // Reached on a finished body's spline face: a boolean operand's, or one
-    // the clearance engine places a station of (`cell_region::witness`,
-    // `cell_region::path_on_face`).
+    // the clearance engine places a station of (`cell_region`).
     let linked = body.proven_face(face).expect_described();
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    let Some(cells) = bezier_cells(&chart.value_view()) else {
-        return Ok(None);
+    let Some(cells) = ChartCells::of(linked, chart) else {
+        return ChartSide::Unread;
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, bands.chart) else {
-        return Ok(None);
+    if let ChartCells::Every(_) = cells {
+        geom::surfaces::screw::screw_took_general_route(linked, "a chart point against a face");
+    }
+    let cells = cells.for_trim();
+    let Some(trim) = Trim::of(body, face, chart, cells, PIECE_VISITS, bands.chart) else {
+        return ChartSide::Unread;
     };
-    match trim.place_at(&cells, Rect::point(u, v), bands) {
-        Side::In => Ok(Some(FaceContainment::In)),
-        Side::Out => Ok(Some(FaceContainment::Out)),
-        Side::Near(ChainSideUnread::Stopped(_)) => Ok(None),
-        Side::Near(ChainSideUnread::InBand(diag)) => Err(ContainError::Escalated {
-            decision: None,
-            escalation: Escalation::Margin,
-            diag,
-        }),
+    match trim.place_at(cells, Rect::point(u, v), bands) {
+        Side::In => ChartSide::In,
+        Side::Out => ChartSide::Out,
+        Side::Near(ChainSideUnread::Stopped(_)) => ChartSide::Unread,
+        Side::Near(ChainSideUnread::InBand(diag)) => ChartSide::Near(diag),
+    }
+}
+
+/// A chart's Bézier cells and a face's trim over them.
+type CellsAndTrim<V> = (Vec<Patch<V>>, Trim<V>);
+
+/// **What of a spline face's chart lies off the face**, read box by box for
+/// a walk over the chart ([`geom_brep::curve_face::spline_face::OffTheFace`]).
+/// The trim is read once, where a first box is asked about.
+pub(super) struct OffTheTrim<'b, T: Decide> {
+    body: &'b Body<T>,
+    face: FaceKey,
+    chart: &'b NurbsSurface<T>,
+    band: Band,
+    read: OnceCell<Option<CellsAndTrim<T::Value>>>,
+    /// The boxes read in band, which their halves replace.
+    pending: RefCell<OpenRuns>,
+}
+
+impl<'b, T: Decide> OffTheTrim<'b, T> {
+    /// `face`'s, on its `chart`.
+    pub(super) fn of(
+        body: &'b Body<T>,
+        face: FaceKey,
+        chart: &'b NurbsSurface<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            body,
+            face,
+            chart,
+            band,
+            read: OnceCell::new(),
+            pending: RefCell::default(),
+        }
+    }
+
+    /// Whether the whole chart box `[u, v]` is decided `Out` of the trim
+    /// ([`Trim::place`]): every piece of every loop is clear of it past the
+    /// band, in metres along the surface, in each copy a period apart, and
+    /// it lies outside. So one that holds any of the boundary, a whole hole
+    /// say, is not off. `false` where the trim is not read.
+    pub(super) fn holds(&self, [u, v]: [(f64, f64); 2]) -> bool {
+        let read = self.read.get_or_init(|| {
+            let cells = bezier_cells(&self.chart.value_view())?;
+            let trim = Trim::of(
+                self.body,
+                self.face,
+                self.chart,
+                &cells,
+                PIECE_VISITS,
+                self.band,
+            )?;
+            Some((cells, trim))
+        });
+        let Some((cells, trim)) = read else {
+            return false;
+        };
+        let side = self.pending.borrow_mut().hold_on(
+            || trim.place(cells, Rect { u, v }, self.band),
+            |side| match side {
+                Side::Near(why) => why.in_band(),
+                Side::In | Side::Out => None,
+            },
+        );
+        matches!(side, Side::Out)
+    }
+
+    /// The walk answered, so whatever box was read in band was settled by
+    /// its halves. Without this the readings in band stand, beside the
+    /// walk's refusal.
+    pub(super) fn answered(self) {
+        self.pending
+            .into_inner()
+            .passed("the walk answered, so the halves of each box settled it");
     }
 }
 
@@ -256,17 +341,9 @@ pub(crate) fn farthest_inside<T: Decide>(
         let Some(Rect { u, v }) = cell.rect.overlap(window) else {
             continue;
         };
-        let mut grid = Vec::new();
-        for i in 1..cell.pu + 2 {
-            for j in 1..cell.pv + 2 {
-                let at = (
-                    u.0 + (u.1 - u.0) * (i as f64 / (cell.pu + 2) as f64),
-                    v.0 + (v.1 - v.0) * (j as f64 / (cell.pv + 2) as f64),
-                );
-                let p = chart.eval(grid_place(at.0), grid_place(at.1));
-                grid.push((at, off(p)));
-            }
-        }
+        let mut grid: Vec<((f64, f64), T)> = grid_over(cell, (u, v))
+            .map(|at| (at, off(chart.eval(grid_place(at.0), grid_place(at.1)))))
+            .collect();
         // The farthest first, so the trim is asked of no more points than
         // it takes to find one inside.
         grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
@@ -283,7 +360,52 @@ pub(crate) fn farthest_inside<T: Decide>(
     far
 }
 
-/// A coordinate of [`farthest_inside`]'s grid, a place it chose, at the
+/// The chart points tried over the part `[u, v]` of a cell: a grid of one
+/// more point a side than the chart's degree, none on the part's own edge.
+fn grid_over<T: Decide>(
+    cell: &Patch<T>,
+    (u, v): ((f64, f64), (f64, f64)),
+) -> impl Iterator<Item = (f64, f64)> + use<T> {
+    let (nu, nv) = (cell.pu + 2, cell.pv + 2);
+    let at = |(lo, hi): (f64, f64), i: usize, n: usize| lo + (hi - lo) * (i as f64 / n as f64);
+    (1..nu).flat_map(move |i| (1..nv).map(move |j| (at(u, i, nu), at(v, j, nv))))
+}
+
+/// **A point of a spline face inside its trim**: the first of the grid
+/// [`farthest_inside`] asks that the trim places `In`, so past the band from
+/// every edge along the chart, evaluated on the chart. Beside it, whether a
+/// point tried ahead of it was left undecided. `None` where the trim itself
+/// is not read ([`Trim::of`]).
+pub(crate) fn point_inside<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<(Option<Point3<T>>, bool)> {
+    let Some(chart) = body.proven_face(face).expect_described().spline_chart() else {
+        unreachable!("the spline arm is reached on a spline chart")
+    };
+    let cells = bezier_cells(&chart.value_view())?;
+    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
+    let window = trim.window();
+    let mut open = false;
+    for cell in &cells {
+        let Some(Rect { u, v }) = cell.rect.overlap(window) else {
+            continue;
+        };
+        for (u, v) in grid_over(cell, (u, v)) {
+            match trim.place(&cells, Rect::point(u, v), band) {
+                Side::In => {
+                    return Some((Some(chart.eval(grid_place(u), grid_place(v))), open));
+                }
+                Side::Out => {}
+                Side::Near(_) => open = true,
+            }
+        }
+    }
+    Some((None, open))
+}
+
+/// A coordinate of a chart grid ([`grid_over`]), a place it chose, at the
 /// chart's scalar.
 fn grid_place<T: Decide>(x: f64) -> T {
     T::from_place(x)
@@ -306,15 +428,98 @@ fn read_capped<T: Decide>(
     caps: Caps,
 ) -> Reading {
     let on_chart = chart.value_view();
-    let Some(cells) = bezier_cells(&on_chart) else {
+    let Ok(surface) = body.proven_face(face).surface() else {
         return Reading::Unsettled(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
+    let nought = <T::Value as Real>::zero();
+    let Some(held) = ChartCells::of(surface, chart) else {
         return Reading::Unsettled(None);
     };
+    // A point is near a screw's wall at the rows of its own height alone.
+    let near = match held {
+        ChartCells::Uncut => screw_rows_near(surface, (q, nought), band),
+        ChartCells::Every(_) => None,
+    };
+    if near.is_none() {
+        geom::surfaces::screw::screw_took_general_route(surface, "a point against a face");
+    }
+    let Some(cells) = held.about(surface, (q, nought), band) else {
+        return Reading::Unsettled(None);
+    };
+    if cells.is_empty() {
+        return Reading::OffCarrier;
+    }
+    let trimming = held.for_trim();
+    let Some(trim) = Trim::of(body, face, chart, trimming, caps.pieces, band) else {
+        return Reading::Unsettled(None);
+    };
+    if let Some((lo, hi)) = near {
+        let uv = nearest_on_row(&on_chart, &cells, q, geom::bracket_mid((lo, hi)));
+        let off = Margin::of((on_chart.eval_at(uv.0, uv.1) - q).norm());
+        if let Ok(geom_core::Decided {
+            sign: Sign::Zero,
+            margin,
+            ..
+        }) = decide_reported(SplineRegionRead::Carrier, off, band)
+        {
+            match trim.place(trimming, Rect::point(uv.0, uv.1), band) {
+                // A foot in the trim is the answer, however it was found.
+                Side::In => return Reading::In(Foot { uv, margin }),
+                // On the trim's edge every foot is as near to it as this
+                // one is, to the band, and the walk would read them all.
+                Side::Near(why) => return Reading::Unsettled(why.in_band()),
+                Side::Out => {}
+            }
+        }
+    }
     carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
-        trim.place(&cells, rect, band)
+        trim.place(trimming, rect, band)
     })
+}
+
+/// **A guess at the point of the chart's row `v` nearest `q`**: the
+/// nearest of some samples of each of `cells`, and then a golden section
+/// about it. A guess may be anywhere, so its reader decides what it is.
+fn nearest_on_row<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    cells: &[Patch<T>],
+    q: Point3<T>,
+    v: f64,
+) -> (f64, f64) {
+    // A piece of a section, of degree 5 at most, is not nearest twice
+    // within an eighth of its span but where it is about as near.
+    // work-bound: unspendable — every sample is read, and where the guess starts turns on how many
+    const SAMPLES: u32 = 8;
+    // `GOLDEN_SECTION^48` of a sample's step is under 1e-10 of it.
+    // work-bound: unspendable — every step is made, and how near the guess comes turns on how many
+    const STEPS: u32 = 48;
+    let (v0, v1) = chart.knot_values_v().domain();
+    let v = v.clamp(v0.value_channel(), v1.value_channel());
+    let off = |u: f64| (chart.eval_at(u, v) - q).norm_squared().value_channel();
+    let (mut lo, mut hi, mut least) = (0.0, 0.0, f64::INFINITY);
+    for cell in cells {
+        let (u0, u1) = cell.rect.u;
+        let step = (u1 - u0) / f64::from(SAMPLES);
+        for i in 0..SAMPLES {
+            let u = u0 + step * (f64::from(i) + 0.5);
+            let d = off(u);
+            if d < least {
+                (lo, hi, least) = ((u - step).max(u0), (u + step).min(u1), d);
+            }
+        }
+    }
+    for _ in 0..STEPS {
+        let (a, b) = (
+            hi - (hi - lo) * GOLDEN_SECTION,
+            lo + (hi - lo) * GOLDEN_SECTION,
+        );
+        if off(a) < off(b) {
+            hi = b;
+        } else {
+            lo = a;
+        }
+    }
+    (geom::bracket_mid((lo, hi)), v)
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,
@@ -349,7 +554,8 @@ fn carrier_walk<T: Decide<Value = T>>(
         let extent = cell.extent();
         // A cell no wider than the band is not placed, a bound on the
         // work: its window's way out is no longer than the cell, so its
-        // placement could read nothing but near.
+        // placement could read nothing but near. Over a box, one no wider at
+        // some member is not either, as that member's walk does not place it.
         let placeable = extent > band.escalate();
         let inside = known.or_else(|| {
             if !placeable {
@@ -374,6 +580,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => {
                 foot = true;
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {
@@ -424,7 +631,9 @@ const BALL_VISITS: usize = 1 << 10;
 ///
 /// `true` is a proof and `false` is none. A cell neither shows is
 /// quartered to half the ball's radius and no further, so what the
-/// walk costs goes by the ball and not by the band; one left there, or
+/// walk costs goes by the ball and not by the band. Over a box it is
+/// quartered to where some member's walk may stop ([`Patch::extent`]), at
+/// the ball's largest radius. One left there, or
 /// the visits spent, is `false`. The carrier is not placed: whether `c`
 /// is on it is no question about the face. A caller refuses on `false`,
 /// so what the cells were quartered for want of is on the record then
@@ -435,7 +644,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     (c, r): (Point3<T>, T),
     band: Band,
 ) -> bool {
-    let least = (r.value_channel() + band.escalate()) / 2.0;
+    // The ball's largest radius at any member, whose walk stops first: where
+    // the walk stops, and no part of a reading.
+    let most = r.structure_ends().map_or(f64::NAN, geom_core::Ends::hi);
+    let least = (most + band.escalate()) / 2.0;
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
@@ -473,3 +685,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
 #[cfg(test)]
 #[path = "spline_region_rows.rs"]
 pub(crate) mod rows;
+
+#[cfg(test)]
+#[path = "spline_region_member_rows.rs"]
+mod member_rows;

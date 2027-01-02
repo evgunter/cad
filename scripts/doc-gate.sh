@@ -593,6 +593,33 @@ workspace_manifests() {
   printf '%s\n' "$manifests"
 }
 
+# WITH `--checked-by-clippy` THE WORKSPACE PASS TAKES CLIPPY'S CHECK OF
+# THE MEMBERS. rustdoc reads each dependency's metadata, which `cargo
+# clippy` has written already, but cargo keeps a unit per wrapper, so a
+# plain `cargo doc` checks every member again, one after another, before
+# it can document the last. Under clippy's own wrapper and arguments those
+# units are the ones in the target directory. What rustdoc itself is given
+# does not change. `CLIPPY_ARGS` and its separator are `cargo clippy`'s
+# private spelling (the self-test holds it). A member whose arguments or
+# features are not clippy's is checked again here, and LINTED: this pass is
+# then slower, and a clippy error in one member stops the crates above it
+# from being documented. It is red either way. Clippy's stored reports
+# replay with the units, so what is printed is the errors.
+doc_cargo() {
+  local lints=$1; shift
+  local -a doc=(cargo doc --no-deps --document-private-items --keep-going "$@")
+  if [ -z "$CHECKED_BY_CLIPPY" ]; then
+    RUSTDOCFLAGS="$lints" "${doc[@]}"
+    return
+  fi
+  local -a clippy_args
+  read -ra clippy_args <<<"$CHECKED_BY_CLIPPY"
+  RUSTDOCFLAGS="$lints" RUSTC_WORKSPACE_WRAPPER="$(rustc --print sysroot)/bin/clippy-driver" \
+    CLIPPY_ARGS="$(printf '%s__CLIPPY_HACKERY__' "${clippy_args[@]}")" \
+    "${doc[@]}" --message-format=json \
+    | jq -r 'select(.reason == "compiler-message" and (.message.level | startswith("error"))) | .message.rendered'
+}
+
 # One pass, its own diagnosis, and TWO cargo invocations — because
 # `cargo doc`'s default target selection SILENTLY SKIPS a binary whose
 # name matches its package's library, and selects no example at all.
@@ -634,10 +661,10 @@ doc_pass_with() {
       [ -z "$members" ] || mapfile -t binaries <<<"$members"
       ;;
   esac
-  RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going ${first[@]+"${first[@]}"} "$@" || rc=1
+  doc_cargo "$lints" ${first[@]+"${first[@]}"} "$@" || rc=1
   [ "${#binaries[@]}" -eq 0 ] \
-    || RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going --bins --examples "${binaries[@]}" || rc=1
-  [ "$rc" -eq 0 ] || gate_error "$(gate_name): rustdoc rejected $why"
+    || doc_cargo "$lints" --bins --examples "${binaries[@]}" || rc=1
+  [ "$rc" -eq 0 ] || gate_error "$(gate_name): rustdoc rejected $why${CHECKED_BY_CLIPPY:+. A clippy lint above, if there is one, is a crate this pass had to check again}"
   return "$rc"
 }
 
@@ -840,8 +867,18 @@ print_roots() {
   done <<<"$outside"
 }
 
+# Its dependencies' features are not the workspace pass's, so clippy's
+# check of them is not this pass's and it takes none.
+viewer_pass() {
+  local CHECKED_BY_CLIPPY=
+  [ -z "$VIEWER_TARGET_DIR" ] || local -x CARGO_TARGET_DIR=$VIEWER_TARGET_DIR
+  doc_pass_with "$RUSTDOC_LINTS_INERT" \
+    "the viewer pass at DEFAULT features — its renderer-free modules are gated on every run; only the app-feature modules are skipped" \
+    -p viewer
+}
+
 gate() {
-  local rc=0 m outside n=0
+  local rc=0 m outside n=0 viewer viewer_out=
   local -a roots=()
   if [ ! -f Cargo.toml ]; then
     gate_error "$(gate_name): no Cargo.toml under $PWD — the gate documented nothing, which is not a pass"
@@ -873,6 +910,13 @@ gate() {
   # no other selection to write it for: this gate documents every root
   # whole, so the workspace pass is `--workspace` in both arms.
   if [ "$SKIP_VIEWER_TOOLKIT" = true ]; then
+    # With `--viewer-target-dir` the viewer pass runs beside the workspace
+    # pass, in that directory because cargo locks one, and prints after it.
+    if [ -n "$VIEWER_TARGET_DIR" ]; then
+      viewer_out=$(mktemp)
+      viewer_pass > "$viewer_out" 2>&1 &
+      viewer=$!
+    fi
     doc_pass "the workspace pass (viewer at default features) — a doc comment above has stopped rendering (a link to a renamed, deleted, or test-only item is the usual cause), and clippy is blind to every one of these lints" \
       --workspace --exclude viewer --all-features || rc=1
     # THE LINK LINT IS INERT ON THIS PASS, AND ONLY ON THIS PASS.
@@ -894,9 +938,13 @@ gate() {
     # without touching it, and such a branch cannot write one. Every
     # other rustdoc lint still fires here, which is what the
     # `--selftest` arm on this pass now pins.
-    doc_pass_with "$RUSTDOC_LINTS_INERT" \
-      "the viewer pass at DEFAULT features — its renderer-free modules are gated on every run; only the app-feature modules are skipped" \
-      -p viewer || rc=1
+    if [ -n "$viewer_out" ]; then
+      wait "$viewer" || rc=1
+      cat "$viewer_out"
+      rm -f "$viewer_out"
+    else
+      viewer_pass || rc=1
+    fi
   else
     doc_pass "the workspace pass — a doc comment above has stopped rendering (a link to a renamed, deleted, or test-only item is the usual cause), and clippy is blind to every one of these lints" \
       --workspace --all-features || rc=1
@@ -1380,6 +1428,42 @@ outside'
   fi
 }
 
+SELFTEST_CLIPPY_ARGS="-D warnings --force-warn clippy::disallowed_methods"
+
+# `--checked-by-clippy` buys time and nothing else, so nothing reds when it
+# stops working. A member that depends on another, checked by `cargo
+# clippy`, is documented with no `Checking` line; without the flag there is
+# one, which is what shows the line is there to look for. The lint job must
+# name the arguments its first pass has.
+gate_selftest_takes_clippys_check() {
+  local tmp out self ci
+  self=$(abs_path "$0")
+  ci=$(dirname "$self")/../.github/workflows/ci.yml
+  if ! grep -qF -- "--all-targets --all-features --message-format=json -- $SELFTEST_CLIPPY_ARGS > " "$ci" \
+    || ! grep -qF "CHECKED=\"$SELFTEST_CLIPPY_ARGS\"" "$ci"; then
+    printf 'SELFTEST FAILED: the lint job'"'"'s first clippy pass and the arguments it hands this gate as CHECKED are not both "%s", so --checked-by-clippy saves nothing\n' "$SELFTEST_CLIPPY_ARGS" >&2
+    exit 1
+  fi
+  tmp=$(mktemp -d)
+  gate_plant_clean "$tmp"
+  mkdir -p "$tmp/crates/user/src"
+  sed -i 's|"crates/viewer"|"crates/viewer", "crates/user"|' "$tmp/Cargo.toml"
+  printf '[package]\nname = "user"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nclean = { path = "../clean" }\n' \
+    > "$tmp/crates/user/Cargo.toml"
+  printf '//! Links to [`clean::identity`].\npub use clean::identity;\n' > "$tmp/crates/user/src/lib.rs"
+  # Plain text: the nightly sets CARGO_TERM_COLOR=always, and a colour code
+  # after `Checking` hides the crate's name from the greps below.
+  # shellcheck disable=SC2086 # a list of arguments
+  out=$(export CARGO_TERM_COLOR=never; cd "$tmp" && cargo clippy --workspace --exclude viewer --lib --examples --all-features -- $SELFTEST_CLIPPY_ARGS 2>&1 \
+    && "$self" --root "$tmp" "${GATE_SELFTEST_ARGS[@]}" 2>&1 | sed 's/^/reused: /' \
+    && "$self" --root "$tmp" --workspace-pass --skip-viewer-toolkit 2>&1 | sed 's/^/plain: /') || true
+  rm -rf "$tmp"
+  if grep -q '^reused: .*Checking' <<<"$out" || ! grep -q '^plain: .*Checking clean' <<<"$out" || ! grep -q '^reused: .* OK' <<<"$out"; then
+    printf 'SELFTEST FAILED: the workspace pass checked a member again that clippy had just checked, so --checked-by-clippy saves nothing: cargo clippy no longer spells its wrapper or CLIPPY_ARGS the way doc_cargo does\n%s\n' "$out" >&2
+    exit 1
+  fi
+}
+
 gate_selftest() {
   local want="rustdoc rejected"
   gate_selftest_clean
@@ -1462,8 +1546,22 @@ gate_selftest() {
   gate_selftest_passes "a broken link in a root outside the workspace, which --workspace-pass leaves to the full gate" \
     plant_broken_link_in_excluded_root
   GATE_SELFTEST_ARGS=()
+  # THE LINT JOB'S OTHER TWO FLAGS, which change where the checks come
+  # from and what runs at once, and nothing that is read. The same breaks
+  # fire, in the workspace pass and in the viewer pass beside it.
+  local beside
+  beside=$(mktemp -d)
+  GATE_SELFTEST_ARGS=(--workspace-pass --skip-viewer-toolkit --checked-by-clippy "$SELFTEST_CLIPPY_ARGS" --viewer-target-dir "$beside")
+  gate_selftest_case --also "no_such_item" "$want" plant_broken_link_in_member
+  gate_selftest_case "$want" plant_broken_link_in_member_bin
+  gate_selftest_case "$want" plant_broken_link_in_member_example
+  gate_selftest_case "$want" plant_broken_link_on_private_item
+  gate_selftest_case "$want" plant_bare_url_in_viewer_member
+  gate_selftest_takes_clippys_check
+  GATE_SELFTEST_ARGS=()
+  rm -rf "$beside"
 
-  printf '%s selftest OK: passes a clean three-root fixture, a public link to a private sibling, a link from a not(feature) half into the gated one, prose behind the excepted root'"'"'s feature (whether or not pass 3 also reads that root), an untracked worktree checkout, and a broken link behind not(debug_assertions) — the profile axis no rustdoc invocation reaches; fires on a broken link in a workspace member and in a root outside the workspace — in each of their same-named binaries and examples — on a private item, on an excluded root'"'"'s feature-gated prose, on a doc error inside a not(feature) half in each of the gate'"'"'s three root treatments, behind cfg(debug_assertions) (the control for the arm above), and when either cargo or git cannot answer; prints the derived root set under --print-roots, and diagnoses rather than shortening it when a reader fails; documents `viewer` at DEFAULT features under --skip-viewer-toolkit — firing there on a lint that is not about a link target, and deliberately NOT on a link into the app-gated half, which the same planted link with the skip OFF still fires on; and under --workspace-pass fires on a member'"'"'s lib, bin and example and leaves a root outside the workspace unread\n' \
+  printf '%s selftest OK: passes a clean three-root fixture, a public link to a private sibling, a link from a not(feature) half into the gated one, prose behind the excepted root'"'"'s feature (whether or not pass 3 also reads that root), an untracked worktree checkout, and a broken link behind not(debug_assertions) — the profile axis no rustdoc invocation reaches; fires on a broken link in a workspace member and in a root outside the workspace — in each of their same-named binaries and examples — on a private item, on an excluded root'"'"'s feature-gated prose, on a doc error inside a not(feature) half in each of the gate'"'"'s three root treatments, behind cfg(debug_assertions) (the control for the arm above), and when either cargo or git cannot answer; prints the derived root set under --print-roots, and diagnoses rather than shortening it when a reader fails; documents `viewer` at DEFAULT features under --skip-viewer-toolkit — firing there on a lint that is not about a link target, and deliberately NOT on a link into the app-gated half, which the same planted link with the skip OFF still fires on; and under --workspace-pass fires on a member'"'"'s lib, bin and example and leaves a root outside the workspace unread; and under --checked-by-clippy and --viewer-target-dir fires on the same breaks, and checks no member that clippy has checked\n' \
     "$(gate_name)"
 }
 
@@ -1482,19 +1580,33 @@ gate_selftest() {
 # where a PR's renamed item breaks a link. Its OK line names itself and
 # what it left out (the roots outside the workspace, the not(feature)
 # halves), so a subset never reads as the whole.
+#
+# `--checked-by-clippy ARGS` and `--viewer-target-dir DIR` are for a caller
+# that has run `cargo clippy --all-features -- ARGS` in this target
+# directory and has cores to spare: what is read is the same, and
+# `doc_cargo` and `gate` say what each does.
 PRINT_ROOTS=false
 WORKSPACE_PASS=false
 SKIP_VIEWER_TOOLKIT=false
+CHECKED_BY_CLIPPY=
+VIEWER_TARGET_DIR=
 gate_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --print-roots) PRINT_ROOTS=true ;;
     --workspace-pass) WORKSPACE_PASS=true ;;
     --skip-viewer-toolkit) SKIP_VIEWER_TOOLKIT=true ;;
+    --checked-by-clippy) CHECKED_BY_CLIPPY=$2; shift ;;
+    --viewer-target-dir) VIEWER_TARGET_DIR=$2; shift ;;
     *) gate_args+=("$1") ;;
   esac
   shift
 done
+if { [ -n "$CHECKED_BY_CLIPPY" ] && [ "$WORKSPACE_PASS" != true ]; } \
+  || { [ -n "$VIEWER_TARGET_DIR" ] && [ "$SKIP_VIEWER_TOOLKIT" != true ]; }; then
+  gate_error "$(gate_name): --checked-by-clippy is for --workspace-pass, and --viewer-target-dir for --skip-viewer-toolkit"
+  exit 1
+fi
 gate_parse_args ${gate_args[@]+"${gate_args[@]}"}
 
 gate_main

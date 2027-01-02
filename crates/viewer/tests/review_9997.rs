@@ -18,7 +18,7 @@ fn legs_off_an_odd_start_are_square() {
     let tol = Tol::witness();
     for (x, y, long) in [(0.01234, 0.00567, 0.05), (0.0125, 0.0025, 0.0101)] {
         let mut steps = vec![
-            Step::At(Point2::new(x, y)),
+            Step::Start(Point2::new(x, y)),
             Step::LineTo(Target::Point(Point2::new(x + long, y))),
         ];
         let mut last = [x + long, y];
@@ -296,8 +296,8 @@ mod driven {
         let tol = Tol::witness();
         let bored = |wide: f64, radius: f64| {
             vec![
-                common::rectangle_at([0.0, 0.0], wide, wide),
-                common::circle_at([0.0, 0.0], radius),
+                common::rectangle_at([0.0, 0.0], wide, wide).into(),
+                common::circle_at([0.0, 0.0], radius).into(),
             ]
         };
         let mut failed = Vec::new();
@@ -323,7 +323,7 @@ mod driven {
             let millimetre = SessionOp::AddShell {
                 target: body,
                 thickness: len(0.001),
-                open: Vec::new(),
+                open: None,
             };
             common::session_insert(&mut session, millimetre);
             session.pump();

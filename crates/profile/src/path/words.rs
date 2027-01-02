@@ -89,7 +89,8 @@ impl Verb {
     #[must_use]
     pub fn phrase(self) -> &'static str {
         match self {
-            Self::At => "at point",
+            Self::Start => "start at",
+            Self::At => "anchor side at",
             Self::Angle => "head at angle",
             Self::Toward => "head toward",
             Self::Tangent => "continue smoothly",
@@ -97,6 +98,7 @@ impl Verb {
             Self::Turn => "turn by",
             Self::Line => "line of length",
             Self::LineTo => "line to",
+            Self::LineToCoordinate => "line to coordinate",
             Self::ArcTo => "arc",
             Self::EllipseTo => "ellipse arc to",
             Self::ArcOnto => "arc onto",
@@ -113,21 +115,6 @@ impl Verb {
         }
     }
 
-    /// **The phrase for a step of the verb written at a tip in `state`**:
-    /// [`Self::phrase`], except where one verb does different things at
-    /// different tips and a phrase true of one would be false of another:
-    /// `at` starts the chain at the entry, and anchors a side a fillet
-    /// opened everywhere else. The verb's own phrase where the tip is not
-    /// known.
-    #[must_use]
-    pub fn phrase_at(self, state: Option<TipState>) -> &'static str {
-        match (self, state) {
-            (Self::At, Some(TipState::Entry)) => "start at",
-            (Self::At, Some(_)) => "anchor side at",
-            (verb, _) => verb.phrase(),
-        }
-    }
-
     /// **The step as a noun of a sentence** (the module's "A step in a
     /// sentence"): its phrase quoted, then its name.
     #[must_use]
@@ -135,7 +122,8 @@ impl Verb {
         struct Noun(Verb);
         impl fmt::Display for Noun {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                // The seam's close is spelled with its target, `to(Start)`.
+                // A step that its target tells apart is spelled with it:
+                // the seam's close, `to(Start)`.
                 let spelled = self.0.to_string();
                 let name = spelled.split('(').next().unwrap_or(&spelled);
                 write!(f, "{} (`{name}`)", Quoted(self.0.phrase()))
@@ -173,10 +161,10 @@ impl TargetKind {
     }
 }
 
-/// **What an arc needs first, where the step refused at a point takes
-/// more forms from a tip whose direction is bound**: the modes that take
-/// a direction, and the steps that give one there. `Display` is the
-/// recourse. Every door says it whole: a replay, [`Order`], and Python,
+/// **What a step refused at a point needs first, where a direction bound
+/// there would admit it**: an arc by the modes that take a direction, or a
+/// straight leg that runs along one, and the steps that give one there.
+/// `Display` is the recourse. Every door says it whole: a replay, [`Order`], and Python,
 /// whose types refuse the arc before the kernel sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Heading {
@@ -185,22 +173,38 @@ pub struct Heading {
 }
 
 impl Heading {
-    /// The recourse for an arc spec that `verb` does not take at a tip in
-    /// `state`, `None` where a direction would admit no more of them.
+    /// The recourse for `verb`, or for an arc spec it does not take, at a
+    /// tip in `state`; `None` where a direction would admit no more.
     #[must_use]
     pub fn first(verb: Verb, state: TipState) -> Option<Self> {
         let heading = Self { verb, state };
-        heading.modes().next().map(|_| heading)
+        (heading.admits_the_verb() || heading.modes().next().is_some()).then_some(heading)
+    }
+
+    /// The tip once a direction is bound at this point.
+    fn bound(self) -> Option<TipState> {
+        match self.state {
+            TipState::PlainPoint => Some(TipState::DirectedPlain),
+            TipState::DirectedPoint => Some(TipState::DirectedIncoming),
+            _ => None,
+        }
+    }
+
+    /// Whether the verb is taken once a direction is bound, and not here.
+    ///
+    /// Only the straight legs that run along it say so. A fillet is taken
+    /// there too, but what it wants before it is a leg.
+    fn admits_the_verb(self) -> bool {
+        let takes = |state: TipState| self.verb.states().contains(&state);
+        matches!(self.verb, Verb::Line | Verb::LineToCoordinate)
+            && !takes(self.state)
+            && self.bound().is_some_and(takes)
     }
 
     /// The modes that the verb takes from this point once a direction is
     /// bound, and not before.
     fn modes(self) -> impl Iterator<Item = ArcMode> {
-        let bound = match self.state {
-            TipState::PlainPoint => Some(TipState::DirectedPlain),
-            TipState::DirectedPoint => Some(TipState::DirectedIncoming),
-            _ => None,
-        };
+        let bound = self.bound();
         // The arc that leaves the tip is a step's first.
         let leaving = move |state| arc_specs_at(self.verb, state).first().copied();
         let (here, there) = (leaving(self.state), bound.and_then(leaving));
@@ -213,12 +217,16 @@ impl Heading {
 
 impl fmt::Display for Heading {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let modes: Vec<String> = (self.modes())
-            .map(|mode| Quoted(mode.phrase()).to_string())
-            .collect();
-        f.write_str("for an arc by ")?;
-        list(f, &modes)?;
-        f.write_str(", first ")?;
+        if self.admits_the_verb() {
+            f.write_str("first ")?;
+        } else {
+            let modes: Vec<String> = (self.modes())
+                .map(|mode| Quoted(mode.phrase()).to_string())
+                .collect();
+            f.write_str("for an arc by ")?;
+            list(f, &modes)?;
+            f.write_str(", first ")?;
+        }
         let takes = |verb: Verb| verb.states().contains(&self.state);
         if takes(Verb::Tangent) {
             let (phrase, name) = (Verb::Tangent.phrase(), Verb::Tangent);
@@ -281,10 +289,7 @@ impl Order {
 
     /// The step before, quoted.
     fn before(self) -> Option<Quoted> {
-        let entry = (self.step == 1).then_some(TipState::Entry);
-        // Any tip but the entry says the same of a later step.
-        let state = entry.or(Some(TipState::Open));
-        Some(Quoted(self.after?.phrase_at(state)))
+        Some(Quoted(self.after?.phrase()))
     }
 }
 
@@ -319,7 +324,7 @@ impl fmt::Display for Order {
                 None => Ok(()),
             };
         };
-        let said = Quoted(verb.phrase_at(Some(state)));
+        let said = Quoted(verb.phrase());
         write!(f, " refused at step {step}: {said} ")?;
         if state == TipState::Closed {
             return write!(f, "comes after the step that closes the {}", read.chain());
@@ -370,14 +375,15 @@ impl Close {
             Verb::CloseTo => Some(Self::Itself),
             // An arc already ending at the start waits for its heading.
             Verb::Angle | Verb::Toward => {
-                matches!(state, TipState::ViaArrivalStart | TipState::ArcOntoStart)
-                    .then_some(Self::Itself)
+                (state == TipState::ViaArrivalStart).then_some(Self::Itself)
             }
-            Verb::At
+            Verb::Start
+            | Verb::At
             | Verb::Tangent
             | Verb::Cusp
             | Verb::Turn
             | Verb::Line
+            | Verb::LineToCoordinate
             | Verb::Fillet
             | Verb::FarEndTo
             | Verb::Circle
@@ -397,7 +403,7 @@ fn closes(f: &mut fmt::Formatter<'_>, state: TipState) -> fmt::Result {
         return write!(f, "end the last step at {start}");
     }
     let itself: Vec<String> = by(Close::Itself)
-        .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
+        .map(|verb| Quoted(verb.phrase()).to_string())
         .collect();
     if itself.is_empty() {
         let close = Quoted(Verb::CloseTo.phrase());
@@ -482,9 +488,12 @@ impl fmt::Display for Instead {
         if verb.is_none() && !path && state != TipState::Entry {
             return closes(f, state);
         }
+        if let Some(heading) = verb.and_then(|verb| Heading::first(verb, state)) {
+            return write!(f, "{heading}");
+        }
         let takes: Vec<String> = (state.verbs())
             .filter(|verb| !verb.is_loop_form() && !(path && *verb == Verb::CloseTo))
-            .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
+            .map(|verb| Quoted(verb.phrase()).to_string())
             .collect();
         f.write_str(match (step, verb) {
             (0, _) => "start with ",
@@ -563,13 +572,15 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
-    /// **What an arc needs first is said at a point and nowhere else**, by
-    /// the modes that a direction there admits, and names smooth
-    /// continuation only where a piece ends. Both step-order sentences
-    /// say it whole.
+    /// **What a leg needs first is said at a point and nowhere else**: an
+    /// arc by the modes that a direction there admits, a straight leg along
+    /// a direction whole, and smooth continuation only where a piece ends.
+    /// Both step-order sentences say it, and a straight leg's say no more.
     #[test]
-    fn an_arc_that_needs_a_direction_is_told_so_at_a_point() {
+    fn a_leg_that_needs_a_direction_is_told_so_at_a_point() {
+        let straight = [Verb::Line, Verb::LineToCoordinate];
         let verbs = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+        let verbs = [&verbs[..], &straight].concat();
         for state in every_state() {
             for &verb in Verb::ALL {
                 let point = matches!(state, TipState::PlainPoint | TipState::DirectedPoint);
@@ -583,7 +594,8 @@ mod tests {
                     state == TipState::DirectedPoint,
                     "{told}"
                 );
-                assert_eq!(told.contains("\"radius\""), verb != Verb::ArcTo, "{told}");
+                let leaves_a_fillet = matches!(verb, Verb::ArcFillet | Verb::ArcFilletArc);
+                assert_eq!(told.contains("\"radius\""), leaves_a_fillet, "{told}");
                 let order = Order {
                     step: 2,
                     state,
@@ -594,6 +606,7 @@ mod tests {
                 let refused = state.refused(Some(verb), Vocabulary::Program);
                 for said in [order.recourse().to_string(), refused.recourse().to_string()] {
                     assert!(said.starts_with(&told), "{said}");
+                    assert_eq!(said == told, straight.contains(&verb), "{said}");
                 }
             }
         }

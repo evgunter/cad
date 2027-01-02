@@ -25,7 +25,7 @@ use editor_core::Dimension;
 use editor_core::{
     CapEnd, Coord, DocumentId, EntityKind, EvalOptions, Evaluation, Formula, MateFault, MateRef,
     MateSide, Node, NodeErrorKind, NodeStanding, PartFault, ProductError, ProfileDoc, RecipeNodeId,
-    RoleSeg, SitedFace, StableName, TargetAxis, names::Entry,
+    SitedFace, StableName, TargetAxis, names::Entry,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, on_frame, run};
@@ -226,10 +226,10 @@ fn a_name_the_copy_does_not_carry_refuses_at_its_placement() {
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: NO_SUCH_PART_NODE,
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
     };
     let base_top = fixture::head_at(s.base, in_part(s.base, s.base_body, CapEnd::End));
-    let (doc, mate) = seat(s.doc, s.top, base_top, fixture::head_at(s.top, nowhere));
+    let (doc, mate) = seat(s.doc, s.top, base_top, fixture::worn_at(s.top, nowhere));
     let ev = run(&doc, &s.opts);
     assert_on_selection_refuses(&ev, mate, "a vanished name");
     assert_refused_at_the_block(&doc, &ev, s.top);
@@ -248,9 +248,9 @@ fn a_tied_face_refuses_at_its_placement() {
     let s = scene("msolve5-tied-face", slotted_part("msolve5-tied-face-top"));
     let ev0 = run(&s.doc, &s.opts);
     let (tied, width) = tied_row(&ev0, s.top, EntityKind::Face);
-    assert_ne!(
-        tied.node, s.top,
-        "the tie is the part's name, which the instance's copy carries verbatim"
+    assert!(
+        fixture::in_the_part(s.top, &tied).is_some(),
+        "the tie is the part's name under the instance's mark: {tied:?}"
     );
     assert_eq!(width, 2);
     let base_top = fixture::head_at(s.base, in_part(s.base, s.base_body, CapEnd::End));
@@ -300,7 +300,7 @@ fn a_poisoned_operand_never_reaches_the_gate() {
     let doc = fixture::pin(
         doc,
         xf,
-        &editor_core::Frame::translation([0.0, 0.0, 10.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 10.0]),
         &opts,
     );
     let (doc, _, pattern) = crate::fixture::linear(doc, xf, [1.0, 0.0, 0.0], SPACING, 2);

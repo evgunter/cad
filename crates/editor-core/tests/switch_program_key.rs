@@ -14,9 +14,9 @@
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId, StepArg,
-    VarName, eval::ContentKey, parse_formula,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopEntry, LoopProgram, Node,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId,
+    StepArg, VarName, eval::ContentKey, parse_formula,
 };
 use geom_core::Tol;
 
@@ -38,7 +38,7 @@ fn key_of(doc: &ProfileDoc) -> ContentKey {
         .content_key
 }
 
-fn doc_with(loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
+fn doc_with(loops: Vec<LoopEntry<Formula>>) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived("switch_program_key", Tol::witness());
     doc.apply(
         &DocEdit::InsertNode {
@@ -53,6 +53,37 @@ fn doc_with(loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
     )
     .expect("valid program")
     .doc
+}
+
+/// `doc` with its profile's program set to `loops`, **each step keeping
+/// its id**. The ids are in the key too, and two documents authored apart
+/// mint theirs from different edits, so a row that compares two programs
+/// compares them here, where nothing else differs.
+fn reprogrammed(doc: &ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> ProfileDoc {
+    let at = profile(doc);
+    let Some(Node::Profile(held)) = doc.node(at) else {
+        panic!("the first node is a profile");
+    };
+    let ids = held.ids.clone();
+    let edited = doc
+        .apply(
+            &DocEdit::SetProgram {
+                node: at,
+                loops,
+                ids: (ids.iter())
+                    .map(|ids| ids.iter().copied().map(Some).collect())
+                    .collect(),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the program is set")
+        .doc;
+    let Some(Node::Profile(set)) = edited.node(at) else {
+        panic!("the first node is a profile");
+    };
+    assert_eq!(set.ids, ids, "every step keeps its id");
+    edited
 }
 
 /// `doc` with the one expression of its profile at argument `arg`
@@ -95,24 +126,42 @@ fn loop_structure_never_aliases_data() {
     let outer = || LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)]).unwrap();
     let hole = LoopProgram::polygon([(1.0, 1.0), (1.0, 2.0), (2.0, 2.0), (2.0, 1.0)]).unwrap();
     let hole_ccw = LoopProgram::polygon([(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]).unwrap();
-    let a = doc_with(vec![outer(), hole]);
-    let b = doc_with(vec![outer(), hole_ccw]);
+    let a = doc_with(vec![outer().into(), hole.into()]);
+    let b = reprogrammed(&a, vec![outer().into(), hole_ccw.into()]);
     assert_ne!(key_of(&a), key_of(&b));
 }
 
-/// Verb identity is structure: a `circle` program and a `circle_split`
-/// program of the SAME carrier never share a key.
-///
-/// This is one pair, end to end through `evaluate`. That NO two verbs
-/// share a tag is the stronger property and is computed over
-/// `profile::Verb::ALL` by `eval::verb_tag_tests::verb_tags_are_injective`.
+/// **A written coordinate is in the profile's key**: a leg's end keeps the
+/// number, so one document and itself with the number moved by one bit are
+/// two keys. One document is re-spelled, since two authored apart differ
+/// in their steps' ids whatever they hold. The axis is held at the hasher
+/// (`eval::tag_vocabulary_tests`), where no id rides.
 #[test]
-fn verb_tags_are_structure() {
-    let a = doc_with(vec![LoopProgram::circle(1.0, 1.0, 0.5).unwrap()]);
-    let b = doc_with(vec![
-        LoopProgram::circle_split(1.0, 1.0, 0.5, 2, 0.0).unwrap(),
-    ]);
-    assert_ne!(key_of(&a), key_of(&b));
+fn a_written_coordinate_keys_the_profile() {
+    let one = 1.0_f64;
+    for (target, arg) in [
+        (ProgramTarget::AtX(len(one)), StepArg::TargetX),
+        (ProgramTarget::AtY(len(one)), StepArg::TargetY),
+    ] {
+        let doc = doc_with(vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Toward {
+                    dx: scl(1.0),
+                    dy: scl(1.0),
+                },
+                ProgramStep::LineTo(target),
+                ProgramStep::Turn(ang(1.5)),
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ]);
+        let same = respelled(&doc, arg, len(one));
+        assert_eq!(key_of(&doc), key_of(&same), "{arg:?}: one number");
+        let moved = respelled(&doc, arg, len(one.next_up()));
+        assert_ne!(key_of(&doc), key_of(&moved), "{arg:?}: one bit on");
+    }
 }
 
 /// The resolved-value convention, and **the one place it no longer
@@ -151,10 +200,13 @@ fn resolved_values_feed_the_key() {
         doc.apply(
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
-                        radius: Formula::named(VarName::from_static("r"), Dimension::Length),
-                    }],
+                    loops: vec![
+                        LoopProgram::Circle {
+                            centre: [len(0.0), len(0.0)],
+                            radius: Formula::named(VarName::from_static("r"), Dimension::Length),
+                        }
+                        .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -168,7 +220,7 @@ fn resolved_values_feed_the_key() {
     let k_half = key_of(&with_param(0.5));
     let k_quarter = key_of(&with_param(0.25));
     assert_ne!(k_half, k_quarter, "a resolved-value change moves the key");
-    let literal = doc_with(vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()]);
+    let literal = doc_with(vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()]);
     assert_ne!(
         k_half,
         key_of(&literal),
@@ -202,13 +254,16 @@ fn a_carrier_centre_respelled_keys_identically() {
         .apply(
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::Circle {
-                        centre: [
-                            Formula::named(VarName::from_static("cx"), Dimension::Length),
-                            len(0.0),
-                        ],
-                        radius: len(0.5),
-                    }],
+                    loops: vec![
+                        LoopProgram::Circle {
+                            centre: [
+                                Formula::named(VarName::from_static("cx"), Dimension::Length),
+                                len(0.0),
+                            ],
+                            radius: len(0.5),
+                        }
+                        .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -231,7 +286,7 @@ fn a_carrier_centre_respelled_keys_identically() {
 /// leg.
 fn one_arc_chain(radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -249,7 +304,7 @@ fn one_arc_chain(radius: Formula) -> LoopProgram<Formula> {
 
 /// A document declaring `r` at `value`, carrying one profile built from
 /// `loops` — the same two nodes every row here uses.
-fn doc_with_r(value: f64, loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
+fn doc_with_r(value: f64, loops: Vec<LoopEntry<Formula>>) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived("switch_program_key", Tol::witness())
         .apply(
             &DocEdit::DeclareVar {
@@ -290,12 +345,9 @@ fn doc_with_r(value: f64, loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
 fn a_chain_arcs_radius_feeds_the_key() {
     let parameterized = doc_with_r(
         0.5,
-        vec![one_arc_chain(Formula::named(
-            VarName::from_static("r"),
-            Dimension::Length,
-        ))],
+        vec![one_arc_chain(Formula::named(VarName::from_static("r"), Dimension::Length)).into()],
     );
-    let literal = doc_with_r(0.5, vec![one_arc_chain(len(0.5))]);
+    let literal = doc_with_r(0.5, vec![one_arc_chain(len(0.5)).into()]);
     assert_ne!(
         key_of(&parameterized),
         key_of(&literal),
@@ -316,7 +368,7 @@ fn a_chain_arcs_radius_feeds_the_key() {
 fn a_straight_chain_respelled_keys_identically() {
     let straight = |length: Formula| {
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
@@ -328,10 +380,7 @@ fn a_straight_chain_respelled_keys_identically() {
     };
     let parameterized = doc_with_r(
         4.0,
-        vec![straight(Formula::named(
-            VarName::from_static("r"),
-            Dimension::Length,
-        ))],
+        vec![straight(Formula::named(VarName::from_static("r"), Dimension::Length)).into()],
     );
     let literal = respelled(&parameterized, StepArg::Length, len(4.0));
     assert_eq!(
@@ -350,32 +399,41 @@ fn display_units_never_enter_the_key() {
     let m = parse_formula("0.5 m", &params).unwrap();
     let canonical = len(0.5);
     let make = |r: Formula| {
-        doc_with(vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: r,
-        }])
+        doc_with(vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: r,
+            }
+            .into(),
+        ])
     };
     let k_mm = key_of(&make(mm));
     assert_eq!(k_mm, key_of(&make(m)));
     assert_eq!(k_mm, key_of(&make(canonical)));
 }
 
-/// A structural program edit is a key change even when many floats
-/// coincide: appending a step re-tags the stream.
+/// **A step's verb is in the key**, where every float coincides: a turn by
+/// an angle and that angle, off a leg along `+x`, are one number and draw
+/// one outline, and they are two programs. That no two verbs share a tag
+/// is computed over `profile::Verb::ALL` by
+/// `eval::verb_tag_tests::verb_tags_are_injective`.
 #[test]
 fn step_structure_moves_the_key() {
-    let tri = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
-    let quad = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
-    assert_ne!(key_of(&doc_with(vec![tri])), key_of(&doc_with(vec![quad])));
+    let with = |bind| {
+        vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+                bind,
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ]
+    };
+    let turned = doc_with(with(ProgramStep::Turn(ang(1.5))));
+    let angled = reprogrammed(&turned, with(ProgramStep::Angle(ang(1.5))));
+    let again = reprogrammed(&angled, with(ProgramStep::Turn(ang(1.5))));
+    assert_ne!(key_of(&turned), key_of(&angled));
+    assert_eq!(key_of(&turned), key_of(&again), "one program is one key");
 }

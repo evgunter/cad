@@ -76,10 +76,14 @@ takes all of each solid's material about the line, and one end saw less of it.
   that the body's edge still touches the post's there. So it was a second gap in
   the same reading, and not the same one.
 
-**Fix** (`crates/topo/src/boolean/recl.rs`). A plane face of either solid at
-another of its vertices at the point is read too, where it holds the line
-(`BesideFace`, `under_beside`). An edge that the other solid's boundary crosses
-counts as kept (`edges_survive`), so an event can be a crossing and a touch.
+**Fix** (`crates/topo/src/boolean/recl.rs`). Whether two edges touch in the
+result is read by one line cone of each solid, of every sector that holds the line
+at any of the solid's vertices at the point (`line_sheets`, `EdgeEdge::touch`), so
+both ends see the same material. An edge that the other solid's boundary crosses
+counts as kept (`edges_survive`), so an event can be a crossing and a touch. The
+crossings are still read at one vertex at a time, since each cuts one vertex's own
+boundary. Where a wedge crosses two others along the line, its edge is held by two
+in the result, and the record lands on both (`ops::Descendants::holders`).
 
 **Measured** with the sweep above, at ε 1e-9. All 132 ops build. Every op that
 builds, those that built before included, has its closed-form volume and passes the

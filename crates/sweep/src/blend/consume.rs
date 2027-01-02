@@ -409,6 +409,9 @@ pub(super) fn consume<T: Decide + topo::AtRestPolicy>(
             "a consumed feature's cap has no outer cycle",
         ));
     };
+    // The merge takes a lone ring out in one step (`topo`'s
+    // `delete_lone_ring`), which is not public. The bridge does as well
+    // here: the cap is always a plane, and holds the line.
     let strut = body
         .mekr_chord(MekrSite::EmptyRing { target, ring }, tol)
         .map_err(|e| op("consumed feature strut mekr", e))?;

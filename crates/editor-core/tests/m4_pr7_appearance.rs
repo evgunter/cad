@@ -27,16 +27,6 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     )
 }
 
-fn rerun(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
-
 fn red() -> Attr {
     Attr::Color(Rgba8::opaque(200, 30, 30))
 }
@@ -88,7 +78,11 @@ fn set_appearance_validates_and_applies_purely() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
 
     let applied = doc
         .apply(
@@ -137,7 +131,7 @@ fn set_appearance_validates_and_applies_purely() {
     let bogus = minted(
         EntityKind::Face,
         RecipeNodeId::new(0, 999),
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
     );
     assert_eq!(
         doc.apply(
@@ -263,7 +257,11 @@ fn appearance_edits_replay_bit_identically_and_diff_reports_them() {
             slide: editor_core::straight(),
         },
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc2, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc3 = set(doc2.clone(), cap.clone(), red());
 
     // diff: appearance-only change is reported, and only it.
@@ -346,7 +344,7 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = rerun(&doc2, &ev1);
+    let ev2 = fixture::run_with_prior(&doc2, &ev1);
     assert!(ev2.recomputed > 0, "the edit must recompute its cone");
     // The attribute rode the name: same resolution, zero losses.
     assert!(
@@ -363,7 +361,7 @@ fn appearance_only_edit_recomputes_zero_nodes() {
     let ev0 = run(&d.doc);
     let body = minted(EntityKind::Body, d.final_node, RoleSeg::OutputBody);
     let doc = set(d.doc, body.clone(), red());
-    let ev1 = rerun(&doc, &ev0);
+    let ev1 = fixture::run_with_prior(&doc, &ev0);
     // Appearance is presentation metadata: not in any content key.
     assert_eq!(ev1.recomputed, 0, "appearance edit must not recompute");
     assert!(ev1.appearance.is_lossless());
@@ -390,7 +388,11 @@ fn a_split_pass_through_carries_the_attribute_downstream() {
             tool,
         },
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     let ev = run(&doc);
     assert!(ev.appearance.is_lossless());
@@ -421,7 +423,11 @@ fn deleting_the_minting_node_strands_the_attribute_loudly() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     // Deleting the extrude is allowed (N5 dangling semantics — the
     // appearance entry is a reference, not a DAG edge).
@@ -460,7 +466,11 @@ fn failed_target_node_is_a_typed_indeterminate_loss() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     // Degenerate the extrusion: the node fails, the attachment is
     // indeterminate (NOT retired) and typed as such.
@@ -717,7 +727,11 @@ fn operand_paint_does_not_follow_the_face_through_a_boolean() {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    let cap = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     let ev = run(&doc);
     // Lossless, painted at `a` — and NOTHING at the union node.

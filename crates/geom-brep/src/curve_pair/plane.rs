@@ -63,29 +63,55 @@
 //! the model that a measurement could contradict. **It has to be its
 //! carrier's end too.** One proved past the band of it refuses
 //! (`MeetRead::EndOff`): a sketch's segment can be read before anything has
-//! checked it, and a large carrier's end can round past a fine band. A span
+//! checked it, and a large carrier's end can round past a fine band. A caller
+//! that has checked it says so ([`SketchSpan::landing_within`]), and nothing
+//! here assumes that it has. A span
 //! with no ends is held to the same at its seam, and has to close there.
+//!
+//! **A refusal is read again from the spans.** The table's arms read two whole
+//! carriers. Those can be in the band of each other where neither span is, and
+//! then the pair refuses for a place that is on neither. So a refusal that found
+//! no meeting but the shared vertices is put to the spans: whether they stand past
+//! the escalation of each other everywhere but at those, the legs of a corner on
+//! two sides of a line through it (`parted_past_ends`, by its line alone).
+//! It says that or nothing. So a refusal becomes "no meeting but those" or stands, no
+//! answer of the carriers' moves, and two that meet, or stay in the band of each
+//! other, are refused as before.
 //!
 //! **Lines, circles and ellipses only.** A plane record can also bound a
 //! spline or a spiric, for which the table has no in-plane arm. Such a pair
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
 //! walk.
 
-use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
+use bvh::Aabb;
+use geom::cover::{BoxAxes, ParamWindow};
+use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
-    Arc2, ArcSweep, Band, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Size,
-    SizeRefusal, UnitVec2, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Ends, Margin, Point2, Point3, Real,
+    RigidMotion, Size, SizeRefusal, SizedPass, UnitVec2, Vec2, Vec3,
 };
 
+use super::beside::parted_past_ends;
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, first_road};
-use super::{
-    Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
-    SpanEnd,
+use super::pose::{
+    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, whether_one_left_open,
 };
-use crate::SketchLine;
+use super::span::OwnEnd;
+use super::{
+    Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
+    Parting, Span, SpanEnd,
+};
 use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
+use crate::{SketchLine, placed_ellipse};
+
+/// How many pairs of pieces a refusal may cost to read again from the spans, for
+/// each two parts of them that are read by their nets. Two long arcs side by side
+/// just past the escalation take the most: at 1024, one pair in some 250,000 drawn at
+/// the band's edge was not shown apart. At this many the dearest refusal of those costs
+/// about 30 ms in an optimised build, and most cost under a millisecond.
+// work-bound: cap — the spans are not shown apart, and the carriers' refusal stands
+pub(super) const PARTED_VISITS: usize = 1 << 12;
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.
@@ -93,6 +119,8 @@ use crate::roots::Unsettled;
 pub struct InOnePlane<'a, T: Real> {
     spans: [InPlane<T>; 2],
     holder: Holder<'a, T>,
+    /// An end of each that is one vertex ([`Self::sharing`]).
+    vertices: Vec<(SpanEnd, SpanEnd)>,
 }
 
 /// Whose spans the two are, and so whose points an answer is given in.
@@ -116,6 +144,8 @@ struct InPlane<T: Real> {
     /// Its two ends as their holder has them: a seam's two sides where it
     /// is `endless`.
     ends: [Point3<T>; 2],
+    /// How far its carrier's own ends may stand from those ([`SketchSpan::landing_within`]).
+    own: [OwnEnd; 2],
     /// Whether it has no ends ([`Span::endless`]).
     endless: bool,
 }
@@ -146,7 +176,8 @@ pub enum PlanePairRefusal {
 #[derive(Clone, Debug)]
 pub struct SketchSpan<T: Real>(InPlane<T>);
 
-/// Why a sketch's arc is no span ([`SketchSpan::arc`]). A validated
+/// Why a sketch's arc is no span ([`SketchSpan::arc`],
+/// [`SketchSpan::ellipse`]). A validated
 /// profile's arc never refuses.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SketchSpanRefusal {
@@ -154,6 +185,23 @@ pub enum SketchSpanRefusal {
     NoTurn,
     /// An arc's radius is no size.
     Radius(SizeRefusal),
+    /// One of an ellipse arc's semi-axes is no size.
+    SemiAxis(SizeRefusal),
+    /// An ellipse arc's principal direction decides no frame.
+    Ellipse(EllipseInvalid),
+}
+
+impl SketchSpanRefusal {
+    /// What the segment lacks, as a clause.
+    #[must_use]
+    pub const fn sentence(&self) -> &'static str {
+        match self {
+            Self::NoTurn => "which way an arc sweeps is not decided",
+            Self::Radius(_) => "an arc's radius is not decided a length",
+            Self::SemiAxis(_) => "an ellipse arc's semi-axis is not decided a length",
+            Self::Ellipse(_) => "an ellipse arc's principal direction does not decide a frame",
+        }
+    }
 }
 
 impl<T: Decide> SketchSpan<T> {
@@ -168,6 +216,7 @@ impl<T: Decide> SketchSpan<T> {
             carrier: Curve3::line(start, along),
             params: (T::zero(), line.length()),
             ends: [start, lifted(end)],
+            own: [OwnEnd::AsRead; 2],
             endless: false,
         })
     }
@@ -181,9 +230,25 @@ impl<T: Decide> SketchSpan<T> {
     ///
     /// [`SketchSpanRefusal`].
     pub fn arc(a: Point2<T>, b: Point2<T>, arc: Arc2<T>) -> Result<Self, SketchSpanRefusal> {
-        let turn = turn_of(arc)?;
+        Self::arc_seamed(a, b, arc, UnitVec2::normalized(a - arc.centre))
+    }
+
+    /// [`Self::arc`] by a caller that holds `radial`, the direction from the centre to
+    /// `a`, in a spelling of its own: an axis that the vector is known to lie along is
+    /// exact over a box, and the vector over its length is as wide as the radius is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::arc`].
+    pub fn arc_seamed(
+        a: Point2<T>,
+        b: Point2<T>,
+        arc: Arc2<T>,
+        radial: UnitVec2<T>,
+    ) -> Result<Self, SketchSpanRefusal> {
+        let turn = turn_of(arc.sweep)?;
         let radius = Size::new(arc.radius).map_err(SketchSpanRefusal::Radius)?;
-        let seamed = RigidMotion::world().spun_toward(a - arc.centre);
+        let seamed = RigidMotion::world().spun_onto(radial);
         let run = match turn {
             ArcSweep::Ccw => seamed,
             ArcSweep::Cw => seamed.reversed_as_difference(),
@@ -193,8 +258,94 @@ impl<T: Decide> SketchSpan<T> {
             carrier: Curve3::Circle(geom::Circle::new(frame, radius)),
             params: (T::zero(), arc.angle_swept(turn)),
             ends: [lifted(a), lifted(b)],
+            own: [OwnEnd::AsRead; 2],
             endless: false,
         }))
+    }
+
+    /// **The ellipse arc from `a` to `b` as a span**, the three as a
+    /// [`crate::SketchSegment::Ellipse`] holds them: `ellipse`
+    /// ([`placed_ellipse`]) run the way it sweeps, over `(0, |ΔE|)`, its
+    /// parameter zero at `a`'s phase. A full turn has a seam and no ends
+    /// ([`Self::endless`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SketchSpanRefusal`].
+    pub fn ellipse(
+        a: Point2<T>,
+        b: Point2<T>,
+        ellipse: Ellipse2<T>,
+    ) -> Result<Self, SketchSpanRefusal> {
+        let turn = turn_of(ellipse.sweep)?;
+        for semi in [ellipse.semi_u, ellipse.semi_v] {
+            Size::new(semi).map_err(SketchSpanRefusal::SemiAxis)?;
+        }
+        let phase = ellipse.phase_at(a);
+        let (carrier, stop) = placed_ellipse(a, ellipse, turn, phase, Affine3::identity())
+            .map_err(SketchSpanRefusal::Ellipse)?;
+        Ok(Self(InPlane {
+            carrier,
+            params: (T::zero(), stop),
+            ends: [lifted(a), lifted(b)],
+            own: [OwnEnd::AsRead; 2],
+            endless: false,
+        }))
+    }
+
+    /// **How far the two spans' carriers are from one curve**: the margin
+    /// that [`InOnePlane::meet`] decides it on, its rounding charged. `None`
+    /// where either is a line.
+    #[must_use]
+    pub fn carriers_gap(&self, other: &Self) -> Option<T> {
+        let (a, b) = (conic_of(&self.0.carrier), conic_of(&other.0.carrier));
+        Some(one_curve_gap(&a.ok()?, &b.ok()?))
+    }
+
+    /// **The same span, its carrier's own start and stop known to stand within `zeros`
+    /// of the band's zeros of its two vertices**, at every member of a box. Told
+    /// nothing, the reader takes how far they stand from the numbers, and over a box
+    /// those say as much as the box is wide.
+    ///
+    /// **It is the caller's to hold**, by a check of the segment that it has made, as
+    /// `profile` has of every segment that it validates (`seg::Landed`). A figure that is too
+    /// small lets two spans that cross beside a shared vertex read as apart there.
+    #[must_use]
+    pub fn landing_within(self, zeros: [u8; 2]) -> Self {
+        Self(InPlane {
+            own: zeros.map(OwnEnd::Within),
+            ..self.0
+        })
+    }
+
+    /// **Where the span can lie**: a box of its plane that holds it and its two
+    /// stored ends, at every member of a box, and at a point scalar to the rounding of
+    /// its own coordinates, far below the escalation. It is the cover's own
+    /// ([`Curve3::cover_over`]), so an arc's reaches its extremes and not its ends.
+    /// Where a bound is not certain it overlaps everything ([`Aabb::poison`]).
+    #[must_use]
+    pub fn region(&self) -> SpanRegion {
+        let span = &self.0;
+        let (lo, hi) = span.params;
+        let Ok(cover) = span.carrier.cover_over(ParamWindow::new(lo, hi)) else {
+            return SpanRegion(Aabb::poison());
+        };
+        let boxed = |(lo, hi): (Point3<T>, Point3<T>)| {
+            let low = |x: T| x.structure_ends().map_or(f64::NAN, Ends::lo);
+            let high = |x: T| x.structure_ends().map_or(f64::NAN, Ends::hi);
+            Aabb {
+                min_x: low(lo.x),
+                min_y: low(lo.y),
+                min_z: 0.0,
+                max_x: high(hi.x),
+                max_y: high(hi.y),
+                max_z: 0.0,
+            }
+            .whole_poison()
+        };
+        let ends = span.ends.map(|p| boxed((p, p)));
+        let whole = boxed(cover.box_in(&BoxAxes::World));
+        SpanRegion(ends.iter().fold(whole, |held, end| held.hull(end)))
     }
 
     /// The same span with no ends ([`Span::endless`]): a full turn whose
@@ -209,12 +360,76 @@ impl<T: Decide> SketchSpan<T> {
     }
 }
 
+impl<T: Decide> SketchSpan<T> {
+    /// **An edge as a span of the plane of `frame`**, in that plane's
+    /// coordinates (module docs, "What the chart moves"), its ends where the
+    /// edge's own are. That the edge lies in the plane is the caller's to
+    /// hold, as it is of [`InOnePlane::on_record`].
+    ///
+    /// # Errors
+    ///
+    /// [`PlanePairRefusal::NoArm`].
+    pub fn charted(frame: Frame<T>, edge: &Span<'_, T>) -> Result<Self, PlanePairRefusal> {
+        Chart(frame).span(edge).map(Self)
+    }
+
+    /// The straight segment from `a` to `b`.
+    pub(crate) fn chord(a: Point2<T>, b: Point2<T>) -> Self {
+        let stride = b - a;
+        let line = SketchLine::along(a, UnitVec2::normalized(stride), stride.norm());
+        Self::line(&line, b)
+    }
+
+    /// The stretch `params` of a carrier that stands in the plane's
+    /// coordinates `(x, y, 0)`, from `start` to `stop`.
+    pub(crate) fn on_chart(
+        carrier: Curve3<T>,
+        params: (T, T),
+        [start, stop]: [Point2<T>; 2],
+    ) -> Self {
+        Self(InPlane {
+            carrier,
+            params,
+            ends: [lifted(start), lifted(stop)],
+            own: [OwnEnd::AsRead; 2],
+            endless: false,
+        })
+    }
+
+    /// Its carrier, in `(x, y, 0)`.
+    pub(crate) fn carrier(&self) -> &Curve3<T> {
+        &self.0.carrier
+    }
+
+    /// The parameters it runs between.
+    pub(crate) fn params(&self) -> (T, T) {
+        self.0.params
+    }
+}
+
+/// **Where a sketch's span can lie** ([`SketchSpan::region`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SpanRegion(Aabb);
+
+impl SpanRegion {
+    /// **Whether the two stand apart by more than the escalation** along a
+    /// coordinate, at every member of a box: the prune of C10
+    /// (`crates/geom-brep/README.md`). `|p − q|` is no less than the difference of a
+    /// coordinate, so no point of one span or end of it is then in the band of the
+    /// other, and the two have no meeting and nothing left undecided between them.
+    /// `false` says nothing. Two that share a vertex both hold it, and are never apart.
+    #[must_use]
+    pub fn parts_from(&self, other: &Self, band: Band) -> bool {
+        !self.0.padded(band.escalate()).overlaps(&other.0)
+    }
+}
+
 /// The way an arc sweeps, by its sweep's sign: structure, which no band
 /// reads.
-fn turn_of<T: Decide>(arc: Arc2<T>) -> Result<ArcSweep, SketchSpanRefusal> {
-    if arc.sweep.structure_positive() {
+fn turn_of<T: Decide>(sweep: T) -> Result<ArcSweep, SketchSpanRefusal> {
+    if sweep.structure_positive() {
         Ok(ArcSweep::Ccw)
-    } else if (T::zero() - arc.sweep).structure_positive() {
+    } else if (T::zero() - sweep).structure_positive() {
         Ok(ArcSweep::Cw)
     } else {
         Err(SketchSpanRefusal::NoTurn)
@@ -257,6 +472,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 edges: [a.1, b.1],
                 normal: chart.0.axis(),
             },
+            vertices: Vec::new(),
         })
     }
 
@@ -268,6 +484,46 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         Self {
             spans: [a.0, b.0],
             holder: Holder::Sketch,
+            vertices: Vec::new(),
+        }
+    }
+
+    /// **The same pair, an end of the first and an end of the second being
+    /// one vertex**, for each pair of ends in `vertices`: a loop's two
+    /// neighbours share one, and the two segments of a two-vertex loop share
+    /// both. The spans meet there because it is one vertex (C5), so no
+    /// distance is read between the two ends or from either to the other
+    /// span. Read as two points, a vertex that is a box stands as far from
+    /// itself as the box is wide.
+    ///
+    /// **That they are one vertex is the caller's to hold.** A release build reads
+    /// no distance between them, and two ends wrongly named so are a meeting that
+    /// hides whatever is near it. In debug builds, panics where the two points are
+    /// proved past the escalation of `band` from each other.
+    ///
+    /// The ends named are these alone: a second call replaces the first's.
+    #[must_use]
+    pub fn sharing(self, vertices: &[(SpanEnd, SpanEnd)], band: Band) -> Self {
+        debug_assert!(
+            vertices.iter().all(|&(on_a, on_b)| {
+                let at = |span: &InPlane<T>, end| {
+                    let [start, stop] = span.ends;
+                    (!span.endless).then_some(match end {
+                        SpanEnd::Start => start,
+                        SpanEnd::Stop => stop,
+                    })
+                };
+                let ends = (at(&self.spans[0], on_a), at(&self.spans[1], on_b));
+                matches!(ends, (Some(p), Some(q)) if (p - q)
+                    .norm()
+                    .point_value()
+                    .is_none_or(|off| off <= band.escalate()))
+            }),
+            "two ends named one vertex that stand apart, or a span with no ends"
+        );
+        Self {
+            vertices: vertices.to_vec(),
+            ..self
         }
     }
 
@@ -291,6 +547,45 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
+        super::said(|| self.meet_by_route(band))
+    }
+
+    /// [`Self::meet`], its route on the record and its answer on none.
+    pub(super) fn meet_by_route(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
+        self.meet_by(|arm, spans| self.closed_or_parted(arm, spans, band), band)
+    }
+
+    /// [`Self::meet`] by the carriers' reading alone, for the rows that say what the
+    /// spans' adds to it.
+    #[cfg(test)]
+    pub(super) fn meet_by_carriers(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
+        let vertices = &self.vertices;
+        super::said(|| {
+            self.meet_by(
+                |arm, spans| super::closed(arm, spans, Coplanarity::Given, vertices, band),
+                band,
+            )
+        })
+    }
+
+    /// The answer that `read` has for the two spans, as their holder has it.
+    fn meet_by(
+        &self,
+        read: impl FnOnce(
+            super::Arm,
+            (&Span<'_, T>, &Span<'_, T>),
+        ) -> Result<Meetings<T>, MeetRefusal<T>>,
+        band: Band,
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
         let [a, b] = &self.spans;
         let (a, b) = (a.span(band)?, b.span(band)?);
         let Method::Closed(arm) = super::method(a.carrier().kind(), b.carrier().kind()) else {
@@ -298,8 +593,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             return Err(MeetFault::Desync.into());
         };
         let given = |m| self.given(m);
-        match super::closed(arm, (&a, &b), Coplanarity::Given, band) {
+        match read(arm, (&a, &b)) {
             Ok(m) => Ok(Meetings {
+                took_in: m.took_in.iter().map(|&(k, m)| (k, given(m))).collect(),
                 points: m.points.into_iter().map(given).collect(),
                 ..m
             }),
@@ -308,6 +604,83 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 ..r
             }),
         }
+    }
+
+    /// **The two carriers' reading, and where it refuses with no meeting found but
+    /// the shared vertices, whether the spans themselves stand apart past those**
+    /// (module docs, "A refusal is read again from the spans").
+    ///
+    /// Two circles are asked the other way round first, and two spans either way round, so
+    /// that which is named first seldom decides whether the two answer. It still may where
+    /// one order leaves open a root of theirs beside a shared vertex: that is a meeting
+    /// found, and is not asked again. Drawn arcs of some hundred zeros over a box of a few
+    /// have done so.
+    ///
+    /// An answer from either drops what the carriers left open, but whether they
+    /// are one curve, which it still says ([`whether_one_left_open`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a refusal of the carriers' that the spans answer leaves the spans' record alone (ledger row F84); any other outcome is spliced whole"
+    )]
+    fn closed_or_parted(
+        &self,
+        arm: super::Arm,
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        band: Band,
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
+        let read = geom_core::k_stats::sealed(|| {
+            super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
+        });
+        let at_vertex = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+            (Hit::End(x), Hit::End(y)) => self.vertices.contains(&(x, y)),
+            _ => false,
+        };
+        let open = read.look().as_ref().is_err_and(|refusal| {
+            !matches!(refusal.fault.kind(), MeetKind::Fault { .. })
+                && refusal.beside.is_empty()
+                && !refusal.meets(|m| !at_vertex(m))
+        });
+        let vertices: Vec<_> = self.vertices.iter().map(|&(x, y)| (y, x)).collect();
+        let parted = || {
+            let up = Some(Vec3::unit_z());
+            let parted =
+                |(a, b), vertices: &[_]| parted_past_ends(a, b, vertices, up, PARTED_VISITS, band);
+            parted((a, b), &self.vertices) || parted((b, a), &vertices)
+        };
+        // Two circles' meetings are placed on the first and looked for on the second, so
+        // over a box either can be read where the other is not. Two conics that the
+        // subdivision reads are not asked again: one reading can take a minute.
+        let other_way = || {
+            arm == super::Arm::CircleCircle
+                && super::closed(arm, (b, a), Coplanarity::Given, &vertices, band).is_ok_and(|m| {
+                    m.shared.is_none()
+                        && m.undecided.is_none()
+                        && m.took_in.is_empty()
+                        && m.beside.is_empty()
+                        && m.points.iter().all(|m| {
+                            matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y))
+                                if vertices.contains(&(x, y)))
+                        })
+                })
+        };
+        let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
+        if !(open && read_first(why, true, || other_way() || parted())) {
+            return read.splice();
+        }
+        read.dropped_under("F84").or_else(|refusal| {
+            // Whether the two are one curve is still the carriers' to say.
+            whether_one_left_open((a, b), refusal.shared.is_some(), band)?;
+            Ok(Meetings {
+                shared: refusal.shared,
+                points: refusal.found,
+                beside: refusal.beside,
+                undecided: None,
+                took_in: Box::default(),
+            })
+        })
     }
 
     /// `m` as its holder has it: at the first edge's end where it is at one,
@@ -367,7 +740,14 @@ impl<T: Decide> InPlane<T> {
     /// [`Unsettled::Meter`] under `MeetRead::EndOff` where one is proved past
     /// the band of its carrier's own end, or the two ends of an endless span
     /// of each other. A box that is not past it at every member stands, and
-    /// its width is in every reading of it.
+    /// its width is in every reading of it but the one that the span's
+    /// holder bounds ([`Span::own_within`]).
+    ///
+    /// *Not yet*: a box says nothing of a member that is past it, which is
+    /// refused. Its two points come apart by its own width, at a scalar that does
+    /// not hold the one as the other, so an undecided reading does not tell such
+    /// a member from none
+    /// (`work/attempts/a-segment-end-off-its-line-is-refused-at-a-member-of-a-box-that-stands.md`).
     fn span(&self, band: Band) -> Result<Span<'_, T>, MeetFault> {
         let whole = Span::new(&self.carrier, self.params);
         let [start, stop] = self.ends;
@@ -375,10 +755,9 @@ impl<T: Decide> InPlane<T> {
         let own = whole.ends().map(|(_, own)| own).zip(self.ends);
         for (p, q) in own.chain(self.endless.then_some((start, stop))) {
             let off = (q - p).norm() - past;
-            if first_road(Sign::Positive, || {
-                geom_core::k_stats::prove(MeetRead::EndOff, Margin::of(off))
-                    .map_err(geom_core::Escalation::erased)
-            }) {
+            let why = "a box stands off its own carrier by its width, which says nothing of a member; one past it is refused where the box stands";
+            let read = geom_core::k_stats::prove_one_sided(MeetRead::EndOff, Margin::of(off), why);
+            if shown_first(read, SizedPass::Positive) {
                 return Err(MeetFault::Unsettled(Unsettled::Meter {
                     row: MeetRead::EndOff.erased(),
                 }));
@@ -388,8 +767,8 @@ impl<T: Decide> InPlane<T> {
             return Ok(whole.endless());
         }
         Ok(whole
-            .joined(SpanEnd::Start, start, band)
-            .joined(SpanEnd::Stop, stop, band))
+            .named(SpanEnd::Start, start, self.own[0])
+            .named(SpanEnd::Stop, stop, self.own[1]))
     }
 }
 
@@ -429,7 +808,8 @@ impl<T: Decide> Chart<T> {
         // rounds is of the conic's size.
         let p = own.eval(mid);
         let to = self.vector(at.u_ref() * p.x + at.v_ref() * p.y);
-        let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
+        let moved =
+            Vec3::new(to.x, to.y, T::zero()) - (run.linear().c0 * p.x + run.linear().c1 * p.y);
         Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
 
@@ -469,6 +849,7 @@ impl<T: Decide> Chart<T> {
             carrier,
             params: (t0, t1),
             ends: [self.point(start), self.point(stop)],
+            own: [OwnEnd::AsRead; 2],
             endless: held.is_none(),
         })
     }

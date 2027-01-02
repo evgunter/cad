@@ -8,7 +8,7 @@
 mod tests {
     use demo_tour::chain::{LINKS, study};
     use demo_tour::plate::{
-        RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND, cut_plate, plate, real_study,
+        CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, cut_plate, plate, real_study,
     };
     use pncad::analysis::{AnalysisPolicy, DriveConfig, analyzed_box, lanes_at_the_nominal};
     use pncad::document::ProfileDoc;
@@ -33,11 +33,11 @@ mod tests {
             ("the real study", real_study(tol).doc),
             (
                 "the study's plate",
-                plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol).doc,
+                plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol).doc,
             ),
             (
                 "the cut plate",
-                cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol).doc,
+                cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol).doc,
             ),
         ];
         for links in 1..=LINKS {

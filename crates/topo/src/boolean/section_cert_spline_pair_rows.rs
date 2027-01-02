@@ -16,19 +16,9 @@ use geom_brep::ssi::{ChartCorner, ChartEnd, PairCorner};
 use geom_core::Band;
 use geom_core::spline::KnotVector;
 
-/// The pair's section through the march door, `known` handed in, over a
-/// reach the spline arm does not read.
+/// The pair's section through the march door, `known` handed in.
 fn read(f: &Surface<f64>, g: &Surface<f64>, known: KnownPair<f64>) -> Section<f64> {
-    classify_known(
-        f,
-        g,
-        &geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(p(0.0, 0.0, 0.0), 1.0)),
-        None,
-        Some(geom_brep::SsiLane::marched()),
-        band(),
-        known,
-        &|| false,
-    )
+    spline_pair(f, g, known, Some(geom_brep::SsiLane::marched()), band())
 }
 
 /// A biquadratic over `[0, 1]²` standing over the rectangle `xs × ys`,
@@ -196,6 +186,8 @@ fn shared_rim(f: &Surface<f64>, g: &Surface<f64>) -> KnownPair<f64> {
     KnownPair {
         rows: vec![geom_brep::KnownRow { images }],
         corners: Vec::new(),
+        cut_corners: Vec::new(),
+        stands: Vec::new(),
     }
 }
 
@@ -225,6 +217,106 @@ fn a_shared_rim_handed_in_clears_and_one_not_refuses() {
         Err(Refusal::Tangent(geom_brep::PairTangency::Boundary.erased())),
         "not handed in: {bare:?}"
     );
+}
+
+/// **Rows handed in stay in the section, listed where they lie and not in
+/// the order they were handed in.** Two arches, one up and one down, stand
+/// on the two segments `y = 0` and `y = 1` and meet along those alone. A
+/// reader finds a component on each, that ends on a side of both walls and
+/// carries nothing, so the walls never read as apart there; and the two
+/// orders of handing in list one section. Red against a region left out of
+/// the listing, and against rows read in the caller's order.
+#[test]
+fn rows_handed_in_are_listed_where_they_lie_in_either_order() {
+    let arch = |h: f64| {
+        let along = [0.0, h, 0.0];
+        sheet(UNIT, UNIT, &|_, j| along[j])
+    };
+    let (f, g) = (arch(0.5), arch(-0.5));
+    let row = |y: f64| {
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, y, 0.0),
+            dir: geom_core::UnitVec3::exact_x(),
+        });
+        let images = [&f, &g].map(|wall| {
+            let image = geom_brep::Pcurve::iso_row(y, (0.0, 1.0), (0.0, 1.0));
+            geom_brep::PcurveCache::certify(image, 0.0, 1.0, &line, wall, band())
+                .expect("on the wall")
+        });
+        geom_brep::KnownRow { images }
+    };
+    let listed = [[0.0, 1.0], [1.0, 0.0]].map(|order| {
+        let known = KnownPair {
+            rows: order.map(row).to_vec(),
+            ..KnownPair::default()
+        };
+        let lane = Some(geom_brep::SsiLane::marched());
+        let section = geom_brep::spline_pair_section(&f, &g, known, lane, band())
+            .expect("the arches meet along the rows alone");
+        let geom_brep::Components::Counted(parts) = section.components() else {
+            panic!("read whole")
+        };
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        for part in parts {
+            assert!(
+                matches!(
+                    part.carrier,
+                    geom_brep::ClassCarrier::Unminted(geom_brep::NoCarrier::RowRegion)
+                ),
+                "{part:?}"
+            );
+            let geom_brep::ComponentShape::Open { ends } = part.shape else {
+                panic!("a row ends on its side: {part:?}")
+            };
+            assert!(
+                ends.rims.iter().all(|r| r.any()),
+                "a side of each: {part:?}"
+            );
+        }
+        format!("{parts:?}")
+    });
+    assert_eq!(listed[0], listed[1], "one section, in one order");
+}
+
+/// **Corners handed in on a side are listed where they stand and not in the
+/// order they were handed in**: an arch over `[0.3, 0.7]` whose two feet
+/// stand on the side `y = 0` of a sheet that bends the other way. Red
+/// against stands read in the caller's order.
+#[test]
+fn corners_on_a_side_are_listed_where_they_stand_in_either_order() {
+    use geom_brep::ssi::{BoundaryChart, ChartAxis, ChartSide, PairStand};
+    let f = sheet(UNIT, (0.0, -1.0), &|_, j| [0.0, 0.0, 0.1][j]);
+    let g = sheet((0.3, 0.7), UNIT, &|i, j| {
+        [0.0, 0.2, 0.0][i] + [0.0, 0.15, 0.3][j]
+    });
+    let foot = |(u, at)| PairStand {
+        of: BoundaryChart::Second,
+        corner: ChartCorner {
+            u,
+            v: ChartEnd::Low,
+        },
+        side: ChartSide {
+            fixed: ChartAxis::V,
+            end: ChartEnd::Low,
+        },
+        at,
+    };
+    let feet = [(ChartEnd::Low, 0.3), (ChartEnd::High, 0.7)];
+    let listed = [feet, [feet[1], feet[0]]].map(|order| {
+        let known = KnownPair {
+            stands: order.map(foot).to_vec(),
+            ..KnownPair::default()
+        };
+        let lane = Some(geom_brep::SsiLane::marched());
+        let section = geom_brep::spline_pair_section(&f, &g, known, lane, band())
+            .expect("the walls meet at the feet alone");
+        let geom_brep::Components::Counted(parts) = section.components() else {
+            panic!("read whole")
+        };
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        format!("{parts:?}")
+    });
+    assert_eq!(listed[0], listed[1], "one section, in one order");
 }
 
 /// The sheet `z = 0.2·x·y` over the unit square: its corner `(0, 0)` at
@@ -266,6 +358,8 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
     let corner = |b: ChartCorner| KnownPair {
         rows: Vec::new(),
         corners: vec![PairCorner([low, b])],
+        cut_corners: Vec::new(),
+        stands: Vec::new(),
     };
     let at_corner = ChartCorner {
         u: ChartEnd::High,
@@ -295,6 +389,39 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
         Err(Refusal::Reach),
         "a branch from the corner: {s:?}"
     );
+}
+
+/// **Shared corners are listed by where they lie and not in the order they
+/// were handed in**: a sheet arched up along `x` over the unit square and
+/// one arched down over `y ≤ 0` meet at the two corners `(0, 0)` and
+/// `(1, 0)` alone. Red against corners read in the caller's order.
+#[test]
+fn shared_corners_are_listed_where_they_lie_in_either_order() {
+    let bent = |ys, h: f64| sheet(UNIT, ys, &|i, j| [0.0, h, 0.0][i] + [0.0, 0.5 * h, h][j]);
+    let (f, g) = (bent(UNIT, 0.2), bent((0.0, -1.0), -0.2));
+    let at = |u| {
+        let corner = ChartCorner {
+            u,
+            v: ChartEnd::Low,
+        };
+        PairCorner([corner, corner])
+    };
+    let ends = [ChartEnd::Low, ChartEnd::High];
+    let listed = [ends, [ends[1], ends[0]]].map(|order| {
+        let known = KnownPair {
+            corners: order.map(at).to_vec(),
+            ..KnownPair::default()
+        };
+        let lane = Some(geom_brep::SsiLane::marched());
+        let section = geom_brep::spline_pair_section(&f, &g, known, lane, band())
+            .expect("the walls meet at the corners alone");
+        let geom_brep::Components::Counted(parts) = section.components() else {
+            panic!("read whole")
+        };
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        format!("{parts:?}")
+    });
+    assert_eq!(listed[0], listed[1], "one section, in one order");
 }
 
 /// A tube about the `z` axis, `z ∈ [0, 1]`: its `u` row a quadratic

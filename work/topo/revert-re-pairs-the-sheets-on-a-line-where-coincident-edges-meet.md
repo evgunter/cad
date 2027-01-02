@@ -76,7 +76,7 @@ for radial edges would change what the complement is.
   (`census::line_wedges`). The pinch of unequal bricks (heights 1.5 and
   1.25, a partial overlap) is pinned refused there. A reading of
   either in band escalates as an input reading
-  (`BooleanDecision::LineEdges`, `BooleanDecision::LineWedges`), with
+  (`BooleanDecision::LineEdges`, `BooleanDecision::CoincidentWedges`), with
   its lever.
 - Coincident curved edges are outside both readers, as they are
   outside the census's exact sweeps; PR 4622's curved keel slit is the
@@ -131,10 +131,10 @@ other refusals listed here still refuse on the branch's CI.
 
 The result gate now reads every line where coincident edges lie
 (`boolean/ops.rs` `coincident_wedges_disjoint`) and refuses an overlap
-`BooleanError::LineWedges { fault: Overlap }`, for ∪ and ∩ as well as
+`BooleanError::CoincidentWedges { fault: Overlap }`, for ∪ and ∩ as well as
 ∖, where the join pairs each operand's own faces at a line four sheets
 meet on. ∖'s reverted-line check is folded into it, so the ∖ rows above
-now refuse `LineWedges` instead of `Revert { WedgesOverlap }` (the
+now refuse `CoincidentWedges` instead of `Revert { WedgesOverlap }` (the
 fallbacks that revert B whole or a cavity still refuse `Revert {
 CoincidentEdges }`). Every newly refusing op read overlapping wedges on
 main (topo, sweep, editor-core, slow set included, three ε). Besides the
@@ -184,7 +184,7 @@ builds at the test's own volume, class probes and 3′, at all three ε:
 
 The ending-in-the-cube's-face lens's four `y`s, the lens inside
 another along one end, and the three and four crossings' `cutter ∖
-pinch` still refuse `LineWedges`. No sliver alone on its line forms
+pinch` still refuse `CoincidentWedges`. No sliver alone on its line forms
 there, so this row's re-pairing is still owed.
 
 ## 2026-10-21: tier 3′ reads the wedges on a line (RESTREAD, `restread/coincident-wedges`)

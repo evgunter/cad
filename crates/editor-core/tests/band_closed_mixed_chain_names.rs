@@ -30,11 +30,17 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 /// A rounded rectangle `[x0, x0 + w] × [y0, y0 + h]`, corner radius `r`.
-fn rounded(x0: f64, y0: f64, w: f64, h: f64, r: f64) -> LoopProgram<editor_core::Formula> {
+pub(crate) fn rounded(
+    x0: f64,
+    y0: f64,
+    w: f64,
+    h: f64,
+    r: f64,
+) -> LoopProgram<editor_core::Formula> {
     let p = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]));
     let t = || ProgramStep::Tangent;
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([x0 + r, y0])),
+        ProgramStep::Start(len2([x0 + r, y0])),
         ProgramStep::LineTo(p(x0 + w - r, y0)),
         t(),
         ProgramStep::ArcTo(ProgramArcData::End {
@@ -69,7 +75,7 @@ fn prism(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         }),

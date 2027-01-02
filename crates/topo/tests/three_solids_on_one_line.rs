@@ -339,7 +339,7 @@ struct Closed<'a> {
 ///
 /// Main built each as one edge, its wedge claiming the empty sector
 /// between the face's material and the prism's, which the result gate
-/// refused `LineWedges` (their overlapping wedges).
+/// refused `CoincidentWedges` (their overlapping wedges).
 const UNPARTED: &[&str] = &[
     "subtraction of the prism over [(1.5, 1.0), (1.9, 1.0), (1.7571150438746157, 1.3064177772475911)], the line body [0, 1, 2], the line body first: true",
     "subtraction of the prism over [(1.5, 1.0), (1.9, 1.0), (1.7571150438746157, 1.3064177772475911)], the line body [0, 2, 1], the line body first: true",
@@ -1640,7 +1640,7 @@ fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() 
 fn escalates(e: &BooleanError) -> bool {
     matches!(
         e,
-        BooleanError::Escalated { .. }
+        BooleanError::Escalated(..)
             | BooleanError::Euler(topo::EulerOpError::DescriptionUncertified {
                 error: geom_brep::CertifyError::Escalated { .. },
                 ..

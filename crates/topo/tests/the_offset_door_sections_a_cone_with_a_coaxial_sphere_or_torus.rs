@@ -30,7 +30,7 @@ fn derived(cone: &Surface<f64>, other: &Surface<f64>, seed: &Curve3<f64>) -> Cur
         None::<geom_core::NoLane>,
         (cone, other),
         (seed, span),
-        &region,
+        (&region).into(),
         geom_core::test_support::fixture_lever(1.0),
         band,
     ) {
@@ -43,10 +43,10 @@ fn derived(cone: &Surface<f64>, other: &Surface<f64>, seed: &Curve3<f64>) -> Cur
 fn a_cone_and_a_coaxial_sphere_derive_their_circle() {
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), axis, u_ref),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -69,10 +69,10 @@ fn a_cone_and_a_coaxial_sphere_derive_their_circle() {
 fn a_cone_and_a_coaxial_torus_derive_their_circle() {
     let axis = Vec3::new(0.0, 1.0, 0.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        slope: geom::ConeSlope::fixture(1.0_f64 / 6.0),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
+        geom::ConeSlope::fixture(1.0_f64 / 6.0),
+    ));
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
         ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),

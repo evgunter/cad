@@ -42,7 +42,8 @@ use crate::say;
 use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
-use crate::var::{VarId, VarKind, VarRef};
+use crate::var::{Var, VarId, VarKind, VarRef};
+use geom_core::Tol;
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]
@@ -295,7 +296,7 @@ impl Walk {
     /// missing from [`Walk::ORDER`] never executes — which
     /// `tests::every_snapshot_error_arm_names_the_walk_that_produces_it`
     /// reds on.
-    fn run(self, snapshot: &ProfileDoc) -> Option<super::PersistError> {
+    fn run(self, snapshot: &ProfileDoc, tol: Tol) -> Option<super::PersistError> {
         match self {
             Walk::NonFinite => {
                 first_non_finite(snapshot).map(|site| super::PersistError::NonFinite { site })
@@ -352,7 +353,7 @@ impl Walk {
                 }
             }),
             Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
-            Walk::Snapshot => validate_snapshot(snapshot)
+            Walk::Snapshot => validate_snapshot(snapshot, tol)
                 .err()
                 .map(super::PersistError::Snapshot),
         }
@@ -404,9 +405,12 @@ impl Walk {
 /// of them is a file this door refuses either way. Reordering those
 /// three changes which sentence such a file gets and breaks no stated
 /// contract.
-pub(crate) fn validate_document(snapshot: &ProfileDoc) -> Result<(), super::PersistError> {
+pub(crate) fn validate_document(
+    snapshot: &ProfileDoc,
+    tol: Tol,
+) -> Result<(), super::PersistError> {
     for walk in Walk::ORDER {
-        if let Some(refusal) = walk.run(snapshot) {
+        if let Some(refusal) = walk.run(snapshot, tol) {
             return Err(refusal);
         }
     }
@@ -450,7 +454,7 @@ fn read_refusal(
             slot,
             var: Box::new(snapshot.spoken_var(var)),
             found: declared,
-            expected: crate::SlotKind::Is(VarKind::from(referenced)),
+            expected: crate::SlotKind::Is(referenced),
         },
         (
             ReadAddress::Payload,
@@ -715,7 +719,7 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     });
     shape.or_else(|| {
-        let (id, fault) = snapshot.first_line_fault()?;
+        let (id, _, fault) = snapshot.first_line_fault()?;
         Some(SnapshotError::AxisLine {
             node: snapshot.spoken(id),
             fault,
@@ -878,6 +882,20 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
         held.insert(name, id);
     }
+    let mut characters = std::collections::BTreeSet::new();
+    for (&id, var) in snapshot.vars.iter() {
+        let known = |id| snapshot.mint.has_char(id);
+        if let Some(fault) = var
+            .def()
+            .text()
+            .and_then(|text| text.fault(known, &mut characters))
+        {
+            return Some(SnapshotError::TextIds {
+                var: snapshot.spoken_var(id),
+                fault,
+            });
+        }
+    }
     index_seat_fault(snapshot)
 }
 
@@ -966,14 +984,18 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         if let Some(body) = var.def().source() {
             return source_read_fault(snapshot, id, body);
         }
-        let expr = var
-            .def()
-            .defined()
-            .or_else(|| var.def().index().map(|index| &index.count))?;
+        let def = var.def();
+        let table = def
+            .size()
+            .and_then(|size| snapshot.read_as(size.table(), VarKind::ThreadTable));
         let var = snapshot.spoken_var(id);
-        snapshot
-            .var_read_faults(expr)
+        table
             .into_iter()
+            .chain(
+                def.exprs()
+                    .into_iter()
+                    .flat_map(|expr| snapshot.var_read_faults(expr)),
+            )
             .find_map(|fault| match fault {
                 VarReadFault::Unminted { var: read } => {
                     Some(SnapshotError::DefinitionReadsUnmintedVar {
@@ -1159,7 +1181,8 @@ fn first_payload_read_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, VarR
 }
 
 /// The first variable, in declaration order, that has no name and that
-/// nothing reads, then the first with no name and more than one reader
+/// nothing reads, then the first with no name and more than one reader,
+/// then the first table of threads or thread's size with no name
 /// ([`Walk::UnnamedReader`]).
 fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     if let Some(&var) = snapshot.unread_anonymous_vars().first() {
@@ -1167,9 +1190,18 @@ fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             var: snapshot.spoken_var(var),
         });
     }
-    let var = *snapshot.shared_unnamed_vars().first()?;
-    Some(SnapshotError::SharedVarNeedsName {
-        var: snapshot.spoken_var(var),
+    if let Some(&var) = snapshot.shared_unnamed_vars().first() {
+        return Some(SnapshotError::SharedVarNeedsName {
+            var: snapshot.spoken_var(var),
+        });
+    }
+    let threads = |var: &Var| matches!(var.kind(), VarKind::ThreadTable | VarKind::ThreadSize);
+    let (var, _) = snapshot
+        .vars()
+        .iter()
+        .find(|&(&id, var)| threads(var) && snapshot.var_name(id).is_none())?;
+    Some(SnapshotError::ThreadsUnnamed {
+        var: snapshot.spoken_var(*var),
     })
 }
 
@@ -1514,10 +1546,10 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// A revolve or a screw whose line can be no axis of its section — the edit
     /// doors' [`crate::EditError::AxisLine`].
     AxisLine {
-        /// The revolve.
+        /// The revolve or the screw.
         node: SpokenNode,
         /// Why.
         fault: crate::LineFault,
@@ -1611,6 +1643,15 @@ pub enum SnapshotError {
         /// The higher id holding it.
         b: VarId,
     },
+    /// The identities of a text's characters are not ones that an edit
+    /// writes ([`crate::EditError::TextIdsRefused`]): one for each
+    /// character, each minted, and none standing twice in the document.
+    TextIds {
+        /// The text's variable.
+        var: SpokenVar,
+        /// What is wrong with them.
+        fault: crate::TextIdFault,
+    },
     /// The product slot reads a variable the mint log never held, or a
     /// variable that is no `Body`: no edit leaves the slot so
     /// ([`crate::EditError::ProductRead`]).
@@ -1634,8 +1675,7 @@ pub enum SnapshotError {
     EpsilonInvalid {
         /// The recorded value.
         value: f64,
-        /// The K it was asked at (`geom_core::tolerance::k_admitted`),
-        /// captured when refused.
+        /// The run's K, which it was asked at.
         k: f64,
     },
     /// A placement's constraint whose id the mint log does not hold
@@ -1704,7 +1744,7 @@ pub enum SnapshotError {
         /// The dimension the variable's kind reads at.
         declared: VarKind,
         /// The dimension the expression reads it at.
-        referenced: crate::expr::Dimension,
+        referenced: crate::VarKind,
     },
     /// A variable with no name that nothing reads (VR7: an anonymous
     /// variable goes with its reader).
@@ -1719,6 +1759,12 @@ pub enum SnapshotError {
         /// The variable.
         var: SpokenVar,
     },
+    /// A table of threads or a thread's size with no name, which the edit
+    /// door refuses to write ([`crate::EditError::ThreadsUnnamed`]).
+    ThreadsUnnamed {
+        /// The variable.
+        var: SpokenVar,
+    },
     /// A definition reading a variable id this document never minted.
     DefinitionReadsUnmintedVar {
         /// The defined variable.
@@ -1726,18 +1772,17 @@ pub enum SnapshotError {
         /// The id it reads.
         read: VarId,
     },
-    /// A definition reading a live variable at another dimension than
-    /// its kind, which the edit doors refuse through the same
-    /// predicate.
+    /// A definition reading a live variable as another kind than its own,
+    /// which the edit doors refuse through the same predicate.
     DefinitionVarKind {
         /// The defined variable.
         var: SpokenVar,
         /// The variable it reads.
         read: SpokenVar,
-        /// The dimension the read variable's kind reads at.
+        /// The read variable's kind.
         declared: VarKind,
-        /// The dimension the definition reads it at.
-        referenced: crate::expr::Dimension,
+        /// The kind that the definition reads it as.
+        referenced: crate::VarKind,
     },
     /// A definition reading its own variable back (VR3), directly or
     /// through other definitions.
@@ -2132,8 +2177,10 @@ impl crate::Say for SnapshotError {
                     by.mention(node),
                     format_args!(
                         " defines \
-                     {} {signature}",
-                        crate::sentence::article(&signature.to_string())
+                     {} {signature}: the file was written \
+                     when that operation had other ports, a format this build no longer reads. {}",
+                        crate::sentence::article(&signature.to_string()),
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                     )
                 ),
                 OutputFault::Twice {
@@ -2173,6 +2220,15 @@ impl crate::Say for SnapshotError {
                 format_args!(
                     " has no name and more than one reader, and a variable with no name has \
                  exactly one. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
+            Self::ThreadsUnnamed { var } => say!(
+                f,
+                by.var(var),
+                format_args!(
+                    " is a table of threads or a thread's size and has no name, and each keeps \
+                     one. {}",
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
@@ -2263,6 +2319,14 @@ impl crate::Say for SnapshotError {
                     ", which reads none of its indices, and a binder yields what repeats in it"
                 ),
             },
+            Self::TextIds { var, fault } => say!(
+                f,
+                by.var(var),
+                format_args!(
+                    " is no text that an edit wrote: {fault}. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
             Self::VarNameTwice { name, a, b } => say!(
                 f,
                 format_args!("the name {name} is held by two variables"),
@@ -2366,7 +2430,7 @@ impl crate::Say for SnapshotError {
                 format_args!(
                     " as {} {referenced}, and it is \
                  declared {declared}",
-                    referenced.article()
+                    crate::sentence::article(&referenced.to_string())
                 )
             ),
             Self::InputList { node, fault } => {
@@ -2422,13 +2486,13 @@ impl core::fmt::Display for SnapshotError {
 
 /// Re-checks the document invariants `apply` maintains — on a parsed
 /// snapshot (load) and on the in-memory snapshot (save) alike.
-fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
+fn validate_snapshot(doc: &ProfileDoc, tol: Tol) -> Result<(), SnapshotError> {
     // The recorded ε, by the same `doc::epsilon_admissible` the edit
     // door asks before it records one.
-    if !crate::doc::epsilon_admissible(doc.epsilon) {
+    if !crate::doc::epsilon_admissible(doc.epsilon, tol) {
         return Err(SnapshotError::EpsilonInvalid {
             value: doc.epsilon,
-            k: geom_core::tolerance::k_admitted(doc.epsilon),
+            k: tol.get().k,
         });
     }
     // Every id in the document is one the document has minted — an
@@ -2601,13 +2665,13 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // and neither reading as half of one list. A carrier added to
     // `Carrier` is checked here without being remembered into this door.
     for carrier in doc.name_carriers() {
-        // A level spelled in a part's ids is let through, and only it
-        // ([`crate::doc::ReadIn`], the edit doors' one question), whether
-        // or not the part's copy is still here: a node the mint log lacks
-        // is a part's, and what reads its name says so. Every level around
-        // it is this document's and is held to every rule below, level by
-        // level as the edit doors hold it (`edit::check_name_steps`).
-        let spelled = doc.read_of(carrier).spells(carrier.name());
+        // What stands under an instance's mark is its part's to answer
+        // for, and a level of a node that the mint log lacks is let through
+        // too ([`crate::Doc::spells`]): what reads the name says so. Every
+        // level around them is this document's and is held to every rule
+        // below, level by level as the edit doors hold it
+        // (`edit::check_name_steps`).
+        let spelled = doc.spells(carrier.name());
         let steps = spelled.steps();
         let reads = spelled.reads;
         // Every read it carries, against the mint log: the entity
@@ -2844,11 +2908,13 @@ mod tests {
             NameOnMissingVar,
             IndexSeat,
             VarNameTwice,
+            TextIds,
             ReaderOfUnmintedVar,
             SlotVarKind,
             PayloadVarKind,
             AnonymousVarUnread,
             SharedVarNeedsName,
+            ThreadsUnnamed,
             DefinitionReadsUnmintedVar,
             DefinitionVarKind,
             ObservedRead,
@@ -2880,7 +2946,8 @@ mod tests {
             | SnapshotError::VarNotMinted { .. }
             | SnapshotError::NameOnMissingVar { .. }
             | SnapshotError::IndexSeat { .. }
-            | SnapshotError::VarNameTwice { .. } => Walk::Vars,
+            | SnapshotError::VarNameTwice { .. }
+            | SnapshotError::TextIds { .. } => Walk::Vars,
             SnapshotError::OutputSignature { .. } => Walk::OutputSignature,
             SnapshotError::SelectionShape { .. } | SnapshotError::SelectionBody { .. } => {
                 Walk::Selection
@@ -2899,9 +2966,9 @@ mod tests {
             SnapshotError::PayloadVarKind { .. } => Walk::PayloadRead,
             SnapshotError::OperandUnminted { .. }
             | SnapshotError::PlacementReadsNoSource { .. } => Walk::OperandRead,
-            SnapshotError::AnonymousVarUnread { .. } | SnapshotError::SharedVarNeedsName { .. } => {
-                Walk::UnnamedReader
-            }
+            SnapshotError::AnonymousVarUnread { .. }
+            | SnapshotError::SharedVarNeedsName { .. }
+            | SnapshotError::ThreadsUnnamed { .. } => Walk::UnnamedReader,
             SnapshotError::DefinitionReadsUnmintedVar { .. }
             | SnapshotError::DefinitionVarKind { .. }
             | SnapshotError::SourceReadKind { .. }
@@ -3074,6 +3141,13 @@ mod tests {
                 other: crate::VarId::new(0, 8),
                 fault: super::IndexSeatFault::AfterNoIndex,
             },
+            SnapshotError::TextIds {
+                var: crate::spoken::SpokenVar::new(crate::VarId::new(1, 1), None),
+                fault: crate::TextIdFault::Count {
+                    characters: 2,
+                    given: 1,
+                },
+            },
             SnapshotError::VarNameTwice {
                 name: VarName::from_static("w"),
                 a: crate::VarId::new(0, 7),
@@ -3100,12 +3174,15 @@ mod tests {
                     Some(VarName::from_static("depth")),
                 ),
                 declared: crate::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: crate::VarKind::Length,
             },
             SnapshotError::AnonymousVarUnread {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
             },
             SnapshotError::SharedVarNeedsName {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+            },
+            SnapshotError::ThreadsUnnamed {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
             },
             SnapshotError::DefinitionReadsUnmintedVar {
@@ -3116,7 +3193,7 @@ mod tests {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 read: crate::SpokenVar::new(crate::VarId::new(0, 8), None),
                 declared: crate::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: crate::VarKind::Length,
             },
             SnapshotError::DefinitionCycle {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
@@ -3273,7 +3350,7 @@ mod tests {
         let (doc, profile) = insert(
             doc,
             Box::new(Node::Profile(crate::program::ProfileProgram {
-                loops: vec![triangle],
+                loops: vec![triangle.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -3300,7 +3377,9 @@ mod tests {
         let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
-        let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let crate::program::LoopEntry::Drawn(crate::program::LoopProgram::Chain(steps)) =
+            &mut program.loops[0]
+        else {
             panic!("a polygon is a chain");
         };
         // A trace read by a profile that is drawn on nothing.
@@ -3332,7 +3411,7 @@ mod tests {
     /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
+        use crate::program::{LoopEntry, LoopProgram, PathFault, ProgramRefusal, ProgramStep};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path", tol);
         let applied = doc
@@ -3349,17 +3428,17 @@ mod tests {
         let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
-        let LoopProgram::Chain(steps) = &program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &program.loops[0] else {
             panic!("a straight path is a chain");
         };
-        let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
+        let (ProgramStep::Start(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
             panic!("a straight path is a point, a heading and a line");
         };
         let circle = LoopProgram::Circle {
             centre: *centre,
             radius: *radius,
         };
-        program.loops[0] = circle;
+        program.loops[0] = circle.into();
         match save(&doc, tol) {
             Err(PersistError::ProfileProgram { node, refusal }) => {
                 assert_eq!(node, doc.spoken(path));
@@ -3376,13 +3455,13 @@ mod tests {
     /// load doors: its steps are evaluation's to judge.
     #[test]
     fn the_load_door_holds_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
+        use crate::program::{LoopEntry, LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
         let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
             panic!("a straight path is a path");
         };
-        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));

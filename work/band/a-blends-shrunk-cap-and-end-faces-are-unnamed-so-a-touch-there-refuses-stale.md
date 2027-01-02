@@ -2,11 +2,13 @@
 id: a-blends-shrunk-cap-and-end-faces-are-unnamed-so-a-touch-there-refuses-stale
 kind: issue
 title: A blend's shrunk cap and end faces are unnamed, so a touch on the part it cut off refuses stale
-status: open
+status: closed
 opened: 2026-10-12
 priority: P3
 cost: M
 refs: [the-shells-retired-seams-slits-and-apexes-map-to-every-outer-rim-face]
+closed: 2026-12-26
+branch: bypiece/blend-rest-within-fill
 ---
 
 ## What
@@ -37,3 +39,27 @@ fillet or chamfer whose cut-off trims a recorded cap or end face now
 meets this refusal as `NodeErrorKind::ContactCarry`.
 
 Moved from `work/contacthold/` to `work/band/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## Built (BYPIECE, 2026-12-26)
+
+Every carve names what a band's end does to the face it ends in, by which way
+that face's corner points there. Where it points out, the band cuts the corner
+off or covers it, as a fill does to a wall or a floor, and that part is named as
+removed, with the edge that cuts it off. Where it points in, the face gains, as
+the top that a fill ends in does, and it is named as grown, whatever another
+band takes of it
+(`crates/sweep/src/blend/cut_parts.rs`, pushed by `cut_off` in
+`crates/sweep/src/blend/open/end_face.rs`, the one cut-off of the plane–plane
+and the ruled bands).
+
+What refused `Stale` before was a touch by an edge or a corner on the part cut
+off, or up to the cut. A rest of two faces there did not: a cap whose outline
+changed counts as moved whole, and its record was used up unread, a false one
+too. Both are read now: `a_piece_on_the_corner_cut_off_an_end_rests_there_no_longer`,
+`a_top_that_one_band_cuts_and_another_fills_is_read_where_it_grew`,
+`a_piece_on_the_wall_or_floor_a_fill_ends_at`,
+`a_piece_on_the_wall_a_cut_ends_at_rests_as_it_did` and, for the
+ruled band, `a_piece_beside_a_band_on_a_round_wall_is_read_as_beside_a_flat_one`
+(`crates/editor-core/tests/a_blend_over_an_assembly_is_each_pieces_blend.rs`), and
+`a_false_record_on_a_cap_refuses_stale`
+(`crates/sweep/tests/blend_carries_records.rs`).

@@ -91,9 +91,7 @@ jobs:
       run_sym_instrument: ${{ steps.paths.outputs.sym_instrument }}
       run_filter_selftest: ${{ steps.paths.outputs.filter_selftest }}
       eps_extra: ${{ steps.paths.outputs.eps_extra }}
-      slow_expr: ${{ steps.classify.outputs.SLOW_EXPR }}
-      slow_scope: ${{ steps.classify.outputs.SLOW_SCOPE }}
-      slow_targets: ${{ steps.classify.outputs.SLOW_TARGETS }}
+      slow_parts: ${{ steps.classify.outputs.SLOW_PARTS }}
       base: ${{ steps.base.outputs.sha }}
       carried: ${{ steps.base.outputs.carried }}
       merged_main: ${{ steps.base.outputs.merged_main }}
@@ -179,7 +177,7 @@ jobs:
             echo "$BASE" > base.txt
             git diff --name-only --no-renames "$BASE"...HEAD | tee changed.txt
             # The tokens the test job's 0.25 s bar reads, for the slow job's
-            # selection (SLOW_*), less what a merge of main carries in
+            # selection (SLOW_PARTS), less what a merge of main carries in
             # (check-fast-set-times.py, "WHAT A MERGE CARRIES IN").
             scripts/merged-main.sh "$BASE" "origin/$DEFAULT_BRANCH" > merged-main.txt
             # shellcheck disable=SC2046 # a list of shas
@@ -227,11 +225,13 @@ jobs:
             # The filter's selftest reads the script, the slow-set parser it
             # imports, and the member graph (a manifest edit is TIER=all).
             flag filter_selftest "touched '^scripts/(ci-filter|slow_set)\.py$'"
-            # k-lint's predicate roster reads its MINT_SOURCES as text, so an
-            # edit there is the roster's own subject too. The committed sweeps
+            # k-lint's stated-resolutions row reads the kernel's sources as
+            # text, and the measurement lanes and doors are where its subject
+            # would appear. The committed sweeps
             # under docs/ are read the same way, by tess-lint's baseline
-            # census and k-lint's threshold provenance.
-            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # census and k-lint's threshold provenance, and so are the sweep's
+            # CSV writers, by k-lint's header_producers.
+            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$|crates/sweep/tests/k_report\.rs$|crates/editor-core/tests/(m4_pr8_k_probe|m10_3_driver_k_probe_interval)\.rs$|demos/tour/src/probe\.rs$)'"
             # What a font reader's bytes and its answers are made from. The
             # root's own files are here for the interpreter that they pin, which
             # native-check pins again, and for its toolchain and its lints.
@@ -303,6 +303,7 @@ jobs:
         run: |
           python3 scripts/slow_set.py --selftest
           python3 scripts/check-slow-set-names.py --selftest
+          python3 scripts/leave-tests-out.py --selftest
       - name: fast-set time check self-test
         run: |
           python3 scripts/check-fast-set-times.py --selftest
@@ -393,9 +394,10 @@ jobs:
           (cd benches && cargo fmt --all --check)
       - name: clippy (--all-features)
         if: needs.filter.outputs.run_build == 'true'
-        # An explicit shell runs the block with `pipefail`. No pass's exit
-        # code is carried by hand: `errexit` reads each, `xargs` those of the
-        # two it runs at once, and the trap prints what went to a file.
+        # An explicit shell runs the block with `pipefail`. No clippy pass's
+        # exit code is carried by hand: `errexit` reads each, `xargs` those of
+        # the two it runs at once, and the trap prints what went to a file.
+        # rustdoc's goes to a file, for the next step.
         shell: bash
         env:
           TIER: ${{ needs.filter.outputs.tier }}
@@ -411,10 +413,10 @@ jobs:
           fi
           export DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           export LIBRARIES="$RUNNER_TEMP/clippy-libraries.json"
-          export DEFAULTS="$RUNNER_TEMP/target-default-features"
+          export GATING="$RUNNER_TEMP/target-gating" DEFAULTS="$RUNNER_TEMP/target-default-features" VIEWER_DOC="$RUNNER_TEMP/target-viewer-doc"
           touch "$DIAGNOSTICS" "$LIBRARIES"
           trap 'jq -r "select(.reason == \"compiler-message\" and .message.level == \"error\") | .message.rendered" "$DIAGNOSTICS" "$LIBRARIES"' EXIT
-          [ ! -d target ] || cp -a target "$DEFAULTS"
+          [ ! -d target ] || for copy in "$GATING" "$DEFAULTS" "$VIEWER_DOC"; do cp -a target "$copy"; done
           # clippy checks a crate again whenever its arguments, features or
           # cfgs differ, so each pass here differs from the others in what it
           # reads and in nothing else.
@@ -427,12 +429,12 @@ jobs:
           cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"
           # The same, of the libraries and binaries alone: a replay from
           # cargo's cache, which `--examples` keeps by turning on the same
-          # dev-dependency features. The next pass replaces what it replays.
+          # dev-dependency features.
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --lib --bins --examples --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods \
             | jq -c 'select(.target.kind != ["example"])' > "$LIBRARIES"
-          # Two passes, each a chain of crates on one core, at once, so the
-          # second has a target directory of its own (cargo locks one).
+          # Three at once, each in a target directory of its own (cargo locks
+          # one). The clippy passes are each a chain of crates on one core.
           #
           # The first is the gate on clippy::disallowed_methods, and is NOT
           # forced: every library and binary root denies the lint outside
@@ -445,8 +447,20 @@ jobs:
           #
           # The second is the forced report at default features. With the one
           # above it is what a library or binary compiles outside a test.
-          xargs -d '\n' -P 2 -I{} bash -c {} <<'PASSES'
-          cargo clippy $SCOPE --lib --bins --all-features -- -D warnings
+          #
+          # The third is the next step's, begun here because rustdoc can read
+          # the check that the first pass left in `target`, given that pass's
+          # arguments (CHECKED). Without `topo` in the scope it cannot:
+          # `--all-features` does not reach topo then, and every crate above
+          # it is checked with other features, so rustdoc makes its own check.
+          # The next step prints the output and takes the exit code.
+          export CHECKED=
+          case " $SCOPE " in
+            *" --workspace "* | *" -p topo "*) CHECKED="-D warnings --force-warn clippy::disallowed_methods" ;;
+          esac
+          xargs -d '\n' -P 3 -I{} bash -c {} <<'PASSES'
+          cargo clippy $SCOPE --target-dir "$GATING" --lib --bins --all-features -- -D warnings
+          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit --checked-by-clippy "$CHECKED" --viewer-target-dir "$VIEWER_DOC" > "$RUNNER_TEMP/doc-gate.log" 2>&1; echo "$?" > "$RUNNER_TEMP/doc-gate.status"
           cargo clippy $SCOPE --target-dir "$DEFAULTS" --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
           PASSES
           # The censuses of the forced reports; each script says what it
@@ -471,7 +485,12 @@ jobs:
         # --all-features compiles out, and viewer's app-gated half. The
         # full gate costs about 10 min on a hosted runner, which would
         # double this job; this pass is where a PR's rename breaks a link.
-        run: scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit
+        #
+        # It ran beside the last clippy passes, in the step above; a run
+        # that left no exit code is red here.
+        run: |
+          cat "$RUNNER_TEMP/doc-gate.log"
+          exit "$(cat "$RUNNER_TEMP/doc-gate.status")"
 
   test:
     name: test (${{ matrix.shard }})
@@ -511,14 +530,15 @@ jobs:
           shared-key: build-default
           save-if: false
       # Integration-test binaries, and the unit-test harnesses of topo,
-      # geom-brep and editor-core, build at opt-level 0; every library stays
-      # at 1 (scripts/rustc-test-crates-opt0.sh says which and why; the
-      # measurement is in work/green/kernel-shard-long-pole-is-one-test-binary.md).
+      # geom-brep, editor-core and mesh, build at opt-level 0; every library
+      # keeps its own level (scripts/rustc-test-crates-opt0.sh says which and
+      # why; the measurements are in docs/LOCAL-BUILD-PERF.md, "Unit-test
+      # harnesses at opt 0" and "mesh's two test crates at opt 0").
       # Set through $GITHUB_ENV AFTER rust-cache: the variable is RUST*-
       # prefixed, so rust-cache would hash it into the key and miss the
       # entry cache-prime saved. It reaches only workspace members, which
       # the cache does not hold anyway.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -547,25 +567,36 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
+      # These shards build the same big test crates as the slow set below, and
+      # one runner that built them all was killed the same way (exit 143,
+      # mid-`build`): jobs 161250786987 and 161260831065, and both tries of run
+      # 52143218429.
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
       # `--tests` on every nextest call: without it cargo also links each
       # package's examples, which nextest never runs. Clippy checks them on the
-      # PR (--all-targets), and the nightly's archive links them.
+      # PR (--all-targets), and the nightly checks them at default features.
       - name: build
         id: build
         run: cargo nextest run --tests --no-run --profile ci ${{ matrix.scope }}
       # A wrapper that stops applying costs the build again and nothing
       # else shows it, so every such test binary this build wrote must be
-      # in the wrapper's log, rewritten, or kept at a level above 1.
+      # in the wrapper's log, and rewritten.
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
@@ -640,7 +671,7 @@ jobs:
         run: |
           set -o pipefail
           # Each shard checks the entries of the packages it built; an entry
-          # naming no workspace member is dead in either. viewer's entries are
+          # naming no workspace member is dead in each. viewer's entries are
           # the viewer job's to check: this listing has no `app` feature, so a
           # test under `app::` is in it as no test at all.
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
@@ -657,16 +688,22 @@ jobs:
   # The `ci` profile skips the slow set. A slow test runs here when the
   # diff's added lines spell it or the diff edits the file it lives in
   # (scripts/slow_set.py, `selected`), in a seed; the nightly runs the whole
-  # set. The filter names the tests (SLOW_EXPR), the packages owning them
-  # (SLOW_SCOPE) and the test targets holding them
-  # (SLOW_TARGETS): this job builds those targets alone, no example, no
-  # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
-  # The test job checks that every slow-set name exists.
+  # set. The filter names the tests, the packages owning them and the test
+  # targets holding them (scripts/ci-filter.py, `slow_parts`): this job builds
+  # those targets alone, no example, no other test binary and no doc-test.
+  # A large selection comes in several parts, one runner each.
+  # What those targets hold beside the selection, thousands of tests to run a
+  # few dozen, is left out of the build (scripts/leave-tests-out.py): the test
+  # job builds it. The test job checks that every slow-set name exists.
   slow:
-    name: slow set (the tests this diff adds or edits)
+    name: slow set (${{ matrix.part }})
     runs-on: ubuntu-latest
     needs: filter
-    if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.slow_scope != ''
+    if: needs.filter.outputs.run_build == 'true' && startsWith(needs.filter.outputs.slow_parts, '[{')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.filter.outputs.slow_parts) }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -688,7 +725,7 @@ jobs:
           save-if: false
       # The test job's opt-level-0 wrapper, set after rust-cache for the
       # same reason.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -700,6 +737,10 @@ jobs:
       # After rust-cache too, which hashes the manifests this edits.
       - name: a crate's unit-test harness does not wait for its own library
         run: python3 scripts/cut-self-edges.py
+      - name: the tests this job does not run are left out of what it builds
+        env:
+          SLOW_EXPR: ${{ matrix.expr }}
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
@@ -713,17 +754,17 @@ jobs:
           fi
           free -m
       - name: build
-        run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
+        run: cargo nextest run --no-run --profile ci ${{ matrix.scope }} ${{ matrix.targets }}
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
@@ -732,14 +773,15 @@ jobs:
           fi
       - name: test (the slow-set tests this diff adds or edits)
         env:
-          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+          SLOW_EXPR: ${{ matrix.expr }}
           TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
         run: |
           echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
           rc=0
           cargo nextest run --profile ci --ignore-default-filter \
-            ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }} \
-            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" --no-fail-fast --no-tests=pass || rc=$?
+            ${{ matrix.scope }} ${{ matrix.targets }} \
+            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" \
+            --partition slice:${{ matrix.slice }} --no-fail-fast --no-tests=pass || rc=$?
           scripts/nextest-failures.py "slow set" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)
@@ -764,6 +806,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: clippy (viewer app feature)
         run: cargo clippy -p viewer --features app --all-targets -- -D warnings
+      # Every call into the system libm, whatever attribute sits over it.
+      # The lint job's census leaves the viewer out of an unscoped run, and
+      # never checks it under `app`.
+      - name: system-libm census (viewer, app feature)
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          cargo clippy -p viewer --features app --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 scripts/system_libm_census.py --check --scope "-p viewer"
       - name: install a software Vulkan adapter (lavapipe)
         if: '!cancelled()'
         timeout-minutes: 8
@@ -810,6 +861,12 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo clippy -p viewer --features app --target wasm32-unknown-unknown -- -D warnings
+      - name: system-libm census (the browser entry point)
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo clippy -p viewer --features app --target wasm32-unknown-unknown --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 scripts/system_libm_census.py --check --scope "-p viewer"
 
   python:
     name: python suite (wheel + guide + north-star)

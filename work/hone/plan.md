@@ -78,7 +78,6 @@ composition of readings answers the same whichever is written first.
 | P2 | `separating-axis-reads-swallow-their-unit-escalations` | E | separating.rs drops an undecided axis with .ok() and leaves its escalation on the log |
 | P2 | `split-coplanar-row-levers-a-tilt-at-the-euclidean-reach-not-its-support` | M | the split's coplanarity row levers a face's tilt at its Euclidean reach, not its support across the tilt |
 | P2 | `split-halves-volumes-sum-to-the-whole-only-within-their-pads` | M | A tilted split's two halves' volumes sum to the whole only within their quadrature pads, where the halves' cylinder-wall quadrature refines differently |
-| P2 | `the-splits-sector-wedge-reads-an-edge-at-its-chord` | M | The split's sector wedge reads an edge's two faces at the edge's chord, not their extent |
 
 ### Exit criteria
 

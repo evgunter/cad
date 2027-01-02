@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record, the-f64-cavity-gate-refuses-thirty-two-valid-shells, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, 10855]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, 10855]
 ---
 
 
@@ -89,7 +89,8 @@ pose's clear screen behind it (`axis_projection`).
   first whether a found meeting is all of them, and a box astride that
   reading's threshold solves where its member answers. Its row is the
   blocker `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`;
-  pinned by `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+  pinned by `found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`
+  (its name since the two records became one, and the box is left open).
 
 **The axis-key row closed (BOXES, 2026-12-23).** `axis_projection` parts
 next, and last, where a re-chart drops rows at the symbolic scalar alone,

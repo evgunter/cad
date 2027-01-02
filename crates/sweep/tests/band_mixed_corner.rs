@@ -688,11 +688,11 @@ pub(crate) fn bowed_corner() -> Body<f64> {
     ])
 }
 
-/// **What the mixed corner does not build refuses typed**: a link at
-/// the corner not between two planes refuses the chain frontier on that
-/// link (the quarter-disc boss's base arc, the odd edge there; the bowed
-/// base edge, not the ruled odd edge beside it), though the quarter
-/// disc's arc builds alone, cut off in the boss's two walls, which hold
+/// **What the mixed corner does not build refuses typed**: a round odd
+/// edge refuses the chain frontier on that link (the quarter-disc boss's
+/// base arc), and beside a round pair edge the odd one is named as the edge
+/// to leave out (the bowed base edge's corner, a boss's foot); though the
+/// quarter disc's arc builds alone, cut off in the boss's two walls, which hold
 /// its axis; an `E` oblique to the odd edge refuses `ObliqueMixedCorner`
 /// for both verbs (the fillet's link would be a canal surface; the
 /// chamfer's is not built); and an odd edge no longer than the blend's
@@ -728,7 +728,32 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
     let body = bowed_corner();
     let edges = at(&body, (0.0, 0.0, 0.0));
     assert_eq!(edges.len(), 3, "the bowed corner's three edges");
-    curved_link(&body, &edges, "the bowed corner");
+    let got = Verb::Fillet.run(&body, &edges, R).map(|_| ());
+    let Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::RoundMixedCorner { odd, .. })) = got
+    else {
+        panic!("the bowed corner: the odd edge named, got {got:?}");
+    };
+    let pair: Vec<EdgeKey> = edges.iter().copied().filter(|&e| e != odd.edge).collect();
+    assert_eq!(
+        pair.len(),
+        2,
+        "the bowed corner's odd edge is one of its own"
+    );
+    // Without it the corner is a turn that builds, and what is left to
+    // refuse is the bowed edge's other end, at a wall off its axis.
+    let got = Verb::Fillet.run(&body, &pair, R).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(BlendError::UnbuiltEnd(
+                sweep::blend::UnbuiltEnd::ObliqueEndFace { vertex, .. }
+            )) if !edges.iter().all(|&e| {
+                let (s, t) = body.edge_vertices(e).unwrap();
+                s == vertex || t == vertex
+            })
+        ),
+        "the bowed corner without its odd edge, got {got:?}"
+    );
     let got = Verb::Chamfer.run(&body, &edges, R);
     assert!(
         matches!(got, Err(BlendError::ChamferArmUnsupported { .. })),
@@ -927,8 +952,8 @@ fn a_bore_behind_a_pair_edges_line_is_read_against_the_other_pair_strip() {
 /// `+y` arm `0.01` behind the `+x` edge's line, well clear of the other
 /// pair edge's strip, builds at the corner's closed form. One grazing
 /// that line within the band (half-way into it, from either side, at
-/// every ε) is not certainly behind it, and refuses `RingClearance` on the definite reading of its
-/// lowest reach past the trimline.
+/// every ε) is not certainly behind it, and builds alike: it stands past
+/// the edge's end, where the band takes nothing.
 #[test]
 fn a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter() {
     let (body, edges) = bored(-0.5, 0.06, 0.05);
@@ -953,16 +978,9 @@ fn a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter() {
     let mid = 0.5 * (band.zero() + band.escalate());
     for graze in [mid, -mid] {
         let (body, edges) = bored(-0.5, 0.05 + graze, 0.05);
-        for verb in [Verb::Fillet, Verb::Chamfer] {
-            let got = verb.run(&body, &edges, R);
-            assert!(
-                matches!(
-                    got,
-                    Err(BlendError::RingClearance { ref margin, .. }) if margin.sign == geom_core::Sign::Negative
-                ),
-                "a bore grazing the line by {graze} ({verb:?}), got {got:?}",
-                got = got.as_ref().map(|_| ())
-            );
+        for (verb, truth) in [(Verb::Fillet, fillet), (Verb::Chamfer, chamfer)] {
+            let what = format!("a bore grazing the line by {graze}");
+            builds(&body, &edges, (verb, R), (truth, 1), &what);
         }
     }
 }

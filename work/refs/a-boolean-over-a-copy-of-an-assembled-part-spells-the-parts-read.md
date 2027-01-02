@@ -3,7 +3,7 @@ id: a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read
 kind: issue
 title: A boolean over a copy of an assembled part spells the part's read in the host's own level
 status: open
-priority: P2
+priority: P0
 opened: 2026-12-24
 ---
 
@@ -38,3 +38,47 @@ The fix is in the naming, so it changes the names of saved documents that
 select on such a boolean. The product's own census names its pieces the
 same way (`product.rs`, `census_of`, `member_view(pieces.by, piece.read,
 ..)`), and changes with it.
+
+## What is left (2026-12-26, PR 11250)
+
+An instance marks every name of its copy, so what such a boolean **keeps** of
+the copy is spelled `OfPart(instance, From { read, of })`, with the part's read
+under the mark. What the boolean itself **makes** is still keyed by the piece's
+bare read, at the host's own level (`names::cut_piece_view`, `KeyMinted`), and
+so is every name of an intersect of one. `Pieces::spelled`
+(`crates/editor-core/src/eval/mod.rs`) is the way to say the piece with its
+marks. The product's own census is settled: it reads the marked spelling.
+
+It is a live wrong answer, hence P0. Both reviews of PR 11250 ran it, and main
+does the same:
+
+- **An intersect carries a selection over in silence.** `Intersect { copy A,
+  tool }`, where the part is a `⊔`, re-pointed at copy B of the same part: the
+  names have no mark at all, so each of them resolves on B (122 of 122 names,
+  and 148 of 148 where the part's piece is a copy too). The face selected is
+  then another face, and nothing says so.
+- **It can leave a document that no save takes.** Of the intersect's edges, 59,
+  once selected, give a document that `persist::save` refuses, since the name
+  spells a read that this document never minted. A cut has 8 such edges.
+- **Three cuts through one panic.** Take a part that is a `⊔` of two copies of
+  one part, itself a `⊔` of a plate and a copy of a plate with a hole. Cut an
+  instance of it by one round tool, then the result by a second, then by a
+  third, each through both copies. The third cut reaches
+  `unreachable!("... carried a name twice")` in `product.rs`. After two, 8
+  names are ties. The walls are keyed by the innermost read alone, which the
+  two inner copies share, so one name says two walls.
+
+**The panic needs no instance, and two cuts are enough** (2026-12-29, run on PR
+11250's branch). In one document, let `u = ⊔(plate, a moved copy of the plate)`
+and `v = ⊔(u, a moved copy of u)`. Cut `v` by a bar through both copies, and the
+result by a second bar. Reading the product of that reaches the same
+`unreachable!`. Over an instance of a part whose product is `v` it is the same.
+One cut builds, and so do up to four intersects.
+
+The cause: what a cut makes of a piece is keyed by the piece's read
+(`names::cut_piece_view`, called in `eval::wire::distribute::assembled`), on the
+piece's own table alone. A piece that is an assembly holds pieces of its own, in
+its carry, and their tables stay as they were, without the outer key, though
+`Pieces::by` says `None`, that they are spelled as the holder's. The next cut goes
+down to those inner pieces and names from their tables, so the wall that the
+first cut left on the plate of each of the two copies of `u` has one name.

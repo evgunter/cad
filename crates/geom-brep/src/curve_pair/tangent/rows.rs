@@ -47,7 +47,7 @@ impl<T: geom::StoresFoot> Lane<T> {
     fn line(&self, o: Point3<T>, d: Vec3<T>) -> Curve3<T> {
         Curve3::Line(geom::Line {
             origin: o,
-            dir: UnitVec3::squared(d),
+            dir: UnitVec3::along(d),
         })
     }
     /// A circle in a plane of normal `z`, its angle from `+x`.
@@ -457,20 +457,19 @@ fn a_walked_crossing() {
     slopes(both!(walked), &[[-0.5, -0.6]]);
 }
 
-/// **A witness beside a crossing has the crossing's tangent.** The spline's
-/// middle is within the band of the line and not on it, and is what `meet`
-/// hands out, the root being in its ring. The curves turn between the two,
-/// so the closest pair's equations at the witness give a slope off by
-/// `6·d/s`, `d` the way between them. Red where the walk's witness is
-/// marked as any other root.
+/// **A crossing found by a witness beside it is named at its root, with its
+/// tangent.** The spline's middle is within the band of the line and not on
+/// it. The curves turn between the two, so the closest pair's equations at the
+/// middle would give a slope off by `6·d/s`, `d` the way between them. Red
+/// where the middle is handed out.
 #[test]
 fn a_witness_beside_a_crossing_has_the_crossings_tangent() {
     let off = 6.0 * beside() / SLANT;
     for (scalar, met) in both!(walked_beside) {
         assert_eq!(met.len(), 1, "{scalar}: {met:?}");
         let [(s, spline), (_, line)] = met[0];
-        let witness = f64::midpoint(SLANT / 2.0 + beside(), 1.0);
-        assert!((s - witness).abs() < beside() / 100.0, "the trap: {s}");
+        let root = f64::midpoint(SLANT / 2.0, 1.0);
+        assert!((s - root).abs() < beside() / 1e3, "{scalar}: at {s}");
         for ((lo, hi), want) in [(spline, 0.5 / SLANT), (line, 1.0 / SLANT)] {
             let slack = want * off / 20.0;
             assert!(
@@ -563,7 +562,11 @@ fn an_unread_saddle_has_no_tangent() {
                     panic!("inside the circle's span")
                 };
                 let t = Dual::<$base>::from_f64(0.0);
-                let on = Hit::On { t, margin };
+                let on = Hit::On {
+                    t,
+                    margin,
+                    members: crate::curve_pair::Members::Enclosed,
+                };
                 super::meeting((&a, &b), Root::Unread, (a.carrier().eval(t), on, on), band)
             };
             let shallow = read(shallow(), None);
@@ -614,7 +617,15 @@ fn a_parameter_beside_an_end_is_its_foot() {
             let m = super::meeting(
                 (&a, &b),
                 Root::Crossing,
-                (o, Hit::On { t, margin }, end),
+                (
+                    o,
+                    Hit::On {
+                        t,
+                        margin,
+                        members: crate::curve_pair::Members::Enclosed,
+                    },
+                    end,
+                ),
                 band,
             );
             let Hit::On { t, .. } = m.on_a else {
@@ -656,6 +667,7 @@ fn an_unread_box_that_may_be_a_touch_has_no_tangent() {
     let place = |lo: f64, hi: f64| Hit::On {
         t: Dual::<Interval>::constant(Interval::from_bounds(lo, hi)),
         margin,
+        members: crate::curve_pair::Members::Enclosed,
     };
     let top = core::f64::consts::FRAC_PI_2;
     let at = (m.point, place(top + e, top + 3.0 * e), place(-3.0 * e, -e));
@@ -705,7 +717,7 @@ fn a_shallow_searched_crossing_at_the_storing_door() {
         );
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: geom_core::UnitVec3::squared(Vec3::new(c(1.0), c(0.0), c(sine))),
+            dir: geom_core::UnitVec3::along(Vec3::new(c(1.0), c(0.0), c(sine))),
         });
         let (line, circle) = (
             Span::new(&line, (c(-0.5), c(0.6))),

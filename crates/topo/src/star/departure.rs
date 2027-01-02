@@ -117,14 +117,14 @@ impl<T: Real> Departure<T> {
 
     /// The edge's curvature vector where its departure is its tangent:
     /// a line's zero, a circle's or an ellipse's; `None` for a spiric or a
-    /// spline, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]).
+    /// spline, whose curvature carries no bound
+    /// ([`geom_brep::BendBounds`]).
     pub(crate) fn bend(&self) -> Option<Vec3<T>> {
         match self.behind {
             Behind::LineEdge { .. } => Some(Vec3::zero()),
             Behind::CurvedEdge { bend, .. } => match bend.bounds {
                 geom_brep::BendBounds::Planar { .. } => Some(bend.curvature),
-                geom_brep::BendBounds::Unbounded => None,
+                geom_brep::BendBounds::Unbounded | geom_brep::BendBounds::Within { .. } => None,
             },
         }
     }
@@ -163,13 +163,13 @@ mod tests {
     /// its minor axis it runs the whole way round. Its diameter is 20 (the
     /// lever the corner read before the record, `edge_extent_inf`), its far
     /// distance from the vertex `√101 ≈ 10.05`, which the samples read from
-    /// below and its cover from above (11). A tilt `t` between the band's
-    /// escalation over 20 and its zero over 11 is definite at the diameter
-    /// and within the band at the reach: the corner between the rim's two
-    /// departures reads it Zero, agreed at both bounds. A tilt whose
-    /// reading at the reach's bound from below lies within the band and at
-    /// its bound from above past the escalation is no verdict: the
-    /// straddle.
+    /// below and its cover from above, at its box's corner, `√104 ≈ 10.2`.
+    /// A tilt `t` between the band's escalation over 20 and its zero over
+    /// 10.2 is definite at the diameter and within the band at the reach:
+    /// the corner between the rim's two departures reads it Zero, agreed at
+    /// both bounds. A tilt whose reading at the reach's bound from below lies
+    /// within the band and at its bound from above past the escalation is no
+    /// verdict: the straddle.
     #[test]
     fn a_curved_bound_is_levered_at_its_reach_from_the_vertex() {
         let phi = 0.1_f64.acos();
@@ -191,7 +191,7 @@ mod tests {
             assert!(
                 b.below().length() <= far
                     && far - b.below().length() < 1e-9
-                    && (far..11.5).contains(&b.above().length()),
+                    && (far..10.2).contains(&b.above().length()),
                 "the reach from the minor axis's end is √101: {b:?}"
             );
             assert!(
@@ -204,7 +204,7 @@ mod tests {
             assert!(
                 reach.below().length() <= far
                     && far - reach.below().length() < 1e-9
-                    && (far..11.5).contains(&reach.above().length()),
+                    && (far..10.2).contains(&reach.above().length()),
                 "the gathered cone reads the reach from the vertex at both bounds, \
                  not the seam's diameter: {reach:?}"
             );
@@ -229,14 +229,14 @@ mod tests {
             Ok(Sign::Zero),
             "within the band over the part the rim runs"
         );
-        let tight = Band::new(1e-9, 1.02e-9).unwrap();
+        let tight = Band::new(1e-9, 1.005e-9).unwrap();
         let straddle = arm
             .decide_levered(
                 (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
-                9.5e-11,
+                9.9e-11,
                 tight,
             )
-            .expect_err("Zero at √101, Positive at 11");
+            .expect_err("Zero at √101, Positive at √104");
         assert_eq!(
             straddle.decision(),
             WithinSectorRead::WithinStraddle,

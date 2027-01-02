@@ -7,9 +7,7 @@
 
 use crate::common::operands;
 use crate::common::shell_operands::{disc_drum, hollow_box, vessel};
-use crate::common::torus_walls::klein_elbow;
-use geom_core::{Point2, Tol};
-use profile::test_support::bulge_loop;
+use geom_core::Tol;
 use sweep::test_support::finished;
 use sweep::test_support::{block, corners, prism};
 use topo::readback::{EulerCounts, euler_counts};
@@ -319,7 +317,7 @@ fn probe_opened_box_census() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let body = block(w, d, h, Tol::witness());
     let top = plane_face_at(&body, h);
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top],
@@ -340,7 +338,7 @@ fn probe_opened_box_census() {
 
     // And the tube (two opposite rims): genus 1.
     let bottom = plane_face_at(&body, 0.0);
-    let tube = topo::shell_open(
+    let tube = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, bottom],
@@ -365,7 +363,7 @@ fn probe_adjacent_two_face_opening() {
     let body = block(w, d, h, Tol::witness());
     let top = plane_face_at(&body, h);
     let side = plane_face_x(&body, w);
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, side],
@@ -452,7 +450,7 @@ fn probe_opened_vessel_cup() {
     // regression that turned the revolved cup into a typed refusal
     // would have read as a green probe. The verb builds this rim, so
     // anything else reds here.
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", v.clone(), Tol::witness()),
         t,
         &top,
@@ -553,7 +551,7 @@ fn probe_stale_designation_refuses_typed() {
         .last()
         .expect("the prism has more faces than the box");
     assert!(body.get_face(foreign).is_none(), "the key must not resolve");
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         0.25,
         &[foreign],
@@ -660,43 +658,32 @@ fn probe_partial_group_refuses_and_leaves_body_untouched() {
 /// mint, inside the boundary plan): whole-body Debug still untouched —
 /// the decided-then-mutated clone discipline.
 ///
-/// **The elbow's cap: a refusal the per-chart door decides late.** A
-/// partial revolve's torus wall: its planar caps contain the torus
-/// axis. Offset, a cap is parallel to the axis and OFF it, and cuts a
-/// spiric — a pose the plane×torus arm serves (its two ovals), and the
-/// per-chart door derives the rim as that section and its corners as
-/// roots. What stops it is later still: a wall seam's declared sketch
-/// record is an arc, which the re-anchor cannot redraw to the moved
-/// corner. The C5 table's own `plane × torus` note is held row by row
-/// in `intersect_table::route_inventory`.
+/// **A lofted wall's end moved past the wall's own**: the wall holds, and
+/// its fitted seam does not reach the moved end, which the per-chart door
+/// reads as it re-anchors the seam.
 #[test]
 fn probe_late_err_leaves_body_untouched() {
-    let elbow = klein_elbow(vec![bulge_loop(vec![
-        (Point2::new(-0.3, 0.0), 1.0),
-        (Point2::new(0.3, 0.0), 1.0),
-    ])]);
-    let cap = elbow
+    let drum = sweep::test_support::lofted_cylinder(1.0, Tol::witness());
+    let cap = drum
         .faces()
-        .find(|(fk, _)| matches!(elbow.face_surface(*fk), Ok(geom::Surface::Plane { .. })))
+        .find(|(fk, _)| matches!(drum.face_surface(*fk), Ok(geom::Surface::Plane { .. })))
         .map(|(k, _)| k)
         .unwrap();
-    let mut work = elbow.clone();
+    let mut work = drum.clone();
     let before = format!("{work:?}");
     let e = topo::replace_face_offset(
         &mut work,
         cap,
-        -0.05,
+        0.05,
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     )
-    .expect_err("a seam's arc record cannot follow the moved corner");
-    let topo::ReplaceFaceError::CarrierLaneUnsupported { what, .. } = e else {
-        panic!(
-            "expected the arc record's refusal, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        );
-    };
-    assert!(what.contains("sketch arc"), "{what}");
+    .expect_err("the seams end at the loft's own end");
+    assert!(
+        matches!(e, topo::ReplaceFaceError::ReanchorPastCarrierEnd { .. }),
+        "got {e_at}",
+        e_at = e.render(geom_brep::recourse::Reading::Build)
+    );
     assert_eq!(
         before,
         format!("{work:?}"),

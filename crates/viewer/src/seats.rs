@@ -37,9 +37,11 @@
 //! appended in skin order, said as [`Seat::LoftSection`]; it waits on
 //! [`SeatError::Empty`] while it holds none and [`SeatError::OnlyOne`]
 //! while it holds one. The shell tool's body is [`Seat::ShelledBody`],
-//! held beside an ordered list of its faces (`crate::shelltool`); it
+//! held beside an ordered list of its faces (`crate::facelist`); it
 //! waits on [`SeatError::Empty`] for the body alone, since a shell
-//! opening no face is the sealed hollow.
+//! opening no face is the sealed hollow. The draft tool's is
+//! [`Seat::DraftedBody`], held the same way beside its walls, and it waits
+//! on [`SeatError::NoFace`] for one.
 //!
 //! # The picks are ROLES
 //!
@@ -113,18 +115,17 @@
 //! and refuses at the commit, which is the case the typed refusal
 //! exists for.
 //!
-//! # Survival, and the hazard it does not cover
+//! # Survival
 //!
 //! [`Seats::reconcile`] is the consumer's obligation — the application
 //! calls it once per frame ([`crate::tools::Tools::reconcile`] is where
-//! that happens) — and a consumer that forgets it is not reliably
-//! caught later. It guards the DELETED-node case only: a `RecipeNodeId`
-//! is a small per-document counter, so once the document is REPLACED
-//! under held picks (a `NewDocument`, an open, an undo past the picks'
-//! inserts) fresh inserts re-mint the same small ids and stale picks
-//! silently denote the NEW nodes. That aliasing is a class hazard of
-//! layer-3 state holding `RecipeNodeId`s across history rewinds,
-//! tracked as issue #1384.
+//! that happens). It asks the document in hand whether it holds each
+//! picked node, and that is the whole question within one document's
+//! history: a `RecipeNodeId` names one authored node, so an insert after
+//! an undo past the pick's own mints the picked id again only where it is
+//! the same insert (`crates/editor-core/IDENTITY.md`, DI1). A replaced
+//! document (`NewDocument`, an open) drops the picks whole
+//! ([`crate::tools::Tools::document_replaced`]).
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -169,6 +170,13 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
+        /// The body a draft leans walls of, held by the draft tool with
+        /// those walls rather than in a [`Seats`].
+        DraftedBody,
+        /// The body that a claim about a mould is of, held by the assertion
+        /// tool with its faces rather than in a [`Seats`]
+        /// (`crate::mouldtool`).
+        MouldedBody,
         /// The profile a sweep carries, and the one a live node's profile
         /// or section is re-picked onto (`crate::combine::RepickTool`).
         Profile,
@@ -217,6 +225,8 @@ impl Seat {
             | Self::AssertedFirst
             | Self::AssertedSecond
             | Self::ShelledBody
+            | Self::DraftedBody
+            | Self::MouldedBody
             | Self::Referenced => NodeKindWanted::Body,
         }
     }
@@ -236,6 +246,8 @@ impl Seat {
             | Self::AssertedSecond
             | Self::LoftSection
             | Self::ShelledBody
+            | Self::DraftedBody
+            | Self::MouldedBody
             | Self::Profile
             | Self::Path
             | Self::Referenced => false,
@@ -259,6 +271,8 @@ impl Seat {
             | Self::AssertedSecond
             | Self::LoftSection
             | Self::ShelledBody
+            | Self::DraftedBody
+            | Self::MouldedBody
             | Self::Profile
             | Self::Path
             | Self::Referenced => false,
@@ -279,6 +293,8 @@ impl Seat {
             Self::AssertedSecond => FaceRole::AssertedSecond.name(),
             Self::LoftSection => "loft section",
             Self::ShelledBody => "shelled body",
+            Self::DraftedBody => "drafted body",
+            Self::MouldedBody => "moulded body",
             Self::Profile => "profile",
             Self::Path => "path",
             Self::Referenced => "referenced body",
@@ -303,6 +319,12 @@ pub enum FaceRole {
     /// profile traces, a clearance's or a measure's
     /// (`crate::combine::RepickTool`).
     Referenced,
+    /// The walls a draft leans: one or more
+    /// (`crate::drafttool::DraftTool`).
+    Drafted,
+    /// The faces that a claim about a mould is of
+    /// (`crate::mouldtool::MouldSeats`).
+    Moulded,
 }
 
 impl FaceRole {
@@ -313,6 +335,8 @@ impl FaceRole {
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
             Self::Referenced => "referenced face",
+            Self::Drafted => "walls to draft",
+            Self::Moulded => "faces to claim",
         }
     }
 }
@@ -325,6 +349,12 @@ pub enum PlaneRole {
     Mirror,
     /// The plane a split cuts along.
     Split,
+    /// The plane a draft keeps the part's size in.
+    Neutral,
+    /// The plane a pull is square to: a draft's where it is re-picked
+    /// (`crate::combine::RepickTool`), and a claim's about a mould
+    /// (`crate::mouldtool::MouldSeats`).
+    Pull,
 }
 
 impl PlaneRole {
@@ -333,6 +363,8 @@ impl PlaneRole {
         match self {
             Self::Mirror => "mirror plane",
             Self::Split => "split plane",
+            Self::Neutral => "neutral plane",
+            Self::Pull => "pull",
         }
     }
 }
@@ -372,8 +404,8 @@ pub enum SeatError {
         /// The list's seat.
         seat: Seat,
     },
-    /// The plane the commit reads is not held yet — a split's or a
-    /// mirror's, held beside its body seat as a face or as a plane
+    /// The plane the commit reads is not held yet — a split's, a
+    /// mirror's or a draft's, held beside its body as a face or as a plane
     /// variable, named by the role the panel line gives it.
     NoPlane {
         /// The plane's role.
@@ -487,6 +519,11 @@ impl core::fmt::Display for SeatError {
                     M::Solids => ("one body", "a body in the recipe graph"),
                     M::Gap | M::Distance => ("two faces", "a face in the picture"),
                     M::Clearance => ("a body or a face at each seat", "a face in the picture"),
+                    // Of no seat that this refusal names (`AssertionMeasure::seats`).
+                    M::Releases | M::LeastDraft => unreachable!(
+                        "a claim about a mould reads no seat of two, so none holds what it cannot \
+                         read"
+                    ),
                 };
                 // A pick fills the second seat once the first is held,
                 // so only a second seat takes another pick in place.

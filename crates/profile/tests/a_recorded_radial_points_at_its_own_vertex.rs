@@ -16,7 +16,7 @@ use geom_core::sym::with_session_rules;
 use geom_core::{Decide, Interval, ParamSymbol, Point2, Real, Sign, Sym, SymBudget, SymRules, Tol};
 use profile::{
     ArcCarrierScalar, ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, Open,
-    PathError, SegmentKind, SketchPlane, Start,
+    PathError, SegmentKind, SketchPlane, Start, start,
 };
 
 type Lane = Sym<Interval>;
@@ -58,7 +58,7 @@ fn filleted<T: ArcCarrierScalar>(
         (mid, T::from_f64(Real::atan2(b.1 - a.1, b.0 - a.0)))
     };
     let (m0, a0) = side(0);
-    let mut path = Open.at(m0).angle(a0, t)?.fillet(r, t)?;
+    let mut path = start(m0).angle(a0, t)?.fillet(r, t)?;
     for k in 1..n {
         let (m, a) = side(k);
         path = path.at(m, t)?.angle(a, t)?.fillet(r, t)?;
@@ -125,8 +125,7 @@ fn swept_leg<T: ArcCarrierScalar>(
 ) -> Result<ConstructedLoop<T>, PathError<T>> {
     let t = tol();
     let z = T::from_f64(0.0);
-    Ok(Open
-        .at(Point2::new(z, z))
+    Ok(start(Point2::new(z, z))
         .angle(T::from_f64(0.3), t)?
         .arc_to(profile::Sweep { r, side, angle }, t)?
         .line_to(Start, t)?
@@ -253,7 +252,7 @@ fn a_recorded_radial_points_at_its_own_vertex_at_f64() {
         let vp = ConstructedProfile::new(SketchPlane::xy(), vec![lp])
             .validate(tol())
             .unwrap_or_else(|e| panic!("{name}: validation refused {e:?}"));
-        for (k, s) in vp.loops()[0].segments().iter().enumerate() {
+        for (k, s) in vp.regions()[0].outer().segments().iter().enumerate() {
             if let SegmentKind::Arc { arc, radials, .. } = s.kind {
                 for (which, (d, v)) in radials.into_iter().zip([s.start, s.end]).enumerate() {
                     let miss = (arc.on_radial(d) - v).norm();

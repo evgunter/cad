@@ -7,7 +7,9 @@ use core::f64::consts::PI;
 
 use crate::common::approx::band;
 use crate::common::bulge;
-use crate::common::oracles::{frustum_wedge_cavity, frustum_wedge_cavity_area, volume_slack};
+use crate::common::oracles::{
+    bitten_cone, frustum_wedge_cavity, frustum_wedge_cavity_area, volume_slack,
+};
 use geom::Surface;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
@@ -67,15 +69,16 @@ fn frustum_wall(r0: f64, r1: f64, h: f64) -> f64 {
 
 fn cone_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect()
 }
 
 fn describe_cones(what: &str, body: &Body<f64>) {
     for (k, f) in body.faces() {
-        if let Ok(Surface::Cone { frame, slope, .. }) = body.face_surface(k) {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        if let Ok(Surface::Cone(cone)) = body.face_surface(k) {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             // Which nappe: the sum of the face's own corner stations.
             println!(
                 "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={slope:?}",
@@ -196,32 +199,29 @@ fn r2_per_chart_door_on_a_mirror_nappe_cone() {
 /// ([`frustum_wedge_cavity`]). At a 1/12 turn the moved caps' crossing
 /// line, `T/sin 15°` from the axis, leaves the shrunk top disc (radius
 /// `R(h − T) ≈ 0.025`): the cavity is not the operand's shape, and the
-/// door refuses the edge that would run backwards. A wedge of the whole
-/// cone refuses at its apex corner.
+/// door refuses the edge that would run backwards.
 #[test]
 fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
     let tol = Tol::witness();
     let (r0, r1, h) = (4.0 / 64.0, 2.0 / 64.0, 8.0 / 64.0);
-    let wedge = |r1: f64, turn: f64| {
-        let mut meridian = vec![
+    let wedge = |turn: f64| {
+        let meridian = vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(r0, 0.0), 0.0),
             (Point2::new(r1, h), 0.0),
+            (Point2::new(0.0, h), 0.0),
         ];
-        if r1 > 0.0 {
-            meridian.push((Point2::new(0.0, h), 0.0));
-        }
         topo::test_support::finished(
             "body",
             revolved(bulge_loop(meridian), Revolution::Partial(turn)),
             tol,
         )
     };
-    for (what, r1, turn) in [
-        ("a quarter turn", r1, PI / 2.0),
-        ("a third of a turn", r1, 2.0 * PI / 3.0),
+    for (what, turn) in [
+        ("a quarter turn", PI / 2.0),
+        ("a third of a turn", 2.0 * PI / 3.0),
     ] {
-        let body = wedge(r1, turn);
+        let body = wedge(turn);
         let topo::Shelled { body: hollow, .. } = topo::shell(
             &finished("the operand", topo::Body::clone(&body.clone()), tol),
             T,
@@ -293,40 +293,258 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             measured.surface_area
         );
     }
-    let refusal = |r1: f64, turn: f64| {
-        let err = topo::shell(
-            &finished("the operand", topo::Body::clone(&wedge(r1, turn)), tol),
-            T,
-            tol,
-            geom_core::WorkAllowance::ONE,
-        )
+    let err = topo::shell(&wedge(PI / 6.0), T, tol, geom_core::WorkAllowance::ONE)
         .expect_err("the door refuses");
-        let topo::ShellError::Face { error, .. } = err else {
-            panic!(
-                "expected the axial door's refusal, got {err_at}",
-                err_at = err.render(geom_brep::recourse::Reading::Build)
-            );
-        };
-        *error
+    let topo::ShellError::Face { error, .. } = err else {
+        panic!(
+            "expected the axial door's refusal, got {err_at}",
+            err_at = err.render(geom_brep::recourse::Reading::Build)
+        );
     };
-    let got = refusal(r1, PI / 6.0);
+    let got = *error;
     assert!(
-        matches!(got, topo::ReplaceFaceError::TogetherAxialEdge { .. }),
-        "conical wedge a 1/12 turn: an edge with no forward span, got {got_at}",
+        matches!(
+            got,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::UsedUp(_),
+                ..
+            }
+        ),
+        "conical wedge a 1/12 turn: an edge whose corners pass, got {got_at}",
         got_at = got.render(geom_brep::recourse::Reading::Build)
     );
-    // A wedge of the whole cone, its apex in the body: the apex corner,
-    // between the cone and both moved caps, is read as the axis's pole
-    // and kept on the axis, `T/sin 45°` off the caps' crossing line where
-    // it belongs, and the edges meeting it disagree
-    // (`work/shell/a-cone-wedges-apex-corner-beside-two-moved-caps-is-read-as-a-pole.md`).
-    let got = refusal(0.0, PI / 2.0);
-    assert!(
-        matches!(got, topo::ReplaceFaceError::TogetherEdgeDisagreement { gap, .. }
-            if (gap - T / (PI / 4.0).sin()).abs() <= 1e-9),
-        "conical wedge of the whole cone: the apex corner stands T/sin 45° off, got {got_at}",
-        got_at = got.render(geom_brep::recourse::Reading::Build)
+}
+
+/// A wedge of the whole cone, `turn` about its axis, its apex in the
+/// body at the top or at the bottom, its base `r0` wide and `h` from the
+/// apex.
+pub(crate) fn whole_cone_wedge(
+    (r0, h): (f64, f64),
+    turn: f64,
+    up: bool,
+    tol: Tol,
+) -> topo::AtRestBody<f64> {
+    let at = |x: f64, z: f64| (Point2::new(x, if up { z } else { h - z }), 0.0);
+    let mut meridian = vec![at(0.0, 0.0), at(r0, 0.0), at(0.0, h)];
+    if !up {
+        meridian.reverse();
+    }
+    topo::test_support::finished(
+        "body",
+        revolved(bulge_loop(meridian), Revolution::Partial(turn)),
+        tol,
+    )
+}
+
+/// **A wedge of the whole cone hollows, its apex in the body.** The
+/// apex corner stands between the cone and both caps, and moves to where
+/// the moved caps' crossing line, `T/sin(turn/2)` from the axis, meets
+/// the moved cone on the nappe that the wall stands on. The moved apex is
+/// nearer the base than the old one, so that corner's own height does not
+/// say which nappe. Run each way up, so that neither nappe is the one a
+/// default would answer.
+#[test]
+fn a_whole_cones_wedge_hollows_at_its_apex_corner() {
+    let (r0, h) = (4.0 / 64.0, 8.0 / 64.0);
+    for turn in [PI / 2.0, 2.0 * PI / 3.0] {
+        for up in [true, false] {
+            hollows((r0, h), turn, up, T);
+        }
+    }
+}
+
+/// The wedge's shell at `t`, its volume against the closed form.
+fn hollows((r0, h): (f64, f64), turn: f64, up: bool, t: f64) {
+    let tol = Tol::witness();
+    let what = format!(
+        "r {r0}, h {h}, turn {turn}, wall {t}, apex {}",
+        if up { "up" } else { "down" }
     );
+    let body = whole_cone_wedge((r0, h), turn, up, tol);
+    let topo::Shelled { body: hollow, .. } =
+        topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+    let want =
+        turn / (2.0 * PI) * frustum_volume(r0, 0.0, h) - frustum_wedge_cavity(r0, 0.0, h, turn, t);
+    crate::common::oracles::weighs(&what, &hollow, want);
+}
+
+/// **A needle's wedge hollows.** Each hyperbolic arc runs `h` long about a
+/// vertex it turns round within the wall's thickness of the axis, so its
+/// speed at the base is many times its speed at the corner.
+#[test]
+fn a_needles_wedge_hollows() {
+    for up in [true, false] {
+        hollows((0.2, 1.0), PI / 2.0, up, 0.02);
+    }
+}
+
+/// **An arc's pieces are read at the speed of their own stretch.** A reflex
+/// wedge of a wide cone, whose arcs come down on the corner slantwise. Read at
+/// the whole arc's speed, the pieces beside the corner reach past it by more
+/// than the crossing gate allows a shared corner.
+#[test]
+fn a_wide_reflex_wedge_of_the_whole_cone_hollows() {
+    for up in [true, false] {
+        hollows((1.0, 1.0), 1.5 * PI, up, 0.03);
+        for wall in [0.03, 0.05] {
+            hollows((1.0, 1.0), 11.0 / 6.0 * PI, up, wall);
+        }
+    }
+}
+
+/// **A slim cone's reflex wedge hollows.** Its moved caps cross behind the
+/// axis, and each hyperbolic arc runs over its vertex and comes down on the
+/// corner at the tip nearly along the caps' crossing line. So it stays within
+/// the band of that line for many bands past the corner, and no width that a
+/// shared corner is given holds it. What the crossing gate asks is whether
+/// the arc meets the line again.
+#[test]
+fn a_slim_cones_reflex_wedge_hollows() {
+    for (cone, wall) in [((0.2, 1.0), 0.012), ((4.0 / 64.0, 8.0 / 64.0), T)] {
+        for turn in [1.5 * PI, 11.0 / 6.0 * PI] {
+            for up in [true, false] {
+                hollows(cone, turn, up, wall);
+            }
+        }
+    }
+}
+
+/// **A slim cone with a quarter bitten out past its axis hollows**, at walls
+/// from a fifth of a millimetre to sixteen. Its two flat walls meet in a
+/// re-entrant edge, and its tip is gone with the bite. Where the edge comes
+/// out of the cone, each flat's arc comes to the corner nearly along it.
+#[test]
+fn a_bitten_slim_cone_hollows_at_every_wall() {
+    let tol = Tol::witness();
+    let ((r0, h), (a, b)) = ((0.2, 1.0), (0.02, 0.03));
+    let cone = finished(
+        "the cone",
+        revolved(
+            bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(r0, 0.0), 0.0),
+                (Point2::new(0.0, h), 0.0),
+            ]),
+            Revolution::Full,
+        ),
+        tol,
+    );
+    let bite = finished(
+        "the bite",
+        sweep::test_support::brick::<f64>((-a, 0.6), (-1.0, 2.0), (-b, 0.6), tol),
+        tol,
+    );
+    let Ok(topo::BooleanResult::Body(bitten)) = topo::subtract(&cone, &bite, tol) else {
+        panic!("the bite leaves a body")
+    };
+    for t in [0.0002, 0.001, 0.004, 0.012, 0.016] {
+        let topo::Shelled { body: hollow, .. } =
+            topo::shell(&bitten.body, t, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
+                panic!(
+                    "wall {t}: {}",
+                    e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+        let want = bitten_cone(r0, h, (a, b), 0.0) - bitten_cone(r0, h, (a, b), t);
+        crate::common::oracles::weighs(&format!("bitten, wall {t}"), &hollow, want);
+    }
+}
+
+/// **A step cut in a cone's side and a pocket in its base cross at one wall
+/// and not just under it.** The two share no face, so the crossing gate alone
+/// holds them apart. The step's flats end in the cone's conics, a hyperbola
+/// on the steep one, and meet in a root that the moves carry down onto the
+/// pocket's rising floor. That happens at the wall `t` where the root, which
+/// goes down `drop·t`, and the floor, which comes up `t`, have closed the gap
+/// between them.
+#[test]
+fn a_step_cut_and_a_pocket_hollow_until_their_walls_cross() {
+    let tol = Tol::witness();
+    let (r, h) = (1.3, 1.5);
+    let ((x0, y0), (rise, lean)) = ((0.13, 0.52), (0.34, 0.24));
+    let (a, floor, b) = (0.4, 0.41, 0.12);
+    let (k, flat, steep) = (r / h, 1.0_f64.hypot(rise), 1.0_f64.hypot(lean));
+    let point = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+    let cone = finished(
+        "the cone",
+        revolved(
+            bulge_loop(vec![point(0.0, 0.0), point(r, 0.0), point(0.0, h)]),
+            Revolution::Full,
+        ),
+        tol,
+    );
+    let step = finished(
+        "the step",
+        sweep::test_support::prism_at(
+            vec![
+                point(x0, y0),
+                point(x0 + 4.0, y0 + 4.0 * rise),
+                point(x0 - 4.0 * lean, y0 + 4.0),
+            ],
+            -2.0,
+            4.0,
+            tol,
+        ),
+        tol,
+    );
+    let pocket = finished(
+        "the pocket",
+        sweep::test_support::brick::<f64>((-a, a), (-1.0, floor), (-b, b), tol),
+        tol,
+    );
+    let less = |from: &topo::AtRestBody<f64>, tool: &topo::AtRestBody<f64>| {
+        let Ok(topo::BooleanResult::Body(left)) = topo::subtract(from, tool, tol) else {
+            panic!("a body is left")
+        };
+        left.body
+    };
+    let body = less(&less(&cone, &step), &pocket);
+
+    // The volume at least `t` deep, by its sections: the disc of radius
+    // `R(y)`, less the chord-bounded strip of the moved step and the moved
+    // pocket's rectangle.
+    let drop = (flat + rise * steep) / (1.0 + rise * lean);
+    let deep = |t: f64| {
+        let radius = |y: f64| r - k * y - t * k.hypot(1.0);
+        let segment = |y: f64, x: f64| {
+            let radius = radius(y).max(0.0);
+            let x = x.clamp(-radius, radius);
+            let half = (radius * radius - x * x).max(0.0).sqrt();
+            x * half + radius * radius * x.atan2(half)
+        };
+        let past_steep = |y: f64| x0 - lean * (y - y0) - t * steep;
+        let past_flat = |y: f64| x0 + (y - y0 + t * flat) / rise;
+        let below = |y: f64| PI * radius(y).powi(2);
+        let beside = |y: f64| below(y) - segment(y, past_flat(y)) + segment(y, past_steep(y));
+        let root = y0 - drop * t;
+        let out = (r - t * k.hypot(1.0) - x0 + (y0 - t * flat) / rise) / (k + rise.recip());
+        let top = (x0 + lean * y0 - t * steep + r - t * k.hypot(1.0)) / (k + lean);
+        crate::common::oracles::simpson(&below, t, root)
+            + crate::common::oracles::simpson(&beside, root, out)
+            + crate::common::oracles::simpson(&beside, out, top)
+            - 4.0 * (a + t) * (b + t) * floor
+    };
+    let meet = (y0 - floor) / (1.0 + drop);
+    let shell = |t: f64| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
+    for wall in [0.5 * meet, 0.999 * meet] {
+        let topo::Shelled { body: hollow, .. } = shell(wall).unwrap_or_else(|e| {
+            panic!(
+                "wall {wall}: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let want = deep(0.0) - deep(wall);
+        crate::common::oracles::weighs(&format!("wall {wall}"), &hollow, want);
+    }
+    for wall in [1.001 * meet, 1.1 * meet] {
+        let got = shell(wall).map(|_| "a body");
+        assert!(
+            matches!(got, Err(topo::ShellError::OffsetsCross { .. })),
+            "wall {wall}: {got:?}"
+        );
+    }
 }
 
 /// **The wedge at degenerate turns.** The azimuth solve's two roots are
@@ -461,7 +679,7 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", pot.clone(), tol),
         T,
         &mouth,
@@ -522,7 +740,7 @@ fn r2_stepped_vase_lift_branch() {
         })
         .map(|(k, _)| k)
         .collect();
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &mouth,

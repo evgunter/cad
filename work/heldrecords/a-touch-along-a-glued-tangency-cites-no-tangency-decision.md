@@ -67,3 +67,8 @@ and
 `review_4704_flush_round_oracle::a_same_side_tangent_touch_answers_every_op`.
 
 Moved from `work/contacthold/` to `work/heldrecords/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+The arm is gone since PR 11429: `EdgeEdge` is a struct, and the touch is its
+`touch` field, true where the two edges both stay on the result's boundary
+(`recl::edges_survive`). Read `EdgeEdge::Touch` above as that. What the record
+cites is unchanged.

@@ -45,11 +45,11 @@
 //! (D7 step 4, `topo::record_at_rest`) — an imported assembly whose
 //! parts touch with vertex/line/planar boundary evidence certifies
 //! with its touches recorded (`kiss_assembly`'s row below and
-//! `review_r1_tier_gate_probes.rs`), and one whose parts overlap
-//! refuses; cross-solid
-//! curved proximity and nested instance extents refuse UNDECIDABLE
-//! (the census's conservative backstop); the full class-by-class
-//! reach is the census module docs' envelope statement.
+//! `review_r1_tier_gate_probes.rs`). One whose parts overlap, or meet
+//! where the census cannot decide it (curved faces near each other,
+//! nested extents), imports too, with that reported beside the body
+//! (`StepImport::Solid::findings`). The full class-by-class reach is the
+//! census module docs' envelope statement.
 //!
 //! **Measured (M7-7), at the ambient default:** no committed corpus
 //! file fails the gate. 44 solids pass, 8 files refuse for reasons that predate this
@@ -79,6 +79,7 @@
 //! and `halfcap_pole.rs` holds both to the exact closed-form volume.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use Disposition::{EpsSensitive, Pass, Refused, Wireframe};
@@ -131,9 +132,6 @@ const EPS_IN_ROWS: [(&str, Option<f64>); 3] =
 
 /// **The files swept at all three ε_in tags.** Every other corpus file
 /// is imported once, at its own declared ε_in.
-///
-/// This is the 2026-08-13 audit's dm1 exemption, generalised on a
-/// measurement rather than on cost alone.
 ///
 /// # What the ε_in sweep is FOR, and why one file carries it
 ///
@@ -282,26 +280,6 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     (HALFCAP_EPS7, "1e-9", "file", Refused(HALFCAP_EPS7_POLE)),
     (HALFCAP_EPS7, "1e-6", "file", Pass(1, 1, 3, 4, 3)),
     (HALFCAP_EPS7, "least", "file", Pass(1, 1, 3, 4, 3)),
-    // -- tests/fixtures/wild/stepcode/dm1-id-214.stp (#327) -----------
-    // The AMBIENT sweep only, at this file's own ε_in: three cells,
-    // all at the assembled body's at-rest gate. Every component adopts
-    // and mints its pcurves (wall `#382`'s sub-patch rows hold their
-    // arc rims at end weights 1 and 2, and the l-bracket imports alone,
-    // `r1_dm1_probe`), and the bolts and nuts sit on the bracket, so
-    // two instances share vertex positions the gate finds unrecorded.
-    //
-    // It was nine cells until the 2026-08-13 test-time audit — the six
-    // dropped ones were the `1e-6` and `1e-12` ε_in tags, and they all
-    // held the SAME disposition as the `file` tag beside them, at every
-    // band: ε_in moved nothing, which was itself the measurement
-    // (recognition certifies this file's carriers with ~14 decades of
-    // margin, so no interpretation budget in this sweep changes what is
-    // promoted). That measurement is now RECORDED here rather than
-    // re-executed every run; see [`eps_in_rows_for`] for what the
-    // three imports it cost were buying and what was given up.
-    (DM1, "1e-9", "file", Refused(DM1_CONTACT_UNRECORDED)),
-    (DM1, "1e-6", "file", Refused(DM1_CONTACT_UNRECORDED)),
-    (DM1, "least", "file", Refused(DM1_CONTACT_UNRECORDED)),
     // -- tests/fixtures/poleguard/*.step (issue 896) ------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). The twins' near-pole feature
@@ -360,24 +338,16 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     // map residual escalates at the at-rest gate
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
-    // -- the gripper trigger's section edges ---------------------------
-    // At ambient 1e-6 the march of `#351`'s section cannot tell whether it
-    // has left the ball that ends at the edge itself (the row the custom
-    // shaft names below).
-    (GRIPPER_TRIGGER, "1e-9", "file", Refused(ENDS_AT_ONE_POINT)),
-    (GRIPPER_TRIGGER, "1e-6", "file", Refused(MARCH_EXIT_IN_BAND)),
-    (GRIPPER_TRIGGER, "least", "file", Refused(ENDS_AT_ONE_POINT)),
     // -- the custom shaft's 0.1 mm hole --------------------------------
-    // At ambient 1e-6 the hole is a hundred bands across, and its loop
-    // runs within the band along the boundary of the ball its section is
-    // swept in
-    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
-    // At the finer ones its holes' edges are printed past ten times the
+    // At ambient 1e-6 the hole is a hundred bands across, and its loop runs
+    // within the band along the sphere of its own ball, so its section is
+    // read over a wider one (`geom_brep::section_domain`). At the finer ones
+    // its holes' edges are printed past ten times the
     // 1e-8 m it declares off their cylinders; it imports at the ε_in that
     // refusal names (`wild.rs`'s
     // `a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it`).
     (CUSTOM_SHAFT, "1e-9", "file", Refused(PRINTED_PAST_ITS_BAND)),
-    (CUSTOM_SHAFT, "1e-6", "file", Refused(SECTION_IN_BAND)),
+    (CUSTOM_SHAFT, "1e-6", "file", Pass(1, 1, 15, 33, 22)),
     (
         CUSTOM_SHAFT,
         "least",
@@ -392,19 +362,47 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
         Refused(HOLE_GRAZE_MAP_RESIDUAL),
     ),
     (HOLE_GRAZING_THE_POLE, "least", "file", Pass(1, 1, 2, 4, 4)),
+    // -- tests/fixtures/elliptic-wall/clear_by_30nm_{oval,round}.stp ---
+    // The AMBIENT sweep only, at the files' own ε_in. The void's wall comes
+    // nearest its post's along one ruling and stands 30.000 nm off there: by
+    // the two ellipses' supports near (2.2514, -1.2629), and by the round
+    // twin's radii and offset near (0.8442, 2.8788). At 1e-6 that is 0.03 ε:
+    // the walls touch, with material on both sides. At the least ε it is
+    // 22 000 ε, and the void is a shell of its own. At 1e-9 it is 30 ε, which
+    // is clear too: the round one builds, and the oval one's refusal is of a
+    // reading that is not built
+    // (`work/lathe/two-ovals-clear-by-tens-of-eps-refuse-as-undecided.md`).
+    (
+        CLEAR_BY_30NM_OVAL,
+        "1e-9",
+        "file",
+        Refused("could not decide it"),
+    ),
+    (
+        CLEAR_BY_30NM_OVAL,
+        "1e-6",
+        "file",
+        Refused("pinched together"),
+    ),
+    (CLEAR_BY_30NM_OVAL, "least", "file", Pass(1, 2, 8, 12, 8)),
+    (CLEAR_BY_30NM_ROUND, "1e-9", "file", Pass(1, 2, 8, 12, 8)),
+    (
+        CLEAR_BY_30NM_ROUND,
+        "1e-6",
+        "file",
+        Refused("pinched together"),
+    ),
+    (CLEAR_BY_30NM_ROUND, "least", "file", Pass(1, 2, 8, 12, 8)),
 ];
 
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
 /// A printed curve proved past the file's band off the edge built for it.
 const PRINTED_PAST_ITS_BAND: &str = "(step_import::Reading::EdgeOnDescription), past the band";
-/// An edge whose surfaces' section escalates at the band it is read at.
-const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
 /// The gripper's edge `#422`, between two planes 5e-8 m apart
 /// (`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
 const ENDS_AT_ONE_POINT: &str =
     "entity #422: a LINE edge whose end projects at or before its start";
-const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
@@ -415,7 +413,9 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 /// of touching the sphere at its pole, so their section is undecided.
 const NEARPOLAR_RIM_IN_BAND: &str =
     "(step_import::Reading::EdgeSection) lies in the band the file is read at";
-const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
+/// A post around a void 30 nm clear of its wall, both oval, and both round.
+const CLEAR_BY_30NM_OVAL: &str = "tests/fixtures/elliptic-wall/clear_by_30nm_oval.stp";
+const CLEAR_BY_30NM_ROUND: &str = "tests/fixtures/elliptic-wall/clear_by_30nm_round.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
 /// verdict on the 1e-6 m wrap edge's pcurve, whose map residual
@@ -437,17 +437,6 @@ const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive
 /// The ε-relative sibling's near-pole circle, 0.9e-12 m in radius.
 const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
      ⟨1e-13..1e-12⟩ m, which the band it is read at";
-// dm1's `#389` polyline gap ("edge #389: no intensional description
-// certifies", with an empty attempt list) is RETIRED, by execution and
-// not by unreachability: degree-1 carriers promote to `Curve3::Line`
-// (#388) and a promoted slit holds its wall's boundary-column
-// candidate in either traversal order —
-// `r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit` imports
-// the component that carries `#389` and gets past every polyline edge.
-/// dm1's frontier at every band: the assembled body's at-rest gate,
-/// on a vertex two instances share. Named specifically so a refusal
-/// that drifted to a different door cannot stand in.
-const DM1_CONTACT_UNRECORDED: &str = "is an unrecorded contact";
 const HALFCAP_EPS6: &str = "tests/fixtures/halfcap/halfcap_eps6.step";
 const HALFCAP_EPS7: &str = "tests/fixtures/halfcap/halfcap_eps7.step";
 /// The halfcap near-pole twins' default-band refusal: the split vertex
@@ -514,6 +503,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/arc-trim/w_comp.step",
         Refused("outside the piece the file's spline covers"),
     ),
+    // Half a cone cut through its apex, two sides of its pocket trimmed out
+    // of longer splines (`a_ringed_cone_wall_with_trimmed_splines_reads_back`).
+    (
+        "tests/fixtures/half-cone-pocket-trimmed-splines.step",
+        Pass(1, 1, 8, 16, 11),
+    ),
     // The kernel's cylinder with its rims restated as splines
     // (`a_closed_rim_promotes_whatever_its_spline_form`): each imports
     // as the cylinder it is.
@@ -563,11 +558,17 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/c0-knot/half_ridge.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // Each of its two knot lines crosses one edge of its top twice, so the
+    // top is four pieces.
+    (
+        "tests/fixtures/c0-knot/line_crosses_twice.step",
+        Pass(1, 1, 9, 21, 14),
+    ),
     ("tests/fixtures/c0-knot/ridge_u.step", Pass(1, 1, 7, 15, 10)),
     ("tests/fixtures/c0-knot/ridge_v.step", Pass(1, 1, 7, 15, 10)),
     (
         "tests/fixtures/c0-knot/seam_edge.step",
-        Pass(1, 1, 6, 13, 9),
+        Pass(1, 1, 6, 12, 8),
     ),
     // A half cylinder and a half cone frustum on rational walls, each
     // also stated with its parameters swapped: each wall promotes whole to
@@ -588,6 +589,82 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/promotion/a_half_cyl_T.step",
         Pass(1, 1, 4, 6, 4),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/bore_oval.stp",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/bore_round.stp",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    // A void 30 nm clear of its post at one place, oval and round (their
+    // cells in [`EPS_ROWS`]).
+    (CLEAR_BY_30NM_OVAL, EpsSensitive),
+    (CLEAR_BY_30NM_ROUND, EpsSensitive),
+    (
+        "tests/fixtures/elliptic-wall/four_arcs_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/four_arcs_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/leaned_cap_round.stp",
+        Pass(1, 1, 4, 6, 4),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/leaned_post_on_a_round_base.stp",
+        Pass(1, 1, 7, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_flush_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_flush_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_past_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_past_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_oval.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_round.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/s_curve_oval.stp",
+        Pass(1, 1, 7, 15, 10),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/s_curve_round.stp",
+        Pass(1, 1, 7, 15, 10),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/slot_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/slot_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/void_tangent_oval.stp",
+        Refused("pinched together"),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/void_tangent_round.stp",
+        Refused("pinched together"),
     ),
     ("tests/fixtures/freecad/box.step", Pass(1, 1, 6, 12, 8)),
     (
@@ -758,6 +835,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/uneven-weights/rim_below_its_corner.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // -- tests/fixtures/folded-loft/ ---------------------------------
+    // A loft with one wall folded back over its cap along part of their
+    // edge, and its twin with none
+    // (`a_file_whose_wall_folds_over_its_cap_does_not_import`).
+    (
+        "tests/fixtures/folded-loft/folded.step",
+        Refused("a face turns over inside it"),
+    ),
+    (
+        "tests/fixtures/folded-loft/sound.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/flat-foot/ -----------------------------------
     // A prism whose rim touches a plate twice
     // (`a_rim_that_comes_back_to_the_plate_is_never_sound`).
@@ -792,6 +881,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/m7-8-cube/m7_8_cube.step",
         Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/nested/ --------------------------------------
+    // A cube in a sub-assembly that is placed twice in one placed twice,
+    // and once in the root: five copies.
+    (
+        "tests/fixtures/nested/two_levels.step",
+        Pass(5, 5, 30, 60, 40),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
     // The undeclared-pole state, import-door half: a
@@ -994,40 +1090,11 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp",
         Pass(1, 1, 20, 54, 36),
     ),
+    // One bracket, three bolts and three nuts, placed as seven instances. The
+    // touches between them are reported and refuse nothing (`r1_dm1_probe`).
     (
-        // **Two halves of this refusal are now retired.** M8
-        // instancing took the placement half (dm1's seven occurrences
-        // of three component representations materialize as seven
-        // placed instances); #327 took the D7 half — the rims of the
-        // file's seven RATIONAL cylinders arrive as rational-quadratic
-        // NURBS carriers, stage-1 CURVE recognition certifies them as
-        // circles against an exact ring-composite bound and promotes
-        // them, and every edge of every instance adopts with its
-        // pcurve minted and certified.
-        //
-        // What is left is the SHARED AT-REST GATE on those same
-        // rational walls: the exact-B-rep volume's quadrature
-        // enclosure stalls short of its target within the fixed round
-        // budget — the same lane, and the same budget, a NATIVELY
-        // built rational-walled loft refuses on too. The fragment names that
-        // stall specifically rather than the gate's preamble, because
-        // the preamble would also match a tier-1/2 verdict, which
-        // would be a regression and not this lane.
-        //
-        // **ε-SENSITIVE since #327**, and the sweep is the reason to
-        // know it: at the two FINE ambient bands the frontier is the
-        // rational-flux stall above, but at ambient 1e-6 the frontier
-        // is the aggregate gate's convergence-ambiguity escalation
-        // (the `#389` ladder gap this cell once exposed is retired —
-        // #388's reversed wall-column candidate). Three cells
-        // in `EPS_ROWS`, one per ambient band. This was the FIRST file
-        // the ε_in sweep stopped running (the 2026-08-13 audit); since
-        // 2026-08-22 that is the corpus-wide default and the exemption
-        // is the other way round — see `EPS_IN_SWEPT`. Either way its
-        // ε_in-invariance is recorded rather than re-measured, and the
-        // ambient sweep — the axis it MOVES on — is untouched.
-        DM1,
-        EpsSensitive,
+        "tests/fixtures/wild/stepcode/dm1-id-214.stp",
+        Pass(7, 7, 48, 93, 62),
     ),
     (
         "tests/fixtures/wild/openbot/Name_Back.step",
@@ -1043,13 +1110,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_bottom.step",
-        Refused("a tangency of its plane and its cone with no closed-form locus"),
+        Pass(1, 1, 10, 22, 14),
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
         Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
     ),
-    (GRIPPER_TRIGGER, EpsSensitive),
+    (GRIPPER_TRIGGER, Refused(ENDS_AT_ONE_POINT)),
     (
         "tests/fixtures/wild/zoo/cube.step",
         Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
@@ -1073,7 +1140,9 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
+        Refused(
+            "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
+        ),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
@@ -1163,6 +1232,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         // promotion itself.
         "tests/fixtures/curveset_rational_circle.step",
         Wireframe,
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid_wedge.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid_zone.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
     ),
     (
         "../step-export/tests/fixtures/swept_elbow.step",
@@ -1330,87 +1411,53 @@ fn expected(rel: &str, row: Disposition, eps_tag: &str) -> Option<Disposition> {
 /// pin at its own ε_in: its [`CORPUS`] row, or for an `EpsSensitive` file
 /// its [`EPS_ROWS`] cell. `None` for a file not in the corpus, or an
 /// `EpsSensitive` one off the pinned ambient matrix, where its disposition
-/// is not known. With [`refusal_at_run_eps`], the one place other suites
-/// read a corpus file's disposition from.
+/// is not known. The one place other suites read a corpus file's
+/// disposition from.
 pub(crate) fn refuses_at_run_eps(rel: &str) -> Option<bool> {
     let &(_, row) = CORPUS.iter().find(|(p, _)| *p == rel)?;
     expected(rel, row, "file").map(|d| matches!(d, Refused(_)))
 }
 
-/// **The refusal fragment the corpus file `rel` is pinned to at the run's
-/// ε**, read off the same pin as [`refuses_at_run_eps`]. `None` where that
-/// pin is no refusal, or not known.
-pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
-    let &(_, row) = CORPUS.iter().find(|(p, _)| *p == rel)?;
-    match expected(rel, row, "file")? {
-        Refused(fragment) => Some(fragment),
-        _ => None,
-    }
-}
-
 /// Every corpus file's disposition, and the positive tier-validity of
-/// every body that ships — at each tolerance in the sweep.
+/// every body that ships — at each tolerance in the sweep. Every file is
+/// read whatever the ones before it did, and the failures are told
+/// together, so one red file hides no other.
 #[test]
 fn every_corpus_import_passes_the_shared_gate() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut exposure = Exposure::new("tier_gate's import-door reading");
+    let mut failures = Vec::new();
     // File-major, so each file is read once and each file's own ε_in
     // sweep (see `eps_in_rows_for`) is visible at the loop head.
     for &(rel, row) in CORPUS {
         let text = std::fs::read_to_string(root.join(rel))
             .unwrap_or_else(|e| panic!("reading {rel}: {e}"));
         for &(eps_tag, eps_in) in eps_in_rows_for(rel) {
-            let options = ImportOptions { eps_in };
             let who = format!("{rel} @ eps {eps_tag}");
-            let Some(want) = expected(rel, row, eps_tag) else {
-                // Off the pinned ambient matrix. The disposition of an
-                // ε-sensitive file is not knowable here, but the gate's
-                // claim still is, and asserting it is not nothing.
-                assert_typed_outcome(&who, import_step(&text, &options, Tol::witness()));
-                continue;
-            };
-            match (import_step(&text, &options, Tol::witness()), want) {
-                (Ok(StepImport::Solid { body, .. }), Pass(s, sh, f, e, v)) => {
-                    assert_eq!(
-                        topo::validate_geometric(&*body, Tol::witness()),
-                        Ok(()),
-                        "{who}: the SHIPPED body must be gate-clean — import handed out a \
-                         body its own gate refuses, which can only mean the gate is no \
-                         longer wired"
-                    );
-                    assert_eq!(
-                        (
-                            body.solids().count(),
-                            body.shells().count(),
-                            body.faces().count(),
-                            body.edges().count(),
-                            body.vertices().count()
-                        ),
-                        (s, sh, f, e, v),
-                        "{who}: census (solids, shells, faces, edges, vertices) — a \
-                         shipped body missing entities the file states is a silent \
-                         loss, and a missing SOLID is also a solid the per-solid gate \
-                         never saw"
-                    );
-                }
-                (Ok(StepImport::Wireframe { .. }), Wireframe) => {}
-                (Err(e), Refused(fragment)) => {
-                    let msg = e.render();
-                    assert_adoption_reading(&who, &e, &mut exposure);
-                    assert!(
-                        test_utils::pinned_text::reads(&msg, fragment),
-                        "{who}: refused for a DIFFERENT reason than the table records \
-                         (want a message reading as {fragment:?}): {msg}"
-                    );
-                }
-                (got, want) => panic!("{who}: disposition changed — want {want:?}, got {got:?}"),
+            let want = expected(rel, row, eps_tag);
+            let cell = AssertUnwindSafe(|| {
+                assert_disposition(&who, &text, &ImportOptions { eps_in }, want, &mut exposure);
+            });
+            if let Err(why) = catch_unwind(cell) {
+                let why = why
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| why.downcast_ref::<&str>().copied())
+                    .unwrap_or("a panic with no message");
+                failures.push(format!("{who}: {why}"));
             }
         }
     }
+    exposure.report();
+    assert!(
+        failures.is_empty(),
+        "{} of the corpus's cells failed:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
     // The guard's floor: on the pinned matrix the corpus reaches both an
     // offer it checks and a reading that withholds one, so a guard that
     // parsed nothing cannot pass. Off it, no refusal cell is read.
-    exposure.report();
     // At the least ε every tighter tolerance is below the floor, so every
     // offer is withheld (D4 ¶4) and only a withheld one is required.
     let ambient = ambient_row();
@@ -1431,6 +1478,65 @@ fn every_corpus_import_passes_the_shared_gate() {
             "ambient ε off the pinned matrix",
             "the import door's guard floor: no refusal cell is read here",
         );
+    }
+}
+
+/// One file at one ε_in does what `want` says of it.
+fn assert_disposition(
+    who: &str,
+    text: &str,
+    options: &ImportOptions,
+    want: Option<Disposition>,
+    exposure: &mut Exposure,
+) {
+    let got = import_step(text, options, Tol::witness());
+    let Some(want) = want else {
+        // Off the pinned ambient matrix. The disposition of an
+        // ε-sensitive file is not knowable here, but the gate's
+        // claim still is, and asserting it is not nothing.
+        assert_typed_outcome(who, got);
+        return;
+    };
+    match (got, want) {
+        (Ok(StepImport::Solid { body, .. }), Pass(s, sh, f, e, v)) => {
+            assert_eq!(
+                topo::validate_geometric(&*body, Tol::witness()),
+                Ok(()),
+                "the SHIPPED body must be gate-clean — import handed out a body its own \
+                 gate refuses, which can only mean the gate is no longer wired"
+            );
+            assert_eq!(
+                (
+                    body.solids().count(),
+                    body.shells().count(),
+                    body.faces().count(),
+                    body.edges().count(),
+                    body.vertices().count()
+                ),
+                (s, sh, f, e, v),
+                "census (solids, shells, faces, edges, vertices) — a shipped body \
+                 missing entities the file states is a silent loss, and a missing SOLID \
+                 is also a solid the per-solid gate never saw"
+            );
+        }
+        (Ok(StepImport::Wireframe { .. }), Wireframe) => {}
+        (Err(e), Refused(fragment)) => {
+            let msg = e.render();
+            assert_adoption_reading(who, &e, exposure);
+            assert!(
+                test_utils::pinned_text::reads(&msg, fragment),
+                "refused for a DIFFERENT reason than the table records (want a message \
+                 reading as {fragment:?}): {msg}"
+            );
+        }
+        (got, want) => {
+            let got = match got {
+                Ok(StepImport::Solid { .. }) => "a solid".to_owned(),
+                Ok(StepImport::Wireframe { .. }) => "a wireframe".to_owned(),
+                Err(e) => format!("a refusal: {}", e.render()),
+            };
+            panic!("disposition changed — want {want:?}, got {got}")
+        }
     }
 }
 

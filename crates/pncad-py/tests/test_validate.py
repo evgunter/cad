@@ -50,6 +50,7 @@ evidence it is not.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -61,7 +62,7 @@ from pncad import (
     Frame,
     LoftMatch,
     Node,
-    Open,
+    start,
     Settle,
     Start,
     StationMove,
@@ -475,19 +476,21 @@ class TestTheRefusalsShape(unittest.TestCase):
         """The claim the sequence exists for: ONE raise, several arms,
         each named.
 
-        A cylinder standing half over a slab's edge, gathered by
-        `product`, reaches two: the flat seat under the cylinder is an
-        unrecorded contact, as one patch. The slab's side meets the
-        cylinder's wall at the two points where the rim crosses the
-        edge, a pair that the census can neither examine nor
-        definitely clear, refused as undecidable rather
-        than silently not looked at. Before this the two differed only
+        A cylinder standing on a slab beside a taller one, its wall
+        tangent to the taller one's side, gathered by `product`,
+        reaches two: the flat seat under the cylinder is an
+        unrecorded contact, as one patch. The wall and the side touch
+        along a line above the seat, a pair that the census can
+        neither examine nor definitely clear, refused as undecidable
+        rather than silently not looked at. Before this the two differed only
         in prose.
         """
         doc = Doc()
-        seat = slab(doc, (0 * m, 2 * m), (0 * m, 2 * m), 1 * m)
-        post = cylinder(doc, (2 * m, 1 * m), 0.4 * m, 0.5 * m)
+        seat = slab(doc, (0 * m, 2 * m), (0 * m, 1.4 * m), 1 * m)
+        tall = slab(doc, (0 * m, 2 * m), (1.4 * m, 2 * m), 2 * m)
+        post = cylinder(doc, (1 * m, 1 * m), 0.4 * m, 0.5 * m)
         doc.place(seat, doc.world)
+        doc.place(tall, doc.world)
         placed(doc, post, lift(1 * m))
         assemble_world_copies(doc)
         gathered = product(doc, evaluate(doc))
@@ -508,7 +511,7 @@ class TestTheRefusalsShape(unittest.TestCase):
             {"conformal_patch"},
         )
         # The payload rides only where the arm carries one. The pair left
-        # undecided is the wall and the slab's side, or the two parts.
+        # undecided is the wall and the taller slab's side, or two parts.
         undecided = {("face", "face"), ("solid", "solid")}
         for finding in refusal.findings:
             with self.subTest(variant=finding.variant):
@@ -584,6 +587,14 @@ class TestTheRefusalsShape(unittest.TestCase):
 
 
 def stacked_loft(doc, sections, length, radius):
+    """[`stacked_loft_node`]'s body."""
+    node = stacked_loft_node(doc, sections, length, radius)
+    run = evaluate(doc)
+    assert run.succeeded(node), "the loft fixture evaluates"
+    return run.value(node).body()
+
+
+def stacked_loft_node(doc, sections, length, radius):
     """A loft up its first section's own +z through `sections` closed
     loops, `length` long, the loop at station `t` given by `radius(t)`.
 
@@ -601,10 +612,7 @@ def stacked_loft(doc, sections, length, radius):
                 [StationMove.slide("z", Formula.length_in(length * t, m))],
             )
         )
-    node = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(1)))
-    run = evaluate(doc)
-    assert run.succeeded(node), "the loft fixture evaluates"
-    return run.value(node).body()
+    return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(1)))
 
 
 def polygonal_loft():
@@ -614,7 +622,7 @@ def polygonal_loft():
     def square(t):
         half = (0.024 * (1 - t) + 0.012 * t) * m
         return (
-            Open.at((-half, -half))
+            start((-half, -half))
             .line_to((half, -half))
             .line_to((half, half))
             .line_to((-half, half))
@@ -663,21 +671,24 @@ def _least_eps():
 
 _UNMET_RESOLUTION = """
 import json, math, os
-from pncad import Doc, Settle, ValidationError, circle_split, m, rad
-from test_validate import stacked_loft
+from pncad import Doc, Node, Settle, ValidationError, circle_split, evaluate, m, rad
+from placing import plane_on
+from test_validate import stacked_loft_node
 
 f = 64.0 / 64000.0
 r0, r1 = 11980.8 * f, 5990.4 * f
-body = stacked_loft(
-    Doc(),
-    2,
-    64.0,
-    lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
+radius = lambda t: r0 * (1 - t) + r1 * t
+doc = Doc()
+tube = stacked_loft_node(
+    doc, 2, 64.0, lambda t: circle_split((0.0 * m, 0.0 * m), radius(t) * m, 2, 0.0 * rad)
 )
-meas = body.mass_properties(Settle.resolution(1024.0 * float(os.environ["CAD_TOLERANCE_EPS"]) / 8.0 * m).within(64.0))
+cut = doc.insert(Node.split(tube, plane_on(doc, tube, (0, 0, 20), (0, 0, 1))))
+body, _below = evaluate(doc).value(cut).split()
+r0, length = radius(20.0 / 64.0), 44.0
+meas = body.mass_properties(Settle.resolution(float(os.environ["CAD_TOLERANCE_EPS"]) * m).within(64.0))
 e = meas.enclosure
 said = {
-    "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
+    "frustum": math.pi * length * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
     "stop": meas.stop,
     "verdict": meas.verdict,
     "bracket": [e.volume - e.volume_pad, e.volume + e.volume_pad],
@@ -745,6 +756,31 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
         self.assertEqual(once.volume_pad, twice.volume_pad)
         self.assertEqual(once.area_pad, twice.area_pad)
 
+    def test_a_mass_repr_shows_each_number_with_its_half_width(self):
+        """A certified measurement is an enclosure, so a repr never
+        prints its middle alone. A round loft's walls are quadrature
+        faces, so its half-widths are not zero."""
+        body = stacked_loft(
+            Doc(),
+            2,
+            1.0,
+            lambda t: circle_split((0.0 * m, 0.0 * m), (1.0 - 0.5 * t) * m, 2, 0.0 * rad),
+        )
+        measured = body.mass_properties(PINNED)
+        props = measured.enclosure
+        self.assertGreater(props.volume_pad, 0.0)
+        self.assertGreater(props.area_pad, 0.0)
+        shown = re.fullmatch(
+            r"MassProperties\(volume=(\S+) ± (\S+) m\^3, surface_area=(\S+) ± (\S+) m\^2\)",
+            repr(props),
+        )
+        self.assertIsNotNone(shown, repr(props))
+        self.assertEqual(
+            [float(number) for number in shown.groups()],
+            [props.volume, props.volume_pad, props.surface_area, props.area_pad],
+        )
+        self.assertIn("±", repr(measured))
+
     def test_the_gate_is_the_third_rung_and_not_the_fourth(self):
         """Which gate this door runs, pinned on the one body where the
         two rungs disagree.
@@ -769,16 +805,15 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
         """An unmet resolution is the bracket, not a refusal, inside the box.
 
         A body can be tier-3 VALID (its volume's SIGN is definite, which
-        is all check 7 reads) and still stop short of a resolution: a
-        rational wall stops at the budget, its removable width still
-        dominant there. The reporting target is `1024 * eps`, a LENGTH that
-        shrinks with the run's tolerance; at the least eps a run admits
-        (`.config/least-eps`) the 64 m tapered tube meets that target
-        since its walls are quarter turns, so the row asks for an eighth
-        of it, `128 * eps`, where it stops (at the default eps only a part
-        far past the session box does). The resolution is a property of
-        today's meter, as the sweep crate's `TUBE` scale is: a change to
-        the quadrature or to how a wall is cut moves it. The door answers the bracket it reached, with the stop
+        is all check 7 reads) and still stop short of a resolution: a CUT
+        rational wall is read in rounds, and stops at the budget with its
+        removable width still dominant. (An uncut one is read once along
+        its strips, to its rounding, and meets any resolution it can.) The
+        body is a 64 m tapered tube split by a plane 20 m up, the part
+        above it, asked for the least eps a run admits
+        (`.config/least-eps`) as its resolution. That it stops there is a
+        property of today's meter: a change to how a cut wall is read
+        moves it. The door answers the bracket it reached, with the stop
         that says why; a deciding predicate run out on the same walls is
         the refusal half of the same door, `undecided` carrying its bracket
         and its stop. Both read against the frustum the walls sit around.

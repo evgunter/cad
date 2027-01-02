@@ -2,7 +2,7 @@
 id: bypiece
 kind: program
 title: BYPIECE — an op over an assembly answers piece by piece, and only for what it made
-status: active
+status: ready
 opened: 2026-12-06
 group: api/assembly
 prefix: bypiece/
@@ -15,11 +15,8 @@ made** (Ev, PR 7068, decision 3; `docs/DESIGN.md` `[topology.tiers]`,
 `[operations.operators]`, `[topology.records]`).
 
 The unit is `an-op-over-an-assembly-answers-only-for-what-it-made`
-(P1). Its first facts are read and its piece (F), probes through the
-document doors, landed in PR 8482: no silent wrong answer, and four
-refusals of valid ops over an overlapping `⊔`, two of them this track's
-own rows (the kernel Boolean of a body whose solids overlap; the split
-of a tee) and two on SHELL's and BAND's slates. The row's own section
-cuts the remaining work into pieces A–E.
+(P1). Its own section cuts the work into pieces A–F. A, B, D and F are
+done. C, the editor's own distribution, and E, a union of pieces that
+overlap, are left.
 
 Slate and order: `plan.md`.

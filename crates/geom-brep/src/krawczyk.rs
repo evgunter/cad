@@ -2,7 +2,7 @@
 //! arithmetic: the pieces the SSI lane's boxes in ℝ⁴ (a face held, three
 //! free coordinates) and the curve × face table's spline-face arm (the
 //! state `(t, u, v)`) share, and the dimension-free ones (the midpoint,
-//! the inverse) an analytic pair's tangency system in ℝ⁴ reads too
+//! the inverse, one step) an analytic pair's tangency system in ℝ⁴ reads too
 //! (`ssi::crossing`).
 //!
 //! For `F: ℝ³ → ℝ³` over a box `X` with midpoint `m`, `J(X)` an enclosure
@@ -56,38 +56,42 @@ pub(crate) fn midpoints<const R: usize, const C: usize>(m: &[[Interval; C]; R]) 
     m.map(|row| midpoint(&row))
 }
 
-/// The inverse of an `N×N` matrix by Gauss–Jordan elimination with
-/// partial pivoting, `None` where it is singular or not finite: a
-/// selection, the operator's `Y` needing only to be some matrix, its
-/// soundness coming from the enclosures it multiplies. [`inverse3`]'s
-/// closed form is the ℝ³ lanes'.
+/// The inverse of an `N×N` matrix
+/// ([`geom_core::linalg::gauss_jordan::invert`]), `None` where it is
+/// singular or not finite: a selection, the operator's `Y` needing only to
+/// be some matrix, its soundness coming from the enclosures it multiplies.
+/// [`inverse3`]'s closed form is the ℝ³ lanes'.
 pub(crate) fn inverse<const N: usize>(mut m: [[f64; N]; N]) -> Option<[[f64; N]; N]> {
-    let mut inv: [[f64; N]; N] =
-        core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
-    for col in 0..N {
-        let pivot = (col..N).max_by(|&a, &b| m[a][col].abs().total_cmp(&m[b][col].abs()))?;
-        let p = m[pivot][col];
-        if !p.is_finite() || p == 0.0 {
-            return None;
+    let mut inv = [[0.0; N]; N];
+    geom_core::linalg::gauss_jordan::invert(&mut m, &mut inv).then_some(inv)
+}
+
+/// **The operator's one step**, in any dimension: `m − y·f + (I − y·jac)·d`,
+/// for the box `m + d`, `f` an enclosure of `F` at `m`, `jac` of `J` over
+/// the box and `y` any real matrix. Where `F` hangs on a parameter as well,
+/// `f` holds it over the parameter's whole range, and each value of it has
+/// its solutions in the image.
+pub(crate) fn step<const N: usize>(
+    y: &[[f64; N]; N],
+    m: [Interval; N],
+    f: [Interval; N],
+    jac: &[[Interval; N]; N],
+    d: [Interval; N],
+) -> [Interval; N] {
+    core::array::from_fn(|r| {
+        let mut v = m[r];
+        for c in 0..N {
+            v = v - Interval::point(y[r][c]) * f[c];
         }
-        m.swap(col, pivot);
-        inv.swap(col, pivot);
-        for j in 0..N {
-            m[col][j] /= p;
-            inv[col][j] /= p;
-        }
-        for row in 0..N {
-            if row == col {
-                continue;
+        for c in 0..N {
+            let mut yj = Interval::point(if r == c { 1.0 } else { 0.0 });
+            for q in 0..N {
+                yj = yj - Interval::point(y[r][q]) * jac[q][c];
             }
-            let factor = m[row][col];
-            for j in 0..N {
-                m[row][j] -= factor * m[col][j];
-                inv[row][j] -= factor * inv[col][j];
-            }
+            v = v + yj * d[c];
         }
-    }
-    inv.iter().flatten().all(|x| x.is_finite()).then_some(inv)
+        v
+    })
 }
 
 /// **The operator's image** of the box `x` (module docs), `f` an
@@ -103,19 +107,11 @@ pub(crate) fn image(
     let d: [Interval; 3] =
         core::array::from_fn(|k| Interval::from_bounds(x[k].0, x[k].1) - Interval::point(m[k]));
     let mut out = x;
-    for r in 0..3 {
-        let mut v = Interval::point(m[r]);
-        for c in 0..3 {
-            v = v - Interval::point(y[r][c]) * f[c];
-        }
-        for c in 0..3 {
-            let mut yj = Interval::point(if r == c { 1.0 } else { 0.0 });
-            for q in 0..3 {
-                yj = yj - Interval::point(y[r][q]) * jac[q][c];
-            }
-            v = v + yj * d[c];
-        }
-        out[r] = v.ends()?.pair();
+    for (side, v) in out
+        .iter_mut()
+        .zip(step(&y, m.map(Interval::point), f, jac, d))
+    {
+        *side = v.ends()?.pair();
     }
     Some(out)
 }

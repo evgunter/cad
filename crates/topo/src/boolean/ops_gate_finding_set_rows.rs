@@ -142,6 +142,7 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
         // The op returns the one row the record cites.
         rows: 1,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        operands: None,
     };
     let jointed: Vec<HalfEdgeKey> = base
         .half_edges
@@ -251,6 +252,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
         contacts,
         rows,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        operands: None,
     };
     let body = crate::AtRestBody::into_body(body);
     match super::gate(body.clone(), &held(rows - 1), band, tol) {
@@ -267,5 +269,79 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
     }
     if let Err(e) = super::gate(body, &held(rows), band, tol) {
         panic!("every row its records cite returned, the body finishes: {e:?}");
+    }
+}
+
+/// **A pair of the result is parted at rest only where every two faces it
+/// came from are**: each of its faces is merged from a face of either piece,
+/// and the first two that they came from stand apart. Red where only one of
+/// the two is asked, where an area found or left unread in the operand
+/// clears it, or where one operand answers for the other.
+#[test]
+fn a_joined_pair_is_apart_only_where_every_two_faces_it_came_from_are() {
+    use crate::boolean::Operand;
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let records: &'static crate::ContactRecords = Box::leak(Box::default());
+    let square = |x: f64| [(x, 0.0), (x + 1.0, 0.0), (x + 1.0, 1.0), (x, 1.0)];
+    // A plate with a brick at the plate's top, `x` along it, and the rows of
+    // the two merged faces.
+    let pieces = |x: f64| {
+        let low = crate::test_support::prism_z::<f64>(&square(0.0), 0.0, 1.0, tol);
+        let high = crate::test_support::prism_z::<f64>(&square(x), 1.0, 2.0, tol);
+        let mut both = low.body.clone();
+        let keys = crate::graft_disjoint_all_keyed(&mut both, &high.body).unwrap();
+        let of = |f| (keys.face(f).unwrap(), 1);
+        let low = [(low.bottom_face, 0), (low.top_face, 0)];
+        (both, low, [of(high.top_face), of(high.bottom_face)])
+    };
+    let rows = |side, (both, low, high): &(Body<f64>, [(_, i32); 2], [(_, i32); 2])| {
+        let row = |&(f, _): &(crate::FaceKey, i32)| (side, both.solid_of_face(f).unwrap(), f);
+        // The plate's underside and the brick's; the brick's top and the
+        // plate's.
+        [
+            vec![row(&low[0]), row(&high[1])],
+            vec![row(&high[0]), row(&low[1])],
+        ]
+    };
+    let sliver = 1.0 - 5.0 * band.zero();
+    let apart = pieces(3.0);
+    // Two faces of the result, which nothing here reads.
+    let (x, y) = {
+        let mut keys = apart.0.faces().map(|(f, _)| f);
+        (keys.next().unwrap(), keys.next().unwrap())
+    };
+    for (what, a, b, want) in [
+        ("both apart", &apart, None, true),
+        ("the second rests", &pieces(0.5), None, false),
+        ("the second is not read", &pieces(sliver), None, false),
+        ("apart in either operand", &apart, Some(&apart), true),
+        ("rests in the other", &apart, Some(&pieces(0.5)), false),
+        ("unread in the other", &apart, Some(&pieces(sliver)), false),
+    ] {
+        let mut from = std::collections::BTreeMap::new();
+        let [mut xs, mut ys] = rows(Operand::A, a);
+        if let Some(b) = b {
+            let [more_x, more_y] = rows(Operand::B, b);
+            xs.extend(more_x);
+            ys.extend(more_y);
+        }
+        from.insert(x, xs);
+        from.insert(y, ys);
+        let mut held = super::Held {
+            joined: super::CameFrom { from },
+            contacts: records,
+            rows: 0,
+            records: [Box::leak(Box::default()), Box::leak(Box::default())],
+            operands: super::Pass::First.uncut([&a.0, &b.unwrap_or(a).0]),
+        };
+        let shown = |held: &super::Held<'_, f64>| {
+            let shown = held.apart_at_rest(core::iter::once([x, y]), band, tol);
+            shown.contains(&[x, y])
+        };
+        assert_eq!(shown(&held), want, "{what}");
+        let cuts = super::CutsPerOperand::default();
+        held.operands = super::Pass::CutIn(&cuts).uncut([&a.0, &b.unwrap_or(a).0]);
+        assert!(!shown(&held), "{what}: with the operands cut in");
     }
 }

@@ -20,7 +20,7 @@
 //! radial, and carries that distance along the arc scaled by the axes'
 //! ratio, which the semi-axes' term holds only within `64·speed_lo` of
 //! the origin
-//! (`work/conic/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
+//! (`work/curve/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
 
 use geom::Curve3;
 use geom_core::SpanLocate;
@@ -40,11 +40,14 @@ use geom::carrier_speed::speed_hi;
 ///   times the length of those terms. No closed form is derived for
 ///   it. `the_resolution_bounds_each_section_tables_carrier` holds the
 ///   whole allowance (this bound plus the coordinates' `4ε·|p|`) at ten
-///   times the exact miss on every kind the tables mint a conic or a line
-///   for. At 32 the worst miss is `0.081` of it (a cylinder's ellipse,
+///   times the exact miss on every other kind the tables mint a conic or a
+///   line for. At 32 the worst miss is `0.081` of it (a cylinder's ellipse,
 ///   held on its arc; a sphere's circle `0.080`); at 16 those reach past
 ///   `0.1` and the row reds, so 32 is the smallest
 ///   power of two that keeps that tenfold margin, not a derived count.
+///   A spheroid's section is held at four times (`the_resolution_bounds_a_spheroids_sections`): one small beside the
+///   spheroid is built from a centre as far off as the radii, and what it
+///   misses by is that centre's rounding (`0.22`, at the ratio 100).
 const RESOLUTION_ROUNDINGS: f64 = 32.0;
 
 /// **`carrier`'s resolution over `t0 ..= t1`** (metres): the
@@ -78,8 +81,9 @@ mod tests {
     use crate::Reach;
     use crate::exact_q::Q;
     use crate::intersect::{
-        PlaneConeSection, PlaneCylinderSection, PlaneSphereSection, PlaneTorusSection,
-        plane_cone_section, plane_cylinder_section, plane_sphere_section, plane_torus_section,
+        PlaneConeSection, PlaneCylinderSection, PlaneSphereSection, PlaneSpheroidSection,
+        PlaneTorusSection, plane_cone_section, plane_cylinder_section, plane_sphere_section,
+        plane_spheroid_section, plane_torus_section,
     };
 
     fn band() -> Band {
@@ -124,12 +128,22 @@ mod tests {
                 let r = Q::of(radius.get());
                 (dd.sub(&r.mul(&r)), (p - center).norm() + radius.get())
             }
-            Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
+            Surface::Spheroid { frame, radii } => {
+                // ρ⊥²·c² + h²·a² − a²·c², at the length of its gradient.
+                let (center, axis) = (frame.origin(), frame.axis());
+                let (dd, hh) = split(p, center, axis);
+                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+                let (aa, cc) = (Q::of(a).mul(&Q::of(a)), Q::of(c).mul(&Q::of(c)));
+                let form = dd.sub(&hh).mul(&cc).add(&hh.mul(&aa)).sub(&aa.mul(&cc));
+                let (perp, h) = ((p - center).cross(axis).norm(), (p - center).dot(axis));
+                (form, 2.0 * (perp * c * c).hypot(h * a * a))
+            }
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
                 // ρ⊥²·cos²α − h²·sin²α = (ρ⊥ cos α − h sin α)(ρ⊥ cos α + h sin α),
                 // its first factor the distance to the nappe.
                 let (dd, hh) = split(p, apex, axis);
-                let (s, c) = slope.sin_cos();
+                let (s, c) = cone.slope().sin_cos();
                 let (cc, ss) = (Q::of(c).mul(&Q::of(c)), Q::of(s).mul(&Q::of(s)));
                 let perp = (p - apex).cross(axis).norm() / axis.norm();
                 let h = (p - apex).dot(axis) / axis.norm();
@@ -296,14 +310,14 @@ mod tests {
         }
         worst.push(("cylinder", w));
 
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
         for f in [0.0, 0.3, 0.9, 0.999, 0.99999] {
@@ -379,6 +393,38 @@ mod tests {
         for (kind, ratio) in worst {
             assert!(ratio < 0.1, "{kind}: a miss at {ratio} of the bound");
         }
+    }
+
+    /// **The resolution bounds every ellipse the table mints on a spheroid**,
+    /// as [`the_resolution_bounds_each_section_tables_carrier`] holds the other
+    /// kinds: near-round ones and ones a hundred times as long as wide, cut from
+    /// square to their axis to along it, through the middle and near the edge.
+    /// Each miss lies under a quarter of its allowance.
+    #[test]
+    fn the_resolution_bounds_a_spheroids_sections() {
+        let mut w = 0.0_f64;
+        for (a, c) in [(1.3, 1.95), (1.3, 0.8), (1.0, 100.0), (100.0, 1.0)] {
+            let at = Point3::new(0.2, -0.1, 0.3);
+            let axis = Vec3::new(0.6, 0.0, 0.8);
+            let egg = Surface::Spheroid {
+                frame: geom::Frame::new(at, axis, Vec3::unit_y()),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            for tilt in [0.0_f64, 1e-2, 0.7, 1.5, core::f64::consts::FRAC_PI_2] {
+                let n = axis * tilt.cos() + Vec3::unit_y() * tilt.sin();
+                let support = (a * tilt.sin()).hypot(c * tilt.cos());
+                for part in [0.0, 0.6, -0.99] {
+                    let cut = plane(at + n * (support * part), n);
+                    match plane_spheroid_section(&cut, &egg, band()).unwrap() {
+                        PlaneSpheroidSection::Parallel(k) | PlaneSpheroidSection::Aslant(k) => {
+                            w = w.max(sweep(&k, [&cut, &egg]));
+                        }
+                        other => panic!("({a}, {c}) at {tilt}, {part}: {other:?}"),
+                    }
+                }
+            }
+        }
+        assert!(w < 0.25, "a miss at {w} of the bound");
     }
 
     /// Whether `carrier`'s point at `t` stands within `bound` metres of
@@ -485,10 +531,10 @@ mod tests {
         let half = 0.4_f64;
         let axis = Vec3::new(0.1, -0.2, -1.0).normalize();
         let apex = Point3::new(0.2, 0.1, 2.0);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         let parabolic = core::f64::consts::FRAC_PI_2 - half;
         for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
             for _ in 0..12 {

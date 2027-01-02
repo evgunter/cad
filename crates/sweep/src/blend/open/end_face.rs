@@ -32,10 +32,11 @@
 //!    `face_a`-side rim remnant, and `kev` the `face_b`-side remnant —
 //!    now a spur — together with `V`.
 //!
-//! **What the cut-off takes from `C`, metered first.** On either side
-//! `C` loses the sliver: on the convex side it is cut away with the
-//! material beyond the band, on the concave side the band's fill covers
-//! it. Every other edge of `C` stays where it was, so each is metered
+//! **What the cut-off changes on `C`, metered first.** Where `C`'s corner
+//! at `V` points out, `C` loses the sliver: a convex edge's band cuts it
+//! away, and a concave one's fill covers it. Where the corner points in,
+//! the sliver lies beyond `C`, which gains it: the top that a fill ends
+//! in, and the wall that a cut lays bare ([`end_takes`]). Every other edge of `C` stays where it was, so each is metered
 //! before any mutation against a region that encloses the sliver
 //! ([`CapSliver`]), whichever the band's convexity, and a cycle not
 //! clear of it is read against the sliver itself: wholly inside it,
@@ -43,7 +44,7 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{Convexity, EdgeCurveSpec};
 use geom_core::UnitVec3;
 use geom_core::k_stats::TestSite;
 use geom_core::scalar_map::resting_on;
@@ -54,7 +55,7 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use crate::blend::arms::frame_along;
 use crate::blend::band_end::EndSection;
-use crate::blend::battery::cap_incidence;
+use crate::blend::battery::{cap_incidence, outward};
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
@@ -63,8 +64,8 @@ use crate::blend::surgery::{
     split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{
-    BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
-    classify_reported,
+    BlendDecision, BlendError, BlendSite, ClassifiedMargin, Link, UnbuiltEnd,
+    carrier_frame_refused, classify_reported,
 };
 
 /// **What a round section is placed about**: a point of the band's
@@ -746,7 +747,7 @@ fn conic_off_segment<T: Bounds>(
 // cut-off, reading brackets only through the piece meters and seam_split_param's window test
 #[expect(
     clippy::disallowed_methods,
-    reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
+    reason = "two conics compared through one's centre: owed one's level along the other's position (work/curve/two-conics-are-compared-through-three-doors.md)"
 )]
 fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
@@ -1198,7 +1199,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
             edge,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         })),
     }
 }
@@ -1309,6 +1310,54 @@ pub(in crate::blend) struct CutRims {
     pub(in crate::blend) b: SplitFragments,
 }
 
+/// **Whether a band's end takes from the end face `face` at `v`, or gives to
+/// it.** The face's corner there is the blended edge's wedge where that edge
+/// runs into the solid behind the face, and what the wedge leaves where it runs
+/// out in front. At a corner that points out the end curve crosses the face, so
+/// the band cuts a part of it off or covers it; at one that points in, it runs
+/// beyond the face. So an edge's convexity alone does not say: a fill gives to
+/// the top it ends in, and covers a part of the wall or floor it ends at.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when a cell does not resolve;
+/// [`BlendError::UnsupportedGeometry`] where the side does not read, which the
+/// battery's classification of the end as transverse leaves no route to.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
+fn end_takes<T: Decide + Bounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    v: VertexKey,
+    link: &Link<T>,
+) -> Result<bool, BlendError> {
+    let crease = link.edge();
+    let at = point_of(body, v).ok_or_else(|| unresolved(EntityId::Vertex(v), "a band's end"))?;
+    let out = outward(body, face, at)
+        .map_err(|miss| surface_missed(face, "a cut-off's end face's stored surface", miss))?;
+    let (start, _) = body
+        .edge_vertices(crease)
+        .ok_or_else(|| unresolved(EntityId::Edge(crease), "a blended edge"))?;
+    let (carrier, (t0, t1)) = stored_piece(body, crease)?;
+    let leaves = if start == v {
+        carrier.deriv(t0)
+    } else {
+        -carrier.deriv(t1)
+    };
+    let ahead = leaves.dot(out).ends();
+    let into = match ahead.map(|x| (x.lo() > 0.0, x.hi() < 0.0)) {
+        Some((true, _)) => false,
+        Some((_, true)) => true,
+        _ => {
+            return Err(unbuilt_geometry(
+                EntityId::Edge(crease),
+                "the side of its end face that a blended edge leaves on",
+            ));
+        }
+    };
+    Ok(into == (link.convexity == Convexity::Convex))
+}
+
 /// **Carve step 1 at one end**: split both rims at their feet, then
 /// `mef` the end curve across the end face between them, in the end
 /// face's cycle that carries the old vertex. Returns the split rims and
@@ -1328,12 +1377,12 @@ pub(in crate::blend) struct CutRims {
 pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     end: &EndCut<T>,
-    crease: EdgeKey,
-    (face_a, face_b): (FaceKey, FaceKey),
+    link: &Link<T>,
     rec: &mut BlendNaming,
     tol: Tol,
 ) -> Result<(CutRims, DescribedEdge<T>), BlendError> {
     let v = end.vertex;
+    let (crease, face_a, face_b) = (link.edge(), link.face_a, link.face_b);
     // Live, not planned: an earlier carve on the same end face may have
     // split the rim this end shares with it.
     let (rim_a, rim_b, face) = end_rims(body, v, crease, face_a, face_b)?;
@@ -1369,6 +1418,13 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("end cut-off mef", e))?;
     rec.arcs.push((created.edge, v, crease));
+    // What the cut runs round is the end face's own, or it lies beyond the
+    // face's old corner, which the face then reaches.
+    if end_takes(body, end.face, v, link)? {
+        rec.cut_part(body, &created, (crease, link.convexity));
+    } else {
+        rec.grown.push(end.face);
+    }
     Ok((
         CutRims { a, b },
         (
@@ -1837,7 +1893,7 @@ mod tests {
             (
                 Curve3::Line(geom::Line {
                     origin: o,
-                    dir: geom_core::UnitVec3::squared(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }),
                 (0.0, d.norm()),
             )

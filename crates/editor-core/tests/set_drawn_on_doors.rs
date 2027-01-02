@@ -17,8 +17,7 @@ use crate::intent_s6_c_trace::{RADIUS, boss_on, boss_steps, cylinder, eval};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, Operand, Orientation,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, SlotId, SlotValue,
-    VarId,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SignedAxis, SlotId, SlotValue, VarId,
 };
 use geom_core::Tol;
 
@@ -97,7 +96,8 @@ fn rich() -> Rich {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -146,7 +146,15 @@ fn free_to_datum_and_back_is_the_document_it_was() {
     let r = rich();
     let top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(r.block_copy)),
-        vec![fixture::fname(r.block, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            r.block,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                r.block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let (doc, _datum, frame) = datum_on(r.doc, top);
     let applied = editor_core::apply(
@@ -200,7 +208,15 @@ fn a_datum_reading_the_profile_through_a_chain_cycles() {
     let r = rich();
     let boss_top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(r.boss_copy)),
-        vec![fixture::fname(r.boss, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            r.boss,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                r.boss,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let (doc, _a, a_frame) = datum_on(r.doc, boss_top);
     let (doc, b, b_frame) = bare_datum(doc, VarId::WORLD);
@@ -255,7 +271,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -270,7 +286,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::Read(Operand::Var(datum_frame)),
+            value: SlotValue::from(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     )
@@ -322,7 +338,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -332,7 +348,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::Read(Operand::Var(datum_frame)),
+            value: SlotValue::from(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     );
@@ -350,7 +366,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -381,7 +397,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
         &scene.doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(boss_steps())],
+                loops: vec![LoopProgram::Chain(boss_steps()).into()],
                 ids: Vec::new(),
                 on: None,
             })),

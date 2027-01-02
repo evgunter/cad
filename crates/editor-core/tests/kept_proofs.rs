@@ -220,8 +220,14 @@ fn by_values(
 
 /// The cap at `end` of the block `extrude`, read in `body`, a copy of it
 /// or itself.
-fn cap(body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
-    Operand::select(body, vec![fname(extrude, RoleSeg::Cap(end))])
+fn cap(doc: &ProfileDoc, body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
+    Operand::select(
+        body,
+        vec![fname(
+            extrude,
+            editor_core::test_support::cap_role(doc, extrude, end, geom_core::Tol::witness()),
+        )],
+    )
 }
 
 /// A copy of the block `body` resting by one mate on the top of `on`, a
@@ -235,8 +241,8 @@ fn resting(
     let source = editor_core::BodyRead::plain(fixture::body_read(&doc, body.into()));
     let (doc, placed) = insert(doc, fixture::stood(source));
     let mate = fixture::rest(
-        cap(body, body, CapEnd::Start),
-        cap(on, extrude, CapEnd::End),
+        cap(&doc, body, body, CapEnd::Start),
+        cap(&doc, on, extrude, CapEnd::End),
     );
     let values = [
         (Coord::slide(TargetAxis::X), len(x)),
@@ -629,7 +635,7 @@ fn a_part_is_compared_as_the_document_that_was_read() {
     let (doc, _) = insert(doc, fixture::mated_instance(part_ref));
     let (doc, upper) = insert(doc, fixture::mated_instance(part_ref));
     let opts = with_resolver(store);
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &opts);
     let doc = fixture::assemble_world_copies(doc);
     let rest = rows(&doc, &opts)
@@ -689,7 +695,7 @@ fn a_member_on_a_part_asks_again_the_rows_of_its_union() {
         doc.clone(),
         Node::instantiate_part(part_ref, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &opts);
     let doc = edited(
         &doc,
@@ -1003,10 +1009,13 @@ fn a_member_left_out_of_a_list_asks_again_the_rows_of_its_union() {
 /// its wall.
 fn disc(r: &mut crate::corpus::Recorder) -> (RecipeNodeId, editor_core::StableName) {
     let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Circle {
-            centre: fixture::len2([0.0, 0.0]),
-            radius: len(0.5),
-        }],
+        loops: vec![
+            editor_core::LoopProgram::Circle {
+                centre: fixture::len2([0.0, 0.0]),
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -1034,7 +1043,7 @@ fn ring(r: &mut crate::corpus::Recorder, inner: f64, outer: f64) -> crate::corpu
     let two = |[x, y]: [f64; 2]| [len(x), len(y)];
     let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
     let steps = vec![
-        ProgramStep::At(two([inner, 0.0])),
+        ProgramStep::Start(two([inner, 0.0])),
         to([outer, 0.0]),
         to([outer, 1.0]),
         to([inner, 1.0]),
@@ -1193,7 +1202,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
         DrawnOn, DrawnPiece, LoopProgram, PieceRole, ProfileProgram, pose2::Pose2Def,
     };
     let drawn = |points: &[[f64; 2]], frame: VarId| {
-        let mut steps = vec![editor_core::ProgramStep::At(fixture::len2(points[0]))];
+        let mut steps = vec![editor_core::ProgramStep::Start(fixture::len2(points[0]))];
         steps.extend(points[1..].iter().map(|&to| {
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(fixture::len2(to)))
         }));
@@ -1201,7 +1210,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
             editor_core::ProgramTarget::Start,
         ));
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::Var(frame),
@@ -1295,7 +1304,7 @@ fn scene(part: DocRef) -> Scene {
     let (doc, lone) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
     let (doc, _) = insert(doc, fixture::mated_instance(part));
     let (doc, upper) = insert(doc, fixture::mated_instance(part));
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &EvalOptions::default());
     let doc = fixture::assemble_world_copies(doc);
     // An instance in the first stack's space, for its union to take in.
@@ -1304,7 +1313,7 @@ fn scene(part: DocRef) -> Scene {
         doc,
         Node::instantiate_part(part, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &EvalOptions::default());
     let profiles = doc
         .ids()
@@ -1525,7 +1534,15 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
                 own if own.at.is_empty() => own,
                 own => editor_core::BodyRead::indexed(own.read, place),
             };
-            let top = fname(posts.post, RoleSeg::Cap(CapEnd::End));
+            let top = fname(
+                posts.post,
+                editor_core::test_support::cap_role(
+                    doc,
+                    posts.post,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            );
             let source = editor_core::BodyRead::plain(Operand::Node(posts.post));
             let Ok(placed) = doc.apply(
                 &DocEdit::InsertNode {
@@ -1538,7 +1555,7 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
             };
             let body = placed.record.minted.expect("a node was inserted");
             let mate = fixture::rest(
-                cap(posts.post, posts.post, CapEnd::Start),
+                cap(doc, posts.post, posts.post, CapEnd::Start),
                 Operand::select(on, vec![top]),
             );
             let zero = |dim| Formula::zero(dim);
@@ -1833,13 +1850,13 @@ mod review_10773_b {
         let drawn = |points: &[[f64; 2]]| {
             let steps = (points.iter().enumerate())
                 .map(|(k, &p)| match k {
-                    0 => ProgramStep::At(len2(p)),
+                    0 => ProgramStep::Start(len2(p)),
                     _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
                 })
                 .chain([ProgramStep::LineTo(ProgramTarget::Start)])
                 .collect();
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: Some(DrawnOn {
                     frame: Operand::Var(frame),

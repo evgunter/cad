@@ -25,12 +25,12 @@ use crate::wedge_reach::FacePoints;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EdgeRun {
     first: EdgeKey,
-    rest: Vec<(EdgeTurn, EdgeKey)>,
+    rest: Vec<(RunTurn, EdgeKey)>,
 }
 
 /// The vertex between two pieces of an [`EdgeRun`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EdgeTurn {
+pub struct RunTurn {
     /// The vertex.
     pub vertex: VertexKey,
     /// The crease past it, along the run: before it, the other.
@@ -60,7 +60,7 @@ impl EdgeRun {
     }
 
     /// The vertices between the pieces, in order: one fewer.
-    pub fn turns(&self) -> impl DoubleEndedIterator<Item = EdgeTurn> + '_ {
+    pub fn turns(&self) -> impl DoubleEndedIterator<Item = RunTurn> + '_ {
         self.rest.iter().map(|&(turn, _)| turn)
     }
 
@@ -111,17 +111,22 @@ pub enum PartingRefusal {
 // work-bound: cap — the edge is refused, as `PartingRefusal::Undecided`
 const CUTS: usize = 64;
 
+/// How two faces stand where their corner turns, in words.
+pub(crate) const fn turned(kind: ChangeKind) -> &'static str {
+    match kind {
+        ChangeKind::Fold => "fold back on each other",
+        ChangeKind::Pinch => "pinch to nothing",
+        ChangeKind::Flat => "lie flat",
+    }
+}
+
 impl fmt::Display for PartingRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotFlat { kind, .. } => write!(
                 f,
                 "along an edge the faces turn from a convex corner to a concave one where they {}",
-                match kind {
-                    ChangeKind::Fold => "fold back on each other",
-                    ChangeKind::Pinch => "pinch to nothing",
-                    ChangeKind::Flat => "lie flat",
-                }
+                turned(*kind)
             ),
             Self::Undecided { escalation, .. } => write!(
                 f,
@@ -206,7 +211,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .split_edge(last, change.t, tol)
                 .map_err(PartingRefusal::Split)?;
             last = made.new_edge;
-            let turn = EdgeTurn {
+            let turn = RunTurn {
                 vertex: made.vertex,
                 to: change.to,
             };

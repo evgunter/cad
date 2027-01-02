@@ -60,16 +60,16 @@ use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
-    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
+    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, Halted,
+    HeldNodes, HeldVersion, KeptResults, Label, LoopEntry, LoopProgram, Maintenance, Node, Operand,
     OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
+    RunOf, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
-use pncad::topo::AtRestBody;
+use pncad::topo::{AtRestBody, OpenFaces, Opening, OpeningMode};
 use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
@@ -112,8 +112,9 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
-    Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame,
+    PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
+    ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -315,7 +316,8 @@ pub(crate) fn driven_refusal(
 ///
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
-    parse_in(&doc.var_scope(), text)
+    doc.parse_formula(text)
+        .map_err(|error| ParseRefusal(Box::new(error)))
 }
 
 /// [`parse_text`] over the names `scope` holds.
@@ -384,9 +386,9 @@ fn variable_definition(
 fn carry_unmoved(
     doc: &Doc<ProfileProgram>,
     current: &ProfileProgram,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: &[Vec<Option<StepId>>],
-) -> Vec<LoopProgram<Formula>> {
+) -> Vec<LoopEntry<Formula>> {
     let was: std::collections::HashMap<StepId, (u32, u32)> = current
         .ids
         .iter()
@@ -493,9 +495,9 @@ impl pncad::workspace::VersionSource for HeldParts {
         &self,
         doc_ref: &DocRef,
         tol: Tol,
-    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+    ) -> Result<Option<pncad::workspace::Version>, pncad::workspace::WorkspaceError> {
         Ok(match self.held(doc_ref, tol) {
-            Some(HeldVersion::Version(bytes)) => Some(bytes),
+            Some(HeldVersion::Version(version)) => Some(version),
             Some(HeldVersion::OffPin) | None => None,
         })
     }
@@ -947,7 +949,8 @@ type JudgedAt = (Generation, Option<(Generation, usize)>);
 #[derive(Debug, Clone)]
 pub struct Stood {
     /// Placement → its space and its pose in it.
-    pub copies: std::collections::BTreeMap<RecipeNodeId, (VarId, Frame)>,
+    pub copies:
+        std::collections::BTreeMap<RecipeNodeId, (VarId, pncad::geom_core::RigidMotion<f64>)>,
     /// The scratch evaluation the poses were read off.
     pub evaluation: Arc<Evaluation<f64>>,
     /// Holds on to what that used, for the press.
@@ -961,7 +964,10 @@ impl PartialEq for Stood {
             evaluation,
             _tried: _,
         } = self;
-        *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
+        copies.len() == other.copies.len()
+            && (copies.iter().zip(&other.copies))
+                .all(|((a, p), (b, q))| a == b && p.0 == q.0 && p.1.bit_eq(&q.1))
+            && Arc::ptr_eq(evaluation, &other.evaluation)
     }
 }
 
@@ -996,6 +1002,9 @@ pub struct PlaceHere {
     pub body: crate::placement::OffTargetBody,
     /// The one act.
     pub op: SessionOp,
+    /// The rows each of its mates says
+    /// ([`crate::placement::PlacementProposal::wrote`]).
+    pub wrote: Vec<Vec<usize>>,
     /// What it leaves behind, if anything.
     pub leaves: Option<String>,
 }
@@ -2490,6 +2499,19 @@ impl DocSession {
         })
     }
 
+    /// **What a claim about a mould fails on**, as the picture can draw it
+    /// ([`crate::marks::undercut`]): `None` unless `assertion` is one that
+    /// failed in the run the picture is drawn from, by [`Self::witness`]'s
+    /// gate.
+    pub fn mould_failure(&self, assertion: RecipeNodeId) -> Option<nodes::MouldFailure> {
+        if self.names_ahead_of_the_picture() {
+            return None;
+        }
+        self.name_run()?;
+        let (doc, eval) = self.landed_pair()?;
+        nodes::mould_failure(doc, eval, assertion)
+    }
+
     /// **Whether names are judged by a run the picture is not drawn
     /// from** ([`Self::name_run`]: a door's run of the shown document
     /// while its landing is owed). A reader that maps a held name onto
@@ -3464,6 +3486,18 @@ impl DocSession {
                     Some(nodes::Readout::Clearance(cleared)) => {
                         cleared.faces().into_iter().filter_map(named).collect()
                     }
+                    Some(nodes::Readout::Mould(moulded)) => {
+                        // On the body the claim is of, as its faces are
+                        // named there.
+                        let output = nodes::moulded_body(&run.doc, *id)
+                            .and_then(|body| eval.read_port(body.read));
+                        (moulded.faces().iter())
+                            .map(|name| SiteEntity {
+                                output,
+                                name: Some(name.clone()),
+                            })
+                            .collect()
+                    }
                     _ => Vec::new(),
                 };
                 for entity in nodes::asked_of(&run.doc, *id).into_iter().flat_map(asked) {
@@ -4030,7 +4064,7 @@ impl DocSession {
                 &ignored,
                 self.tol,
             )
-            .unwrap_or(Frame::IDENTITY);
+            .unwrap_or(pncad::geom_core::RigidMotion::identity());
             insert.frame = Some(frame);
             self.landed_inserts.push(insert.space);
             if !frame.is_identity_bits() {
@@ -4653,11 +4687,13 @@ impl DocSession {
             | SessionOp::AddAssertion { .. }
             | SessionOp::AssertQuieting { .. }
             | SessionOp::AssertSolids { .. }
+            | SessionOp::AssertMould { .. }
             | SessionOp::Place { .. }
             | SessionOp::AddPattern { .. }
             | SessionOp::AddFusedPattern { .. }
             | SessionOp::AddFillet { .. }
             | SessionOp::AddShell { .. }
+            | SessionOp::AddDraft { .. }
             | SessionOp::AddChamfer { .. }
             | SessionOp::AddPart { .. }
             | SessionOp::AddInstance { .. }
@@ -4701,6 +4737,10 @@ impl DocSession {
             SessionOp::DrawFree { node } => {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
+            SessionOp::SetOpeningMode { node, mode } => match self.opening_mode_edit(node, mode) {
+                Ok(edit) => self.commit_written(edit),
+                Err(refusal) => OpOutcome::refused(refusal),
+            },
             // The node changed is what the person is at, whatever they
             // picked for it.
             SessionOp::Repick { node, slot, pick } => {
@@ -4782,6 +4822,7 @@ impl DocSession {
                 relation,
                 bound,
             } => self.assert_solids(of, relation, bound),
+            SessionOp::AssertMould { of, pull, claim } => self.assert_mould(of, &pull, claim),
             SessionOp::Place { body, target, name } => self.place(body, target, name),
             SessionOp::AddPattern { input, count, rule } => {
                 self.add_pattern(input, count, rule, PatternOutputChoice::Instances)
@@ -4804,6 +4845,13 @@ impl DocSession {
                 thickness,
                 open,
             } => self.add_shell(target, thickness, open),
+            SessionOp::AddDraft {
+                target,
+                walls,
+                neutral,
+                pull,
+                angle,
+            } => self.add_draft(target, walls, &neutral, pull, angle),
             SessionOp::AddPart { of, select } => self.add_part(of, select),
             SessionOp::AddInstance { id } => self.add_instance(id),
             SessionOp::RepointPlacements { source, onto } => self.repoint_placements(source, &onto),
@@ -6331,7 +6379,7 @@ impl DocSession {
     /// a degenerate loop or a non-nested pair is the profile's
     /// evaluation's to refuse, in the profile layer's own words. An
     /// empty list is the empty region, and inserts.
-    fn add_profile(&self, loops: Vec<LoopProgram<Formula>>) -> Result<Creating, Refusal> {
+    fn add_profile(&self, loops: Vec<LoopEntry<Formula>>) -> Result<Creating, Refusal> {
         Ok(creating(move |run| {
             run.insert(Node::Profile(ProfileProgram {
                 loops,
@@ -6472,7 +6520,7 @@ impl DocSession {
         &mut self,
         node: RecipeNodeId,
         base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
+        loops: Vec<LoopEntry<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> OpOutcome {
         match set_program_of(self.committed_doc(), node, base, loops, ids) {
@@ -6502,7 +6550,7 @@ impl DocSession {
         &self,
         node: RecipeNodeId,
         base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
+        loops: Vec<LoopEntry<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> Result<Vec<Maintenance>, Refusal> {
         let Some(edit) = set_program_of(self.committed_doc(), node, base, loops, ids)? else {
@@ -6582,9 +6630,11 @@ impl DocSession {
         self.require_kind(profile, NodeKindWanted::Profile)?;
         self.require_kind(path, NodeKindWanted::Path)?;
         let node = Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading,
+            section: profile.into(),
+            motion: SweepMotion::Path {
+                path: path.into(),
+                heading,
+            },
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -6751,7 +6801,7 @@ impl DocSession {
         Ok(stands.then_some(bundle))
     }
 
-    /// **The plane a split or a mirror committed now reads**
+    /// **The plane a split, a mirror or a draft committed now reads**
     /// ([`tool_plane`]).
     fn committed_plane(&self, plane: &ToolPlane) -> Result<RoleRead<Operand>, Refusal> {
         let eval = match plane {
@@ -6761,8 +6811,8 @@ impl DocSession {
         tool_plane(self.committed_doc(), eval, plane)
     }
 
-    /// **The plane a split or a mirror takes of `plane`, as the picture
-    /// has it**: read as the commit reads it ([`tool_plane`]), of the
+    /// **The plane a split, a mirror or a draft takes of `plane`, as the
+    /// picture has it**: read as the commit reads it ([`tool_plane`]), of the
     /// landed document and off its evaluation together
     /// ([`Self::landed_pair`]), so the plane and the bodies drawn are of
     /// one moment while a later document is evaluated. `None` where the
@@ -6835,31 +6885,67 @@ impl DocSession {
 
     /// **The re-pick's write** ([`SessionOp::Repick`]).
     fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
+        if let Repicked::Opening { target, open } = pick {
+            return match self.shell_open(target, open) {
+                Ok(open) => self.commit_written(DocEdit::SetShellOpen {
+                    node,
+                    open,
+                    fresh: Vec::new(),
+                }),
+                Err(refusal) => OpOutcome::refused(refusal),
+            };
+        }
         match self.repicked(slot, pick) {
-            Ok(read) if slot == OperandSlot::Frame => self.commit_written(
-                crate::combine::draw_on_write(self.committed_doc(), node, read.read),
-            ),
-            Ok(read) => {
-                let set = crate::combine::repick_write(node, slot, read.read);
-                if read.at.is_empty() {
-                    self.commit_written(set)
-                } else {
-                    // A member's indices are the seat's own Count
-                    // slots, which the read's write keeps: each is
-                    // written beside it, in the one step.
-                    let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
-                        DocEdit::SetStructuralParam {
-                            node,
-                            slot: SlotId::Index { seat: slot, k },
-                            expr,
-                            fresh: Vec::new(),
-                        }
-                    });
-                    self.commit_action(core::iter::once(set).chain(indices).collect())
-                }
+            Ok(read) if slot == OperandSlot::Frame => {
+                let frame = read.parts().0.clone();
+                let doc = self.committed_doc();
+                self.commit_written(crate::combine::draw_on_write(doc, node, frame))
             }
+            Ok(read) => self.commit_written(crate::combine::repick_write(node, slot, read)),
             Err(refusal) => OpOutcome::refused(refusal),
         }
+    }
+
+    /// **What a shell re-picked opens**: `open` as picked on `target`.
+    fn shell_open(
+        &self,
+        target: RecipeNodeId,
+        open: Option<Opening<OpenFaces<StableName>>>,
+    ) -> Result<pncad::document::ShellOpen<Formula>, Refusal> {
+        let read = self.body_picked_on(target)?;
+        let (names, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
+        let (body, names) = self.names_on(target, read, names)?;
+        let open = mode.and_then(|mode| Opening::of_list(names, mode));
+        Ok(pncad::document::ShellOpen::authored(body, open))
+    }
+
+    /// **How a shell's walls end, written** ([`SessionOp::SetOpeningMode`]):
+    /// the faces it opens stay the ones it reads.
+    fn opening_mode_edit(
+        &self,
+        node: RecipeNodeId,
+        mode: OpeningMode,
+    ) -> Result<DocEdit<ProfileProgram>, Refusal> {
+        let doc = self.committed_doc();
+        let opened = match doc.node(node) {
+            Some(Node::Shell { open, .. }) => open.opening(),
+            _ => None,
+        };
+        let faces = opened
+            .ok_or_else(|| Refusal::NothingOpened {
+                node: doc.spoken(node),
+            })?
+            .faces;
+        Ok(DocEdit::SetShellOpen {
+            node,
+            open: pncad::document::ShellOpen::Faces(Opening {
+                faces: Operand::Var(faces),
+                mode,
+            }),
+            fresh: Vec::new(),
+        })
     }
 
     /// **What a re-pick writes into `slot`** ([`SessionOp::Repick`]): the
@@ -6867,19 +6953,18 @@ impl DocSession {
     /// read as the body it defines and gated as a body
     /// ([`Self::require_read`]), a profile seat's as a profile, a path's
     /// as a path; a plane
-    /// as a split's ([`tool_plane`]), a plane read through a role
-    /// written as the variable it reads, which the slot door refuses by
-    /// kind; the face a profile is drawn on as its chart
+    /// as a split's ([`tool_plane`]); a draft's pull off that plane as its
+    /// insert reads it ([`pull_of`]); the face a profile is drawn on as its chart
     /// ([`pncad::document::chart_on_face`]), a face it traces as its
     /// pick ([`pick_read`]), any other reference as an assertion seat
-    /// ([`Self::asserted`]); a set of entities as the blend's and the
-    /// shell's insert reads it ([`picked_selection`]).
+    /// ([`Self::asserted`]); a set of entities as its insert reads it
+    /// ([`Self::names_on`]).
     fn repicked(
         &self,
         slot: OperandSlot,
         pick: Repicked,
-    ) -> Result<pncad::document::BodyRead<Formula>, Refusal> {
-        let plain = |read: Result<Operand, Refusal>| read.map(pncad::document::BodyRead::plain);
+    ) -> Result<pncad::document::SeatRead, Refusal> {
+        let plain = |read: Result<Operand, Refusal>| read.map(Into::into);
         let doc = self.committed_doc();
         let picked = |node: RecipeNodeId| Refusal::PickedMember {
             node: doc.spoken(node),
@@ -6888,17 +6973,17 @@ impl DocSession {
             Repicked::Read(read) => match slot.kind() {
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Profile) => {
                     self.require_read(&read.read, NodeKindWanted::Profile)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Path) => {
                     self.require_read(&read.read, NodeKindWanted::Path)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 // A member read (`xs[i]`) is gated on its read being a
                 // family, as the subtract's insert gates its `from`.
                 _ if read.is_indexed() => {
                     self.require_read(&read.read, NodeKindWanted::Instances)?;
-                    Ok(read)
+                    Ok(read.into())
                 }
                 _ => {
                     let read = as_body(doc, read.read);
@@ -6906,7 +6991,10 @@ impl DocSession {
                     plain(Ok(read))
                 }
             },
-            Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
+            Repicked::Plane(plane) => Ok(self.committed_plane(&plane)?.into()),
+            Repicked::Pull { plane, sense } => {
+                Ok(pull_of(self.committed_plane(&plane)?, sense).into())
+            }
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) = picked_body(doc, self.picked_in(face.node), &face)
                     .ok_or_else(|| picked(face.node))?;
@@ -6928,13 +7016,12 @@ impl DocSession {
                 )
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
+            Repicked::Opening { .. } => {
+                unreachable!("what a shell opens is written whole (`Self::repick`)")
+            }
             Repicked::Entities { target, names } => {
-                let read = as_body(doc, target.into());
-                if !admits_read(doc, &read, NodeKindWanted::Instances) {
-                    self.require_read(&read, NodeKindWanted::Body)?;
-                }
-                let (body, names) = picked_selection(doc, self.picked_in(target), read, names)
-                    .ok_or_else(|| picked(target))?;
+                let read = self.body_picked_on(target)?;
+                let (body, names) = self.names_on(target, read, names)?;
                 plain(Ok(Operand::select(body, names)))
             }
         }
@@ -7094,6 +7181,32 @@ impl DocSession {
             relation,
             bound,
         ))
+    }
+
+    /// **Assert a claim about a mould** ([`SessionOp::AssertMould`]): the
+    /// body read where it is drawn, a pattern's by the member the picked
+    /// faces are on ([`Self::names_on`]), and the pull off the plane as a
+    /// draft's is ([`pull_of`]). A pull in another space than the body's
+    /// refuses at the insert door.
+    fn assert_mould(
+        &self,
+        of: RecipeNodeId,
+        pull: &ToolPlane,
+        claim: MouldClaim,
+    ) -> Result<Creating, Refusal> {
+        let pull = pull_of(self.committed_plane(pull)?, PullSense::AlongTheNormal);
+        let body = self.body_picked_on(of)?;
+        let node = match claim {
+            MouldClaim::Releases { on } => {
+                let (body, _) = self.names_on(of, body, vec![on])?;
+                Node::releases(body, pull)
+            }
+            MouldClaim::LeastDraft { faces, angle } => {
+                let (body, faces) = self.names_on(of, body, faces)?;
+                Node::least_draft(body, Some(faces), pull, angle)
+            }
+        };
+        Ok(creating(move |run| run.insert(node)))
     }
 
     /// **One seat of an assertion, read** where it is drawn
@@ -7492,25 +7605,7 @@ impl DocSession {
         // canonical form is what makes two recipes over the same edges
         // bit-identical, and `persist`'s strict door treats a
         // non-canonical set on the wire as a corrupt file.
-        // A pick on a copy is read on that copy (Ev, PR 6353), under the
-        // names it carries verbatim from its body; any target is read as
-        // the body it defines: a revolve's body, not its axis.
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        // A family is read at the one member the picks name
-        // (`picked_selection`), so the gate takes a family here too.
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                // A node with no body output: the kind gate's own refusal.
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let (body, selection) = picked_selection(doc, self.picked_in(target), read, selection)
-            .ok_or_else(|| Refusal::PickedMember {
-                node: doc.spoken(target),
-            })?;
-        let takeover = self.takeover(&body)?;
+        let (body, selection, takeover) = self.picked_on(target, selection)?;
         let node = match kind {
             BlendKindChoice::Fillet => Node::fillet(body, size, selection),
             BlendKindChoice::Chamfer => Node::chamfer(body, size, selection),
@@ -7528,37 +7623,102 @@ impl DocSession {
     /// Insert one shell of an existing body, opened at `open`
     /// ([`SessionOp::AddShell`]).
     ///
-    /// The blend door's shape ([`Self::add_blend`]): the target read as
-    /// the body it defines, gated by kind, read at the one member the
-    /// names pick on a family, and the shell taking over what read the
-    /// target (A10). Through the canonicalizing constructor
+    /// The blend door's shape ([`Self::add_blend`]): the target and the
+    /// names read by [`Self::picked_on`], and the shell taking over what
+    /// read the target (A10). Through the canonicalizing constructor
     /// (`Node::shell`), which keeps the faces' order and drops a repeat.
     fn add_shell(
         &self,
         target: RecipeNodeId,
         thickness: Formula,
-        open: Vec<StableName>,
+        open: Option<Opening<OpenFaces<StableName>>>,
     ) -> Result<Creating, Refusal> {
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let (body, open) =
-            picked_selection(doc, self.picked_in(target), read, open).ok_or_else(|| {
-                Refusal::PickedMember {
-                    node: doc.spoken(target),
-                }
-            })?;
-        let takeover = self.takeover(&body)?;
+        let (faces, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
+        let (body, faces, takeover) = self.picked_on(target, faces)?;
+        let open = mode.and_then(|mode| Opening::of_list(faces, mode));
         let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
             Ok(Wrote::one(result))
         }))
+    }
+
+    /// Insert one draft of an existing body's walls
+    /// ([`SessionOp::AddDraft`]): the shell door's shape
+    /// ([`Self::add_shell`]), its neutral plane read as a split's
+    /// ([`tool_plane`]) and its pull off that same read ([`pull_of`]).
+    fn add_draft(
+        &self,
+        target: RecipeNodeId,
+        walls: Vec<StableName>,
+        neutral: &ToolPlane,
+        pull: PullSense,
+        angle: Formula,
+    ) -> Result<Creating, Refusal> {
+        let neutral = self.committed_plane(neutral)?;
+        let (body, walls, takeover) = self.picked_on(target, walls)?;
+        let pull = pull_of(neutral.clone(), pull);
+        let node = Node::draft(body, walls, neutral, pull, angle);
+        Ok(taking_over(takeover, move |run| {
+            let result = run.insert(node)?;
+            Ok(Wrote::one(result))
+        }))
+    }
+
+    /// **What an insert over picked entities reads and takes over**: the
+    /// body of `target` and `names` there ([`Self::body_picked_on`],
+    /// [`Self::names_on`]).
+    fn picked_on(
+        &self,
+        target: RecipeNodeId,
+        names: Vec<StableName>,
+    ) -> Result<
+        (
+            pncad::document::BodyRead<Formula>,
+            Vec<StableName>,
+            Takeover,
+        ),
+        Refusal,
+    > {
+        let read = self.body_picked_on(target)?;
+        let (body, names) = self.names_on(target, read, names)?;
+        let takeover = self.takeover(&body)?;
+        Ok((body, names, takeover))
+    }
+
+    /// **The body that entities picked on `target` are read on**: the one
+    /// it defines (a revolve's body, not its axis), gated by kind, a family
+    /// among them, since the names may pick one member.
+    fn body_picked_on(&self, target: RecipeNodeId) -> Result<Operand, Refusal> {
+        let doc = self.committed_doc();
+        let read = as_body(doc, target.into());
+        if !admits_read(doc, &read, NodeKindWanted::Instances) {
+            match read {
+                // A node with no body output: the kind gate's own refusal.
+                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
+                _ => self.require_read(&read, NodeKindWanted::Body)?,
+            }
+        }
+        Ok(read)
+    }
+
+    /// **`names`, picked on `target`, in the body `read` of it**
+    /// ([`picked_selection`]). A pick on a copy is read on that copy (Ev,
+    /// PR 6353), under the names it carries verbatim from its body.
+    fn names_on(
+        &self,
+        target: RecipeNodeId,
+        read: Operand,
+        names: Vec<StableName>,
+    ) -> Result<(pncad::document::BodyRead<Formula>, Vec<StableName>), Refusal> {
+        let doc = self.committed_doc();
+        picked_selection(doc, self.picked_in(target), read, names).ok_or_else(|| {
+            Refusal::PickedMember {
+                node: doc.spoken(target),
+            }
+        })
     }
 
     /// **Redefine the source `source` as a read of `onto`**
@@ -7718,7 +7878,7 @@ impl DocSession {
     /// commit makes, and dropped.
     fn landing(&self, each: EachMember) -> Result<EachMember, Refusal> {
         let staged = self.rehearsed(self.each_member(each.clone()))?;
-        pncad::workspace::Version::of(&staged.doc, self.tol)?;
+        pncad::workspace::version_of(&staged.doc, self.tol)?;
         Ok(each)
     }
 
@@ -7969,7 +8129,7 @@ impl DocSession {
             if let Relation::Move { placement, .. } = relation {
                 target_change_held(doc, *placement, PlaceTarget::space(home))?;
             }
-            if drawn(space) != drawn(home)
+            if !crate::display::drawn_alike(drawn(space).as_ref(), drawn(home).as_ref())
                 && let Some((at_home, _)) = operands
                     .iter()
                     .find(|operand| doc.operand_space(&operand.read) == Some(home))
@@ -8041,7 +8201,12 @@ impl DocSession {
         drawn
             .iter()
             .enumerate()
-            .map(|(i, at)| drawn.iter().position(|other| other == at).unwrap_or(i))
+            .map(|(i, &at)| {
+                drawn
+                    .iter()
+                    .position(|&other| crate::display::drawn_alike(other, at))
+                    .unwrap_or(i)
+            })
             .collect()
     }
 
@@ -8157,7 +8322,7 @@ impl DocSession {
             // The shape row's choice, against the shape the claim has.
             DocEdit::SetBoundShape { node, shape } => matches!(
                 doc.node(*node),
-                Some(Node::Assertion(claim)) if claim.shape() == *shape
+                Some(Node::Assertion(claim)) if claim.shape() == Some(*shape)
             ),
             // The match row's choice, against the match the loft has: the
             // sections are the loft's own ([`loft_match_edit`]).
@@ -8177,6 +8342,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetDrawnOn { .. }
+            | DocEdit::SetShellOpen { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }
@@ -8815,9 +8981,9 @@ impl DocSession {
                     return None;
                 };
                 match self.bundle_judgement(op).ok()? {
-                    Some(stood) => Some(stood.copies.get(placement)?.1.affine()),
+                    Some(stood) => Some(stood.copies.get(placement)?.1),
                     // The document's own bundle: the copy stays put.
-                    None => pncad::document::SolvedPoses::of(doc, ev).relative_map(*placement),
+                    None => pncad::document::SolvedPoses::of(doc, ev).relative(*placement),
                 }
             })
         })
@@ -8969,6 +9135,7 @@ impl DocSession {
         });
         match tried {
             Ok((copy, proposal, Tried::Lands(leaves))) => {
+                let wrote = proposal.wrote();
                 let op = SessionOp::PlaceAndSetBundle {
                     body: body.read.clone(),
                     into,
@@ -8978,7 +9145,12 @@ impl DocSession {
                     target: proposal.target,
                     constraints: proposal.bundle,
                 };
-                relating.here = Some(PlaceHere { body, op, leaves });
+                relating.here = Some(PlaceHere {
+                    body,
+                    op,
+                    wrote,
+                    leaves,
+                });
             }
             // It writes to nothing already there, so it breaks nothing.
             Ok((_, _, Tried::Breaks(_) | Tried::StillHeld)) => {}
@@ -9028,7 +9200,7 @@ impl DocSession {
         savable(&after.doc, self.tol)?;
         let ran = self.try_out(&after.doc, kept).map_err(stopped)?;
         let stood = Self::standing_at(&after.doc, placement, ran, kept)?.evaluation;
-        draft.land(proposal.op());
+        draft.land(proposal.op(), proposal.wrote());
         let _ = draft.landed(&after.doc);
         let then = draft
             .proposal(&after.doc, &stood, self.tol)
@@ -9531,7 +9703,7 @@ fn set_program_of(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     base: &ProfileProgram<Formula>,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
     // A path is written in the same steps, and by the same door.
@@ -9553,7 +9725,7 @@ fn set_program_of(
     // The carried loops read each unmoved argument's variable, so
     // they are compared with the program re-authored.
     let authored = ProfileProgram {
-        loops: current.loops.iter().map(LoopProgram::authored).collect(),
+        loops: current.loops.iter().map(LoopEntry::authored).collect(),
         ids: current.ids.clone(),
         on: None,
     };
@@ -9629,7 +9801,7 @@ fn require_kind(
 struct Insert {
     space: VarId,
     node: RecipeNodeId,
-    frame: Option<Frame>,
+    frame: Option<pncad::geom_core::RigidMotion<f64>>,
 }
 
 /// **What one step did to the selection**: what was selected when it was
@@ -9761,7 +9933,7 @@ fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
 fn add_path(chain: LoopProgram<Formula>) -> Creating {
     creating(move |run| {
         run.insert(Node::Path(ProfileProgram {
-            loops: vec![chain],
+            loops: vec![chain.into()],
             ids: Vec::new(),
             on: None,
         }))
@@ -10704,7 +10876,7 @@ pub(crate) fn retarget(
     run.apply(DocEdit::SetParam {
         node: placement,
         slot: SlotId::Operand(OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(read),
+        value: read.into(),
         fresh: Vec::new(),
     })?;
     Ok(())
@@ -10810,7 +10982,7 @@ fn loft_stands(
 ///
 /// The history's refusal.
 fn savable(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<(), BundleRefusal> {
-    pncad::workspace::history::Version::of(doc, tol)
+    pncad::workspace::version_of(doc, tol)
         .map(drop)
         .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))
 }
@@ -10975,8 +11147,8 @@ impl core::fmt::Display for SketchTraceFault {
 
 impl core::error::Error for SketchTraceFault {}
 
-/// **The plane a split or a mirror reads** ([`ToolPlane`]) in `doc`: a
-/// picked face read as its plane on the body it was picked on, or the read
+/// **The plane a split, a mirror or a draft reads** ([`ToolPlane`]) in
+/// `doc`: a picked face read as its plane on the body it was picked on, or the read
 /// as written. A face on a member of a pattern no node holds refuses
 /// [`Refusal::PickedMember`].
 fn tool_plane(
@@ -10994,6 +11166,25 @@ fn tool_plane(
             )))
         }
         ToolPlane::Read(read) => Ok(read.clone()),
+    }
+}
+
+/// **The pull square to `plane`**, running `sense`: the plane's normal, or
+/// a frame's axis where the plane is one of its coordinate planes. Turned
+/// round it is a flip of that, read plainly.
+pub(crate) fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
+    let normal = match plane.role {
+        Some(PoseRole::Xy) => PoseRole::Z,
+        Some(PoseRole::Yz) => PoseRole::X,
+        Some(PoseRole::Zx) => PoseRole::Y,
+        _ => PoseRole::Normal,
+    };
+    let along = RoleRead::through(plane.read, normal);
+    match sense {
+        PullSense::AlongTheNormal => along,
+        PullSense::AgainstTheNormal => RoleRead::plain(Operand::Pose(Box::new(
+            pncad::document::pose::PoseDef::Flip { pose: along },
+        ))),
     }
 }
 
@@ -11551,7 +11742,7 @@ mod tests {
             )
             .expect("a split circle lowers");
             let _ = run.insert(Node::Profile(ProfileProgram {
-                loops: vec![one_arc],
+                loops: vec![one_arc.into()],
                 ids: Vec::new(),
                 on: None,
             }));
@@ -11579,7 +11770,7 @@ mod tests {
     fn a_gaps_note_is_the_answer_kept_for_the_tools_pair() {
         use super::{FaceSelection, PatternDirection, PatternRuleSpec, SessionOp};
         use crate::combine::{AssertionMeasure, AssertionTool, LOOK_AWAY};
-        use pncad::select::{EntityKind, NamePat, Selector, select};
+        use pncad::select::{EntityKind, NamePat, Selector};
         let tol = Tol::witness();
         for copied in [false, true] {
             let (doc, [block, _], [left, _]) = crate::test_support::two_blocks_apart(tol);
@@ -11603,7 +11794,7 @@ mod tests {
             let doc = session.committed_doc();
             let read = doc.read_of_body(node, 0).expect("a body");
             let eval = session.evaluation().expect("landed");
-            let faces = select(
+            let faces = editor_core::test_support::selected(
                 eval,
                 read,
                 &Selector::of(NamePat::of_kind(EntityKind::Face)),
@@ -11893,7 +12084,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -11918,8 +12114,7 @@ mod tests {
         assert_eq!(session.run_for_draft(&tool).err(), Some(waits));
     }
 
-    /// **A draft reads what a mate put in as written reads.** The one mate
-    /// offered for two (`OneMate::put`) is put in as it is written
+    /// **A draft reads what a mate put in as written reads**
     /// (`PlacementEditor::add_written`): it holds no pick, and until the
     /// bundle lands the placement does not read what it reads. Red if
     /// [`crate::placement::PlacementEditor::reads`] lists picks alone: over
@@ -11956,7 +12151,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: on,
             body: 0,
@@ -12048,7 +12248,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: body,
-                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    body,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: copy,
             body: 0,
@@ -12326,10 +12531,10 @@ mod tests {
         let held = HeldParts::of(Some(Arc::new(evaluation)));
 
         for (doc_ref, part) in refs.iter().zip(&versions) {
-            let bytes = pncad::document::canonical_bytes(part, tol).expect("serializes");
+            let version = pncad::workspace::version_of(part, tol).expect("serializes");
             assert_eq!(
                 held.version(doc_ref, tol).expect("reads"),
-                Some(bytes),
+                Some(version),
                 "each version the evaluation holds is its own, by pin"
             );
         }

@@ -36,3 +36,13 @@ In the join, `EdgeLoop` reads two things off a conic's parameter that a
 closed spline has to give another way: that a one-site record's two germs
 turn opposite ways round the loop, and a second point on it for the
 reach, where a conic has its antipode.
+
+## An operand reaches it (2026-12-29, `splice/torus-halves`)
+
+The torus of radii 2 and 1 about `y`, cut by the plane
+`x·cos 80° + y·sin 80° = 0.6`, has two closed section loops that wind round the
+axis, each a clamped spline with one vertex and each half holding the other's
+copy run back. `curve_pair::meet` reads each pair as one shared run. The halves'
+union refuses in both orders at 1e-9, `GermEdgeCarrierUnsupported { closed: true }`:
+earlier than the join, where `sectors::closed_reach` is asked. The plane
+`x·cos 89° + y·sin 89° = 0.85` does the same.

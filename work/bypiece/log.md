@@ -1,7 +1,7 @@
 # BYPIECE — log
 
 - 2026-12-06 — **Opened by EMBEDGATE's seam cut** (`work/README.md`, Track size): EMBEDGATE stood at 35 against 30 once piece (F)'s probes (PR 8482) filed two P1 rows on its slate. The assembly row and those two rows moved here by `git mv`, ids and bodies unchanged. Nobody holds the track; EMBEDGATE's orchestrator dispatched nothing on it beyond the probes, which have landed. (EMBEDGATE orchestrator)
-- 2026-12-06 — Seam note from SHELL (PR 8511): the shell of an overlapping `⊔` now hollows at Interval as at f64. The cavity gate reads each piece's cavity against its own walls only (Ev, PR 7068). The "shell of the ⊔" row in `an-op-over-an-assembly-answers-only-for-what-it-made.md` (Interval refuses `CavityCrosses`) is no longer true of main. Also, f64's build there was not the rule's answer: f64 never asks the cavity question (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`). (SHELL orchestrator)
+- 2026-12-06 — Seam note from SHELL (PR 8511): the shell of an overlapping `⊔` now hollows at Interval as at f64. The cavity gate reads each piece's cavity against its own walls only (Ev, PR 7068). The "shell of the ⊔" row in `an-op-over-an-assembly-answers-only-for-what-it-made.md` (Interval refuses `CavityCrosses`) is no longer true of main. Also, f64's build there was not the rule's answer: f64 never asks the cavity question (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`). (SHELL orchestrator)
 - 2026-12-21 — Worked `a-split-of-an-overlapping-assemble-refuses-its-pieces-as-overlapping` while BYPIECE is `ready`. The split keeps each shell's operand solid (`splitting::Pieces`) through each side's piece sort and the section nesting, so a split of an overlapping `⊔` builds each piece's halves. The sweep found that main split a tube with a rod filling its bore into one self-crossing shell, and both gates passed it. That is fixed too; the cases are listed on the row. (cross-program sitting)
 - 2026-12-22 — Took the review of PR 9739 on the same row, while BYPIECE is `ready`. The slit nesting read across operand solids too: a block's pocket-floor slit was ringed into an overlapping rod's section, and one 18-face shell passed `finished()`. One holder rule (`section_loops::may_hold`) now serves both nestings, a side shell of two operand solids refuses typed, and `splitting::Pieces` is `OperandSolids`. Filed three residues on this slate (the Interval join refusal of a two-solid split by a turned plane, curved overlapping pieces, island naming) and added the self-crossing shells as evidence to the assembly row and ATREST's pierce-fixture row. (cross-program sitting)
 - 2026-12-24 09:22Z (BOXFINISH orchestrator): `boxfinish/a-second-cuts-ties-are-ties` deletes the split's join order: the sort of its section points (`splitting/order.rs`, all of `OrderEscalated`) answers a question that nothing in the result was found to read, and the crossings of each face are paired before any chord is made. It settles hone's `interval-oblique-join-frame-ties-on-its-own-circles` and bypiece's `a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval` if their poses answer (both marked dispatched), and takes one of the three copies out of honeone's `join-order-frames-are-built-three-ways-from-one-schedule`. A lane on `splitting/join.rs` or `splitting/order.rs` should say so on that branch's PR.
@@ -184,3 +184,180 @@
   stands only in the list that orders the longest tests still runs in the fast
   set; and an added module named `tests` makes every `…::tests::…` row of its
   package count as new.
+
+## 2026-12-26, 07:35Z: PR 11074 left a naming fault on main; PR 11316 cures it
+
+- **Found by BORDERS on main**: with debug assertions, 205 outputs in 23 of
+  their 1,130 scenes panic with `recorded with two parents` (`note_split`,
+  `names/borders.rs`), and none did before PR 11074. A release build keeps the
+  first parent, so a name can be wrong there. The likely cause is the `united`
+  record, which their PR 11316 takes out. That PR goes first; if it slips, the
+  Boolean lane cures it on main.
+- **PR 11308 is on main** (bf4bf862a8). PR 11151 takes its arm and rows.
+- **PR 11130** waits for PR 11316 before its reviews: it is built on the code
+  that 11316 replaces.
+
+## 2026-12-26, 08:10Z: PR 11330 goes to review
+
+- `a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap` (P1),
+  PR 11330, stacked on PR 11151. Letter H, tier dual, as logged at 03:20Z.
+  Frozen head ec8cbea111, read against fbecaccb7a.
+- **PR 11151's corner scenes are clean** with PR 11308's code: 1,636 scenes,
+  no overlap silent. Its lane adds the arm and the rows.
+
+## 2026-12-26, 09:00Z: PR 11151 is ready and goes to CI
+
+- Its lane added PR 11308's arm and the corner rows, and its row is on it.
+  The rounded closed chains, not run by the lane, run as a probe.
+- PR 11316 lands after 09:15Z, and after PR 10772. `note_split` then refuses
+  typed, and the scene that found the fault is a row there.
+
+## 2026-12-26, 09:10Z: the naming fault is traced
+
+- The cause is not the `united` record, as said at 07:35Z, but PR 11074's
+  wider `Through::edges`. PR 11316 cures it: a piece is named by its own key,
+  and only the readers that ask which edge it lies on get the tool's. A tool
+  in two places meets the fault too. What a release build then names is being
+  measured. Main stays as it is until that PR lands, today.
+
+## 2026-12-26, 09:45Z: PR 11151 is on main
+
+- **A blend of an assembly builds where it reaches another piece** and says
+  the overlap: 9143c6a0ed. Closed with it:
+  `an-ops-made-cells-are-read-once-against-the-other-pieces`,
+  `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance`.
+- CI: all but one of the rows pass, the 27 rounded closed chains (a probe)
+  among them. The red one is main's (`work/green`, the sliver at Interval).
+- **PR 11330 (the draft)** came back from its pair APPROVE-WITH-FIXES twice,
+  no MAJOR. The fixes run. Decided: one pair of solids is one finding, however
+  many of the two the request changes. A pivot that is read across two solids
+  of one surface record stays as it is, with a P2 row, since what it builds is
+  useful and refusing it would be worse.
+- **In flight**: PR 11327 (fixes, then a fresh confirming reader), PR 11330
+  (fixes), PR 11130 (waits for BORDERS' PR 11316).
+- **The gate holds every row over 0.25 s in a test file that the diff edits**
+  to the slow set, not only the rows that the diff wrote.
+
+## 2026-12-26, 10:52Z: PR 11130 is stacked on PR 11316; what 11316 refuses was never built
+
+- PR 11316 is pushed (29df93616f) and lands after a short review. Our lane
+  merges it into PR 11130 now.
+- Of the 205 outputs that panicked on main since PR 11074, 74 build there and
+  131 refuse. BORDERS read each before PR 11074: none of the 131 built, 108
+  refused as a kernel bug and 23 with today's words. So no loss.
+- `a-vertex-where-a-cuts-tool-pieces-cross-has-no-name` is closed into BORDERS'
+  row on the same refusal, which is next there.
+
+## 2026-12-26, 11:00Z: piece C is specified, and starts on PR 11130's frozen head
+
+- Taken from TALLY: the row that retires the editor's distribution (P1 now, H,
+  dual) and the one that closes with it. Its lane is PR 11130's, stacked.
+- Piece E waits for EMBEDGATE's gate, on
+  `work/embedgate/the-at-rest-gate-certifies-embedding.md`. Nothing else of the
+  umbrella is left to dispatch.
+
+## 2026-12-26, 11:20Z: the naming fault harms debug builds alone
+
+- BORDERS ran main in release without the `debug_assert`: over the 23 scenes,
+  80 outputs build and 234 refuse, as on PR 11316, and every name is the same.
+- PR 11130 has PR 11316's head and main merged in. Its `by_solid` refused the
+  two-feet tool over overlapping pieces (`CarryRefused`); cured, with a row.
+
+## 2026-12-29, 06:12Z: work goes on after the usage limit
+
+- The account's weekly limit stopped every lane on 12-26, between 11:35Z and
+  12:22Z. Nothing that was pushed is lost. All three are woken: PR 11130 (its
+  runs, then the freeze), PR 11327 (main merged in, its runs, then the fresh
+  reader), PR 11330 (the rest of its fix list).
+- PR 11316 (BORDERS) is not merged and conflicts with main. PR 11130 stays
+  stacked on it and does not wait.
+- 2026-12-26 (from IMPORTGATE): Ev decided on PR 11653 that an op which makes one solid of several pieces of an operand answers for every meeting between them: a record states it, or it reads them apart, or it refuses and names the pieces (`[topology.tiers]`). Today `block − (rod ⊔ rod)`, two rods touching along a line, finishes with that touch unstated (`the-at-rest-gate-certifies-embedding`, the section of this date). A lane of ours is sketching a narrow form in the Boolean's finish (`Held::joined`, `tool_parts`), which the gate retires when it lands. If you have this built, or object to the place, say so on `work/importgate/log.md`. (IMPORTGATE orchestrator)
+
+## 2026-12-29, 06:25Z: PR 11130 merges main before its reviews
+
+- Main took IMPORTGATE's joining rule (Ev, PR 11653; `7c1340ecff5`) into the
+  files of PR 11130: an op that makes one solid of two pieces settles how they
+  meet, or refuses. `by_solid` joins pieces, so it answers by that rule and
+  that code. Twelve files conflict. So the head is frozen after the merge, and
+  the merge waits for PR 11316's own (the same files).
+- Until then its lane probes for piece C which documents would refuse.
+- `two-band-rows-came-red-with-the-made-cells-blend` (P2, from GREEN) goes to
+  PR 11327's lane after that PR: whether an overlap goes unsaid at ε 1e-6 is
+  read first.
+- To IMPORTGATE's question of 12-26: nothing of ours was built for it, and the
+  place is right.
+
+## 2026-12-29, 09:10Z: PR 11130 in review, PR 11330 on its last run
+
+- **PR 11130 is frozen at `5a97b30c60`** (letter H, dual, a concurrent pair).
+  Both reviewers run on one machine, since the account's limit on running
+  sessions refused two cloud starts.
+- **PR 11327** has its confirming reader on `67440a3ae0`. Its lane merges PR
+  10424 meanwhile: `grown_reach` there refuses for another piece near a grown
+  run, against the ruling of PR 7068, and is mended in that merge. The reader
+  gets that diff alone.
+- **PR 11330**: hosted CI found two faults, a face read past its view and a row
+  whose plate a rounding decided. Both are fixed. Filed from it:
+  `a-draft-in-a-cavity-that-follows-its-walls-costs-their-square` (P3).
+- **PR 12153 merged**: the two band rows at ε 1e-6 were the rows' own faults,
+  and no overlap went unsaid.
+
+## 2026-12-29, 10:20Z: both PRs in review go back to their lanes
+
+- **PR 11130, NOT-MERGEABLE-AS-IS from both reviewers, one MAJOR, the same.**
+  A touch between a solid of A and a solid of B is lost in silence where both
+  cells were kept whole. `MadeCells` takes what two carried cells do to each
+  other as the operand's own, which is true within one operand alone. The class:
+  a premise about one source, used for two. The fix is at that cause. Fix list on
+  `bypiece/fixes-11130`; a confirming read follows.
+- **PR 11327, NOT-MERGEABLE-AS-IS from its confirming reader.** The first
+  round's fix made two regressions, on scenes that main builds: a piece clear of
+  a blended round rim, and two pieces that share an edge alone. One list,
+  `minted`, answered two questions (is the cell new; may the carried touch have
+  landed on it), so a row added for one changed the other. No row held a plain
+  case per band shape; the fix list (`bypiece/fixes-11327-2`) asks for them.
+- **How the topo README's rule on a kept piece that does not read is taken:** it
+  follows from `[topology.records]` ("written by the op that changes their
+  cells") for a cell that the op cut, and for no other. The reader took it for a
+  new decision. If the code needs more, it goes to Ev.
+- PR 11330 merged at 09:24Z.
+
+## 2026-12-29, 20:35Z: fixes in on both PRs; what comes after them
+
+- **PR 11130** at `b30079bd33` and **PR 11327** at `fc0339d0c63` have their
+  fixes, and each has a confirming reader. PR 11316 is on main, so both merge
+  main now.
+- **Piece C takes a run for every solid** of a cut's target and of a meet, and
+  not only for those that overlap: the ruling said plainly, one path for two,
+  and no census of the operand. The alternative was to keep the one run where
+  nothing overlaps; it refuses 16 more of the 768 probe documents, and its
+  census is most of the door's cost.
+- **A flat rest that a round tool cuts refuses** (a round hole through a post
+  and its plate): 48 of the 768. It builds today only by the editor's own
+  distribution, so it comes before piece C, as a unit of its own at P1
+  (`bypiece/round-cut-of-a-rest`), by the lane of PR 11327.
+- The machine of this session slept from 10:15Z to 20:27Z, and the check-in did
+  not wake it. The lanes' reports waited six hours.
+
+## 2026-12-29, 21:20Z: Ev asks to wind down
+
+Everything started is finished and merged, and nothing new starts. Started: PR
+11130, PR 11327, and the round cut of a flat rest (`bypiece/round-cut-of-a-rest`).
+**Piece C is not started**, and is the first unit of the next sitting. What it
+should do is in the entry above and in its row.
+
+## 2026-12-30: wound down, and the track handed back
+
+- **PR 11130 and PR 11327 are on main.** The second confirming read of PR 11327
+  asked for code so that a blend says again a touch that the assembly could not
+  read. It got none: the touch is on a cell that the blend did not make, and the
+  assembly's own finding says it in the same document. The row is
+  `a-blend-says-nothing-of-a-touch-that-its-assembly-could-not-record`.
+- **The round cut of a flat rest is written and is not on main.** It has had no
+  review, and the 48 documents have not been run on it. The branch
+  `bypiece/round-cut-of-a-rest` holds its probe scenes alone. The fix was held
+  back at the push and waits for Ev's word, so look on that branch first.
+- **Piece C is not started**, and is the next unit once the round cut is in.
+- A draft's green `gate ok` tests nothing. A push and "ready for review" a few
+  seconds apart can run in the wrong order, and the draft's run then cancels the
+  real one: wait for the draft's run before you mark a PR ready.

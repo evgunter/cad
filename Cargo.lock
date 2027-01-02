@@ -791,6 +791,7 @@ dependencies = [
  "slotmap",
  "sweep",
  "test-utils",
+ "text-outlines",
  "topo",
  "verbs",
 ]

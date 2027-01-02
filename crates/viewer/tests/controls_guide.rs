@@ -35,6 +35,8 @@ const AT: [f64; 2] = [10.0, 20.0];
 /// guide.
 fn did(map: &InputMap, event: &ViewportEvent) -> Vec<Action> {
     let moved = map.map(event, viewport(), &camera()).map(|op| match op {
+        CameraOp::Orbit { yaw: 0.0, .. } => Action::Tilt,
+        CameraOp::Orbit { pitch: 0.0, .. } => Action::Turn,
         CameraOp::Orbit { .. } => Action::Orbit,
         CameraOp::Pan { .. } => Action::Pan,
         CameraOp::Dolly { .. } => Action::Zoom,
@@ -57,12 +59,24 @@ fn drag(button: PointerButton, shift: bool, alt: bool) -> ViewportEvent {
     }
 }
 
+/// One event of each motion of fingers but the pinch.
+const TOUCHES: [ViewportEvent; 3] = [
+    ViewportEvent::TouchDrag {
+        delta_px: [7.0, -3.0],
+    },
+    ViewportEvent::TouchTilt { down: 5.0 },
+    ViewportEvent::TouchTurn { radians: 0.2 },
+];
+
 /// The event that is exactly `binding`'s gesture.
 fn performed(binding: &Binding) -> ViewportEvent {
     match *binding {
         Binding::Drag { button, held, .. } => drag(button, held.shift, held.alt),
         Binding::Scroll => ViewportEvent::Scroll { units: 1.0 },
         Binding::Pinch => ViewportEvent::Pinch { factor: 1.25 },
+        Binding::TouchDrag => TOUCHES[0],
+        Binding::TouchTilt => TOUCHES[1],
+        Binding::TouchTurn => TOUCHES[2],
         Binding::Click { button } => ViewportEvent::Click { button, pos_px: AT },
         Binding::Hover => ViewportEvent::Hover { pos_px: AT },
     }
@@ -82,6 +96,9 @@ fn names(binding: &Binding, event: &ViewportEvent) -> bool {
         ) => button == dragged && held.met_by(shift, alt),
         (Binding::Scroll, ViewportEvent::Scroll { .. })
         | (Binding::Pinch, ViewportEvent::Pinch { .. })
+        | (Binding::TouchDrag, ViewportEvent::TouchDrag { .. })
+        | (Binding::TouchTilt, ViewportEvent::TouchTilt { .. })
+        | (Binding::TouchTurn, ViewportEvent::TouchTurn { .. })
         | (Binding::Hover, ViewportEvent::Hover { .. }) => true,
         (
             Binding::Click { button },
@@ -95,7 +112,7 @@ fn names(binding: &Binding, event: &ViewportEvent) -> bool {
 
 /// Every event of the vocabulary that could denote something: each
 /// button dragged under each modifier state and clicked, the wheel, a
-/// pinch, a hover.
+/// pinch, the other motions of fingers, a hover.
 fn every_gesture() -> Vec<ViewportEvent> {
     let mut events = vec![
         ViewportEvent::Scroll { units: 1.0 },
@@ -103,6 +120,7 @@ fn every_gesture() -> Vec<ViewportEvent> {
         ViewportEvent::Pinch { factor: 1.25 },
         ViewportEvent::Hover { pos_px: AT },
     ];
+    events.extend(TOUCHES);
     for button in PointerButton::ALL {
         events.push(ViewportEvent::Click { button, pos_px: AT });
         for shift in [false, true] {
@@ -329,7 +347,17 @@ fn a_rows_wording_names_its_button_its_keys_and_its_action() {
         assert!(said.iter().any(|word| word == "click"), "{row:?}: {said:?}");
         gestures.push(row.gesture());
     }
-    gestures.extend([Binding::Scroll, Binding::Pinch, Binding::Hover].map(|row| row.gesture()));
+    gestures.extend(
+        [
+            Binding::Scroll,
+            Binding::Pinch,
+            Binding::TouchDrag,
+            Binding::TouchTilt,
+            Binding::TouchTurn,
+            Binding::Hover,
+        ]
+        .map(|row| row.gesture()),
+    );
     for (at, gesture) in gestures.iter().enumerate() {
         assert!(
             !gestures[..at].contains(gesture),

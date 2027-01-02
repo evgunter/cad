@@ -45,10 +45,9 @@ fn r2_cost_rows() {
         10.0,
     );
     median_ms("shell_open, box beside vessel, sealed", || {
-        topo::shell_open(
+        topo::shell(
             &finished("the operand", pair.clone(), tol()),
             0.05,
-            &[],
             tol(),
             geom_core::WorkAllowance::ONE,
         )
@@ -58,17 +57,16 @@ fn r2_cost_rows() {
     let (outer, _) = outer_and_void(&hollow);
     let lid = cap(&hollow, outer, Vec3::new(0.0, 0.0, 1.0), 4.0);
     median_ms("shell_open, hollow box, sealed", || {
-        topo::shell_open(
+        topo::shell(
             &finished("the operand", hollow.clone(), tol()),
             0.05,
-            &[],
             tol(),
             geom_core::WorkAllowance::ONE,
         )
         .unwrap();
     });
     median_ms("shell_open, hollow box, outer lid open", || {
-        topo::shell_open(
+        crate::common::shell_flat(
             &finished("the operand", hollow.clone(), tol()),
             0.05,
             &lid,

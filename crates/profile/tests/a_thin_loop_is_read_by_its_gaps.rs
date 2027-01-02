@@ -59,7 +59,7 @@ fn read(p: &Profile<f64>) -> Read {
     at_f64
 }
 
-fn verdict<T: geom_core::Decide>(p: &Profile<T>) -> Read {
+fn verdict<T: geom::StoresFoot>(p: &Profile<T>) -> Read {
     let pair = (sref(0), sref(1));
     match p.validate_recording(Tol::witness()) {
         Ok((_, structure)) => Read::Valid {
@@ -87,7 +87,7 @@ fn verdict<T: geom_core::Decide>(p: &Profile<T>) -> Read {
             source,
             ..
         }) if [pair, (sref(1), sref(0)), (sref(0), sref(2))].contains(&(first, second)) => {
-            Read::Undecided(source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
+            Read::Undecided(source.predicate)
         }
         Err(e) => Read::Other(format!("{e}")),
     }
@@ -117,7 +117,7 @@ fn unit_lens(gap: f64, clockwise: bool) -> Profile<f64> {
 /// undecided first; in band undecided; and past the band a loop. The
 /// rows past it are 7 to 10ε wide by area over perimeter, and each runs
 /// the way it was drawn. Between the gaps listed, and below 1e-9 only, some
-/// read a crossing (`work/planar/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
+/// read a crossing (`work/cpair/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
 #[test]
 fn two_arcs_over_one_chord_are_a_loop_by_their_gap() {
     for (gap, refuses) in [
@@ -245,7 +245,7 @@ fn arcs_the_two_ways_round_near_concentric_circles_bound_a_disc() {
 /// corner at one crossing: past the other they cross, and where the
 /// second stops short of it, its far end is on the first. At the least ε
 /// the shared corner itself is read as a crossing, so each refuses there
-/// as one (`work/planar/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
+/// as one (`work/cpair/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
 #[test]
 fn arcs_leaving_a_crossing_refuse_whether_or_not_they_reach_the_next() {
     let (d, g) = (17.0 * eps(), 0.5 * eps());
@@ -334,7 +334,7 @@ fn an_arc_and_its_chord_are_a_loop_by_the_bow() {
             Err(ProfileError::Escalated { source, .. }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(profile::Gate::SegmentStraightness.erased())
+                    profile::Gate::SegmentStraightness.erased()
                 );
             }
             other => panic!("bow {bow}ε: {:?}", other.map(|_| "valid")),
@@ -387,16 +387,14 @@ fn a_small_loop_far_from_the_origin_keeps_its_orientation() {
     }
 }
 
-/// **A loop too large for ε to state its area refuses.** At ε = 1e-12,
-/// three corners about 10⁶ m out are stored on one line to the last bit,
-/// and decided apart from each other's segments by rounding that ε is
-/// finer than. At another ε the loop is that one scaled by the least
+/// Three corners about 10⁶ m out at ε = 1e-12, stored on one line to the
+/// last bit, and decided apart from each other's segments by rounding that
+/// ε is finer than. At another ε the loop is that one scaled by the least
 /// power of two at or above the tolerances' ratio, which moves no bit of
 /// it and takes no turn at a corner nearer the band.
-#[test]
-fn a_loop_whose_coordinates_state_no_area_refuses() {
+fn no_area() -> ProfileLoop<f64> {
     let scale = (eps() / 1e-12).log2().ceil().exp2();
-    let p = one_loop(bulge_loop(
+    bulge_loop(
         [
             (520240.0343475459, 462469.3579562903),
             (1176778.6238010009, 586209.8574867428),
@@ -404,11 +402,36 @@ fn a_loop_whose_coordinates_state_no_area_refuses() {
         ]
         .map(|(x, y)| (Point2::new(scale * x, scale * y), 0.0))
         .to_vec(),
-    ));
+    )
+}
+
+/// **A loop too large for ε to state its area refuses** ([`no_area`]).
+#[test]
+fn a_loop_whose_coordinates_state_no_area_refuses() {
     assert_eq!(
-        p.validate(Tol::witness()).map(|_| ()),
+        one_loop(no_area()).validate(Tol::witness()).map(|_| ()),
         Err(ProfileError::SliverLoop { loop_index: 0 })
     );
+}
+
+/// **A region apart from it hides no sliver**: two outer loops are two
+/// regions, so what refuses is the sliver, wherever it is written.
+#[test]
+fn a_sliver_beside_another_region_is_the_refusal() {
+    let square = || {
+        let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        bulge_loop(corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec())
+    };
+    for (loops, loop_index) in [
+        (vec![square(), no_area()], 1),
+        (vec![no_area(), square()], 0),
+    ] {
+        let p = Profile::new(SketchPlane::xy(), loops);
+        assert_eq!(
+            p.validate(Tol::witness()).map(|_| ()),
+            Err(ProfileError::SliverLoop { loop_index })
+        );
+    }
 }
 
 /// A stored loop's boundary, sampled: what the oracle measures.

@@ -79,9 +79,7 @@ fn split(
 
 /// `of` hollowed to walls `t` thick, sealed.
 fn shell(doc: ProfileDoc, of: RecipeNodeId, t: f64) -> (ProfileDoc, RecipeNodeId) {
-    let open = Operand::select(of, Vec::new());
-    let thickness = len(t);
-    insert(doc, Node::Shell { thickness, open })
+    insert(doc, Node::shell(of, len(t), None))
 }
 
 /// A prism over `ring`, 1 tall from z 0 on its own xy.
@@ -441,7 +439,7 @@ fn a_side_with_a_pair_left_unread_is_not_at_tier_three_prime() {
         if beside_a_rod {
             let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
             let circle = Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle.expect("a circle")],
+                loops: vec![circle.expect("a circle").into()],
                 ids: Vec::new(),
                 on: None,
             });
@@ -768,13 +766,12 @@ fn faults_of_sides(
     faults(doc, cut, &sides)
 }
 
-/// Whether `fault` is one of the two refusals of a split that rows hold:
+/// Whether `fault` is the refusal of a split that
 /// `work/heldrecords/a-split-leaving-a-corner-of-an-area-two-pieces-rest-on-refuses-its-record.md`
-/// and
-/// `work/refs/a-split-that-joins-its-chord-to-a-piece-of-an-edge-refuses-the-name.md`.
+/// holds.
 fn filed(fault: &str) -> bool {
     let carry = fault.contains("ContactCarry") && fault.contains("Unread");
-    fault.starts_with("refused: ") && (carry || fault.contains("ChordWithPiece"))
+    fault.starts_with("refused: ") && carry
 }
 
 /// **Two random blocks, assembled and cut**: a side whose pieces touch says

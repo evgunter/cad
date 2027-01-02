@@ -137,7 +137,7 @@ on that row under a dated `## Measured on main` section.
 | the needle and unit funnels (`mesh`) | 2 | `embedcone/a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-…` |
 | the revolved notch, f64 and Interval | 2 | `embed/a-mirrored-revolved-notch-spends-the-pair-budget-…` |
 | faces sharing nothing whose nearest vertices stand 4e-9 to 3e-7 m apart | 7 | `embed/two-faces-sharing-nothing-52-bands-apart-…` |
-| hollowed cone bodies, Plane/Cone | 6 | `embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells` |
+| hollowed cone bodies, Plane/Cone | 6 | `shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells` |
 | the tour's six-turn spring, one NURBS wall against itself | 2 | `embedwalk/the-projectbox-springs-coiled-wall-spends-the-pair-budget-against-itself` (new) |
 | residue, below | 53 | this row |
 

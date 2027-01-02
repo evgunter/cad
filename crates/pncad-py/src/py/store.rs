@@ -26,12 +26,12 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::doc::persist_err;
 use crate::py::typed_err;
 use crate::tags::workspace_error_tag;
 use pncad::document as d;
-use pncad::tolerance::Tol;
 use pncad::workspace as ws;
 
 /// Parse the canonical 32-hex-digit identity spelling.
@@ -492,7 +492,7 @@ impl History {
     fn state(&self, py: Python<'_>, name: &HistoryNodeId) -> PyResult<super::doc::Doc> {
         let node = self.held(name)?;
         self.area
-            .state(self.id, node.pin, Tol::witness())
+            .state(self.id, node.pin, run_tol()?)
             .map(|inner| super::doc::Doc {
                 inner,
                 maintenance: Vec::new(),
@@ -536,8 +536,9 @@ fn missing(arg: &str) -> PyResult<ws::Missing> {
         "refuse" => Ok(ws::Missing::Refuse),
         "keep" => Ok(ws::Missing::Keep),
         other => Err(pyo3::exceptions::PyValueError::new_err(format!(
-            "not what to do with a missing version: {other:?} — `missing` is \"refuse\" or \
-             \"keep\""
+            "not what to do with a missing version: {other:?} — where a pinned version is held \
+             nowhere, `missing` is \"refuse\" to write nothing, or \"keep\" to save anyway and \
+             leave it not held"
         ))),
     }
 }
@@ -662,7 +663,7 @@ impl Workspace {
     ///
     /// Raises `WorkspaceError`, typed.
     fn resolve(&self, py: Python<'_>, reference: &DocRef) -> PyResult<super::doc::Doc> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.inner
             .resolve(&reference.0, tol)
             .map(|inner| super::doc::Doc {
@@ -683,7 +684,7 @@ impl Workspace {
     /// Raises `WorkspaceError`, typed: `unknown_id` for an id the scan
     /// never saw, `load` or `pin` for a head that does not read.
     fn head(&self, py: Python<'_>, id: &str) -> PyResult<(super::doc::Doc, ContentPin)> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.inner
             .head(document_id(id)?, tol)
             .map(|(inner, pin)| {
@@ -704,7 +705,7 @@ impl Workspace {
     ///
     /// Raises `WorkspaceError`, typed, as `head`.
     fn current_pin(&self, py: Python<'_>, id: &str) -> PyResult<ContentPin> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.inner
             .head(document_id(id)?, tol)
             .map(|(_, pin)| ContentPin(pin))
@@ -736,7 +737,8 @@ impl Workspace {
         let err = |e: ws::WorkspaceError| workspace_err(py, &e);
         let area = ws::HistoryArea::over(Arc::clone(self.inner.store())).map_err(err)?;
         let has_head = self.inner.documents().contains_key(&id);
-        let head = has_head.then(|| self.inner.head(id, Tol::witness()));
+        let tol = run_tol()?;
+        let head = has_head.then(|| self.inner.head(id, tol));
         let (attached, head_refused) = match head {
             Some(Ok((_, pin))) => (area.attach(id, pin).map_err(err)?, None),
             refused => {
@@ -792,21 +794,21 @@ impl Workspace {
     /// that holds them named: created first with none named, it refuses
     /// `not_held` for the first part it pins.
     ///
-    /// `missing="keep"` saves anyway: a pinned version nothing holds is
-    /// left not held, as it already was, and every version the store or
-    /// a source holds is kept as before. Every write door takes `from_`
-    /// and `missing`, and their defaults are no source and `"refuse"`.
+    /// `missing` is required, and says what to do about such a version:
+    /// `"refuse"` writes nothing, and `"keep"` saves anyway. A pinned
+    /// version nothing holds is then left not held, as it already was,
+    /// and every version the store or a source holds is kept as before.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, *, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, *, missing, from_ = None))]
     fn create(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
         slf.borrow_mut()
@@ -830,19 +832,21 @@ impl Workspace {
     /// "head_moved"`, `wanted` the head named and `found` the one
     /// there) and nothing is written.
     ///
-    /// `from_` and `missing` are as `create` reads them.
+    /// `missing` is required, as at `create`: where a pinned version is
+    /// held nowhere, `"refuse"` writes nothing and `"keep"` saves
+    /// anyway, leaving it not held. `from_` is as `create` reads it.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, *, replaces, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, *, replaces, missing, from_ = None))]
     fn resave(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
         replaces: &Bound<'_, PyAny>,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let replaces = self::replaces(replaces)?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
@@ -885,20 +889,22 @@ impl Workspace {
     /// "save_target_not_in_store"`) — a different root is a different
     /// store, and copying a document between stores is not this door.
     ///
-    /// `from_` and `missing` are as `create` reads them.
+    /// `missing` is required, as at `create`: where a pinned version is
+    /// held nowhere, `"refuse"` writes nothing and `"keep"` saves
+    /// anyway, leaving it not held. `from_` is as `create` reads it.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, target, *, replaces, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, target, *, replaces, missing, from_ = None))]
     fn save_at(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
         target: &str,
         replaces: &Bound<'_, PyAny>,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let replaces = self::replaces(replaces)?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
@@ -935,19 +941,21 @@ impl Workspace {
     /// The `doc` passed in is not modified: its identity is the
     /// caller's value and the fresh one is answered here.
     ///
-    /// `from_` and `missing` are as `create` reads them.
+    /// `missing` is required, as at `create`: where a pinned version is
+    /// held nowhere, `"refuse"` writes nothing and `"keep"` saves
+    /// anyway, leaving it not held. `from_` is as `create` reads it.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, target, *, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, target, *, missing, from_ = None))]
     fn save_as_new_document(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
         target: &str,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<(String, String)> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
         slf.borrow_mut()
@@ -990,7 +998,7 @@ impl Workspace {
         doc: &super::doc::Doc,
         id: &str,
     ) -> PyResult<Vec<super::doc::DocEdit>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         ws::update_to_store(&doc.inner, document_id(id)?, &self.inner, tol)
             .map(|edits| {
                 edits
@@ -1050,7 +1058,7 @@ pub(crate) fn random_document_id(py: Python<'_>) -> PyResult<String> {
 /// Raises `PersistError`, typed.
 #[pyfunction]
 pub(crate) fn canonical_bytes(py: Python<'_>, doc: &super::doc::Doc) -> PyResult<Py<PyBytes>> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let bytes = d::canonical_bytes(&doc.inner, tol).map_err(|err| persist_err(py, &err))?;
     Ok(PyBytes::new(py, &bytes).unbind())
 }
@@ -1060,7 +1068,7 @@ pub(crate) fn canonical_bytes(py: Python<'_>, doc: &super::doc::Doc) -> PyResult
 /// Raises `PersistError`, typed.
 #[pyfunction]
 pub(crate) fn content_pin(py: Python<'_>, doc: &super::doc::Doc) -> PyResult<ContentPin> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     d::content_pin(&doc.inner, tol)
         .map(ContentPin)
         .map_err(|err| persist_err(py, &err))

@@ -10,6 +10,9 @@
 //! - `versions/<pin>`: a version, a document's canonical bytes with the
 //!   id left out, in a file named by its pin, so a fork shares its
 //!   original's versions;
+//! - `files/<hash>`: a file that a version of either area names, a font,
+//!   in a file named by the SHA-256 of its bytes, written before the
+//!   version;
 //! - `ids/<id>/<pin>`: an empty marker, saying document `id` holds
 //!   version `pin`;
 //! - `history/states/<pin>`: a state of the history area, a version
@@ -52,7 +55,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::history::NodeId;
 use super::{DOC_EXTENSION, WorkspaceError};
-use crate::document::{ContentPin, DocumentId};
+use crate::document::{ContentPin, DocumentId, FileHash};
 
 /// The directory under a folder's root that holds its store.
 pub const STORE_DIR: &str = ".pncad-store";
@@ -71,6 +74,8 @@ const TMP_DIR: &str = "tmp";
 /// The markers of which document holds which version, under
 /// [`STORE_DIR`].
 const IDS_DIR: &str = "ids";
+/// The files that versions name, under [`STORE_DIR`].
+const FILES_DIR: &str = "files";
 /// The history area's states, under its directory.
 const STATES_DIR: &str = "states";
 /// The history area's nodes, under its directory.
@@ -150,6 +155,12 @@ pub fn marker_path(root: &Path, id: DocumentId, pin: ContentPin) -> PathBuf {
         .join(IDS_DIR)
         .join(id.to_string())
         .join(pin.hex())
+}
+
+/// Where the file `name` lives under `root`.
+#[must_use]
+pub fn file_path(root: &Path, name: FileHash) -> PathBuf {
+    root.join(STORE_DIR).join(FILES_DIR).join(name.hex())
 }
 
 /// Where a store's format file lives under `root`.
@@ -248,6 +259,23 @@ pub trait Backend: core::fmt::Debug + Send + Sync {
         pin: ContentPin,
         bytes: &[u8],
     ) -> Result<(), WorkspaceError>;
+
+    /// The bytes of the file named `name`, as they are, or `None` where
+    /// there is none. Whoever reads them checks they hash to `name`.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the file.
+    fn file(&self, name: FileHash) -> Result<Option<Vec<u8>>, WorkspaceError>;
+
+    /// Writes `bytes` whole as the file named `name`. The store writes
+    /// only bytes that hash to `name`, and only where the file there does
+    /// not.
+    ///
+    /// # Errors
+    ///
+    /// [`WorkspaceError::Io`] naming the file.
+    fn write_file(&self, name: FileHash, bytes: &[u8]) -> Result<(), WorkspaceError>;
 
     /// Whether the store marks document `id` as holding version `pin`.
     ///
@@ -515,6 +543,14 @@ impl Backend for DirBackend {
         self.write_whole(&area.path(&self.root, pin), bytes)
     }
 
+    fn file(&self, name: FileHash) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        read_if_there(&file_path(&self.root, name))
+    }
+
+    fn write_file(&self, name: FileHash, bytes: &[u8]) -> Result<(), WorkspaceError> {
+        self.write_whole(&file_path(&self.root, name), bytes)
+    }
+
     fn marked(&self, id: DocumentId, pin: ContentPin) -> Result<bool, WorkspaceError> {
         let path = marker_path(&self.root, id, pin);
         match std::fs::metadata(&path) {
@@ -625,6 +661,7 @@ pub struct MemoryBackend {
 struct MemoryFiles {
     heads: BTreeMap<PathBuf, String>,
     areas: BTreeMap<(Area, ContentPin), Vec<u8>>,
+    files: BTreeMap<FileHash, Vec<u8>>,
     marks: BTreeSet<(DocumentId, ContentPin)>,
     nodes: BTreeMap<(DocumentId, NodeId), Vec<u8>>,
     cursors: BTreeMap<DocumentId, Vec<u8>>,
@@ -708,6 +745,15 @@ impl Backend for MemoryBackend {
         bytes: &[u8],
     ) -> Result<(), WorkspaceError> {
         self.files().areas.insert((area, pin), bytes.to_vec());
+        Ok(())
+    }
+
+    fn file(&self, name: FileHash) -> Result<Option<Vec<u8>>, WorkspaceError> {
+        Ok(self.files().files.get(&name).cloned())
+    }
+
+    fn write_file(&self, name: FileHash, bytes: &[u8]) -> Result<(), WorkspaceError> {
+        self.files().files.insert(name, bytes.to_vec());
         Ok(())
     }
 

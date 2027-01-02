@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point3, Tol, Vec3};
 use topo::test_support::{brick, finished, seamless_drum, split_plane};
 use topo::{AtRestPolicy, SplitPart};
@@ -115,24 +116,37 @@ fn at_interval(toward: Toward, up: f64) -> Result<topo::SplitResult<Interval>, t
     topo::split(&pocketed::<Interval>(toward, false), &plane, tol())
 }
 
-/// **At `Interval` the side is read, and one left undecided is not
-/// picked.** With the pocket at `+y` the path from the rim to the section
-/// turns a quarter of the way round. With it at `+x` the section's far
-/// point stands over the middle of the rim's one edge and half a turn from
-/// its vertex, so no path's turn is decided, and the join escalates on it.
+/// **At `Interval` the side of a divided ring is read, half a turn from
+/// the rim's vertex too.** With the pocket at `+y` the path from the rim to
+/// the section turns a quarter of the way round. With it at `+x` the
+/// section's far point stands half a turn from the rim's vertex, where a
+/// box leaves the turn open, and the arrivals at the middles of the loop's
+/// other edges read the side. Each half is at rest and holds the volume it holds at
+/// `f64`, half of the drum's.
+///
+/// That an open turn is never picked is `ring_path`'s
+/// `a_half_turn_over_a_box_that_holds_both_ways_round_escalates`.
 #[test]
-fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
-    for up in [1.0, -1.0] {
-        let r = at_interval(Toward::Y, up).unwrap_or_else(|e| panic!("normal {up:+}: {e:?}"));
-        assert!(r.above.body().is_some() && r.below.body().is_some());
-        match at_interval(Toward::X, up) {
-            Err(topo::SplitError::Join(topo::JoinError::Escalated { diag, .. })) => assert_eq!(
-                diag.predicate,
-                Some(topo::RingPathRead::Turn.erased()),
-                "normal {up:+}: {diag:?}"
-            ),
-            Err(e) => panic!("normal {up:+}: the join escalates on the side, got {e:?}"),
-            Ok(_) => panic!("normal {up:+}: the side is undecided, and one was picked"),
+fn a_divided_rings_side_is_read_at_interval() {
+    let at = topo::test_support::pinned_resolution(tol());
+    for toward in [Toward::X, Toward::Y] {
+        let whole = topo::mass_properties(&pocketed::<f64>(toward, false), tol(), at).unwrap();
+        let want = whole.enclosure.volume / 2.0;
+        for up in [1.0, -1.0] {
+            let label = format!("toward {toward:?}, normal {up:+}");
+            let r = at_interval(toward, up).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            for part in [&r.above, &r.below] {
+                let half = part.body().expect("both sides hold material");
+                assert_eq!(topo::validate_geometric(half, tol()), Ok(()), "{label}");
+                let at = topo::test_support::pinned_resolution(tol());
+                let held = topo::mass_properties(half, tol(), at).unwrap().enclosure;
+                let volume = held.volume;
+                let slack = held.volume_pad.hi() + whole.enclosure.volume_pad + 1e-12;
+                assert!(
+                    volume.lo() - slack <= want && want <= volume.hi() + slack && slack < 1e-6,
+                    "{label}: {volume:?} within {slack}, not {want}"
+                );
+            }
         }
     }
 }
@@ -260,6 +274,75 @@ fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
             assert!(
                 (slice.0 - want).abs() <= slice.1,
                 "{label}, {up:+}: the slice {slice:?}, not {want}"
+            );
+        }
+    }
+}
+
+/// **Two cuts level with a pocket's roof or floor split at `Interval` as they
+/// do at `f64`**, each way up: the wall's one pocket at its roof, and the
+/// lower ends of two pockets of unlike height. Each half is at rest, the side
+/// with no pocket in it is the drum's own slice, 0.7 high, and the two hold
+/// the whole.
+#[test]
+fn a_cut_level_with_a_pocket_splits_at_interval() {
+    let k = <Interval as geom_core::Real>::from_f64;
+    let pi = core::f64::consts::PI;
+    let across = (-0.2, 0.2);
+    let one = [[(-3.0, -0.5), across, (0.7, 1.3)]];
+    let two = [
+        [across, (-3.0, -0.5), (0.7, 1.3)],
+        [across, (0.5, 3.0), (0.7, 1.1)],
+    ];
+    for (label, bars, z) in [("a roof", &one[..], 1.3), ("two floors", &two[..], 0.7)] {
+        let drum = finished(
+            "the drum",
+            seamless_drum::<Interval>(1.0, 2.0, tol()),
+            tol(),
+        );
+        let body = bars.iter().fold(drum, |body, &[x, y, z]| {
+            let bar = finished("a bar", brick::<Interval>(x, y, z, tol()), tol());
+            topo::subtract(&body, &bar, tol())
+                .unwrap_or_else(|e| panic!("{label}: the pocket: {e:?}"))
+                .body()
+                .expect("the drum holds material")
+                .body
+                .clone()
+        });
+        let volume = |b: &topo::AtRestBody<Interval>| {
+            let at = topo::test_support::pinned_resolution(tol());
+            let m = topo::mass_properties(b, tol(), at).unwrap().enclosure;
+            (m.volume, m.volume_pad.hi() + 1e-12)
+        };
+        let whole = volume(&body);
+        for up in [1.0, -1.0] {
+            let plane = split_plane(
+                Point3::new(0.0, 0.0, z).map(k),
+                Vec3::new(0.0, 0.0, up).map(k),
+                tol(),
+            );
+            let r = topo::split(&body, &plane, tol())
+                .unwrap_or_else(|e| panic!("{label}, {up:+}: {e:?}"));
+            let held = [&r.above, &r.below].map(|part: &SplitPart<Interval>| {
+                let half = part.body().expect("both sides hold material");
+                assert_eq!(
+                    topo::validate_geometric(half, tol()),
+                    Ok(()),
+                    "{label}, {up:+}"
+                );
+                volume(half)
+            });
+            let near = |v: (f64, f64), want: f64, slack: f64| {
+                let slack = v.1 + slack;
+                (v.0 - want).abs() <= slack && slack < 1e-6
+            };
+            // The plain side is above a roof, and below a floor.
+            let plain = held[usize::from((z > 1.0) != (up > 0.0))];
+            assert!(near(plain, pi * 0.7, 0.0), "{label}, {up:+}: {plain:?}");
+            let sum = (held[0].0 + held[1].0, held[0].1 + held[1].1);
+            assert!(
+                near(sum, whole.0, whole.1),
+                "{label}, {up:+}: {held:?} of {whole:?}"
             );
         }
     }

@@ -11,7 +11,7 @@
 //! numbers, with no rounding charged or padded (DESIGN
 //! `[simple.conditioned]`); at an interval scalar they are enclosures.
 //! Every cut is at a constant share of a piece (a halving, or one of
-//! [`SPLITS`]), entered as a constant: a cut's parameter is computed
+//! [`crate::half_angle::SPLITS`]), entered as a constant: a cut's parameter is computed
 //! from the knots, never re-entered from an `f64` place. Each piece
 //! carries an `f64` shadow of its parameter ends, which orders and
 //! floors the walk and decides nothing.
@@ -30,7 +30,18 @@
 //!   carrier's point ([`closed`]). The form says the piece holds one
 //!   crossing; the residual, which is posed where the root is decided,
 //!   says where. The bracket's candidate must read ON
-//!   (`CompositeRead::RootOn`).
+//!   (`CompositeRead::RootOn`);
+//! - **turning once** where that row changes sign and every coefficient of
+//!   its own derivative is proved one side of zero (`CompositeRead::Bend`,
+//!   [`turn`]), however slight the bend: the piece has one extremum. Where
+//!   it stands nearer the surface than the piece's ends, its distance is
+//!   read once against the band (`CompositeRead::Turn`, [`Turn::reads`]):
+//!   within the zero one touch, in the gap a window, past it on the ends'
+//!   side nothing, and past it on the other the piece is cut and its two
+//!   crossings found. The touch stands for every parameter about it within
+//!   the band ([`Turn::run`]), and counts for no crossing in the parity
+//!   guard. At a knot, or beside one, the two pieces are read together
+//!   ([`touch`]).
 //!
 //! **The pose** ([`posed`]): the monotone verdict and each crossing's
 //! place are read as real numbers (DESIGN `[simple.conditioned]`) only
@@ -72,8 +83,11 @@
 //!   ON, the end and the crossing past it are one meeting, the end's,
 //!   whatever the distance between them along the carrier; the end
 //!   piece's polynomial continued past the end only bounds how far out
-//!   the crossing stands ([`outward`]), and where it bounds none the end
-//!   is a window over its run;
+//!   the crossing stands ([`outward`]). Where there is none and the
+//!   carrier turns back there, inside the piece or past the end within
+//!   the piece's own width, the end's meeting is a touch
+//!   ([`turned_end`]); where neither is bounded the end is a window over
+//!   its run;
 //! - **unproved** (an interval scalar's straddle): the end's stretch, to
 //!   where `f` is proved on the far side so every meeting lies on it,
 //!   is a meeting at the end where its chord is within the band, and a
@@ -112,18 +126,20 @@ use std::sync::Arc;
 use geom::{NurbsCurve3, Surface};
 use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
+use geom_core::canonical_form::{ConeShape, cone_axial};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
+use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove, prove_one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
 use crate::curve_face::cross::{Along, EveryCandidate, Held, Walked};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
-use crate::half_angle::{Bisected, SPLITS};
+use crate::half_angle::Bisected;
 use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
+use crate::shares::Shares;
 use geom_core::ladder::{Answering, Rung, climb};
 
 /// What the walk of a span counts: [`Budget::past`] those it starts from
@@ -145,8 +161,6 @@ geom_core::decisions! {
         Slope,
         /// The form's side at a halving or an end.
         Side,
-        /// A weight is positive.
-        Weight,
         /// A located crossing, or an end, is on the surface.
         RootOn,
         /// A crossing is at a crease's point.
@@ -160,6 +174,10 @@ geom_core::decisions! {
         BracketBand,
         /// The pose's lever stays inside the session's box.
         Posed,
+        /// The slope of a piece that turns once keeps one bend.
+        Bend,
+        /// The surface's distance where a piece turns.
+        Turn,
     }
 }
 
@@ -386,10 +404,11 @@ enum Meeting<T> {
     /// A crossing located at the parameter, to be read ON, and the
     /// bracket the residual's sign change was closed on ([`closed`]).
     Crossing(T, Bracket<T>),
-    /// A touch at a knot, the two pieces that meet there (every meeting
-    /// of theirs lies on them), and the refusal the band's reading there
-    /// makes.
-    Touch(T, (T, T), CompositeRefusal),
+    /// A touch, where the carrier turns back from the surface, inside one
+    /// piece or at a knot between two ([`touch`]): the parameter, the run
+    /// that holds every point of the span within the band about it, and
+    /// its bracket, or the refusal the reading there makes.
+    Touch(T, (T, T), Result<Bracket<T>, CompositeRefusal>),
     /// A span end within the band: its meeting, where its point reads
     /// ON, the parameters from the end into the span that hold every
     /// crossing of the span its meeting stands for, the window it is
@@ -400,7 +419,8 @@ enum Meeting<T> {
     /// end the crossing can stand, which a reader of where the crossing
     /// stands reads as its reach. The window holds the span's interior
     /// only; the arc covers both sides.
-    End((SpanEnd, T), (T, T), T),
+    /// The last is whether the carrier turns back there ([`turned_end`]).
+    End((SpanEnd, T), (T, T), T, bool),
     /// A span end's run, from the end to where `f` reads past the band,
     /// that no reading places, and why. It holds every meeting at the
     /// end.
@@ -529,9 +549,110 @@ fn read<T: crate::ScalarLanes>(
             // refuses, by the cut's own name where it lies within the band.
             // Which sign rounding gives a coefficient it swamps decides
             // nothing.
-            let [least, most] = slope_levers(&piece, &slope);
-            let own = one_signed(&slope).is_some() && posed(least);
-            if !own && way(&piece).is_none() {
+            let [_, most] = slope_levers(&piece, &slope);
+            if !monotone(&piece) {
+                // A piece whose slope changes sign once turns once, and what
+                // it holds is read there and at its ends.
+                if posed(far)
+                    && let Some(turned) = turn(&piece, &slope, shown_sign)
+                {
+                    let narrow = turned.is_narrow(band);
+                    let ends = [true, false].map(|at| read(end_value(&piece, at)));
+                    match ends {
+                        // Turned away: the piece stands past the band
+                        // between its ends as at them.
+                        [Reading::Past(l), Reading::Past(r)] if l == r && l != turned.toward => {
+                            return Ok(Step::Settled);
+                        }
+                        // The part that holds the turn is too long to place it
+                        // on the surface: the piece is cut.
+                        _ if !narrow => {}
+                        [Reading::Past(l), Reading::Past(r)] if l == r => {
+                            let run = || turned.run(&piece, &read);
+                            let stands = turned.reads(l, &off, &read, band);
+                            match stands.inspect_err(|_| window.set(run()))? {
+                                Turned::Clear => return Ok(Step::Settled),
+                                Turned::Across => {}
+                                Turned::On(t, bracket) => {
+                                    let run = run();
+                                    meetings.push(Meeting::Touch(t, run, Ok(bracket.over(run))));
+                                    return Ok(Step::Settled);
+                                }
+                            }
+                        }
+                        // Turned beside the knot it ends at, or at it: read
+                        // with the piece that starts there.
+                        [Reading::Past(l), Reading::Near(_)]
+                            if l == turned.toward
+                                && piece.shadow.1 != shadow.1
+                                && !turned.across(l, &read) =>
+                        {
+                            if let Some(run) = open.take() {
+                                windows.push((
+                                    (near_run(&run.before, false, &read), run.last().b),
+                                    Unsettled::Tangency.into(),
+                                ));
+                            }
+                            open = Some(Open {
+                                before: piece,
+                                past: Vec::new(),
+                                side: l,
+                            });
+                            return Ok(Step::Settled);
+                        }
+                        [Reading::Near(_), Reading::Past(r)]
+                            if r == turned.toward && pending && !turned.across(r, &read) =>
+                        {
+                            if let Some(run) = open.take() {
+                                if run.side == r && run.past.is_empty() {
+                                    window.set((run.before.a, piece.b));
+                                    meetings.push(touch(
+                                        &run.before,
+                                        &piece,
+                                        r,
+                                        &off,
+                                        &read,
+                                        band,
+                                    )?);
+                                    return Ok(Step::Settled);
+                                }
+                                open = Some(run);
+                            }
+                        }
+                        // Turned at the span's own end, or beside it.
+                        [Reading::Near(_), Reading::Past(r)]
+                            if r == turned.toward
+                                && piece.shadow.0 == shadow.0
+                                && !turned.across(r, &read) =>
+                        {
+                            meetings.push(turned_end(
+                                &piece,
+                                &turned,
+                                true,
+                                r,
+                                (&off, &read),
+                                band,
+                            ));
+                            return Ok(Step::Settled);
+                        }
+                        [Reading::Past(l), Reading::Near(_)]
+                            if l == turned.toward
+                                && piece.shadow.1 == shadow.1
+                                && !turned.across(l, &read) =>
+                        {
+                            meetings.push(turned_end(
+                                &piece,
+                                &turned,
+                                false,
+                                l,
+                                (&off, &read),
+                                band,
+                            ));
+                            return Ok(Step::Settled);
+                        }
+                        _ => {}
+                    }
+                }
                 let parts = cut(piece, floor, &read)?;
                 if posed(most) {
                     return Ok(Step::Halve(parts));
@@ -552,6 +673,33 @@ fn read<T: crate::ScalarLanes>(
                     .into());
                 }
                 Ok(!posed(far * root_lever(part, left, meters, &read)?))
+            };
+            let within_box = posed(far);
+            // A monotone piece at the span's end whose surface is nearest
+            // past that end, with no crossing there to stand for, turns
+            // there: its end's touch, where its own bend says so.
+            let at_end = |met: Meeting<T>, at_start: bool, far: Sign| {
+                let tangent = matches!(
+                    met,
+                    Meeting::Stretch(_, CompositeRefusal::Unsettled(Unsettled::Tangency))
+                );
+                // The bend is asked only where its answer is the end's.
+                if !(tangent && within_box) {
+                    return met;
+                }
+                match turn(&piece, &slope, shown_sign) {
+                    Some(turned) if turned.toward != far => met,
+                    Some(turned) if turned.is_narrow(band) => {
+                        turned_end(&piece, &turned, at_start, far, (&off, &read), band)
+                    }
+                    // The piece is not cut: the end refuses, and the search is
+                    // asked again on the record, which holds open the sign
+                    // that stopped it.
+                    _ => {
+                        let _ = turn(&piece, &slope, proved_sign);
+                        met
+                    }
+                }
             };
             let (ra, rb) = (
                 read(end_value(&piece, true)),
@@ -644,22 +792,24 @@ fn read<T: crate::ScalarLanes>(
                     )?);
                 }
                 (Reading::Near(_), Reading::Past(far)) if piece.shadow.0 == shadow.0 => {
-                    meetings.push(near_end(
+                    let met = near_end(
                         &EndRun::of(&piece, true),
                         far,
                         (&off, &read),
                         (net, surface),
                         (band, &is_shallow, &past),
-                    )?);
+                    )?;
+                    meetings.push(at_end(met, true, far));
                 }
                 (Reading::Past(far), Reading::Near(_)) if piece.shadow.1 == shadow.1 => {
-                    meetings.push(near_end(
+                    let met = near_end(
                         &EndRun::of(&piece, false),
                         far,
                         (&off, &read),
                         (net, surface),
                         (band, &is_shallow, &past),
-                    )?);
+                    )?;
+                    meetings.push(at_end(met, false, far));
                 }
                 (Reading::Past(far), Reading::Near(_)) => {
                     // A piece still open was read by none: its run at its
@@ -703,7 +853,25 @@ fn read<T: crate::ScalarLanes>(
                         near_run(&piece, true, &read),
                     );
                     meetings.push(if l == far {
-                        Meeting::Touch(piece.a, run, ra.refused())
+                        if between.is_empty() {
+                            touch(&before, &piece, l, &off, &read, band)?
+                        } else {
+                            // It ran on past a knot before it turned back:
+                            // no reading places a touch over more than one.
+                            Meeting::Touch(piece.a, run, Err(ra.refused()))
+                        }
+                    } else if !monotone(&before) {
+                        // The piece before turned back short of the knot, or
+                        // at it, and this one crosses: a touch and a crossing
+                        // the band does not part, over their runs.
+                        // The turn was found when the piece was read, and says
+                        // here only how wide the window is.
+                        if let Some(turned) = slope_row(&before.num, &before.den)
+                            .and_then(|row| turn(&before, &row, shown_sign))
+                        {
+                            window.set((turned.run(&before, &read).0, run.1));
+                        }
+                        return Err(Unsettled::Tangency.into());
                     } else {
                         // The bracket spans the knots, so the largest of
                         // the pieces' bounds is one over all of it.
@@ -825,6 +993,368 @@ fn read<T: crate::ScalarLanes>(
     Ok(walked)
 }
 
+/// **Where a piece turns**: its slope `M = N′D − ND′` keeps one bend
+/// (every coefficient of `M′` one side of zero, `CompositeRead::Bend`),
+/// so `M` has one zero at most and `f` one extremum, held in `held`.
+struct Turn<T> {
+    /// The part of the piece that holds the extremum: the slope's one
+    /// sign change bisected, or the end it stands nearest.
+    held: Piece<T>,
+    /// The side the piece's ends stand on where the extremum is the
+    /// piece's nearest to the surface: positive for a least value.
+    toward: Sign,
+    /// The slope at the piece's start and at its end, and the least of its
+    /// bend between them, each over the piece's own width.
+    slopes: [T; 2],
+    least: T,
+}
+
+/// What the extremum of a piece reads ([`Turn::reads`]).
+enum Turned<T> {
+    /// Past the band on the ends' side: the piece meets nothing.
+    Clear,
+    /// Past the band on the other side: the piece crosses twice.
+    Across,
+    /// On the surface: the touch and what holds it.
+    On(T, TouchHeld<T>),
+}
+
+/// The bracket a touch's extremum was closed on, before the run it
+/// stands for is read.
+struct TouchHeld<T> {
+    ends: (T, T),
+    length: T,
+}
+
+impl<T: Decide> TouchHeld<T> {
+    /// The touch's bracket, standing for `run`.
+    fn over(self, run: (T, T)) -> Bracket<T> {
+        Bracket::Touch {
+            ends: self.ends,
+            length: self.length,
+            run,
+        }
+    }
+}
+
+/// The one side of zero that every coefficient of the slope's derivative
+/// `bend` is on (`CompositeRead::Bend`), each sign read by `sign`.
+fn bends<T: Decide>(bend: &[T], sign: impl Fn(CompositeRead, T) -> Option<Sign>) -> Option<Sign> {
+    let side = |&v: &T| sign(CompositeRead::Bend, v).filter(|&s| s != Sign::Zero);
+    let toward = side(bend.first()?)?;
+    (bend[1..].iter().all(|v| side(v) == Some(toward))).then_some(toward)
+}
+
+/// **The turn of a piece whose slope row is `slope`**: `None` where the
+/// slope's own derivative is not one-signed, or its sign is not posed
+/// (its row's rounding is the slope's, [`slope_levers`], times twice the
+/// slope's degree). Finding it decides nothing, so `sign` is read off the
+/// record ([`shown_sign`]): a piece whose turn is not found, or not closely
+/// enough ([`Turn::is_narrow`]), is cut. Where it is not cut, and that
+/// refuses, the caller asks again on the record ([`proved_sign`]).
+fn turn<T: crate::ScalarLanes>(
+    piece: &Piece<T>,
+    slope: &[T],
+    sign: impl Fn(CompositeRead, T) -> Option<Sign>,
+) -> Option<Turn<T>> {
+    let bend = derivative(slope);
+    let toward = bends(&bend, &sign)?;
+    let greatest = slope.iter().map(|v| v.abs()).fold(T::zero(), T::max);
+    let least = bend.iter().map(|v| v.abs()).fold(bend[0].abs(), T::min);
+    let [_, over_greatest] = slope_levers(piece, slope);
+    let growth = T::integer(2 * slope.len().saturating_sub(1));
+    if !posed(over_greatest * greatest * growth / least) {
+        return None;
+    }
+    let held = halved(piece, |p| {
+        let Some(row) = slope_row(&p.num, &p.den) else {
+            return Keep::Neither;
+        };
+        let at = split_row(&row, T::lit(HALF)).1[0];
+        match sign(CompositeRead::Slope, at) {
+            // Before a least value `f` falls: the slope is on the other
+            // side from the bend. Zero is the extremum itself, which either
+            // half ends at.
+            Some(Sign::Zero) => Keep::Left,
+            Some(s) if s == toward => Keep::Left,
+            Some(_) => Keep::Right,
+            None => Keep::Neither,
+        }
+    });
+    Some(Turn {
+        held,
+        toward,
+        slopes: [slope[0], slope[slope.len() - 1]],
+        least,
+    })
+}
+
+impl<T: Decide> Turn<T> {
+    /// Whether the held part is short enough to place the extremum on the
+    /// surface: its length is within the band's zero. The halving stops where
+    /// the slope at a middle has no sign shown, which over a box is as far
+    /// from the turn as the box is wide, and where the turn is at that middle
+    /// is at once.
+    fn is_narrow(&self, band: Band) -> bool {
+        self.length().is_some_and(|length| {
+            let read = one_sided(
+                CompositeRead::Turn,
+                Margin::of(length),
+                band,
+                "a proof: a piece whose turn is held too loosely to be placed is cut, and each part \
+                 is read as any piece is",
+            );
+            read.prunes(SizedPass::Zero).is_some()
+        })
+    }
+
+    /// The carrier's length over the held part, from above.
+    fn length(&self) -> Option<T> {
+        Some(sup_speed(&self.held)? * (self.held.b - self.held.a).abs())
+    }
+
+    /// **The extremum, read once.** The surface's distance at the held
+    /// part's middle, widened by the carrier's length over that part (a
+    /// distance grows no faster than the point moves), is within the
+    /// band's zero: the carrier touches there. The form's own metred value,
+    /// which bounds the distance from below, says where it is past the
+    /// band. A reading that is neither refuses, and no sign is read in the
+    /// band.
+    ///
+    /// # Errors
+    ///
+    /// The extremum in the band's gap, or on the surface by one reading and
+    /// not the other.
+    fn reads(
+        &self,
+        ends: Sign,
+        off: &impl Fn(T) -> (Point3<T>, Margin<T>),
+        read: &impl Fn(T) -> Reading,
+        band: Band,
+    ) -> Result<Turned<T>, CompositeRefusal> {
+        let held = &self.held;
+        let past = |v: T| matches!(read(v), Reading::Past(s) if s == ends);
+        if (held.num.iter().zip(&held.den)).all(|(&n, &d)| past(n / d)) {
+            return Ok(Turned::Clear);
+        }
+        if self.across(ends, read) {
+            return Ok(Turned::Across);
+        }
+        let length = self.length().ok_or(Unsettled::Reach)?;
+        let t = geom_core::mid_param(held.a, held.b);
+        let at = off(t).1.value().abs();
+        let distance = at + length;
+        let sign = |v: T| {
+            decide(CompositeRead::Turn, Margin::of(v), band)
+                .map_err(|diag| CompositeRefusal::Escalated(diag.erased()))
+        };
+        if sign(distance)? == Sign::Zero {
+            let ends = (held.a, held.b);
+            return Ok(Turned::On(t, TouchHeld { ends, length }));
+        }
+        // Past the band by the held part's length alone: the point's own
+        // margin is the one to name, where it is in the gap.
+        sign(at)?;
+        Err(Unsettled::Tangency.into())
+    }
+
+    /// **How far past an end of `piece` its slope's zero stands**, from
+    /// above, along the carrier's own polynomial continued there
+    /// ([`continued`]): zero where the piece has turned before that end.
+    /// The continuation is taken long enough to hold the zero, by the least
+    /// bend over the piece and over it: the slope there runs down at that
+    /// rate at least. `None` where none within the piece's width keeps the
+    /// bend.
+    fn beyond(&self, piece: &Piece<T>, at_start: bool) -> Option<T> {
+        let slope = self.slopes[if at_start { 0 } else { 1 }];
+        // The slope runs from the side against the bend to the bend's own.
+        match proved_sign(CompositeRead::Slope, slope) {
+            Some(Sign::Zero) => return Some(T::zero()),
+            Some(side) if (side == self.toward) != at_start => return Some(T::zero()),
+            _ => {}
+        }
+        let speed = sup_speed(piece)?;
+        let half = T::lit(HALF);
+        (0..=CONTINUED).rev().find_map(|k| {
+            let share = half.powi(k as i32);
+            let on = continued(piece, at_start, share);
+            let bend = derivative(&slope_row(&on.num, &on.den)?);
+            (bends(&bend, proved_sign)? == self.toward).then_some(())?;
+            let bent = bend.iter().map(|v| v.abs() / share.powi(2));
+            let widths = slope.abs() / bent.fold(self.least, T::min);
+            let held = proved_sign(CompositeRead::Bend, share - widths)?;
+            (held != Sign::Negative).then_some(())?;
+            Some(widths * (piece.b - piece.a).abs() * speed.max(sup_speed(&on)?))
+        })
+    }
+
+    /// Whether the extremum is past the band on the side `ends` is not:
+    /// the piece crosses the surface there, and is no touch.
+    fn across(&self, ends: Sign, read: &impl Fn(T) -> Reading) -> bool {
+        matches!(read(value_at(&self.held, T::lit(HALF))), Reading::Past(s) if s != ends)
+    }
+
+    /// The parameters of `piece`, both of whose ends are past the band,
+    /// that hold every one of its points within it: `f` is monotone either
+    /// side of the extremum.
+    fn run(&self, piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> (T, T) {
+        let near = |part: &Piece<T>, before: bool| {
+            // Whether the part's middle stands before the held part, and
+            // whether it is past the band there.
+            let middle = geom::bracket_mid(part.shadow);
+            let outside = if before {
+                middle < self.held.shadow.0
+            } else {
+                middle > self.held.shadow.1
+            };
+            outside && matches!(read(value_at(part, T::lit(HALF))), Reading::Past(_))
+        };
+        let before = halved(piece, |p| {
+            if near(p, true) {
+                Keep::Right
+            } else {
+                Keep::Left
+            }
+        });
+        let after = halved(piece, |p| {
+            if near(p, false) {
+                Keep::Left
+            } else {
+                Keep::Right
+            }
+        });
+        (before.a, after.b)
+    }
+}
+
+/// **A span end within the band beside which the piece turns**: `piece`
+/// starts (`at_start`) or ends at it, and its other end is past the band
+/// on the side `ends`, towards which it turns. Where the extremum reads on
+/// the surface and the end's own point does too, the two are one meeting,
+/// the end's, a touch: the piece is monotone between them, so every point
+/// of it there is within the band, and the run from the end holds every
+/// one after. Where the slope's zero stands past the end, the arc covers
+/// that ([`Turn::beyond`]). An end read off, with the
+/// extremum on, does not decide which of them the meeting is, and is a
+/// window over the run.
+fn turned_end<T: Decide>(
+    piece: &Piece<T>,
+    turned: &Turn<T>,
+    at_start: bool,
+    ends: Sign,
+    (off, read): (
+        &impl Fn(T) -> (Point3<T>, Margin<T>),
+        &impl Fn(T) -> Reading,
+    ),
+    band: Band,
+) -> Meeting<T> {
+    let whole = turned.run(piece, read);
+    let (end, run) = if at_start {
+        (piece.a, (piece.a, whole.1))
+    } else {
+        (piece.b, (whole.0, piece.b))
+    };
+    let touch = || {
+        // The end reads within the band where nothing nearer does.
+        let Turned::On(..) = turned.reads(ends, off, read, band)? else {
+            return Err(Unsettled::Tangency.into());
+        };
+        let on = decide(CompositeRead::RootOn, off(end).1, band)
+            .map_err(|diag| CompositeRefusal::Escalated(diag.erased()))?;
+        if on == Sign::Zero
+            && let Some(beyond) = turned.beyond(piece, at_start)
+            && let Meeting::End(at, run, arc, _) =
+                end_meeting(&EndRun::of(piece, at_start), run, beyond)?
+        {
+            return Ok(Meeting::End(at, run, arc, true));
+        }
+        Err(Unsettled::Tangency.into())
+    };
+    touch().unwrap_or_else(|why| Meeting::Stretch(run, why))
+}
+
+/// **A touch at a knot**, or beside it: the piece `before` it and the one
+/// `after`, both within the band there and past it, on the side `ends`,
+/// at their other ends, each monotone or turning once towards the
+/// surface. The surface's nearest is where a piece turns, or the knot
+/// itself where neither does. Where both turn, the knot stands between
+/// two turns, and the three are one touch only where all read on. The
+/// touch is placed at the knot wherever the knot reads on.
+fn touch<T: crate::ScalarLanes>(
+    before: &Piece<T>,
+    after: &Piece<T>,
+    ends: Sign,
+    off: &impl Fn(T) -> (Point3<T>, Margin<T>),
+    read: &impl Fn(T) -> Reading,
+    band: Band,
+) -> Result<Meeting<T>, CompositeRefusal> {
+    let turned = |piece: &Piece<T>| {
+        let slope = slope_row(&piece.num, &piece.den)?;
+        // A monotone piece's nearest is the knot.
+        if monotone(piece) {
+            return None;
+        }
+        // One that turns is here for its turn, found and narrow: the walk
+        // hands no other on to its knot.
+        turn(piece, &slope, shown_sign).filter(|turned| turned.toward == ends)
+    };
+    let turns = [turned(before), turned(after)];
+    let reach = |piece: &Piece<T>, turned: &Option<Turn<T>>, at_start: bool| match turned {
+        Some(turned) => {
+            let run = turned.run(piece, read);
+            if at_start { run.1 } else { run.0 }
+        }
+        None => near_run(piece, at_start, read),
+    };
+    let run = (
+        reach(before, &turns[0], false),
+        reach(after, &turns[1], true),
+    );
+    let knot = after.a;
+    let at_knot = || match decide(CompositeRead::Turn, off(knot).1, band) {
+        Ok(Sign::Zero) => Ok(()),
+        Ok(_) => Err(Unsettled::Tangency.into()),
+        Err(diag) => Err(CompositeRefusal::Escalated(diag.erased())),
+    };
+    let stand: Vec<_> = (turns.iter().flatten())
+        .map(|turned| turned.reads(ends, off, read, band))
+        .collect();
+    let mut refused = stand.iter().find_map(|stands| match stands {
+        Ok(Turned::On(..)) => None,
+        // The piece comes no nearer than past the band, and the knot is
+        // within it: the two readings part by their rows' rounding.
+        Ok(Turned::Clear | Turned::Across) => Some(Unsettled::Tangency.into()),
+        Err(refusal) => Some(*refusal),
+    });
+    let nearest = stand.into_iter().find_map(|stands| match stands {
+        Ok(Turned::On(t, held)) => Some((t, held)),
+        _ => None,
+    });
+    let on = at_knot();
+    let whole = TouchHeld {
+        ends: (knot, knot),
+        length: T::zero(),
+    };
+    let (t, held) = match (&on, nearest) {
+        // The knot reads on, as the turn does: the touch is proposed there,
+        // at the model's own parameter, and an edge split at it leaves no
+        // sliver of a piece between the two.
+        (Ok(()), _) | (Err(_), None) => (knot, whole),
+        (Err(_), Some(turned)) => turned,
+    };
+    if turns.iter().flatten().count() != 1 {
+        refused = refused.or(on.err());
+    }
+    Ok(Meeting::Touch(
+        t,
+        run,
+        match refused {
+            Some(refusal) => Err(refusal),
+            None => Ok(held.over(run)),
+        },
+    ))
+}
+
 /// The pieces of a span ([`pieces`]) and the divisor over the net's
 /// hull.
 type Pieces<T> = (Vec<Piece<T>>, T, Meters<T>, Point3<T>);
@@ -863,7 +1393,7 @@ fn pieces<T: Decide>(
     let row: Vec<Control<T>> = net
         .control()
         .iter()
-        .zip(net.weights())
+        .zip(net.held_weights())
         .map(|(&p, &w)| {
             let g = p - origin;
             [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w]
@@ -944,7 +1474,7 @@ fn pieces<T: Decide>(
 /// `max((a + r)·(b² + r²), (b + r)·(a² + r²))`: about `8R²r` on a box
 /// near the tube, and about `8R³` on one that reaches the axis. One on
 /// the plane.
-fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
+pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
     // Each coordinate's least and greatest over the points.
     let mut lo = [T::zero(); 3];
     let mut hi = [T::zero(); 3];
@@ -967,8 +1497,23 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     match meters {
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
+        Meters::Elliptic {
+            round,
+            semi: [a, b],
+        } => (rho + round) * (round / a.min(b)),
         Meters::Sphere { radius } => norm + radius,
-        Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
+        Meters::Spheroid { equatorial, polar } => {
+            let squash = equatorial / polar;
+            let s = (rho.powi(2) + (most(2) * squash).powi(2)).sqrt();
+            (s + equatorial) * T::one().max(squash)
+        }
+        // The axial part is linear in the height.
+        Meters::Cone {
+            radius, sin, cos, ..
+        } => {
+            let axial = |z: T| cone_axial(ConeShape { radius, sin, cos }, z).abs();
+            rho * cos + axial(lo[2]).max(axial(hi[2]))
+        }
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
             let z2 = most(2).powi(2);
             let tube = |r: T| ((rho_lo - r).powi(2)).max((rho - r).powi(2)) + z2;
@@ -1032,13 +1577,24 @@ fn one_signed<T: Decide>(row: &[T]) -> Option<Sign> {
     sign
 }
 
+/// The sign `v` is proved to have, asked as `read`: `None` where none is.
+fn proved_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
+    prove(read, Margin::sign_of(v)).ok()
+}
+
+/// The sign `v` is shown to have, off the record: what a search for a turn
+/// asks at each step ([`turn`]).
+fn shown_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
+    let why = "a proof: a turn not found leaves the piece to be cut, and each part is read as any \
+               piece is, or the end that asked refuses and asks it again on the record; one found \
+               is read against the band on its own";
+    prove_one_sided(read, Margin::sign_of(v), why).prunes(SizedPass::AnySign)
+}
+
 /// A slope coefficient `v`'s sign, proved strictly one side of zero
 /// (`CompositeRead::Slope`).
 fn slope_sign<T: Decide>(v: T) -> Option<Sign> {
-    match prove(CompositeRead::Slope, Margin::sign_of(v)) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) => Some(s),
-        _ => None,
-    }
+    proved_sign(CompositeRead::Slope, v).filter(|&s| s != Sign::Zero)
 }
 
 /// **Which way `f` goes over the piece**: the sign its slope is proved to
@@ -1059,6 +1615,14 @@ fn way<T: crate::ScalarLanes>(piece: &Piece<T>) -> Option<Sign> {
         row
     };
     one_signed(&row).filter(|_| posed(slope_levers(known, &row)[0]))
+}
+
+/// Whether the piece goes one way: by its own slope where that is
+/// one-signed and posed, or by its knot span's ([`way`]).
+fn monotone<T: crate::ScalarLanes>(piece: &Piece<T>) -> bool {
+    slope_row(&piece.num, &piece.den)
+        .is_some_and(|row| one_signed(&row).is_some() && posed(slope_levers(piece, &row)[0]))
+        || way(piece).is_some()
 }
 
 /// A row over a piece, over the shares `(sa, sb)` of it.
@@ -1172,28 +1736,25 @@ fn value_at<T: Decide>(piece: &Piece<T>, s: T) -> T {
     at(&piece.num) / at(&piece.den)
 }
 
-/// A piece not settled by its readings, cut at the first of [`SPLITS`]
+/// A piece not settled by its readings, cut at the first of [`Shares::cuts`]
 /// where `f` is definitely past the band, its parts in walk order.
 fn cut<T: Decide>(
     piece: Piece<T>,
     floor: f64,
     read: &impl Fn(T) -> Reading,
 ) -> Result<[Piece<T>; 2], CompositeRefusal> {
-    let (a, b) = piece.shadow;
-    if b - a <= floor {
+    let (from, to) = piece.shadow;
+    let shares = Shares { from, to };
+    let Some(cuts) = shares.cuts(shares.length() > floor) else {
         return Err(Unsettled::Floor.into());
-    }
+    };
     // The ladder over the shares: the first share definitely past the
     // band answers, and which one answers is where the piece is cut. A
     // piece within the band at every share runs along the surface here,
     // or crosses it twice within the band.
-    let cut_at = climb(Answering::First, SPLITS, |k| {
-        let c = a + (b - a) * k.get();
-        if !(a < c && c < b) {
-            return Rung::Passes;
-        }
-        match read(value_at(&piece, T::lit(k))) {
-            Reading::Past(_) => Rung::Answers(k),
+    let cut_at = climb(Answering::First, cuts, |cut| {
+        match read(value_at(&piece, T::lit(cut.share))) {
+            Reading::Past(_) => Rung::Answers(cut.share),
             Reading::Near(Some(diag)) => Rung::kept(diag),
             Reading::Near(None) => Rung::Passes,
         }
@@ -1446,11 +2007,23 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.y, most.y, origin.y))
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
-        Meters::Plane | Meters::Cone { .. } => T::zero(),
-        Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
-        Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
-            major.abs().max(minor.abs())
+        Meters::Plane => T::zero(),
+        Meters::Cylinder { radius }
+        | Meters::Sphere { radius }
+        | Meters::Cone { radius, .. }
+        | Meters::Elliptic { round: radius, .. } => radius.abs(),
+        Meters::Spheroid {
+            equatorial: one,
+            polar: other,
         }
+        | Meters::Torus {
+            major: one,
+            minor: other,
+        }
+        | Meters::Spindle {
+            major: one,
+            minor: other,
+        } => one.abs().max(other.abs()),
     };
     written.max(constants)
 }
@@ -1596,6 +2169,20 @@ pub(crate) enum Bracket<T> {
         /// the crossing could stand, inward and past the end
         /// ([`Self::reach`]).
         arc: T,
+        /// Whether the carrier turns back from the surface there
+        /// ([`turned_end`]), and does not cross it.
+        touch: bool,
+    },
+    /// A touch: the carrier turns back from the surface here
+    /// ([`touch`]).
+    Touch {
+        /// The parameters the turn was closed on, ascending.
+        ends: (T, T),
+        /// An upper bound on the carrier's length between them.
+        length: T,
+        /// The parameters that hold every point of the span within the
+        /// band about it, ascending.
+        run: (T, T),
     },
 }
 
@@ -1605,6 +2192,7 @@ impl<T: geom_core::Real> Bracket<T> {
         match self {
             Self::Crossing(bisected, _) => bisected.ends(),
             Self::End { at, .. } => (*at, *at),
+            Self::Touch { ends, .. } => *ends,
         }
     }
 
@@ -1614,6 +2202,7 @@ impl<T: geom_core::Real> Bracket<T> {
         match self {
             Self::Crossing(bisected, _) => Some(bisected.length()),
             Self::End { .. } => None,
+            Self::Touch { length, .. } => Some(*length),
         }
     }
 
@@ -1623,6 +2212,7 @@ impl<T: geom_core::Real> Bracket<T> {
         match self {
             Self::Crossing(bisected, _) => bisected.length(),
             Self::End { arc, .. } => *arc,
+            Self::Touch { length, .. } => *length,
         }
     }
 
@@ -1688,6 +2278,7 @@ fn end_meeting<T: Decide>(
         (stretch.which(), end),
         window,
         inward + outward,
+        false,
     ))
 }
 
@@ -1697,7 +2288,7 @@ fn side_unshown(refusal: &CompositeRefusal) -> bool {
     let row = CompositeRead::BracketSide.erased();
     match refusal {
         CompositeRefusal::Unsettled(Unsettled::Meter { row: read }) => *read == row,
-        CompositeRefusal::Escalated(diag) => diag.predicate == Some(row),
+        CompositeRefusal::Escalated(diag) => diag.predicate == row,
         _ => false,
     }
 }
@@ -1848,6 +2439,12 @@ const DOUBLINGS: u32 = 20;
 
 /// The halving's share.
 const HALF: geom_core::Lit = geom_core::lit!(0.5);
+
+/// The doublings [`Turn::beyond`] takes to the piece's whole width, from a
+/// continuation short enough to keep the piece's bend and long enough that
+/// its rows read one.
+// work-bound: cap — no continuation keeps the bend, and the end is left a window (`Unsettled::Tangency`)
+const CONTINUED: u32 = 8;
 
 /// **A near end whose `f` is on the side `far` of the piece's far end**:
 /// the piece holds no crossing (`f` is monotone over it and one-signed),
@@ -2080,16 +2677,13 @@ fn sup_speed<T: Decide>(piece: &Piece<T>) -> Option<T> {
     Some(sum.sqrt() / least.powi(2) / (piece.b - piece.a).abs())
 }
 
-/// Whether every coefficient of `row` is proved positive
-/// (`CompositeRead::Weight`).
+/// Whether every weight of `row`, a piece's, is above zero for every value
+/// it stands for ([`geom_core::SpanLocate::structure_positive`]). It decides nothing:
+/// the carrier's own weights were certified positive where it was built
+/// ([`geom_core::spline::Weights`]), and a piece's are blends of them. What
+/// can still answer `false` is an enclosure that the cuts widened.
 fn positive<T: Decide>(row: &[T]) -> bool {
-    !row.is_empty()
-        && row.iter().all(|&w| {
-            matches!(
-                prove(CompositeRead::Weight, Margin::sign_of(w)),
-                Ok(Sign::Positive)
-            )
-        })
+    !row.is_empty() && row.iter().all(|w| w.structure_positive())
 }
 
 /// **How far a near end's stretch runs** along the monotone `piece`
@@ -2174,22 +2768,32 @@ fn settle<T: Decide>(
     'meetings: for meeting in meetings {
         // A crossing with its bracket, or a span end, the model's own
         // parameter, refused over its bracket or the end's run; a touch,
-        // never proposed, is a window over the two runs that hold it,
-        // refused at a crease or by its own reading.
+        // proposed where it reads on, and refused over the run that holds
+        // it at a crease or by its own reading.
         let (t, held, proposal) = match meeting {
             Meeting::Crossing(t, bracket) => (t, bracket.ends(), Ok((bracket, None))),
-            Meeting::End((end, at), run, arc) => {
-                (at, run, Ok((Bracket::End { at, run, arc }, Some(end))))
-            }
-            Meeting::Touch(t, run, refusal) => (t, run, Err(refusal)),
+            Meeting::End((end, at), run, arc, touch) => (
+                at,
+                run,
+                Ok((
+                    Bracket::End {
+                        at,
+                        run,
+                        arc,
+                        touch,
+                    },
+                    Some(end),
+                )),
+            ),
+            Meeting::Touch(t, run, touch) => (t, run, touch.map(|bracket| (bracket, None))),
             Meeting::Stretch(window, refusal) => {
                 walked.push_window((window, refusal.into()));
                 continue;
             }
             Meeting::Past => continue,
         };
-        // A touch is refused over its run whichever way the crease reads,
-        // so its knot's point read alone only chooses which refusal that
+        // A refused touch is so over its run whichever way the crease
+        // reads, so its point read alone only chooses which refusal that
         // window carries.
         let along = match proposal {
             Ok((bracket, _)) => Held::Composite(bracket).along(),
@@ -2247,4 +2851,51 @@ fn settle<T: Decide>(
         }
     }
     walked
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod divisor_rows {
+    use super::{Meters, divisor};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **The walk's rate on an elliptic wall is over the form's own a metre**:
+    /// off the wall by a hundredth of its shorter semi-axis, inward and
+    /// outward all round, the round image's form is no more than the rate over
+    /// the box of the point and its foot times that length, and at the end of
+    /// the shorter axis it is near it.
+    ///
+    /// Mutant: the round wall's own rate, which the stretch across the flat
+    /// side passes.
+    #[test]
+    fn an_elliptic_walls_rate_is_over_its_forms() {
+        for semi in [[2.0, 0.2], [0.2, 2.0], [1.0, 1.0]] {
+            let wall = geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section: geom::SectionAxes::fixture(semi[0], semi[1], Tol::witness()),
+            };
+            let round = crate::RoundWall::of(&wall).unwrap();
+            let radius: f64 = semi[0].max(semi[1]);
+            let off = 0.01 * semi[0].min(semi[1]);
+            let mut most = 0.0_f64;
+            for k in 0..64 {
+                let u = core::f64::consts::TAU * f64::from(k) / 64.0;
+                for d in [off, -off] {
+                    let on = wall.eval(u, 0.0);
+                    let ends = [on, on + wall.normal(u, 0.0) * d].map(|p| round.point(p));
+                    let rate = divisor(
+                        Meters::Elliptic {
+                            round: radius,
+                            semi,
+                        },
+                        ends.iter().map(|p| [p.x, p.y, p.z]),
+                    );
+                    let form = (ends[1].x.powi(2) + ends[1].y.powi(2) - radius.powi(2)).abs();
+                    assert!(form <= rate * off * (1.0 + 1e-9), "{semi:?} at {u}, {d}");
+                    most = most.max(form / (rate * off));
+                }
+            }
+            assert!(most > 0.9, "{semi:?}: the rate is nowhere near, {most}");
+        }
+    }
 }

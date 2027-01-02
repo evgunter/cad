@@ -2,7 +2,7 @@
 id: a-wall-beside-a-curved-face-cannot-be-drafted
 kind: issue
 title: A plane wall that meets a curved face cannot be drafted, so a part whose upright edges are filleted refuses
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: H

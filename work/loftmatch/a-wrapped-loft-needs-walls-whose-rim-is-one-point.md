@@ -80,3 +80,12 @@ a centred circle: 4 triangles and 4 cone pieces, the struts at 0°, 90°,
 180° and 270° on the circle. That body is
 `sweep::test_support::rectangle_to_circle`: it stands at rest, holds the
 hull's volume, meshes watertight, and comes back from STEP.
+
+## What the embedding question holds of such a wall (2026-12-29)
+
+At v-degree 1 a loft with a wall that comes to a point is embedded (PR 12116,
+`crates/topo/src/injective.rs`, "Such a corner under the graph"). At v-degree 2 or more
+the strut to the point is curved. The question reads that corner as well, on a strut in
+a plane or in none, and it is pinned by hand-built cells alone
+(`injective::presentation_rows::pointed_wall_rows`), since this door builds no such
+body. **When it does, ask one.**

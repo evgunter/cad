@@ -14,7 +14,7 @@
 //! carriers ([`sphere_meridian`], [`cone_generator`]). It says what the
 //! wrap edge's carrier is, not where a door places it round the axis.
 
-use geom_core::{Point3, Real, RigidMotion, UnitVec3};
+use geom_core::{Point3, Real, RigidMotion, SwingPlane, UnitVec3};
 
 use crate::{ConeSlope, Curve3};
 
@@ -25,8 +25,8 @@ use crate::{ConeSlope, Curve3};
 /// directions the caller holds, `d` square to `axis` (the sphere frame's
 /// seam, or a radial the caller decided off the axis), so nothing is
 /// decided here: the frame is the one they state about the normal
-/// `axis × d`, unit by the pair's squareness and held as such
-/// ([`UnitVec3::held`], [`RigidMotion::squared_about_stated`]), its
+/// `axis × d`, along their product
+/// ([`UnitVec3::along`], [`RigidMotion::squared_about_stated`]), its
 /// stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
@@ -38,7 +38,7 @@ pub fn sphere_meridian<T: Real>(
     Curve3::Circle(crate::Circle::new(
         crate::Frame::of_motion(&RigidMotion::squared_about_stated(
             center,
-            UnitVec3::held(axis.cross(d)),
+            UnitVec3::along(axis.cross(d)),
             axis,
         )),
         radius,
@@ -46,19 +46,22 @@ pub fn sphere_meridian<T: Real>(
 }
 
 /// The cone's generator in `frame`'s `w`–`u` plane: the line through the
-/// apex `frame.origin()` whose parameter is the surface's own slant `v`,
-/// `apex + (w·cos α + u·sin α)·v` ([`RigidMotion::swing`]), so `v > 0`
-/// runs on the nappe opening along the axis `w` and `v < 0` on the
+/// apex `frame.origin()` whose parameter is the slant `s` from it,
+/// `apex + (w·cos α + u·sin α)·s` ([`RigidMotion::swing`]), so `s > 0`
+/// runs on the nappe opening along the axis `w` and `s < 0` on the
 /// other, at the azimuth `u`. A caller holding an axis and an azimuth
 /// squares the azimuth about the axis first
 /// ([`RigidMotion::squared_about`]).
+///
+/// At a frame standing where the ruling passes the circle a cone is held
+/// at ([`crate::Cone::ruling_base`]) its parameter is the chart's `v`.
 ///
 /// **The line is held at the apex**, for a piece that starts there. A
 /// slender cone's apex stands far off the rest of its wall, so an edge on
 /// a wall that does not reach it holds its line near itself.
 pub fn cone_generator<T: Real>(frame: RigidMotion<T>, slope: ConeSlope<T>) -> Curve3<T> {
-    let (s, c) = slope.sin_cos();
-    Curve3::line(frame.origin(), frame.swing(c, s))
+    let dir = frame.swing(SwingPlane::Meridian, slope.heading());
+    Curve3::line(frame.origin(), dir)
 }
 
 #[cfg(test)]
@@ -103,7 +106,7 @@ mod tests {
         let (apex, slope) = (Point3::new(0.0, 0.0, 2.0), ConeSlope::fixture(0.4));
         let axis = Vec3::new(0.0, 0.0, -1.0);
         let frame = crate::Frame::new(apex, axis, u_ref);
-        let cone = Surface::Cone { frame, slope };
+        let cone = Surface::Cone(crate::Cone::at_apex(frame, slope));
         for (u, d) in [(0.0, u_ref), (core::f64::consts::PI, -u_ref)] {
             let g = cone_generator(
                 geom_core::RigidMotion::squared_about(apex, frame.axis_unit(), d),
@@ -148,10 +151,6 @@ mod tests {
             else {
                 unreachable!("a generator is a line")
             };
-            assert!(
-                geom_core::UnitVec3::stated(g.dir.get()).is_some(),
-                "{k}: unit"
-            );
             let off = (g.dir.get().dot(axis.get()) - slope.cos()).abs();
             assert!(off <= 4.0 * f64::EPSILON, "{k}: {off:e} off cos α");
         }

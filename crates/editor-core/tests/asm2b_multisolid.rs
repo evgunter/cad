@@ -15,7 +15,7 @@
 use crate::fixture;
 
 use editor_core::{
-    DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
+    DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, content_pin, load, product, save,
 };
 use fixture::resolver::{PartStore, with_resolver};
@@ -62,7 +62,12 @@ fn assembly(
         #[allow(clippy::cast_precision_loss)]
         let dx = spacing * i as f64;
         let (next, id) = insert(doc, fixture::mated_instance(*r));
-        doc = fixture::pin(next, id, &Frame::translation([dx, 0.0, 0.0]), &o);
+        doc = fixture::pin(
+            next,
+            id,
+            &editor_core::test_support::shift([dx, 0.0, 0.0]),
+            &o,
+        );
         ids.push(id);
     }
     (fixture::assemble_world_copies(doc), ids)
@@ -76,7 +81,12 @@ fn repinned(
     o: &EvalOptions,
 ) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
-    fixture::pin(doc, placement, &Frame::translation(translation), o)
+    fixture::pin(
+        doc,
+        placement,
+        &editor_core::test_support::shift(translation),
+        o,
+    )
 }
 
 fn volume(body: &topo::Body<f64>) -> f64 {
@@ -173,10 +183,11 @@ fn row2_a_sub_assembly_instantiates_into_four_solids() {
 // ---- Row 3: names across all N solids, doubly wrapped ----
 
 /// Row 3 — every name of a doubly-nested instance is the sub-assembly's
-/// product's: P's own name, keyed by the read B assembled it through,
-/// beside the instance's own body row; the four copies' name sets are
-/// pairwise disjoint read at their instances; and each name resolves to
-/// its own copy (the cross-wiring probe).
+/// product's under the instance's mark: P's own name under its instance's
+/// mark in B, keyed by the read B assembled it through, beside the
+/// instance's own body row; the four copies' name sets are pairwise
+/// disjoint; and each name resolves to its own copy (the cross-wiring
+/// probe).
 #[test]
 fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let (store, a_doc, _, _, a_ids) = nested_fixture();
@@ -187,19 +198,29 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let b = names_of(&ev, a_ids[1]);
     assert!(!a.is_empty(), "an instance has names at all");
     assert_eq!(a.len(), b.len(), "the two instances name the same entities");
-    // A copy names its entities as its source does: the two instances
-    // carry the sub-assembly's product names, each its own body row.
-    let entities = |names: &[StableName]| -> Vec<StableName> {
-        names
-            .iter()
-            .filter(|n| n.kind != EntityKind::Body)
-            .cloned()
-            .collect()
+    // Under its instance's mark, each holds the sub-assembly's product
+    // names, beside its own body row.
+    let under = |at: RecipeNodeId, name: &StableName| -> StableName {
+        crate::fixture::in_the_part(at, name)
+            .unwrap_or_else(|| panic!("a mark over the part's name: {name:?}"))
+            .clone()
     };
+    let entities =
+        |at: RecipeNodeId, names: &[StableName]| -> std::collections::BTreeSet<StableName> {
+            names
+                .iter()
+                .filter(|n| n.kind != EntityKind::Body)
+                .map(|name| under(at, name))
+                .collect()
+        };
     assert_eq!(
-        entities(&a),
-        entities(&b),
-        "the two instances carry one table's names"
+        entities(a_ids[0], &a),
+        entities(a_ids[1], &b),
+        "the two instances copied one table"
+    );
+    assert!(
+        a.iter().all(|name| !b.contains(name)),
+        "no name is both copies'"
     );
 
     // Shape: the body name is the instance's own output; every other
@@ -208,17 +229,21 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let mut inner_reads = std::collections::BTreeSet::new();
     for (names, node) in [(&a, a_ids[0]), (&b, a_ids[1])] {
         for name in names {
-            match &name.path[..] {
-                [RoleSeg::From { read, of }] => {
-                    assert_eq!(of.kind, name.kind, "the key preserves the kind");
-                    inner_reads.insert(*read);
-                }
-                [RoleSeg::OutputBody] => {
-                    assert_eq!(name.kind, EntityKind::Body);
-                    assert_eq!(name.node, node, "the body row is the instance's own");
-                }
-                other => panic!("unexpected instance role path {other:?}"),
+            assert_eq!(name.node, node, "the instance's own: {name:?}");
+            if matches!(name.path[..], [RoleSeg::OutputBody]) {
+                assert_eq!(name.kind, EntityKind::Body);
+                continue;
             }
+            let inner = under(node, name);
+            let [RoleSeg::From { read, of }] = &inner.path[..] else {
+                panic!("keyed by the piece it came from: {inner:?}");
+            };
+            assert_eq!(of.kind, name.kind, "the key preserves the kind");
+            assert!(
+                of.copied().is_some(),
+                "marked by the sub-assembly's instance: {of:?}"
+            );
+            inner_reads.insert(*read);
         }
     }
     assert_eq!(
@@ -227,14 +252,15 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
         "the two solids come from the sub-assembly's two placements"
     );
 
-    // Cross-wiring probe: one part-local vertex name, keyed by each of
-    // the sub-assembly's two reads, lands in FOUR distinct positions
-    // across the two instances — one per copy.
+    // Cross-wiring probe: one part-local vertex name, under each of the
+    // sub-assembly's two instances and each of the assembly's, lands in
+    // FOUR distinct positions — one per copy.
     let part_local = |name: &StableName| -> StableName {
-        let [RoleSeg::From { of, .. }] = &name.path[..] else {
-            panic!("keyed: {name:?}");
+        let inner = under(a_ids[0], name);
+        let [RoleSeg::From { of, .. }] = &inner.path[..] else {
+            panic!("keyed: {inner:?}");
         };
-        (**of).clone()
+        crate::fixture::unmarked(of).clone()
     };
     let vertex = a
         .iter()
@@ -250,7 +276,12 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let mut seen = std::collections::BTreeSet::new();
     for outer in &a_ids {
         for inner in &inners {
-            let p = editor_core::vertex_position(&ev, *outer, inner).expect("resolves");
+            let p = editor_core::vertex_position(
+                &ev,
+                *outer,
+                &crate::fixture::marked(*outer, under(a_ids[0], inner)),
+            )
+            .expect("resolves");
             assert!(seen.insert(p.x.to_bits()), "each copy has its own position");
         }
     }
@@ -386,55 +417,22 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// the mint gives the part's nodes or steps other ids; the VOLUME bits
 /// and the solid count beside it are id-free, which is the half of this
 /// row that is about geometry.
-/// INTENT-LITERALS PR C moved it — a node's id is minted from slots
-/// holding variable ids — and only it. INTENT stage 2 C moved it again
-/// (the world placements are nodes of their own, and a part's names
-/// reach an instance under its placement's copy) with the volume bits
-/// and the solid count held. INTENT stage 3 B moved it once more — an
-/// instance is its own placement, so a part's names reach it with no
-/// copy wrapper of the assembly's, and the world is scheduled nowhere,
-/// so every node's position in the order is one earlier — again
-/// holding both. INTENT stage 3 C moved both: each instance is pinned
-/// by a mate whose frame is read off its own edge and vertex, so its
-/// bundle's selections are names of the evaluation, and the second
-/// copy's pose at x = 5 is re-composed from the world read's lengths
-/// and angles, which rounds — the volume lands one ulp above 2.
-/// INTENT stage 3 D moved the digest alone: the part's extrude has no
-/// side and its profile no frame, and its copy stands by `mate::stand`'s
-/// plane mate where C's world pin held it, so their mint preimages, and every id and
-/// name drawn after them, moved; the volume bits and the solid count
-/// held.
 ///
-/// FLUX's spiric-budget unit moved the volume back to exactly 2, the
-/// digest held: each face is read about a vertex of its own shell
-/// rather than the world origin, so the second copy's faces at x = 5
-/// carry no lever of 5 m into the sum. Measured merging main at
-/// `be82e5ad6b` into D, the two moves add: D's digest, main's volume.
-///
-/// D′1 moved the digest alone: each construction defines its space
-/// beside its body, so every id and name drawn after one moved; the
-/// volume bits and the solid count held.
-///
-/// D′2 moved the digest alone: each instance is pinned by values on the
-/// world's axes rather than a mate read off its geometry, so its
-/// bundle's constraints, and every id and name drawn after them, moved;
-/// the volume bits and the solid count held.
-///
-/// D′3 moved the digest alone: an instance's copy carries its part's
-/// names verbatim, with no layer naming the instance, and the document's product
-/// is a `⊔` of its two copies, a node the ids after it count; the
-/// volume bits and the solid count held.
+/// The digest moved alone when a cap's name came to say its region
+/// (`Cap(end, region)`): with the region left out of the names it is
+/// the one held before.
 ///
 /// The digest is pinned per ε: a document's tolerance is part of what
 /// its ids are minted from, so each eps row mints its own (the
 /// msolve14 posture), and every row's volume bits are the same.
-// Re-measured when a placement came to read its body through a source
-// it mints (VARIABLES VR4): one more minted variable per placement moves
-// every id the digest feeds; the volume did not move.
+///
+/// To take it again: run the row at each of the three ε and copy the
+/// digest its failure prints, with the volume bits and the solid count
+/// unmoved.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 17_883_205_110_766_293_039),
-    ("1e-6", 9_077_399_503_172_850_497),
-    ("least", 17_228_918_796_442_647_451),
+    ("1e-9", 16_830_830_966_282_009_393),
+    ("1e-6", 10_170_084_455_730_494_037),
+    ("least", 11_271_346_731_793_916_633),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

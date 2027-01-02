@@ -492,3 +492,457 @@ Nothing dispatched.
   settlement that it already records: what is left on it after our document
   form is its comparison cell. I had moved it here at the same time, and
   that move is dropped.
+- 2026-12-24 — **The screw sweep's two reviews are in** (PR 10374), each
+  APPROVE-WITH-FIXES, and its fix pass is out. The certificate held against
+  two oracles. Both found that a gap between turns is decided in the
+  section's plane, where the walls of a steep screw stand far closer, so
+  bodies came back with turns under ε apart. The kernel's own at-rest
+  self-crossing question catches those bodies, which is one more reason for
+  `the-self-crossing-check-reads-a-screw-wall-turn-by-turn` to land no later
+  than EMBEDGATE's gate: today it gives up on rods of ten turns.
+- 2026-12-24 — **The first tap cuts** (PR 10724, one turn), at 18.6 s, with
+  the time in one read of a wall's least stretch that walks the whole net.
+- 2026-12-24 — **Walls are picked by how they lean** (PR 10206,
+  `3ca1894142`): the lean selector is on main.
+- 2026-12-24 — `a_range_over_a_boolean_leaves_room_on_the_smallest_stack`
+  overflows in a plain local `cargo nextest` run, on every main since it
+  landed, because it measures `opt-level` 1 and a local run builds the
+  libraries at 0. It is no red. A test that measures the machine is run as
+  `ci.yml` builds it (`CARGO_PROFILE_DEV_OPT_LEVEL=1` and the lines beside
+  it).
+- 2026-12-24 — **A 20-turn M6 tap cuts in 1.1 s and a die in 1.4 s**
+  (PR 10724), at 24 start angles, both hands and a leaning axis. A shank of
+  the thread's own radius still refuses, so the coaxial cylinder is P0 and
+  next. The line that meets a screw in its section is dispatched
+  (`newverbs/screw-line`).
+- 2026-12-24 — **The viewer's draft tool is reviewed** (PR 10712,
+  APPROVE-WITH-FIXES) and in its fix pass. It inserts at a default angle and
+  previews nothing before that, as the viewer's page rules; my brief had
+  asked otherwise and was wrong. The review found by reading that the pull's
+  re-pick shows the opposite of what is stored when the neutral plane is on
+  another body.
+- 2026-12-24 — **A document and Python write a thread and a spring**
+  (PR 10708), and the unit is in its one review at `223363eba0`. Two units
+  joined it: a line meets a screw in its section (PR 10761: a 40-turn rod
+  at 1e-6 goes from 30 s to 1.3 s), and
+  `a-screw-with-its-numbers-as-symbols-costs-eight-seconds-a-turn`
+  (`newverbs/screw-symbols`), since the coincidence walk builds a thread
+  with symbols and a bolt that rests on something is what threads are for.
+  The merge order is PR 10374, then 10724, 10708 and 10761 on it.
+- 2026-12-26 — **The account's usage limit stopped every lane from
+  2026-12-24 19:25 UTC**, and all seven are running again. Nothing of this
+  track merged between. PR 10712's gate was red on a merge with main that
+  did not compile, so it goes back to its lane for that merge.
+- 2026-12-26 — **The square cut goes to a dual review** (PR 10724, frozen at
+  `3d8265854c`, letter H: every tapped hole, die and bolt end is cut by
+  what it proves of a square plane and a screw's wall). The draw follows on
+  `analysis/opus-first/newverbs-1224`.
+- 2026-12-26 — **Threads in a document are reviewed** (PR 10708,
+  APPROVE-WITH-FIXES, no MAJOR) and in their fix pass. The finding of a
+  class: the coincidence walk took every `Lateral` name for an extrude's
+  wall, on a comment that said nothing else mints one, and the screw does
+  now. **A new operation that reuses a role has to visit every reader that
+  infers the operation from the role.** Another: a refusal's way through,
+  written for one kind of operand, was false for the second kind that
+  joined.
+- 2026-12-26 — The line unit (PR 10761, `9c37cf35e9`) is in its one review.
+- 2026-12-26 — **Draft is in the viewer** (PR 10712), so a mould draft can
+  be made in the kernel, a document, Python and the viewer. Left of the
+  draft: walls beside curved faces, and the checker that a part releases
+  from its mould (`docs/DRAFT-DESIGN.md` DR6).
+- 2026-12-26 — **Three lanes started.** `newverbs/screw-coaxial` (a shank
+  of the thread's own radius, then a crest turned down, then a chamfer),
+  stacked on the square cut's frozen head rather than after its review: a
+  finding may move `screw_stand`, and that is cheaper than the wait.
+  `newverbs/draft-curved-neighbour` (a wall with a hole or a rounded edge),
+  and `newverbs/release-check` (DR6), which writes what is to be decided
+  first and builds after.
+- 2026-12-26 — **The account's limit on running sessions is reached**: the
+  release check's session was refused its start. It is archived, and the
+  same work runs as an agent on the orchestrator's machine. New lanes that
+  mostly read go there or share a session.
+- 2026-12-26 — **A rounded edge beside a drafted wall is no design fork.**
+  The lane found two exact answers: a cone about the pull, or a cylinder
+  rolled again at its own radius. DR1 already parts them. A blend that is
+  selected with its walls is a drafted cylinder, so a cone. One that is not
+  selected holds its surface, so the draft refuses. The alternative (roll
+  the blend again) changes a face that nobody selected, and whoever wants
+  a constant radius drafts first and rounds after. So
+  `a-cylinder-wall-drafts-into-a-cone` follows the crossing case, in the
+  same lane.
+- 2026-12-26 — **Whether a part leaves its mould is a question of the whole
+  body, and normals alone do not settle it** (`newverbs/release-check`,
+  design note): a line along the pull has to meet the material in one
+  stretch, and a spiral ramp or two towers fail that with no face at fault.
+  Two arguments from normals decide the common parts, and the outline of
+  the shadows decides the rest. The kernel question is being built.
+  How a document says it is a fork (an assertion, or a check that reports),
+  since `crates/editor-core/CHECKS.md` DS8 names it for the one and the
+  assertions' clause points to the other. Two designers weigh it.
+- 2026-12-26 — **How a document says that a part leaves its mould is with
+  Ev** (PR 11373): two assertions, a release and a least draft, and no
+  check. Both designers came to it apart. On a yes, the kernel question
+  being built is what they read. Filed on UX beside it:
+  `a-claim-about-a-part-stays-with-the-body-from-before-a-feature`.
+- 2026-12-26 — **The cost of a screw with symbolic numbers is left as it
+  is** (`a-screw-with-its-numbers-as-symbols-costs-eight-seconds-a-turn`,
+  to P2). The lane profiled it: nine tenths is the struts' speed bounds,
+  cut again by every reader. No document reaches it, since the census
+  records no contact on a threaded face yet. The way to take then is one
+  bound for all the spans that the screw turns into each other; it moves
+  the strut certificate's margins, so it was not worth taking for a wait
+  that nobody can meet. The lane is measuring whether keeping the bounds
+  for a session helps lofts that do reach it.
+- 2026-12-26 — **A thread meets a cylinder on its axis: the design is
+  taken, and the cone is a unit of its own.** A body past the thread's end
+  is asked only of the end row; a cylinder that cuts the flanks meets them
+  in whole columns of the wall, counted on the flat section; a wall of one
+  radius is read as the cylinder it is, from its described section. On a
+  cone a flank's meeting is a slanted curve with a fitted carrier, which
+  shares nothing with those. The rejected way was a sweep that emits a
+  cylinder for such walls: one face would wrap many turns of a periodic
+  chart.
+- 2026-12-26 — **Ev approved both claims** (PR 11373, merged): a release
+  and a least draft are assertions, and the draft is read at every point.
+  If that turns out too strict, friction is modelled and no allowance is
+  added. Row for the document's half:
+  `a-document-claims-release-and-least-draft`, after the kernel's.
+- 2026-12-26 — **The line unit's review is in** (PR 10761 at 9c37cf35e9,
+  single, full): no crossing dropped and both proofs hold, but it does not
+  merge as it is. Its tests passed a turning constant that drops crossings,
+  one row fails on about one seed in 22, and its base rewrote the walk
+  under it. All taken; the same reviewer reads the merged walk again. The
+  class worth keeping: **a proof's constant needs a test that a wrong
+  constant fails**, and a randomised row has to be run over many seeds
+  before it is believed.
+- 2026-12-26 — **Keeping a spline's bounds for a session is not built.** It
+  makes the coincidence check about 2.5 times as fast on the tour's teapot
+  (27 s to 11 s), and every row that a loft reaches is refused either way,
+  after the loft has been built again. The wait is to be removed by not
+  replaying what is certain to refuse, or by proving it: COINCIDE's row
+  `a-row-of-a-union-cut-against-a-spline-wall-is-never-proven`. The screw's
+  own row, re-ranked to P2 with its profile, is on `newverbs/screw-symbols`
+  and comes in after PR 10708, which has the row.
+- 2026-12-26 — **Both reviews of the square cut are in** (PR 10724 at
+  3d8265854c): no wrong body, and neither would merge it. A plane at a knot
+  of the wall is refused, and knots are where the round fractions of a turn
+  are; a section of two walls is slow or refused; the tests are red at
+  1e-6. The fix list is the union of the two. The bare thread's census is a
+  row of its own. **What its author's tests had in common was a pose that
+  happened to work**: upright, at the origin, starting 0.1 or 0.37 of a
+  turn round.
+- 2026-12-26 — **The kernel's half of DR6 is built** (PR 11414), under one
+  full review: a single, since both answers are new functions that nothing
+  reads yet and the parts are checked against an oracle that shares no code
+  with them. A level slot and two towers are not decided by it, and those
+  are the undercuts people make, so its author goes on, stacked: refute by
+  any pair of faces, then prove by parting pairs. The winding of the
+  outline, which stepped parts need, stays a row. A shortfall of draft is
+  read over the same height, as DR6 puts it, and not over the same length
+  of wall.
+
+**2026-12-26, the review of the release checks (PR 11414).** Single full
+review at a878e0fb9cd: approve with fixes, 3 MAJOR and 6 MINOR, no wrong
+answer seen. Taken: an undercut's `reach` is read from its two end faces
+and is false where another solid stands beside the line (I asked too
+whether a slit narrower than ε there makes the refutation itself false); a
+cone with a rim that is not level is not held at its own angle, because
+the bound divides by a distance that a cone's lean does not depend on;
+`least_draft` takes up to 26 s on a plate of 1,928 faces that builds in
+3.7 s. The author fixes them before going on with the outline work. The
+class: a distance promised about *other* lines was read on one line.
+
+**2026-12-26, a wall beside a curved face (PR 11527).** One full review,
+frozen at 0e1eb527d. The account refused a new cloud session again, so the
+reviewer runs on this machine beside the release lane.
+
+**2026-12-26, the screw sweep lands (PR 10374).** Its fix pass took all of
+the adjudicated findings but a few that its author argued down, and I
+agree with those (in the review row). Its author goes on with two units:
+the STEP import that refuses the kernel's own file of a screw past a turn
+and a half (P1, found by a reviewer), and the mesh of a thread along its
+straight flank. One full review each.
+
+**2026-12-26, two reviews.**
+- **A wall beside a curved face (PR 11527): NOT-MERGEABLE-AS-IS**, with no
+  wrong body. A small draft of a holed wall refuses (up to 2 degrees with
+  the pivot at the hole's height), and so does a rim that slides past its
+  own half-width. The class: a step borrowed from the offset reads its
+  answer near where the edge used to be, which holds for a small parallel
+  move and not for a turn. Its author's fixtures all had angles and pivots
+  that moved the rim by enough and not too much.
+- **A profile of several regions (PR 10225)** is frozen at 1a346b82d74 for
+  its dual. The account's container limit refused both reviewers twice; I
+  told the other orchestrators.
+- 2026-12-26 — **From SECTARMS:** `JointStep::decide`
+  (`crates/topo/src/pcurves/decision.rs`) now reads the chart's stretch twice:
+  the whole net's first, and where that leaves the joint open, the stretch over
+  the step's own box (`NurbsSurface::stretch_sup_over`), at no less than a
+  sixteenth of the whole net's. Your PR 10374 changes the first of the two to
+  `chart_stretch_ends`, and the second to land merges that line. A screw wall's
+  joint left in band would be read off its net a second time: if your general
+  reads of a screw wall fail there, answer `None` from `JointStep::near` for a
+  screw, and the first reading stands. (SECTARMS)
+
+**2026-12-26, the screw sweep is on main** (PR 10374 at 422135772bc). The
+document (PR 10708), the square cut (PR 10724) and the line unit (PR 10761)
+now stand on main, and the coaxial cylinder (PR 11577) on the square cut.
+Its author's slow sets had been cut short, so a slow red that is the
+sweep's may still come, and is its author's to mend.
+- **Cylinder into cone (PR 11600)** is built. Its review waits for PR
+  11527's fixes, since both use the reading that finding 1 is about.
+- **PR 11619**: main was red on the system-libm scopes, from PR 11569.
+
+**2026-12-26, the reviews of several regions** (PR 10225): both
+APPROVE-WITH-FIXES, no MAJOR, and the fix pass is out.
+- Two reviewers and the author had each read the list of edits that take a
+  cap, and the author's had two entries where the rule makes three. The page
+  now gets the rule (even depth) in place of a list.
+- The author picked its slow tests by name and missed one that it turned
+  red. A unit that changes what names say runs the whole slow set.
+- **Decision: the cap's name stays as it is for text.** A step that opens
+  several regions will add a piece number, spelled only there, so files saved
+  from now on do not change. The alternative was to add the number at once.
+- **A cut through with many regions grows about eightfold per doubling** (55 s
+  at 100 squares, release). It limits a page of text, and gets a row.
+
+**2026-12-26, a cylinder about a thread's axis** (PR 11577) goes to review at
+7ad1129745f. Letter H; dual, since it changes readings that every spline
+section uses, and a meeting that it missed would be silent.
+- **It closes without the crest's own radius**, which refuses, typed.
+  `a-cylinder-as-wide-as-a-threads-crest-refuses` is that lane's next unit,
+  ahead of the cone: it is the ordinary bolt drawn by its nominal size.
+- **Its way on is the second of the row's two**: a crest or root that runs
+  parallel to the axis *is* a cylinder, so the sweep makes it one, and the
+  fitted wall goes. Every reader of cylinders then serves it (a cut, a mesh, a
+  STEP file). The alternative, reading a fitted wall's normal off its screw,
+  mends the one refusal and keeps an approximation of a surface that we have
+  exactly. A design note comes first, on the helix edge along such a wall.
+
+**2026-12-26, the release checks.** I read the fix pass of PR 11414 whole and
+found nothing wrong; it goes to its gate. Three things start from it:
+- **PR 11650**, a release decided by the outline of its shadows: full review,
+  letter H, one reviewer, since its bound rests on an argument on paper.
+- **A round part with both ends rounded** (a torus about the pull), stacked on
+  it, by the same author.
+- **The two claims of DR6 in a document**, Python and the viewer
+  (`newverbs/release-claims`), one full review, letter H. It is dispatched
+  before 11414 lands, since the doors' form is settled.
+- 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+- 2026-12-26 — **From IMPORTGATE, a move in `crates/topo/src/offset_derive.rs`**, which your PR 11527 also changes: the body of `plane_spline_root` (its call of `geom_brep::curve_face::cross` and the reading of the windows) goes to `nearest_crossing` in a file of its own, `crates/topo/src/carrier_crossing.rs`, for any surface. `plane_spline_root` keeps its name, its signature and its answers, and nothing else in the file changes. IMPORTGATE merges after your PR. (IMPORTGATE)
+
+**2026-12-26, a body says whether it releases** (PR 11414, on main). Its gate
+was red on main's two source scans and a lint of main's, and on nine of its own
+rows over the 0.25 s bar, which now run in the slow set. Its row closes; what
+is left has rows of its own.
+
+**2026-12-26, a document writes a thread** (PR 10708, on main). A person
+writes a screw sweep in a document and in Python. Its author runs the reds of
+its gate down after the merge, then lands the row edits.
+
+**2026-12-26, the line unit's second read** (PR 10761 at fc2cbe621dd): merge,
+no crossing lost, doubled or put on the wrong side. One cost came back with a
+fix: a refused line visits eight times as many regions as before it. The
+author mends that if it is plainly sound, or files it, and then the PR lands.
+
+**2026-12-26, the coaxial cylinder's two reviews** (PR 11577 at 7ad1129745f):
+APPROVE-WITH-FIXES and NOT-MERGEABLE-AS-IS, no wrong body in over 900 random
+operations. One fix list of eleven went to the author. What has to be mended:
+- a cut at a height that is a knot of the wall now builds, and meshing the
+  body exhausts memory, where the base refused;
+- a cylinder that stops on a whole turn is refused for most starts;
+- M8 x 1, and many other sizes, refuse every through cut;
+- a radius at a corner of the section is called served and then refused.
+The tests held one size, one start and one radius, so they saw none of these.
+A reviewer reads those four and what came after the frozen commit.
+
+The crest's own radius is agreed as a true cylinder. Whether a face winds more
+than once or is split at each turn waits for a list of who assumes one turn.
+
+**2026-12-26, the review of a release by its outline** (PR 11650 at
+78095d878b7): NOT-MERGEABLE-AS-IS. The proof on paper and every constant and
+witness hold, but the code can take a direction made of rounding for one that
+is square to the pull, and then proves a release that is not there: a box over
+a ball, in about one turn in sixty. That is PR 11650's code and not main's as
+far as I read it; the author lists every such place, main's included. Also to
+mend: proofs lost when a part is turned, rounded steps on both sides of a
+plate, and round pins that take a minute. It comes before the rounds unit.
+
+**2026-12-26, a line meets a thread in its section** (PR 10761, on main). Its
+gate was red on one count of its own (a reader of held weights, products and
+sums), mended before the merge. The rest was main's: a chord site at 1e-6, and
+two seam rows of geom-brep over the second's bar, which another PR's gate also
+shows; they run in the slow set now. The 1.37e-12 rows of sweep did not finish
+on the last heads.
+
+**2026-12-27, a drafted wall beside a curved face, read again** (PR 11527, at
+b2e7e53df). Mergeable: both majors closed, no wrong body in about 8,000 drafts.
+Before the merge: a corner's root kept on another turn of a closed curve
+refuses sound drafts beside a shallow round, two fixes have no row that can
+fail, and a cone that also meets a face in a hyperbola needs a row. The branch
+moved by one commit during the reading (20e97279827); I read that diff myself
+with the fixes. PR 11600 (a cylinder drafts into a cone) is with a reviewer of
+its own, at ec0b4df93.
+
+**2026-12-27, the review of a cylinder drafted into a cone** (PR 11600, at
+ec0b4df93). Approve with fixes: no wrong body in 360 fuzzed drafts, but a
+rounded block under a leaning top refuses in 4 poses of 10 and a bar with a
+steep dome from 2.5 degrees, both of which the PR's table served. No row had a
+round wall that touches anything; one mutant there ships a body that crosses
+itself. It also found that a plate with held holes takes 370 s at 286 faces,
+which is PR 11527's, and is to be profiled before that merge.
+
+**2026-12-27, the square cut moves to a clean branch.** `newverbs/screw-cut-square`
+(PR 10724) had merged `newverbs/screw-sweep` after PR 10374 landed, and so held
+three commits of the STEP import that no one has reviewed. Its author found it
+before the merge. The work goes on from 2d032e827e0 plus main on
+`newverbs/screw-cut-square-clean`, in a new PR; the review's row stays
+`PR-10724`. PR 11577's head is free of those commits, and its base moves too.
+
+**2026-12-27, a cylinder about a thread's axis, fixed** (PR 11577, at
+2353b066c18). All eleven items of the two reviews are answered; one of the two
+reviewers reads what changed, first of all that a list of known crossings is
+complete. Its author tries a crest that is a true cylinder on a branch that is
+never merged: one face wound round many times, its helix edges split at each
+turn. What is known to refuse it today is `seam_gate`, which would refuse a
+shank flush with the crest.
+
+**2026-12-27, a release proved by parting shadows, read again** (PR 11650, at
+504dc2b71ed). Its two directions are now square to the pull by construction, so
+the wrong `Proven` of a box over a ball is gone, and round pins at 1,542 faces
+take 1.7 s along the pull and 4.5 s off it, where the off-pull reading was 73 s.
+Its author looked for the same fault on main and found no wrong answer. The
+reviewer reads it again. PR 11786 (a screw's STEP file is read back) is in
+review too, after a wait on the account's limit of running sessions.
+
+**2026-12-27, the crest as a true cylinder: the trial** (`newverbs/crest-trial`,
+393c966a1c6, never merged). One lifted face for a crest of any number of turns,
+its helix edges split, passes every stage at 3 and 20 turns in both hands, and a
+shank of the crest's radius joins its end. Nothing came out wrong without a
+refusal. The cost at 20 turns: validation 5 s for 0.2, volume 5 s for 3 ms and a
+bracket of 0.09 % for 2e-8. The unit is cut in four; the first (the sweep states
+crest and root as cylinders) is dispatched on `newverbs/screw-crest`, and lands
+alone only if nothing served today refuses and the default volume is still met.
+
+**2026-12-27, two second readings.** PR 11650 (a release proved by parting
+shadows): approve with fixes, no wrong answer; a rounded trapezoid is still
+undecided, and one factor that is the bound had no row. PR 11577 (a cylinder
+about a thread's axis): approve with fixes, no wrong body in some 1,900 cuts;
+shallow cuts off a twisted bar's flat side refuse more often than before. The
+square cut is PR 11799 now, free of the STEP import. The mesh unit takes M6 at
+20 turns from 522,002 triangles to 28,744, and is in its session's container
+until that session may push its branch.
+
+**2026-12-27, the review of a screw's STEP file read back** (PR 11786, at
+b77101a6ede). Not mergeable as it is. The certified reading holds, but the
+period is asked of a whole wall and not of its face, so a face trimmed from a
+wall stated longer than a turn, which main reads, is refused; and the round
+trips cannot finish at 1.37e-12 in the nightly. Both go back to the author.
+PR 11650 is ready, with its gate running on db980e39e3c.
+- 2026-12-26 — **`a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half` is closed.** A rod and a spring of 20 turns go out to STEP and come back. The causes were in how any long spline body is read, so the mends are in `step-import`, `geom-core` and `geom-brep`, on the ground of IMPORTGATE, CPAIR and ENCL, and each has a note.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11600, 11577, 10724 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+- 2026-12-27 — **`a-helix-is-meshed-along-its-straight-flank` is closed.** A rod of 20 turns of M6 takes 28,744 triangles at 0.1 mm, where it took 522,002. The means are in `mesh` (`nurbs_cert::Lean`) and `geom` (`screw_fit::StraightWall`), on TESSLANE's ground, with a note there. The units that put a shank or a chamfer beside a thread add a row that the two close.
+
+**2026-12-27, a release proved by parting shadows** (PR 11650, on main,
+a15d4b1d5c3, gate green). The row stays open for what is left: parts rounded at
+both ends (built, `newverbs/release-rounds`), and a step on both sides whose
+outline is not convex (design agreed: a box along each edge of one shadow, with
+every side of the boxes tested or paid for). PR 11577 has its last fixes in at
+34dec28ae85, with its long runs going.
+
+- 2026-12-27: PR 11799 (square cut, was 10724) accepted, its record written and marked ready; merges on its gate. PR 11837 (a torus about the pull) is in review, frozen at eb38306e88f. The square-cut lane designs `a-thread-is-written-by-its-standard-size` next.
+
+- 2026-12-27: PR 11799 (a screw wall cut square) is on main. Its gate at 0b536ff01d1 had eight reds, each on main already (the square-wall seed 0x83d55e0ffb12b884 replayed on plain main); two merges of main and an arm for the elliptic cylinder came after that run, compiled and not run whole. PR 11577 goes to main now.
+The merge cancelled the gate of the merged head, so that head's tests run as two probes instead (probe.yml, on the unit's branch and on this one).
+
+- 2026-12-27: the crest unit may land its first step with a loss: a helix edge is cut every half turn from 0.309 of a turn, and a plane within about 20 tolerances of such a cut refuses, typed. Asked: no k/n of a turn (n to 24) refuses, the band tested, a lever in the refusal, and a look at threads already cut and at two threads of one start.
+
+- 2026-12-27: PR 11837 reviewed at eb38306e88f: APPROVE-WITH-FIXES, no wrong answer in some 6,000 drawn parts; two rows missing on the unsafe side, four sentences untrue, one kind of part up to 2.7 times as slow. The fix list is with its author. Report on newverbs/review-rounds-probes.
+
+- 2026-12-27: the design of a thread by its standard size is accepted: the pick is the rim, "M6" is a variable read off a table that the document holds as it holds a font, a fit is a letter or a length, and two assertions say whether the diameter suits. The new kind of variable goes to Ev as an `[ev]` PR. Three small units come first: a screw sweep's axis as an output, its extent by length, a measure of a round face's diameter. Shanks land before holes, which wait for PR 11577. No number of ISO 965-1 ships unless its formula and two independent tables agree.
+
+- 2026-12-27: PR 11860 asks Ev whether a document may hold its table of threads and whether a formula may read the lengths of a size. The clearances and tolerances of ISO 965-1 have no source yet: one published table disagrees with the formulas as remembered, and the pages that would settle it (cdn.standards.iteh.ai, roymech.co.uk, accu.co.uk) are not open to the lane. None ships until they are.
+
+- 2026-12-27: PR 11786 (a screw read back from STEP) has its fixes in at 10eb0f43da8, and its reviewer reads them. The mesh unit goes out on newverbs/screw-sweep after it, if newverbs/screw-mesh is not allowed by then.
+
+- 2026-12-27: PR 11527 (a wall beside a curved face can be drafted): its second reading is answered at 8173f8e238b, and I read the diff since b2e7e53df. Its first reviewer checks the steps shared with offset by running them, `kept_root` turning back above all; the author merges main. A plate of 166 faces drafts in 0.3 s, where it took 71 s here and 89 s on main.
+
+- 2026-12-27: PR 11837 (rounds at both ends release) has its nine review items in at 13071f8d7c3, with no decision changed; I read the diff, merged main and marked it ready.
+
+- 2026-12-27: PR 11837 had a green gate with nothing run, since I pushed and marked it ready in one second (IMPORTGATE saw the same on 11836). It went through draft again, and the real run is 52098322776. After a push, wait before marking ready, and look for a CI run whose title does not say draft. PR 11786 and IMPORTGATE's 11562 each read a spline edge's part off its vertices; the second to land joins them.
+
+- 2026-12-27: PR 11837 is on main, its gate green in every job. Parts rounded at both ends release along their axis.
+
+- 2026-12-27: PR 11786 reads MERGEABLE at 10eb0f43da8: some 390 written files, none read wrong. One test, some words and a merge of main come before it lands.
+
+- 2026-12-27: PR 11527 does not merge yet. Its third reading found offsets that finish a body crossing itself, where main refused: a wall moved out past the place where two bores cross. Drafts and shells held. The author gives the offset the pair check that the draft already has (REPORT-3.md on newverbs/review-draft-curved-probes, 39c03c154af).
+
+- 2026-12-27: PR 11890 (a step round an L, a comb or a spiral on both sides releases) is out at eef190b5e38, letter H, with one full reviewer (newverbs/review-sides-probes). Argument first, then drawn bodies.
+
+- 2026-12-27: the regions session (PR 10225) lost its machine at 01:35Z, with nothing unpushed. It takes main in and runs a short list, not the whole battery again.
+
+- 2026-12-27: three small PRs before the thread by size are out: 11897 (a screw defines its axis), 11899 (a screw by its length), 11900 (a measured diameter), with one reviewer. The words that they change on ratified pages ([sweep.screw], E3) are description: the forms of a motion and the kinds of a measure stand as ruled. They land with the code, and Ev is told in chat.
+
+- 2026-12-27: PR 11786 is on main, every job of its gate green. A screw sweep of any number of turns comes back from STEP. The mesh unit follows on the same branch.
+
+- 2026-12-27: PRs 11897, 11899 and 11900 reviewed as one: APPROVE-WITH-FIXES each, no wrong value or body, and no false "same axis". 11897 has a panic on a family of screws (and of revolves on main) and a reference that Python cannot write; both are mended there. The order is 11900, 11899, 11897. Report on newverbs/review-three-tudqcp-probes.
+
+- 2026-12-27: PR 11890 (hollow steps) reviewed at eef190b5e38: APPROVE-WITH-FIXES. The argument holds and no answer was wrong, but 64 L bosses through one plate take 17 s where main takes 0.06 s, and rounded corners that are off a little are never read. Both go back to the author. The review also found a seed of `drawn_round_parts_answer_as_their_lines_count` that is red on main (0x4201d005399c27fd): an undercut whose reach the lines do not bear out. The author looks at that first. Report on newverbs/review-sides-probes.
+
+- 2026-12-27: PR 11577 (a cylinder about a thread's axis) is accepted, its review record written and marked ready; it merges on its gate. Two ball tests that an earlier slow run had red run on hosted probes, on its branch (52135091778) and on main (52135094111, from newverbs/orchestrator).
+
+- 2026-12-27: PR 10225 (a profile of several regions) is accepted after its fix pass, its review record written and marked ready at c0c985d14b9; it merges on its gate, unless `die_composed_tour`, still running in its session, is red. Its page and PR 11577 meet in `crates/sweep/README.md`, so whichever lands second merges main first.
+
+- 2026-12-27: PR 11527, the crossing that an offset did not see: the check that a draft makes on moved faces is shared, and every public offset asks it. An offset refuses a pair shown to cross, and serves an undecided one (a P0 row will hold those); a shell does not ask, since a plate of 166 faces would go from 3 s to 85 s. By the author's runs no right answer is lost and the 28 wrong bodies of the review are gone. The reviewer rereads that check alone.
+
+- 2026-12-27: **the crest as a true cylinder, step 1, goes on.** Its helix edges have a vertex every half turn, and a cut within the band of one refuses. At 1e-9 the same 55 cuts answer alike with and without it; at 1e-6 it loses 12 of 47, about one height in 25 at a pitch of 1 mm. Accepted, since documents work at 1e-9: the vertices move to where round heights stay clear, and the loss gets its share by pitch in a row. An edge stated as a helix, with no vertex, is step 2 and gives it back.
+
+- 2026-12-27: the first gate runs of the two accepted PRs are red. PR 11577: seven slow reds, six of them main's and with rows, one its own (a suite listed without its `#[path]`), mended at f4fd649aeb8 with main merged in; its second run is going. PR 10225: five tests over the time bar, one of them main's, and no test failed; its session mends that.
+
+- 2026-12-27: **the mesh of a thread runs along its flank** (PR 11924 at 2a69adcdd4b): M6 at 20 turns and 0.1 mm goes from 522,002 triangles to 28,744, and from 283 to 35 ms. Single full review, whose first claim is that the tolerance holds at every point of the mesh. It gives way to PR 11638 (TESSLANE) where the two sizing rules meet.
+
+- 2026-12-27: **Ev decided the two questions on threads by size** (PR 11860, merged at 82d57db537c): a document may hold its table of threads ("sure"), and a formula may read a size's lengths ("yes of course"). `a-thread-is-written-by-its-standard-size` is unblocked, in two PRs: the table and the size as values, then the one call. The clearances by letter wait for a source that can be cited.
+
+- 2026-12-27: PRs 11900 (a diameter is measured) and 11899 (a screw is written by its length) have their review fixes, read by me, and are at their gates. PR 11897 (the axis as an output) follows them; it re-words one sentence of `[operations]` in docs/DESIGN.md, whose fixed list of ports now depends, for a sweep, on its motion. A thread's crest is a fit until the crest unit lands, so a diameter cannot be read off a rod yet.
+
+- 2026-12-27: PR 11900 merged: `MeasurePrimitive::Diameter` reads a cylinder, a sphere or a circular edge. Its one red was main's (`every_node_refusal_renders_within_the_budget`, on OVOID's log). PR 11577: the hosted kernel job is killed while it compiles (PR 11930 adds swap); topo's unit-test harness also ran out of memory here, a rustc of 10 GB with line tables. Its slow set on eac271c4db1 has 5 reds of 652, all main's.
+
+- 2026-12-27: PR 11890 (release read by its sides) is mended at d57144bc5c4: 144 Ls 0.6 s and proven, a comb of 804 sides 0.3 s and proven. I accept what is left: that comb leaned by 0.05 of the tolerance takes 3 s and stays undecided (main 0.12 s), a gear of 200 sides 0.65 s. The reviewer rereads the new charge.
+
+- 2026-12-27: PR 11577 merged (fff221fe307): threads cut by, bored through and joined to cylinders on their axis. Its last hosted gate had main's reds alone (a parallel near the pole at the least tolerance, three rows of the spheroid over their time bar, the libm census, mended by PR 11936); the merge after it was compiled here, all targets, and not tested again. PR 10225: main without the branch reads the same two revalue counts (probe 52142531091), so they are main's; its lane merges main now. PR 11924 (mesh along the flank) reviewed: approve with fixes, no mesh outside its tolerance; I read docs/TESS-BUDGET.md's "the one aspect bound" as description, which the PR corrects. Sizes as values: the design is accepted, without a form field and without clearances until a source can be cited.
+
+- 2026-12-27: PR 11890 held: the reread found a false proof on f64, new in the faster search. Two rounded readings of which side of an arc's chord a place is on can disagree, so a place deep inside reads as outside and its side is dropped (a triangular post under a round one is `Proven`). The charge itself held. The author mends the cause and adds the body as a row. PR 11899: main's new thread rows wrote bare turns, mended on its branch.
+
+- 2026-12-27: text in a sketch, design accepted in a smaller first form: the kinds and the table of files, then the entry, then Python; a word is drawn in the shipped straight-stroke font alone. The union of overlapping letters and the door for a person's own font move behind the curves, since a real font has curves and one union should serve both. Letters are named by minted ids. PR 11890 mended at 9ba681c5b5b, a last narrow reread is out. PR 10225 merged with main at 00e36192313; three reds of its last gate have no row and are being run on main.
+
+- 2026-12-27: PR 11899 merged: a screw is written by its turns or by its length (`ScrewExtent`).
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **159 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)
+
+- 2027-01-02: work taken up again after the pause. The last gate of PR 10225 had no red of its own. The track is split (work/README.md, Track size; asked for in the note of 2026-12-28): DEMOULD, FINETHREAD and LETTERING take what was not begun, and NEWVERBS keeps the rows in flight.
+
+- 2027-01-02: PR 11890 merged: two faces that lean one way are parted by the sides of their shadows, where the outline is not convex. Its last reread found nothing false. `a_triangle_with_its_middles_on_chords_is_covered` stays green with the old reading of an arc's turn, with the disc in 4 pieces or in 8, and `a_place_on_a_chord_is_read_as_any_other` is the row that holds it. Kernel gate green at the three tolerances; its two reds were two bystanders a hair over the time bar. PR 12415 merged (the split). PR 12418 opened: a document claims release and least draft.
+
+- 2027-01-02: PR 10225 merged at c5c8eaa1622: a profile may bound several regions. Merged on a compile of the whole workspace and both demos, the regions rows and the conflicted editor-core files at the three tolerances, and a last gate with no red of its own; four digest pins and two viewer suites were rerunning. PR 11924 has its fixes and is in its gate; PR 11897 has one red of its own.
+
+- 2027-01-02: PR 11924 merged: a thread is meshed along its straight flank (a square-wire spring goes from 210,038 triangles to 15,518 at 1 mm). Its gate's three reds are on main: clippy in `a_thin_loop_is_one_branch.rs`, the collapsed-class digests, the bearing plate. Cutting a thread at 1e-6 is over ten times slower than on 12-27, filed P1 in FINETHREAD.
+
+- 2027-01-02: **PR 12428, the crest as a true cylinder (`a-side-along-the-axis-draws-a-cylinder`), is letter H and goes to a dual review**, as a concurrent pair: it changes how a point is read against every cylinder face and how every spline edge's length is bounded, and a wrong answer there would be silent. Frozen head 17bc5d88db5; the author's suites on it run beside the reviews. Its words in `[sweep.screw]` land with the code: the principle there is that a wall is certified and cannot stray from its helix, and a wall that is exactly a cylinder meets it, so "a fit" was the means.
+
+- 2027-01-02: PR 12418 (a document claims release and least draft) goes to one full review on e06df24a1ca. Single, since the verdicts are the kernel's, reviewed with PRs 11414 and 11890, and this unit carries them to the document, Python and the viewer.
+
+- 2027-01-02: PR 11897 merged at 5a83828b1ba: a screw sweep defines the axis it turns about, so a thread is mated by it. `[operations]` says so, with the code. Not rerun after its last merge of main: Python and the viewer, which the closure run covers.
+
+- 2027-01-02: merging PR 11897 cancelled its gate, so the line above is wrong on one point: Python and the viewer are run by its lane on main at 022a13ff2f9, and not by a hosted run.
+
+- 2027-01-02: PR 12432 (a thread's size and its table as values, part 1) goes to one full review on 5d652b3520d. Single: it follows `[variables.threads]`, which Ev decided, in the shape of the variables beside it.
+
+- 2027-01-02: the self-crossing check of a thread is built in EMBEDGATE's draft PR 12202, and their track is paused: our row is parked on it, and they have a note. I had sent a lane to measure it without looking for an open PR; look for one before a dispatch on shared ground. The lane takes the slow cut at 1e-6 instead (row back from FINETHREAD).
+- 2027-01-02 — From LATHE: **PR 12445 mended refusals too, so its call stays.** `describe_minted_edges` moves a screw's statements before it completes the faces. Without that call a cut wall's images come out of a search, a rounding apart along one side, and the result refuses its volume as a stepped trim at 1e-9, 1e-6 and 1.37e-12. Tried on `a_cylinder_and_a_thread_agree_either_way_round` (`crates/sweep/tests/screw_walls_turned_and_bored.rs`), which goes red; the two rows of ISO thread sizes there were pinned for the same refusal. FINETHREAD has the threads' cuts now; please pass it on. (LATHE mend lane)

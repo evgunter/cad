@@ -10,7 +10,7 @@ use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, LoopProgram, Node, OnFace,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, StableName,
 };
 use geom_core::Tol;
 
@@ -45,7 +45,7 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
     let (doc, ring) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![circle(1.0), circle(0.6)],
+            loops: vec![circle(1.0).into(), circle(0.6).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -61,13 +61,18 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: pipe,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            pipe,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let drawn = editor_core::draw_on_face(
         &doc,
         BodyRead::plain(Operand::output(pipe, 0)),
         cap,
-        vec![circle(1.0), circle(0.6)],
+        vec![circle(1.0).into(), circle(0.6).into()],
         OnFace::nearest(),
         &opts,
         &cancel,

@@ -8,10 +8,10 @@
 //! # Method: in-plane ray parity with a deterministic retry schedule
 //!
 //! [`point_in_loop`] first certifies its plane: the loop and `q` lie
-//! in the plane through the loop's first vertex square to the frame's
-//! axis (the `LoopRead::Plane` and `LoopRead::Query` rows below). It then reads the loop on its edges' own
-//! carriers. A loop of lines is the polygon through its vertices, and
-//! its walk — the boundary pre-pass and one ray's parity count — is
+//! in the plane it is handed (the `LoopRead::Plane` and `LoopRead::Query`
+//! rows below). It then reads the loop on its edges' own carriers. A loop
+//! of lines is the polygon through its vertices, and its walk — the
+//! boundary pre-pass and one ray's parity count — is
 //! [`crate::ray_walk`], shared with the 2-D chart-space consumer. A
 //! loop bearing any other edge crosses each conic on its conic, and
 //! each spiric or spline arc piece by piece (the `point_in_arc_loop_*`
@@ -86,12 +86,14 @@
 //!   reading of a spiric edge ([`PiecedArc::contact`] on a
 //!   [`SpiricArc`]) — the distance to an end, a piece's ball's clearance
 //!   from the point, the distance to a point of the arc, and a piece's
-//!   own radius, which ends the halving.
+//!   own radius, or a multiple of it, which ends the halving
+//!   (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{end,clear,on,leaf}`**: the boundary
 //!   reading of a spline edge ([`PiecedArc::contact`] on a
 //!   [`SplineArc`]) — the distance to an end, a piece's control ball's
 //!   clearance from the point, the distance to the piece's start point,
-//!   and the control ball's own radius, which ends the halving.
+//!   and the control ball's own radius, or a multiple of it, which ends
+//!   the halving (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{side,turn,advance}`**: a ray's
 //!   crossing of a spline piece ([`PiecedCrossing::crossings`]) — a control
 //!   point's offset from the ray line, a step of those offsets along the
@@ -140,7 +142,7 @@ use crate::entity::{EdgeKey, EntityId, LoopKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{AreaCycle, NoArea};
-use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
+use crate::pieced_arc::{ArcHit, ArcRefusal, OnEdgeAt, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault, SegmentRows};
 use crate::read_as::{AsStored, AsValue, ReadAs};
 use crate::spiric_arc::SpiricArc;
@@ -486,15 +488,15 @@ pub struct OffPlane {
 /// What lies off the plane [`point_in_loop`] was handed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OffPlaneCause {
-    /// The loop does not lie in the plane through its first vertex with
-    /// that normal — it is not planar, or the normal is not its plane's.
+    /// The loop does not lie in that plane: it is not planar, or the plane
+    /// is another.
     /// `edge` is the first, in cycle order, with a vertex or carrier off
     /// the plane.
     Loop {
         /// That edge.
         edge: EdgeKey,
     },
-    /// The query point does not lie in the loop's plane.
+    /// The query point does not lie in that plane.
     Query,
 }
 
@@ -504,9 +506,11 @@ impl core::fmt::Display for OffPlane {
             OffPlaneCause::Loop { .. } => write!(
                 f,
                 "the loop does not lie in the plane given for it: it is not planar, or the \
-                 normal is not its plane's"
+                 plane is another"
             ),
-            OffPlaneCause::Query => write!(f, "the point does not lie in the loop's plane"),
+            OffPlaneCause::Query => {
+                write!(f, "the point does not lie in the plane given for the loop")
+            }
         }
     }
 }
@@ -1139,7 +1143,7 @@ pub(crate) enum OffEdge {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum OnEdge {
     /// [`EdgeContact::On`].
-    On(MarginDiag),
+    On(OnEdgeAt),
     /// [`EdgeContact::End`].
     End,
 }
@@ -1165,7 +1169,7 @@ pub(crate) enum EdgeContact {
     Off,
     /// On the edge, clear of a conic's ends, by the margin that decided
     /// the point on it.
-    On(MarginDiag),
+    On(OnEdgeAt),
     /// Within the band of one of a curved edge's two carrier ends.
     End,
     /// The reading could not place the point: a spiric's or a spline's
@@ -1213,13 +1217,13 @@ impl<T: Decide> LoopEdge<T> {
             Self::Straight(read) => {
                 let rows = rows.line().segment_rows();
                 match on_straight_edge(*read, (a, b), q, &rows, band)? {
-                    Some(on) => EdgeContact::On(on),
+                    Some(on) => EdgeContact::On(on.into()),
                     None => EdgeContact::Off,
                 }
             }
             Self::Conic(k) => match k.hit(q, band)? {
                 ConicHit::Off => EdgeContact::Off,
-                ConicHit::On(on) => EdgeContact::On(on),
+                ConicHit::On(on) => EdgeContact::On(on.into()),
                 ConicHit::End => EdgeContact::End,
                 ConicHit::Unsettled => EdgeContact::Unread,
             },
@@ -1782,11 +1786,12 @@ enum Boundary<'a> {
 ///   the caller's.
 ///
 /// `plane` is the loop's plane, as its carrier's frame (a face's
-/// `Plane` chart, a split's section plane), read for its axis alone; `q`
-/// must lie in that plane. The loop and `q` are certified to lie in the
-/// plane through the loop's first vertex square to the axis before the
-/// walk, and a loop or point that does not refuses rather than being
-/// read in some other plane.
+/// `Plane` chart, a split's section plane); `q` must lie in that plane.
+/// The loop and `q` are certified to lie in it before the walk, and a loop
+/// or point that does not refuses rather than being read in some other
+/// plane. Each corner of a body is on its face's plane to the band's zero,
+/// so two that stand off it on opposite sides are in it, however far apart
+/// that puts them.
 ///
 /// # Which of the plane's two frames
 ///
@@ -1855,13 +1860,12 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
-    let normal = plane.axis();
     let lp = body.area_cycle(r#loop).map_err(|miss| match miss {
         NoArea::Torn => PointInLoopError::CorruptLoop { r#loop },
         NoArea::Point | NoArea::Undescribed => PointInLoopError::LoneLoop { r#loop },
     })?;
-    certify_plane(lp, normal, q, band)?;
-    point_in_loop_projected(lp, normal, q, band)
+    certify_plane(lp, plane, q, band)?;
+    point_in_loop_projected(lp, plane.axis(), q, band)
 }
 
 /// [`point_in_loop`] with no precondition certified: the loop is read
@@ -1910,14 +1914,13 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
 }
 
 /// **[`point_in_loop`]'s preconditions, certified**: the whole loop lies
-/// in the plane through its first vertex with the unit vector `normal`
-/// (a frame's axis, unit by type), and so does `q` (the module docs' two
-/// rows). A wrong plane is a different region, so anything but a definite
-/// `Zero` refuses. An edge is read at its cover's range along the
-/// normal (`crate::cover::edge_cover`); null scaffolding at its vertex.
+/// in `plane`, and so does `q` (the module docs' two rows). A wrong plane
+/// is a different region, so anything but a definite `Zero` refuses. An edge
+/// is read at its cover's range along the normal
+/// (`crate::cover::edge_cover`); null scaffolding at its vertex.
 fn certify_plane<T: Decide>(
     lp: AreaCycle<'_, T>,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     q: Point3<T>,
     band: Band,
 ) -> Result<(), PointInLoopError> {
@@ -1927,7 +1930,11 @@ fn certify_plane<T: Decide>(
     let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Plane);
     let off_plane = |cause| PointInLoopError::OffPlane(OffPlane { r#loop, cause });
     let steps = cycle_steps(body, cycle.first());
-    let origin = steps.first().ok_or_else(corrupt)?.point;
+    // An empty loop would be read in any plane, with no datum off it.
+    if steps.is_empty() {
+        return Err(corrupt());
+    }
+    let (origin, normal) = (plane.origin(), plane.axis());
     // One identity over every datum ([`read_identity`]): every point and
     // axis of the loop's carriers lies on the plane, and so does `q`. Any
     // datum decided apart answers "off the plane", whatever an earlier
@@ -2092,15 +2099,14 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
 /// normal `normal` and the ray's direction `d`, which the walk's
 /// schedule decided in the loop's plane, levered over its extent
 /// (`LoopRead::ArcArm`, [`walk_schedule`]): the frame they state
-/// about the normal held as the caller's unit
-/// ([`geom_core::UnitVec3::held`],
-/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// about the normal
+/// ([`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the schedule's, so
 /// nothing is decided again here.
 fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> geom::Frame<T> {
     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         q,
-        geom_core::UnitVec3::held(normal),
+        geom_core::UnitVec3::along(normal),
         d,
     ))
 }
@@ -2131,8 +2137,8 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 /// through `q` with `u_ref = d` and the caller's `normal`
 /// ([`Charted::held`](geom_brep::curve_pair::on_surface::Charted::held)),
 /// under `face`'s key. That it carries the loop's arcs is the premise
-/// that the loop and `q` lie in the plane through the loop of normal
-/// `normal`, and each way in holds it differently:
+/// that the loop and `q` lie in one plane of normal `normal`, each to the
+/// band's zero, and each way in holds it differently:
 /// - [`point_in_loop`] certifies it ([`certify_plane`]).
 /// - On the projected read it is that read's own premise, above.
 /// - [`contfp`](crate::contain::contfp), through
@@ -2339,9 +2345,9 @@ mod tests {
 
     /// **A straight edge over a box holds the points on its line**
     /// ([`LoopEdge::contact`]): an edge along x a metre and a half long, its
-    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it. The stated
-    /// direction reads it on the edge. The chord of the two vertices, as wide
-    /// in direction as that box over the length, leaves it undecided.
+    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it: on the
+    /// edge, with a direction stated for it and by the chord of its two
+    /// vertices alone, which runs along x over the whole box.
     #[test]
     fn a_straight_edge_over_a_box_holds_the_points_on_its_line() {
         use geom_core::{Interval, Real};
@@ -2359,7 +2365,10 @@ mod tests {
             )))),
             Ok(EdgeContact::On(_))
         ));
-        assert!(read(LoopEdge::Straight(None)).is_err(), "the premise");
+        assert!(matches!(
+            read(LoopEdge::Straight(None)),
+            Ok(EdgeContact::On(_))
+        ));
     }
 
     /// **A ball in a short arc's annulus that the cover cannot clear is
@@ -3292,7 +3301,7 @@ mod tests {
         else {
             panic!("{label}: expected a straddle, got {got:?}");
         };
-        assert_eq!(diag.predicate, Some(row), "{label}");
+        assert_eq!(diag.predicate, row, "{label}");
         let geom_core::ErrorTextReading::Enclosure { lo, hi } =
             diag.margin.diagnostic_f64_for_error_text()
         else {
@@ -3316,7 +3325,7 @@ mod tests {
         assert_eq!(
             recorded.escalations.last().map(|e| e.source),
             Some(Indeterminate {
-                predicate: Some(on_frame),
+                predicate: on_frame,
                 ..diag
             }),
             "{label}: on the frame"
@@ -3911,28 +3920,31 @@ pub(crate) mod spline_cap_rows {
     }
 
     /// [`spline_cap`] over the spline of `knots`, on `[0, 1]`, and `ctrl`.
-    pub(crate) fn cap_under(
+    pub(crate) fn cap_under<T: Decide + crate::props::AtRestPolicy + geom_core::SpanLocate>(
         knots: &geom_core::spline::KnotVector,
-        ctrl: &[Point3<f64>],
-    ) -> (Body<f64>, FaceKey, LoopKey, EdgeKey, geom::Curve3<f64>) {
+        ctrl: &[Point3<T>],
+    ) -> (Body<T>, FaceKey, LoopKey, EdgeKey, geom::Curve3<T>) {
         let tol = Tol::witness();
+        let at = |k: &geom_core::spline::KnotVector| {
+            geom_core::spline::Knots::from(k.clone()).fixture_at(T::from_f64)
+        };
         let (first, last) = (ctrl[0], ctrl[ctrl.len() - 1]);
         let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(knots.clone(), ctrl.to_vec(), vec![1.0; ctrl.len()]).unwrap(),
+            geom::NurbsCurve3::new(at(knots), ctrl.to_vec(), vec![T::one(); ctrl.len()]).unwrap(),
         ));
-        let mut body = Body::<f64>::new();
+        let mut body = Body::<T>::new();
         let seed = body
             .mvfs(first, geom_brep::FaceSense::ALONG)
             .expect("a seed");
         let sheet = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-                knots.clone(),
+                at(&geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap()),
+                at(knots),
                 ctrl.iter()
                     .copied()
-                    .chain(ctrl.iter().map(|c| *c - Vec3::unit_y() * 5.0))
+                    .chain(ctrl.iter().map(|c| *c - Vec3::unit_y() * T::from_f64(5.0)))
                     .collect(),
-                vec![1.0; 2 * ctrl.len()],
+                vec![T::one(); 2 * ctrl.len()],
             )
             .unwrap(),
         )));
@@ -3943,10 +3955,17 @@ pub(crate) mod spline_cap_rows {
                 },
                 last,
                 EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::iso(sheet, 0.0, 0.0, 1.0, 0.0, 1.0),
+                    description: EdgeDescriptionSpec::iso(
+                        sheet,
+                        T::zero(),
+                        T::zero(),
+                        T::one(),
+                        T::zero(),
+                        T::one(),
+                    ),
                     carrier: geom_brep::StatedCurve::new(spline.clone()),
-                    param_start: 0.0,
-                    param_end: 1.0,
+                    param_start: T::zero(),
+                    param_end: T::one(),
                 },
                 tol,
             )
@@ -3967,6 +3986,48 @@ pub(crate) mod spline_cap_rows {
             .expect("the chord closes the cap");
         let outer = body.get_face(cap.face).expect("the cap").outer;
         (body, cap.face, outer, arc.edge, spline)
+    }
+
+    /// Passes of [`to_and_fro`]'s spline that outrun its halving. A count of the
+    /// form `4n + 2`, as ten is: its middle pass runs the way whose left is into
+    /// the cap, so that the edge's own line is tried from there.
+    pub(crate) const RUNS_OUT: u32 = 202;
+
+    /// A plane cap under a spline that runs to and fro `spans` times over one
+    /// segment, ten times the band's top over the origin: [`RUNS_OUT`]
+    /// outruns the halving's budget there, and ten does not. The segment's
+    /// length is a multiple of that height, so that the halving meets the band
+    /// at no ε. The cap's chord is as far under the origin, or, where `deep`, as
+    /// far as the segment is long.
+    pub(crate) fn to_and_fro<T: Decide + crate::props::AtRestPolicy + geom_core::SpanLocate>(
+        spans: u32,
+        deep: bool,
+    ) -> (Body<T>, FaceKey) {
+        let height = 10.0 * Band::linear(Tol::witness()).unwrap().escalate();
+        let long = 1e6 * height;
+        let p = |x: f64, y| Point3::new(x * long, y, 0.0).map(T::from_f64);
+        let fro = (0..=spans).map(|i| p(if i % 2 == 0 { -1.0 } else { 2.0 }, height));
+        let under = if deep { -long } else { -height };
+        let ctrl: Vec<_> = core::iter::once(p(-9.0, under))
+            .chain(fro)
+            .chain([p(9.0, under)])
+            .collect();
+        let last = (ctrl.len() - 1) as f64;
+        let places = (0..ctrl.len()).map(|i| i as f64 / last);
+        let knots = core::iter::once(0.0).chain(places).chain([1.0]).collect();
+        let knots = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+        let (mut body, face, ..) = cap_under(&knots, &ctrl);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let sense = geom_brep::FaceSense::ALONG;
+        let plane = crate::euler::FaceSurface::New {
+            surface: plane,
+            sense,
+        };
+        body.set_face_surface_unvouched_for_tests(face, plane)
+            .unwrap();
+        (body, face)
     }
 
     /// **A planar face bounded by a spline edge is read inside its

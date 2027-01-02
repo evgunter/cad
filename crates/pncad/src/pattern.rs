@@ -302,7 +302,7 @@ fn step_of(doc: &ProfileDoc, formula: &Formula, index: VarId) -> Option<Formula>
         step.var_reads(&mut reads);
         let free = reads
             .iter()
-            .all(|&(var, _)| doc.var(var).and_then(|v| v.def().index()).is_none());
+            .all(|read| doc.var(read.var).and_then(|v| v.def().index()).is_none());
         // Rebuilt in the order `formula` writes it: a product compares
         // equal only to one with its factors in the same order.
         let product = if a == 0 {

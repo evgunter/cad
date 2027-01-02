@@ -56,6 +56,7 @@ use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
 
+use super::run_tol;
 use crate::errors::{ErrorClass, StlRefusal};
 use crate::py::quantity::Length;
 use crate::py::typed_err;
@@ -228,6 +229,7 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
 
     let mut f = StlFields::default();
     let message = match refusal {
+        R::Write(err @ W::NoTriangles) => err.to_string(),
         R::Write(err @ W::DegenerateTriangle { triangle: t }) => {
             f.triangle = obj((t[0], t[1], t[2]).into_py_any(py));
             err.to_string()
@@ -543,7 +545,7 @@ pub(crate) fn tessellate(
     body: &pncad::topo::AtRestBody<f64>,
     chordal: &Length,
 ) -> PyResult<Mesh> {
-    let tol = pncad::tolerance::Tol::witness();
+    let tol = run_tol()?;
     mesh::tessellate(body, chordal.0.meters(), tol)
         .map(|m| Mesh { inner: Arc::new(m) })
         .map_err(|err| tessellate_err(py, &err))

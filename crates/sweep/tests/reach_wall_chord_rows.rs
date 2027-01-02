@@ -280,7 +280,7 @@ fn a_cube_touching_a_drum_at_a_corner_answers_its_closed_form() {
     // whose corner touches the wall, recorded vertex-on-face, and passes.
     // The drum ∪ the outer cube carries the same record, confirmed, beside
     // a curved pair the census's cross-solid lane cannot decide
-    // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+    // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
     // red when that is fixed.
     let tol = Tol::witness();
     for l in [0.65, 0.8] {
@@ -372,10 +372,10 @@ fn vf_reading(
 /// from the wall past the band's escalation edge read it stale; a cube
 /// set in by half the band confirms it. A record on a spline face (a
 /// swept elbow's NURBS wall) of a vertex off it reads stale too, its trim
-/// read on its chart (`topo::spline_trim`); the record ties the
-/// vertex to the wall for the self-touch sweep, where a spline face held
-/// inside has no carrier frame for its tangent plane's fan, and the point
-/// refuses undecided.
+/// read on its chart (`topo::spline_trim`), and tier 3′ refuses that
+/// record by name. A stale record is no tie for the self-touch reading
+/// (since CENSUSREAD PR 11081), so the gate no longer reads the vertex
+/// against the wall, where it refused undecided.
 #[test]
 fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let tol = Tol::witness();
@@ -487,12 +487,11 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     assert!(
         errors.iter().any(|e| matches!(
             e,
-            topo::ValidationError::BoundaryCrossesItselfUndecided {
-                why: topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable),
-                ..
-            }
+            topo::ValidationError::StaleContactDeclaration {
+                declaration: topo::StaleDeclaration::VertexOnFace { vertex: v, face: f },
+            } if *v == vertex && *f == face
         )),
-        "the vertex the record ties to the NURBS wall refuses undecided: {errors:?}"
+        "the record of a vertex off the NURBS wall refuses as stale: {errors:?}"
     );
 }
 

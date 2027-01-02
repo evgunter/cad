@@ -47,8 +47,8 @@ use crate::fixture;
 
 use editor_core::{
     CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar, LoftRim,
-    LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole, PieceRun,
-    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
+    LoopEntry, LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole,
+    PieceRun, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
     ResolveError, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName,
     appearance::Attr, appearance::Rgba8, apply, load, save,
 };
@@ -85,7 +85,7 @@ fn rod(label: &str, creases: &[usize]) -> Rod {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![rod_loop(false)],
+            loops: vec![rod_loop(false).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -156,7 +156,7 @@ fn keep_all(doc: &editor_core::ProfileDoc, profile: RecipeNodeId) -> Vec<Vec<Opt
 fn set_program(
     doc: &ProfileDoc,
     node: RecipeNodeId,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<editor_core::Applied<ProfileProgram>, EditError> {
     apply(
@@ -174,7 +174,7 @@ fn set_program(
 fn accepted(
     doc: &ProfileDoc,
     node: RecipeNodeId,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> editor_core::Applied<ProfileProgram> {
     set_program(doc, node, loops, ids).expect("the reshaping is accepted")
@@ -191,7 +191,10 @@ fn selection_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> Vec<Stable
 /// A shell opening `face` — the payload carrier the rows that need a
 /// face name on a node use.
 fn shell_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileDoc, RecipeNodeId) {
-    insert(doc, Node::shell(at, fixture::len(0.01), vec![face]))
+    insert(
+        doc,
+        Node::shell(at, fixture::len(0.01), crate::fixture::flat(vec![face])),
+    )
 }
 
 /// An angle measured from `face` of `at` to `at`'s start cap — a
@@ -203,7 +206,18 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
         editor_core::MeasurePrimitive::Angle { a: 0, b: 1 },
         vec![
             editor_core::SitedRef::new(at, face),
-            editor_core::SitedRef::new(at, fname(at, RoleSeg::Cap(CapEnd::Start))),
+            editor_core::SitedRef::new(
+                at,
+                fname(
+                    at,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        at,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                ),
+            ),
         ],
     )
 }
@@ -211,7 +225,10 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
 /// The face a shell opens, as the document holds it.
 fn opened_face(doc: &editor_core::ProfileDoc, shell: RecipeNodeId) -> StableName {
     match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => fixture::selected(doc, *open)[0].clone(),
+        Some(Node::Shell { open, .. }) => {
+            let opening = open.opening().expect("the shell is opened");
+            fixture::selected(doc, opening.faces)[0].clone()
+        }
         other => panic!("a shell, got {other:?}"),
     }
 }
@@ -354,7 +371,7 @@ fn a_fillet_on_a_crease_survives_a_leg_inserted_before_it() {
     );
 
     let ids = bump_ids(&r.doc, r.profile);
-    let applied = accepted(&r.doc, r.profile, vec![rod_loop(true)], ids);
+    let applied = accepted(&r.doc, r.profile, vec![rod_loop(true).into()], ids);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         Vec::new(),
@@ -421,7 +438,7 @@ fn a_vertex_is_named_by_the_piece_starting_at_it() {
     assert!(near(strut_at(&r.doc, r.rod, &two), (1.0, 0.0)));
 
     let ids = bump_ids(&r.doc, r.profile);
-    let applied = accepted(&r.doc, r.profile, vec![rod_loop(true)], ids);
+    let applied = accepted(&r.doc, r.profile, vec![rod_loop(true).into()], ids);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         Vec::new()
@@ -447,7 +464,7 @@ fn a_vertex_is_named_by_the_piece_starting_at_it() {
 #[test]
 fn a_leg_inserted_into_a_square_keeps_every_walls_name() {
     let square = LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
-    let (doc, profile, ext) = extruded("set-program-square-leg", vec![square]);
+    let (doc, profile, ext) = extruded("set-program-square-leg", vec![square.into()]);
     let walls: Vec<StableName> = (0..4).map(|k| wall_of(&doc, ext, 0, k)).collect();
     let mut painted = doc.clone();
     for w in &walls {
@@ -457,7 +474,7 @@ fn a_leg_inserted_into_a_square_keeps_every_walls_name() {
     ids[0].insert(2, None);
     let leg =
         LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (3.0, 1.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
-    let applied = accepted(&painted, profile, vec![leg], ids);
+    let applied = accepted(&painted, profile, vec![leg.into()], ids);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         Vec::new()
@@ -520,7 +537,7 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
     // The leg to (−1, 0) is step 5 of the plain program, 7 of the bumped.
     assert_eq!(ids[0][7], Some(old[5]));
     ids[0][7] = None;
-    let applied = accepted(&r.doc, r.profile, vec![rod_loop(true)], ids);
+    let applied = accepted(&r.doc, r.profile, vec![rod_loop(true).into()], ids);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         vec![fixture::selection_strand(
@@ -557,7 +574,7 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
 /// the arc.
 fn fillet_then(tail: Vec<ProgramStep<Formula>>) -> LoopProgram<Formula> {
     let head = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -588,7 +605,7 @@ fn a_segment_after_a_fillet_is_its_own_steps_piece() {
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
-    let (doc, profile, ext) = extruded("run-out-own-step", vec![line_after()]);
+    let (doc, profile, ext) = extruded("run-out-own-step", vec![line_after().into()]);
     let ids = ids_of(&doc, profile);
     let up = wall_by(ext, ids[0][5], PieceRole::Leg);
     let before = corners_of(&doc, ext, &up);
@@ -613,7 +630,7 @@ fn a_segment_after_a_fillet_is_its_own_steps_piece() {
             .chain([None, Some(old[0][6]), Some(old[0][7])])
             .collect(),
     ];
-    let applied = accepted(&doc, profile, vec![line_after()], keep);
+    let applied = accepted(&doc, profile, vec![line_after().into()], keep);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         vec![Maintenance::StrandedAppearance {
@@ -656,7 +673,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
     let old = rod_ids(&r.doc, r.profile);
     let mut ids = bump_ids(&r.doc, r.profile);
     ids[0][7] = None;
-    let reshaped = accepted(&r.doc, r.profile, vec![rod_loop(true)], ids).doc;
+    let reshaped = accepted(&r.doc, r.profile, vec![rod_loop(true).into()], ids).doc;
     let dropped = wall_by(r.rod, old[5], PieceRole::Leg);
     let (_, shell) = shell_on(reshaped.clone(), r.rod, dropped.clone());
     assert!(shell.0.ordinal() > 0, "a name on a dropped step inserts");
@@ -673,7 +690,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
         node: Box::new(Node::shell(
             r.rod,
             fixture::len(0.01),
-            vec![unminted.clone()],
+            crate::fixture::flat(vec![unminted.clone()]),
         )),
         fresh: Vec::new(),
     });
@@ -704,13 +721,13 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
 #[test]
 fn a_reshaping_reports_its_strands_then_its_stranded_keys() {
     let square = LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
-    let (doc, profile, ext) = extruded("set-program-order", vec![square.clone()]);
+    let (doc, profile, ext) = extruded("set-program-order", vec![square.clone().into()]);
     let right = wall_of(&doc, ext, 0, 1);
     let (doc, shell) = shell_on(doc, ext, right.clone());
     let doc = paint(&doc, &right);
     let mut ids = keep_all(&doc, profile);
     ids[0][2] = None;
-    let applied = accepted(&doc, profile, vec![square], ids);
+    let applied = accepted(&doc, profile, vec![square.into()], ids);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         vec![
@@ -740,7 +757,7 @@ fn a_reshaping_reports_its_strands_then_its_stranded_keys() {
 #[test]
 fn every_step_id_fault_refuses_typed_before_the_program_is_checked() {
     let square = LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
-    let (doc, profile, _) = extruded("set-program-faults", vec![square.clone()]);
+    let (doc, profile, _) = extruded("set-program-faults", vec![square.clone().into()]);
     let (doc, other) = insert(
         doc,
         Node::Profile(fixture::desc(vec![fixture::square(5.0, 5.0, 1.0)])),
@@ -748,8 +765,8 @@ fn every_step_id_fault_refuses_typed_before_the_program_is_checked() {
     let ids = keep_all(&doc, profile);
     let foreign = ids_of(&doc, other)[0][0];
     let refused = |ids: Vec<Vec<Option<StepId>>>| {
-        let err =
-            set_program(&doc, profile, vec![square.clone()], ids).expect_err("the ids refuse");
+        let err = set_program(&doc, profile, vec![square.clone().into()], ids)
+            .expect_err("the ids refuse");
         match err {
             EditError::StepIdsRefused { node, fault } => {
                 assert_eq!(node.id(), profile);
@@ -857,13 +874,19 @@ fn a_node_that_holds_no_program_refuses() {
     let r = rod("set-program-non-profile", &[]);
     let ids = keep_all(&r.doc, r.profile);
     assert_eq!(
-        set_program(&r.doc, r.rod, vec![rod_loop(false)], ids.clone()).err(),
+        set_program(&r.doc, r.rod, vec![rod_loop(false).into()], ids.clone()).err(),
         Some(EditError::SetProgramOnNonProfile {
             node: r.doc.spoken(r.rod)
         })
     );
     assert_eq!(
-        set_program(&r.doc, RecipeNodeId::new(0, 99), vec![rod_loop(false)], ids).err(),
+        set_program(
+            &r.doc,
+            RecipeNodeId::new(0, 99),
+            vec![rod_loop(false).into()],
+            ids
+        )
+        .err(),
         Some(EditError::UnknownNode {
             id: editor_core::SpokenNode::absent(RecipeNodeId::new(0, 99))
         })
@@ -878,7 +901,7 @@ fn a_node_that_holds_no_program_refuses() {
 fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
     let (doc, profile, _) = extruded(
         "set-program-param-refs",
-        vec![LoopProgram::Chain(square_steps())],
+        vec![LoopProgram::Chain(square_steps()).into()],
     );
     let nope = Formula::named(VarName::from_static("nope"), Dimension::Length);
     let mut steps = square_steps();
@@ -900,8 +923,9 @@ fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
     )
     .expect_err("an undeclared parameter refuses at the slot door");
     let ids = keep_all(&doc, profile);
-    let through_the_program = set_program(&doc, profile, vec![LoopProgram::Chain(steps)], ids)
-        .expect_err("an undeclared parameter refuses at the program door");
+    let through_the_program =
+        set_program(&doc, profile, vec![LoopProgram::Chain(steps).into()], ids)
+            .expect_err("an undeclared parameter refuses at the program door");
     assert!(
         matches!(&through_the_slot, EditError::SlotUnknownVarName { .. }),
         "{through_the_slot:?}"
@@ -912,7 +936,7 @@ fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
 /// A unit square, as a chain the rows below reshape.
 fn square_steps() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
@@ -923,7 +947,7 @@ fn square_steps() -> Vec<ProgramStep<Formula>> {
 /// A document holding `loops` extruded; `(doc, profile, extrude)`.
 fn extruded(
     label: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived(label, tol());
     let (doc, profile) = insert(
@@ -959,7 +983,7 @@ fn rod_log() -> (ProfileDoc, Vec<editor_core::DocEdit<ProfileProgram>>) {
     let edits = [
         DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![rod_loop(false)],
+                loops: vec![rod_loop(false).into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -983,7 +1007,7 @@ fn rod_log() -> (ProfileDoc, Vec<editor_core::DocEdit<ProfileProgram>>) {
         },
         DocEdit::SetProgram {
             node: profile_node,
-            loops: vec![rod_loop(true)],
+            loops: vec![rod_loop(true).into()],
             ids: bump_ids(&r.doc, profile_node),
             fresh: Vec::new(),
         },
@@ -1033,14 +1057,14 @@ fn a_document_a_set_program_authored_saves_loads_and_replays_identically() {
 fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
     let edit: DocEdit<ProfileProgram> = DocEdit::SetProgram {
         node: RecipeNodeId::new(0, 1),
-        loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap().into()],
         ids: vec![vec![None]],
         fresh: Vec::new(),
     };
     let wire = serde_json::to_string(&edit).expect("serializes");
     assert_eq!(
         wire,
-        r#"{"SetProgram":{"node":"0:0000000000000001","loops":[{"Circle":{"centre":[{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}},{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}}],"radius":{"Quantity":{"value":1.0,"dim":"Length","unit":"m"}}}}],"ids":[[null]]}}"#
+        r#"{"SetProgram":{"node":"0:0000000000000001","loops":[{"Drawn":{"Circle":{"centre":[{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}},{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}}],"radius":{"Quantity":{"value":1.0,"dim":"Length","unit":"m"}}}}}],"ids":[[null]]}}"#
     );
 
     let r = rod("set-program-old-file", &[CREASE]);
@@ -1059,7 +1083,7 @@ fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
         other => panic!("an old file refuses Unreadable, got {other:?}"),
     };
     // No ids on the program.
-    let (header, body) = text.split_once('\n').expect("an id line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let program = v["snapshot"]["nodes"][r.profile.0.to_string()]["Profile"]
         .as_object_mut()
@@ -1104,7 +1128,7 @@ fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
 #[test]
 fn every_step_id_fault_refuses_typed_at_the_load_door() {
     let square = LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
-    let (doc, profile, ext) = extruded("load-step-faults", vec![square]);
+    let (doc, profile, ext) = extruded("load-step-faults", vec![square.into()]);
     let (doc, other) = insert(
         doc,
         Node::Profile(fixture::desc(vec![fixture::square(5.0, 5.0, 1.0)])),
@@ -1114,7 +1138,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     let stray = never_minted(&doc);
     let text = save(&doc, tol()).expect("saves");
     assert!(load(&text, tol()).is_ok(), "the untouched file loads");
-    let (header, body) = text.split_once('\n').expect("an id line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let edited = |edit: &dyn Fn(&mut serde_json::Value)| {
         let mut v = body.clone();
@@ -1272,10 +1296,10 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
 #[test]
 fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
     let square = LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
-    let (doc, profile, _) = extruded("load-step-id-shape", vec![square]);
+    let (doc, profile, _) = extruded("load-step-id-shape", vec![square.into()]);
     let text = save(&doc, tol()).expect("saves");
     assert!(load(&text, tol()).is_ok(), "the untouched file loads");
-    let (header, body) = text.split_once('\n').expect("an id line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let authored = ids_of(&doc, profile)[0].len();
     let ids_with = |edit: &dyn Fn(&mut Vec<serde_json::Value>)| {
@@ -1324,7 +1348,7 @@ fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
 /// segments; at `r = 0.3` they emit and it draws FIVE.
 fn filleted_square(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1372,7 +1396,7 @@ fn set_radius(
 /// slot edit has nothing to report.
 #[test]
 fn a_slot_edit_through_a_zero_fit_keeps_a_live_name_and_reports_nothing() {
-    let (doc, profile, ext) = extruded("set-param-zero-fit", vec![filleted_square(2.0)]);
+    let (doc, profile, ext) = extruded("set-param-zero-fit", vec![filleted_square(2.0).into()]);
     assert_eq!(fixture::pieces(&doc, profile).edges[0].len(), 3);
     let left = wall_of(&doc, ext, 0, 2);
     let (doc, shell) = measured_on(doc, ext, left.clone());
@@ -1409,11 +1433,12 @@ fn square_and_driven_hole(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeI
     extrude_of(
         doc,
         vec![
-            LoopProgram::Chain(square_steps()),
+            LoopProgram::Chain(square_steps()).into(),
             LoopProgram::Circle {
                 centre: [len(1.0), len(1.0)],
                 radius: param_len("hole_r"),
-            },
+            }
+            .into(),
         ],
     )
 }
@@ -1453,7 +1478,7 @@ fn param_len(name: &'static str) -> Formula {
 /// A profile of `loops` extruded, in `doc`; `(doc, profile, extrude)`.
 fn extrude_of(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
@@ -1504,12 +1529,15 @@ fn a_circle_splits_phase_edit_moves_its_pieces_and_renames_none() {
     let at = |theta: f64| (c + r * theta.cos(), c + r * theta.sin());
     let (doc, profile, ext) = extruded(
         "split-phase-moves-pieces",
-        vec![LoopProgram::CircleSplit {
-            centre: [len(c), len(c)],
-            radius: len(r),
-            n: 4,
-            phase: ang(0.0),
-        }],
+        vec![
+            LoopProgram::CircleSplit {
+                centre: [len(c), len(c)],
+                radius: len(r),
+                n: 4,
+                phase: ang(0.0),
+            }
+            .into(),
+        ],
     );
     let step = ids_of(&doc, profile)[0][0];
     let wall = wall_by(ext, step, PieceRole::Piece(0));
@@ -1628,12 +1656,12 @@ fn an_outer_and_hole_swap_moves_no_name() {
 #[test]
 fn a_sense_flip_moves_no_name() {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
-    let (doc, profile, ext) = extruded("value-flip-sense", vec![triangle]);
+    let (doc, profile, ext) = extruded("value-flip-sense", vec![triangle.into()]);
     let base = wall_of(&doc, ext, 0, 0);
     let (doc, _) = shell_on(doc, ext, base.clone());
     let applied = apply(
@@ -1718,7 +1746,7 @@ fn a_parameter_through_a_state_that_does_not_replay_moves_no_name() {
 /// the measure on it evaluates.
 #[test]
 fn a_zero_fit_piece_vanishes_and_comes_back() {
-    let (doc, profile, ext) = extruded("vanish-zero-fit", vec![filleted_square(0.3)]);
+    let (doc, profile, ext) = extruded("vanish-zero-fit", vec![filleted_square(0.3).into()]);
     let ids = ids_of(&doc, profile);
     let far_end = wall_by(ext, ids[0][4], PieceRole::Leg);
     assert_eq!(
@@ -1757,7 +1785,7 @@ fn a_zero_fit_piece_vanishes_and_comes_back() {
 #[test]
 fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1773,7 +1801,7 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
-    let (doc, profile, ext) = extruded("vanish-one-segment", vec![chain]);
+    let (doc, profile, ext) = extruded("vanish-one-segment", vec![chain.into()]);
     let ids = ids_of(&doc, profile);
     let piece = |step, role| ProfileEdgeRef::Piece {
         step,
@@ -1826,7 +1854,7 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
         dx: scl(dx),
         dy: scl(dy),
     };
-    let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), toward(1.0, 0.0)];
+    let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), toward(1.0, 0.0)];
     if filleted {
         steps.extend([
             ProgramStep::Line(len(s)),
@@ -1881,13 +1909,13 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
         phase: Formula::zero(Dimension::Angle),
     };
     let square = || LoopProgram::Chain(square_steps());
-    let (doc, profile, ext) = extruded("net-redraw", vec![square(), split(4, 0.5)]);
+    let (doc, profile, ext) = extruded("net-redraw", vec![square().into(), split(4, 0.5).into()]);
     let hole = ids_of(&doc, profile)[1][0];
     let doc = paint(&doc, &wall_by(ext, hole, PieceRole::Piece(3)));
     let fewer = accepted(
         &doc,
         profile,
-        vec![square(), split(3, 0.5)],
+        vec![square().into(), split(3, 0.5).into()],
         keep_all(&doc, profile),
     );
     assert!(
@@ -1913,7 +1941,7 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
     let four_again = accepted(
         &fewer.doc,
         profile,
-        vec![square(), split(4, 0.5)],
+        vec![square().into(), split(4, 0.5).into()],
         keep_all(&fewer.doc, profile),
     );
     assert_eq!(
@@ -1924,7 +1952,7 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
     let other_radius = accepted(
         &fewer.doc,
         profile,
-        vec![square(), split(3, 0.4)],
+        vec![square().into(), split(3, 0.4).into()],
         keep_all(&fewer.doc, profile),
     );
     assert_eq!(
@@ -1948,7 +1976,7 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
 /// which is not a naming matter.
 #[test]
 fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
-    let (doc, profile, ext) = extruded("shadow-by-insert", vec![corner(false)]);
+    let (doc, profile, ext) = extruded("shadow-by-insert", vec![corner(false).into()]);
     let old = ids_of(&doc, profile)[0].clone();
     let up = wall_by(ext, old[4], PieceRole::Leg);
     let right = corners_of(&doc, ext, &up);
@@ -1960,7 +1988,7 @@ fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
     let doc = paint(&doc, &up);
 
     let keep = vec![sharp_to_filleted(&old)];
-    let applied = accepted(&doc, profile, vec![corner(true)], keep);
+    let applied = accepted(&doc, profile, vec![corner(true).into()], keep);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         Vec::new(),
@@ -1976,7 +2004,7 @@ fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
     let back = accepted(
         &applied.doc,
         profile,
-        vec![corner(false)],
+        vec![corner(false).into()],
         keep_all(&doc, profile),
     );
     assert_eq!(
@@ -2006,7 +2034,10 @@ fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
         phase: Formula::zero(Dimension::Angle),
     };
     let square = || LoopProgram::Chain(square_steps());
-    let (doc, profile, ext) = extruded("strand-new-row", vec![square(), split(1.0, 0.5, 4)]);
+    let (doc, profile, ext) = extruded(
+        "strand-new-row",
+        vec![square().into(), split(1.0, 0.5, 4).into()],
+    );
     let hole = ids_of(&doc, profile)[1][0];
     let piece = wall_by(ext, hole, PieceRole::Piece(3));
     let (doc, shell) = shell_on(doc, ext, piece.clone());
@@ -2016,7 +2047,11 @@ fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
     let applied = accepted(
         &doc,
         profile,
-        vec![square(), split(0.25, 0.1, 2), split(1.0, 0.5, 3)],
+        vec![
+            square().into(),
+            split(0.25, 0.1, 2).into(),
+            split(1.0, 0.5, 3).into(),
+        ],
         keep,
     );
     let said = doc.spoken_name(&piece).steps_respoken(&applied.doc);
@@ -2069,7 +2104,7 @@ fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
 fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
     let (doc, profile, ext) = extruded(
         "strand-mid-outline",
-        vec![LoopProgram::Chain(square_steps())],
+        vec![LoopProgram::Chain(square_steps()).into()],
     );
     let ids = ids_of(&doc, profile)[0].clone();
     let (first, third) = (
@@ -2084,7 +2119,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
     steps.splice(2..2, [ProgramStep::Tangent, ProgramStep::Fillet(len(0.25))]);
     let mut keep = keep_all(&doc, profile);
     keep[0].splice(2..2, [None, None]);
-    let stopped = accepted(&doc, profile, vec![LoopProgram::Chain(steps)], keep);
+    let stopped = accepted(&doc, profile, vec![LoopProgram::Chain(steps).into()], keep);
     assert_eq!(
         crate::fixture::without_anonymous(&stopped.maintenance),
         vec![fixture::selection_strand(
@@ -2103,19 +2138,22 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
     let rounded = accepted(
         &stopped.doc,
         profile,
-        vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-            ProgramStep::Tangent,
-            ProgramStep::Fillet(len(0.25)),
-            ProgramStep::Toward {
-                dx: scl(0.0),
-                dy: scl(1.0),
-            },
-            ProgramStep::FarEndTo(len2([2.0, 2.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+                ProgramStep::Tangent,
+                ProgramStep::Fillet(len(0.25)),
+                ProgramStep::Toward {
+                    dx: scl(0.0),
+                    dy: scl(1.0),
+                },
+                ProgramStep::FarEndTo(len2([2.0, 2.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         vec![vec![
             Some(ids[0]),
             Some(ids[1]),
@@ -2162,7 +2200,7 @@ fn a_reshaping_from_a_parked_program_strands_a_piece_it_stops_drawing() {
         n,
         phase: Formula::zero(Dimension::Angle),
     };
-    let (doc, profile, ext) = extrude_of(doc, vec![corner(false), hole(4)]);
+    let (doc, profile, ext) = extrude_of(doc, vec![corner(false).into(), hole(4).into()]);
     let piece = wall_by(ext, ids_of(&doc, profile)[1][0], PieceRole::Piece(3));
     let (doc, shell) = shell_on(doc, ext, piece.clone());
     let strand = |after: &ProfileDoc| {
@@ -2177,7 +2215,7 @@ fn a_reshaping_from_a_parked_program_strands_a_piece_it_stops_drawing() {
     let replaying = accepted(
         &doc,
         profile,
-        vec![corner(false), hole(3)],
+        vec![corner(false).into(), hole(3).into()],
         keep_all(&doc, profile),
     );
     assert_eq!(
@@ -2196,7 +2234,7 @@ fn a_reshaping_from_a_parked_program_strands_a_piece_it_stops_drawing() {
     let applied = accepted(
         &parked,
         profile,
-        vec![corner(false), hole(3)],
+        vec![corner(false).into(), hole(3).into()],
         keep_all(&parked, profile),
     );
     assert_eq!(
@@ -2218,13 +2256,13 @@ fn a_reshaping_from_a_parked_program_strands_a_piece_it_stops_drawing() {
 /// the values (the radius case reports), or that erases the count.
 #[test]
 fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
-    let (doc, profile, ext) = extruded("values-strand", vec![filleted_square(0.3)]);
+    let (doc, profile, ext) = extruded("values-strand", vec![filleted_square(0.3).into()]);
     let far_end = wall_by(ext, ids_of(&doc, profile)[0][4], PieceRole::Leg);
     let (doc, _shell) = shell_on(doc, ext, far_end);
     let via_program = accepted(
         &doc,
         profile,
-        vec![filleted_square(2.0)],
+        vec![filleted_square(2.0).into()],
         keep_all(&doc, profile),
     );
     let via_slot = set_radius(&doc, profile, 2.0);
@@ -2245,7 +2283,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
     let back = accepted(
         &via_program.doc,
         profile,
-        vec![filleted_square(0.3)],
+        vec![filleted_square(0.3).into()],
         keep_all(&via_program.doc, profile),
     );
     assert_eq!(
@@ -2262,7 +2300,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
     };
     let (doc, profile, ext) = extruded(
         "values-strand-split",
-        vec![LoopProgram::Chain(square_steps()), split(4)],
+        vec![LoopProgram::Chain(square_steps()).into(), split(4).into()],
     );
     let hole = ids_of(&doc, profile)[1][0];
     let doc = (0..4).fold(doc, |doc, k| {
@@ -2271,7 +2309,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
     let fewer = accepted(
         &doc,
         profile,
-        vec![LoopProgram::Chain(square_steps()), split(3)],
+        vec![LoopProgram::Chain(square_steps()).into(), split(3).into()],
         keep_all(&doc, profile),
     );
     assert_eq!(
@@ -2302,15 +2340,21 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
     );
 }
 
-/// The roles each authored step of `lp` can draw (`profile::RoleList`),
+/// The roles each authored step of `entry` can draw (`profile::RoleList`),
 /// a split's pieces up to its count: the only roles a name on that
 /// step can denote, so the only ones the sweep below hangs.
-fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>> {
+fn drawable_roles<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> Vec<Vec<PieceRole>> {
+    let LoopEntry::Drawn(lp) = entry else {
+        panic!("the sweep authors no block")
+    };
     match lp {
         LoopProgram::Chain(steps) => steps
             .iter()
             .map(|step| match step {
-                ProgramStep::At(_) | ProgramStep::Toward { .. } | ProgramStep::Tangent => vec![],
+                ProgramStep::Start(_)
+                | ProgramStep::At(_)
+                | ProgramStep::Toward { .. }
+                | ProgramStep::Tangent => vec![],
                 ProgramStep::Line(_) | ProgramStep::LineTo(_) | ProgramStep::FarEndTo(_) => {
                     vec![PieceRole::Leg]
                 }
@@ -2322,7 +2366,6 @@ fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>
         LoopProgram::Circle { .. } => panic!("the sweep authors no circle"),
         LoopProgram::Ellipse { .. } => panic!("the sweep authors no ellipse"),
         LoopProgram::Rectangle { .. } => panic!("the sweep authors no rectangle"),
-        LoopProgram::Each { .. } => panic!("the sweep authors no block"),
     }
 }
 
@@ -2456,14 +2499,14 @@ struct Report {
 /// before and does not after, and none is on the bystander. Every held
 /// name that is gone (on a dropped step, or resolved before and not
 /// after) is reported, unless a value took it: every piece it spans is
-/// one the new structure can draw ([`ProfileProgram::structure`]) and
+/// one the new partition holds ([`ProfileProgram::partition`]) and
 /// the new program does not draw at the document's values
 /// ([`ProfileProgram::pieces`], the replay's own answer). Nothing that
 /// still resolves is reported.
 fn report_matches_resolution(
     label: &str,
-    old: Vec<LoopProgram<Formula>>,
-    new: Vec<LoopProgram<Formula>>,
+    old: Vec<LoopEntry<Formula>>,
+    new: Vec<LoopEntry<Formula>>,
     keep: &KeepMap,
 ) -> Report {
     report_through(label, Through::Extrude, old, new, keep)
@@ -2473,8 +2516,8 @@ fn report_matches_resolution(
 fn report_through(
     label: &str,
     through: Through,
-    old: Vec<LoopProgram<Formula>>,
-    new: Vec<LoopProgram<Formula>>,
+    old: Vec<LoopEntry<Formula>>,
+    new: Vec<LoopEntry<Formula>>,
     keep: &KeepMap,
 ) -> Report {
     let doc = ProfileDoc::empty_derived(label, tol());
@@ -2487,7 +2530,8 @@ fn report_through(
         }),
     );
     let (doc, ext) = insert(doc, through.node(profile));
-    let (doc, _, bystander) = extrude_of(doc, vec![corner_at(false, (10.0, 10.0), 1.0, 0.5)]);
+    let (doc, _, bystander) =
+        extrude_of(doc, vec![corner_at(false, (10.0, 10.0), 1.0, 0.5).into()]);
     let held = held_candidates(&doc, profile, ext, through);
     let bystanders = held_candidates(
         &doc,
@@ -2517,8 +2561,8 @@ fn report_through(
     let Some(Node::Profile(old_program)) = doc.node(profile) else {
         panic!("{label}: the profile is a profile")
     };
-    let old_pieces = old_program
-        .structure()
+    let old_partition = old_program
+        .partition()
         .unwrap_or_else(|e| panic!("{label}: the old program walks: {e}"));
     let applied = set_program(&doc, profile, new, ids)
         .unwrap_or_else(|e| panic!("{label}: the reshaping is accepted: {e:?}"));
@@ -2533,20 +2577,20 @@ fn report_through(
         .into_iter()
         .flatten()
         .collect();
-    let new_pieces = program
-        .structure()
+    let new_partition = program
+        .partition()
         .unwrap_or_else(|e| panic!("{label}: the new program walks: {e}"));
-    let by_value: std::collections::BTreeSet<String> = new_pieces
+    let by_value: std::collections::BTreeSet<String> = new_partition
+        .possible_pieces()
         .iter()
-        .flatten()
         .filter(|p| !drawn.contains(p))
         .map(|p| format!("{p:?}"))
         .collect();
     // Every piece either structure spells, as a name spells it.
-    let known: std::collections::BTreeSet<String> = old_pieces
+    let known: std::collections::BTreeSet<String> = old_partition
+        .possible_pieces()
         .iter()
-        .chain(&new_pieces)
-        .flatten()
+        .chain(new_partition.possible_pieces())
         .map(|p| format!("{p:?}"))
         .collect();
     // A name a value took: every piece it spans is one the new
@@ -2630,8 +2674,8 @@ fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
     type Case = (
         String,
         Through,
-        Vec<LoopProgram<Formula>>,
-        Vec<LoopProgram<Formula>>,
+        Vec<LoopEntry<Formula>>,
+        Vec<LoopEntry<Formula>>,
         Box<KeepMap>,
     );
     let outer = |f| corner_at(f, (-5.0, -5.0), 6.0, 0.5);
@@ -2642,8 +2686,8 @@ fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
             (
                 format!("insert s={s} r={r}"),
                 Through::Extrude,
-                vec![corner_at(false, (0.0, 0.0), s, r)],
-                vec![corner_at(true, (0.0, 0.0), s, r)],
+                vec![corner_at(false, (0.0, 0.0), s, r).into()],
+                vec![corner_at(true, (0.0, 0.0), s, r).into()],
                 Box::new(|d, p| vec![sharp_to_filleted(&ids_of(d, p)[0])]),
             )
         })
@@ -2651,8 +2695,8 @@ fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
     cases.push((
         "two loops, hole filleted".to_owned(),
         Through::Extrude,
-        vec![outer(false), hole(false)],
-        vec![outer(false), hole(true)],
+        vec![outer(false).into(), hole(false).into()],
+        vec![outer(false).into(), hole(true).into()],
         Box::new(|d, p| {
             let ids = ids_of(d, p);
             vec![as_is(&ids[0]), sharp_to_filleted(&ids[1])]
@@ -2661,8 +2705,8 @@ fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
     cases.push((
         "two loops, outer filleted".to_owned(),
         Through::Extrude,
-        vec![outer(false), hole(false)],
-        vec![outer(true), hole(false)],
+        vec![outer(false).into(), hole(false).into()],
+        vec![outer(true).into(), hole(false).into()],
         Box::new(|d, p| {
             let ids = ids_of(d, p);
             vec![sharp_to_filleted(&ids[0]), as_is(&ids[1])]
@@ -2671,15 +2715,15 @@ fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
     cases.push((
         "clockwise".to_owned(),
         Through::Extrude,
-        vec![corner_cw(false)],
-        vec![corner_cw(true)],
+        vec![corner_cw(false).into()],
+        vec![corner_cw(true).into()],
         Box::new(|d, p| vec![sharp_to_filleted(&ids_of(d, p)[0])]),
     ));
     cases.push((
         "revolved about the left side".to_owned(),
         Through::Revolve,
-        vec![corner(false)],
-        vec![corner(true)],
+        vec![corner(false).into()],
+        vec![corner(true).into()],
         Box::new(|d, p| vec![sharp_to_filleted(&ids_of(d, p)[0])]),
     ));
     for (label, through, old, new, keep) in cases {
@@ -2713,14 +2757,14 @@ fn an_action_that_breaks_a_run_and_joins_it_again_strands_nothing() {
             })
             .count()
     };
-    let (doc, profile, ext) = extruded("net-run-round-trip", vec![stationed(false)]);
+    let (doc, profile, ext) = extruded("net-run-round-trip", vec![stationed(false).into()]);
     let held = held_candidates(&doc, profile, ext, Through::Extrude);
     let doc = hang(doc, ext, &held);
     let o = ids_of(&doc, profile)[0].clone();
     let broken = set_program(
         &doc,
         profile,
-        vec![stationed(true)],
+        vec![stationed(true).into()],
         vec![but_the_joint(&o)],
     )
     .expect("a director stands for the `tangent`");
@@ -2728,7 +2772,7 @@ fn an_action_that_breaks_a_run_and_joins_it_again_strands_nothing() {
     let joined = set_program(
         &broken.doc,
         profile,
-        vec![stationed(false)],
+        vec![stationed(false).into()],
         vec![but_the_joint(&b)],
     )
     .expect("the `tangent` stands for the director");
@@ -2767,6 +2811,7 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
         steps
             .into_iter()
             .map(|step| match step {
+                ProgramStep::Start(p) => ProgramStep::Start(flip(&p)),
                 ProgramStep::At(p) => ProgramStep::At(flip(&p)),
                 ProgramStep::Toward { dx, dy } => ProgramStep::Toward { dx: dy, dy: dx },
                 ProgramStep::LineTo(ProgramTarget::Point(p)) => {
@@ -2788,7 +2833,7 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         dy: scl(dy),
     };
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         toward(1.0, 0.0),
         ProgramStep::Line(len(1.0)),
     ];
@@ -2836,8 +2881,8 @@ fn a_reshaping_that_joins_or_breaks_a_run_reports_it_whole() {
         let n = report_through(
             &format!("{through:?}: broken"),
             through,
-            vec![stationed(false)],
-            vec![stationed(true)],
+            vec![stationed(false).into()],
+            vec![stationed(true).into()],
             &keep,
         );
         assert!(
@@ -2848,8 +2893,8 @@ fn a_reshaping_that_joins_or_breaks_a_run_reports_it_whole() {
         let n = report_through(
             &format!("{through:?}: joined"),
             through,
-            vec![stationed(true)],
-            vec![stationed(false)],
+            vec![stationed(true).into()],
+            vec![stationed(false).into()],
             &keep,
         );
         for took in [editor_core::Took::Run, editor_core::Took::Corner] {
@@ -2864,27 +2909,30 @@ fn a_reshaping_that_joins_or_breaks_a_run_reports_it_whole() {
 /// The corner fillet moved to the top-right corner, its incoming leg a
 /// `line(rise)` up the right side; `rise = 1.5` puts the run in at a
 /// `Zero` fit.
-fn fillet_moved(rise: f64) -> (Vec<LoopProgram<Formula>>, Vec<LoopProgram<Formula>>) {
+fn fillet_moved(rise: f64) -> (Vec<LoopEntry<Formula>>, Vec<LoopEntry<Formula>>) {
     (
-        vec![corner(true)],
-        vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-            ProgramStep::Toward {
-                dx: scl(0.0),
-                dy: scl(1.0),
-            },
-            ProgramStep::Line(len(rise)),
-            ProgramStep::Tangent,
-            ProgramStep::Fillet(len(0.5)),
-            ProgramStep::Toward {
-                dx: scl(-1.0),
-                dy: scl(0.0),
-            },
-            ProgramStep::At(len2([1.5, 2.0])),
-            ProgramStep::Line(len(1.5)),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        vec![corner(true).into()],
+        vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+                ProgramStep::Toward {
+                    dx: scl(0.0),
+                    dy: scl(1.0),
+                },
+                ProgramStep::Line(len(rise)),
+                ProgramStep::Tangent,
+                ProgramStep::Fillet(len(0.5)),
+                ProgramStep::Toward {
+                    dx: scl(-1.0),
+                    dy: scl(0.0),
+                },
+                ProgramStep::At(len2([1.5, 2.0])),
+                ProgramStep::Line(len(1.5)),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
     )
 }
 
@@ -2949,8 +2997,8 @@ fn a_fillet_moved_off_a_corner_reports_exactly_what_it_takes() {
 fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     let mut counts = Vec::new();
     let mut row = |label: &str,
-                   old: Vec<LoopProgram<Formula>>,
-                   new: Vec<LoopProgram<Formula>>,
+                   old: Vec<LoopEntry<Formula>>,
+                   new: Vec<LoopEntry<Formula>>,
                    keep: &KeepMap| {
         counts.push((
             label.to_owned(),
@@ -2960,8 +3008,8 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     for (s, r) in [(1.0, 0.5), (1.0, 0.2), (1.0, 0.8), (2.0, 0.5)] {
         row(
             &format!("remove s={s} r={r}"),
-            vec![corner_at(true, (0.0, 0.0), s, r)],
-            vec![corner_at(false, (0.0, 0.0), s, r)],
+            vec![corner_at(true, (0.0, 0.0), s, r).into()],
+            vec![corner_at(false, (0.0, 0.0), s, r).into()],
             &|d, p| vec![filleted_to_sharp(&ids_of(d, p)[0])],
         );
     }
@@ -2976,8 +3024,8 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     ] {
         row(
             &format!("value {a}->{b}"),
-            vec![filleted_square(a)],
-            vec![filleted_square(b)],
+            vec![filleted_square(a).into()],
+            vec![filleted_square(b).into()],
             &keep_all,
         );
     }
@@ -2985,8 +3033,8 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     let hole = |f| corner_at(f, (0.0, 0.0), 1.0, 0.5);
     row(
         "two loops swapped",
-        vec![outer(false), hole(false)],
-        vec![hole(false), outer(false)],
+        vec![outer(false).into(), hole(false).into()],
+        vec![hole(false).into(), outer(false).into()],
         &|d, p| {
             let ids = ids_of(d, p);
             vec![as_is(&ids[1]), as_is(&ids[0])]
@@ -3000,19 +3048,19 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     };
     row(
         "split 4->3",
-        vec![outer(false), split(4)],
-        vec![outer(false), split(3)],
+        vec![outer(false).into(), split(4).into()],
+        vec![outer(false).into(), split(3).into()],
         &keep_all,
     );
     row(
         "split 3->4",
-        vec![outer(false), split(3)],
-        vec![outer(false), split(4)],
+        vec![outer(false).into(), split(3).into()],
+        vec![outer(false).into(), split(4).into()],
         &keep_all,
     );
     let bent = |y: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, y]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
@@ -3020,11 +3068,16 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
-    row("bent moved", vec![bent(-0.3)], vec![bent(-0.6)], &keep_all);
+    row(
+        "bent moved",
+        vec![bent(-0.3).into()],
+        vec![bent(-0.6).into()],
+        &keep_all,
+    );
     row(
         "identity",
-        vec![corner(true)],
-        vec![corner(true)],
+        vec![corner(true).into()],
+        vec![corner(true).into()],
         &keep_all,
     );
     // The fillet inserted where the bottom leg is dropped: its run in is
@@ -3036,17 +3089,20 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     };
     row(
         "insert off the director, the bottom leg dropped",
-        vec![corner(false)],
-        vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
-            toward(1.0, 0.0),
-            ProgramStep::Fillet(len(0.5)),
-            toward(0.0, 1.0),
-            ProgramStep::At(len2([2.0, 0.5])),
-            ProgramStep::Line(len(1.5)),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        vec![corner(false).into()],
+        vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 0.0])),
+                toward(1.0, 0.0),
+                ProgramStep::Fillet(len(0.5)),
+                toward(0.0, 1.0),
+                ProgramStep::At(len2([2.0, 0.5])),
+                ProgramStep::Line(len(1.5)),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         &|d, p| {
             let o = &ids_of(d, p)[0];
             let k = |i: usize| Some(o[i]);
@@ -3095,11 +3151,12 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::Chain(square_steps()),
+                LoopProgram::Chain(square_steps()).into(),
                 LoopProgram::Circle {
                     centre: [len(1.0), len(1.0)],
                     radius,
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -3159,7 +3216,7 @@ fn lofted(
     let (doc, sec0) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lower],
+            loops: vec![lower.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -3167,7 +3224,7 @@ fn lofted(
     let (doc, sec1) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![upper],
+            loops: vec![upper.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -3288,10 +3345,10 @@ fn a_loft_wall_whose_pairing_changes_vanishes() {
     };
     let mut ids0 = keep_all(&doc, sec0);
     ids0[0].insert(2, None);
-    let doc = accepted(&doc, sec0, vec![leg_at(1.0, 2, (3.0, 1.0))], ids0).doc;
+    let doc = accepted(&doc, sec0, vec![leg_at(1.0, 2, (3.0, 1.0)).into()], ids0).doc;
     let mut ids1 = keep_all(&doc, sec1);
     ids1[0].insert(3, None);
-    let applied = accepted(&doc, sec1, vec![leg_at(1.5, 3, (1.5, 4.0))], ids1);
+    let applied = accepted(&doc, sec1, vec![leg_at(1.5, 3, (1.5, 4.0)).into()], ids1);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         Vec::new(),
@@ -3379,7 +3436,12 @@ fn a_later_sections_reshaping_moves_a_loft_name_only_where_it_drops_a_step() {
     };
 
     // Every step kept, every point moved: no name moves.
-    let kept = accepted(&doc, sec1, vec![square_of(1.25)], keep_all(&doc, sec1));
+    let kept = accepted(
+        &doc,
+        sec1,
+        vec![square_of(1.25).into()],
+        keep_all(&doc, sec1),
+    );
     assert_eq!(
         crate::fixture::without_anonymous(&kept.maintenance),
         Vec::new(),
@@ -3401,7 +3463,7 @@ fn a_later_sections_reshaping_moves_a_loft_name_only_where_it_drops_a_step() {
         .position(|id| *id == Some(dropped))
         .expect("the section holds the step");
     ids[0][at] = None;
-    let applied = accepted(&doc, sec1, vec![square_of(1.5)], ids);
+    let applied = accepted(&doc, sec1, vec![square_of(1.5).into()], ids);
     let is_live = live(&applied.doc);
     for (k, group) in names.iter().enumerate() {
         for n in group {
@@ -3440,7 +3502,7 @@ fn the_empty_region_and_its_extrude(
     assert!(
         matches!(
             ev.value(profile).map(|v| &v.payload),
-            Some(editor_core::ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            Some(editor_core::ValuePayload::Profile(p)) if p.validated.regions().is_empty()
         ),
         "{what}: the profile evaluates to no loops: {:?}",
         ev.node_error(profile)
@@ -3499,7 +3561,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
     let (doc, rod_profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![rod_loop(false)],
+            loops: vec![rod_loop(false).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -3538,7 +3600,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
         },
         DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![rod_loop(false)],
+                loops: vec![rod_loop(false).into()],
                 ids: Vec::new(),
                 on: None,
             })),

@@ -34,8 +34,7 @@
 //! interrogate the ENTITY a name resolves to — so they are a FILTER at
 //! the materializer, not a new pattern leaf: [`select_where`] with a
 //! conjunction of [`GeomPred`] atoms (SELECT-DESIGN §§1-2, ratified
-//! #286; the LB7 deferral this discharges). Convexity stays reserved
-//! and unbuilt (GS-Q2 — see [`GeomPred`]).
+//! #286; the LB7 deferral this discharges).
 //!
 //! # Shaped as data, not closures
 //!
@@ -66,11 +65,12 @@ pub enum OpGroup {
     /// Shared across body-producing ops ([`RoleSeg::OutputBody`],
     /// [`RoleSeg::From`], an entity carried in through a read,
     /// [`RoleSeg::ConventionalVertex`], a closed edge's vertex, and
-    /// [`RoleSeg::Copy`], a copy's entity).
+    /// [`RoleSeg::OfPart`], a copy's entity).
     Shared,
-    /// Extrude — and the loft, a swept solid of the same shape, whose
+    /// Extrude — and the swept solids of the same shape: the loft, whose
     /// caps, rims and cap vertices are the extrude's roles and whose
-    /// walls and seams pair one piece per section.
+    /// walls and seams pair one piece per section, and the sweep, along
+    /// a path or a screw, whose walls and struts are the extrude's too.
     Extrude,
     /// Revolve (the M2 band/pole/seam taxonomy).
     Revolve,
@@ -198,7 +198,11 @@ seg_tags! {
     // Any op, appended
     ConventionalVertex,
     // A copy, appended
-    Copy,
+    OfPart,
+    // Shell, appended
+    RimStrip,
+    RimCrossing,
+    WallEnd,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -294,14 +298,17 @@ impl SegTag {
             RoleSeg::HoleRim { .. } => Self::HoleRim,
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
-            RoleSeg::Copy(..) => Self::Copy,
+            RoleSeg::OfPart(..) => Self::OfPart,
+            RoleSeg::RimStrip(..) => Self::RimStrip,
+            RoleSeg::RimCrossing { .. } => Self::RimCrossing,
+            RoleSeg::WallEnd(..) => Self::WallEnd,
         }
     }
 
     /// Which op minted segments with this tag.
     pub fn group(self) -> OpGroup {
         match self {
-            Self::OutputBody | Self::From | Self::ConventionalVertex | Self::Copy => {
+            Self::OutputBody | Self::From | Self::ConventionalVertex | Self::OfPart => {
                 OpGroup::Shared
             }
             Self::Cap
@@ -352,7 +359,12 @@ impl SegTag {
             | Self::BandCross
             | Self::BandCut
             | Self::BandSlit => OpGroup::Fillet,
-            Self::Inner | Self::Rim | Self::HoleRim => OpGroup::Shell,
+            Self::Inner
+            | Self::Rim
+            | Self::HoleRim
+            | Self::RimStrip
+            | Self::RimCrossing
+            | Self::WallEnd => OpGroup::Shell,
             Self::Member => OpGroup::Repetition,
         }
     }
@@ -364,8 +376,10 @@ impl SegTag {
 /// support must be classified here or the compile breaks.
 fn side_of(seg: &RoleSeg) -> Option<Side> {
     match seg {
-        RoleSeg::Cap(e) | RoleSeg::RimEdge(e, _) | RoleSeg::CapVertex(e, _) => Some(Side::Cap(*e)),
-        RoleSeg::Meridian(m, _) | RoleSeg::MeridianVertex(m, _) | RoleSeg::RevolveCap(m) => {
+        RoleSeg::Cap(e, _) | RoleSeg::RimEdge(e, _) | RoleSeg::CapVertex(e, _) => {
+            Some(Side::Cap(*e))
+        }
+        RoleSeg::Meridian(m, _) | RoleSeg::MeridianVertex(m, _) | RoleSeg::RevolveCap(m, _) => {
             Some(Side::Meridian(*m))
         }
         RoleSeg::BandTrim { support, .. } => Some(Side::Rim(*support)),
@@ -421,7 +435,10 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::Copy(_) => None,
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
+        | RoleSeg::OfPart(_) => None,
     }
 }
 
@@ -437,7 +454,7 @@ struct Args<'a> {
 
 /// A segment's sub-NAME [`Args`]. The sets are [`RoleSeg::Seam`]'s two
 /// sides, [`RoleSeg::Merged`]'s constituents, [`RoleSeg::EdgeCrossing`]'s
-/// lines, [`RoleSeg::BandFace`]'s chain, and the `band` chain of
+/// lines, [`RoleSeg::BandFace`]'s chain, [`RoleSeg::RimStrip`]'s and [`RoleSeg::WallEnd`]'s edges, and the `band` chain of
 /// [`RoleSeg::BandCross`] and [`RoleSeg::BandSlit`] after their slotted
 /// `edge`; every other argument has a slot. [`RoleSeg::Fragment`]'s
 /// [`Qualifier`] and a crossing's [`Sense`](super::role::Sense) carry
@@ -481,7 +498,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         | RoleSeg::BandFoot(n)
         | RoleSeg::BandCut(n)
         | RoleSeg::ConventionalVertex(n)
-        | RoleSeg::Copy(n)
+        | RoleSeg::OfPart(n)
         | RoleSeg::Inner(n)
         | RoleSeg::Rim(n)
         | RoleSeg::HoleRim { of: n, hole: _ }
@@ -500,6 +517,11 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             sense: _,
         } => seq(vec![edge, face]),
         RoleSeg::TrimEdge { edge, support } => seq(vec![edge, support]),
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters: _,
+        } => seq(vec![edge, hollow]),
         RoleSeg::FootVertex { vertex, support } => seq(vec![vertex, support]),
         RoleSeg::EndArc { vertex, edge } | RoleSeg::HostFoot { vertex, edge } => {
             seq(vec![vertex, edge])
@@ -509,8 +531,16 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             .iter()
             .map(|RunLine { line, sense: _ }| &**line)
             .collect()),
-        RoleSeg::Merged(members) | RoleSeg::BandFace(members) => set(members.iter().collect()),
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => Args {
+        RoleSeg::Merged(members)
+        | RoleSeg::BandFace(members)
+        | RoleSeg::RimStrip(members)
+        | RoleSeg::WallEnd(members) => set(members.iter().collect()),
+        RoleSeg::BandCross {
+            edge,
+            band,
+            sense: _,
+        }
+        | RoleSeg::BandSlit { edge, band } => Args {
             seq: vec![edge],
             set: band.iter().collect(),
         },
@@ -552,7 +582,7 @@ pub struct SegPat {
     /// a `Seam`, `[p, q]` matches whichever way round the two sides
     /// fit, and `[p]` matches a seam where either side does. The sets
     /// are a seam's sides, `Merged` constituents, an `EdgeCrossing`'s
-    /// lines and a band's chain (`BandFace`, and `BandCross` and
+    /// lines, a `RimStrip`'s and a `WallEnd`'s edges and a band's chain (`BandFace`, and `BandCross` and
     /// `BandSlit` after their edge). More patterns than arguments never
     /// match.
     pub args: Vec<NamePat>,
@@ -644,6 +674,9 @@ enum Need<'a> {
     /// segments: a seam junction's run of lines, a set (N0) whose order
     /// is only its name order (`canonical::is_junction`).
     Segments(&'a [SegPat], &'a [RoleSeg]),
+    /// These segment patterns match these segments in order, each segment
+    /// taken by one but for the pieces left out ([`fits_in_order`]).
+    InOrder(&'a [SegPat], &'a [RoleSeg]),
 }
 
 impl<'a> Need<'a> {
@@ -655,7 +688,7 @@ impl<'a> Need<'a> {
                 .iter()
                 .flat_map(|pat| members.iter().map(move |&member| (pat, member)))
                 .collect(),
-            Self::Segments(pats, segs) => pats
+            Self::Segments(pats, segs) | Self::InOrder(pats, segs) => pats
                 .iter()
                 .flat_map(|pat| segs.iter().map(move |seg| (pat, seg)))
                 .flat_map(|(pat, seg)| {
@@ -687,22 +720,45 @@ impl<'a> Need<'a> {
                 each_fits_a_distinct_member(&fits)
             }
             Self::Segments(pats, segs) => {
-                let fits: Vec<Vec<bool>> = pats
-                    .iter()
-                    .map(|pat| {
-                        segs.iter()
-                            .map(|seg| {
-                                let mut needs = Vec::new();
-                                pat.level_matches(seg, &mut needs)
-                                    && needs.iter().all(|need| need.holds(answer))
-                            })
-                            .collect()
-                    })
-                    .collect();
-                each_fits_a_distinct_member(&fits)
+                each_fits_a_distinct_member(&segment_fits(pats, segs, answer))
             }
+            Self::InOrder(pats, segs) => fits_in_order(&segment_fits(pats, segs, answer), segs),
         }
     }
+}
+
+/// Whether pattern `i` matches segment `j`, at `[i][j]`, given the answers
+/// to what they ask.
+fn segment_fits<'a>(
+    pats: &'a [SegPat],
+    segs: &'a [RoleSeg],
+    answer: &dyn Fn(Ask<'a>) -> bool,
+) -> Vec<Vec<bool>> {
+    let fits = |pat: &'a SegPat, seg: &'a RoleSeg| {
+        let mut needs = Vec::new();
+        pat.level_matches(seg, &mut needs) && needs.iter().all(|need| need.holds(answer))
+    };
+    pats.iter()
+        .map(|pat| segs.iter().map(|seg| fits(pat, seg)).collect())
+        .collect()
+}
+
+/// Whether the patterns match `segs` in order, `fits[i][j]` saying whether
+/// pattern `i` fits segment `j`: every segment is taken by a pattern of its
+/// own, or is one the pattern leaves out ([`RoleSeg::left_out_after`]). Any
+/// choice of what is left out will do. The head is never left out, since
+/// it says what the pieces are pieces of.
+fn fits_in_order(fits: &[Vec<bool>], segs: &[RoleSeg]) -> bool {
+    // `taken[i]`: the segments so far can be matched by the first `i`.
+    let mut taken = vec![false; fits.len() + 1];
+    taken[0] = true;
+    for (j, seg) in segs.iter().enumerate() {
+        let left_out = j > 0 && seg.left_out_after(&segs[j - 1]);
+        for i in (0..taken.len()).rev() {
+            taken[i] = (left_out && taken[i]) || (i > 0 && taken[i - 1] && fits[i - 1][j]);
+        }
+    }
+    taken[fits.len()]
 }
 
 /// Whether every pattern can be given a member of its own that it fits,
@@ -781,7 +837,7 @@ fn all_match(root: Ask<'_>) -> bool {
 }
 
 /// A pattern over a whole [`StableName`]: kind, minting node, and the
-/// exact shape of the role path.
+/// shape of the role path.
 ///
 /// A pattern nests one whole pattern per argument it constrains, as
 /// deep as its author builds it, so its `Drop`, `Clone`, `PartialEq`,
@@ -799,12 +855,21 @@ pub struct NamePat {
     pub kind: Option<EntityKind>,
     /// If set, the name's minting node must be exactly this.
     pub node: Option<RecipeNodeId>,
-    /// If set, the role path must have EXACTLY this length and match
-    /// segment-for-segment — but for a seam junction's run of lines, a
-    /// set, where each segment pattern matches a distinct line in any
-    /// order. `None` matches any path — which is what
-    /// makes a sub-name pattern like "any face of the A operand"
-    /// sayable without spelling that operand's whole derivation.
+    /// If set, the role path must match segment for segment, in order,
+    /// but that **a pattern may leave out which piece of a thing a name
+    /// is** (`names/README.md`, N1): it matches where some choice of the
+    /// name's pieces, left out, leaves one segment for each pattern.
+    /// `[LoftWall]` matches `[LoftWall, SubArc(q)]`, and both that and
+    /// `[LoftWall, SubArc]` match `[LoftWall, Between(..), SubArc(q)]`. Nor
+    /// need it say which stretch of a seam, or of a set of flush edges, a name
+    /// is: `[Seam]` matches `[Seam, Fragment(Ends)]`. Nothing else is left out,
+    /// so `[LoftWall]` matches no joint.
+    ///
+    /// A seam junction's run of lines is a set, where each segment
+    /// pattern matches a distinct line in any order. `None` matches any
+    /// path — which is what makes a sub-name pattern like "any face of
+    /// the A operand" sayable without spelling that operand's whole
+    /// derivation.
     pub path: Option<Vec<SegPat>>,
 }
 
@@ -832,15 +897,17 @@ impl NamePat {
         self
     }
 
-    /// Constrains the role path (exact length, segment-for-segment; a
-    /// seam junction's lines in any order, [`NamePat::path`]'s field).
+    /// Constrains the role path, segment for segment: which piece of a
+    /// thing a name is may be left out, and a seam junction's lines come
+    /// in any order ([`NamePat::path`]'s field).
     #[must_use]
     pub fn path(mut self, path: impl IntoIterator<Item = SegPat>) -> Self {
         self.path = Some(path.into_iter().collect());
         self
     }
 
-    /// Constrains the role path to ONE segment — the common case.
+    /// Constrains the role path to ONE segment — the common case — or to
+    /// the pieces of what that segment names.
     #[must_use]
     pub fn seg(self, seg: SegPat) -> Self {
         self.path([seg])
@@ -860,15 +927,14 @@ impl NamePat {
         }
         match &self.path {
             None => true,
-            Some(pats) if pats.len() != name.path.len() => false,
             Some(pats) if super::canonical::is_junction(name) => {
                 needs.push(Need::Segments(pats, &name.path));
-                true
+                pats.len() == name.path.len()
             }
-            Some(pats) => pats
-                .iter()
-                .zip(&name.path)
-                .all(|(p, s)| p.level_matches(s, needs)),
+            Some(pats) => {
+                needs.push(Need::InOrder(pats, &name.path));
+                pats.len() <= name.path.len()
+            }
         }
     }
 
@@ -1036,21 +1102,35 @@ impl Selector {
 /// no value, no table, or nothing matching — the fillet's insert is
 /// where an empty selection refuses.
 ///
+/// # Errors
+///
+/// [`SelectRefusal::Unmarked`] where nothing matches for want of an
+/// instance's mark: every name of a placed part's copy has it, so a
+/// pattern without it matches none of them, whatever the copy holds.
+///
+/// **A pattern written without the mark answers for this document's own
+/// names alone.** Where the table holds such names too, an answer is what
+/// it says and nothing refuses: past a cut, at a family, at an assembly or
+/// a union that a copy is a member of, and at a split's half, whose
+/// section this document made. So the answer can be a part of what the
+/// person meant, or empty, with the copy's entities of that shape left out:
+/// ask those with an [`OfPart`](super::RoleSeg::OfPart) segment.
+///
 /// **"No value" answers "no names" here, deliberately**: the question
 /// is which names the table `at` names holds, and a node with no value
 /// holds no table, nor does a node named alone whose outputs carry
-/// names apart (a split: read a half, NAMES N1). The empty list is not the last word on it — the node that
-/// consumes the stored selection reads `node` as its input, so it is
-/// poisoned through it while it has no value, and refuses the empty
-/// selection once it has one.
+/// names apart (a split: read a half, NAMES N1). The empty list is not the
+/// last word on it — the node that consumes the stored selection reads
+/// `node` as its input, so it is poisoned through it while it has no value,
+/// and refuses the empty selection once it has one.
 pub fn select<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
     sel: &Selector,
-) -> Vec<StableName> {
+) -> Result<Vec<StableName>, SelectRefusal> {
     // No value, no names: this function's doc.
     ev.table_at(at)
-        .map_or_else(Vec::new, |table| matching(table, sel))
+        .map_or_else(|| Ok(Vec::new()), |table| matching(table, sel))
 }
 
 /// **The names one member of the family `at` names answers matching
@@ -1062,14 +1142,15 @@ pub fn select<T: topo::AtRestPolicy + Decide>(
 /// # Errors
 ///
 /// [`SelectRefusal::NoMember`] where `at`'s value holds no member at
-/// `member`: a read that is no family, or values past its members.
+/// `member`: a read that is no family, or values past its members; and
+/// [`select`]'s.
 pub fn select_member<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
     member: &[u32],
     sel: &Selector,
 ) -> Result<Vec<StableName>, SelectRefusal> {
-    Ok(member_of(ev, at, member)?.map_or_else(Vec::new, |(_, _, table)| matching(table, sel)))
+    member_of(ev, at, member)?.map_or_else(|| Ok(Vec::new()), |(_, _, table)| matching(table, sel))
 }
 
 /// [`super::interrogate::member_table`], refusing where `at` has a
@@ -1099,7 +1180,11 @@ fn member_of<'e, T: topo::AtRestPolicy + Decide>(
 }
 
 /// The names of `table` matching `sel`, in canonical order.
-fn matching(table: &super::NameTable, sel: &Selector) -> Vec<StableName> {
+///
+/// # Errors
+///
+/// [`unmarked`]'s, where none does.
+fn matching(table: &super::NameTable, sel: &Selector) -> Result<Vec<StableName>, SelectRefusal> {
     let mut out: Vec<StableName> = table
         .iter()
         .map(|(name, _)| name)
@@ -1108,7 +1193,45 @@ fn matching(table: &super::NameTable, sel: &Selector) -> Vec<StableName> {
         .collect();
     out.sort();
     out.dedup();
-    out
+    if out.is_empty() {
+        unmarked(table, sel)?;
+    }
+    Ok(out)
+}
+
+/// **Whether `sel`, which matches no name of `table`, wants an instance's
+/// mark**: every name but the body's own is one instance's, and some name
+/// matches with one or more of its marks off.
+///
+/// # Errors
+///
+/// [`SelectRefusal::Unmarked`].
+fn unmarked(table: &super::NameTable, sel: &Selector) -> Result<(), SelectRefusal> {
+    let mut meant: Option<(crate::RecipeNodeId, &StableName)> = None;
+    for (name, _) in table.iter() {
+        if name.kind == EntityKind::Body {
+            continue;
+        }
+        let Some((instance, _)) = name.copied() else {
+            return Ok(());
+        };
+        if meant.is_none() {
+            let off = |name: &StableName| {
+                let (instance, _) = name.copied()?;
+                super::PlacedPart { instance }.unmarked(name)
+            };
+            if core::iter::successors(off(name), off).any(|bare| sel.matches(&bare)) {
+                meant = Some((instance, name));
+            }
+        }
+    }
+    match meant {
+        None => Ok(()),
+        Some((instance, name)) => Err(SelectRefusal::Unmarked {
+            instance,
+            name: Box::new(name.clone()),
+        }),
+    }
 }
 
 /// **Whether `at` reads a family whole** — what a selection never reads
@@ -1152,7 +1275,7 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 /// `geom` is a CONJUNCTION. Union-of-conjunctions stays the whole
 /// algebra — call this twice and concatenate for a geometric union,
 /// the same additive-growth posture the structural union has. An EMPTY
-/// `geom` makes this exactly [`select`], infallibly.
+/// `geom` makes this exactly [`select`].
 ///
 /// # Still a MATERIALIZER
 ///
@@ -1177,12 +1300,14 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 /// [`SelectRefusal`] — the two honesty obligations decided predicates
 /// bring (an in-band margin refuses rather than silently including or
 /// excluding; a tied name whose candidates DISAGREE cannot be
-/// half-selected), plus the static faults of a malformed query. A
+/// half-selected); an edge whose turn the body keeps no answer to
+/// ([`SelectRefusal::TurnUnread`]); and the static faults of a malformed
+/// query. A
 /// purely-EXACT `geom` produces none of them on a well-formed name
 /// table — the exception being [`SelectRefusal::Unreadable`], which a
 /// table entry pointing outside its node's payload would raise for any
 /// `geom` at all (an emitter invariant violation, reported not
-/// swallowed).
+/// swallowed) — and [`select`]'s own.
 pub fn select_where<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
@@ -1239,10 +1364,21 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
     let atoms = geompred::prepare(ev, (var, table), geom, params, tol)?;
     let band = Band::linear(tol)?;
     let mut out: Vec<StableName> = Vec::new();
-    for (name, entry) in table.iter() {
-        if !sel.matches(name) {
-            continue;
-        }
+    let mut met = false;
+    let read = |name: &StableName, ent: EntityRef| {
+        let unreadable = |error| SelectRefusal::Unreadable {
+            name: Box::new(name.clone()),
+            error,
+        };
+        let body = ev
+            .read_body(var, ent.body)
+            .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
+            .map_err(unreadable)?;
+        geompred::candidate_matches(body, ent, &atoms, band, name)
+    };
+    let mut names = table.iter().filter(|(name, _)| sel.matches(name));
+    while let Some((name, entry)) = names.next() {
+        met = true;
         if atoms.is_empty() {
             out.push(name.clone());
             continue;
@@ -1256,16 +1392,21 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
         let candidates: &[EntityRef] = entry.entities();
         let mut matched = 0usize;
         for ent in candidates {
-            let unreadable = |error| SelectRefusal::Unreadable {
-                name: Box::new(name.clone()),
-                error,
-            };
-            let body = ev
-                .read_body(var, ent.body)
-                .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
-                .map_err(unreadable)?;
-            if geompred::candidate_matches(body, ent.key, &atoms, band, name)? {
-                matched += 1;
+            match read(name, *ent) {
+                Ok(matches) => matched += usize::from(matches),
+                Err(SelectRefusal::TurnUnread { name, error, .. }) => {
+                    let unread = |(name, entry): &(&StableName, &super::table::Entry)| {
+                        entry.entities().iter().any(|ent| {
+                            matches!(read(name, *ent), Err(SelectRefusal::TurnUnread { .. }))
+                        })
+                    };
+                    return Err(SelectRefusal::TurnUnread {
+                        name,
+                        others: names.filter(unread).count(),
+                        error,
+                    });
+                }
+                Err(refusal) => return Err(refusal),
             }
         }
         if matched == candidates.len() {
@@ -1277,6 +1418,9 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
                 candidates: candidates.len(),
             });
         }
+    }
+    if !met {
+        unmarked(table, sel)?;
     }
     out.sort();
     out.dedup();
