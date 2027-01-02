@@ -51,8 +51,13 @@ crates/geom 179
 # (blend_fit/certificate.rs's Net::knots), as offset_fit's composite does.
 # geom-brep 201 -> 199: the seam's LINE limb reads its hull off the
 # held knots, and a test of an interior column its knots once.
-crates/geom-brep 199
-crates/geom-core 15
+# geom-brep 199 -> 197: a net's pieces over a range come from geom-core's
+# one loop (spline/window.rs).
+crates/geom-brep 197
+# geom-core 15 -> 16: the one loop over a window's knot spans
+# (spline/window.rs) reads them for every curve reader, where geom-brep and
+# geom each located their own.
+crates/geom-core 16
 # mesh 27 -> 26: a rational carrier's second-order bound has no degree
 # ceiling to read the knots for (QUAD, the quotient statement).
 crates/mesh 26

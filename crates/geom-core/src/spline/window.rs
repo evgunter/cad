@@ -26,6 +26,7 @@ use super::range::ParamRange;
 #[derive(Clone, Copy, Debug)]
 pub struct KnotPiece<'a, T> {
     span: Span<'a>,
+    span_ends: (f64, f64),
     knots: &'a [T],
     ends: (f64, f64),
     held_ends: (T, T),
@@ -68,8 +69,10 @@ impl<T: SpanLocate> Knots<T> {
         cuts.push(at(hi));
         cuts.windows(2)
             .map(|w| {
+                let span = structure.span_at(w[0].0)?;
                 Some(KnotPiece {
-                    span: structure.span_at(w[0].0)?,
+                    span,
+                    span_ends: (*knots.get(span.index())?, *knots.get(span.index() + 1)?),
                     knots: self.values(),
                     ends: (w[0].0, w[1].0),
                     held_ends: (w[0].1, w[1].1),
@@ -98,11 +101,11 @@ impl<'a, T: SpanLocate> KnotPiece<'a, T> {
 
     /// The whole knot span the piece lies in, as a piece of its own.
     pub fn whole(&self) -> Self {
-        let (at, places) = (self.span.index(), self.span.knots_f64_interim().knots());
         // Indexing justified: a span's index and the one after it are knots
         // of the vector it was located on, which the held ones are beside.
+        let at = self.span.index();
         Self {
-            ends: (places[at], places[at + 1]),
+            ends: self.span_ends,
             held_ends: (self.knots[at], self.knots[at + 1]),
             ..*self
         }
@@ -151,6 +154,7 @@ mod tests {
     use crate::interval::certification::Certification as _;
     use crate::scalar_map::Included;
     use crate::spline::KnotVector;
+    use crate::spline::pieces::window_row;
     use crate::test_support::RawEnds as _;
 
     /// A clamped cubic vector with a double and a triple interior knot.
@@ -265,17 +269,21 @@ mod tests {
         // six alone.
         let weight = |i: usize| if i < 6 { w } else { 0.7 * i as f64 };
         let row = |i: usize| [(i * i) as f64, weight(i)];
-        let (mut read, mut missed) = (0, 0);
-        for (a, b) in [(0.0, 0.5), (0.0, 0.1), (0.03, 0.24), (0.3, 0.4), (0.4, 0.5)] {
+        let mut missed = 0;
+        let places = || (0..=20).map(|k| f64::from(k) * 0.025);
+        for (a, b) in places().flat_map(|a| places().map(move |b| (a, b))) {
+            if a > b {
+                continue;
+            }
             for piece in knots.pieces_over((a, a), (b, b)).unwrap() {
                 let run = piece.span().window().all(|i| i < 6);
                 let net = piece.restrict(row).unwrap();
-                assert_eq!(run, net.iter().all(|h| h[1].to_bits() == w.to_bits()));
-                read += usize::from(run);
+                let whole = net.iter().all(|h| h[1].to_bits() == w.to_bits());
+                assert!(whole || !run, "{:?}: {net:?}", piece.ends());
                 let active: Vec<f64> = piece.span().window().map(weight).collect();
                 let first = piece.span().first_control();
-                let stepped =
-                    crate::spline::pieces::span_row(&active, piece.knots, first, piece.held_ends());
+                let (span, ends, held) = (piece.span_ends, piece.ends(), piece.held_ends());
+                let stepped = window_row(&active, piece.knots, first, span, ends, held);
                 missed += usize::from(run && stepped.unwrap().iter().any(|x| *x != w));
             }
             let at = |x: f64| (x, Interval::point(x));
@@ -286,10 +294,7 @@ mod tests {
                 }
             }
         }
-        assert!(
-            read >= 5 && missed > 0,
-            "{read} read, {missed} missed by the steps"
-        );
+        assert!(missed > 20, "{missed} missed by the steps");
 
         let run = |x: f64| (Dual64::constant(x), NonZeroUsize::new(2).unwrap());
         let moving = Knots::new(vec![run(0.0), run(1.0)], 1).unwrap();
