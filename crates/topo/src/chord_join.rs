@@ -8023,18 +8023,11 @@ fn side_of_run<T: geom_brep::ScalarLanes>(
     plane: geom::Frame<T>,
     band: Band,
 ) -> impl Fn(Point3<T>) -> Rung<Result<bool, PointInLoopError>, PointInLoopError> {
-    // The point is one of the face's own, so it is held on the plane that the
-    // run was cut in: the one that [`point_in_loop`] reads, through the run's
-    // first vertex.
-    let face = (body.loop_vertices(run).as_deref())
-        .and_then(<[_]>::first)
-        .map(|&v| geom::Surface::Plane {
-            frame: plane.with_origin(body.resolve_vertex_point(v, Proven)),
-        });
+    // The point is one of the face's own, so it is held on the face's plane,
+    // the one that [`point_in_loop`] reads.
+    let face = geom::Surface::Plane { frame: plane };
     move |p| {
-        if let Some(face) = &face {
-            crate::held::Held::in_band(p).check(face, band);
-        }
+        crate::held::Held::in_band(p).check(&face, band);
         side_rung(point_in_loop(body, run, plane, p, band))
     }
 }
