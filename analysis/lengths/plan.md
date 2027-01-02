@@ -124,9 +124,8 @@ file holds it, as `min_clearance` is.
   It is a draft, last touched on 2026-12-26, and conflicts with main. It should
   land before PR 2. PR 1 does not need it: at `Interval`, `max − min` would count
   the box's width twice, and the tilt's own spread is exactly 0 for parallel faces.
-- **`diameter`** is its own word and stays.
-- **An area centroid** of a face is not in the tree. PR 1 builds it: closed form
-  over lines and arcs, a sum elsewhere.
+- **`diameter`** is its own word and stays. **A face's area centroid** is not in the
+  tree; PR 1 builds it, in closed form over lines and arcs and as a sum elsewhere.
 
 ## 4. Which items close where
 
@@ -138,8 +137,8 @@ file holds it, as `min_clearance` is.
 | 4 | `clear/a-clearance-claim-and-a-zero-gap-value-say-one-thing-two-ways`; `atrest/the-retired-min-clearance-refusal-names-two-seats-it-does-not-carry` |
 | 6 | waits for `atrest/an-f64-dual-tangent-carries-left-and-right-slopes`, then closes the lever item |
 
-- `tally/a-gap-to-a-leaning-edge-…` closed with PR 11282.
-- Not closed by any of these: `atrest/a-length-at-zero-refuses-…`,
+- `tally/a-gap-to-a-leaning-edge-…` closed with PR 11282. Not closed by any of
+  these: `atrest/a-length-at-zero-refuses-…`,
   `atrest/a-links-offset-on-its-boundary-…`, and
   `tally/measure-carrier-reads-drop-a-corruption-arm-into-a-class-word`.
 
@@ -149,4 +148,4 @@ file holds it, as `min_clearance` is.
    point? Before PR 2.
 2. **PR 11359 on main**, or leave to copy its read. Before PR 2.
 
-PR 1 needs neither, and I am starting it.
+PR 1 needs neither.
