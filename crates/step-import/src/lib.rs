@@ -1221,12 +1221,15 @@ impl StepImport {
 /// at the tolerance the body was built at, comes back within ε of it and
 /// not record for record: two records that read one locus come back as one
 /// ([`NormalizationKind::OneRecord`]), and two left undecided come back as
-/// two where their faces share no edge. Two shapes of finished body are
+/// two where their faces share no edge. Three shapes of finished body are
 /// known to refuse instead: faces stepped by less than ε over a rise of
 /// more, where no record holds them all
 /// (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
-/// and two faces folded a few ε past the band along a shared edge
-/// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
+/// two faces folded a few ε past the band along a shared edge
+/// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+/// and a ridge filleted on a nearly flat roof and ended by a plane nearly
+/// along it
+/// (`work/importgate/a-ridge-filleted-on-a-nearly-flat-roof-and-cut-nearly-along-itself-does-not-re-import.md`).
 pub fn import_step(
     file: impl AsRef<[u8]>,
     options: &ImportOptions,
