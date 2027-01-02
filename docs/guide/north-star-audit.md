@@ -45,7 +45,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 18 | `snowman` | **YES** | — | — |
 | 19 | `lofts` | YES\* | — | no Python test builds the third loft, `twisted_loft`. The scene also reads back its lofts' parameters (`loft_parameters`), which Python cannot |
 | 20 | `s_duct` | **YES** | — | — |
-| 21 | `twisted_duct` | NO | G2 | the spine is a twisted cubic |
+| 21 | `twisted_duct` | NO | G2 | a section fitted along a twisted cubic |
 | 22 | `twisted_duct_shadow_z` | NO | G2 | the same body |
 | 23 | `twisted_duct_shadow_y` | NO | G2 | the same body |
 | 24 | `tube_along_arc` | **YES** | — | — |
@@ -156,7 +156,7 @@ assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met(
 
 | # | gap | stops | what is missing |
 |---|---|---|---|
-| G2 | **A sweep along a path that leaves its plane** | 4 | a document's path is a flat chain of lines and arcs. It cannot hold a helix or a spline (`work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md`) |
+| G2 | **A surface fitted along a free curve** | 4 | the scenes call the kernel's fitted sweep, which no document reaches and which is to go: such a body is a loft, or a screw (`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`) |
 | G17 | **Merging coplanar faces** | 0 | `Body::merge_coplanar_faces` is no node of a document. No scene needs it now that `Node.shell` opens a mouth |
 | G20 | **An imported body to model on** | 1 | a document cannot hold a STEP part, and an imported `Body` has no door to its faces and no boolean (`work/export/a-document-cannot-hold-an-imported-body.md`) |
 

@@ -131,9 +131,9 @@ fn depth(tol: Tol) -> f64 {
 
 /// **The spring along a path**: `wire` swept along the [`helix`] at
 /// `per_turn` stations a turn.
-// GAP (work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md): a
-// document's path stays in one plane, so this spring is the kernel's own
-// call and no document's.
+// GAP (work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md):
+// no document sweeps along a helix by the frame that turns about no tangent,
+// so this spring is the kernel's own call, a fit that is to go.
 pub fn on_a_path(
     wire: ConstructedLoop<f64>,
     per_turn: u32,

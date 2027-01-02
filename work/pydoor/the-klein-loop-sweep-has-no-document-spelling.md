@@ -2,11 +2,13 @@
 id: the-klein-loop-sweep-has-no-document-spelling
 kind: issue
 title: an out-of-plane sweep has no document spelling: a document's path is planar, so projectbox's helix spring is not sayable
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2027-01-02
 priority: P1
 cost: H
 refs: [node-sweep-evaluates-along-its-path, python-authors-a-path-and-a-sweep]
+pr: 12490
 ---
 
 Found by SHOW's `klein-scene-should-adopt-the-one-body-loop-sweep`
@@ -116,3 +118,13 @@ planar S, flipped with it (`TestSDuct`). What this row still holds is
   tangent, so a screw does not write it. That one and the twisted cubic of
   `twisted_duct` are what this row still holds: a path that leaves its
   plane.
+
+## Closed
+
+2027-01-02. Ev's answer on PR 11954 (2026-12-28) took the ground from what was
+left. The two scenes call `sweep_body`, which is a loft under a sweep's name
+and is to go, and a sweep along a free curve waits for a part that needs one.
+So the twisted duct and the helix spring are
+`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`'s. A path
+of lines and arcs that leaves its plane, which no scene asks for and a bent
+tube does, is `a-documents-path-stays-in-one-plane`.

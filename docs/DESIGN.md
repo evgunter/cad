@@ -1580,7 +1580,7 @@ suits the slot. How variables are stored is
   `Frame`; and in one profile's coordinates `Point2`, `Direction2`,
   `Axis2` ([variables.poses]).
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
-  `Profile`; and `Path`.
+  `Profile`; `Path`; and `Outline`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
     each other. A sweep reads it with a depth and a slant (an extrude), a
     line in its plane (a revolve's axis, the sign of whose angle is the
@@ -1595,9 +1595,17 @@ suits the slot. How variables are stored is
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
     is the boundary as it is at each evaluation.
-  - A **`Path`** is a planar open chain of line, arc and ellipse arc
+  - A **`Path`** is an open chain of line, arc and ellipse arc
     legs whose numbers, like a profile's, are read only against each
-    other, written in the PATHS steps with no closing step. A path sweep is the exact
+    other, written in the PATHS steps with no closing step. It is drawn in
+    one 3-D space of its own. A point that it writes is a place there, and
+    a bend that its points do not fix goes toward a direction that it
+    writes, where a profile has only left and right to choose from. So what
+    is stated anywhere in it (a point that two arcs share, a parallel, where
+    it ends) is true of the part, and a flat path is written as a profile's
+    steps are. *Not yet*: a document's path is flat
+    (`work/pydoor/a-documents-path-stays-in-one-plane.md`).
+    A path sweep is the exact
     solid the section sweeps, carried rigidly along the path without
     turning about it: a line leg is an extrude, an arc leg a revolve,
     and a corner is an arc of radius zero. So a section that reaches
@@ -1607,6 +1615,11 @@ suits the slot. How variables are stored is
     on the profile: its start at the profile's origin, its start tangent
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
+  - An **`Outline`** is one flat open chain of the same legs, with material
+    on one side of it. A screw closes it about its axis (a threaded rod).
+    A curve to travel along has no such side and may leave its plane, so
+    it is the other kind. *Not yet*: a screw reads a `Path`
+    (`work/pydoor/the-outline-a-screw-closes-is-written-as-a-path.md`).
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
 - *Text:* `Text`, a string; and `Font`, the font file that it is drawn
   with ([variables.text]).
@@ -1734,15 +1747,17 @@ placement's alone.
   (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
-  two `Length` components. A 3-D direction has no ray form yet: it is
-  read off a role or spun from one, so every number a 3-D pose holds is
-  a `Length` along one freedom or an `Angle` about one.
+  two `Length` components. A 3-D direction has no ray form yet, but in a
+  path's own space, where it may be a ray with three: it is
+  read off a role or spun from one, so every number any other 3-D pose holds
+  is a `Length` along one freedom or an `Angle` about one.
 - **A 2-D pose is scoped to its profile**, as a selection is to its
   body. It is read only by that profile's later steps, a node that reads
   the profile, or a profile drawn on the same frame. An `Axis2` is a
   line of the profile, the same line wherever along it its point sits.
   Where the profile is drawn on a frame, a 2-D pose lifts to a pose of
   that frame's space; a free profile's lifts nowhere (PATHS-DESIGN §1b).
+  A path's points and directions are scoped to it in the same way.
 
 ### Drawn numbers and relations `[sketches]`
 
