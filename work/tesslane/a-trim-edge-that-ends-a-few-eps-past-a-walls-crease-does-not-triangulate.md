@@ -11,7 +11,7 @@ A closed spline wall with its seam inside one face is cut by a brick whose
 level faces run over the seam to a corner 1.5 ε past it, at ε 1e-9. The body is
 built, and its volume and counts are right. `mesh::tessellate` at δ = 0.02
 refuses the wall less the brick, `Triangulation`, on the face left across the
-seam.
+seam. At ε 1.37e-12 it refuses what the two share, `SelfTouchingTrimLoop`.
 
 The seam is a crease of the face's chart, so each edge over it has a boundary
 point there (`Creases::crossings`, `crates/mesh/src/trimmed.rs`), 1.5e-9 from the

@@ -429,13 +429,13 @@ fn swung() -> Surface<f64> {
     kv.extend((0..=10).map(|k| f64::from(k) / 10.0));
     kv.extend([1.0; 3]);
     let kv = KnotVector::clamped(kv, 3).unwrap();
-    let height = |j: usize| 6.0 * crate::carrier_image::greville(kv.knots(), 3)[j];
+    let heights: Vec<f64> = kv.greville_abscissae().map(|v| 6.0 * v).collect();
     let control: Vec<_> = ring
         .iter()
         .flat_map(|&(x, y)| {
             let at = |(j, turn): (usize, &f64)| {
                 let (s, c) = turn.sin_cos();
-                pt(x * c - y * s, x * s + y * c, height(j))
+                pt(x * c - y * s, x * s + y * c, heights[j])
             };
             turns.iter().enumerate().map(at).collect::<Vec<_>>()
         })
