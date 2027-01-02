@@ -5417,21 +5417,23 @@ pub trait Decide: SpanLocate {
         self
     }
 
-    /// **`self · x`, whose slope is `self'·x` where `self` is exactly
-    /// zero**. There that is the product's own slope for every continuous
-    /// `x`, since `w(h)·x(h)/h` tends to it: `x'` may be unknown, unbounded
-    /// or none at all. A dual's product adds `w·x'`, which is unknown
-    /// wherever `x'` is. Everywhere else this is `self * x`.
+    /// **This value, standing still along every parameter its slope is
+    /// unknown in**: a dual's unknown derivative reads 0, and a known one is
+    /// kept.
     ///
-    /// An exact zero is [`crate::is_exact_zero`]'s, on the value. It is the
-    /// first derivative alone: a dual over a dual would need `2·w'·x'` in
-    /// its second, and there is none.
+    /// The slope it answers is not this value's. It serves a term `w · x`
+    /// whose weight is decided zero, and there alone: `w · x` with `x` held
+    /// still leaves out `w · x'`, at most `|w|` times the rate of `x`, and
+    /// keeps the weight's own slope, `w' · x`.
     ///
-    /// At every scalar with no derivative this is the product, and at
+    /// A dual over an enclosure is this value unchanged: its slope is a claim
+    /// to hold the true one, which a slope of 0 would break.
+    ///
+    /// At every scalar with no derivative this is `self`, and at
     /// [`crate::Sym`] as [`Decide::slope_resting_on`] is.
     #[must_use]
-    fn weighing(self, x: Self) -> Self {
-        self * x
+    fn still_where_unknown(self) -> Self {
+        self
     }
 }
 

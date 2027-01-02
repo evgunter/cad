@@ -15,7 +15,7 @@ use editor_core::{
     FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
     SitedRef, TargetAxis, UnitSym, VarName, apply,
 };
-use geom_core::{Dual64, Tol};
+use geom_core::{Dual64, RigidMotion, Tol, Vec3};
 
 const LEAN: &str = "lean";
 const THICK: f64 = 0.01;
@@ -48,10 +48,14 @@ fn square(x: f64, y: f64, half: f64) -> LoopProgram<Formula> {
 }
 
 fn plate(doc: ProfileDoc, outline: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
+    prism(doc, vec![outline])
+}
+
+fn prism(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline.into()],
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         }),
@@ -451,4 +455,212 @@ fn a_small_chamfer_moves_a_sensitivity_by_its_size() {
         (sharp - broken).abs() < 2.0 * c,
         "{sharp} sharp, {broken} chamfered"
     );
+}
+
+/// A turn by `by` about the direction `about` through the origin.
+fn turn(about: [f64; 3], by: f64) -> RigidMotion<f64> {
+    let [x, y, z] = about;
+    RigidMotion::rotation(geom::stated_direction(Vec3::new(x, y, z)), by).expect("a turn")
+}
+
+/// The product of `motions`, the last of them taken first.
+fn composed(motions: &[RigidMotion<f64>]) -> RigidMotion<f64> {
+    (motions.iter().rev()).fold(RigidMotion::identity(), |below, &m| {
+        RigidMotion::compose(m, below).expect("rigid")
+    })
+}
+
+/// The plate `upper` laid over the plate `lower`, its under face `APART` off
+/// the lower's top before `by`, which moves it about a point of that face,
+/// and `primitive` of the two faces, or of the two in the other order.
+fn laid(
+    doc: ProfileDoc,
+    [lower, upper]: [Vec<LoopProgram<Formula>>; 2],
+    by: &RigidMotion<f64>,
+    swapped: bool,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, a) = prism(doc, lower);
+    let (doc, b) = prism(doc, upper);
+    let up = RigidMotion::translation(Vec3::new(0.0, 0.0, THICK + APART)).expect("a slide");
+    let (doc, lower) = fixture::in_world(doc, a, &RigidMotion::identity());
+    let (doc, upper) = fixture::in_world(doc, b, &composed(&[up, *by]));
+    let ev = run::<f64>(&doc, &EvalOptions::default());
+    let mut refs = vec![
+        cap(&ev, lower, a, CapEnd::End),
+        cap(&ev, upper, b, CapEnd::Start),
+    ];
+    if swapped {
+        refs.reverse();
+    }
+    fixture::measure_node(&doc, GAP, refs)
+}
+
+/// **Neither verdict nor number turns on how the two bodies are turned about
+/// the faces' normal**: a face that leans, drawn off its origin and turned
+/// from the other body, is read along the way it leans, over all of it and at
+/// the mean of what its hole leaves.
+#[test]
+fn a_leaning_face_is_read_in_its_own_bodys_frame() {
+    const EAST: f64 = 0.3;
+    let eps = Tol::witness().eps();
+    let (h, r, off) = (0.01, 0.005, 0.0045);
+    let square_hole = || vec![square(EAST, 0.0, h), square(EAST + off, 0.0, r)];
+    let round_hole = || vec![square(EAST, 0.0, h), disc(EAST + off, 0.0, r)];
+    let triangle = || vec![polygon(&[(EAST - h, -h), (EAST + h, -h), (EAST - h, h)])];
+    // What the hole leaves has its middle `hole·off/(whole − hole)` west.
+    let west = |hole: f64| -hole * off / (4.0 * h * h - hole);
+    let around = vec![(-h, -h), (h, -h), (h, h), (-h, h)];
+    for (what, face, corners, mean) in [
+        (
+            "square hole",
+            square_hole(),
+            &around[..],
+            (west(4.0 * r * r), 0.0),
+        ),
+        (
+            "round hole",
+            round_hole(),
+            &around[..],
+            (west(core::f64::consts::PI * r * r), 0.0),
+        ),
+        (
+            "triangle",
+            triangle(),
+            &[(-h, -h), (h, -h), (-h, h)][..],
+            (-h / 3.0, -h / 3.0),
+        ),
+    ] {
+        for yaw in [0.7_f64, 2.5] {
+            // Turned by `yaw` and then leaned about y, a point (x, y) of the
+            // drawing stands `along` off the line that the lean turns about.
+            let (c, s) = (yaw.cos(), yaw.sin());
+            let along = |x: f64, y: f64| x * c - y * s;
+            let heights = corners.iter().map(|&(x, y)| along(x, y));
+            let (lo, hi) = heights.fold((f64::MAX, f64::MIN), |(lo, hi), a| (lo.min(a), hi.max(a)));
+            for (spread, reads) in [(0.95, true), (1.1, false), (20.0, false)] {
+                let lean = spread * eps / (hi - lo);
+                let back = RigidMotion::translation(Vec3::new(-EAST, 0.0, 0.0)).expect("a slide");
+                let by = composed(&[turn([0., 1., 0.], lean), turn([0., 0., 1.], yaw), back]);
+                let doc =
+                    ProfileDoc::empty(DocumentId::derive("flat-faces-turned"), Tol::witness());
+                let (doc, m) = laid(doc, [vec![square(0., 0., 0.05)], face.clone()], &by, false);
+                let ev = run::<f64>(&doc, &EvalOptions::default());
+                let read = fixture::reading(&doc, &ev, fixture::output(&doc, m));
+                let at = format!("{what}, turned {yaw}, a spread of {spread} ε");
+                assert_eq!(read.is_some(), reads, "{at}");
+                if let Some(read) = read {
+                    let want = APART - lean * along(mean.0, mean.1);
+                    assert!(
+                        (read - want).abs() < 0.005 * eps,
+                        "{at}: {:e} ε off",
+                        (read - want) / eps
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A size that leaves a face's points no slope leaves the gap one**: a
+/// circle that stands in for an ellipse says nothing of how its points move
+/// with one semi-axis, and the gap of parallel faces moves with it by at most
+/// the tilt, whether the two bodies are square to each other, turned apart
+/// and back, or leaned by a fifth of ε a metre.
+///
+/// Red where the mean takes the place's slope as it is, and where it skips it
+/// for a tilt of exactly zero alone.
+#[test]
+fn a_gap_has_a_slope_where_its_faces_points_have_none() {
+    use editor_core::{ProgramStep, ProgramTarget, Seeding, VarDecl};
+    let eps = Tol::witness().eps();
+    let at = |x: f64, y: f64| [len(x), len(y)];
+    let size = |dim| Formula::named(VarName::from_static(LEAN), dim);
+    let along = || [fixture::scl(1.0), fixture::scl(0.0)];
+    let oval = || LoopProgram::Ellipse {
+        centre: at(0.0, 0.0),
+        along: along(),
+        a: size(Dimension::Length),
+        b: len(1.0),
+    };
+    let half = || {
+        LoopProgram::Chain(vec![
+            ProgramStep::Start(at(-1.0, 0.0)),
+            ProgramStep::EllipseTo {
+                c: at(0.0, 0.0),
+                along: along(),
+                factor: size(Dimension::Scalar),
+                winding: profile::ArcSweep::Ccw,
+                target: ProgramTarget::Point(at(1.0, 0.0)),
+            },
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+    };
+    let skew = [1.0, 0.3, 0.0];
+    let apart = composed(&[turn(skew, 0.7), turn(skew, -0.4), turn(skew, -0.3)]);
+    for (what, dim, face) in [
+        ("oval", Dimension::Length, vec![oval()]),
+        (
+            "oval hole",
+            Dimension::Length,
+            vec![square(0., 0., 3.), oval()],
+        ),
+        ("half oval", Dimension::Scalar, vec![half()]),
+    ] {
+        for (how, by) in [
+            ("square", RigidMotion::identity()),
+            ("turned apart", apart),
+            ("leaned", turn(skew, 0.2 * eps / 6.0)),
+        ] {
+            for swapped in [false, true] {
+                let doc = ProfileDoc::empty(DocumentId::derive("flat-faces-oval"), Tol::witness());
+                let def = VarDecl::Free(FreeVar::Continuous {
+                    dim,
+                    value: 1.0,
+                    display_unit: UnitSym::canonical_for(dim),
+                    distribution: None,
+                });
+                let doc = insert(
+                    &doc,
+                    DocEdit::DeclareVar {
+                        name: VarName::from_static(LEAN),
+                        def,
+                    },
+                );
+                let (doc, m) = laid(doc, [vec![square(0., 0., 4.)], face.clone()], &by, swapped);
+                let read = seeded(&doc, fixture::output(&doc, m));
+                let read = read.unwrap_or_else(|| panic!("{what}, {how}, swapped {swapped}"));
+                assert!(
+                    (read.value - APART).abs() < eps && read.deriv.abs() <= 0.2 * eps,
+                    "{what}, {how}, swapped {swapped}: {read:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A refusal says that the other order reads, where it does**: a 1 mm face
+/// against a 100 mm one that leans reads over the small one's points and not
+/// over the large one's. Two that are not parallel over either are told to be
+/// made so.
+#[test]
+fn a_refusal_names_the_other_order_where_it_reads() {
+    let eps = Tol::witness().eps();
+    let refused = |halves: [f64; 2], spread: f64, swapped| {
+        let lean = spread * eps / 0.1;
+        let doc = ProfileDoc::empty(DocumentId::derive("flat-faces-order"), Tol::witness());
+        let plates = halves.map(|h| vec![square(0., 0., h)]);
+        let (doc, m) = laid(doc, plates, &turn([0., 1., 0.], lean), swapped);
+        let ev = run::<f64>(&doc, &EvalOptions::default());
+        ev.node_error(m).map(|e| e.kind.to_string())
+    };
+    let (small, large) = (0.0005, 0.05);
+    for spread in [1.1, 1.3, 30.0] {
+        for (halves, swapped) in [([small, large], false), ([large, small], true)] {
+            let said = refused(halves, spread, swapped).expect("the large face is read over");
+            assert!(said.contains("name the two in the other order"), "{said}");
+            assert_eq!(refused(halves, spread, !swapped), None, "the other order");
+        }
+        let said = refused([large, large], spread, false).expect("not parallel over either");
+        assert!(!said.contains("order"), "{said}");
+    }
 }

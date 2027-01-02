@@ -2075,6 +2075,10 @@ impl KinkJacobian for Interval {
         }
     }
 
+    fn known_or_still(self) -> Self {
+        self
+    }
+
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
     /// as an exact negation of each slot's product — no extra rounding),
     /// decoration capped by `sign`'s; a `sign` enclosure **containing

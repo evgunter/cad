@@ -362,7 +362,7 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     let theta = tol.eps() * tol.k().sqrt() / arm_of(10.0e-3);
     let (ev, measure) = measured(10.0e-3, theta);
     let kind = &ev.node_error(measure).expect("the measure refused").kind;
-    let editor_core::NodeErrorKind::MeasureEscalated { source } = kind else {
+    let editor_core::NodeErrorKind::MeasureEscalated { source, .. } = kind else {
         panic!("a tilt inside the band escalates at the measure door: {kind:?}");
     };
     assert_eq!(

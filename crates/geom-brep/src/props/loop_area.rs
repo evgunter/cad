@@ -356,10 +356,16 @@ const fn gauss_rule(n: usize) -> Option<Rule> {
 ///   along the arm from its centre to the arc's middle point, for a circle
 ///   and its affine image alike and for any signed span `Δ`. It is taken
 ///   off the middle point, where a flat arc's far centre cancels;
-/// - a spline, a spiric: the sum over [`OCTET`]'s nodes on each knot span,
-///   and on each of [`PIECES`] equal stretches where the carrier states no
-///   spans. It is exact on a non-rational spline through degree 5 (the
-///   integrand's degree is `3k − 1`), and a sum elsewhere.
+/// - a spline, clamped or a loop: the sum over [`OCTET`]'s nodes on each
+///   knot span. It is the moment to rounding on a non-rational one through
+///   degree 5 (the integrand's degree is `3k − 1`). On a rational one it is
+///   a sum, and a far one where the weights are uneven: a quarter turn's
+///   middle weight of 10 puts the centroid off by a hundredth of the
+///   face's width, and one of 100 by a fifth;
+/// - a spiric: that sum on each of [`PIECES`] equal stretches.
+///
+/// A loop's edge whose ends are no single points has no spans to read
+/// ([`geom::PeriodicNurbs3::clamped_view`]), and its moment is poison.
 ///
 /// The gaps between an edge's carrier and its vertices, which the vector
 /// area closes ([`loop_vector_area`]), are left out: they move the
@@ -406,10 +412,12 @@ pub fn planar_moment<T: SpanLocate>(
                         (a + swept, m + q * (swept * third))
                     };
                     let zero = (T::zero(), Vec3::zero());
-                    match carrier {
-                        Curve3::Nurbs(c) => nurbs_gauss((c, e.t0, e.t1), OCTET, zero, step)
-                            .unwrap_or_else(|poison| (poison, Vec3::zero().map(|_: T| poison))),
-                        _ => pieces_gauss((carrier, e.t0, e.t1), zero, step),
+                    let poisoned = |p: T| (p, Vec3::zero().map(|_: T| p));
+                    match carrier.clamped_net((e.t0, e.t1)) {
+                        Some(Ok(net)) => nurbs_gauss((&net, e.t0, e.t1), OCTET, zero, step)
+                            .unwrap_or_else(poisoned),
+                        Some(Err(_)) => poisoned(geom_core::poison()),
+                        None => pieces_gauss((carrier, e.t0, e.t1), zero, step),
                     }
                 }
             };
@@ -963,7 +971,7 @@ mod tests {
 
     /// **A planar loop's area and moment are those of its points**, on each
     /// carrier, closed by its chord, in a leaning plane away from the
-    /// origin: against a fan over ten thousand chords of it, a route that
+    /// origin: against a fan over forty thousand chords of it, a route that
     /// reads the carrier's points alone. Cutting the edge in two moves
     /// neither, and the loop run backwards negates both.
     #[test]
@@ -988,6 +996,15 @@ mod tests {
             Size::fixture(0.4),
             u + v,
         );
+        // A cubic loop of twelve lobes, deeper on one side of it.
+        let lobes = (0_u32..48).map(|i| {
+            let t = core::f64::consts::TAU * f64::from(i) / 48.0;
+            let r = 1.0 + 0.2 * (if i % 4 < 2 { 1.0 } else { -1.0 }) * (1.5 + t.cos());
+            on(r * t.cos(), r * t.sin())
+        });
+        let knots = (0_u32..48).map(f64::from).collect();
+        let lobed = geom::PeriodicNurbs3::new(3, knots, lobes.collect(), 48.0).unwrap();
+        let lobed = Curve3::Periodic(std::sync::Arc::new(lobed));
         let ring = geom::RingTorus::fixture(1.0, 0.4, Tol::witness());
         let band = Band::linear(Tol::witness()).unwrap();
         let spiric = Curve3::spiric(centre - normal * 0.3, v, normal, ring, 0.3, band);
@@ -1027,11 +1044,13 @@ mod tests {
                 ),
                 (0.0, 1.0),
             ),
+            ("lobed loop", lobed.clone(), (0.0, 48.0)),
+            ("lobed loop across its seam", lobed, (30.4, 61.3)),
             ("spiric", spiric.unwrap(), (0.2, 3.0)),
         ];
         let at = on(-0.2, 0.3);
         for (what, carrier, (t0, t1)) in carriers {
-            const N: u32 = 10_000;
+            const N: u32 = 40_000;
             let station = |i: u32| carrier.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(N));
             // The carrier's own plane: a fixture off it would be no loop of it.
             assert!(

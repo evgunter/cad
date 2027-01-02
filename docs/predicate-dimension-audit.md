@@ -4272,3 +4272,17 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F109** (added by LEVER's flat faces) `editor-core/src/eval/measure.rs`
+  `reads_swapped`, under `PoseRead::PlanesParallel`: whether two flat faces
+  that are not one height apart over the second one's points are over the
+  first one's, on the spread of those heights, a length in metres. The
+  measure is refused before it is asked, and it says in that refusal whether
+  the other order reads; undecided, it says nothing. Nothing that a leaf
+  certifies rests on it, and logged, it would leave a Zero beside the verdict
+  of the same name that refused.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::check_unlogged(.., "F109")`.** Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

@@ -626,6 +626,12 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// still, with its decoration trusted; one that merely holds zero is
     /// not.
     fn known_while_still(self, gap: Self) -> Self;
+
+    /// This slot where it is known, and exactly zero where it is not
+    /// ([`Decide::still_where_unknown`]). `f64`: a slope that is not finite
+    /// is unknown. `Interval`: every slot as it is, since it encloses the
+    /// rate.
+    fn known_or_still(self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -649,6 +655,10 @@ impl KinkJacobian for f64 {
 
     fn known_while_still(self, gap: Self) -> Self {
         if gap == 0.0 { self } else { f64::NAN }
+    }
+
+    fn known_or_still(self) -> Self {
+        if self.is_finite() { self } else { 0.0 }
     }
 
     type Settle = ();
@@ -1651,13 +1661,14 @@ where
         }
     }
 
-    fn weighing(self, x: Self) -> Self {
-        if !crate::is_exact_zero(self.value) {
-            return self * x;
+    /// A poisoned value keeps its slope: it stands nowhere to be held.
+    fn still_where_unknown(self) -> Self {
+        if !self.value.is_bounded() {
+            return self;
         }
         Self {
-            value: self.value * x.value,
-            deriv: self.deriv.map(|w| w * x.value),
+            value: self.value,
+            deriv: self.deriv.map(KinkJacobian::known_or_still),
         }
     }
 }
