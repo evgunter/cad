@@ -17,3 +17,7 @@ with their ids. BORDERS keeps what its lanes hold, and the rows on curved walls.
   its edits to `emit_union.rs` and `emit_topo.rs` are small. (PARTORDER orchestrator)
 - PR 12344 (BORDERS) is open and edits `emit_topo.rs`, `tool_edges.rs` and the
   vertices of a cut's tool. The lanes on vertices are told of it. (PARTORDER orchestrator)
+- **Where the lanes run.** The account's limit refused four of five session
+  starts, so they are bundled. One session carries `corner-copies` and
+  `one-line-walls`, and the orchestrator's machine carries the other three.
+  (PARTORDER orchestrator)

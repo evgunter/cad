@@ -2,10 +2,11 @@
 id: a-cell-merged-of-several-is-named-whole-where-one-of-them-is-meant
 kind: issue
 title: Where a fold's edge or face is made of several members' cells, a refusal's site names all of them, and a contact at two points is said to be at one
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: partorder/the-cell-that-is-meant
 ---
 
 
