@@ -15,8 +15,8 @@ use editor_core::{
     AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
-    load, save, test_support::evaluate,
+    ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion,
+    ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -64,7 +64,7 @@ fn screw(
         motion: SweepMotion::Screw {
             stance,
             climb: len(climb),
-            turns: scl(turns),
+            extent: ScrewExtent::Turns(scl(turns)),
         },
     }
 }
@@ -169,12 +169,20 @@ fn holds(what: &str, ev: &Evaluation<f64>, node: RecipeNodeId, want: f64) {
 
 /// The refusal of the screw at `node`.
 fn refused(doc: &ProfileDoc, node: RecipeNodeId) -> (ScrewSweepError, String) {
-    let ev = eval(doc);
-    let e = fixture::own_failure(&ev, node).expect("the screw refuses");
+    refused_in(doc, &eval(doc), node)
+}
+
+/// [`refused`] in a run already made.
+fn refused_in(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> (ScrewSweepError, String) {
+    let e = fixture::own_failure(ev, node).expect("the screw refuses");
     let NodeErrorKind::ScrewSweep(refusal) = &e.kind else {
         panic!("a screw's own refusal: {e}");
     };
-    (refusal.source.clone(), e.spoken(doc, &ev).to_string())
+    (refusal.source.clone(), e.spoken(doc, ev).to_string())
 }
 
 fn set(doc: &ProfileDoc, node: RecipeNodeId, slot: SlotId, value: Formula) -> ProfileDoc {
@@ -309,6 +317,62 @@ fn a_disc_square_to_its_axis_cuts_a_rod() {
 fn a_bar_twists_about_an_axis_across_its_section() {
     let s = bar([1.0e-3, 0.5e-3], 0.25);
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
+}
+
+/// **A screw written by its length is that long whatever it climbs**; the
+/// form that was written is the one kept, and is in the key. A length that
+/// is not positive refuses in its own words. The wires turn little, since
+/// each number needs a body of its own, and stand well out from the axis:
+/// a section drawn in the axis's plane is thin across a steep screw.
+#[test]
+fn a_screw_is_written_by_its_length_along_the_axis() {
+    let (a, b, h) = (14.0e-3, 16.0e-3, 1.0e-3);
+    let wire = program(&[(a, -h), (b, 0.0), (a, h)], true);
+    let (doc, wire) = insert(empty(), Node::Profile(wire));
+    // One number, read as turns and read as metres.
+    let node = |extent| Node::Sweep {
+        section: wire.into(),
+        motion: SweepMotion::Screw {
+            stance: ScrewStance::Beside {
+                axis: upright(0.0).into(),
+            },
+            climb: len(0.5),
+            extent,
+        },
+    };
+    let (doc, turned) = insert(doc, node(ScrewExtent::Turns(scl(0.004))));
+    let (doc, at) = insert(doc, node(ScrewExtent::Length(len(0.004))));
+    let ev = eval(&doc);
+    let key = |node| ev.value(node).expect("a value").content_key;
+    assert_ne!(key(at), key(turned), "the form is in the key");
+    let stands = |what: &str, ev: &Evaluation<f64>, node, want: f64| {
+        let body = body(ev, node);
+        let up = |v| topo::readback::vertex_point(&body, v).expect("live").y;
+        let top = body.vertices().map(|(v, _)| up(v)).fold(0.0, f64::max);
+        assert!((top - want).abs() < 1e-12, "{what}: {top} for {want}");
+    };
+    stands("turns", &ev, turned, 0.5 * 0.004);
+    stands("length", &ev, at, 0.004);
+    assert_eq!(doc.slot(at, SlotId::Turns), None);
+    let text = save(&doc, Tol::witness()).expect("it saves");
+    let back = load(&text, Tol::witness()).expect("it loads");
+    assert_eq!(back.node(at), doc.node(at));
+
+    // Over the run before, so an edit that no key holds is red.
+    let again = |doc: &ProfileDoc, prior| {
+        let (token, opts) = (CancelToken::new(), EvalOptions::default());
+        evaluate::<f64>(doc, Some(prior), &token, &opts, Tol::witness())
+    };
+    let left = set(&doc, at, SlotId::Climb, len(-0.3));
+    let ev = again(&left, &ev);
+    stands("another climb", &ev, at, 0.004);
+
+    for length in [0.0, -P] {
+        let doc = set(&left, at, SlotId::ScrewLength, len(length));
+        let (e, said) = refused_in(&doc, &again(&doc, &ev), at);
+        assert!(matches!(e, ScrewSweepError::NoLength), "{length}: {e:?}");
+        assert!(said.contains("length along its axis"), "{said}");
+    }
 }
 
 /// A screw's slots in order, each with the number it is edited to.
@@ -677,6 +741,41 @@ fn a_rods_walls_are_its_outlines_legs() {
     assert!(said.contains("the side wall over step 2"), "{said}");
 }
 
+/// **A thread's crest and root have diameters**, the major and the minor one
+/// of a thread that is flat there, and a flank has none.
+///
+/// *Red where* a crest is a fit: a free-form face has no diameter.
+#[test]
+fn a_threads_crest_reads_its_major_diameter() {
+    let s = rod(1.7);
+    let of = |k| {
+        let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, k).into()));
+        let (doc, measure) = fixture::measure_node(
+            &s.doc,
+            editor_core::MeasurePrimitive::Diameter { of: 0 },
+            vec![editor_core::SitedRef::new(s.screw, wall)],
+        );
+        (eval(&doc), measure)
+    };
+    for (k, want) in [(1, 2.0 * R), (3, 2.0 * (R - DEPTH))] {
+        let (ev, measure) = of(k);
+        assert_eq!(
+            fixture::own_failure(&ev, measure).map(|e| e.to_string()),
+            None
+        );
+        let value = ev.usable(measure).expect("a measured diameter");
+        let ValuePayload::Measure { value: read, .. } = value.payload else {
+            panic!("a measure's value")
+        };
+        assert!((read - want).abs() < 1e-15, "{k}: {read} for {want}");
+    }
+    let (ev, measure) = of(2);
+    let said = fixture::own_failure(&ev, measure)
+        .expect("a flank has no diameter")
+        .to_string();
+    assert!(said.contains("has no diameter"), "{said}");
+}
+
 /// **An edge beside a rod's crest or root is named by its half turn**: the
 /// first cut of the corner's edge is 0.451 of a turn up and each other half a
 /// turn on, and the vertex between two pieces is named as well. A rod too short
@@ -971,9 +1070,21 @@ fn traced_on_a_rod(
     use editor_core::{NamedCell, NamedCoincidence};
     let pose = |def| Operand::Pose(Box::new(def));
     let pick = |name: StableName| Operand::select(Operand::output(screwed, 0), vec![name]);
-    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(s, 1).into()));
+    // Read through an instance, the screw's names carry the instance's mark
+    // (PERF PR 11250).
+    let seen = |name: StableName| {
+        if screwed == s.screw {
+            name
+        } else {
+            fixture::marked(screwed, name)
+        }
+    };
+    let wall = seen(fixture::fname(
+        s.screw,
+        RoleSeg::Lateral(piece(s, 1).into()),
+    ));
     let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
-    let corner = fixture::vname(s.screw, corner);
+    let corner = seen(fixture::vname(s.screw, corner));
     let axis = pose(PoseDef::Axis {
         of: pick(wall.clone()),
     });

@@ -121,9 +121,6 @@ fn lofted<T: Driven>() -> Body<T> {
     .body
 }
 
-/// The fields a copy derives again rather than carry.
-const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
-
 /// `dual`'s copy is `plain`'s own copy; `plain`'s copy is `plain` but
 /// for its certificate-kind fields; the copy finishes. What
 /// fails, by name.
@@ -156,7 +153,7 @@ where
     }
     let carried: Vec<_> = topo::copy_out::stored_differences(&own, plain)
         .into_iter()
-        .filter(|d| !CERTIFICATE_KIND.iter().any(|kind| d.ends_with(kind)))
+        .filter(|d| !topo::copy_out::is_derived_again(d))
         .collect();
     if !carried.is_empty() {
         failed.push(format!(
@@ -323,7 +320,7 @@ fn a_moved_bodys_rows_are_derived_again() {
         let differ = topo::copy_out::stored_differences(&copy, &moved);
         let other: Vec<_> = differ
             .iter()
-            .filter(|d| !CERTIFICATE_KIND.iter().any(|kind| d.ends_with(kind)))
+            .filter(|d| !topo::copy_out::is_derived_again(d))
             .collect();
         assert!(
             other.is_empty(),

@@ -13,29 +13,29 @@ use super::metric::Reading;
 use super::{Dir, TouchUnread};
 
 /// The bands of the three tolerances that CI runs.
-fn bands() -> [Band; 3] {
+pub(super) fn bands() -> [Band; 3] {
     [1e-6, 1e-9, 1.37e-12].map(|z| Band::new(z, 10.0 * z).unwrap())
 }
 
 /// A small generator: the draws need no more than to differ.
-struct Draw(u64);
+pub(super) struct Draw(pub u64);
 
 impl Draw {
-    fn next(&mut self) -> u64 {
+    pub(super) fn next(&mut self) -> u64 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1_442_695_040_888_963_407);
         self.0 >> 33
     }
-    fn below(&mut self, n: u64) -> u64 {
+    pub(super) fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
-    fn within(&mut self, lo: f64, hi: f64) -> f64 {
+    pub(super) fn within(&mut self, lo: f64, hi: f64) -> f64 {
         lo + (hi - lo) * f64::from(u32::try_from(self.below(1 << 30)).unwrap()) / f64::from(1 << 30)
     }
     /// A plane's frame: two axes and its normal.
-    fn frame(&mut self) -> [Vec3<f64>; 3] {
+    pub(super) fn frame(&mut self) -> [Vec3<f64>; 3] {
         let mut v = || {
             Vec3::new(
                 self.within(-1.0, 1.0),
@@ -54,7 +54,7 @@ impl Draw {
 }
 
 /// The direction at the angle `at` in the plane of `u` and `v`, over `reach`.
-fn dir<T: Decide>([u, v, _]: [Vec3<f64>; 3], at: T, reach: f64) -> Dir<T> {
+pub(super) fn dir<T: Decide>([u, v, _]: [Vec3<f64>; 3], at: T, reach: f64) -> Dir<T> {
     let lift = |w: Vec3<f64>| Vec3::new(T::from_f64(w.x), T::from_f64(w.y), T::from_f64(w.z));
     let (sin, cos) = (at.sin(), at.cos());
     Dir::at(
@@ -67,16 +67,16 @@ fn dir<T: Decide>([u, v, _]: [Vec3<f64>; 3], at: T, reach: f64) -> Dir<T> {
 /// order round the point, in a frame, the edges back dealt to the leaving
 /// ones at random, as a point's vertices hold them. `ends[k]` is the pass
 /// whose edge back ends the arc that pass `k` leaves by.
-struct DrawnFace {
+pub(super) struct DrawnFace {
     /// The plane's axes and its normal.
-    frame: [Vec3<f64>; 3],
+    pub frame: [Vec3<f64>; 3],
     /// Each pass's leaving ray and ray back.
-    passes: Vec<(Dir<f64>, Dir<f64>)>,
+    pub passes: Vec<(Dir<f64>, Dir<f64>)>,
     /// The pass that ends each pass's arc.
-    ends: Vec<usize>,
+    pub ends: Vec<usize>,
 }
 
-fn drawn_face(draw: &mut Draw) -> DrawnFace {
+pub(super) fn drawn_face(draw: &mut Draw) -> DrawnFace {
     let frame = draw.frame();
     let n = 1 + usize::try_from(draw.below(4)).unwrap();
     let turn = draw.within(0.0, TAU);

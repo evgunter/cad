@@ -240,7 +240,10 @@ impl ScrewFitError {
             Self::TooManySpans {
                 way: ScrewWay::Turn,
                 ..
-            } => "Recourse: sweep fewer turns, a section nearer the axis, or a coarser tolerance",
+            } => {
+                "Recourse: make the screw shorter, bring its section nearer the axis, or take a \
+                 coarser tolerance"
+            }
             Self::TooManySpans {
                 way: ScrewWay::Section,
                 ..
@@ -249,8 +252,8 @@ impl ScrewFitError {
                 cause: StrayCause::Width,
                 ..
             } => {
-                "Recourse: give the climb, the turns and the section in narrower ranges, sweep \
-                 fewer turns, or take a coarser tolerance"
+                "Recourse: give the climb, how far the screw goes and the section in narrower \
+                 ranges, make the screw shorter, or take a coarser tolerance"
             }
             Self::Strays {
                 cause: StrayCause::Place,

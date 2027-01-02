@@ -13,7 +13,7 @@ use geom_brep::FaceSense;
 use geom_brep::recourse::Reading;
 use geom_core::Point3;
 use profile::PlanarChain;
-use sweep::{ScrewSeam, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
+use sweep::{ScrewExtent, ScrewSeam, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
 
 use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made, stands_walls};
@@ -39,7 +39,8 @@ fn try_wound(
         plane: pose.along(0.0),
         axis: axis(0.0),
     };
-    let (swept, general) = general_routes_of(|| screw_sweep(section, climb, turns, tol()));
+    let (swept, general) =
+        general_routes_of(|| screw_sweep(section, climb, ScrewExtent::Turns(turns), tol()));
     assert!(none_but_a_ray(&general), "{general:?}");
     swept
 }
@@ -181,7 +182,7 @@ fn the_sides_along_the_axis_are_cylinders() {
             profile: &wire,
             axis: axis(0.0),
         };
-        let swept = screw_sweep(section, hand * P, 1.6, tol()).unwrap();
+        let swept = screw_sweep(section, hand * P, ScrewExtent::Turns(1.6), tol()).unwrap();
         let mut found: Vec<_> = cylinders(&swept).into_iter().flatten().collect();
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
         assert_eq!(found.len(), 2, "{found:?}");

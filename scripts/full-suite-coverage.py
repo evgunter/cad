@@ -5,8 +5,8 @@ build's listing says it runs.
     scripts/full-suite-coverage.py <listing.json> <dir> <leg>...
     scripts/full-suite-coverage.py --selftest
 
-<listing.json> is `cargo nextest list --workspace --ignore-default-filter
---message-format json` over the build the legs ran: the expected set is every
+<listing.json> is `cargo nextest list --ignore-default-filter --message-format
+json` over the builds the legs ran, joined into one: the expected set is every
 test it marks `filter-match: matches` (every test but the `#[ignore]`d ones),
 named `<binary-id> <test>` as junit's `classname` and `name` spell it. <dir>
 holds one directory per `full-suite-junit-<leg>` artifact, each with the

@@ -13,15 +13,17 @@
 # `geom_core::ladder::climb_evidence` refuses an `Any` ladder at its first
 # kept rung (as `climb_agreeing` and `climb_differing` do), runs every
 # marked pin with the mutant restricted to the functions its markers sit
-# in (the plan `AFM_PLAN`, `<pin>=<file>:<lo>-<hi>,…`, compiled into
-# the mutant build; the climb's caller read through `#[track_caller]`, the
-# running test through its thread's name), and fails on each one that
-# passes (it does not pin its site; a pin red only for another site it
-# passes through stays green here) or that no package ran (it names no test). A control run of the
-# same pins without the mutant comes first, and a pin red there fails too:
-# a red with another cause (a main red) says nothing about the mutant.
+# in (the plan, `<pin>=<file>:<lo>-<hi>,…`; the climb's caller read through
+# `#[track_caller]`, the running test through its thread's name), and fails on
+# each one that passes (it does not pin its site; a pin red only for another
+# site it passes through stays green here) or that no package ran (it names no
+# test). A control run of the same pins without the mutant comes first, and a
+# pin red there fails too: a red with another cause (a main red) says nothing
+# about the mutant.
 #
-# The mutant build goes to its own target dir
+# One build serves both runs: the plan is a file that the test binaries read
+# when they start, and with an empty one the mutant fires nowhere, which is the
+# control. The build goes to its own target dir
 # (`${CARGO_TARGET_DIR:-target}/any-first-mutant`), so it does not
 # rebuild the plain one. Slow tests a pin names run too
 # (`--run-ignored all`, `--ignore-default-filter`).
@@ -47,20 +49,16 @@ for p in sorted(glob.glob("crates/*/src/**/*.rs", recursive=True)):
             m = MARK.search(l)
             if m and name:
                 marked.append((p, name, m.group(2)))
-pins = []
-for _, _, pin in marked:
-    if pin not in pins:
-        pins.append(pin)
+pins = list(dict.fromkeys(pin for _, _, pin in marked))
+declared = re.compile(r"\bfn\s+([A-Za-z_0-9]+)\b")
 packages = set()
-for pin in pins:
-    pat = re.compile(r"\bfn\s+" + re.escape(pin) + r"\b")
-    for p in glob.glob("crates/*/**/*.rs", recursive=True):
-        with open(p, errors="replace") as fh:
-            if pat.search(fh.read()):
-                with open("/".join(p.split("/")[:2]) + "/Cargo.toml", "rb") as m:
-                    packages.add(tomllib.load(m)["package"]["name"])
+for p in glob.glob("crates/*/**/*.rs", recursive=True):
+    with open(p, errors="replace") as fh:
+        if not set(pins).isdisjoint(declared.findall(fh.read())):
+            with open("/".join(p.split("/")[:2]) + "/Cargo.toml", "rb") as m:
+                packages.add(tomllib.load(m)["package"]["name"])
 # Each pin's sites: the line range of every function a marker naming it
-# sits in, `<file>:<lo>-<hi>`, comma-separated (the plan, `AFM_PLAN`). A
+# sits in, `<file>:<lo>-<hi>`, comma-separated (the plan). A
 # range runs from the `fn` line to the next item at its indentation or
 # shallower (a fn, a `mod`, an attribute, an `impl` or a type), so the last
 # fn before a test module does not take the module in.
@@ -97,29 +95,33 @@ filter=$(tr ' ' '|' <<<"$pins")
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-run() { # run NAME [RUSTFLAGS…]: every pin; its log and junit report to $work/NAME.*
+# The binaries know the plan's path (`geom_core::ladder` compiles
+# `AFM_PLAN_FILE` in), so it is the same from one call to the next.
+mkdir -p "${CARGO_TARGET_DIR:-target}/any-first-mutant"
+target=$(cd "${CARGO_TARGET_DIR:-target}/any-first-mutant" && pwd)
+export CARGO_TARGET_DIR="$target" AFM_PLAN_FILE="$target/plan"
+export RUSTFLAGS="${RUSTFLAGS:-} --cfg any_first_mutant"
+: > "$AFM_PLAN_FILE"
+cargo nextest run --no-run --tests "${args[@]}" --profile ci
+run() { # run NAME: every pin; its log and junit report to $work/NAME.*
   local name=$1 report=target/nextest/ci/junit.xml # nextest's store, under the workspace root
-  shift
   rm -f "$report"
   set +e
-  RUSTFLAGS="${RUSTFLAGS:-} $*" cargo nextest run --tests "${args[@]}" --profile ci --no-fail-fast \
+  cargo nextest run --tests "${args[@]}" --profile ci --no-fail-fast \
     --run-ignored all --ignore-default-filter \
     --success-output never --failure-output never \
     -E "test(/::($filter)\$/)" >"$work/$name.log" 2>&1
   set -e
   cp "$report" "$work/$name.xml" 2>/dev/null || true
 }
-# The control: every pin, plain. A pin red without the mutant is red for
-# some other reason (a main red), so its red under the mutant says
-# nothing about the mutant; it fails here instead.
+# The control: every pin, with a plan that names none. A pin red without the
+# mutant is red for some other reason (a main red), so its red under the mutant
+# says nothing about the mutant; it fails here instead.
 run control
-# The mutant, in its own target dir so it does not rebuild the plain one,
-# built with the plan (`AFM_PLAN`, read by `geom_core::ladder` at compile
-# time): each pin's own marked sites, so a pin fires the mutant only
-# there, and one red only for another site it passes through stays green
-# and fails.
-plan=$(tr ' ' ';' <<<"$sites")
-AFM_PLAN="$plan" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/any-first-mutant" run mutant --cfg any_first_mutant
+# The mutant, with each pin's own marked sites, so a pin fires it only there,
+# and one red only for another site it passes through stays green and fails.
+printf '%s' "${sites// /;}" > "$AFM_PLAN_FILE"
+run mutant
 
 python3 - "$work" $pins <<'PY'
 import os, sys, xml.etree.ElementTree as ET
