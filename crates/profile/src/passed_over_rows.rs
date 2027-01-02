@@ -568,7 +568,7 @@ fn a_leg_made_a_circles_is_read_as_the_circle() {
         radius: 1.0,
         sweep: TAU,
     }));
-    let nearly = said(oval((-1.5, 0.0), (1.0, 1.0 + 1e-10), TAU));
+    let nearly = said(oval((-1.5, 0.0), (1.0, 1.0 + 0.1 * band().zero()), TAU));
     assert!(!round.2.is_empty() || !round.1.is_empty(), "{round:?}");
     assert_eq!(format!("{nearly:?}"), format!("{round:?}"));
 }

@@ -2230,8 +2230,8 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                         refused
                     })?;
                 }
-                for lj in (li + 1)..loops_in.len() {
-                    for sj in 0..loop_segs[lj].len() {
+                for (lj, later) in loop_segs.iter().enumerate().skip(li + 1) {
+                    for sj in 0..later.len() {
                         let pair = [(li, si), (lj, sj)];
                         let judge = || judge_pair(&lowered, pair, band);
                         lowered.ask(pair, band, judge)?;
@@ -3841,8 +3841,11 @@ mod pair_question_rows {
         b: Seg<T>,
         band: Band,
     ) -> (Result<(), ProfileError>, geom_core::k_stats::Recorded) {
+        // What a span rests on is the pass's, and not the pair's.
+        let loops = [vec![a], vec![b]];
+        let lowered = Lowered::of(&loops);
         let bracket = Bracket::open();
-        let got = judge_pair(&Lowered::of(&[vec![a], vec![b]]), [(0, 0), (1, 0)], band);
+        let got = judge_pair(&lowered, [(0, 0), (1, 0)], band);
         (got, bracket.finish())
     }
 
