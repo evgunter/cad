@@ -2,7 +2,7 @@
 id: a-body-releases-by-the-outline-of-its-shadows
 kind: unit
 title: topo::releases_along decides every body whose shadows are bounded, by whether two of them overlap
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H

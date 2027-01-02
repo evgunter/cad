@@ -2,11 +2,12 @@
 id: a-screw-wall-meets-a-cylinder-or-cone-on-its-axis
 kind: unit
 title: A thread is cut by a cylinder about its axis, so a crest can be turned down and a hole drilled out
-status: open
+status: parked
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: H
+blocked_on: [a-screw-wall-meets-a-cone-on-its-axis, a-cylinder-as-wide-as-a-threads-crest-refuses]
 ---
 
 A cylinder about a thread's axis meets its wall in columns of the wall's
