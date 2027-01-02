@@ -7,6 +7,7 @@ opened: 2027-01-02
 priority: P3
 cost: E
 closed: 2027-01-02
+pr: 12431
 ---
 
 Found by the review of PR 11932, which brought it in.
