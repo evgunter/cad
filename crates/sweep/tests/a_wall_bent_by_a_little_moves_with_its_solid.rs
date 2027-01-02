@@ -341,8 +341,7 @@ fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
 /// corner is read once along each edge that ends there and the places are held
 /// to each other, since each is a rounding, or the wall's stand-off from its
 /// corners, over the bend's sine from the next (`VertexDisagreement`).
-#[test]
-fn a_wall_of_the_bend_moves_alone() {
+fn one_wall_moves_alone(prisms: impl Iterator<Item = Bent>) {
     let tol = Tol::witness();
     // Two planes are told apart over a quarter of the side here, so a bend of
     // 40 bands is on the edge of their band.
@@ -350,7 +349,7 @@ fn a_wall_of_the_bend_moves_alone() {
         bands: bent.bands.max(100.0),
         ..bent
     };
-    for bent in [0.0, 0.45, 0.9].into_iter().flat_map(every).map(wider) {
+    for bent in prisms.map(wider) {
         let body = bent.body();
         let floor = bent.floor();
         let [x, y] = [Vec3::unit_x(), -Vec3::unit_y()].map(|v| floor.transform_vec(v));
@@ -392,14 +391,93 @@ fn a_wall_of_the_bend_moves_alone() {
     }
 }
 
+/// [`one_wall_moves_alone`], bent by 100 bands, on its corners.
+#[test]
+fn a_wall_of_the_slight_bend_moves_alone() {
+    one_wall_moves_alone(bent_by(40.0, 0.0));
+}
+
+/// [`one_wall_moves_alone`], bent by 100 bands, a wall stored 0.45 ε off its corners.
+#[test]
+fn a_wall_of_the_slight_bend_half_an_eps_off_moves_alone() {
+    one_wall_moves_alone(bent_by(40.0, 0.45));
+}
+
+/// [`one_wall_moves_alone`], bent by 100 bands, a wall stored 0.9 ε off its corners.
+#[test]
+fn a_wall_of_the_slight_bend_an_eps_off_moves_alone() {
+    one_wall_moves_alone(bent_by(40.0, 0.9));
+}
+
+/// [`one_wall_moves_alone`], bent by 1e4 bands, on its corners.
+#[test]
+fn a_wall_of_the_bend_moves_alone() {
+    one_wall_moves_alone(bent_by(1e4, 0.0));
+}
+
+/// [`one_wall_moves_alone`], bent by 1e4 bands, a wall stored 0.45 ε off its corners.
+#[test]
+fn a_wall_of_the_bend_half_an_eps_off_moves_alone() {
+    one_wall_moves_alone(bent_by(1e4, 0.45));
+}
+
+/// [`one_wall_moves_alone`], bent by 1e4 bands, a wall stored 0.9 ε off its corners.
+#[test]
+fn a_wall_of_the_bend_an_eps_off_moves_alone() {
+    one_wall_moves_alone(bent_by(1e4, 0.9));
+}
+
+/// **Both walls of the bend move out together, by any distance**: the ridge
+/// goes out between them, by either door. Carried by one wall and by the other
+/// it lands in two places, the distance times the bend apart. Red where the
+/// general door carries it unless the two are past the band apart, and refuses
+/// between: from ε to eleven times that.
+#[test]
+fn the_bends_two_walls_move_together_by_any_distance() {
+    let tol = Tol::witness();
+    // A wider bend than `every`'s least, as in the row above.
+    let metre = bent_by(1e4, 0.0).filter(|bent| bent.long == 1.0);
+    for bent in metre.map(|bent| Bent {
+        bands: 100.0,
+        ..bent
+    }) {
+        let (body, floor) = (bent.body(), bent.floor());
+        let out = floor.transform_vec(-Vec3::unit_y());
+        let middle = floor.transform_point(Point3::new(0.5, -bent.slope() / 2.0, 0.0));
+        for parted in [0.5, 1.5, 3.0, 7.0] {
+            let d = parted / bent.bands;
+            let moves: Vec<_> = (body.faces().map(|(f, _)| f))
+                .map(|f| {
+                    let plane = topo::face_normal::face_plane(&body, f).unwrap();
+                    let wall = plane.normal.dot(out) > 0.9;
+                    outward(&body, f, if wall { d } else { 0.0 })
+                })
+                .collect();
+            for planes in [true, false] {
+                let what = format!("{bent:?}, {parted} ε apart, planes {planes}");
+                let one =
+                    moved_by(planes, &body, &moves).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                topo::validate_geometric(&one, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let ridge: Vec<_> = (one.vertex_points())
+                    .map(|(_, p)| p - middle)
+                    .filter(|w| w.dot(floor.transform_vec(Vec3::unit_x())).abs() < 0.1)
+                    .filter(|w| w.dot(out) > 0.0)
+                    .collect();
+                assert_eq!(ridge.len(), 2, "{what}");
+                let off = ridge.iter().map(|w| (w.dot(out) - d).abs());
+                assert!(off.fold(0.0, f64::max) < tol.eps(), "{what}: {ridge:?}");
+            }
+        }
+    }
+}
+
 /// **An end that leans moves along the bend's ridge, which stays**: its corner
 /// there goes along the ridge as it is stored. Red where the corner is placed
 /// by the two walls' normals, whose crossing is tilted off the ridge by their
 /// rounding over the bend's sine, and where it is read along each edge.
-#[test]
-fn an_end_that_leans_moves_along_the_ridge() {
+fn a_leaning_end_moves_along_the_ridge(prisms: impl Iterator<Item = Bent>) {
     let tol = Tol::witness();
-    for bent in [0.0, 0.45, 0.9].into_iter().flat_map(every) {
+    for bent in prisms {
         let operand = bent.body();
         let floor = bent.floor();
         let [x, y, up] =
@@ -457,15 +535,50 @@ fn an_end_that_leans_moves_along_the_ridge() {
     }
 }
 
+/// [`a_leaning_end_moves_along_the_ridge`], bent by 40 bands, on its corners.
+#[test]
+fn an_end_that_leans_moves_along_the_slight_bends_ridge() {
+    a_leaning_end_moves_along_the_ridge(bent_by(40.0, 0.0));
+}
+
+/// [`a_leaning_end_moves_along_the_ridge`], bent by 40 bands, a wall stored 0.45 ε off its corners.
+#[test]
+fn an_end_that_leans_moves_along_the_slight_bends_ridge_half_an_eps_off() {
+    a_leaning_end_moves_along_the_ridge(bent_by(40.0, 0.45));
+}
+
+/// [`a_leaning_end_moves_along_the_ridge`], bent by 40 bands, a wall stored 0.9 ε off its corners.
+#[test]
+fn an_end_that_leans_moves_along_the_slight_bends_ridge_an_eps_off() {
+    a_leaning_end_moves_along_the_ridge(bent_by(40.0, 0.9));
+}
+
+/// [`a_leaning_end_moves_along_the_ridge`], bent by 1e4 bands, on its corners.
+#[test]
+fn an_end_that_leans_moves_along_the_bends_ridge() {
+    a_leaning_end_moves_along_the_ridge(bent_by(1e4, 0.0));
+}
+
+/// [`a_leaning_end_moves_along_the_ridge`], bent by 1e4 bands, a wall stored 0.45 ε off its corners.
+#[test]
+fn an_end_that_leans_moves_along_the_bends_ridge_half_an_eps_off() {
+    a_leaning_end_moves_along_the_ridge(bent_by(1e4, 0.45));
+}
+
+/// [`a_leaning_end_moves_along_the_ridge`], bent by 1e4 bands, a wall stored 0.9 ε off its corners.
+#[test]
+fn an_end_that_leans_moves_along_the_bends_ridge_an_eps_off() {
+    a_leaning_end_moves_along_the_ridge(bent_by(1e4, 0.9));
+}
+
 /// **Two planes that move at a corner of four take it along the edge that
 /// stays.** The prism's top is a roof whose crease ends on the bend's ridge, and
 /// both slopes move as far, so the corner goes along the ridge. Red where the
 /// corner is read once along each edge that ends at it, and the readings are
 /// compared: between the two walls they part by a stand-off over their sine.
-#[test]
-fn a_roof_over_the_bend_moves_up_the_ridge() {
+fn a_roof_moves_up_the_ridge(prisms: impl Iterator<Item = Bent>) {
     let tol = Tol::witness();
-    for bent in every(0.9) {
+    for bent in prisms {
         let (l, floor) = (bent.long, bent.floor());
         let side = RigidMotion::from_aim_and_reference(
             floor.transform_point(Point3::new(0.0, l, 0.0)),
@@ -512,6 +625,30 @@ fn a_roof_over_the_bend_moves_up_the_ridge() {
             topo::validate_geometric(&one, tol).unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
         }
     }
+}
+
+/// [`a_roof_moves_up_the_ridge`], bent by 40 bands, 1 m long.
+#[test]
+fn a_roof_over_the_slight_bend_a_metre_long_moves_up_the_ridge() {
+    a_roof_moves_up_the_ridge(bent_by(40.0, 0.9).filter(|bent| bent.long == 1.0));
+}
+
+/// [`a_roof_moves_up_the_ridge`], bent by 40 bands, 100 m long.
+#[test]
+fn a_roof_over_the_slight_bend_a_hundred_metres_long_moves_up_the_ridge() {
+    a_roof_moves_up_the_ridge(bent_by(40.0, 0.9).filter(|bent| bent.long == 100.0));
+}
+
+/// [`a_roof_moves_up_the_ridge`], bent by 1e4 bands, 1 m long.
+#[test]
+fn a_roof_over_the_bend_a_metre_long_moves_up_the_ridge() {
+    a_roof_moves_up_the_ridge(bent_by(1e4, 0.9).filter(|bent| bent.long == 1.0));
+}
+
+/// [`a_roof_moves_up_the_ridge`], bent by 1e4 bands, 100 m long.
+#[test]
+fn a_roof_over_the_bend_a_hundred_metres_long_moves_up_the_ridge() {
+    a_roof_moves_up_the_ridge(bent_by(1e4, 0.9).filter(|bent| bent.long == 100.0));
 }
 
 /// A cube of 0.2 m that stands on its tip on the bend's ridge at the cap of
@@ -663,7 +800,7 @@ fn a_cube_on_the_ridge_does_not_carry_the_prisms_corner() {
         let stood = Stood::new(turned);
         for pair in [(&stood.prism, &stood.cube), (&stood.cube, &stood.prism)] {
             let both = stood.united(pair);
-            for (planes, walls) in [(true, 0.0), (false, 0.0), (true, 1e-3), (false, 1e-3)] {
+            for (planes, walls) in [(true, 0.0), (false, 0.0), (true, 3e-3), (false, 3e-3)] {
                 let what = format!("turned {turned}, planes {planes}, walls {walls}");
                 let moves = stood.moves(&both, slide, walls);
                 let one =
@@ -705,7 +842,7 @@ fn a_solid_that_meets_itself_at_a_corner_is_refused_where_it_would_part() {
             Band::linear(tol).unwrap(),
         )
         .unwrap();
-        let (cap, arm) = (stood.tip.z, stood.tip.z + 0.16);
+        let (cap, arm) = (stood.tip.z, stood.tip.z + 0.22);
         let outline = [
             (0.3, cap - 0.2),
             (0.4, cap - 0.2),
@@ -728,7 +865,7 @@ fn a_solid_that_meets_itself_at_a_corner_is_refused_where_it_would_part() {
             assert_eq!(one.solids().count(), 1, "one solid");
             for planes in [true, false] {
                 let what = format!("turned {turned}, planes {planes}");
-                for (slide, walls) in [(8e-4, 0.0), (1e-5, 0.0), (8e-4, 1e-3), (1e-5, 1e-3)] {
+                for (slide, walls) in [(8e-4, 0.0), (2e-5, 0.0), (8e-4, 3e-3), (2e-5, 3e-3)] {
                     let moves = stood.moves(&one, slide, walls);
                     let refused = moved_by(planes, &one, &moves).map(|b| stood.tips(&b));
                     let why = format!("{what}, slide {slide}, walls {walls}: {refused:?}");

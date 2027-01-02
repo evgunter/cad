@@ -4401,6 +4401,10 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
 ///
+/// **Between two planes** the section serves as well, where they are not one
+/// plane, so a line there is carried only where its two images are one as its
+/// certificate will read it, and no gap refuses it.
+///
 /// One question, [`ReplaceFaceRead::CarriedAlike`]. The image comes back off
 /// the record, and says no more than that there is one: its reader goes on with
 /// it, or takes the section.
@@ -4412,6 +4416,17 @@ fn carried_alike<T: Decide>(
     band: Band,
     tol: Tol,
 ) -> Result<Transported<T>, ReplaceFaceError<T>> {
+    if let (Surface::Plane { frame: a }, Surface::Plane { frame: b }, Curve3::Line(_)) =
+        (&sides.0.old_surface, &sides.1.old_surface, old)
+    {
+        let [by, other] = [a.axis() * sides.0.d, b.axis() * sides.1.d];
+        let one = geom_core::k_stats::step(
+            "the image and the section are each the edge, to what its certificate asks",
+            || crate::offset_together::passes((by - other).norm(), band),
+            |_| true,
+        );
+        return Ok(one.then(|| (translate_curve(old, by), Some(by))));
+    }
     ask_found(
         ReplaceFaceRead::CarriedAlike,
         || image_alike(edge, old, span, sides, band, tol),
