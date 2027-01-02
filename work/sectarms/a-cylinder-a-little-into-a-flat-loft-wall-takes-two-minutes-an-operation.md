@@ -2,10 +2,11 @@
 id: a-cylinder-a-little-into-a-flat-loft-wall-takes-two-minutes-an-operation
 kind: issue
 title: A cylinder a little into a loft's flat wall, or 13 ε clear of it, takes two minutes an operation at 1e-9
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M
+branch: ssi/egg-pole-split
 ---
 
 ## What
