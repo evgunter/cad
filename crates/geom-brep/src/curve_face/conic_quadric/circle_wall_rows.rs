@@ -476,7 +476,7 @@ fn the_interval_lane_encloses_the_oracle_roots() {
 /// The door's answer over the whole turn about `middle`, at `T`, and its record:
 /// a circle of radius `rho` about `(x, 0.17)`, its seam at the angle `seam` and its
 /// plane tilted by `tilt` about the x axis, against the unit wall.
-fn beside<T: Real + Decide>(
+fn beside<T: Decide>(
     x: T,
     (rho, seam, tilt): (f64, f64, f64),
     middle: f64,
