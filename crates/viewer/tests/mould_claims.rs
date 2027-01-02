@@ -492,3 +492,53 @@ fn an_undercut_is_drawn_on_the_body_and_on_its_placed_copy() {
 fn a_short_face_is_marked_on_the_body_and_on_its_placed_copy() {
     is_drawn_where_the_body_is(AssertionMeasure::LeastDraft, 1, 8);
 }
+
+/// **The pull of a claim already made re-picks**, in one write, and the claim
+/// is asked again along it: the block releases up, is held across the notch,
+/// and releases up once more. The tool opens on the pull the claim reads.
+///
+/// Red if the write leaves the old pull, or the old verdict stands.
+#[test]
+fn a_claims_pull_re_picks_and_is_asked_again() {
+    use pncad::document::{DocEdit, OperandSlot, SlotId};
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let mut asking = Asking::new(measure, tol);
+    let (up, across) = (asking.facing(2), asking.facing(1));
+    assert!(asking.pick(&up).is_empty());
+    let claim = asking.commit(measure, 0.0);
+    assert_eq!(asking.judged(claim), Judged::Holds);
+
+    let mut held = up.clone();
+    for (face, judged) in [(across, Judged::Broken), (up, Judged::Holds)] {
+        let doc = asking.session.committed_doc();
+        let tool = viewer::combine::RepickTool::aimed(doc, claim, OperandSlot::Pull, tol)
+            .expect("a claim's pull re-picks")
+            .reading(doc, asking.session.evaluation());
+        assert_eq!(
+            tool.face(),
+            Some(&held),
+            "it opens on the pull that is read"
+        );
+        asking.tools.open_repick(tool);
+        let said = asking.pick(&face);
+        assert!(said.is_empty(), "{said:?}");
+        let op = (asking.tools.repick().expect("the tool is open"))
+            .op(asking.session.committed_doc(), asking.session.evaluation())
+            .expect("a face is held");
+        let out = asking.session.perform(op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        assert!(
+            matches!(
+                &out.committed[..],
+                [DocEdit::SetParam { node, slot: SlotId::Operand(OperandSlot::Pull), .. }]
+                    if *node == claim
+            ),
+            "{:?}",
+            out.committed
+        );
+        asking.session.pump();
+        assert_eq!(asking.judged(claim), judged);
+        held = face;
+    }
+}

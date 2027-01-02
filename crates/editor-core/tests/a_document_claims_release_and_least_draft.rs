@@ -694,3 +694,93 @@ fn a_verdict_is_said_with_the_faces_it_is_about() {
     let face = editor_core::spoken::spoken_by(&short.face, &doc).to_string();
     assert!(said.contains(&face), "{said} names {face}");
 }
+
+/// The role `claim` reads its pull through.
+fn pull_role(doc: &ProfileDoc, claim: RecipeNodeId) -> Option<PoseRole> {
+    match doc.node(claim) {
+        Some(Node::Assertion(
+            editor_core::Claim::Releases { pull, .. } | editor_core::Claim::LeastDraft { pull, .. },
+        )) => pull.role,
+        other => panic!("a claim about a mould, got {other:?}"),
+    }
+}
+
+/// **A claim's pull is rewritten whole, its role with it**: written along
+/// another plane's normal, or the other way along it, each claim answers as one
+/// written so from the start, and a plane with no role is refused rather than
+/// read through the role that was there.
+#[test]
+fn a_pull_is_rewritten_whole_with_its_role() {
+    let (doc, part) = notched();
+    let (doc, free) = claims_release(doc, part, UP);
+    let (doc, upright) = claims_draft(doc, part, None, ang(DEG));
+    assert_eq!(release(&doc, free), ReleaseVerdict::Releases);
+    let write = |claim, value| DocEdit::SetParam {
+        node: claim,
+        slot: SlotId::Operand(OperandSlot::Pull),
+        value,
+        fresh: Vec::new(),
+    };
+    let across = pull(&doc, part, ACROSS);
+    let back = RoleRead::plain(Operand::Pose(Box::new(editor_core::pose::PoseDef::Flip {
+        pose: across.clone(),
+    })));
+    let body = || Operand::output(part, 0);
+    for read in [across.clone(), back] {
+        for claim in [free, upright] {
+            let edit = write(claim, read.clone().into());
+            let moved = apply(&doc, &edit, Tol::witness()).expect("the edit").doc;
+            assert_eq!(pull_role(&moved, claim), read.role);
+            let node = match claim == free {
+                true => Node::releases(body(), read.clone()),
+                false => Node::least_draft(body(), None, read.clone(), ang(DEG)),
+            };
+            let (written, same) = fixture::insert(doc.clone(), node);
+            let (moved_ev, written_ev) = (eval::<f64>(&moved), eval::<f64>(&written));
+            assert_eq!(said(&moved_ev, claim), said(&written_ev, same));
+            if claim == free {
+                assert_ne!(release(&moved, claim), ReleaseVerdict::Releases);
+            }
+        }
+    }
+    for claim in [free, upright] {
+        let plain = write(claim, across.read.clone().into());
+        assert!(matches!(
+            apply(&doc, &plain, Tol::witness()),
+            Err(EditError::SlotVarKind {
+                slot: SlotId::Operand(OperandSlot::Pull),
+                ..
+            })
+        ));
+    }
+}
+
+/// **A pull read off a body that is deleted goes on, role and all**, to the
+/// body that one continues: a drafted block's claims, with the draft
+/// deleted, are of the block along the same axis, where its walls are
+/// upright again.
+#[test]
+fn a_pull_goes_on_when_the_draft_it_is_read_off_is_deleted() {
+    let (doc, source) = block();
+    let (doc, part) = drafted(doc, source, ang(2.0 * DEG));
+    let (doc, free) = claims_release(doc, part, UP);
+    let walls = sides(&doc, source);
+    let (doc, asked) = claims_draft(doc, part, Some(walls), ang(DEG));
+    assert_eq!(release(&doc, free), ReleaseVerdict::Releases);
+    assert_eq!(least(&doc, asked), DraftVerdict::Drafted);
+
+    let splice = editor_core::continuation::splice(&doc, part)
+        .expect("the delete splices")
+        .expect("the draft is live");
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    splice.apply(&mut run).expect("the splice applies");
+    let doc = run.finish().expect("the action finishes").doc;
+    for claim in [free, asked] {
+        assert_eq!(pull_role(&doc, claim), Some(PoseRole::Normal));
+    }
+    assert_eq!(release(&doc, free), ReleaseVerdict::Releases);
+    let DraftVerdict::Short(short) = least(&doc, asked) else {
+        panic!("an upright wall has no draft")
+    };
+    near(short.lean, 0.0);
+}
