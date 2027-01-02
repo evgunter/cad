@@ -421,3 +421,20 @@ proved to be that branch. Dispatched. Tier: single, full.
 - **12431**: F1 of its review mended, being read again.
 - **Next**: 11562, then 11743, then the closed-form rule, and the grading
   beside a cone's apex as a PR of its own.
+
+## 2027-01-02, 14:30Z — marched results are on main
+
+- **11562** merged (b1354fb3ccb), after a third look: 3,672 readings and 1,845
+  cone tips, nothing of main's lost, no wrong body. The P0
+  `a-result-with-a-marched-edge-…` is closed; what still refuses has rows.
+- **12431** (which bound of a cone is outer) and **12439** (12424's pins at 1e-6)
+  merged before it.
+- **11743** holds 11562 and is in its fifth look. Its join lost 17 narrow cones
+  and two drilled walls at first, all mended on the branch.
+- **A regression of main that is not ours**: PR 11224 (fitted spans) made a rod
+  cut by a ball refuse its volume from 1e-7 to 2e-6, and some bored balls their
+  import at 1e-9. Found by 11562's third look and bisected; a row follows.
+- **The slotted cone** that waited on 11562 reads at 1e-9 and 1.37e-12 now, and
+  still refuses its winding at 1e-6; to be asked again once 11743 is in.
+- **Topo and sweep whole at 1e-6 on main**: 39 red of 15,984, each named in an
+  open row. Which of them 12424 made red is being read.
