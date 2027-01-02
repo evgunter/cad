@@ -462,6 +462,64 @@ fn a_turned_brick_builds_at_every_ratio() {
     assert!(charged <= most, "{charged} of {asked}");
 }
 
+/// **Holes through the wall go with the side of a cut that they are on**,
+/// where the cut runs clear of every one and beside one of them: the path
+/// that tells a hole's side passes the others.
+#[test]
+fn a_cut_beside_holes_leaves_each_on_its_side() {
+    let mut draws = Draws(23);
+    for radii @ (a, c) in radii() {
+        let unit = a * a * c;
+        let solid = 4.0 / 3.0 * PI * unit;
+        for k in 0..2 {
+            let n = draws.way();
+            let x = n.cross(draws.way()).normalize();
+            let z = x.cross(n);
+            let reach = support(radii, n);
+            let image = |v: Vec3<f64>| Vec3::new(v.x / a, v.y / c, v.z / a);
+            // Clear of the body, both ways along a tunnel from its middle.
+            let far = 3.0 / image(x).norm();
+            // Three square tunnels along `x`, two past the plane and one short of
+            // it, the first of them a hundredth of the body's height off. Their
+            // middles are placed on the ball, `up` from the plane's image.
+            let ball = |v: Vec3<f64>| Vec3::new(v.x * a, v.y * c, v.z * a);
+            let up_there = ball(n) / reach;
+            let beside = up_there.cross(image(x)).normalize();
+            let half = 0.05 / image(n).norm();
+            let (mut e, mut left) = (egg(radii), [0.0, 0.0]);
+            for (up, across) in [(0.06, 0.1), (0.35, -0.3), (-0.3, 0.2)] {
+                let mid = ball(up_there * up + beside * across);
+                let wide = 0.05 / image(z).norm();
+                let block = brick::<f64>((-far, far), (-half, half), (-wide, wide), tol());
+                let frame = geom_core::Mat3::from_cols(x, n, z);
+                let rigid = geom_core::test_support::rigid(&Affine3::from_parts(frame, mid), tol());
+                let block = finished(
+                    "block",
+                    topo::transform_rigid(&block, &rigid).unwrap(),
+                    tol(),
+                );
+                let chord = |v: f64, w: f64| {
+                    let (o, d) = (image(mid + n * v + z * w), image(x));
+                    let (half, square) = (o.dot(d), d.norm_squared());
+                    2.0 * (half * half - square * (o.norm_squared() - 1.0)).sqrt() / square
+                };
+                left[usize::from(up < 0.0)] += over((-half, half), (-wide, wide), chord);
+                let whole = solid - left[0] - left[1];
+                let at = format!("{radii:?}, {k}, the hole at {up}");
+                e = measures(&at, topo::subtract, (&e, &block), (whole, solid));
+            }
+            let plane = past(radii, n, 0.0, 3.0 * a.max(c));
+            for (op, side, without) in [
+                (topo::intersect as Op, "past", left[0]),
+                (topo::subtract as Op, "short of", left[1]),
+            ] {
+                let at = format!("{radii:?}, {k}, {side} the plane of {n:?}");
+                let _made = measures(&at, op, (&e, &plane), (0.5 * solid - without, solid));
+            }
+        }
+    }
+}
+
 /// **A brick whose side cuts a loop out of the wall builds**, where its
 /// corners cross the wall elsewhere: the four volumes add up.
 ///
@@ -548,6 +606,40 @@ fn a_brick_across_the_wall_builds_at_interval() {
                 let _at_rest = finished(&at, made.body.clone(), tol());
             }
         }
+    }
+}
+
+/// **A vertex on a spheroid's rim is on a grazing plane only where it is on
+/// the section that the plane cuts there**: at three tolerances from that, and
+/// a tenth of one from the plane, it is refused as the section's and not read
+/// on the plane.
+///
+/// Mutant: a spheroid's face not read at the vertex.
+#[test]
+fn a_rims_vertex_is_read_against_a_grazing_planes_section() {
+    let eps = tol().eps();
+    for radii @ (a, c) in [(1.0, 1.5), (1.5, 1.0)] {
+        // The rim on the parallel at the latitude `0.4`, its vertex on the seam.
+        let zone = spheroid_zone::<f64>(radii, (-0.7, 0.4), Revolution::Full, tol());
+        let zone = finished("zone", zone, tol());
+        let (sin, cos) = 0.4_f64.sin_cos();
+        let vertex = Vec3::new(a * cos, c * sin, 0.0);
+        let wall = Vec3::new(cos / a, sin / c, 0.0).normalize();
+        // Between the meridian and the rim, so that the section crosses it.
+        let along = Vec3::new(wall.y, -wall.x, 1.0).normalize();
+        let graze = 0.03_f64;
+        let n = wall * graze.cos() + along * graze.sin();
+        let cut = |off: f64| {
+            let half = past(radii, n, vertex.dot(n) + off, 3.0 * a.max(c));
+            topo::subtract(&zone, &half, tol())
+        };
+        let on = cut(0.0);
+        assert!(on.is_ok(), "{radii:?}: {:?}", on.err());
+        let told = format!("{:?}", cut(3.0 * eps * graze.sin()).err());
+        assert!(
+            told.contains("VertexSectionRead::Side"),
+            "{radii:?}: {told}"
+        );
     }
 }
 

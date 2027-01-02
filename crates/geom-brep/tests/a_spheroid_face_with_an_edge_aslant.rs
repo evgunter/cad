@@ -986,7 +986,8 @@ fn an_edge_that_is_no_plane_section_refuses() {
 /// of it, for one that parts them and holds one as a tip, and for a wedge
 /// down from a pole; and a loop off the spheroid encodes none.
 ///
-/// Mutants: the bound on an edge's distance not asked; the carried circle
+/// Mutants: the bound on an edge's distance not asked, or asked of its image
+/// on a long body; the carried circle
 /// run against its edge.
 #[test]
 fn the_side_of_loops_with_an_aslant_edge_is_their_spheres() {
@@ -1046,7 +1047,13 @@ fn the_side_of_loops_with_an_aslant_edge_is_their_spheres() {
             }
             // An edge that stands off the spheroid anywhere by more than the
             // band encodes none, however near its image stands to the sphere.
-            for section in [(0.8, 0.717), (0.7, 0.3), (0.05, 0.4)] {
+            for section in [
+                (0.8, 0.717),
+                (0.7, 0.3),
+                (0.05, 0.4),
+                (1.5, 0.05),
+                (1.52, 0.1),
+            ] {
                 let [c, p, q] = s.section(section);
                 let n = p.cross(q).normalize();
                 for by in [1.5 * band().escalate(), 1e-6] {
@@ -1064,12 +1071,9 @@ fn the_side_of_loops_with_an_aslant_edge_is_their_spheres() {
                         let at = format!("{polar}, {section:?}, {how} by {by:e}");
                         if furthest > band().escalate() {
                             missed += 1;
-                            assert!(got.is_err(), "{at}: {got:?}, {furthest:e} off");
-                        }
-                        if how == "wider" && by == 1e-6 && section.0 == 0.8 {
                             assert!(
                                 matches!(got, Err(PropsError::OffSurface { .. })),
-                                "{at}: {got:?}"
+                                "{at}: {got:?}, {furthest:e} off"
                             );
                         }
                     }

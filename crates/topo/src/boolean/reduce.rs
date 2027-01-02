@@ -696,7 +696,8 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 /// certificate's cone rows, the sector and pierce normals, and the
 /// plane × cone section value the join carries) and `Spheroid` (the
 /// plane × spheroid section, the certified line × spheroid roots, the
-/// containment and the ray, and the sector normal). Pair-level refusals fire at the
+/// conic × spheroid pose, the containment and the ray, the ring's paths, and
+/// the sector normal). Pair-level refusals fire at the
 /// sites that EXERCISE an arm (the sweep's crossing lanes, the join's
 /// section table), citing the C5 routing: a cone against a conic the
 /// inventory excludes, or a partner with no frame, refuses there.
@@ -806,9 +807,9 @@ pub(super) enum PairGap {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face, and a curved edge against a spheroid's or an elliptic
-/// cylinder's, typed (no lane yet). The converse does not hold
-/// either. The sweep also skips an edge whose own reach is apart from
+/// a spindle face, a curved edge against an elliptic cylinder's, and any but
+/// a line, a circle and an ellipse against a spheroid's, typed (no lane yet).
+/// The converse does not hold either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.
 ///

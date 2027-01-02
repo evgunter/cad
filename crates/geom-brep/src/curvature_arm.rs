@@ -108,8 +108,8 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     q.sqrt() * q.min(a2) / (a * c)
 }
 
-/// **A length that no radius of curvature of a spheroid is under within
-/// itself of its point `p`**: at every point whose distance from `p` is at
+/// **A length that no radius of curvature of a spheroid is under near its
+/// point `p`**: at every point whose distance from `p` is at
 /// most `0.56` of the length answered, each principal radius is at least it.
 /// A tangent ray's sagitta charged at it is read out to half of it, where
 /// the face stands under a quarter of it off the ray, so within that

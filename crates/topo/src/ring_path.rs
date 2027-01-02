@@ -3328,6 +3328,28 @@ mod tests {
         }
     }
 
+    /// **A spheroid's chart normal is its surface's**, at every ratio: the
+    /// image's radial direction carried back by the map once more.
+    ///
+    /// Mutant: the image's radial direction itself.
+    #[test]
+    fn a_spheroids_chart_normal_is_its_surfaces() {
+        for f in frames() {
+            for (a, c) in [(1.0, 1.5), (1.5, 1.0), (0.01, 1.0), (100.0, 1.0)] {
+                let surface = geom::Surface::Spheroid {
+                    frame: geom::Frame::new(f.o, f.z, f.x),
+                    radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+                };
+                let quadric = Quadric::of(&surface).unwrap();
+                for (u, v) in [(0.3, 0.0), (2.0, 0.7), (4.0, -1.2), (5.5, 1.5)] {
+                    let got = quadric.chart_normal(surface.eval(u, v));
+                    let off = (got - surface.normal(u, v)).norm();
+                    assert!(off < 1e-10, "({a}, {c}) at ({u}, {v}): {off:e}");
+                }
+            }
+        }
+    }
+
     /// **A cone path's pieces meet exactly**, from end to end, wherever
     /// its ends lie off the carrier within the band: a vertex is on its
     /// face up to the band, not to rounding, so a piece aimed at the

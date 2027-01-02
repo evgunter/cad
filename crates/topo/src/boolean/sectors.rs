@@ -6050,7 +6050,7 @@ mod tests {
     /// plate's face full of holes would be read once a vertex for nothing.
     #[test]
     fn a_divider_asks_for_a_window_only_on_a_cylinder_and_a_cone() {
-        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Spheroid};
         let b = band();
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let frame = geom::Frame::new(Point3::origin(), z, x);
@@ -6064,6 +6064,15 @@ mod tests {
             (
                 Sphere,
                 geom::Surface::Sphere { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Spheroid,
+                geom::Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, 1.5, Tol::witness()),
+                },
                 Point3::new(1.0, 0.0, 0.0),
                 x,
             ),
@@ -6103,7 +6112,7 @@ mod tests {
             assert_eq!(read(Some(ball)), (kind != Plane, takes_one), "{kind:?}");
             assert_eq!(
                 read(None),
-                (kind == Sphere, takes_one),
+                (matches!(kind, Sphere | Spheroid), takes_one),
                 "{kind:?}, no window"
             );
         }

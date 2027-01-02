@@ -2,10 +2,10 @@
 //! ([`crate::sphere_region`]).
 //!
 //! [`geom::ToSphere`] maps a spheroid onto the sphere of its lesser radius
-//! about its centre. A boundary edge is a plane's section of the spheroid, so
-//! its image is a plane's section of the sphere, a circle, at the edge's own
-//! parameter; and a point is on the face's side of an edge exactly where its
-//! image is on the image's side. So the side is the sphere reader's, of the
+//! about its centre. A boundary edge is a plane's section of the spheroid to
+//! within the band, so its image is a circle of the sphere to within it, at the
+//! edge's own parameter ([`ConicImage::miss`]); and a point is on the face's
+//! side of an edge exactly where its image is on the image's side. So the side is the sphere reader's, of the
 //! images.
 //!
 //! **No margin read on the images is more than the body's own**, since the

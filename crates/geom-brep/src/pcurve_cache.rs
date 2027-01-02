@@ -1117,8 +1117,8 @@ pub enum Pcurve<T: Real> {
     /// certificate, since the chart's meters composite needs a root.
     FocalSection(FocalImage<T>),
     /// The **projected image** of a carrier with no closed-form image on
-    /// an analytic chart — a spline carrier, or a circle on a sphere
-    /// that is neither a parallel nor a meridian: the chart's own
+    /// an analytic chart — a spline carrier, or a conic on a sphere or a
+    /// spheroid that is neither a parallel nor a meridian: the chart's own
     /// inverse applied to the carrier, `P(t) = ψ(C(t))`, evaluated from
     /// the carrier written in the chart's frame on one `atan2` branch
     /// per piece. Exact, not a fit; its envelope bounds the

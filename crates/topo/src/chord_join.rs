@@ -9373,7 +9373,10 @@ mod section_case_pair_tests {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::JoinError;
-    use super::{SectionCase, SectionReach, WallReach, section_case};
+    use super::{
+        Quadric, SectionCase, SectionConic, SectionCurve, SectionEndReading, SectionReach,
+        WallReach, quadric_loop_arc, section_case, section_end_reading,
+    };
     use crate::entity::FaceKey;
 
     fn band() -> Band {
@@ -9436,6 +9439,75 @@ mod section_case_pair_tests {
             };
             let (sa, sb) = c.conic().semi_axes();
             assert!((sa - 1.0).abs() < 1e-12 && (sb - 1.0).abs() < 1e-12);
+        }
+    }
+
+    fn spheroid((a, c): (f64, f64)) -> geom::Surface<f64> {
+        geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        }
+    }
+
+    /// The plane `up` the axis whose normal leans `lean` off it.
+    fn leant(up: f64, lean: f64) -> geom::Surface<f64> {
+        geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, up),
+                Vec3::new(lean.sin(), 0.0, lean.cos()),
+                Vec3::new(lean.cos(), 0.0, -lean.sin()),
+            ),
+        }
+    }
+
+    /// The conic a leaning plane cuts in a spheroid.
+    fn cut(radii: (f64, f64), lean: f64) -> SectionConic<f64> {
+        let (plane, wall) = (leant(0.3 * radii.1, lean), spheroid(radii));
+        let f = FaceKey::default();
+        match section_case(f, band(), &plane, &wall, reach()).unwrap() {
+            SectionCase::Conic(c) => c,
+            _ => panic!("{radii:?}, {lean}: no conic"),
+        }
+    }
+
+    /// **A spheroid's section stands in for the plane's own only where the
+    /// table read the plane square to its axis**, and there a chord's refusal
+    /// is read as a stood-in circle's.
+    ///
+    /// Mutants: the parallel read as the plane's own section; an aslant
+    /// section read as stood in.
+    #[test]
+    fn a_spheroids_section_is_stood_in_only_square_to_its_axis() {
+        for radii in [(1.0, 1.5), (1.5, 1.0)] {
+            for (lean, want) in [
+                (0.0, SectionEndReading::SquareToAxis),
+                (0.5e-9, SectionEndReading::SquareToAxis),
+                (1e-3, SectionEndReading::OnPlane),
+                (0.7, SectionEndReading::OnPlane),
+            ] {
+                let read = section_end_reading(&SectionCurve::Conic(cut(radii, lean)));
+                assert_eq!(read, Some(want), "{radii:?}, {lean}");
+            }
+        }
+    }
+
+    /// **A spheroid's loop carries a conic of it and no other**, whose image
+    /// is no circle.
+    ///
+    /// Mutant: how far the image is from its circle not asked.
+    #[test]
+    fn a_spheroids_loop_carries_only_its_own_conics() {
+        for (radii, other) in [((1.0, 1.5), (1.0, 1.6)), ((1.5, 1.0), (1.6, 1.0))] {
+            let quadric = Quadric::of(&spheroid(radii)).unwrap();
+            for (of, want) in [(radii, true), (other, false)] {
+                let conic = cut(of, 0.7);
+                let arc = quadric_loop_arc(&quadric, &conic.carrier, (0.0, 1.0), band()).unwrap();
+                assert_eq!(arc.is_some(), want, "{radii:?}, of {of:?}");
+            }
         }
     }
 

@@ -83,7 +83,8 @@ geom_core::decisions! {
         Disc,
         /// A line climbs steeper or shallower than the cone.
         ConeLead,
-        /// A line lies on the cone over its span.
+        /// A line lies on the cone over its span; or a conic on the cone or
+        /// the spheroid, its residual over the floor.
         ConeOnSurface,
         /// A line passes through the cone's apex.
         ConeApex,
@@ -91,7 +92,8 @@ geom_core::decisions! {
         ConeApexSpread,
         /// How deep a line's vertex sits in the cone.
         ConeDepth,
-        /// A line touches the cone at its vertex.
+        /// A line touches the cone at its vertex; or a conic the cone or the
+        /// spheroid at an extreme, its residual over the floor.
         ConeGraze,
         /// A line touches the spheroid at its vertex.
         SpheroidGraze,
