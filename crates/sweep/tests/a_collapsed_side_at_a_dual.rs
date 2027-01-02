@@ -676,61 +676,55 @@ fn the_middle_sections_parameter_has_no_slope_where_a_held_corner_parts() {
         as_one.section_params[1].value,
         0.0,
     );
+    assert_eq!(lost(&parted.body), 2, "the held side's ends");
+    let between = hinged(&[by(0.0), by(1.0), by(0.0)], 0.0, 2);
+    assert_eq!(
+        lost(&between.body),
+        2,
+        "where the middle section alone parts"
+    );
+    assert_eq!(lost(&as_one.body), 0, "as one");
     near("as one", as_one.section_params[1].deriv, 0.0, 1e-15);
 }
 
+/// **A hinge on a skew line, its sections moving as one**: each section's
+/// placement rounds the one motion its own way, so the two copies' slopes
+/// agree only to rounding, and the hinge's end reads as parted. It has no
+/// slope there, or the right one, and never another.
 #[test]
-fn zz_probe_shared() {
+fn a_skew_hinge_has_the_right_slope_or_none() {
+    let (t, along) = (Dual64::variable(0.0), 0.3_f64);
+    let wider = || outline(along, |x, y| [x + x * t, y]);
+    let l = hinged(&[wider(), wider()], along, 1);
+    let places = [0.0, 0.5].map(|by| turn_about([0.0; 3], [along.cos(), along.sin(), 0.0], by));
     let tol = Tol::witness();
-    for (name, a) in [
-        ("axis x", 0.0f64),
-        ("diag", core::f64::consts::FRAC_PI_4),
-        ("0.3 rad", 0.3),
-        ("1.1 rad", 1.1),
-    ] {
-        for what in ["width", "slide along", "scale all"] {
-            let (c, s) = (a.cos(), a.sin());
-            let places = [0.0, 0.5, 1.1].map(|by| turn_about([0.0, 0.0, 0.0], [c, s, 0.0], by));
-            let t = Dual64::variable(0.0);
-            let f = Dual64::constant;
-            let pts = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.5), (0.0, 1.5)].map(|(x, y)| {
-                let (x, y) = (f(x), f(y));
-                let (x, y) = match what {
-                    "width" => (x + x * t, y),
-                    "slide along" => (x + t, y),
-                    _ => (x + x * t, y + y * t),
-                };
-                Point2::new(x * f(c) - y * f(s), x * f(s) + y * f(c))
-            });
-            let outline = || vec![ProfileLoop::polygon(pts)];
-            for (k, deg) in [(2, 1), (3, 1), (3, 2)] {
-                let sections: Vec<_> = (0..k).map(|_| outline()).collect();
-                let l = sweep::loft_body::<Dual64>(
-                    &sections,
-                    &lift_places(&rigid_places(&places[..k], tol), tol),
-                    &sweep::LoftMatch::InOrder,
-                    deg,
-                    tol,
-                );
-                let Ok(l) = l else {
-                    println!("{name} {what} {k} {deg}: refused {}", l.err().unwrap());
-                    continue;
-                };
-                let (mut lost, mut all) = (0, 0);
-                for (_, p) in l.body.vertex_points() {
-                    all += 1;
-                    let p = p.to_array();
-                    if p.iter().any(|x| x.deriv.is_nan()) {
-                        lost += 1;
-                    }
-                }
-                println!(
-                    "{name} {what} k={k} deg={deg}: vertices lost {lost}/{all}; params {:?}; volume slope {}",
-                    l.section_params.iter().map(|x| x.deriv).collect::<Vec<_>>(),
-                    volume(&l.body).deriv
-                );
-            }
-        }
+    let end = [along.cos(), along.sin(), 0.0].map(|x| 2.0 * x);
+    let copies: Vec<[Dual64; 3]> = lift_places::<Dual64>(&rigid_places(&places, tol), tol)
+        .iter()
+        .map(|p| {
+            let [x, y, z] = end.map(|x| Dual64::new(x, x));
+            p.placement()
+                .transform_point(Point3::new(x, y, z))
+                .to_array()
+        })
+        .collect();
+    for c in 0..3 {
+        let apart = copies[1][c].deriv - copies[0][c].deriv;
+        println!("coordinate {c}: the copies' slopes part by {apart:e}");
+        assert!(apart.abs() < 1e-15, "coordinate {c}: {apart}");
     }
-    panic!("the table above");
+    let (_, held) = (l.body.vertex_points())
+        .find(|(_, p)| {
+            let p = p.to_array();
+            (0..3).all(|c| (p[c].value - end[c]).abs() < 1e-9)
+        })
+        .expect("the hinge's far end");
+    for (c, x) in held.to_array().into_iter().enumerate() {
+        println!("coordinate {c}: the vertex's slope is {}", x.deriv);
+        assert!(
+            x.deriv.is_nan() || (x.deriv - end[c]).abs() < 1e-14,
+            "coordinate {c}: {x:?}, and the sections both move by {}",
+            end[c]
+        );
+    }
 }
