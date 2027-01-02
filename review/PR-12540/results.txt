@@ -1,0 +1,425 @@
+## cw.ball.head.1e-6.out
+ball-0.1-0.01-1e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-1e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-1e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.0065-2e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.01-2e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-1e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.0065-3e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-2e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=-1.3e-18|
+ball-0.1-0.02-2e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.05-3e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.01-3e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-3e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-5e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.01-5e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-5e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-7e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-5e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.01-7e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.0065-9e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-7e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.02-7e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.05-9e-7 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.03922736687776e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.1000000000004062e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-9e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.01-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.1000000000004062e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.0999999999969368e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.1000000000004062e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-9e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.0065-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.4999999999997654e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.4999999999997654e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.5000000000015001e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.5000000000015001e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.0000000000002655e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.9999999999985307e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.0000000000002655e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.000000000002e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 3.000000000000398e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.999999999999531e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 3.0000000000030003e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.999999999999531e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-1e-5 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 9.999999999999593e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-1e-5 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 9.999999999999593e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-1e-5 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 9.999999999999593e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-5e-07--1e-06 KERNEL boolean: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1.00000000296469e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-5e-07-3e-07 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=-8.7e-19|
+ball2-1e-06-3e-07 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.0440306508911823e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-1e-06--1e-06 KERNEL boolean: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1.00000000296469e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-2e-06-3e-07 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.022374841615931e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-2e-06--1e-06 KERNEL boolean: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1.0000000029646902e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-1e-5 BUILT 1/1/3/7/4 v=0.002720699187|READ 1/1/3/7/4 v=0.002720699187 dv=0.0e0|
+## cw.ball.head.1e-9.out
+ball-0.1-0.01-1e-7 KERNEL boolean: which side of a face of the other solid a corner's edge leaves on is undecided: margin 2.9289285996547676e-9 lies inside the ambiguity band (1e-9, 1e-8)|
+ball-0.1-0.0065-1e-7 KERNEL boolean: which side of a face of the other solid a corner's edge leaves on is undecided: margin 1.9038023657547143e-9 lies inside the ambiguity band (1e-9, 1e-8)|
+ball-0.1-0.0065-2e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.02-1e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.05-1e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=1.3e-18|
+ball-0.1-0.01-2e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.02-2e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=1.7e-18|
+ball-0.1-0.0065-3e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.01-3e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-2e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.02-3e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-5e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=0.0e0|
+ball-0.1-0.05-3e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=-1.3e-18|
+ball-0.1-0.01-5e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.02-5e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-7e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=-8.7e-19|
+ball-0.1-0.01-7e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-5e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.02-7e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-9e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=0.0e0|
+ball-0.1-0.01-9e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.05-7e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=4.3e-19|
+ball-0.1-0.02-9e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-1.1e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=0.0e0|
+ball-0.1-0.01-1.1e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=-8.7e-19|
+ball-0.1-0.05-9e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=-1.3e-18|
+ball-0.1-0.02-1.1e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-1.5e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-1.1e-6 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=8.7e-19|
+ball-0.1-0.01-1.5e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=-1.7e-18|
+ball-0.1-0.02-1.5e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.01-2e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=-1.7e-18|
+ball-0.1-0.0065-2e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=0.0e0|
+ball-0.1-0.05-1.5e-6 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=-1.3e-18|
+ball-0.1-0.02-2e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-1.7e-18|
+ball-0.1-0.0065-3e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=1.7e-18|
+ball-0.1-0.05-2e-6 BUILT 1/1/3/7/4 v=0.002720699047|READ 1/1/3/7/4 v=0.002720699047 dv=-4.3e-19|
+ball-0.1-0.01-3e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=1.7e-18|
+ball-0.1-0.02-3e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-1e-5 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=-8.7e-19|
+ball-0.1-0.01-1e-5 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-3e-6 BUILT 1/1/3/7/4 v=0.002720699047|READ 1/1/3/7/4 v=0.002720699047 dv=8.7e-19|
+ball2-5e-07-3e-07 KERNEL boolean: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell|
+ball-0.1-0.02-1e-5 BUILT 1/1/3/7/4 v=0.003939993079|READ 1/1/3/7/4 v=0.003939993079 dv=0.0e0|
+ball2-1e-06-3e-07 KERNEL boolean: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell|
+ball2-5e-07--1e-06 BUILT 1/1/3/9/6 v=0.004162271806|READ 1/1/3/9/6 v=0.004162271806 dv=0.0e0|
+ball2-2e-06-3e-07 KERNEL boolean: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell|
+ball-0.1-0.05-1e-5 BUILT 1/1/3/7/4 v=0.002720699055|READ 1/1/3/7/4 v=0.002720699055 dv=1.3e-18|
+ball2-1e-06--1e-06 BUILT 1/1/3/9/6 v=0.004162271806|READ 1/1/3/9/6 v=0.004162271806 dv=0.0e0|
+ball2-2e-06--1e-06 BUILT 1/1/3/9/6 v=0.004162271806|READ 1/1/3/9/6 v=0.004162271806 dv=0.0e0|
+## cw.ball.main.1e-6.out
+ball-0.1-0.02-1e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-1e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.01-1e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.0065-2e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-1e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.05-2e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=-1.3e-18|
+ball-0.1-0.01-2e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-2e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.01-3e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-3e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-3e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-3e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.0065-5e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.01-5e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-5e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-7e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-5e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.01-7e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-7e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.02-7e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-9e-7 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=8.7e-19|
+ball-0.1-0.05-9e-7 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.03922736687776e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-9e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-9e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.1000000000004062e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.1000000000004062e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.1000000000004062e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-1.1e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.0999999999969368e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.5000000000015001e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.4999999999997654e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.4999999999997654e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.0000000000002655e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-1.5e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.5000000000015001e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.0000000000002655e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.9999999999985307e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-2e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.000000000002e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 3.000000000000398e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.999999999999531e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.999999999999531e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-3e-6 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 3.0000000000030003e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.0065-1e-5 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 9.999999999999593e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.01-1e-5 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 9.999999999999593e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.02-1e-5 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 9.999999999999593e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-5e-07--1e-06 KERNEL boolean: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1.00000000296469e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-1e-06-3e-07 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 1.0440306508911823e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-1e-06--1e-06 KERNEL boolean: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1.00000000296469e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-5e-07-3e-07 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=-8.7e-19|
+ball2-2e-06--1e-06 KERNEL boolean: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1.0000000029646902e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball2-2e-06-3e-07 KERNEL boolean: where the surfaces of a face of each solid meet is undecided: margin 2.022374841615931e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+ball-0.1-0.05-1e-5 BUILT 1/1/3/7/4 v=0.002720699187|READ 1/1/3/7/4 v=0.002720699187 dv=0.0e0|
+## cw.ball.main.1e-9.out
+ball-0.1-0.01-1e-7 KERNEL boolean: which side of a face of the other solid a corner's edge leaves on is undecided: margin 2.9289285996547676e-9 lies inside the ambiguity band (1e-9, 1e-8)|
+ball-0.1-0.0065-1e-7 KERNEL boolean: which side of a face of the other solid a corner's edge leaves on is undecided: margin 1.9038023657547143e-9 lies inside the ambiguity band (1e-9, 1e-8)|
+ball-0.1-0.0065-2e-7 BUILT 1/1/3/7/4 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.02-1e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.05-1e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=1.3e-18|
+ball-0.1-0.01-2e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=1.7e-18|
+ball-0.1-0.02-2e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=8.7e-19|
+ball-0.1-0.0065-3e-7 BUILT 1/1/3/7/4 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.01-3e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-2e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.02-3e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.05-3e-7 BUILT 1/1/3/7/4 v=0.002720699046|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.0065-5e-7 BUILT 1/1/3/7/4 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.01-5e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.0065-7e-7 BUILT 1/1/3/7/4 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.02-5e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.05-5e-7 BUILT 1/1/3/7/4 v=0.002720699046|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.01-7e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.02-7e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-9e-7 BUILT 1/1/3/7/4 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.05-7e-7 BUILT 1/1/3/7/4 v=0.002720699046|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.01-9e-7 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.02-9e-7 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=8.7e-19|
+ball-0.1-0.0065-1.1e-6 BUILT 1/1/3/7/4 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball-0.1-0.05-9e-7 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=0.0e0|
+ball-0.1-0.01-1.1e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=-8.7e-19|
+ball-0.1-0.02-1.1e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-1.5e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=-8.7e-19|
+ball-0.1-0.01-1.5e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=-2.6e-18|
+ball-0.1-0.05-1.1e-6 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=1.3e-18|
+ball-0.1-0.02-1.5e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-2e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=0.0e0|
+ball-0.1-0.01-2e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=0.0e0|
+ball-0.1-0.05-1.5e-6 BUILT 1/1/3/7/4 v=0.002720699046|READ 1/1/3/7/4 v=0.002720699046 dv=4.3e-19|
+ball-0.1-0.02-2e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=-8.7e-19|
+ball-0.1-0.0065-3e-6 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=0.0e0|
+ball-0.1-0.01-3e-6 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.05-2e-6 BUILT 1/1/3/7/4 v=0.002720699047|READ 1/1/3/7/4 v=0.002720699047 dv=-4.3e-19|
+ball-0.1-0.02-3e-6 BUILT 1/1/3/7/4 v=0.003939993078|READ 1/1/3/7/4 v=0.003939993078 dv=0.0e0|
+ball-0.1-0.0065-1e-5 BUILT 1/1/3/7/4 v=0.004162271806|READ 1/1/3/7/4 v=0.004162271806 dv=-8.7e-19|
+ball-0.1-0.01-1e-5 BUILT 1/1/3/7/4 v=0.004126115694|READ 1/1/3/7/4 v=0.004126115694 dv=8.7e-19|
+ball-0.1-0.05-3e-6 BUILT 1/1/3/7/4 v=0.002720699047|READ 1/1/3/7/4 v=0.002720699047 dv=8.7e-19|
+ball2-5e-07-3e-07 KERNEL boolean: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell|
+ball-0.1-0.02-1e-5 BUILT 1/1/3/7/4 v=0.003939993079|READ 1/1/3/7/4 v=0.003939993079 dv=0.0e0|
+ball2-1e-06-3e-07 KERNEL boolean: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell|
+ball2-5e-07--1e-06 BUILT 1/1/3/9/6 v=0.004162271806|READ 1/1/3/9/6 v=0.004162271806 dv=0.0e0|
+ball2-2e-06-3e-07 KERNEL boolean: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too short an edge, for this tolerance to tell|
+ball-0.1-0.05-1e-5 BUILT 1/1/3/7/4 v=0.002720699055|READ 1/1/3/7/4 v=0.002720699055 dv=1.3e-18|
+ball2-1e-06--1e-06 BUILT 1/1/3/9/6 v=0.004162271806|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+ball2-2e-06--1e-06 BUILT 1/1/3/9/6 v=0.004162271806|READ 1/1/3/9/6 v=0.004162271806 dv=0.0e0|
+## cw.big.head.1e-6.out
+bigball-0.001 BUILT 1/1/3/7/4 v=4162271.806333629880|READ 1/1/3/7/4 v=4162271.806333629880 dv=0.0e0|
+bigball-0.0001 KERNEL boolean: which side of a face of the other solid a corner's edge leaves on is undecided: margin 1.9038023708617402e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+bigball-0.0005 BUILT 1/1/3/7/4 v=4162271.806332468987|READ 1/1/3/7/4 v=4162271.806332468987 dv=0.0e0|
+bigball-0.002 BUILT 1/1/3/7/4 v=4162271.806337943766|READ 1/1/3/7/4 v=4162271.806337945163 dv=1.4e-9|
+bigball-0.003 BUILT 1/1/3/7/4 v=4162271.806344917510|READ 1/1/3/7/4 v=4162271.806344918907 dv=1.4e-9|
+bigball-0.005 BUILT 1/1/3/7/4 v=4162271.806366843637|READ 1/1/3/7/4 v=4162271.806366844103 dv=4.7e-10|
+## cw.big.main.1e-6.out
+bigball-0.0005 BUILT 1/1/3/7/4 v=4162271.806332468987|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+bigball-0.0001 KERNEL boolean: which side of a face of the other solid a corner's edge leaves on is undecided: margin 1.9038023708617402e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6)|
+bigball-0.001 BUILT 1/1/3/7/4 v=4162271.806333629880|ERR step import: the assembled body is a body the kernel's shared at-rest validation gate refuses: every imported solid is held to the same tiers, by the same function, as a natively constructed one, so a body that is invalid at rest refuses at import rather than |
+bigball-0.002 BUILT 1/1/3/7/4 v=4162271.806337943766|READ 1/1/3/7/4 v=4162271.806337943766 dv=0.0e0|
+bigball-0.003 BUILT 1/1/3/7/4 v=4162271.806344917510|READ 1/1/3/7/4 v=4162271.806344918907 dv=1.4e-9|
+bigball-0.005 BUILT 1/1/3/7/4 v=4162271.806366843637|READ 1/1/3/7/4 v=4162271.806366843637 dv=0.0e0|
+## cw.list.head.1.37e-12.out
+at-seam BUILT 1/1/6/12/8 v=0.025257739747|READ 1/1/6/12/8 v=0.025257739747 dv=9.0e-17|
+up-far BUILT 1/1/6/12/8 v=0.044650048815|READ 1/1/6/12/8 v=0.044650048815 dv=9.7e-17|
+up-seam BUILT 1/1/6/14/10 v=0.044650048815|READ 1/1/6/14/10 v=0.044650048815 dv=1.7e-16|
+turn BUILT 1/1/6/12/8 v=0.044652355536|READ 1/1/6/12/8 v=0.044652355536 dv=9.0e-17|
+top BUILT 1/1/4/6/4 v=0.017641942054|READ 1/1/4/6/4 v=0.017641942054 dv=2.9e-16|
+level BUILT 1/1/6/14/10 v=0.013371131574|READ 1/1/6/14/10 v=0.013371131574 dv=-2.4e-17|
+level-mid BUILT 1/1/7/17/12 v=0.005672599396|READ 1/1/7/17/12 v=0.005672599396 dv=1.1e-17|
+## cw.list.head.1e-6.out
+at-seam BUILT 1/1/6/12/8 v=0.025257739716|READ 1/1/6/12/8 v=0.025257739747 dv=3.1e-11|
+up-far BUILT 1/1/6/12/8 v=0.044650048729|READ 1/1/6/12/8 v=0.044650048815 dv=8.6e-11|
+up-seam BUILT 1/1/6/14/10 v=0.044650048764|READ 1/1/6/14/10 v=0.044650048815 dv=5.1e-11|
+near-seam-1e-7 BUILT 1/1/6/12/8 v=0.025257754716|READ 1/1/6/12/8 v=0.025257754747 dv=3.1e-11|
+near-seam+1e-7 BUILT 1/1/6/12/8 v=0.025257724716|READ 1/1/6/12/8 v=0.025257724747 dv=3.1e-11|
+at-seam-lo BUILT 1/1/6/12/8 v=0.025257739716|READ 1/1/6/12/8 v=0.025257739747 dv=3.1e-11|
+half BUILT 1/1/4/8/6 v=1.232725604197|READ 1/1/4/8/6 v=1.232725604197 dv=2.2e-16|
+near-seam+5e-9 BUILT 1/1/6/12/8 v=0.025257738966|READ 1/1/6/12/8 v=0.025257738997 dv=3.1e-11|
+far-axis BUILT 1/1/6/12/8 v=0.025257739702|READ 1/1/6/12/8 v=0.025257739747 dv=4.6e-11|
+half0 BUILT 1/1/4/8/6 v=1.571110535845|READ 1/1/4/8/6 v=1.571110535845 dv=2.2e-16|
+top BUILT 1/1/4/6/4 v=0.017641941804|READ 1/1/4/6/4 v=0.017641942054 dv=2.5e-10|
+top-1e5 KERNEL boolean: an edge of the second operand meets a face of the other, one of the two a spline (NURBS) or the edge a torus's plane section, where the Boolean cannot count its crossings: it comes too near the face for the Boolean to resolve whether or where it cross|
+top99 BUILT 1/1/4/6/4 v=0.000570800403|READ 1/1/4/6/4 v=0.000570800487 dv=8.4e-11|
+top999 BUILT 1/1/4/6/4 v=0.000018179323|READ 1/1/4/6/4 v=0.000018179327 dv=4.0e-12|
+lean1e-7 BUILT 1/1/6/12/8 v=0.044650048810|READ 1/1/6/12/8 v=0.044650048896 dv=8.6e-11|
+lean1e-9 BUILT 1/1/6/12/8 v=0.044650048730|READ 1/1/6/12/8 v=0.044650048815 dv=8.6e-11|
+top-oneside BUILT 1/1/5/9/6 v=0.000000036251|READ 1/1/5/9/6 v=0.000000036252 dv=1.0e-12|
+lean5e-9 BUILT 1/1/6/12/8 v=0.044650048733|READ 1/1/6/12/8 v=0.044650048819 dv=8.6e-11|
+lean1e-5 BUILT 1/1/6/12/8 v=0.044650056874|ERR step import: entity #322: the length 1.989123673773463e-6 m (step_import::Reading::EdgeSection) lies in the band the file is read at (from the larger of its declared ε_in = 1e-6 m and this run's tolerance 1e-6 m), where how the edge's two surfaces meet is unde|
+turn BUILT 1/1/6/12/8 v=0.044652355445|READ 1/1/6/12/8 v=0.044652355536 dv=9.1e-11|
+pea 
+pea-in 
+thin-one KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(ShortPart) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+thin KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [8.490620083305072e-7, inf] cannot be classified against the ambiguity band (1e-6, 9.999999999999999e-6)|
+pea-near 
+thin-slant 
+level BUILT 1/1/6/14/10 v=0.013371131555|READ 1/1/6/14/10 v=0.013371131539 dv=-1.6e-11|
+level-far BUILT 1/1/6/12/8 v=0.013371130585|READ 1/1/6/12/8 v=0.013371130589 dv=4.5e-12|
+thin4um KERNEL called `Result::unwrap()` on an `Err` value: DescriptionUncertified { edge: Minted, error: SpanMeterCollapsed { verdict: Zero(Classified { margin: MarginDiag(Value(2.085637025711516e-9, Some(Rejection { sign: Some(Zero), passes: Positive }), ZeroWord(0))), ban|
+thin20um KERNEL called `Result::unwrap()` on an `Err` value: DescriptionUncertified { edge: Minted, error: SpanMeterCollapsed { verdict: Zero(Classified { margin: MarginDiag(Value(5.2140903178388344e-8, Some(Rejection { sign: Some(Zero), passes: Positive }), ZeroWord(0))), ba|
+thin100um KERNEL called `Result::unwrap()` on an `Err` value: DescriptionUncertified { edge: Minted, error: Escalated { check: ParamSpanMeter, sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Value(1.3034789829118436e-6, None, ZeroWord(0))), terminal_sliver: false|
+thin100um-l KERNEL called `Result::unwrap()` on an `Err` value: DescriptionUncertified { edge: Minted, error: Escalated { check: ParamSpanMeter, sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Value(1.3034789829118436e-6, None, ZeroWord(0))), terminal_sliver: false|
+level-mid BUILT 1/1/7/17/12 v=0.005672599382|READ 1/1/7/17/12 v=0.005672599381 dv=-2.3e-13|
+level-sweep BUILT 1/1/7/17/12 v=0.199622606575|READ 1/1/7/17/12 v=0.199622606558 dv=-1.7e-11|
+## cw.list.head.1e-9.out
+up-far BUILT 1/1/6/12/8 v=0.044650048815|READ 1/1/6/12/8 v=0.044650048815 dv=7.4e-14|
+at-seam BUILT 1/1/6/12/8 v=0.025257739747|READ 1/1/6/12/8 v=0.025257739747 dv=5.8e-14|
+up-seam BUILT 1/1/6/14/10 v=0.044650048815|READ 1/1/6/14/10 v=0.044650048815 dv=9.0e-14|
+near-seam+1e-7 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566602087751583e-15, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+near-seam-1e-7 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566602089245403e-15, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+at-seam-lo BUILT 1/1/6/12/8 v=0.025257739747|READ 1/1/6/12/8 v=0.025257739747 dv=4.2e-14|
+near-seam+5e-9 BUILT 1/1/6/12/8 v=0.025257738997|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+half BUILT 1/1/4/8/6 v=1.232725604197|READ 1/1/4/8/6 v=1.232725604197 dv=2.2e-16|
+far-axis BUILT 1/1/6/12/8 v=0.025257739747|READ 1/1/6/12/8 v=0.025257739747 dv=4.3e-14|
+half0 BUILT 1/1/4/8/6 v=1.571110535845|READ 1/1/4/8/6 v=1.571110535845 dv=2.2e-16|
+top99 BUILT 1/1/4/6/4 v=0.000570800487|READ 1/1/4/6/4 v=0.000570800487 dv=6.8e-14|
+top BUILT 1/1/4/6/4 v=0.017641942054|READ 1/1/4/6/4 v=0.017641942054 dv=2.1e-13|
+top999 BUILT 1/1/4/6/4 v=0.000018179327|READ 1/1/4/6/4 v=0.000018179327 dv=1.2e-14|
+top-oneside BUILT 1/1/5/9/6 v=0.000000036252|READ 1/1/5/9/6 v=0.000000036252 dv=-4.7e-18|
+lean1e-7 BUILT 1/1/6/12/8 v=0.044650048896|READ 1/1/6/12/8 v=0.044650048896 dv=-3.0e-15|
+top-1e5 BUILT 1/1/4/6/4 v=0.000000018233|READ 1/1/4/6/4 v=0.000000018233 dv=-1.3e-15|
+lean1e-5 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [2.109586796138067e-13, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+lean1e-9 BUILT 1/1/6/12/8 v=0.044650048815|ERR step import: entity #921: the length 1.0000000272292198e-9 m (step_import::Reading::EdgeSection) lies in the band the file is read at (from the larger of its declared ε_in = 1e-9 m and this run's tolerance 1e-9 m), where how the edge's two surfaces meet is und|
+lean5e-9 BUILT 1/1/6/12/8 v=0.044650048819|ERR step import: entity #921: the length 2.8322725276197502e-9 m (step_import::Reading::EdgeSection) lies in the band the file is read at (from the larger of its declared ε_in = 1e-9 m and this run's tolerance 1e-9 m), where how the edge's two surfaces meet is und|
+turn BUILT 1/1/6/12/8 v=0.044652355536|READ 1/1/6/12/8 v=0.044652355536 dv=8.4e-14|
+pea BUILT 2/2/8/12/8 v=0.019538969485|READ 2/2/8/12/8 v=0.019538969485 dv=-2.7e-13|
+pea-in BUILT 1/1/6/12/8 v=0.008016235167|READ 1/1/6/12/8 v=0.008016235167 dv=-2.3e-15|
+thin-one KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [5.432631694292516e-10, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+pea-near BUILT 1/1/4/6/4 v=0.045347630676|READ 1/1/4/6/4 v=0.045347630675 dv=-4.4e-13|
+thin BUILT 1/1/6/14/10 v=0.003512665603|READ 1/1/6/14/10 v=0.003512665603 dv=-1.4e-13|
+thin-slant BUILT 1/1/6/14/10 v=0.008781664008|READ 1/1/6/14/10 v=0.008781664008 dv=-2.1e-13|
+level BUILT 1/1/6/14/10 v=0.013371131574|READ 1/1/6/14/10 v=0.013371131574 dv=6.1e-15|
+level-far BUILT 1/1/6/12/8 v=0.013371130596|READ 1/1/6/12/8 v=0.013371130596 dv=-1.4e-14|
+thin4um KERNEL called `Result::unwrap()` on an `Err` value: DescriptionUncertified { edge: Minted, error: Escalated { check: ParamSpanMeter, sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Value(2.085637025711516e-9, None, ZeroWord(0))), terminal_sliver: false,|
+thin20um KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(TurnsBack) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+thin100um KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(TurnsBack) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+thin100um-l KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(TurnsBack) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+level-mid BUILT 1/1/7/17/12 v=0.005672599396|READ 1/1/7/17/12 v=0.005672599396 dv=8.7e-15|
+level-sweep BUILT 1/1/7/17/12 v=0.199622605962|READ 1/1/7/17/12 v=0.199622605962 dv=-1.8e-14|
+## cw.list.main.1e-9.out
+at-seam BUILT 1/1/6/12/8 v=0.025257739747|ERR step import: edge #1801: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+up-far BUILT 1/1/6/12/8 v=0.044650048815|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+up-seam BUILT 1/1/6/14/10 v=0.044650048815|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+near-seam+1e-7 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566602087751583e-15, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+near-seam-1e-7 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566602089245403e-15, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+at-seam-lo BUILT 1/1/6/12/8 v=0.025257739747|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+near-seam+5e-9 BUILT 1/1/6/12/8 v=0.025257738997|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+half BUILT 1/1/4/8/6 v=1.232725604197|ERR step import: edge #127: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+far-axis BUILT 1/1/6/12/8 v=0.025257739747|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+half0 BUILT 1/1/4/8/6 v=1.571110535845|ERR step import: edge #137: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+top99 BUILT 1/1/4/6/4 v=0.000570800487|ERR step import: edge #67: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+top BUILT 1/1/4/6/4 v=0.017641942054|ERR step import: edge #65: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+top999 BUILT 1/1/4/6/4 v=0.000018179327|ERR step import: edge #67: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+top-oneside BUILT 1/1/5/9/6 v=0.000000036252|ERR step import: edge #932: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+lean1e-7 BUILT 1/1/6/12/8 v=0.044650048896|READ 1/1/6/12/8 v=0.044650048896 dv=-3.0e-15|
+lean1e-9 BUILT 1/1/6/12/8 v=0.044650048815|ERR step import: entity #921: the length 1.0000000272292198e-9 m (step_import::Reading::EdgeSection) lies in the band the file is read at (from the larger of its declared ε_in = 1e-9 m and this run's tolerance 1e-9 m), where how the edge's two surfaces meet is und|
+top-1e5 BUILT 1/1/4/6/4 v=0.000000018233|ERR step import: edge #67: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+lean1e-5 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [2.109586796138067e-13, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+lean5e-9 BUILT 1/1/6/12/8 v=0.044650048819|ERR step import: entity #921: the length 2.8322725276197502e-9 m (step_import::Reading::EdgeSection) lies in the band the file is read at (from the larger of its declared ε_in = 1e-9 m and this run's tolerance 1e-9 m), where how the edge's two surfaces meet is und|
+turn BUILT 1/1/6/12/8 v=0.044652355536|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+pea BUILT 2/2/8/12/8 v=0.019538969485|ERR step import: edge #67: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+pea-in BUILT 1/1/6/12/8 v=0.008016235167|ERR step import: edge #65: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+thin-one KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [5.432631694292516e-10, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+pea-near BUILT 1/1/4/6/4 v=0.045347630676|ERR step import: edge #65: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that |
+thin BUILT 1/1/6/14/10 v=0.003512665603|ERR step import: edge #1831: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+thin-slant BUILT 1/1/6/14/10 v=0.008781664008|ERR step import: edge #1987: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+level BUILT 1/1/6/14/10 v=0.013371131574|ERR step import: edge #2519: an edge on a wall's own curve whose printed curve runs back along it at its middle, where its sense is read, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: an edge|
+level-far BUILT 1/1/6/12/8 v=0.013371130596|READ 1/1/6/12/8 v=0.013371130596 dv=-1.4e-14|
+thin4um KERNEL called `Result::unwrap()` on an `Err` value: DescriptionUncertified { edge: Minted, error: Escalated { check: ParamSpanMeter, sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Value(2.085637025711516e-9, None, ZeroWord(0))), terminal_sliver: false,|
+thin20um KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(TurnsBack) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+thin100um KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(TurnsBack) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+thin100um-l KERNEL body is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(1v1), loop: LoopKey(1v1), parts: [Edge(EdgeKey(6v1)), Edge(EdgeKey(6v1))], why: NoParts(TurnsBack) }, LoopSelfMeetingUndecided { face: FaceKey(2v1), loop: LoopKey(2v|
+level-mid BUILT 1/1/7/17/12 v=0.005672599396|ERR step import: edge #1603: an edge on a wall's own curve whose printed curve runs back along it at its middle, where its sense is read, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: an edge|
+level-sweep BUILT 1/1/7/17/12 v=0.199622605962|ERR step import: entity #2663: an edge whose printed curve runs against its own ends: its end reads at or before its start on the curve the import builds, which runs with the printed one. Recourse: re-export the file|
+## cw.ms.head.1e-9.out
+ms-seam2 BUILT 1/1/6/12/8 v=0.017763795427|MV y,0.05,0.05 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: two branches of the section lie equally near the edge. There is no way through yet|MV y,0.05,0.1 ERR a corner of the face moves 0.05 m past the end of the curve of an edge beside it, and the offset does not lengthen that curve. There is no way through yet|MV y,0.05,0.04 1/
+ms-zero BUILT 1/1/6/12/8 v=0.025257739747|MV y,0,0.1 ERR a corner of the face moves 0.1 m past the end of the curve of an edge beside it, and the offset does not lengthen that curve. There is no way through yet|MV y,0,-0.05 1/1/6/12/8 v=0.017763795427|READ 1/1/6/12/8 v=0.025257739747 dv=5.8e-14|
+ms-seam BUILT 1/1/6/14/10 v=0.044650048815|MV y,0.17,-0.17 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: two branches of the section lie equally near the edge. There is no way through yet|MV y,0.17,-0.16 1/1/6/14/10 v=0.020892260901|MV y,-0.13,0.3 1/1/6/14/10 v=0.085676119036|MV y,0.17,0.2 1/1/6/14/10 v=0.072316702716|READ 1/1/6/14/10 v=0.044650048815 dv=9.0e-14|
+## cw.mt.head.1e-9.out
+mt-ref0 BUILT 1/1/6/12/8 v=0.019392309067|READ 1/1/6/12/8 v=0.019392309067 dv=3.2e-14|
+mt-ref.01 BUILT 1/1/6/14/10 v=0.020892260901|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+mt-ref-.05 BUILT 1/1/6/14/10 v=0.032751684067|READ 1/1/6/14/10 v=0.032751684067 dv=7.0e-14|
+mt-ref.37 BUILT 1/1/6/14/10 v=0.072316702716|READ 1/1/6/14/10 v=0.072316702716 dv=1.4e-13|
+## cw.mv.head.1e-9.out
+m-side BUILT 1/1/6/12/8 v=0.044650048815|MV y,0.17,0.1 1/1/6/12/8 v=0.058906917395|MV y,0.17,-0.17 1/1/6/12/8 v=0.019392309067|MV y,0.17,0.3 1/1/6/12/8 v=0.084526851593|MV y,0.17,0.5 1/1/6/12/8 v=0.103654273237|READ 1/1/6/12/8 v=0.044650048815 dv=7.4e-14|
+m-round BUILT 1/1/4/6/4 v=0.369817681258|MV y,0.17,0.1 1/1/4/6/4 v=0.429366491241|MV y,0.17,0.3 ERR a corner of the face moves 0.13 m past the end of the curve of an edge beside it, and the offset does not lengthen that curve. There is no way through yet|MV y,0.17,-0.3 1/1/4/6/4 v=0.200064075702|MV y,0.17,-0.8 1/1/4/6/4 v=0.002943267361|MV y,0.17,-0.17 1/1/4/6/4 v=0.271311438261|MV y,0.17,0.9 ERR a corner of the face
+m-slant BUILT 1/1/4/8/6 v=0.102428337015|MV y,-0.1,-0.02 1/1/4/8/6 v=0.100084198119|MV y,-0.1,-0.05 1/1/4/8/6 v=0.096561063702|MV y,-0.1,-0.15 ERR an offset of -0.15 m moves a corner of the face to or past the far end of an edge at it, which would leave that edge no length. Recourse: use an offset shorter than that edge|MV y,-0.1,-0.3 ERR an offset of -0.3 m moves a corner of the face to or past the far end of an edg
+m-slantL BUILT 1/1/5/9/6 v=0.003305751104|MV y,0.1,0.05 1/1/5/9/6 v=0.006876887760|MV y,0.1,-0.05 1/1/5/9/6 v=0.001024791057|MV y,0.1,-0.15 ERR the move carries two corners of a face past each other along the edge between them. Recourse: use a smaller offset|MV y,0.1,-0.2 ERR the move carries two corners of a face past each other along the edge between them. Recourse: use a smaller offset|READ 1/1/5/9/6 v=0.003305751
+m-slantR BUILT 1/1/6/14/10 v=0.011749514917|MV y,0.1,0.05 1/1/6/14/10 v=0.017855474964|MV y,0.1,0.15 ERR two edges move one corner of the face to points 0.3794172129 m apart, so the corner has no one place to go. There is no way through yet|MV y,0.1,0.3 ERR two edges move one corner of the face to points 0.3582096981 m apart, so the corner has no one place to go. There is no way through yet|MV y,0.1,-0.05 1/1/6/14/10
+m-pea1 BUILT 1/1/4/6/4 v=0.001753249576|MV y,0.3,0.1 ERR two edges move one corner of the face to points 2.1994776548 m apart, so the corner has no one place to go. There is no way through yet|MV y,0.3,0.05 1/1/4/6/4 v=0.009769484743|MV y,0.3,-0.05 ERR a corner of the face has no place on an edge beside it: with an offset of -0.05 m the edge turns back through the face's old plane before it reaches the new one. Recou
+m-pea BUILT 2/2/8/12/8 v=0.019538969485|MV y,0.25,0.1 ERR two edges move one corner of the face to points 2.2708613677 m apart, so the corner has no one place to go. There is no way through yet|MV y,0.25,0.03 2/2/8/12/8 v=0.026427603819|MV y,0.25,-0.1 ERR a corner of the face has no place on an edge beside it: with an offset of -0.1 m the edge turns back through the face's old plane before it reaches the new one. Rec
+## cw.mv.main.1e-9.out
+m-side BUILT 1/1/6/12/8 v=0.044650048815|MV y,0.17,0.1 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.17,-0.17 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.17,0
+m-round BUILT 1/1/4/6/4 v=0.369817681258|MV y,0.17,0.1 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.17,0.3 ERR a corner of the face moves 0.13 m past the end of the curve of an edge beside it, and the offset does not lengthen that curve. There is no way through yet|MV y,0.17,-0.3 ERR the 
+m-slant BUILT 1/1/4/8/6 v=0.102428337015|MV y,-0.1,-0.02 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,-0.1,-0.05 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,-0.1
+m-slantR BUILT 1/1/6/14/10 v=0.011749514917|MV y,0.1,0.05 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.1,0.15 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.1,0
+m-slantL BUILT 1/1/5/9/6 v=0.003305751104|MV y,0.1,0.05 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.1,-0.05 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.1,-0
+m-pea1 BUILT 1/1/4/6/4 v=0.001753249576|MV y,0.3,0.1 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.3,0.05 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.3,-0.05 
+m-pea BUILT 2/2/8/12/8 v=0.019538969485|MV y,0.25,0.1 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.25,0.03 ERR the offset flat face meets a spline neighbour along a curve the kernel cannot state: the moved plane cuts the wall in more than one row. There is no way through yet|MV y,0.25,-0.
+## cw.sl2.head.1e-9.out
+n-lvl2 BUILT 1/1/6/14/10 v=0.006349766185|READ 1/1/6/14/10 v=0.006349766185 dv=-3.9e-15|
+n-lvl BUILT 1/1/6/14/10 v=0.006002151684|READ 1/1/6/14/10 v=0.006002151684 dv=-8.5e-16|
+n-lvl3 BUILT 1/1/6/14/10 v=0.002866936180|ERR step import: entity #1907: a built spline carrier whose end does not project onto it|
+n-lvl4 BUILT 1/1/6/12/8 v=0.002343619083|ERR step import: entity #1030: a built spline carrier whose end does not project onto it|
+## cw.sl2.main.1e-9.out
+n-lvl BUILT 1/1/6/14/10 v=0.006002151684|ERR step import: edge #2417: an edge on a wall's own curve whose printed curve runs back along it at its middle, where its sense is read, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: an edge|
+n-lvl2 BUILT 1/1/6/14/10 v=0.006349766185|READ 1/1/6/14/10 v=0.006349766185 dv=-3.9e-15|
+n-lvl3 BUILT 1/1/6/14/10 v=0.002866936180|ERR step import: edge #1044: an edge on a wall's own curve whose printed curve runs back along it at its middle, where its sense is read, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that would: an edge|
+n-lvl4 BUILT 1/1/6/12/8 v=0.002343619083|ERR step import: entity #1030: a built spline carrier whose end does not project onto it|
+## cw.sm.head.1e-9.out
+s-sR.01 BUILT 1/1/6/14/10 v=0.003938718804|ERR step import: entity #922: a built spline carrier whose end does not project onto it|
+s-sR.005 BUILT 1/1/6/14/10 v=0.003625366816|ERR step import: entity #922: a built spline carrier whose end does not project onto it|
+s-sR.02 BUILT 1/1/6/14/10 v=0.004603621101|ERR step import: entity #922: a built spline carrier whose end does not project onto it|
+s-r.01 BUILT 1/1/6/14/10 v=0.016451151114|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+s-sR.03 BUILT 1/1/6/14/10 v=0.005319404982|READ 1/1/6/14/10 v=0.005319404982 dv=-2.6e-14|
+s-sR-.01 BUILT 1/1/6/14/10 v=0.008987718804|ERR step import: entity #2663: a built spline carrier whose end does not project onto it|
+s-r.0001 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1567265410743598e-9, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+s-r1e-5 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566667819349906e-11, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+s-r1e-6 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566608063323137e-13, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+s-r-.01 BUILT 1/1/6/14/10 v=0.016451151114|ERR step import: entity #2660: a built spline carrier whose end does not project onto it|
+s-r.002 BUILT 1/1/6/14/10 v=0.015251198896|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+## cw.sm.main.1e-9.out
+s-sR.01 BUILT 1/1/6/14/10 v=0.003938718804|ERR step import: edge #1797: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-sR.02 BUILT 1/1/6/14/10 v=0.004603621101|ERR step import: edge #1797: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-sR.005 BUILT 1/1/6/14/10 v=0.003625366816|ERR step import: edge #1797: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-sR.03 BUILT 1/1/6/14/10 v=0.005319404982|ERR step import: edge #1797: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-r.01 BUILT 1/1/6/14/10 v=0.016451151114|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-sR-.01 BUILT 1/1/6/14/10 v=0.008987718804|ERR step import: edge #1797: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-r.0001 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1567265410743598e-9, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+s-r1e-5 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566667819349906e-11, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+s-r.002 BUILT 1/1/6/14/10 v=0.015251198896|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+s-r1e-6 KERNEL boolean: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [1.1566608063323137e-13, inf] cannot be classified against the ambiguity band (1e-9, 1e-8)|
+s-r-.01 BUILT 1/1/6/14/10 v=0.016451151114|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+## cw.sn.head.1e-9.out
+n-.05 BUILT 1/1/6/14/10 v=0.022445143601|READ 1/1/6/14/10 v=0.022445143601 dv=2.9e-14|
+n-.02 BUILT 1/1/6/14/10 v=0.017950813396|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+n-.03 BUILT 1/1/6/14/10 v=0.019449895039|READ 1/1/6/14/10 v=0.019449895039 dv=2.5e-14|
+n-clear.005 BUILT 1/1/6/12/8 v=0.014201205297|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+n-clear-.005 BUILT 1/1/6/12/8 v=0.014201205297|ERR step import: entity #1795: a built spline carrier whose end does not project onto it|
+n-clear.01-.02 BUILT 1/1/6/12/8 v=0.001499662282|ERR step import: entity #921: a built spline carrier whose end does not project onto it|
+## cw.sn.main.1e-9.out
+n-.05 BUILT 1/1/6/14/10 v=0.022445143601|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+n-.02 BUILT 1/1/6/14/10 v=0.017950813396|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+n-.03 BUILT 1/1/6/14/10 v=0.019449895039|ERR step import: edge #1795: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane tha|
+n-clear.005 BUILT 1/1/6/12/8 v=0.014201205297|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+n-clear.01-.02 BUILT 1/1/6/12/8 v=0.001499662282|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+n-clear-.005 BUILT 1/1/6/12/8 v=0.014201205297|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+n-clear.02 BUILT 1/1/6/12/8 v=0.011951585165|ERR step import: edge #930: the section of its nurbs and its plane near it, read at the file's band: the moved plane cuts the wall in more than one row, which the kernel does not yet construct (no value the file printed stands in for a construction); the lane that|
+## cw.vb.head.1e-9.out
+b-round.97 BUILT 1/1/4/6/4 v=0.002943267361|READ 1/1/4/6/4 v=0.002943267361 dv=1.2e-13|
+b-round.47 BUILT 1/1/4/6/4 v=0.200064075702|READ 1/1/4/6/4 v=0.200064075703 dv=5.6e-13|
+b-round.07 BUILT 1/1/4/6/4 v=0.429366491241|READ 1/1/4/6/4 v=0.429366491242 dv=8.0e-13|
+b-side0 BUILT 1/1/6/12/8 v=0.019392309067|READ 1/1/6/12/8 v=0.019392309067 dv=3.1e-14|
+b-side.27 BUILT 1/1/6/12/8 v=0.058906917395|READ 1/1/6/12/8 v=0.058906917395 dv=1.0e-13|
+b-round.34 BUILT 1/1/4/6/4 v=0.271311438261|READ 1/1/4/6/4 v=0.271311438262 dv=6.2e-13|
+b-side.67 BUILT 1/1/6/12/8 v=0.103654273237|READ 1/1/6/12/8 v=0.103654273237 dv=2.3e-13|
+b-side.47 BUILT 1/1/6/12/8 v=0.084526851593|READ 1/1/6/12/8 v=0.084526851593 dv=1.6e-13|
+b-sl-.12 BUILT 1/1/4/8/6 v=0.104767624722|READ 1/1/4/8/6 v=0.104767624721 dv=-1.3e-12|
+b-sl-.05 BUILT 1/1/4/8/6 v=0.096561063702|READ 1/1/4/8/6 v=0.096561063701 dv=-1.2e-12|
+b-sl-.08 BUILT 1/1/4/8/6 v=0.100084198119|READ 1/1/4/8/6 v=0.100084198118 dv=-1.3e-12|
+b-sl-.15 BUILT 1/1/4/8/6 v=0.108265257109|READ 1/1/4/8/6 v=0.108265257108 dv=-1.3e-12|
+b-sR.05 BUILT 1/1/6/14/10 v=0.006903378260|READ 1/1/6/14/10 v=0.006903378260 dv=-2.7e-14|
+b-sR.15 BUILT 1/1/7/17/12 v=0.017531283259|READ 1/1/7/17/12 v=0.017531283259 dv=-8.4e-14|
+b-sR.01 BUILT 1/1/6/14/10 v=0.003938718804|ERR step import: entity #922: a built spline carrier whose end does not project onto it|
+b-sL.05 BUILT 1/1/5/9/6 v=0.006876887760|READ 1/1/5/9/6 v=0.006876887760 dv=-2.0e-13|
+b-sR.25 BUILT 1/1/7/17/12 v=0.029050119815|READ 1/1/7/17/12 v=0.029050119815 dv=-1.8e-13|
+b-pea1.25 BUILT 1/1/4/6/4 v=0.009769484743|READ 1/1/4/6/4 v=0.009769484742 dv=-1.3e-13|
+b-pea.22 BUILT 2/2/8/12/8 v=0.033316238154|READ 2/2/8/12/8 v=0.033316238153 dv=-3.5e-13|
