@@ -9,7 +9,7 @@ use crate::real::{Bounds as _, CertifiedEnclosure as _, Real};
 use crate::spline::SpanLocate as _;
 use crate::test_support::RawEnds as _;
 use crate::tolerance::Tol;
-use crate::{Interval, size::le_zero};
+use crate::{Interval, RestsOn, size::le_zero};
 
 fn lit(x: f64) -> S {
     S::from_f64(x)
@@ -229,14 +229,17 @@ fn a_remainder_is_bounded_by_the_arm_every_member_takes() {
         let t = (x + lit(0.5)) - x;
         let most = t.select_le_zero(lit(100.0), x);
         assert!(most.value().hi() >= 100.0, "made of both arms");
-        for read in certified_reads(most.left_out()) {
+        for read in certified_reads(most.left_out(|| RestsOn::unbounded([x]))) {
             let (lo, hi) = read.expect("a bounded remainder certifies");
             let (lo, hi) = (f64::from_bits(lo), f64::from_bits(hi));
             assert!(lo <= -1.0 && 1.0 <= hi, "[{lo}, {hi}] holds each member's");
             assert!(lo > -1.0 - 1e-12 && hi < 1.0 + 1e-12, "[{lo}, {hi}]");
         }
         let nowhere = (-x - lit(1.0)).sqrt();
-        assert_eq!(certified_reads(nowhere.left_out()), [None; 4]);
+        assert_eq!(
+            certified_reads(nowhere.left_out(|| RestsOn::unbounded([x]))),
+            [None; 4]
+        );
     });
 }
 

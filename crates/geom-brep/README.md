@@ -155,6 +155,8 @@ no tube is needed (`intersect::tube_bounds`).
   bound, since a change below ε in the surfaces can move that curve much
   farther than ε, or remove it. The figure describes the pair and says
   nothing against the edge, so it is stated and nothing refuses on it.
+  So the distance certifies an edge and does not say where it is: its
+  selector does ("Edge descriptions").
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -1954,11 +1956,12 @@ are derived from it.
 **Which curve of the two surfaces is it?** The description's *selector*
 says, and it depends on whether the curve is known in advance.
 
-- **Structural**: a closed form, such as the line where a plane meets a
-  cylinder, the circle where two coaxial surfaces meet, or a row of a
-  swept wall. A construction that knows the curve states it. An import
-  finds the same closed form from the same surfaces, so a native body
-  and its imported copy agree. The row along which a blend's band meets
+- **Structural**: a closed form, such as a line in two planes, the line
+  where a plane meets a cylinder, the circle where two coaxial surfaces
+  meet, or a row of a swept wall. It is stated by its image in each
+  chart, and no angle is read to choose it. A construction that knows
+  the curve states it. An import finds the same closed form from the
+  same surfaces, so a native body and its imported copy agree. The row along which a blend's band meets
   its support is one, named by the band and the support's place in its
   description (C7). *Not yet*: an import finds no such row.
 - **A witness**: a point on the branch, where the curve has to be found

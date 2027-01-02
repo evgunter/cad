@@ -70,16 +70,16 @@ pub use ::profile::{lift, path};
 
 // The lattice: authoring states, targets, the closed-carrier verbs.
 pub use ::profile::{
-    ArcCarrierScalar, ArcData, ArcForm, ArcLeg, ArcLen, ArcMode, ArcSide, ArrivesTangent, AtX, AtY,
-    Bulge, Center, ChainShape, ClosedLoop, Closer, CoordinateAxis, CoordinateMissed, CornerReason,
-    CornerRefusal, CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, End, FormLowered,
-    FormTarget, HalfTurnRadius, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault,
-    PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PenAt, Radius, ReadAs,
-    Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, SpecForms, Start, Step, StepForm, StraightTarget, Stretched, Sweep, Takes,
-    Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
-    chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle, replay,
-    start,
+    ArcCarrierScalar, ArcData, ArcForm, ArcLeg, ArcLen, ArcMode, ArcSide, ArrivesTangent,
+    AskedCorner, AtX, AtY, Bulge, Center, ChainShape, ClosedLoop, Closer, CoordinateAxis,
+    CoordinateMissed, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy,
+    EllipseLeg, End, FormLowered, FormTarget, HalfTurnRadius, LegFit, LeveredTurn, LineTarget,
+    OntoTarget, Open, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
+    PathNoCornerReason, PenAt, Radius, ReadAs, Recourse, Refused, ReplayError, ReplayErrorKind,
+    Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, SpecForms, Start, Step, StepForm,
+    StraightTarget, Stretched, Sweep, Takes, Target, TargetKind, TipState, TurnLever, Verb, Via,
+    Vocabulary, arc_specs_at, chain_shape, chain_so_far, chain_states, circle, circle_split,
+    ellipse, path_shape, rectangle, replay, start,
 };
 // A direction as `arc_onto`'s target writes it, and the target.
 pub use ::profile::{DirectedTarget, Direction, StartArrives, angle, toward};
@@ -89,6 +89,11 @@ pub use ::profile::{DirectedTarget, Direction, StartArrives, angle, toward};
 pub use ::profile::path::{
     ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
     TangentIncoming, ViaArrival, ViaArrivalStart,
+};
+// The one fillet verb's two sides, typed and as a step stores them.
+pub use ::profile::{
+    Ahead, Along, Arc, ArcArrival, ArrivingRadius, ArrivingVia, EndsAt, FilletArrival, FilletFrom,
+    FilletIncoming, FilletTo, FromForm, Line, LineArrival, Rounding, Rounds, ToForm,
 };
 // A path: a chain that ends open at a leg end (`PartialPath::end`),
 // the chain it lowers to and what that chain reads as, and its replay

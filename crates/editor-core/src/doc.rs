@@ -3362,6 +3362,19 @@ impl<P> Doc<P> {
         })
     }
 
+    /// **How many indices a read of one body takes on `var`**: its
+    /// family's ([`Self::member_rank`]), and none where `var` is a source,
+    /// however far down, of one member already.
+    pub(crate) fn indices_to_one(&self, var: VarId) -> usize
+    where
+        P: crate::program::ProfilePayload,
+    {
+        if self.through_sources(var).is_indexed() {
+            return 0;
+        }
+        self.member_rank(var).unwrap_or(0)
+    }
+
     /// **The variable `node`'s first port defines** ([`Self::output`]
     /// at port `0`), if `node` is live and has a port.
     #[must_use]
@@ -4484,14 +4497,14 @@ pub(crate) fn witness_site_fault<P>(doc: &Doc<P>, node: RecipeNodeId) -> Option<
     }
 }
 
-/// **The recorded ε's admission rule**: the run's own, at the K the ε
-/// would run at, whose home is [`geom_core::tolerance::eps_admissible`].
+/// **The recorded ε's admission rule**: the run's own, at the run's K,
+/// whose home is [`geom_core::tolerance::eps_admissible`].
 /// Asked by the edit door that records an ε
 /// ([`crate::DocEdit::SetTolerance`]) and by the save/load validator's
 /// snapshot walk, so the two doors and the run's commitment cannot
 /// disagree.
-pub(crate) fn epsilon_admissible(eps: f64) -> bool {
-    geom_core::tolerance::eps_admissible(eps)
+pub(crate) fn epsilon_admissible(eps: f64, tol: Tol) -> bool {
+    geom_core::tolerance::eps_admissible(eps, tol)
 }
 
 /// The strict ancestors of `from` in ONE document, visited depth-first
