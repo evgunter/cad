@@ -57,9 +57,10 @@
 //! needs of it there, and the dual side adds the tangent of the equation
 //! that the caller says it solves.
 
+use geom_core::interval::certified_lo;
 use geom_core::k_stats::{detached, prove, sealed, splice, splice_superseded};
 use geom_core::solved::{CandidateBound, Checked, Unadmitted, decide_admit};
-use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Dual, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
 
 geom_core::decisions! {
     /// **What a foot's search and its check decide** (module docs).
@@ -614,9 +615,7 @@ fn one_root<V: Decide<Value = V>>(
 ) -> bool {
     slope_bounds(reads, q, jet, half, t)
         .into_iter()
-        .any(|bound| {
-            (bound.structure_ends().map(geom_core::Ends::pair)).is_some_and(|(lo, _)| lo > 0.0)
-        })
+        .any(|bound| certified_lo(bound) > 0.0)
 }
 
 /// **Bounds on the residual's slope within `half` of `t`**: two that it falls by at least,
@@ -629,19 +628,30 @@ fn one_root<V: Decide<Value = V>>(
 ///   `half·(3va + jg)` of what it is at `t`.
 /// - Where no `j` is known, it is at least `|C′|² − ag`, with `|C′|` at least
 ///   what it is at `t` less `a·half`.
+///
+/// Each number read enters as the interval that it certifies, and where there is none as
+/// poison, which the bounds that read it then are.
 fn slope_bounds<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
     jet: (Point3<V>, Vec3<V>, Vec3<V>),
     half: f64,
     t: f64,
-) -> [V; 3] {
+) -> [Interval; 3] {
+    let held = |x: V| {
+        let ends = x.structure_ends().map(geom_core::Ends::pair);
+        let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
+        Interval::from_bounds(lo, hi)
+    };
     let [v, a, j] = (reads.rates_hi)(t - half, t + half);
-    let (_, fall) = foot_equation(q, jet);
-    let half = V::from_f64(half);
-    let g = (q - jet.0).norm() + v * half;
-    let change = half * (V::from_f64(3.0) * v * a + j * g);
-    let slowest = (jet.1.norm() - a * half).max(V::zero());
+    let (v, a, j) = (held(v), held(a), held(j));
+    let fall = held(foot_equation(q, jet).1);
+    let (off, speed) = (held((q - jet.0).norm()), held(jet.1.norm()));
+    // from_f64: concrete — a width the search chose, exact as it stands
+    let half = Interval::from_f64(half);
+    let g = off + v * half;
+    let change = half * (Interval::from_f64(3.0) * v * a + j * g);
+    let slowest = (speed - a * half).max(Interval::zero());
     [fall - change, slowest.powi(2) - a * g, -fall - change]
 }
 

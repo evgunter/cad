@@ -2,8 +2,9 @@
 id: a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up
 kind: issue
 title: Over a box, a foot's bracket is found by trying each width from one unit up, and forty of them climb the symbolic ladder to no answer
-status: review
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
 priority: P1
 cost: M
 branch: ovoid/plane-instance
@@ -35,22 +36,18 @@ does; where not, go up as today. The tries over the first, second and third driv
 three widths of box, fell from 1,318 to 88 for the straight-sided shape and from 871 to 53 for the
 half ellipse. Every drive that ended both ways had the same leaves certified and refused.
 
-It gives the bracket that today's search gives wherever every width past a proved one is proved
-too. That is not so of the widest, which can reach past the next root.
+That guess alone is not enough, as the reviews of PR 11952 showed. Near a centre of curvature the
+slope at a place says nothing of the slope beside it. So the search could start past the next root,
+and then refuse a foot, or close on another.
 
-**As built, and compared with the search from one unit up.** Both ran on every bracket that the
-`ci` suites of `geom`, `geom-brep`, `profile`, `sweep` and `topo` ask for, 13,055 of them, and no
-bracket differed. The tries fell from 138,085 to 25,653. `editor-core`'s fast suite asks for none.
-The drives above now take 0.5, 0.7, 0.9 and 2.6 s, unoptimised, with the receipts they had.
+**As built.** The search rests on the guess only where bounds on the carrier's derivatives prove the
+residual's slope one sign across the bracket, so that it holds one root at most (`one_root`). Else
+it tries every width in turn. `geom`, `geom-brep` and `profile` ask for 7,430 brackets in their `ci`
+suites, and the two searches agree on each, in 25,995 tries for 80,663. The drives keep the time that the
+guess gave them.
 
-A search that proves no bracket stops early in two cases. Where the residual's box is wider than
-the widest bracket reaches, that bracket is the one try. Where the candidate is a held end with
-the residual's sign open there, every bracket ends at that place, so the sign is asked once.
-**Left:** a held end whose sign is decided, with no root beside it inside the hold, still tries
-every width. Where one was looked at, in `geom-brep`, the plain intervals decided every try.
-
-**Before it:** a search that proves no bracket at all, which spends all 48. The sketch of
-a plate with a half ellipse let into it has 12 such searches in three drives, some over a second each.
+**Left**, at `a-foots-search-tries-every-width-where-no-bound-holds-its-slopes-sign`: the places where
+no such bound holds, and a held end with no root beside it.
 
 `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
 has this loop too, for what it leaves on the record.

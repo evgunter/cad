@@ -778,7 +778,7 @@ fn no_foot_that_some_width_proves_is_refused() {
                                 assert!(a <= c && c <= b, "{what}, and [{a}, {b}] is proved");
                                 let (at, end) = found.bracket();
                                 let about = first_proved(&residual, c, hold);
-                                let (_, (lo, hi), _) = about.expect("found about it");
+                                let (_, (lo, hi), _) = about.unwrap();
                                 assert!(end - at <= 4.1 * (hi - lo), "{what}, and [{lo}, {hi}]");
                             }
                             (FootSearch::Farthest { .. }, Some((.., false))) => told[1] += 1,
