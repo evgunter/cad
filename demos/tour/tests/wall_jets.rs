@@ -1,5 +1,4 @@
-//! **The tour's rational walls against themselves**
-//! (`work/clear/rect-jet-forms-the-rational-derivative-in-the-absolute-frame.md`):
+//! **The tour's rational walls against themselves**:
 //! `lily_leaf_a`'s lens blade and the rim-tangent loft are lofted and swept
 //! over rational section arcs, so the injectivity question's monotone
 //! arm reads each wall through a rational net's derivative over a cell
@@ -99,44 +98,38 @@ fn class<W>(verdict: &BoundVerdict<W>) -> &'static str {
     }
 }
 
-/// At `f64`; at `Interval` the blade does not build, as the
-/// rim-tangent loft's row below says. The `Interval` twin of its walls is
-/// `self_intersection_proves_injectivity`'s lens walls row, on the `f64`
-/// body's carriers held as points.
+/// At `f64`. At `Interval` the blade does not build: its sections are
+/// spaced by their measured chords, so its loft's averaged knots are not
+/// points, which `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`
+/// owns. The refusal is pinned, so the row goes red when that lands and the
+/// `Interval` walls can be asked. Until then their twin is
+/// `self_intersection_proves_injectivity`'s lens walls row.
 #[test]
 fn the_lily_blades_walls_hold_against_themselves() {
     each_wall_holds("lily_leaf_a", &leaf_a::<f64>(leaf_a_plan(), tol()));
+    let refusal = std::panic::catch_unwind(|| leaf_a::<Interval>(leaf_a_plan(), tol()))
+        .err()
+        .and_then(|e| e.downcast::<String>().ok());
     assert!(
-        refuses_its_carrier_weights(|| leaf_a::<Interval>(leaf_a_plan(), tol())),
-        "lily_leaf_a at Interval refuses its arc section's carrier weights; once it builds, \
-         ask its walls here"
+        refusal
+            .as_ref()
+            .is_some_and(|m| m.contains("CarrierKnotNotAPoint")),
+        "lily_leaf_a at Interval refuses its averaged knot; once it builds, ask its walls here. \
+         Got {refusal:?}"
     );
 }
 
-/// Whether `build` panics on the arc section's non-point carrier weights.
-fn refuses_its_carrier_weights<R>(build: impl FnOnce() -> R + std::panic::UnwindSafe) -> bool {
-    std::panic::catch_unwind(build)
-        .err()
-        .and_then(|e| e.downcast::<String>().ok())
-        .is_some_and(|m| m.contains("CarrierWeightNotAPoint"))
-}
-
-/// At `f64`. At `Interval` the loft does not build: its arc section's
-/// carrier weights are not points, which
-/// `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`
-/// owns; the refusal is pinned, so the row goes red when that lands and
-/// the `Interval` walls can be asked.
+/// At both scalars, the loft built at each: a sweep's stations are evenly
+/// spaced, so its knots are stated shares and are points.
 #[test]
 fn the_rim_tangent_lofts_walls_hold_against_themselves() {
     each_wall_holds(
         "the rim-tangent loft",
         &rim_tangent_loft::<f64>(tol()).into_body(),
     );
-    let refused = refuses_its_carrier_weights(|| rim_tangent_loft::<Interval>(tol()));
-    assert!(
-        refused,
-        "the rim-tangent loft at Interval refuses its arc section's carrier weights; once it builds, \
-         ask its walls here"
+    each_wall_holds(
+        "the rim-tangent loft at Interval",
+        &rim_tangent_loft::<Interval>(tol()).into_body(),
     );
 }
 
@@ -214,10 +207,8 @@ fn the_lily_blade_moved_off_the_origin_reads_its_walls_alike() {
 
 /// **The whole bodies**, reported: `lily_leaf_a` and the rim-tangent loft, each
 /// against itself at the default budget, at `f64` (neither builds at
-/// `Interval`, as the wall rows say). A report for the injectivity price
-/// row (`work/clear/injectivity-price-on-tour-lofts-exceeds-the-pair-budget.md`),
-/// which owns the verdicts: it asserts nothing and prints the verdict, the
-/// pair count and the time.
+/// `Interval`, as the wall rows say). It asserts nothing and prints the
+/// verdict, the pair count and the time.
 ///
 /// `cd demos/tour && cargo nextest run --cargo-profile ci-tour --run-ignored only
 /// wall_jets::whole_bodies --no-capture`

@@ -5,10 +5,11 @@
 //! to come within a share of ε of it, and holds none of the samples.
 //!
 //! - **The samples** ([`Followed`]) carry the branch between them, as the
-//!   cubic spline through them all: the curve the march's step rule spaces
-//!   them for (`SSI_STEP_DEVIATION`). The carrier's parameter is the arc
-//!   length along them over the whole. No tangent is read off the surfaces,
-//!   whose normals name none where they nearly touch.
+//!   cubic spline through them all, knotted at them ([`dense`]): the curve
+//!   the march's step rule spaces them for (`SSI_STEP_DEVIATION`). The
+//!   carrier's parameter is the arc length along them over the whole. No
+//!   tangent is read off the surfaces, whose normals name none where they
+//!   nearly touch.
 //!   They are read about the branch's own place ([`Anchor::of`]), so the
 //!   splines through them round as the branch's size does and not as its
 //!   distance from the origin.
@@ -26,7 +27,11 @@
 //!   past [`FIT_MISS`] of ε is halved and the rest are left, until none
 //!   misses or halving no longer helps ([`MISS_FALL`]). A long one at a cut
 //!   end is halved too ([`CUT_SPAN`]).
-//! - **Between the samples nothing is measured.** The certificate's
+//! - **The samples are close enough before the fit reads them**: the
+//!   cubic is measured once in the middle of every gap
+//!   ([`Followed::off_in_gap`], `super::refine`), since the fit is no
+//!   nearer the branch there than the cubic is.
+//! - **Between the samples the fit itself is not measured.** The certificate's
 //!   second and third limbs hold over whole spans, so they judge what the
 //!   carrier does there, and the spans they refuse are halved
 //!   ([`super::refine`]).
@@ -48,7 +53,13 @@ use super::{Fitted, SSI_FIT_DEGREE, SsiError};
 /// (D9): well inside ε, so that what the certificate's enclosures
 /// over-read is room it has, and above what the samples themselves are
 /// settled to ([`super::march::SSI_NEWTON_TOL`]).
-pub(super) const FIT_MISS: f64 = 1.0 / 16.0;
+///
+/// Chosen from what a share costs over 130 random pairs, in time and in
+/// spans beside a sixteenth's: a sixty-fourth 3 % and 17 % at ε 1e-6, 15 %
+/// and 36 % at 1e-9; a 256th 10 % and 47 %, 31 % and 89 %. At a sixteenth
+/// the miss carries a reading that stands a hundredth of ε inside the band
+/// out of it (a body cut again by its tool, moved 0.99 ε).
+pub(super) const FIT_MISS: f64 = 1.0 / 64.0;
 
 /// The share of a span's miss that its halves' must fall within for them
 /// to be halved again, once they miss by less than ε (D9). A quintic's
@@ -80,6 +91,36 @@ pub(super) fn first_breaks(end: BranchEnd) -> Vec<f64> {
     (0..=spans)
         .map(|i| f64::from(i) / f64::from(spans))
         .collect()
+}
+
+/// **A placement's spans, each by how often the unit was halved for it**:
+/// the breaks start at eighths ([`first_breaks`]) and every other is a
+/// span's middle, so the counts are the breaks, exactly.
+#[derive(Clone, Debug)]
+pub(super) struct Halvings(Vec<i32>);
+
+impl Halvings {
+    /// `breaks`' own.
+    pub(super) fn of(breaks: &[f64]) -> Self {
+        let halvings = Self(
+            breaks
+                .windows(2)
+                .map(|span| -libm::ilogb(span[1] - span[0]))
+                .collect(),
+        );
+        debug_assert_eq!(halvings.breaks(), breaks, "every span is a halved one");
+        halvings
+    }
+
+    /// The breaks. Each is a value of the run it is summed to, so no sum
+    /// rounds.
+    pub(super) fn breaks(&self) -> Vec<f64> {
+        let ends = self.0.iter().scan(0.0, |at, &times| {
+            *at += libm::ldexp(1.0, -times);
+            Some(*at)
+        });
+        core::iter::once(0.0).chain(ends).collect()
+    }
 }
 
 /// One sample of the branch.
@@ -200,6 +241,26 @@ impl Followed {
     /// The samples' points.
     pub(super) fn points(&self) -> Vec<Point3<f64>> {
         self.samples.iter().map(|s| s.at + self.place).collect()
+    }
+
+    /// **How far the cubic stands off `p`**, a point of the branch in the
+    /// gap after sample `i`: across the cubic, as a sample's miss is read.
+    pub(super) fn off_in_gap(&self, i: usize, p: Point3<f64>) -> f64 {
+        let (from, to) = (&self.samples[i], &self.samples[i + 1]);
+        let p = p - self.place;
+        let (before, after) = (from.at.distance(p), p.distance(to.at));
+        let near = from.t + (to.t - from.t) * (before / (before + after));
+        let along = self.dense.deriv(near);
+        // One step to `p`'s foot: what is left along the cubic is of the
+        // second order in the step, and across it of the fourth.
+        let foot = near + (p - self.dense.eval(near)).dot(along) / along.dot(along);
+        let along = self.dense.deriv(foot);
+        (p - self.dense.eval(foot)).cross(along).norm() / along.norm()
+    }
+
+    /// The parameters the gap after sample `i` runs between.
+    pub(super) fn gap(&self, i: usize) -> (f64, f64) {
+        (self.samples[i].t, self.samples[i + 1].t)
     }
 
     /// The gaps between samples that are the span `[lo, hi]`'s, by the
@@ -333,7 +394,23 @@ impl Followed {
 }
 
 /// The cubic spline through `points` at `params`, periodic for a loop,
-/// whose last point is its first again.
+/// whose last point is its first again. Its knots are the parameters
+/// themselves: a loop's all of them, an open branch's all but the second
+/// from each end (the not-a-knot end).
+///
+/// Averages of the parameters (`NurbsCurve3::interpolate_with_params`) are
+/// the same knots where the samples are even and not where they grade. A
+/// march doubles its step out of a node, and beside its first long step the
+/// spline on averages stood thousands of ε off a branch that this one follows
+/// within a few tenths.
+///
+/// # Errors
+///
+/// [`SsiError::Fit`]: [`geom::FitError::ParamCountMismatch`] for parameters
+/// that do not ascend strictly, as where a chord is below the running
+/// length's rounding. That is asked before they are knots, where a tie would
+/// pass as a double one. [`geom::FitError::TooFewPoints`] for fewer than four
+/// samples of an open branch; and the solve's own.
 fn dense(
     points: &[Point3<f64>],
     params: &[f64],
@@ -343,7 +420,16 @@ fn dense(
         let turn = &points[..points.len() - 1];
         PeriodicNurbs3::interpolate_with_params(turn, params)?.base_opening()
     } else {
-        NurbsCurve3::<f64>::interpolate_with_params(points, 3, params)?
+        geom::curves::fit::check_parameterization(params, points.len())?;
+        let [_, _, within @ .., _, _] = params else {
+            return Err(SsiError::Fit(geom::FitError::TooFewPoints {
+                have: points.len(),
+                need: 4,
+            }));
+        };
+        let knots = KnotVector::clamped([&[0.0; 4], within, &[1.0; 4]].concat(), 3)
+            .map_err(|e| geom::FitError::Assembly(geom_core::spline::Built::new(e)))?;
+        NurbsCurve3::<f64>::interpolate_on(points, &geom::Collocation::on(params, knots)?)?
     })
 }
 
@@ -384,7 +470,7 @@ mod tests {
             let branch = followed(1001, end, arc(turn));
             let aim = FIT_MISS * EPS;
             let (fitted, breaks) = branch.place(first_breaks(end), EPS).unwrap();
-            assert!(breaks.len() < 70, "{end:?}: {} breaks", breaks.len());
+            assert!(breaks.len() < 140, "{end:?}: {} breaks", breaks.len());
             for i in 0..5003 {
                 let p = fitted.net.eval(f64::from(i) / 5002.0);
                 let off = (libm::hypot(p.x, p.y) - 1.0).abs();
@@ -393,9 +479,24 @@ mod tests {
         }
     }
 
+    /// **A placement's breaks are its halvings, bit for bit**, from either
+    /// start and beside an end halved past the last place of one.
+    #[test]
+    fn a_placement_is_kept_by_its_halvings() {
+        for (end, k) in [(BranchEnd::Closed, 3), (BranchEnd::Cut, 70)] {
+            let mut breaks = first_breaks(end);
+            for i in 0..k {
+                breaks.insert(1, geom::mid_param(breaks[0], breaks[1]));
+                let last = breaks.len() - 1 - i % 2;
+                breaks.insert(last, geom::mid_param(breaks[last - 1], breaks[last]));
+            }
+            assert_eq!(Halvings::of(&breaks).breaks(), breaks, "{end:?}");
+        }
+    }
+
     /// **A fit does not follow its samples' rounding** ([`MISS_FALL`]): the
     /// circle as it is stored 2.2e6 m along `x`, on a grid of 2⁻³¹ m there,
-    /// which is seven times [`FIT_MISS`] of ε. Red where a span is halved
+    /// which is thirty times [`FIT_MISS`] of ε. Red where a span is halved
     /// while it misses by more than that share, whatever halving gained:
     /// the fit then stands on nearly a span a sample.
     #[test]
@@ -409,7 +510,7 @@ mod tests {
         let branch = followed(1001, BranchEnd::Closed, stored);
         let first = first_breaks(BranchEnd::Closed);
         let (fitted, breaks) = branch.place(first, EPS).unwrap();
-        assert!(breaks.len() < 140, "{} breaks", breaks.len());
+        assert!(breaks.len() < 160, "{} breaks", breaks.len());
         for i in 0..5003 {
             let p = fitted.net.eval(f64::from(i) / 5002.0);
             let off = (libm::hypot(p.x, p.y) - 1.0).abs();

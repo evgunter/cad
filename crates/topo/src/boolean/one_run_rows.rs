@@ -49,8 +49,8 @@ fn read(
     let (a, b) = (Span::new(a, s), Span::new(b, t));
     let back = Span::new(&back, (-t.1, -t.0));
     let told = |got: &Result<bool, BooleanError>| match got {
-        Err(BooleanError::Escalated { decision, diag }) => {
-            format!("{decision:?} on {:?}", diag.predicate)
+        Err(BooleanError::Escalated(asked)) => {
+            format!("{:?} on {:?}", asked.decision(), asked.predicate)
         }
         got => format!("{got:?}"),
     };
@@ -105,10 +105,8 @@ fn a_copy_near_the_band_is_one_run_or_refuses() {
     assert!(
         matches!(
             refused,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::CurveMeeting,
-                ..
-            })
+            Err(BooleanError::Escalated(asked))
+                if matches!(asked.decision(), BooleanDecision::CurveMeeting)
         ),
         "in the gap: {refused:?}"
     );
@@ -173,7 +171,10 @@ fn a_run_short_of_an_end_is_not_one_run() {
         let met = geom_brep::curve_pair::meet(&Span::new(&c, s), &Span::new(&copy, t), band());
         let met = met.unwrap();
         assert!(met.shares_a_run(), "{s:?} {t:?}: a run");
-        assert!(met.beside.is_empty(), "{s:?} {t:?}: nothing beside it");
+        assert!(
+            met.every().count() == met.points.len(),
+            "{s:?} {t:?}: nothing beside it"
+        );
         assert!(!read((&c, s), (&copy, t)).unwrap(), "{s:?} {t:?}");
     }
 }
@@ -197,10 +198,8 @@ fn an_end_apart_answers_past_one_in_the_gap() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::CurveMeeting,
-                    ..
-                })
+                Err(BooleanError::Escalated(asked))
+                    if matches!(asked.decision(), BooleanDecision::CurveMeeting)
             ),
             "{t:?}: {got:?}"
         );

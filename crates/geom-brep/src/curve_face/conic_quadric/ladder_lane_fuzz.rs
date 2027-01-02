@@ -70,14 +70,14 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 /// The cone of half-angle `alpha` with its apex at the origin, opening
 /// up the `z` axis.
 fn cone(alpha: f64) -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The unit `z` axis tilted by `tilt` toward the azimuth `toward`.
@@ -99,7 +99,8 @@ fn reach(c: &geom::Curve3<f64>, s: &geom::Surface<f64>) -> (f64, f64) {
         .map(|k| {
             let p = c.eval(TAU * f64::from(k) / 4096.0);
             match *s {
-                geom::Surface::Cone { slope, .. } => {
+                geom::Surface::Cone(cone) => {
+                    let slope = cone.slope();
                     p.x.hypot(p.y) * slope.cos() - p.z.abs() * slope.sin()
                 }
                 geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {

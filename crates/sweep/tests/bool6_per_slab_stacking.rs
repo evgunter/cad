@@ -261,7 +261,7 @@ fn an_ambiguous_middle_slab_escalates_carrying_its_pair() {
             assert_eq!(slab, 1, "the escalation must carry the ambiguous pair");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::CornerPinned.erased()),
+                sweep::LoftRead::CornerPinned.erased(),
                 "and name the predicate that could not decide"
             );
         }
@@ -340,7 +340,7 @@ fn the_arc_spine_helper_places_a_right_handed_tangent_frame() {
             "station {i}'s normal is a unit tangent"
         );
         assert!(
-            (p.u().get().cross(p.v().get()).dot(n) - 1.0).abs() < 1e-14,
+            (p.frame().linear().c0.cross(p.frame().linear().c1).dot(n) - 1.0).abs() < 1e-14,
             "station {i}'s frame is right-handed"
         );
     }
@@ -470,7 +470,7 @@ fn a_far_section_edge_on_refuses_and_one_in_band_escalates() {
             assert_eq!(slab, 0, "the escalation carries slab 0");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::Stacking.erased()),
+                sweep::LoftRead::Stacking.erased(),
                 "and the predicate"
             );
         }

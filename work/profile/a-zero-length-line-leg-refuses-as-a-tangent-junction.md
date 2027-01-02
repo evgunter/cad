@@ -25,7 +25,7 @@ spelling refused `JunctionTangent` where the door now refuses
 `JunctionCusp`, and the reverse after one along +x. Neither class names
 the empty leg.
 
-Measured at `f64`: `Open.at((0, 0)).angle(0).line(1).line_to((1, 0))`
+Measured at `f64`: `start((0, 0)).angle(0).line(1).line_to((1, 0))`
 refuses `JunctionTangent { margin: 0, arm: 1 }` — "a tangent departure",
 for a leg that does not exist; after an incoming along −x it refuses
 `JunctionCusp`; with any other incoming direction the junction passes and the empty segment is refused later, by shape

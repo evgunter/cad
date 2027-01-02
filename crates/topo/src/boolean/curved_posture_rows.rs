@@ -154,10 +154,10 @@ fn a_meter_refusal_is_the_frontier() {
 /// radius `0.8` it crosses.
 #[test]
 fn a_covered_cone_reads_its_pose() {
-    let cone = geom::Surface::Cone {
-        frame: frame(Point3::origin()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        frame(Point3::origin()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let circle = |radius: f64| {
         Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
@@ -187,10 +187,10 @@ fn a_covered_cone_reads_its_pose() {
 /// Mutant: a method's sign in band read as the coincidence's refusal, red.
 #[test]
 fn a_method_sign_in_band_is_the_zero_posture() {
-    let cone = geom::Surface::Cone {
-        frame: frame(Point3::origin()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        frame(Point3::origin()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let out = Vec3::new(1.0, 0.0, -1.0).normalize();
     let touching = Curve3::circle(
         Point3::new(1.0, 0.0, 1.0) + out * 0.3,
@@ -337,10 +337,10 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
 /// Mutant: `Through` read as the zero posture, red.
 #[test]
 fn a_covered_span_through_a_cones_apex_is_the_frontier() {
-    let cone = geom::Surface::Cone {
-        frame: frame(Point3::origin()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        frame(Point3::origin()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let through = Curve3::circle(
         Point3::new(0.5, 0.0, 0.0),
         Vec3::unit_y(),
@@ -557,10 +557,10 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
-    let cone = geom::Surface::Cone {
-        frame: frame(Point3::origin()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        frame(Point3::origin()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let apex_in_zero_band = CrossWhy::Pose(PoseRefusal::InBand {
         rung: PoseRung::Apex,
         diag: geom_brep::curve_face::PoseMargin::fixture(zero),
@@ -569,12 +569,9 @@ fn a_refused_window_is_read_alike_by_both_maps() {
         pose: "a row's pose",
     });
     let edge = |why| {
-        super::crossing_refused(
-            why,
-            (&ring(), super::EdgeEnds::unnamed()),
-            &cone,
-            &|_, _| Err(frontier()),
-        )
+        super::crossing_refused(why, (&ring(), super::EdgeEnds::unnamed()), &cone, &|_| {
+            Err(frontier())
+        })
     };
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),

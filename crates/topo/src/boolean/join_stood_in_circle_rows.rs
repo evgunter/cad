@@ -116,7 +116,14 @@ fn held(a: Face<'_>, b: Face<'_>) -> SectionTable<f64> {
         band(),
     );
     assert!(
-        matches!(reader.read((ka, &sa), (kb, &sb)), Some(Ok(_))),
+        matches!(
+            reader.read(
+                (ka, &sa),
+                (kb, &sb),
+                crate::boolean::section_table::PairRegion::Operation
+            ),
+            Some(Ok(_))
+        ),
         "the table holds the pair's section"
     );
     reader.finish()
@@ -136,7 +143,7 @@ fn escalated(
         margin,
         terminal_sliver,
         band: band(),
-        predicate: Some(predicate),
+        predicate,
     };
     SiteRefusal::Escalated(SiteMargin::fixture(reading, about))
 }
@@ -159,10 +166,14 @@ fn read((a, b): (Face<'_>, Face<'_>), refusal: SiteRefusal) -> Option<FaceKey> {
             } => Some(face),
             ref other => panic!("an end square to the axis or the section's own, got {other:?}"),
         },
-        BooleanError::Escalated {
-            decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-            ..
-        } => None,
+        BooleanError::Escalated(asked)
+            if matches!(
+                asked.decision(),
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot)
+            ) =>
+        {
+            None
+        }
         other => panic!("an end square to the axis or the section's own, got {other:?}"),
     }
 }

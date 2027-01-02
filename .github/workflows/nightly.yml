@@ -19,7 +19,8 @@ on:
           for that commit to be main's tip again, which never happens. A
           dispatch with a ref RUNS THE ROWS AND WRITES NOTHING — no history
           commit — so a bisection cannot corrupt the record with
-          measurements of an old tree.
+          measurements of an old tree. The full suite needs a ref from
+          2027-01-01 on: it takes its three shards from the ref's own scripts.
         required: false
         default: ''
       force:
@@ -137,12 +138,33 @@ jobs:
         run: cargo run -p stl --example export_acceptance -- target/stl-acceptance
       - name: admesh check (watertight/manifold, no repair accepted)
         run: scripts/check_admesh.sh target/stl-acceptance
+      # Here because this job is short and already runs one. The PR's clippy
+      # sees the examples with every feature on, so one that needs a feature
+      # and does not say so in `required-features` reds only here.
+      - name: every example compiles at default features
+        if: '!cancelled()'
+        run: cargo check --workspace --examples
   viewer-toolkit:
     name: viewer app feature (eframe + wgpu)
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 45
+    # The whole of viewer's suite runs here, so the kernel under it is worth
+    # optimizing. This is the all-features job's env: libraries and viewer's
+    # unit-test harness at opt 1, `tests/all.rs` at 0. The PR's viewer job
+    # keeps opt 0, since its fast set gains less than the build costs
+    # (measured 2026-12-26, work/vigil/log.md). The stack is the wrapper's
+    # rule, and also reaches the app's worker threads, which ship with 2 MiB;
+    # the PR's job runs them at that size.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
+      RUST_MIN_STACK: "8388608"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -176,7 +198,7 @@ jobs:
         if: '!cancelled()'
         run: |
           rc=0
-          cargo nextest run --profile ci --ignore-default-filter -p viewer --features app \
+          cargo nextest run --tests --profile ci --ignore-default-filter -p viewer --features app \
             --no-fail-fast || rc=$?
           scripts/nextest-failures.py "viewer app" "$rc"
           exit "$rc"
@@ -187,7 +209,7 @@ jobs:
         run: |
           set -o pipefail
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
-          cargo nextest list --ignore-default-filter -p viewer --features app --message-format json \
+          cargo nextest list --tests --ignore-default-filter -p viewer --features app --message-format json \
             | python3 scripts/check-slow-set-names.py --members "$members"
       - name: failing tests (name, panic, seed)
         if: failure()
@@ -266,6 +288,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -278,7 +303,9 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       - name: every registered pin is red under the mutant
-        run: scripts/any-first-mutant.sh
+        # Capped (scripts/capped-build.sh): bare, it lost the runner at six
+        # minutes on the nights of 2026-12-26 and 12-27.
+        run: scripts/capped-build.sh 20G 12G scripts/any-first-mutant.sh
   rebuild-latency:
     name: rebuild latency (reporting)
     runs-on: ubuntu-latest
@@ -386,50 +413,66 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      # The suite's build, first and capped (scripts/capped-build.sh says why).
+      # Four crates compile at once at opt 3 and need 10 to 11 GB of swap at
+      # their peak. Bare, it lost its runner on the night of 2026-12-29, and
+      # again in a trial that day. The steps below build nothing after it, and
+      # wait on it: run without it, each would build bare.
+      - name: demos tour build
+        id: tour-build
+        if: matrix.row == 'release-default'
+        run: scripts/capped-build.sh 20G 12G bash -c 'cd demos/tour && cargo nextest run --release --no-run'
       - name: demos tour suite (the #99 ε pin + the tour's own probes)
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: cd demos/tour && cargo nextest run --release --no-fail-fast
       # The per-PR `eps_regression` runs `demo-tour certified` at the default
       # ε only (#3291: minutes per run, almost never red at one ε alone), so
       # the other two rows are re-taken here, once a day. The cells assert
       # their captions inside the narration, so exit 0 is the check.
+      #
+      # The binary is the suite's own, from the build step, run by path: `cargo run` would
+      # build the kernel a second time, without the `test-support` that the
+      # suite's dev-dependencies turn on. `--no-run` builds nothing here and
+      # puts that binary back at its path. The feature's code
+      # records more and answers the same unless a test asks it otherwise.
       - name: the tour's certified cells at the other ε rows
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           set -uo pipefail
           cd demos/tour
+          cargo nextest run --release --no-run
           red=""
           for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
             echo "== demo-tour certified at eps = $eps"
-            CAD_TOLERANCE_EPS=$eps cargo run --release -- certified || red="$red $eps"
+            CAD_TOLERANCE_EPS=$eps target/release/demo-tour certified || red="$red $eps"
           done
           if [ -n "$red" ]; then
             echo "::error title=demo-tour certified::red at eps$red"
             exit 1
           fi
-      # `teapot::wall3_reversed_probe` is a nextest row, not a certified
-      # cell, so the step above never reaches it; the suite step runs it
-      # at the default ε only.
-      - name: teapot wall 3, the spout first, at the other ε rows
-        if: '!cancelled() && matrix.row == ''release-default'''
+      # The teapot's and the Klein bottle's joins against their operands are
+      # nextest rows, not certified cells, so the step above never reaches
+      # them; the suite step runs them at the default ε only.
+      - name: the teapot's and the Klein bottle's joins at the other ε rows
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           set -uo pipefail
           cd demos/tour
           red=""
           for eps in 1e-6 "$(cat ../../.config/least-eps)"; do
-            echo "== wall_3_stops_where_it_does_with_the_spout_first at eps = $eps"
+            echo "== the joins at eps = $eps"
             CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
-              -E 'test(=teapot::wall_probes_run_here::wall_3_stops_where_it_does_with_the_spout_first)' \
+              -E 'test(=teapot::the_pot_joins_its_spout_and_its_handle) | test(=klein::the_bottle_joins_and_cuts_to_its_volumes)' \
               || red="$red $eps"
           done
           if [ -n "$red" ]; then
-            echo "::error title=teapot wall 3 reversed::red at eps$red"
+            echo "::error title=teapot and klein joins::red at eps$red"
             exit 1
           fi
       # The rim-tangent loft's joins with the Klein bulb rest on readings
       # near the band, which is ε's; the suite step runs these rows at the default ε only.
       - name: the rim-tangent loft at the other ε rows
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
           set -uo pipefail
           cd demos/tour
@@ -444,10 +487,13 @@ jobs:
             echo "::error title=rim-tangent loft::red at eps$red"
             exit 1
           fi
+      # The suite's own build again, as for the certified cells.
       - name: the tour die corpus is regenerable byte-for-byte
-        if: '!cancelled() && matrix.row == ''release-default'''
+        if: '!cancelled() && steps.tour-build.outcome == ''success'''
         run: |
-          cd demos/tour && cargo run --release -- die-corpus /tmp/die_composed_tour.pncad
+          cd demos/tour
+          cargo nextest run --release --no-run
+          target/release/demo-tour die-corpus /tmp/die_composed_tour.pncad
           diff -u ../../crates/editor-core/tests/corpus/tour/die_composed_tour.pncad /tmp/die_composed_tour.pncad
       - name: k-lint tool fmt + clippy + tests (incl. the #99 litmus)
         if: '!cancelled() && matrix.row == ''dev-default'''
@@ -485,7 +531,9 @@ jobs:
           exit $rc
       - name: tessellation-budget sweep (every tour scene, per face)
         if: matrix.row == 'release-budget'
-        run: scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
+        # Capped as the tour's build above is, for the same crates at opt 3,
+        # though this row has not lost a runner.
+        run: scripts/capped-build.sh 20G 12G scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
         # One finding, pinned red at main's reading while its row stays
@@ -621,16 +669,20 @@ jobs:
           esac
           echo "solver predicates are vacuous in v1 (ruling Q1): no solver exists to sample" >> "$GITHUB_STEP_SUMMARY"
   full-suite-build:
-    name: full suite, build once (archive; doc-tests, slow-set names, wasm32)
+    name: full suite, build (${{ matrix.shard }}; archive, doc-tests)
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    # The build is CPU-bound on 4 cores, so its time moves with the runner's
-    # speed by up to 1.3x night to night (98 to 120+ min in 2026-12). The
-    # limit sits well past the slowest runner's build; a hosted job may run 360.
-    timeout-minutes: 200
-    outputs:
-      archived: ${{ steps.upload.outcome == 'success' }}
+    # One build of the whole workspace took 216 of its 240 minutes on
+    # 2027-01-01, 37 more than the night before. So each of the gate's test
+    # shards (scripts/ci-filter.py, `test_shards`) builds on its own runner.
+    # A build is CPU-bound on 4 cores, and one hosted runner can take 1.7
+    # times as long as another. A timeout leaves the shard's legs without a run.
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [kernel, sweep, app]
     # opt-level 2: the suite runs three times from this one build, so it is
     # execution-bound, and on the hosted runner opt-2 beat opt-1 over build +
     # execution (docs/perf-data/opt-level, 2026-09-27: 1859 s against
@@ -656,6 +708,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: nightly-opt2
+          # One writer. The other two compile the crates app does not use cold:
+          # about half of theirs by count, minutes of a build.
+          save-if: ${{ matrix.shard == 'app' }}
       - name: read the nextest pin from ci.yml
         id: nextest
         run: echo "version=$(scripts/ci-pin.py NEXTEST_VERSION)" >> "$GITHUB_OUTPUT"
@@ -668,8 +723,10 @@ jobs:
       # their tests run about a minute at either level. In CARGO_HOME's
       # config, so every cargo step below agrees and none rebuilds them. A
       # name here that is no workspace package reds this step; a package
-      # spec cargo still finds unmatched reds the build step.
+      # spec cargo still finds unmatched reds the build step. Only `app`
+      # builds them.
       - name: the leaf crates build at opt-level 1
+        if: matrix.shard == 'app'
         run: |
           set -o pipefail
           cargo metadata --no-deps --format-version 1 | python3 -c '
@@ -685,20 +742,31 @@ jobs:
             done
           done >> "$CARGO_HOME/config.toml"
           cat "$CARGO_HOME/config.toml"
-      # scripts/capped-build.sh says why. Measured here: uncapped, the peak
-      # left 500 MB available with 8 to 12 GB of swap in use, with
-      # editor-core/all at 8.7 GB, sweep/all at 4 to 7 GB and editor-core's
-      # own harness at 4 to 5 GB (2026-12-16). Capped at 12 GB, on dispatched
+      # `--tests`: without it cargo also builds the workspace's examples,
+      # which no test runs and which were a seventh of this build's work
+      # (work/vigil/log.md, 2026-12-26). The watertight job compiles them.
+      #
+      # Capped: scripts/capped-build.sh says why. Measured when one job built
+      # all three shards: uncapped, the peak left 500 MB available with 8 to
+      # 12 GB of swap in use, with editor-core/all at 8.7 GB, sweep/all at 4
+      # to 7 GB and editor-core's own harness at 4 to 5 GB (2026-12-16).
+      # Capped at 12 GB, on dispatched
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
+      # The swap file is 32 GB, over the runner's own 3: at 20 GB the build of
+      # 2026-12-27 used 19.9 of the 23 there were, and a full swap costs a rustc
+      # its life and the shard's legs their night.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
           rc=0
-          scripts/capped-build.sh 20G 12G \
-            cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
+          scope="$(python3 scripts/fast-set-drift.py scope ${{ matrix.shard }})"
+          echo "SCOPE=$scope" >> "$GITHUB_ENV"
+          # shellcheck disable=SC2086 # scope is a list of cargo flags
+          scripts/capped-build.sh 32G 12G \
+            cargo nextest archive $scope --tests --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
             echo "::error::a [profile.*.package] override matched no package, so its crates built at opt-2"
@@ -709,16 +777,15 @@ jobs:
         if: '!cancelled()'
         uses: actions/upload-artifact@v4
         with:
-          name: full-suite-build-timings
+          name: full-suite-build-timings-${{ matrix.shard }}
           path: target/cargo-timings/cargo-timing.html
           if-no-files-found: warn
           retention-days: 14
       # Already zstd, so not zipped again; its only readers are the rows below.
       - name: upload the archive for the eps rows
-        id: upload
         uses: actions/upload-artifact@v4
         with:
-          name: full-suite-archive
+          name: full-suite-archive-${{ matrix.shard }}
           path: ${{ runner.temp }}/full-suite.tar.zst
           if-no-files-found: error
           compression-level: 0
@@ -728,29 +795,46 @@ jobs:
         run: rm -f "$RUNNER_TEMP/full-suite.tar.zst"
       - name: doc-tests
         if: '!cancelled()'
-        run: cargo test --doc --workspace --no-fail-fast
-      # The listing is also what full-suite-coverage expects every eps row to
-      # report: it comes from this build, not from the legs it audits.
-      - name: the slow set names only tests that exist (the whole workspace)
+        run: |
+          # shellcheck disable=SC2086 # SCOPE is a list of cargo flags
+          cargo test --doc $SCOPE --no-fail-fast
+      # What full-suite-coverage expects every eps row to report: it comes from
+      # this build, not from the legs it audits. It takes the build's
+      # `--tests`, or it would build the examples here.
+      - name: the tests this build lists
         if: '!cancelled() && steps.build.outcome == ''success'''
         run: |
-          set -o pipefail
-          cargo nextest list --workspace --ignore-default-filter --message-format json \
-            | tee "$RUNNER_TEMP/test-list.json" \
-            | python3 scripts/check-slow-set-names.py --complete --elsewhere viewer
+          # shellcheck disable=SC2086 # SCOPE is a list of cargo flags
+          cargo nextest list $SCOPE --tests --ignore-default-filter --message-format json \
+            > "$RUNNER_TEMP/test-list-${{ matrix.shard }}.json"
       - name: upload the test listing for full-suite-coverage
         if: '!cancelled() && steps.build.outcome == ''success'''
         uses: actions/upload-artifact@v4
         with:
-          name: full-suite-test-list
-          path: ${{ runner.temp }}/test-list.json
+          name: full-suite-test-list-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-list-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 1
-      - name: wasm32 check (kernel + editor-core)
-        if: '!cancelled()'
-        run: |
-          rustup target add wasm32-unknown-unknown
-          cargo check --workspace --exclude pncad --exclude pncad-py --exclude viewer --target wasm32-unknown-unknown
+  wasm32:
+    name: wasm32 check (kernel + editor-core)
+    runs-on: ubuntu-latest
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      # Here, in the checkout, so it lands on the toolchain rust-toolchain.toml pins.
+      - run: rustup target add wasm32-unknown-unknown
+      # dev-externals holds test dependencies, and its getrandom has no wasm32
+      # backend.
+      - run: |
+          cargo check --workspace --exclude pncad --exclude pncad-py --exclude viewer --exclude dev-externals \
+            --target wasm32-unknown-unknown
   # Its own job so its rebuild of topo is off the build job's clock and the
   # eps rows do not wait for it. Its env block is full-suite-build's, so
   # both hash to one `nightly-opt2` key (scripts/gates/build-default-env-agrees.sh).
@@ -781,33 +865,38 @@ jobs:
         run: |
           cargo test -p topo --lib --features topo/per-op-postcondition -- surgery::tests::
   full-suite:
-    name: full suite (eps ${{ matrix.eps }}${{ matrix.part && format(', shard {0}', matrix.part) || '' }}, slow set included)
+    name: full suite (eps ${{ matrix.eps }} ${{ matrix.part }}, ${{ matrix.shard }}, slow set included)
     runs-on: ubuntu-latest
-    needs: full-suite-build
+    needs: [gate, full-suite-build]
     # Not `success()`: a red step after the upload says nothing about the
-    # archive, and the rows still run from it.
-    if: '!cancelled() && needs.full-suite-build.outputs.archived == ''true'''
+    # archive, and the rows still run from it. A leg whose build left no
+    # archive is red at the download, and the other shards' legs run.
+    if: '!cancelled() && needs.gate.outputs.run == ''true'''
     timeout-minutes: 200
-    # A row with more test time than one runner gets through in its budget
-    # runs as `--partition hash:k/n` shards: the default row (about 7.5 hours
-    # of test time on 2026-12-05) in three, the 1e-6 row (over 10 hours on
-    # 2026-12-20) in two, the least-ε row (`least`, the value
-    # `.config/least-eps` names) in five.
-    # `full-suite-coverage` lists the legs too.
+    # Each eps row is one leg for each build's tests, and as many as its
+    # test time asks for of sweep's, as `--partition hash:k/n` (test minutes
+    # on 2027-01-01, `least` being the value `.config/least-eps` names):
+    # sweep 546 at the default eps, 558 at 1e-6 and 1,085 at the least, app
+    # 241 to 270, kernel 60 to 105. `part` numbers a row's legs, and
+    # `full-suite-coverage` lists them too.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {eps: default, partition: 'hash:1/3', part: 1of3}
-          - {eps: default, partition: 'hash:2/3', part: 2of3}
-          - {eps: default, partition: 'hash:3/3', part: 3of3}
-          - {eps: 1e-6, partition: 'hash:1/2', part: 1of2}
-          - {eps: 1e-6, partition: 'hash:2/2', part: 2of2}
-          - {eps: least, partition: 'hash:1/5', part: 1of5}
-          - {eps: least, partition: 'hash:2/5', part: 2of5}
-          - {eps: least, partition: 'hash:3/5', part: 3of5}
-          - {eps: least, partition: 'hash:4/5', part: 4of5}
-          - {eps: least, partition: 'hash:5/5', part: 5of5}
+          - {eps: default, shard: sweep, partition: 'hash:1/2', part: 1of4}
+          - {eps: default, shard: sweep, partition: 'hash:2/2', part: 2of4}
+          - {eps: default, shard: app, partition: 'hash:1/1', part: 3of4}
+          - {eps: default, shard: kernel, partition: 'hash:1/1', part: 4of4}
+          - {eps: 1e-6, shard: sweep, partition: 'hash:1/2', part: 1of4}
+          - {eps: 1e-6, shard: sweep, partition: 'hash:2/2', part: 2of4}
+          - {eps: 1e-6, shard: app, partition: 'hash:1/1', part: 3of4}
+          - {eps: 1e-6, shard: kernel, partition: 'hash:1/1', part: 4of4}
+          - {eps: least, shard: sweep, partition: 'hash:1/4', part: 1of6}
+          - {eps: least, shard: sweep, partition: 'hash:2/4', part: 2of6}
+          - {eps: least, shard: sweep, partition: 'hash:3/4', part: 3of6}
+          - {eps: least, shard: sweep, partition: 'hash:4/4', part: 4of6}
+          - {eps: least, shard: app, partition: 'hash:1/1', part: 5of6}
+          - {eps: least, shard: kernel, partition: 'hash:1/1', part: 6of6}
     steps:
       # The archive holds the test binaries only; `--workspace-remap` points
       # them at this checkout for `.config/nextest.toml`, each test's cwd and
@@ -827,7 +916,7 @@ jobs:
           version: ${{ steps.nextest.outputs.version }}
       - uses: actions/download-artifact@v4
         with:
-          name: full-suite-archive
+          name: full-suite-archive-${{ matrix.shard }}
           path: ${{ runner.temp }}/archive
       # For the rows that hold more than the runner has: what the suite's
       # cgroup (below) pages out goes here.
@@ -859,7 +948,7 @@ jobs:
         env:
           EPS: ${{ matrix.eps }}
           PARTITION: ${{ matrix.partition }}
-          LABEL: eps ${{ matrix.eps }}${{ matrix.part && format(' {0}', matrix.part) || '' }}
+          LABEL: eps ${{ matrix.eps }} ${{ matrix.part }}
           BUDGET_MIN: 180
           GRACE_MIN: 5
           SUITE_MEMORY_MAX: 12G
@@ -885,7 +974,7 @@ jobs:
             --workspace-remap "$GITHUB_WORKSPACE" \
             --tool-config-file "nightly:$GITHUB_WORKSPACE/.config/nextest-nightly.toml" \
             --profile ci --ignore-default-filter --no-fail-fast \
-            ${PARTITION:+--partition "$PARTITION"} || rc=$?
+            --partition "$PARTITION" || rc=$?
           kill "$sampler" || true
           echo "the suite cgroup's memory.events: $(tr '\n' ' ' < "$cg/memory.events" || true)"
           echo "its peak: $(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 )) MB of memory, $(( $(cat "$cg/memory.swap.peak" 2>/dev/null || echo 0) / 1048576 )) MB of swap"
@@ -912,7 +1001,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: full-suite-junit-${{ matrix.eps }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+          name: full-suite-junit-${{ matrix.eps }}-${{ matrix.part }}
           path: ${{ runner.temp }}/junit.xml
           if-no-files-found: warn
       # Last, so the failing rows close the log whatever ran after them.
@@ -923,10 +1012,10 @@ jobs:
     # Each eps row must report every test the build's listing holds: this
     # names what a leg that ran out of time or died never reported, and
     # checks that the shards add up.
-    name: full suite coverage (every row reported every listed test)
+    name: full suite coverage (every row reported every listed test; slow-set names)
     runs-on: ubuntu-latest
-    needs: [full-suite-build, full-suite]
-    if: '!cancelled() && needs.full-suite-build.outputs.archived == ''true'''
+    needs: [gate, full-suite-build, full-suite]
+    if: '!cancelled() && needs.gate.outputs.run == ''true'''
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -934,25 +1023,38 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: full-suite-test-list
+          pattern: full-suite-test-list-*
+          merge-multiple: true
           path: ${{ runner.temp }}
+      # Named one by one, so a build that listed nothing is red here and its
+      # tests are not merely left out of what is expected. The names are the
+      # gate's shards (scripts/fast-set-drift.py --selftest).
+      - name: the three builds' listings as one
+        run: |
+          cd "$RUNNER_TEMP"
+          jq -s '{"rust-suites": (map(."rust-suites") | add)}' \
+            test-list-kernel.json test-list-sweep.json test-list-app.json > test-list.json
+      - name: the slow set names only tests that exist (the whole workspace)
+        run: python3 scripts/check-slow-set-names.py --complete --elsewhere viewer < "$RUNNER_TEMP/test-list.json"
       - uses: actions/download-artifact@v4
         with:
           pattern: full-suite-junit-*
           path: ${{ runner.temp }}/junit
       - name: every eps row reported every listed test
+        if: '!cancelled()'
         run: |
           scripts/full-suite-coverage.py "$RUNNER_TEMP/test-list.json" "$RUNNER_TEMP/junit" \
-            default-1of3 default-2of3 default-3of3 1E-06-1of2 1E-06-2of2 \
-            least-1of5 least-2of5 least-3of5 least-4of5 least-5of5
+            default-1of4 default-2of4 default-3of4 default-4of4 \
+            1E-06-1of4 1E-06-2of4 1E-06-3of4 1E-06-4of4 \
+            least-1of6 least-2of6 least-3of6 least-4of6 least-5of6 least-6of6
   # Names the merge that turned each test red at an eps row where the last
   # scheduled main nightly to report it had it green. Scheduled runs only:
   # their baselines are scheduled main runs, and a dispatched nightly may be
   # on any branch. It never fails, and the run's verdict is not its business.
   attribution:
     name: attribution
-    needs: [full-suite-build, full-suite]
-    if: '!cancelled() && needs.full-suite-build.outputs.archived == ''true'' && github.event_name == ''schedule'''
+    needs: [gate, full-suite-build, full-suite]
+    if: '!cancelled() && needs.gate.outputs.run == ''true'' && github.event_name == ''schedule'''
     uses: ./.github/workflows/nightly-attribution.yml
     permissions:
       contents: read
@@ -982,7 +1084,7 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       HELD_OUT_FEATURES: topo/per-op-postcondition
-      # As in ci.yml's test job: integration tests and three unit-test
+      # As in ci.yml's test job: integration tests and four unit-test
       # harnesses build at opt-level 0 (the wrapper says which and why).
       RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
       RUST_MIN_STACK: "8388608"

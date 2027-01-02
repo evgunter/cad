@@ -139,7 +139,7 @@ already proposes as "the general fix" is the thing that avoids the
 trade. INSTR's sibling review found the complementary hazard in the
 same file — two test names there DO encode readings a re-cut moves
 (`five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows`
-and `the_name_column_separates_pairs_in_exactly_this_scene`), and both
+and `the_name_column_separates_these_pairs`), and both
 are cited from elsewhere.
 
 ## Arm B gets a partial instrument (INSTR unit 1, 2026-09-16, PR 2757)

@@ -85,9 +85,8 @@ node ids.
   product. A copy marks its source's names as its own (names README,
   N1), so a selection names a part's face by the part's own name under
   the instance's mark.
-  *Not yet:* the first cut, blend or shell of the instance's copy writes
-  the mark, and the copy itself holds the part's names bare
-  (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  *Not yet:* a placement marks nothing
+  (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
@@ -142,10 +141,17 @@ faces in one plane with an edge of each on one line.
   enough, they
   face opposite ways, they stand to each other otherwise on the copy than
   on the target, or an axis is not square to its plane, where a pivot
-  leaves a turn that the two fix.
+  leaves a turn that the two fix. An edge of the plane's own face cuts it
+  nowhere, and the one mate is the flag of the two. A flag's line lies in
+  its plane, so where the plane mate stands off, that flag does not hold
+  the axis mate as it was given: the two edges stand off too, one over the
+  other.
+- **Which mates a cut mate says** is `mate::said_apart`, the way back,
+  read off the definitions: each pair with its sense, or none where the
+  cut does not read one. The placement editor lists a mate's pairs by it.
 - **An overconstrained bundle's refusal names the one mate** by kinds
   alone, since an edit door reads no geometry, and says where it holds.
-  The placement editor offers it once it has measured it.
+  The placement editor writes it as the second pair is picked.
 - **A cut written by hand holds its first pose exactly** and reads the
   others only for what is left, so a side whose angle differs comes to the
   line and not level.
@@ -423,16 +429,17 @@ for the pair, loud, which nothing quiets.
 
 **Quiet is an assertion about this very row:**
 
-- **A contact or a flush pair** is quieted by a holding `Gap = 0` whose
+- **A contact or a flush pair** is quieted by a holding `offset = 0`, or
+  the `min` or `max offset` that touches (DESIGN `[assertions.quiet]`), whose
   two selections are the row's two cells, each at the read its arrival
   came through. It matches cells, so another contact of the same two
   copies stays loud.
-- **An interference** is quieted by a holding `Gap ≤ b` or `Gap = b`,
+- **An interference** is quieted by a holding `offset ≤ b` or `offset = b`,
   `b` decided negative, over an opposed pair of faces that bound the
   overlap, where the overlap lies between their carriers, which the
   kernel's own boolean decides. An undecided pair beside it keeps it
   loud, unless that pair bounds the overlap too: a pin pressed into one
-  bore and slipped into another is not all said by one gap.
+  bore and slipped into another is not all said by one offset.
 
 **Across the seam, a part's findings stay the part's.** A part crosses
 as one copy, and its own censuses decided its insides.
@@ -453,7 +460,7 @@ as one copy, and its own censuses decided its insides.
   so (DESIGN `[failure]`). Today: one could-not-look finding for each node
   that a cap refused, `AtRestEvidence::CapReached`.
 - They are quiet only as the part's own assertions quiet them. A host's
-  `Gap` quiets none, since a finding belongs to the door that decided
+  assertion quiets none, since a finding belongs to the door that decided
   it. A loud unproven row still takes the host's severity.
 
 *Not yet:* a cut or a union of an instance's copy censuses the part's
@@ -471,7 +478,9 @@ grows, so a pin it served once it always serves.
   versions. A `*.pncad` file is a document's *head*, its current state
   alone. The store has a *versions area*, every head and all that heads
   pin, transitively, which is the only thing `resolve` reads, and a
-  *history area*. The door that writes a version fixes which.
+  *history area*. The door that writes a version fixes which. A file that
+  a version names by its hash (a font) is kept once beside the areas,
+  written before the version, so a version held is held whole.
 - **What a pin is owed.** `resolve(id, pin)` serves any version held for
   `id`, whatever the head. A reference is current, behind or not held.
   One that is behind is drawn at its pin and offered the update, and

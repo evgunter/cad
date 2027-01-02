@@ -749,8 +749,8 @@ fn the_off_face_touches_build_at_every_scale() {
         &[test_utils::least_eps()],
         "the off-face touches at every scale",
         &[
-            "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",
-            "predicate: Some(\"geom_brep::TorusPairRead::SphereGap\")",
+            "Union refused: Escalated(AskedReading { decision: Coincidence(TangentLocus, Moot)",
+            "predicate: \"geom_brep::TorusPairRead::SphereGap\"",
         ],
         the_off_face_touches_build_at_every_scale_row,
     );

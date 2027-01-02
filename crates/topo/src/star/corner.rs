@@ -27,8 +27,8 @@ pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
     reach: R,
     /// The edge's curvature vector where `dir` is its tangent: a line's
     /// zero, a circle's or an ellipse's. `None` for a secant, for a
-    /// spiric or a spline edge, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]), and for a direction with
+    /// spiric or a spline edge, whose curvature carries no bound
+    /// ([`geom_brep::BendBounds`]), and for a direction with
     /// no edge behind it. What tells a direction apart from a bound it
     /// leaves along at first order ([`corner_holds`]).
     bend: Option<Vec3<T>>,
@@ -142,7 +142,7 @@ impl<T: Real> Leaving<T> {
         bend: Option<Vec3<T>>,
     ) -> Self {
         Self {
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
             reach: EdgeReach::fixture(reach),
             bend,
         }
@@ -156,7 +156,7 @@ impl<T: Real> Leaving<T> {
         from: geom_core::Point3<T>,
     ) -> Self {
         Self {
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
             reach: EdgeReach::fixture_at(reach, from),
             bend: None,
         }
@@ -169,7 +169,7 @@ impl<T: Real> Aim<T> {
     /// curvature vector `bend`.
     pub(crate) fn aim_fixture(dir: Vec3<T>, reach: AimReach<T>, bend: Option<Vec3<T>>) -> Self {
         Leaving {
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
             reach,
             bend,
         }
@@ -259,6 +259,13 @@ pub(crate) enum Holds {
 /// of theirs, each decided through the arm's both-bounds door: a verdict
 /// only where the two bounds agree, their straddle refused.
 ///
+/// **The corner's turn is asked only for what hangs on it.** Inside both bounds,
+/// `d` is inside however the corner turns. Outside both, it is inside only where
+/// the bounds leave along one ray, which either of the two readings that say so
+/// can decide against. Two edges that carry on along one line in band turn by
+/// next to nothing at the vertex between them, which has no bearing on a
+/// direction square to both.
+///
 /// Where `d` leaves along a bound at first order, its side of that bound
 /// is read one order down off the two bends
 /// ([`geom_brep::parting`], with `û` the unit in-plane direction square
@@ -286,10 +293,9 @@ pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, E> {
-    let sign = |name: N, x: T, arm: CornerArm<T>| {
-        arm.decide_levered((name, names.straddle()), x, band)
-            .map_err(&refuse)
-    };
+    let read =
+        |name: N, x: T, arm: CornerArm<T>| arm.decide_levered((name, names.straddle()), x, band);
+    let sign = |name: N, x: T, arm: CornerArm<T>| read(name, x, arm).map_err(&refuse);
     // `d`'s side of bound `b` it leaves along, read one order down at
     // `arm`, `u` square to the bound into the corner.
     let past = |b: Leaving<T>, arm: CornerArm<T>, u: Vec3<T>| {
@@ -319,16 +325,31 @@ pub(crate) fn corner_holds<N: geom_core::decision::Names, T: Decide, E>(
             Some(s) => s2 = s,
         }
     }
-    let either = s1 == Sign::Positive || s2 == Sign::Positive;
-    let both = s1 == Sign::Positive && s2 == Sign::Positive;
     let arm = CornerArm::of(out.reach, back.reach);
-    let holds = match sign(names.turn(), n.dot(od.cross(bd)), arm)? {
-        Sign::Positive => both,
-        Sign::Negative => either,
-        Sign::Zero if sign(names.straight(), od.dot(bd), arm)? == Sign::Positive => {
-            wraps()? || both
+    let (turn, ahead) = (n.dot(od.cross(bd)), od.dot(bd));
+    let holds = match (s1 == Sign::Positive, s2 == Sign::Positive) {
+        (true, true) => true,
+        // Outside both, it is inside only a corner round one ray.
+        (false, false) => {
+            let one_ray = [
+                (names.turn(), turn, Sign::Zero),
+                (names.straight(), ahead, Sign::Positive),
+            ];
+            // any-climb: pin — a_direction_asks_the_corners_turn_only_where_its_sides_differ
+            geom_core::ladder::climb_every(
+                names.turn(),
+                one_ray,
+                |(name, x, owed)| read(name, x, arm).map(|sign| sign == owed),
+                |e| Ok(geom_core::ladder::Refusal::Margin(N::erase(*e))),
+            )
+            .map_err(&refuse)?
+                && wraps()?
         }
-        Sign::Zero => either,
+        _ => match sign(names.turn(), turn, arm)? {
+            Sign::Positive => false,
+            Sign::Negative => true,
+            Sign::Zero => sign(names.straight(), ahead, arm)? != Sign::Positive || wraps()?,
+        },
     };
     Ok(if holds { Holds::In } else { Holds::Out })
 }
@@ -367,7 +388,7 @@ mod tests {
         let back = Leaving::fixture(Vec3::new(0.0, 1.0, 0.0), exact(1.0), Some(Vec3::zero()));
         let read = |origin: Point3<f64>| {
             let d = Leaving {
-                dir: UnitVec3::squared(Vec3::new(t.cos(), -t.sin(), 0.0)),
+                dir: UnitVec3::along(Vec3::new(t.cos(), -t.sin(), 0.0)),
                 reach: EdgeReach::fixture_at(exact(1.0), origin),
                 bend: Some(Vec3::zero()),
             };
@@ -386,6 +407,32 @@ mod tests {
             read(Point3::new(0.0, 1e-9, 0.0)).is_err(),
             "in band: the gap is in the decision"
         );
+    }
+
+    /// **A direction asks the corner's turn only where its sides differ.** Two
+    /// bounds along -x and +x that turn by `1.2ε` at their reach: straight down is
+    /// inside both, and straight up outside both of a corner that is plainly no
+    /// ray's. Two bounds that leave along +x, as far apart, hold straight up by the
+    /// one and not by the other, so the turn tells, and it refuses.
+    #[test]
+    fn a_direction_asks_the_corners_turn_only_where_its_sides_differ() {
+        let band = Band::new(1e-9, 1.5e-9).unwrap();
+        let line = |x, y| Leaving::fixture(Vec3::new(x, y, 0.0), exact(1.0), Some(Vec3::zero()));
+        let read = |out, up: f64| {
+            corner_holds(
+                &crate::rows::FATE_CORNER,
+                line(0.0, up).ray(),
+                (line(out, 1.2e-9), line(1.0, 0.0)),
+                || Ok::<bool, Escalation<FateRead>>(false),
+                |e| e,
+                Vec3::new(0.0, 0.0, 1.0),
+                band,
+            )
+        };
+        assert_eq!(read(-1.0, -1.0), Ok(Holds::In));
+        assert_eq!(read(-1.0, 1.0), Ok(Holds::Out));
+        let refused = read(1.0, 1.0).unwrap_err();
+        assert_eq!(refused.decision(), FateRead::WedgeTurn);
     }
 
     /// **The cut's corner reading decides a jet in two readings, a row at

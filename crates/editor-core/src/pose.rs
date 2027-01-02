@@ -3,7 +3,7 @@
 //! VALUES, never kernel entities or recipe references.
 //!
 //! Every pose a reader reads reaches it here: an operation's pose
-//! output ([`crate::VarDef::Output`]: a datum's, a revolve's axis) or a
+//! output ([`crate::VarDef::Output`]: a datum's, a revolve's or a screw's axis) or a
 //! pose definition ([`crate::VarDef::Pose`]) bound at its reader by
 //! `eval_pose` (`eval/wire/pose.rs`). Its normals and axis directions are
 //! [`UnitVec3`], unit by construction, so an unnormalized pose has no
@@ -368,7 +368,7 @@ pub fn pose_distance<T: Real>(pose: &PoseValue<T>, p: Point3<T>) -> Option<T> {
         PoseValue::Point { position } => (p - *position).norm(),
         PoseValue::Pivot { point, .. } => (p - *point).norm(),
         PoseValue::Flag(flag) => (p - flag.line().foot()).dot(flag.normal().get()),
-        PoseValue::Frame(f) => (p - f.origin()).dot(f.w().get()),
+        PoseValue::Frame(f) => (p - f.origin()).dot(f.linear().c2),
         PoseValue::Direction { .. } => return None,
     })
 }
@@ -1648,6 +1648,7 @@ pub fn role_kind(
         crate::SlotKind::Placeable
         | crate::SlotKind::Measured(_)
         | crate::SlotKind::Cleared
+        | crate::SlotKind::Leaning
         | crate::SlotKind::Number => false,
     };
     (found == role.of() && admitted).then_some(kind)
@@ -1679,17 +1680,24 @@ impl Carrier {
             K::Plane => matches!(self, Self::Surface(S::Plane)),
             K::Axis => matches!(
                 self,
-                Self::Surface(S::Cylinder | S::Cone | S::Torus | S::Spindle)
-                    | Self::Curve(C::Line | C::Circle | C::Ellipse)
+                Self::Surface(
+                    S::Cylinder
+                        | S::EllipticCylinder
+                        | S::Cone
+                        | S::Spheroid
+                        | S::Torus
+                        | S::Spindle
+                ) | Self::Curve(C::Line | C::Circle | C::Ellipse)
             ),
             K::Point => matches!(
                 self,
-                Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone)
+                Self::Surface(S::Sphere | S::Spheroid | S::Torus | S::Spindle | S::Cone)
                     | Self::Curve(C::Circle | C::Ellipse)
             ),
             K::Pivot => matches!(
                 self,
-                Self::Surface(S::Cone | S::Torus | S::Spindle) | Self::Curve(C::Circle)
+                Self::Surface(S::Cone | S::Spheroid | S::Torus | S::Spindle)
+                    | Self::Curve(C::Circle)
             ),
             K::Flag => matches!(self, Self::Surface(S::Plane) | Self::Curve(C::Line)),
             _ => false,

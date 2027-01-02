@@ -2103,7 +2103,7 @@ mod one_reader {
             d.move_to(at);
             d.step(Vec::new());
             if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
-                && format!("{:?}", face.name).contains("Cap(End)")
+                && format!("{:?}", face.name).contains("Cap(End, ")
                 && found.iter().all(|(body, _)| *body != face.node)
             {
                 found.push((face.node, at));
@@ -2851,12 +2851,12 @@ mod one_reader {
         let doc = pncad::document::Doc::empty_derived("drive-row-unit", tol);
         let mut session = common::inline_without_door(doc, tol);
         let outline = common::shape(&[
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             to(0.02, 0.0),
             to(0.02, 0.01),
             Step::LineTo(Target::Start),
         ]);
-        let loops = vec![outline];
+        let loops = vec![outline.into()];
         common::session_insert(
             &mut session,
             viewer::session::SessionOp::AddProfile { loops },

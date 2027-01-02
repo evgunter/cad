@@ -2,12 +2,12 @@
 id: a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build
 kind: issue
 title: A ball's boolean with a cylinder spends 3–9 s per operation at the default ε and 19–69 s at 1e-12 in an optimized build with debug assertions off, before it refuses at the volume gate
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
 refs: [each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole, a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span, a-fitted-section-holds-a-span-for-every-step-of-its-march, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
-design: true
+blocked_on: [one-kind-for-the-square-root-curves-is-timed-beside-the-fit]
 ---
 
 
@@ -402,7 +402,7 @@ fidelity, the net's incidence and the apex cuts are each under 1 ms.
   this pair's counts added there. Three steps, each side built:
   0.47 → 2.23 at PR 7776, 2.23 → 4.51 at PR 9325, and 4.52 → 6.16 at PR 9541.
 - **The narrow rung**, the larger half of that walk, had no row. Filed:
-  `work/ssiarith/a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube.md`.
+  `work/ssi/a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube.md`.
 - **The volume** fell by half on its workers between 11-21 and PR 8921's
   merge. PR 7873 lies in that interval and was not built apart. What is
   left on the critical path is QUAD's
@@ -493,6 +493,15 @@ them can run at the same time, so that a ball × cylinder boolean answers
 in about 0.5 s without a claim that it has not proved. Or what the target
 should be instead, with the reason.
 
+## The design is settled (2026-12-26, PR 10856)
+
+No certificate is dropped or put off: what a boolean certifies is made
+small. A fitted section keeps only the spans that its certificate needs
+(PR 11224), its readers' two defects are repaired, and whether the class
+of square-root sections is worth a kind is then timed. By C1
+(`crates/geom-brep/README.md`) a curve has a kind where the kind is worth
+its cost. This row closes on the figures of those two. (SECT orchestrator)
+
 ## 2026-12-26: the two one-arc rows, cured (`ssi/walk-cost`)
 
 ball ∪ rod, callgrind, `--release`, one process, 10⁹ instructions of the
@@ -514,6 +523,5 @@ worth at most 0.6 × 10⁹ here.
 **What is left.** By the 12-24 section's rate, 0.5 s is about 4.6 × 10⁹ on
 one thread, so ball ∪ rod at the default ε is under this row's target **by
 instructions**. It has not been timed on a quiet machine, and only this one
-of the row's four operations was counted. So the row waits on PR 11224 and
-`ssi/walk-cost` landing, and then on the four operations timed again. Whether
-a design is still wanted turns on those seconds. (SSI walk-cost lane)
+of the row's four operations was counted: the four are to be timed again with
+both PRs in. (SSI walk-cost lane)

@@ -754,12 +754,13 @@ fn two_lines_apart(deg: f64) -> Surface<f64> {
 }
 
 /// **A node on two near lines is listed, each of its four rays claimed
-/// once**: 45° and 10° apart, where a ray's sector is as narrow as the end
-/// box of a long span beside it. Red against a ray read on the first
-/// spans alone (`NodeRay`): the arcs' spans are halved for it.
+/// once**: 45° and 10° apart, and 5° at ε 1e-6, where a ray's sector is as
+/// narrow as the end box of a long span beside it. Red against a ray read
+/// on the first spans alone (`NodeRay`): the arcs' spans are halved for it.
 #[test]
 fn a_node_on_two_near_lines_is_listed() {
-    for deg in [45.0, 10.0] {
+    let wide = Tol::witness().eps() >= 1e-6;
+    for deg in [45.0, 10.0].into_iter().chain(wide.then_some(5.0)) {
         let s = built(&level(0.0), &two_lines_apart(deg))
             .unwrap_or_else(|e| panic!("at {deg}°: {e:?}"));
         let [node] = s.nodes() else {
@@ -777,9 +778,10 @@ fn a_node_on_two_near_lines_is_listed() {
 }
 
 /// **A node the reading cannot account about reads as a tangency.**
-/// Lines 5° apart in the chart: the sweep decides the node, and the
-/// accounting spends its cells in the narrow sectors between the lines, so
-/// the section refuses as a pinch, which topo reads as a tangency, never as
+/// Lines 5° apart in the chart: the sweep decides the node, and below ε
+/// 1e-6, whose tubes are wide enough to hold those cells
+/// ([`a_node_on_two_near_lines_is_listed`]), the accounting spends its
+/// cells in the narrow sectors between the lines, so the section refuses as a pinch, which topo reads as a tangency, never as
 /// an unaccounted pair
 /// (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
 /// An arc's tube decided a sliver there is a pinch too, named by the
@@ -788,20 +790,23 @@ fn a_node_on_two_near_lines_is_listed() {
 /// unaccounted reading.
 #[test]
 fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
-    let got = built(&level(0.0), &two_lines_apart(5.0));
-    assert!(
-        matches!(
-            got,
-            Err(SectionError::Pinched {
-                predicate
-            }) if predicate == NurbsSectionRead::CriticalUnread.erased()),
-        "{:?}",
-        got.map(|s| s.nodes().len())
-    );
+    if Tol::witness().eps() < 1e-6 {
+        let got = built(&level(0.0), &two_lines_apart(5.0));
+        assert!(
+            matches!(
+                got,
+                Err(SectionError::Pinched {
+                    predicate
+                }) if predicate == NurbsSectionRead::CriticalUnread.erased()),
+            "{:?}",
+            got.map(|s| s.nodes().len())
+        );
+    }
     let sliver = crate::ssi::SsiError::TubeStraddles {
         verdict: crate::recourse::Refused::Zero(crate::recourse::Classified {
             margin: geom_core::MarginDiag::value(0.0),
             band: band(),
+            predicate: crate::SectionLimbRead::TubeTransversality.erased(),
         }),
         boxes: 1,
         stop: None,
@@ -1209,17 +1214,18 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
     }
 }
 
-/// **A nearly osculating node is listed, carried to and certified at
-/// rest, or escalates where the band ends**: the
+/// **A nearly osculating node is listed and carried to, and certified at
+/// rest or escalated where the band ends**: the
 /// unit sphere about `(0, 0, 1)` resting on `z = 0.505x² + 0.495y²` over
 /// `[−0.1, 0.1]²`, whose curvatures at the node are within 1% of the
 /// sphere's, so along its arcs the surfaces cross at a sine of about a
 /// hundredth of the distance from the node in metres.
 ///
-/// - Below ε 1e-6 the node is listed at the origin with its four arcs,
-///   each carried to it, and each arc's whole chord certifies at rest.
-/// - At ε 1e-6 the arcs' transversality over the last window before the
-///   node's box is in the band, and the pair escalates on it.
+/// - The node is listed at the origin with its four arcs, each carried to
+///   it, one a quadrant, and every point read of one is on both surfaces'
+///   closed forms to ε.
+/// - Below ε 1e-6 each arc's whole chord certifies at rest. At 1e-6 the
+///   sine beside the node is in the band, and the chord escalates on it.
 /// - An arc's end on the wall's side is placed at every ε down to 1e-12,
 ///   where `φ` changes by about 2e-15 over ε, less than its interval
 ///   arithmetic rounds by.
@@ -1243,17 +1249,8 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, Tol::witness()),
     };
-    let read = built(&ball, &wall);
     let eps = Tol::witness().eps();
-    if eps >= 1e-6 {
-        assert!(
-            matches!(&read, Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased())),
-            "at {eps:e} the arcs cross within the band: {read:?}"
-        );
-        return;
-    }
-    let read = read.unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
+    let read = built(&ball, &wall).unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
     let [node] = read.nodes() else {
         panic!("one node: {:?}", read.nodes());
     };
@@ -1267,10 +1264,39 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         .unwrap_or_else(|e| panic!("carries: {e:?}"));
     assert_eq!(carried.components().len(), 4, "four arcs");
     carried_to("the nearly osculating node", &carried, node.point, 1e-9);
+    let mut quadrants = Vec::new();
     for (k, arc) in carried.components().iter().enumerate() {
+        let (t0, t1) = arc.span;
+        for i in 0..=400 {
+            let p = arc.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 400.0);
+            let off_ball = (p.distance(pt(0.0, 0.0, 1.0)) - 1.0).abs();
+            let off_wall = (p.z - 0.505 * p.x * p.x - 0.495 * p.y * p.y).abs();
+            assert!(
+                off_ball <= eps && off_wall <= eps,
+                "arc {k} at {p:?}: {off_ball:e} off the ball, {off_wall:e} off the wall"
+            );
+        }
+        let middle = arc.carrier.eval(0.5 * (t0 + t1));
+        quadrants.push((middle.x > 0.0, middle.y > 0.0));
         let rest = chord_at_rest(&arc.carrier, arc.span, (&ball, &wall), 0.2);
-        assert!(rest.is_ok(), "arc {k} certifies at rest: {:?}", rest.err());
+        let in_band = |e: &crate::certify::CertifyError| {
+            matches!(
+                e,
+                crate::certify::CertifyError::Escalated {
+                    check: crate::certify::CertCheck::Transversality,
+                    ..
+                }
+            )
+        };
+        assert!(
+            rest.is_ok() || eps >= 1e-6 && rest.as_ref().is_err_and(in_band),
+            "arc {k} at rest: {:?}",
+            rest.err()
+        );
     }
+    quadrants.sort_unstable();
+    quadrants.dedup();
+    assert_eq!(quadrants.len(), 4, "an arc a quadrant");
 }
 
 /// A partner by the angle its stored frame is turned.
@@ -1353,12 +1379,94 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 /// a sphere, a cylinder and a torus, and a saddle cut by a plane, each at
 /// rest and turned by 0.7 about `(1, 2, 3)`, by 2.1 about `(3, −1, 2)` and
 /// by 0.3 about `z`, is read with its one node and carried to it,
-/// and every chord certifies at rest.
+/// and every chord certifies at rest. Each turn of the first three is a row,
+/// since one takes minutes at the least ε.
 ///
 /// Red against the box an arc's end is read in at its node taken along the
-/// world's axes: every turned pair then names no ray.
+/// world's axes: every turned pair then names no ray. And at the least ε,
+/// on the sphere turned by 0.3, against a crossing marched from where it
+/// settles alone. On the saddle turned by 0.7, against a step onto the node
+/// that is settled before it is read against the node's box.
 #[test]
-fn a_node_pair_carries_however_it_is_turned() {
+fn a_spheres_node_carries_at_rest() {
+    node_carries("the sphere", [0.0]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the sphere turned by 0.7.
+#[test]
+fn a_spheres_node_carries_turned_by_0_7() {
+    node_carries("the sphere", [0.7]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the sphere turned by 2.1.
+#[test]
+fn a_spheres_node_carries_turned_by_2_1() {
+    node_carries("the sphere", [2.1]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the sphere turned by 0.3.
+#[test]
+fn a_spheres_node_carries_turned_by_0_3() {
+    node_carries("the sphere", [0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder.
+#[test]
+fn a_cylinders_node_carries_at_rest() {
+    node_carries("the cylinder", [0.0]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder turned by 0.7.
+#[test]
+fn a_cylinders_node_carries_turned_by_0_7() {
+    node_carries("the cylinder", [0.7]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder turned by 2.1.
+#[test]
+fn a_cylinders_node_carries_turned_by_2_1() {
+    node_carries("the cylinder", [2.1]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder turned by 0.3.
+#[test]
+fn a_cylinders_node_carries_turned_by_0_3() {
+    node_carries("the cylinder", [0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus.
+#[test]
+fn a_toruss_node_carries_at_rest() {
+    node_carries("the torus", [0.0]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus turned by 0.7.
+#[test]
+fn a_toruss_node_carries_turned_by_0_7() {
+    node_carries("the torus", [0.7]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus turned by 2.1.
+#[test]
+fn a_toruss_node_carries_turned_by_2_1() {
+    node_carries("the torus", [2.1]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus turned by 0.3.
+#[test]
+fn a_toruss_node_carries_turned_by_0_3() {
+    node_carries("the torus", [0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the saddle's plane.
+#[test]
+fn a_saddles_node_carries_however_it_is_turned() {
+    node_carries("the plane", [0.0, 0.7, 2.1, 0.3]);
+}
+
+/// The pair of `partner` turned by each of `angles`, read and carried
+/// ([`a_spheres_node_carries_at_rest`]).
+fn node_carries<const N: usize>(which: &str, angles: [f64; N]) {
     if Tol::witness().eps() >= 1e-7 {
         // The arcs cross within the band
         // ([`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]).
@@ -1400,8 +1508,11 @@ fn a_node_pair_carries_however_it_is_turned() {
         (Vec3::new(3.0, -1.0, 2.0), 2.1),
         (z, 0.3),
     ];
-    for (name, partner, wall) in &kinds {
-        for (axis, by) in turns {
+    let kinds: Vec<_> = kinds.iter().filter(|(name, ..)| *name == which).collect();
+    assert_eq!(kinds.len(), 1, "{which}");
+    for (name, partner, wall) in kinds {
+        for by in angles {
+            let (axis, _) = turns.into_iter().find(|t| t.1 == by).unwrap();
             let turn =
                 geom_core::Affine3::rotation_about_axis(pt(0.0, 0.0, 0.0), axis.normalize(), by);
             let mut partner = partner.clone();
@@ -1898,7 +2009,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
 /// both and escalates as if at the node).
 #[test]
 fn two_arcs_of_one_node_are_held_apart_outside_its_box() {
-    use super::cells::{Stand, stand};
+    use crate::pair_section::cells::{Stand, stand};
     use crate::ssi::enclose::Box3;
     use geom_core::Interval;
     let cell = |lo: [f64; 3], hi: [f64; 3]| Box3 {
