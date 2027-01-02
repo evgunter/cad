@@ -132,7 +132,12 @@ pub fn widths_past_an_edge<T: Real>() -> [T; 3] {
 /// widths are.
 #[must_use]
 pub fn seed_shares<T: Real>() -> [T; 4] {
-    [0.5, 0.375, 0.625, 0.25].map(T::from_f64)
+    [
+        T::from_f64(0.5),
+        T::from_f64(0.375),
+        T::from_f64(0.625),
+        T::from_f64(0.25),
+    ]
 }
 
 /// Whether `source` is the ruling sweep's reading of a cell against the
