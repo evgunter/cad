@@ -3833,10 +3833,29 @@ struct Cut<T> {
     laid: bool,
 }
 
-/// Whether two places on the edge are one number, not only one within the
-/// band.
+/// **Whether two places on the edge are one number**, not only one within
+/// the band: the same number, or, where the scalar carries an expression,
+/// one real at every valuation, which the symbolic tier's structural
+/// question answers ([`geom_core::Expression::proves_zero`], ERROR-DESIGN
+/// E12).
+///
+/// The answer chooses how one place is spelled (a breakpoint itself, or the
+/// lesser of two that are one), and where the question proves the two one
+/// real either spelling is that real: the question's licence. Two places
+/// that are one expression reached by two routes are one number at the
+/// nominal and may be a rounding apart once the document's variables move.
+/// Read off their bits alone, the builds at the two valuations would join
+/// them differently, and a margin built on the join would re-value away
+/// from the moved build's
+/// (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+/// Over a box, two equal joints that are one expression are one here too.
 fn one_place<T: Real>(a: T, b: T) -> bool {
-    geom_core::is_exact_zero(a - b)
+    let apart = a - b;
+    geom_core::is_exact_zero(apart)
+        || apart
+            .expression()
+            .and_then(geom_core::Expression::proves_zero)
+            .is_some()
 }
 
 /// The lesser of two places and the greater, each itself where they are one.
@@ -3873,6 +3892,25 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
         })
         .collect();
     every.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    // Breakpoints that are one place ([`one_place`]) are taken in the order
+    // of their curves, at every valuation. One real reached by two routes
+    // ties at the nominal and may be a rounding apart once the document's
+    // variables move: taken by its values there, the two would swap, and
+    // the length read between them would change its sign
+    // (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+    let at = |&(_, k, j): &(f64, usize, usize)| curves[k][j];
+    let mut start = 0;
+    while start < every.len() {
+        let first = at(&every[start]);
+        let end = start
+            + 1
+            + every[start + 1..]
+                .iter()
+                .take_while(|later| one_place(first, at(later)))
+                .count();
+        every[start..end].sort_by_key(|&(_, k, j)| (k, j));
+        start = end;
+    }
     let mut cuts: Vec<Cut<T>> = Vec::with_capacity(every.len());
     for (_, k, j) in every {
         let t = curves[k][j];
