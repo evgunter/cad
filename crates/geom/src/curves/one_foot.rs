@@ -14,13 +14,13 @@
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
 //!   to change sign ([`geom_core::k_stats::prove`], `FootRead::Bracket`),
-//!   of widths that double from a unit in the last place. It is the
-//!   narrowest that a proof holds for, or a wider one that is proved to hold
-//!   no root but that one's (`one_root`): the search starts at the width that
-//!   the residual at that iterate asks for (`first_widening`). No foot is
-//!   refused before every width is tried. The candidate is then bisected to the root inside it, on the residual's
-//!   `f64` sign, and a bracket proved about it again where that is
-//!   narrower.
+//!   the first that is proved of widths that double from a unit in the last
+//!   place. On a line, a circle or an ellipse the widths that the residual's
+//!   slope there rules out are passed over, where the bracket is proved to
+//!   hold one root at most (`one_root`), so that none of them can hold
+//!   another. The candidate is then bisected to the root inside it, on the
+//!   residual's `f64` sign, and a bracket proved about it again where that
+//!   is narrower.
 //!   A held end the residual is proved not to point into is the foot's
 //!   end ([`FootSearch::End`]): the interval's own end, held at `T`,
 //!   with nothing to admit;
@@ -57,7 +57,9 @@
 //! needs of it there, and the dual side adds the tangent of the equation
 //! that the caller says it solves.
 
-use geom_core::interval::certified_lo;
+use core::ops::Range;
+
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{detached, prove, sealed, splice, splice_superseded};
 use geom_core::solved::{CandidateBound, Checked, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
@@ -158,12 +160,10 @@ const REFINE_STEPS: usize = 64;
 const STEP_HALVINGS: usize = 16;
 
 /// The widenings of the bracket the search has, each twice the last,
-/// from a unit in the last place of `1 + |t|` to about a sixteenth of it. A
-/// proof starts at the one that the residual asks for ([`first_widening`]).
+/// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
 ///
 /// A foot that spends them has no proved bracket, and some callers go on
-/// with the parameter they had. They are all spent before a foot is refused,
-/// but at a held end whose own sign is open.
+/// with the parameter they had.
 // work-bound: construction — some callers go on with the parameter they had
 const BRACKET_TRIES: usize = 48;
 
@@ -290,10 +290,11 @@ pub struct Reads<'a, V: Real> {
     /// A bound on the carrier's speed over every parameter between two
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
-    /// Bounds on the carrier's speed, and on its second and third derivative, over
-    /// every parameter between two places: infinite or NaN where there is none. A
-    /// proved bracket reads them, for whether it holds one root.
-    pub rates_hi: &'a dyn Fn(f64, f64) -> [V; 3],
+    /// Bounds on the carrier's speed, and on its second and third derivative together,
+    /// over every parameter, where they have closed forms
+    /// ([`crate::carrier_speed::closed_rates_hi`]). A proved bracket reads them, for
+    /// whether it holds one root.
+    pub rates_hi: &'a dyn Fn() -> Option<[V; 2]>,
     /// The scale the rounding of the carrier's points is relative to
     /// between two places ([`steep`]): the largest coordinate magnitude
     /// of a region that holds the carrier there. A posed bracket reads
@@ -346,7 +347,7 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         crate::Curve3::Line(_) => scale_over(a.min(b), a.max(b)),
     };
     let jet = |s: f64| carrier.jet_at(s);
-    let rates_hi = |a: f64, b: f64| carrier.rates_hi_between_at(a, b);
+    let rates_hi = || crate::carrier_speed::closed_rates_hi(carrier);
     f(&Reads {
         jet: &jet,
         speed_hi: &speed_hi,
@@ -553,23 +554,27 @@ fn proved<V: Decide<Value = V>>(
             !matches!(r, Ok(Sign::Positive | Sign::Negative))
         }
     };
-    // The narrowest such bracket of all, or one that holds no root but that one's:
-    // from the first width that the residual at `t` leaves room for, up while no
-    // width is proved and each is shown to hold one root at most, and down while a
-    // narrower one is proved. Whatever it holds, a narrower one that is proved
-    // holds too. Else every width that is left, in turn.
+    // The narrowest such bracket of all, or one that holds no root but that one's.
     let bracket_about = |t: f64| {
+        let in_turn = |mut widths: Range<usize>| widths.find_map(|w| bracket_at(t, w));
+        let Some(rates) = (reads.rates_hi)() else {
+            return in_turn(0..BRACKET_TRIES);
+        };
         if end_open(t) {
             return None;
         }
         let jet = (reads.jet)(t);
         let first = first_widening(foot_equation(q, jet), t);
+        // Up from the width that the slope at `t` asks for, while each is shown to
+        // hold one root at most. Whatever one of those holds, a narrower one that
+        // is proved holds too.
         let mut next = first;
-        while next < BRACKET_TRIES && one_root(reads, q, jet, half_width(t, next), t) {
+        while next < BRACKET_TRIES && one_root(fall_about(rates, q, jet, half_width(t, next))) {
             let Some(mut narrowest) = bracket_at(t, next) else {
                 next += 1;
                 continue;
             };
+            // Down from the first while a narrower one is proved.
             if next == first {
                 for proved in (0..first).rev().map_while(|w| bracket_at(t, w)) {
                     splice_superseded(core::mem::replace(&mut narrowest, proved).1);
@@ -577,8 +582,8 @@ fn proved<V: Decide<Value = V>>(
             }
             return Some(narrowest);
         }
-        let mut left = (0..first).chain(next..BRACKET_TRIES);
-        left.find_map(|w| bracket_at(t, w))
+        // Else every width that is left.
+        in_turn(0..first).or_else(|| in_turn(next..BRACKET_TRIES))
     };
     let Some(((a, b), record, falls)) = bracket_about(t) else {
         return FootSearch::Unproved { last: t };
@@ -604,55 +609,39 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
-/// **Whether the residual has one root at most within `half` of `t`, at every member**:
-/// its slope is proved to keep one sign there ([`slope_bounds`]).
-fn one_root<V: Decide<Value = V>>(
-    reads: &Reads<'_, V>,
-    q: Point3<V>,
-    jet: (Point3<V>, Vec3<V>, Vec3<V>),
-    half: f64,
-    t: f64,
-) -> bool {
-    slope_bounds(reads, q, jet, half, t)
-        .into_iter()
-        .any(|bound| certified_lo(bound) > 0.0)
+/// **Whether a bracket holds one root of the residual at most, at every member**: `fall`,
+/// how fast the residual falls anywhere in it ([`fall_about`]), is proved of one sign.
+fn one_root(fall: Interval) -> bool {
+    certified_lo(fall) > 0.0 || certified_hi(fall) < 0.0
 }
 
-/// **Bounds on the residual's slope within `half` of `t`**: two that it falls by at least,
-/// and one that it rises by at least. `jet` is the carrier's at `t`.
+/// **How fast the residual falls anywhere within `half` of a place**, `jet` the carrier's
+/// there and `rates` its [`Reads::rates_hi`].
 ///
-/// The residual falls at `|C′|² − C″·(q − C)`. Over the bracket let `|C′| ≤ v`,
-/// `|C″| ≤ a` and `|C‴| ≤ j`, and let `q` be within `g` of the carrier, which is its
-/// distance at `t` and `v·half` more.
-/// - The fall changes at `3C′·C″ − C‴·(q − C)`, so it stays within
-///   `half·(3va + jg)` of what it is at `t`.
-/// - Where no `j` is known, it is at least `|C′|² − ag`, with `|C′|` at least
-///   what it is at `t` less `a·half`.
+/// The residual falls at `|C′|² − C″·(q − C)`, and that changes at
+/// `3C′·C″ − C‴·(q − C)`. Let `|C′| ≤ v`, and `|C″|` and `|C‴| ≤ a`. Within `half` of the
+/// place `q` is no farther from the carrier than its distance there and `v·half` more, `g`.
+/// So the fall stays within `half·a·(3v + g)` of what it is at the place.
 ///
 /// Each number read enters as the interval that it certifies, and where there is none as
-/// poison, which the bounds that read it then are.
-fn slope_bounds<V: Decide<Value = V>>(
-    reads: &Reads<'_, V>,
+/// poison, which the answer then is.
+fn fall_about<V: Decide>(
+    rates: [V; 2],
     q: Point3<V>,
     jet: (Point3<V>, Vec3<V>, Vec3<V>),
     half: f64,
-    t: f64,
-) -> [Interval; 3] {
+) -> Interval {
     let held = |x: V| {
         let ends = x.structure_ends().map(geom_core::Ends::pair);
         let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
         Interval::from_bounds(lo, hi)
     };
-    let [v, a, j] = (reads.rates_hi)(t - half, t + half);
-    let (v, a, j) = (held(v), held(a), held(j));
-    let fall = held(foot_equation(q, jet).1);
-    let (off, speed) = (held((q - jet.0).norm()), held(jet.1.norm()));
+    let [v, a] = rates.map(held);
     // from_f64: concrete — a width the search chose, exact as it stands
     let half = Interval::from_f64(half);
-    let g = off + v * half;
-    let change = half * (Interval::from_f64(3.0) * v * a + j * g);
-    let slowest = (speed - a * half).max(Interval::zero());
-    [fall - change, slowest.powi(2) - a * g, -fall - change]
+    let g = held((q - jet.0).norm()) + v * half;
+    let change = half * a * (Interval::from_f64(3.0) * v + g);
+    held(foot_equation(q, jet).1) + change * Interval::from_bounds(-1.0, 1.0)
 }
 
 /// Half the width of the `widening`th bracket about `t` that the search
@@ -668,11 +657,9 @@ fn half_width(t: f64, widening: usize) -> f64 {
 /// off a root is by the residual's slope at `t`, or the last there is. That is the residual
 /// `along` there, at its farthest from zero, over how fast it falls, `fall`.
 ///
-/// It is an estimate and proves nothing. A narrower bracket can be proved too, where the
-/// residual's enclosure is wider at `t` than about it. And where the slope at `t` is not
-/// the slope beside it, the width may be past the next root, where the sign change is lost
-/// again. So the search rests on it only where [`one_root`] holds.
-/// It is the first of all where the number is none.
+/// It is an estimate and proves nothing: where the slope at `t` is not the slope beside
+/// it, the width may be past the next root. So the search rests on it only where
+/// [`one_root`] holds. It is the first of all where the number is none.
 fn first_widening<V: Decide>((along, fall): (V, V), t: f64) -> usize {
     let far = along
         .structure_ends()
@@ -836,17 +823,11 @@ fn posed<V: Decide<Value = V>>(
     }
     // The `f64` sign change about `t`, widened from a unit in the last
     // place of `1 + |t|`, then closed to adjacent floats.
-    let unit = 1.0 + t.abs();
-    let mut half = unit.next_up() - unit;
-    let mut found = None;
-    for _ in 0..BRACKET_TRIES {
+    let found = (0..BRACKET_TRIES).find_map(|w| {
+        let half = half_width(t, w);
         let (a, b) = (clamp(t - half), clamp(t + half));
-        if a < b && g(a) * g(b) <= 0.0 {
-            found = Some((a, b));
-            break;
-        }
-        half *= 2.0;
-    }
+        (a < b && g(a) * g(b) <= 0.0).then_some((a, b))
+    });
     let Some((a, b)) = found else {
         return FootSearch::Unproved { last: t };
     };
@@ -881,8 +862,8 @@ fn posed<V: Decide<Value = V>>(
     // Shallow: each end moves outward until its residual is decided past
     // the band, positive below the root and negative above it.
     let outward = |from: f64, sense: f64, want: Sign| {
-        let mut step = (1.0 + from.abs()).next_up() - (1.0 + from.abs());
-        for _ in 0..BRACKET_TRIES {
+        for w in 0..BRACKET_TRIES {
+            let step = half_width(from, w);
             let x = clamp(from + sense * step);
             let (r, record) = decided(x, FootRead::BandEnd);
             match r {
@@ -893,9 +874,7 @@ fn posed<V: Decide<Value = V>>(
                 }
                 _ => splice_superseded(record),
             }
-            if x == from + sense * step || hold.is_none() {
-                step *= 2.0;
-            } else {
+            if x != from + sense * step && hold.is_some() {
                 // Held at the interval's end, undecided.
                 return Err(None);
             }

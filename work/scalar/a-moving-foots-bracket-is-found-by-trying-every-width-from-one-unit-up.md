@@ -40,11 +40,10 @@ That guess alone is not enough, as the reviews of PR 11952 showed. Near a centre
 slope at a place says nothing of the slope beside it. So the search could start past the next root,
 and then refuse a foot, or close on another.
 
-**As built.** The search rests on the guess only where bounds on the carrier's derivatives prove the
-residual's slope one sign across the bracket, so that it holds one root at most (`one_root`). Else
-it tries every width in turn. `geom`, `geom-brep` and `profile` ask for 7,388 brackets in their `ci`
-suites, and the two searches agree on each, in 25,732 tries for 79,130. The drives keep the time that the
-guess gave them.
+**As built.** On a line, a circle or an ellipse the search rests on the guess where bounds on the
+carrier's derivatives prove the residual's slope one sign across the bracket, so that it holds one
+root at most (`one_root`). Else, and on every other carrier, it tries every width in turn. The
+drives keep the time that the guess gave them.
 
 **Left**, at `a-foots-search-tries-every-width-where-no-bound-holds-its-slopes-sign`: the places where
 no such bound holds, and a held end with no root beside it.

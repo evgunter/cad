@@ -381,15 +381,13 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
     }
 }
 
-/// A bound on `|C‴(t)|` over every `t`: zero on a line, and on a conic its greatest
-/// speed, since its third derivative is its first turned back. Infinite on every other
-/// carrier, for which none is formed.
-pub fn jerk_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
-    match Kind::of(carrier) {
-        Kind::Line(_) => T::zero(),
-        Kind::Conic(c) => c.speed_hi(),
-        Kind::Spiric { .. } | Kind::Nurbs(_) | Kind::Loop(_) => T::from_f64(f64::INFINITY),
-    }
+/// Bounds over every `t` on a carrier whose rates have closed forms: its greatest speed,
+/// and a length that neither `|C″|` nor `|C‴|` passes. That is zero on a line, and on a
+/// conic its larger semi-axis, since its third derivative is its first turned back.
+/// `None` on a spiric or a spline.
+pub fn closed_rates_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<[T; 2]> {
+    let kind = Kind::of(carrier);
+    kind.closed_hi().map(|speed| [speed, kind.accel_hi()])
 }
 
 /// A bound on the carrier's curvature over every `t`: zero on a line,
