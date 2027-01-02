@@ -114,8 +114,8 @@ U2's rows. For the rest nothing was seen, and only U3 and U9 were asked.
   `carrier_image`'s `RESOLUTION_ULPS`
   (`the-wall-images-foot-resolution-counts-ulps-at-the-walls-point`);
   `chart_singularity`'s `sum_walk`, owed the read at `Interval`;
-  `topo::cover`'s `holds_points`; `NurbsCurve3::cut_to`, which goes if its
-  caller states the knot; `topo::injective`'s `few_ulps`
+  `NurbsCurve3::cut_to`, which goes if its caller states the knot;
+  `topo::injective`'s `few_ulps`
   (`the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps`,
   `a-curve-sides-end-is-run-on-to-its-edges-by-a-count-of-ulps`); and
   `mesh::validate`'s `rounding_allowance`
@@ -133,9 +133,9 @@ U2's rows. For the rest nothing was seen, and only U3 and U9 were asked.
 
 ## Where the floor may already cover a site
 
-Unknown for three: `pcurve_cache`'s parallel's radius (U7), `cover`'s
-`holds_points` (U12) and `curve_pair::pose`'s `apart_charge` (U8). Each looks
-like a short chain of lengths inside the box. What tells is its family's test
+Unknown for two: `pcurve_cache`'s parallel's radius (U7) and
+`curve_pair::pose`'s `apart_charge` (U8). Each looks like a short chain of
+lengths inside the box. What tells is its family's test
 at `Interval`, on inputs a diagonal apart, with the charge taken out.
 
 ## Owed, and no marked site

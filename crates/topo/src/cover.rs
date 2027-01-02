@@ -2939,13 +2939,11 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// stores**, one-sided: a point the cover stands definitely off
 /// (`CoverRead::HoldsPoint`) is not held; a held point stands zero off.
 ///
-/// The nearest distance is computed in floating point from the point's
-/// own coordinates, a short chain over coordinates no larger than the
-/// point's distance from the origin plus the cover's far distance from
-/// it. It is charged that chain's rounding ([`geom_core::running`]) and
-/// decided moved toward zero by the charge, so a point the cover holds
-/// to rounding reads zero off it, wherever the body stands, and a
-/// definite miss is a miss of the exact distance.
+/// The nearest distance is decided as it is read. Its rounding is the
+/// admission floor's, wherever in the session box the body stands (the
+/// geom-core README, "Float rounding"; `held_point_rows` measures it on
+/// each kind of cover), so a point the cover holds reads zero off it, and
+/// a definite miss is a miss of the exact distance.
 ///
 /// **Where that distance does not decide, the surface's own residual does**
 /// ([`geom_brep::implicit_residual`]), where the cover holds all of the surface
@@ -2964,11 +2962,9 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// taken as held and the escalation stands**: a member may have no such
 /// bound, so no leaf certifies over one.
 ///
-/// A point is held when the cover stands off it by up to the band plus the
-/// charge, so the cover kept may be short of the point by as much, and the
-/// bound from above with it. The charge is 16 half-ulps of `|p| + far`,
-/// about `1.8e-15 · (|p| + far)`: at ε 1e-12 it passes ε from about 560
-/// units out, and is about 3ε at the session box's corner.
+/// A point is held when the cover stands off it by up to the band's zero, so
+/// the cover kept may be short of the point by as much, and the bound from
+/// above with it.
 /// At `Sym` a reading whose number is zero over the whole box holds the
 /// point with no proof asked ([`geom_core::Margin::zero_as_read`]); an
 /// undecided one is asked in full.
@@ -3025,12 +3021,7 @@ impl<T: Real> HoldsBy<'_, T> {
     /// How far off `p` stands this way, zero where it is held.
     fn off(&self, p: Point3<T>) -> T {
         match self {
-            Self::Cover(cover) => {
-                let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
-                let scale = (p - Point3::origin()).norm() + far;
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                geom_core::running::distance_toward_zero(near, scale)
-            }
+            Self::Cover(cover) => cover.nearest_from(&geom::cover::Site::Point(p)),
             Self::Surface(surface) => geom_brep::implicit_residual(surface, p),
         }
     }
@@ -3440,6 +3431,10 @@ impl<T: Copy> ChartWindow<T> {
         Some((self.u?.turn.window(), self.v?.window()))
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod held_point_rows;
 
 #[cfg(test)]
 #[path = "cover_reach_rows.rs"]
