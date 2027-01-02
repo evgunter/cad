@@ -128,15 +128,17 @@ fn slopes_are_right_or_unknown(spins: &[(Axis3, f64)], rims: usize, unknown: usi
 }
 
 /// The corner at the origin is both sections', and ends two rims
-/// of each.
+/// of each. The gap to one of the still section's two is read at its other
+/// end, and keeps its slope of zero.
 #[test]
 fn a_gap_to_a_rim_at_the_shared_corner_has_no_slope() {
-    slopes_are_right_or_unknown(&[(Axis3::Y, -0.4), (Axis3::X, 0.4)], 8, 4);
+    slopes_are_right_or_unknown(&[(Axis3::Y, -0.4), (Axis3::X, 0.4)], 8, 3);
 }
 
 /// The side along `y` is both sections', one rim of the two, and at its
-/// ends meet two more of each.
+/// ends meet two more of each, one of the still
+/// section's read at its other end.
 #[test]
 fn a_gap_to_the_shared_side_has_no_slope() {
-    slopes_are_right_or_unknown(&[(Axis3::Y, -0.5)], 7, 5);
+    slopes_are_right_or_unknown(&[(Axis3::Y, -0.5)], 7, 4);
 }
