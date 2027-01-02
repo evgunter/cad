@@ -994,3 +994,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: **PR 12436 (a sketch draws a text)**: single, full, at 5217aebd10e, by an agent on this machine, started beside the author's own runs.
 
 - 2027-01-02: **PR 11527, the rule that settles it**: two rims on a moved wall refuse where they are not shown apart at every time on the way, each rim read as the mean of its old and its new place. No centre, no width, no third rim. On every body of the reviews and 330 random ones: no crossed body is served, among them those that main serves crossed, all right ones stay, and 24 more are served that main refuses. Four readings had each found the next exception to "past its own middle": a rule that needs a case per review is the wrong question.
+
+- 2027-01-02: **PR 12491 (a thread in one call)**: single, full, at 23db8714a4f, by an agent on this machine. Its author writes rows meanwhile for the hand, the depth of a tap and a body with two threads, which no row held.
