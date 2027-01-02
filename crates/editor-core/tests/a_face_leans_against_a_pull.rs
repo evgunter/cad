@@ -452,11 +452,11 @@ fn rounded(of: impl Fn([f64; 3], [f64; 3]) -> bool) -> (ProfileDoc, RecipeNodeId
 }
 
 /// A turn about no axis of the world's, and a step away.
-fn turn() -> editor_core::Frame {
-    editor_core::Frame {
-        columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-        translation: [310.3, -120.7, 77.1],
-    }
+fn turn() -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::pose(
+        [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+        [310.3, -120.7, 77.1],
+    )
 }
 
 /// **A blend tangent to a wall leans one way**: a roll along a top edge
@@ -599,13 +599,13 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
     let (h, p, q) = (d.dot(a), d.dot(u), d.dot(a.cross(u)));
     let v = match surface {
         Surface::Cylinder { .. } => h,
-        Surface::Cone { slope, .. } => h / slope.cos(),
+        Surface::Cone(cone) => h / cone.slope().cos(),
         Surface::Sphere { radius, .. } => (h / radius.get()).clamp(-1.0, 1.0).asin(),
         Surface::Torus { ring, .. } => h.atan2(p.hypot(q) - ring.major_radius()),
         _ => panic!("not a surface of revolution"),
     };
     // A cone's `v < 0` nappe is charted from the other side of its axis.
-    let round = if matches!(surface, Surface::Cone { .. }) && h < 0.0 {
+    let round = if matches!(surface, Surface::Cone(_)) && h < 0.0 {
         (-q).atan2(-p)
     } else {
         q.atan2(p)

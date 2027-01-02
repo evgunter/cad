@@ -164,3 +164,8 @@ split and conic. It was filed in `work/onehome/` as
 **Another** (2026-12-26, a local run on `attempts/a-tie-is-read-at-the-corners-reach` with
 `main` of that day): `CAD_FUZZ_SEED=0xa2c924e99d2c9026 CAD_FUZZ_EFFORT=1`, `ε 1e-9,
 cone 0`, split and conic, the same message. Not replayed on main.
+
+**Two more, from hosted runs, the same message, split and conic**:
+`CAD_FUZZ_SEED=0x93fbdf5e08f6a96c CAD_FUZZ_EFFORT=1`, `ε 1e-6, cone 9` (the
+12-28 nightly, main `2d867c8eb8`), and `CAD_FUZZ_SEED=0xbb83014fd746a1fa
+CAD_FUZZ_EFFORT=1`, `ε 1e-6, cone 4` (PR 11922's slow-set job). Not replayed.

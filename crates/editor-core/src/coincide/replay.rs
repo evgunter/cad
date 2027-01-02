@@ -305,7 +305,8 @@ impl Replay {
 /// **`then` run with the door's session open** ([`with_replay_session`]),
 /// for cuts of `doc`, each held to `stop`'s budgets.
 ///
-/// Every variable of `doc`, and of each of `parts`, is made a symbol
+/// Every variable of `doc`, and of each of `parts`, and every length of a
+/// table that a size reads, is made a symbol
 /// first and in the order of its ids, so the order two of them stand in
 /// is the same whichever rows are asked. A symbol the session
 /// has not seen makes it forget the forms it has built, so a cut that
@@ -338,6 +339,9 @@ pub(super) fn in_session<'p, R>(
                     // so.
                     let _ = <Lane as crate::analysis::AxisScalar>::axis_of_in(scope, var, 0.0, 0.0);
                 }
+            }
+            for row in doc.row_lengths() {
+                let _ = <Lane as crate::analysis::AxisScalar>::symbol(row.symbol_in(scope));
             }
         }
         then(&Session {

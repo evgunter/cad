@@ -1571,6 +1571,13 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
             },
             A::TargetY,
         ) => Some(*at),
+        (
+            S::EllipseTo { c, .. },
+            A::Coordinate {
+                point: P::Center,
+                along,
+            },
+        ) => Some(at(c, along)),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
         (S::EllipseTo { along, .. }, A::DirY) => Some(along.y),
         (S::EllipseTo { factor, .. }, A::Stretch) => Some(*factor),

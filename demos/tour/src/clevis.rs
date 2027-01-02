@@ -132,7 +132,7 @@ fn named(name: &'static str) -> Formula {
 fn cap(ev: &Evaluation<f64>, sweep: RecipeNodeId, end: CapEnd) -> StableName {
     let cap =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let mut caps = select(ev, sweep, &cap);
+    let mut caps = select(ev, sweep, &cap).expect("a pattern that can match here");
     assert_eq!(caps.len(), 1, "an extrude has one {end:?} cap: {caps:?}");
     caps.remove(0)
 }
@@ -234,7 +234,8 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         centre: [
             Formula::zero(Dimension::Length),
             Formula::div(named("foot"), Formula::scalar(2.0)?)?,
-        ],
+        ]
+        .into(),
         width: len(2.0 * FOOT_X),
         height: named("foot"),
     };

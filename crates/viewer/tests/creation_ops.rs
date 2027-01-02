@@ -36,7 +36,7 @@ use pncad::document::{
     RecipeNodeId, RecordedProgramError, SlotId,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName, ValuePayload};
+use pncad::prelude::{CapEnd, EntityKind, StableName, ValuePayload};
 use pncad::quantity::{WrittenAngle, WrittenLength};
 use viewer::props;
 use viewer::props::Notation;
@@ -476,7 +476,12 @@ fn new_document_refuses_a_blank_name_and_a_gesture_in_flight() {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: extrude,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        extrude,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    )],
                 },
                 node: extrude,
                 body: 0,
@@ -595,7 +600,7 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
     assert!(
         matches!(
             eval.value(profile).map(|v| &v.payload),
-            Some(ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            Some(ValuePayload::Profile(p)) if p.validated.regions().is_empty()
         ),
         "the profile evaluates to no loops: {:?}",
         eval.node_error(profile)
@@ -752,7 +757,12 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: block,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        block,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    )],
                 },
                 node: block,
                 body: 0,
@@ -1055,7 +1065,12 @@ fn a_boss_is_authored_on_a_picked_face() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: block,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            session.committed_doc(),
+            block,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let picked = FaceSelection {
         name: cap,
@@ -1633,12 +1648,17 @@ fn a_deleted_loft_section_leaves_the_tool_loudly() {
 }
 
 /// A cap of the extrude `body`, picked on its own drawn body.
-fn cap(body: RecipeNodeId, end: CapEnd) -> FaceSelection {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> FaceSelection {
     FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                end,
+                geom_core::Tol::witness(),
+            )],
         },
         node: body,
         body: 0,
@@ -1675,8 +1695,11 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
             &[SessionOp::Select(Selection::Face(face))],
         )
     };
-    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces();
-    let (end, start) = (cap(block, CapEnd::End), cap(block, CapEnd::Start));
+    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces.faces();
+    let (end, start) = (
+        cap(session.committed_doc(), block, CapEnd::End),
+        cap(session.committed_doc(), block, CapEnd::Start),
+    );
     assert!(
         end.name < start.name,
         "the end cap sorts first, so start-then-end is not sorted order"
@@ -1701,7 +1724,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         [start.name.clone(), end.name.clone()],
         "a face picked once more opens last, so the held order is the pick order"
     );
-    let notices = pick(&mut tools, cap(other, CapEnd::End));
+    let notices = pick(&mut tools, cap(session.committed_doc(), other, CapEnd::End));
     assert!(
         matches!(
             &notices[..],
@@ -1732,7 +1755,9 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
     let Some(Node::Shell { open, .. }) = doc.node(made) else {
         panic!("a shell: {:?}", doc.node(made))
     };
-    let stored = doc.selection(*open).expect("the shell reads a selection");
+    let stored = doc
+        .selection(open.opening().expect("an opened shell").faces)
+        .expect("the shell reads a selection");
     assert_eq!(
         stored.names,
         [start.name, end.name],
@@ -1761,12 +1786,24 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
-    let (start, end) = (cap(block, CapEnd::Start), cap(block, CapEnd::End));
+    let (start, end) = (
+        cap(session.committed_doc(), block, CapEnd::Start),
+        cap(session.committed_doc(), block, CapEnd::End),
+    );
     let stranded = FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::Start), RoleSeg::Cap(CapEnd::End)],
+            path: [CapEnd::Start, CapEnd::End]
+                .map(|end| {
+                    editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        block,
+                        end,
+                        geom_core::Tol::witness(),
+                    )
+                })
+                .into(),
         },
         ..start.clone()
     };
@@ -1794,7 +1831,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         other => panic!("one FacesLost: {other:?}"),
     }
     assert_eq!(
-        tools.shell().expect("the shell tool is open").faces(),
+        tools.shell().expect("the shell tool is open").faces.faces(),
         [start.name.clone(), end.name.clone()],
         "the survivors in pick order"
     );
@@ -1812,7 +1849,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         "a graph pick with faces held is refused, typed: {notices:?}"
     );
     assert_eq!(
-        tools.shell().expect("the shell tool is open").faces(),
+        tools.shell().expect("the shell tool is open").faces.faces(),
         [start.name, end.name],
         "and the faces stand"
     );
@@ -1856,14 +1893,18 @@ fn a_tree_pick_shells_the_body_sealed() {
     let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("the body is held");
     assert_eq!(
-        tools.shell().expect("the shell tool is open").target(),
+        tools
+            .shell()
+            .expect("the shell tool is open")
+            .faces
+            .target(),
         Some(viewer::facelist::FacesOn::Whole(block)),
         "a graph pick holds the node whole, not a body of it"
     );
     let SessionOp::AddShell { target, open, .. } = &op else {
         panic!("the shell op: {op:?}")
     };
-    assert_eq!((*target, open.len()), (block, 0), "the body, no face");
+    assert_eq!((*target, open), (block, &None), "the body, no face");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let made = outcome.made.expect("the shell");
@@ -1892,7 +1933,11 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
     let _ = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
-        &[SessionOp::Select(Selection::Face(cap(block, CapEnd::End)))],
+        &[SessionOp::Select(Selection::Face(cap(
+            session.committed_doc(),
+            block,
+            CapEnd::End,
+        )))],
     );
     let out = session.perform(SessionOp::DeleteNode { node: block });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -1907,7 +1952,7 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
         ),
         "the body and its one face dropped, said: {notices:?}"
     );
-    let shell = tools.shell().expect("the shell tool is open");
+    let shell = &tools.shell().expect("the shell tool is open").faces;
     assert_eq!(shell.target(), None);
     assert!(shell.faces().is_empty());
 }
@@ -1917,7 +1962,7 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
 /// document's end the `+x` wall a person clicks is the shell's; with
 /// the re-pick tool open on the shell's open faces the picture stands
 /// before the shell (`SessionOp::ShowBefore`), the same ray meets the
-/// box's own wall, and the shell is open there instead: one `SetParam`,
+/// box's own wall, and the shell is open there instead: one `SetShellOpen`,
 /// and more material left, the side being the smaller opening.
 ///
 /// *Breaks if* the picture does not stand before the shell while the
@@ -1987,13 +2032,13 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
     assert!(
         matches!(
             &outcome.committed[..],
-            [pncad::document::DocEdit::SetParam {
+            [pncad::document::DocEdit::SetShellOpen {
                 node,
-                slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Open),
+                open: pncad::document::ShellOpen::Faces(opening),
                 ..
-            }] if *node == shell
+            }] if *node == shell && opening.mode == pncad::topo::OpeningMode::Flat
         ),
-        "one write of the shell's open faces: {:?}",
+        "one write of the shell's open faces, its walls ending as they did: {:?}",
         outcome.committed
     );
     let open_side = body_volume(&mut session, shell, tol);
@@ -2365,7 +2410,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
     let shift = 0.25;
     // A quarter turn about `x`, then `shift` up: the profile's plane
     // stands upright, its normal along the space's `-y`.
-    let moved = pncad::document::Frame::rotate_by_turns_then_translate(
+    let moved = pncad::document::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         pncad::geom_core::Turns::quarters(1),
         [0.0, 0.0, shift],
@@ -2376,7 +2421,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
         SessionOp::BeginFreeMove { node: profile },
         SessionOp::PreviewFreeMove {
             node: profile,
-            frame: moved,
+            frame: moved.into(),
         },
         SessionOp::CommitFreeMove { node: profile },
     ] {
@@ -2435,7 +2480,12 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: block,
         body: 0,
@@ -2485,10 +2535,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
     let doc = common::pin(
         &doc,
         copy,
-        &pncad::document::Frame {
-            translation: [shift, 0.0, 0.0],
-            ..pncad::document::Frame::IDENTITY
-        },
+        &editor_core::test_support::shift([shift, 0.0, 0.0]),
         &pncad::document::EvalOptions::default(),
         tol,
     );

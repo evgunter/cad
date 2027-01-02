@@ -22,8 +22,7 @@ use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopEntry,
-    LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    StableName,
+    LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, StableName,
 };
 use geom_core::Tol;
 
@@ -82,7 +81,12 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: rod,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            rod,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let drawn = editor_core::draw_on_face(
         &doc,

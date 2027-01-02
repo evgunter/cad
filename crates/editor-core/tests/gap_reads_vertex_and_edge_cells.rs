@@ -14,8 +14,8 @@ use crate::corpus;
 use crate::fixture::{ename, fname, in_world, insert, len, on_frame, place, vname, vpiece};
 
 use editor_core::{
-    AssertionRelation, AssertionVerdict, CapEnd, Frame, MeasurePrimitive, Node, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedRef, StableName, ValuePayload,
+    AssertionRelation, AssertionVerdict, CapEnd, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId,
+    RoleSeg, SitedRef, StableName, ValuePayload,
 };
 use geom_core::{Tol, Turns};
 
@@ -67,7 +67,7 @@ fn resting(rest: Rest, lift: f64) -> (ProfileDoc, SitedRef, SitedRef) {
         Rest::Edge => (Turns::new(1, 4), [0.0, 0.2, 1.0 + lift]),
         Rest::Vertex => (Turns::new(1, 3), [0.0, 0.3, 1.2 + lift]),
     };
-    let frame = Frame::rotate_by_turns_then_translate(
+    let frame = editor_core::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         turns.expect("a fraction of a turn"),
         at,
@@ -81,7 +81,10 @@ fn resting(rest: Rest, lift: f64) -> (ProfileDoc, SitedRef, SitedRef) {
         Rest::Edge => ename(prism, RoleSeg::LateralEdge(apex)),
         Rest::Vertex => vname(prism, RoleSeg::CapVertex(CapEnd::End, apex)),
     };
-    let top = fname(block, RoleSeg::Cap(CapEnd::End));
+    let top = fname(
+        block,
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End, geom_core::Tol::witness()),
+    );
     (doc, SitedRef::new(p, top), SitedRef::new(q, cell))
 }
 
@@ -158,7 +161,7 @@ mod real_bodies {
     use crate::fixture::{ename, in_world, insert, len, place, vname, vpiece};
 
     use editor_core::{
-        CapEnd, Frame, LoopEntry, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
+        CapEnd, LoopEntry, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
         RecipeNodeId, RoleSeg, SitedRef, ValuePayload,
     };
     use geom_core::{Tol, Turns};
@@ -190,8 +193,8 @@ mod real_bodies {
         LoopProgram::polygon(pts.to_vec()).expect("finite corners")
     }
 
-    fn at(v: [f64; 3]) -> Frame {
-        Frame::translation(v)
+    fn at(v: [f64; 3]) -> geom_core::RigidMotion<f64> {
+        editor_core::test_support::shift(v)
     }
 
     /// The gap's value, or the refusal's Debug text.
@@ -336,7 +339,7 @@ mod real_bodies {
                 2.0,
             );
             let (doc, pa) = place(doc, a);
-            let frame = Frame::rotate_by_turns_then_translate(
+            let frame = editor_core::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
                 [1.0 + h, 2.0, 0.5],
@@ -403,7 +406,7 @@ mod real_bodies {
             ]);
             let (doc, w) = extrude(doc, vec![prism.into()], 2.0);
             let (doc, pa) = place(doc, a);
-            let frame = Frame::rotate_by_turns_then_translate(
+            let frame = editor_core::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
                 [0.9, 2.0, 0.5],
@@ -467,7 +470,7 @@ mod real_bodies {
     fn ridge_gap(
         k0: f64,
         apex: [editor_core::Formula; 2],
-        frame: &Frame,
+        frame: &geom_core::RigidMotion<f64>,
     ) -> (ProfileDoc, RecipeNodeId) {
         use editor_core::{Dimension, Distribution, DocEdit, FreeVar};
         use editor_core::{UnitSym, VarDecl, VarName};
@@ -574,7 +577,7 @@ mod real_bodies {
         let k = || Formula::named(VarName::from_static("k"), Dimension::Length);
         for h in [0.01, 0.0] {
             for along_x in [true, false] {
-                let frame = Frame::rotate_by_turns_then_translate(
+                let frame = editor_core::rotate_by_turns_then_translate(
                     [1.0, 0.0, 0.0],
                     Turns::new(1, 4).expect("a quarter"),
                     [1.0 + h, 2.0, 0.5],
@@ -622,7 +625,7 @@ mod real_bodies {
     fn a_gap_in_a_ridges_bisector_plane_reads_one_sides_derivative() {
         use editor_core::stackup::SensitivityOutcome;
         use editor_core::{Dimension, Formula, VarName};
-        let frame = Frame::rotate_by_turns_then_translate(
+        let frame = editor_core::rotate_by_turns_then_translate(
             [0.0, 1.0, 0.0],
             Turns::new(1, 4).expect("a quarter"),
             [0.0, 1.0, 0.5],
@@ -675,7 +678,7 @@ mod real_bodies {
                 2.0,
             );
             let (doc, pa) = place(doc, blk);
-            let frame = Frame::rotate_by_turns_then_translate(
+            let frame = editor_core::rotate_by_turns_then_translate(
                 a,
                 Turns::new(1, 4).expect("a quarter"),
                 [1.0 - d[0], 1.0 - d[1], 0.5 - d[2]],
@@ -827,7 +830,7 @@ mod real_bodies {
                 2.0,
             );
             let (doc, pa) = place(doc, a);
-            let frame = Frame::rotate_by_turns_then_translate(
+            let frame = editor_core::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
                 [1.0 + h, 2.0, 0.5],

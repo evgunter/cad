@@ -82,7 +82,7 @@ fn faces(
 
 /// `body`'s vertices, each read at `body`.
 fn vertices(ev: &Evaluation<f64>, body: RecipeNodeId) -> Vec<(RecipeNodeId, StableName)> {
-    let mut v = editor_core::select(
+    let mut v = editor_core::test_support::selected(
         ev,
         body,
         &Selector::of(NamePat::of_kind(EntityKind::Vertex)),

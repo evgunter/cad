@@ -219,8 +219,10 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     );
     let (landed, ev) = session.landed_pair().expect("landed");
     assert_eq!(
-        pncad::document::SolvedPoses::of(landed, ev).relative(second),
-        Some(pncad::document::Frame::IDENTITY),
+        viewer::test_support::held_frame(
+            pncad::document::SolvedPoses::of(landed, ev).relative(second)
+        ),
+        viewer::test_support::held_frame(Some(pncad::geom_core::RigidMotion::identity())),
         "it stands where the body stands"
     );
     let Selection::Face(face) = face_at(&session, [0.0, 0.0]) else {

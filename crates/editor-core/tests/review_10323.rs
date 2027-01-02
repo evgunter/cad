@@ -195,7 +195,7 @@ fn the_line_of_each_piece_is_the_segment_drawn() {
         assert_eq!(why(&ev, profile), None, "{name}");
         let value = profile_value(&ev, profile);
         let mut straight = 0;
-        for (l, lp) in value.validated.loops().iter().enumerate() {
+        for (l, lp) in value.validated.loops().enumerate() {
             let n = lp.vertices().len();
             for k in 0..n {
                 let piece = value.pieces.edge(l, k).unwrap().drawn().unwrap();
@@ -856,6 +856,7 @@ fn a_memo_never_answers_for_another_piece() {
         eval(&applied.doc),
     );
     let shown = |ev: &Evaluation<f64>| {
+        assert_eq!(why(ev, turned), None, "the revolve stands");
         let editor_core::ValuePayload::Body(b) = &ev.usable(turned).unwrap().payload else {
             panic!("a body")
         };

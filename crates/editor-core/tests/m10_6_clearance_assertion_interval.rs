@@ -864,7 +864,7 @@ fn a_file_holding_the_retired_measure_refuses_naming_its_replacement() {
     );
 }
 
-/// **Row 11**: an assertion's wire form is one claim or the other. A
+/// **Row 11**: an assertion's wire form is one claim and no other. A
 /// file whose clearance assertion also carries a value claim's key
 /// refuses by name, rather than reading one claim and dropping the
 /// other's field.
@@ -882,8 +882,8 @@ fn a_saved_assertion_mixing_two_claims_refuses_by_name() {
     };
     let said = refusal.to_string();
     assert!(
-        said.contains("nothing of the other"),
-        "the refusal names the two claims' fields: {said}"
+        said.contains("`a`, `b` and `bounds`") && said.contains("nothing of another"),
+        "the refusal names each claim's fields: {said}"
     );
 }
 
@@ -928,7 +928,9 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
             PinSeat::Wall => {
                 editor_core::RoleSeg::Lateral(fixture::piece(&r.doc, solid, 0, 0).into())
             }
-            PinSeat::Cap(end) => editor_core::RoleSeg::Cap(end),
+            PinSeat::Cap(end) => {
+                editor_core::test_support::cap_role(&r.doc, solid, end, geom_core::Tol::witness())
+            }
         };
         SitedRef::new(solid, fixture::fname(solid, role))
     };

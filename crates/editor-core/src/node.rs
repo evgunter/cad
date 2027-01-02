@@ -630,6 +630,10 @@ pub enum SlotId {
     /// The angle a draft leaves each wall at with the pull (Angle):
     /// positive turns the wall's outward normal toward the pull.
     DraftAngle,
+    /// The least angle a claim asks faces to lean from the pull by
+    /// ([`crate::Claim::LeastDraft`], Angle): the quantity
+    /// [`SlotId::DraftAngle`] sets, so one variable can serve both.
+    LeastDraft,
     /// A revolve's sweep angle (Angle).
     RevolveAngle,
     /// A move of the line a revolve turns about, where that is one of
@@ -719,6 +723,20 @@ pub enum SlotId {
     /// from the profile's x axis about its normal, of the path's left,
     /// the side a counterclockwise turn bends toward (Angle).
     Heading,
+    /// A screw's climb: how far its section rises along the axis in one
+    /// turn (Length). Its sign is the hand, positive right-handed.
+    Climb,
+    /// How many turns a screw makes (Scalar): any positive number, whole
+    /// or not ([`ScrewExtent::Turns`]).
+    Turns,
+    /// How long a screw's body is along its axis (Length), positive
+    /// ([`ScrewExtent::Length`]).
+    ScrewLength,
+    /// Where a screw's axis crosses the plane of a section drawn across
+    /// it, along the section's x ([`ScrewStance::Across`], Length).
+    AcrossX,
+    /// [`SlotId::AcrossX`] along the section's y (Length).
+    AcrossY,
     /// An OPERAND field (D10: an operand is a read): the slot holds a
     /// read of a variable of [`crate::OperandSlot::kind`]'s kind, written
     /// through the same door as an expression slot
@@ -838,9 +856,15 @@ impl SlotId {
             | Self::ShellThickness
             | Self::TubeMajorRadius
             | Self::TubeMinorRadius
-            | Self::TubeWall => Dimension::Length,
+            | Self::TubeWall
+            | Self::Climb
+            | Self::ScrewLength
+            | Self::AcrossX
+            | Self::AcrossY => Dimension::Length,
+            Self::Turns => Dimension::Scalar,
             Self::RevolveAngle
             | Self::DraftAngle
+            | Self::LeastDraft
             | Self::Heading
             | Self::TubeWindowStart
             | Self::TubeWindowEnd => Dimension::Angle,
@@ -927,6 +951,7 @@ impl SlotId {
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
             Self::DraftAngle => "draft angle".to_owned(),
+            Self::LeastDraft => "least draft".to_owned(),
             Self::RevolveAngle => "revolve angle".to_owned(),
             Self::AxisLine(moved) => moved.label().to_owned(),
             Self::TubeMajorRadius => "tube major radius".to_owned(),
@@ -936,6 +961,11 @@ impl SlotId {
             Self::TubeWall => "tube wall".to_owned(),
             Self::VDegree => "degree between sections".to_owned(),
             Self::Heading => "heading".to_owned(),
+            Self::Climb => "climb".to_owned(),
+            Self::Turns => "turns".to_owned(),
+            Self::ScrewLength => "length".to_owned(),
+            Self::AcrossX => "across x".to_owned(),
+            Self::AcrossY => "across y".to_owned(),
             Self::Operand(operand) => operand.label(),
             Self::Index { seat, k: 0 } => format!("{} index", seat.label()),
             Self::Index { seat, k } => {
@@ -1089,9 +1119,8 @@ pub enum InterfaceCrossing {
     /// is the reference that moved into the part, spelled in the
     /// PART's own names — unwrapped, because that is what the part's
     /// product answers to and re-verification resolves against. The
-    /// instance's copy carries the part's product names verbatim, so
-    /// the remainder's mate reads that same name there, and storing
-    /// its host spelling too would be storing a derivable fact.
+    /// remainder's mate reads that name under the instance's mark, and
+    /// storing the host spelling too would be storing a derivable fact.
     ///
     /// **No provenance.** A crossing carries what the seam needs and
     /// nothing about where it came from: the mate the split observed
@@ -1516,6 +1545,203 @@ pub(crate) fn find_row<K: PartialEq, E>(rows: Vec<(K, E)>, key: K) -> Option<E> 
         .map(|(_, expr)| expr)
 }
 
+/// **How a sweep's section moves** (`crates/sweep/README.md`
+/// `[sweep.screw]`): one motion, stated in one of its forms, and kept in
+/// the form it was written in.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum SweepMotion<R = crate::VarId, S = crate::VarId> {
+    /// Carried rigidly along a path, without turning about it (DESIGN
+    /// `[variables.kinds]`). The path's start frame stands on the
+    /// profile: its start at the profile's origin, its start tangent
+    /// along the profile's +z, and its left (the side a counterclockwise
+    /// turn bends toward) along `heading`, so a clockwise turn bends away
+    /// from it.
+    Path {
+        /// The path it is carried along ([`crate::VarKind::Path`]).
+        path: R,
+        /// The direction in the profile's plane, from its x axis about
+        /// its normal, of the path's left: the side its counterclockwise
+        /// turns bend toward (Angle, [`SlotId::Heading`]): `0` is along
+        /// x and `turn/4` along y.
+        heading: S,
+    },
+    /// Turned about an axis as it rises along it.
+    Screw {
+        /// The axis, and how the section stands to it.
+        stance: ScrewStance<R, S>,
+        /// The rise for each turn, whose sign is the hand
+        /// ([`SlotId::Climb`]).
+        climb: S,
+        /// How far it goes.
+        extent: ScrewExtent<S>,
+    },
+}
+
+/// **How far a screw goes** ([`sweep::ScrewExtent`]), kept in the form it
+/// was written in: neither number is worked out from the other in the
+/// document, so an edit of the climb keeps the one that was written. Which
+/// it is changes by writing the node again, as a screw's stance does.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum ScrewExtent<S = crate::VarId> {
+    /// How many turns it makes ([`SlotId::Turns`]).
+    Turns(S),
+    /// How long its body is along the axis ([`SlotId::ScrewLength`]).
+    Length(S),
+}
+
+/// **How a screw's section stands to its axis**, one datum with the axis
+/// ([`sweep::ScrewSection`]): which it is decides what kind of section
+/// the sweep reads ([`SweepMotion::section_seat`]), so it changes by
+/// writing the node again and never by a slot edit.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ScrewStance<R = crate::VarId, S = crate::VarId> {
+    /// A closed profile beside the axis, in a plane that holds it: a
+    /// spring's wire.
+    Beside {
+        /// The axis, a line in the profile's coordinates that is no piece
+        /// of the profile ([`crate::OperandSlot::AxisLine`],
+        /// [`crate::Pose2Fault::OwnPiece`]).
+        axis: R,
+    },
+    /// An open outline, a [`crate::VarKind::Path`], in a plane that holds
+    /// the axis, whose end is its start moved along the axis by one
+    /// climb. The screw closes it about the axis: a threaded rod.
+    Around {
+        /// The axis, the outline's own x or y axis, moved
+        /// ([`crate::OperandSlot::AxisLine`]): a piece of the outline
+        /// would lie on it ([`crate::Pose2Fault::OwnPiece`]).
+        axis: R,
+    },
+    /// A closed profile in the plane square to the axis, which crosses
+    /// it: a twisted bar.
+    Across {
+        /// Where the axis crosses the profile's plane, along its x and y
+        /// ([`SlotId::AcrossX`], [`SlotId::AcrossY`]).
+        at: [S; 2],
+    },
+}
+
+/// **THE slot table of a sweep's motion**, in field order.
+macro_rules! motion_rows {
+    ($motion:expr, $rows:ident, $out:expr) => {{
+        match $motion {
+            SweepMotion::Path { path: _, heading } => $out.push((SlotId::Heading, heading)),
+            SweepMotion::Screw {
+                stance,
+                climb,
+                extent,
+            } => {
+                match stance {
+                    ScrewStance::Beside { axis: _ } | ScrewStance::Around { axis: _ } => {}
+                    ScrewStance::Across { at: [x, y] } => {
+                        $out.push((SlotId::AcrossX, x));
+                        $out.push((SlotId::AcrossY, y));
+                    }
+                }
+                $out.push((SlotId::Climb, climb));
+                $out.push(match extent {
+                    ScrewExtent::Turns(turns) => (SlotId::Turns, turns),
+                    ScrewExtent::Length(length) => (SlotId::ScrewLength, length),
+                });
+            }
+        }
+    }};
+}
+
+/// **THE operand of a sweep's motion**, by its seat, for either borrow:
+/// the path, or the line a screw turns about.
+macro_rules! motion_read {
+    ($motion:expr) => {
+        match $motion {
+            SweepMotion::Path { path, heading: _ } => Some((crate::OperandSlot::Path, path)),
+            SweepMotion::Screw {
+                stance: ScrewStance::Beside { axis } | ScrewStance::Around { axis },
+                ..
+            } => Some((crate::OperandSlot::AxisLine, axis)),
+            SweepMotion::Screw {
+                stance: ScrewStance::Across { at: _ },
+                ..
+            } => None,
+        }
+    };
+}
+
+impl<R, S> SweepMotion<R, S> {
+    row_readers!(pub(crate) motion_rows -> SlotId, S);
+
+    /// The operand the motion reads, shared.
+    pub(crate) fn read(&self) -> Option<(crate::OperandSlot, &R)> {
+        motion_read!(self)
+    }
+
+    /// The operand the motion reads, exclusive.
+    pub(crate) fn read_mut(&mut self) -> Option<(crate::OperandSlot, &mut R)> {
+        motion_read!(self)
+    }
+
+    /// **The seat the section is read at**, which says its kind: an
+    /// outline for a screw it stands around, a profile for any other
+    /// motion.
+    #[must_use]
+    pub fn section_seat(&self) -> crate::OperandSlot {
+        match self {
+            Self::Screw {
+                stance: ScrewStance::Around { .. },
+                ..
+            } => crate::OperandSlot::Outline,
+            Self::Path { .. }
+            | Self::Screw {
+                stance: ScrewStance::Beside { .. } | ScrewStance::Across { .. },
+                ..
+            } => crate::OperandSlot::Profile,
+        }
+    }
+
+    /// **This motion in another read and slot form**
+    /// ([`Node::try_map_slots`]'s rule).
+    ///
+    /// # Errors
+    ///
+    /// The first refusal of `read` or `f`.
+    pub fn try_map<R2, S2, E>(
+        &self,
+        read: &mut impl FnMut(crate::OperandSlot, &R) -> Result<R2, E>,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<SweepMotion<R2, S2>, E> {
+        use crate::OperandSlot as O;
+        Ok(match self {
+            Self::Path { path, heading } => SweepMotion::Path {
+                path: read(O::Path, path)?,
+                heading: f(heading)?,
+            },
+            Self::Screw {
+                stance,
+                climb,
+                extent,
+            } => SweepMotion::Screw {
+                stance: match stance {
+                    ScrewStance::Beside { axis } => ScrewStance::Beside {
+                        axis: read(O::AxisLine, axis)?,
+                    },
+                    ScrewStance::Around { axis } => ScrewStance::Around {
+                        axis: read(O::AxisLine, axis)?,
+                    },
+                    ScrewStance::Across { at: [x, y] } => {
+                        ScrewStance::Across { at: [f(x)?, f(y)?] }
+                    }
+                },
+                climb: f(climb)?,
+                extent: match extent {
+                    ScrewExtent::Turns(turns) => ScrewExtent::Turns(f(turns)?),
+                    ScrewExtent::Length(length) => ScrewExtent::Length(f(length)?),
+                },
+            },
+        })
+    }
+}
+
 /// **The expression a node carries OUTSIDE its slots** — `None` for a
 /// node that carries none, which is every node but a value
 /// [`Node::Assertion`].
@@ -1564,7 +1790,11 @@ macro_rules! expr_table {
             | Node::Space
             | Node::InstantiatePart { .. }
             | Node::Measure { .. }
-            | Node::Assertion(crate::measure::Claim::Clearance { .. })) => $other,
+            | Node::Assertion(
+                crate::measure::Claim::Clearance { .. }
+                | crate::measure::Claim::Releases { .. }
+                | crate::measure::Claim::LeastDraft { .. },
+            )) => $other,
         }
     }};
 }
@@ -2004,9 +2234,8 @@ impl core::fmt::Display for ListFault {
 /// refusal.
 ///
 /// Its [`Display`](core::fmt::Display) is the refusal's one CLAUSE,
-/// which each door forwards into its own subject — the shape
-/// [`crate::placement::Frame::admission_fault`] carries for the frame
-/// rule. The sentence is written here and reaches a reader as
+/// which each door forwards into its own subject. The sentence is
+/// written here and reaches a reader as
 /// "slot radius needs …" from the edit door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SlotDimensionFault {
@@ -2250,23 +2479,17 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// evaluation against the resolved value.
         v_degree: S,
     },
-    /// **A path sweep** (D10 `[variables.kinds]`): the exact swept
-    /// solid of a profile carried rigidly along a path, without
-    /// turning about it. The path's start frame stands on the profile:
-    /// its start at the profile's origin, its start tangent along the
-    /// profile's +z, and its left (the side a counterclockwise turn
-    /// bends toward) along `heading`, so a clockwise turn bends away
-    /// from it.
+    /// **A sweep** (D10 `[variables.kinds]`, `crates/sweep/README.md`
+    /// `[sweep.screw]`): the solid a section covers as a motion carries
+    /// it. The body lies in the section's coordinates. A screw's axis,
+    /// lifted out of the section's plane, is the node's `axis` output; a
+    /// path has none.
     Sweep {
-        /// The profile swept.
-        profile: S::Read,
-        /// The path it is carried along ([`crate::VarKind::Path`]).
-        path: S::Read,
-        /// The direction in the profile's plane, from its x axis about
-        /// its normal, of the path's left: the side its counterclockwise
-        /// turns bend toward — Angle, [`SlotId::Heading`]: `0` is along
-        /// x and `turn/4` along y.
-        heading: S,
+        /// The section swept, of the kind the motion reads
+        /// ([`SweepMotion::section_seat`]).
+        section: S::Read,
+        /// How it moves.
+        motion: SweepMotion<S::Read, S>,
     },
     /// Constant-radius rolling-ball fillets on a selection of one body's
     /// edges.
@@ -2328,28 +2551,30 @@ pub enum Node<P, S: Slot = crate::VarId> {
         selection: S::Read,
     },
     /// **Hollow a body into a thin solid** of wall `thickness`, with the
-    /// faces `open` selects re-authored as annular rims.
+    /// faces `open` holds, if any, re-authored as annular rims.
     ///
-    /// The op is the verb seat's `verbs::Shell` over `topo::shell_open`:
+    /// The op is the verb seat's `verbs::Shell` over `topo::shell` and
+    /// `topo::shell_open`:
     /// every boundary face is replaced by its inward offset and the
     /// offset boundary inserted as a cavity, then each designated chart
     /// is lifted into a rim. Every check is the kernel's, carried
     /// unaltered as [`crate::eval::NodeErrorKind::Shell`]; the node
     /// never passes its input body through.
     ///
-    /// `open` reads one `Faces` variable ([`crate::VarDef::Select`]),
-    /// whose body is the one hollowed. Its faces are in designation
-    /// order, because the kernel's `RimNaming::sources` preserves it and
-    /// a chart's rim is its first designated face. An empty selection is
-    /// the sealed hollow (`topo::shell`), not a refusal: a shell of
-    /// nothing opened is a closed thin solid.
+    /// An opened shell reads one `Faces` variable
+    /// ([`crate::VarDef::Select`]), whose body is the one hollowed. Its
+    /// faces are in designation order, because the kernel's
+    /// `RimNaming::sources` preserves it and a chart's rim is its first
+    /// designated face. It holds its mode beside them, and a closed one
+    /// reads its body and has none ([`crate::ShellOpen`]).
+    /// [`crate::DocEdit::SetShellOpen`] writes either whole.
     Shell {
         /// The wall thickness — a magnitude
         /// ([`SlotId::ShellThickness`], Length).
         thickness: S,
-        /// The faces opened into rims: one `Faces` read
-        /// ([`crate::OperandSlot::Open`]).
-        open: S::Read,
+        /// The faces opened into rims and how the walls end beside them,
+        /// or the body of a closed shell.
+        open: crate::ShellOpen<S>,
     },
     /// **Tilt plane walls of a body away from a pull direction**
     /// (`docs/DRAFT-DESIGN.md`): each wall turns about the line it meets
@@ -2358,9 +2583,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// The op is the verb seat's `verbs::Draft` over
     /// `topo::draft_faces`. The angle is the wall's own with the pull
     /// afterwards, whatever lean it had. Every check is the kernel's,
-    /// carried unaltered as [`crate::eval::NodeErrorKind::Draft`], an
-    /// empty selection among them; the node never passes its input body
-    /// through.
+    /// carried unaltered as [`crate::eval::NodeErrorKind::Draft`], but for
+    /// an empty selection, which the insert refuses; the node never passes
+    /// its input body through.
     ///
     /// `walls` reads one `Faces` variable, whose body is the one
     /// drafted. The neutral plane and the pull are read in that body's
@@ -2585,11 +2810,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// declaration, and `build()` never consults it: an assertion
     /// checks and never places (D10).
     ///
-    /// What it claims: a variable against a bound, or a clearance
-    /// between two seats within its bounds. On the wire the claim's own
-    /// fields are the node's, read in one pass by which keys are present
-    /// (`ClaimWire`): an assertion over a value reads `{value, bound,
-    /// relation}`, a clearance `{a, b, bounds}`.
+    /// What it claims is its [`Claim`](crate::measure::Claim), whose own
+    /// fields are the node's on the wire, read in one pass by which keys
+    /// are present (`ClaimWire`).
     Assertion(crate::measure::Claim<S>),
 }
 
@@ -2737,7 +2960,12 @@ macro_rules! node_rows {
                 distance,
                 selection: _,
             } => $out.push((S::ChamferDistance, distance)),
-            Node::Shell { thickness, open: _ } => $out.push((S::ShellThickness, thickness)),
+            Node::Shell { thickness, open } => {
+                $out.push((S::ShellThickness, thickness));
+                if let crate::ShellOpen::Closed { target } = open {
+                    index_rows!(O::Target, target, $rows, $out);
+                }
+            }
             Node::Draft {
                 walls: _,
                 neutral: _,
@@ -2778,11 +3006,7 @@ macro_rules! node_rows {
                 $out.extend(matching.$rows());
                 $out.push((S::VDegree, v_degree));
             }
-            Node::Sweep {
-                profile: _,
-                path: _,
-                heading,
-            } => $out.push((S::Heading, heading)),
+            Node::Sweep { section: _, motion } => $out.extend(motion.$rows()),
             // A placement's slots are its shapes' indices, then each
             // constraint's: a world read's scalars and a value's number,
             // addressed by the constraint.
@@ -2821,6 +3045,12 @@ macro_rules! node_rows {
             Node::Assertion(crate::measure::Claim::Clearance { a: _, b: _, bounds }) => {
                 $out.extend(bounds.$rows())
             }
+            Node::Assertion(crate::measure::Claim::Releases { body: _, pull: _ }) => {}
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces: _,
+                pull: _,
+                angle,
+            }) => $out.push((S::LeastDraft, angle)),
             // The value is payload ([`payload_expr`]).
             Node::Assertion(crate::measure::Claim::Value {
                 value: _,
@@ -2999,6 +3229,14 @@ impl<P> Node<P> {
             // A clearance's two seats are operands; its bounds are
             // payload.
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![(O::Cleared(0), *a), (O::Cleared(1), *b)],
+            Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+                vec![(O::Released, *body), (O::Pull, pull.read)]
+            }
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces,
+                pull,
+                angle: _,
+            }) => vec![(O::Leaning, *faces), (O::Pull, pull.read)],
             Node::Profile(p) | Node::Path(p) => {
                 p.read_rows().into_iter().map(|(o, &r)| (o, r)).collect()
             }
@@ -3024,11 +3262,11 @@ impl<P> Node<P> {
                 .enumerate()
                 .map(|(i, r)| (O::Section(i), r))
                 .collect(),
-            Node::Sweep {
-                profile,
-                path,
-                heading: _,
-            } => vec![(O::Profile, *profile), (O::Path, *path)],
+            Node::Sweep { section, motion } => {
+                core::iter::once((motion.section_seat(), *section))
+                    .chain(motion.read().map(|(seat, read)| (seat, *read)))
+                    .collect()
+            }
             Node::Fillet {
                 radius: _,
                 selection,
@@ -3037,7 +3275,9 @@ impl<P> Node<P> {
                 distance: _,
                 selection,
             } => vec![(O::Selection, *selection)],
-            Node::Shell { thickness: _, open } => vec![(O::Open, *open)],
+            Node::Shell { thickness: _, open } => {
+                (open.opening().into_iter().map(|opening| (O::Open, opening.faces))).collect()
+            }
             Node::Draft {
                 walls,
                 neutral,
@@ -3064,6 +3304,15 @@ impl<P> Node<P> {
             | Node::Assemble { members: _ } => Vec::new(),
         });
         rows
+    }
+
+    /// **The section this node turns about a line of its own
+    /// coordinates, and the line**: a revolve's, and a screw's whose axis
+    /// is in its section's plane ([`ScrewStance`]).
+    pub(crate) fn turned(&self) -> Option<(VarId, VarId)> {
+        let line = *self.turned_line()?;
+        let (_, &section) = self.axis_section()?;
+        Some((section, line))
     }
 
     /// [`Self::operand_rows`], writable, in the same order: the reads a
@@ -3107,6 +3356,14 @@ impl<P> Node<P> {
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => {
                 vec![(O::Cleared(0), a), (O::Cleared(1), b)]
             }
+            Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+                vec![(O::Released, body), (O::Pull, &mut pull.read)]
+            }
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces,
+                pull,
+                angle: _,
+            }) => vec![(O::Leaning, faces), (O::Pull, &mut pull.read)],
             Node::Profile(p) | Node::Path(p) => p.read_rows_mut(),
             Node::Extrude {
                 profile,
@@ -3130,11 +3387,9 @@ impl<P> Node<P> {
                 .enumerate()
                 .map(|(i, r)| (O::Section(i), r))
                 .collect(),
-            Node::Sweep {
-                profile,
-                path,
-                heading: _,
-            } => vec![(O::Profile, profile), (O::Path, path)],
+            Node::Sweep { section, motion } => core::iter::once((motion.section_seat(), section))
+                .chain(motion.read_mut())
+                .collect(),
             Node::Fillet {
                 radius: _,
                 selection,
@@ -3143,7 +3398,10 @@ impl<P> Node<P> {
                 distance: _,
                 selection,
             } => vec![(O::Selection, selection)],
-            Node::Shell { thickness: _, open } => vec![(O::Open, open)],
+            Node::Shell { thickness: _, open } => match open {
+                crate::ShellOpen::Closed { target } => vec![(O::Target, &mut target.read)],
+                crate::ShellOpen::Faces(opening) => vec![(O::Open, &mut opening.faces)],
+            },
             Node::Draft {
                 walls,
                 neutral,
@@ -3643,18 +3901,27 @@ impl<P, S: Slot> Node<P, S> {
     pub fn outputs(&self) -> Vec<OutputPort> {
         use crate::VarKind;
         const BODY: OutputPort = OutputPort::of("body", VarKind::Body);
+        const AXIS: OutputPort = OutputPort::of("axis", VarKind::Axis);
         const SPACE: OutputPort = OutputPort::of("space", VarKind::Space);
         match self {
             Self::Profile(_) => vec![OutputPort::of("profile", VarKind::Profile)],
             Self::Path(_) => vec![OutputPort::of("path", VarKind::Path)],
             // A construction's body is born in a space of its own,
             // its last port (D10 `[variables.kinds]`: `a.space`).
-            Self::Revolve { .. } => vec![BODY, OutputPort::of("axis", VarKind::Axis), SPACE],
+            // What turns its section about a line defines that line too.
+            Self::Revolve { .. }
+            | Self::Sweep {
+                motion: SweepMotion::Screw { .. },
+                ..
+            } => vec![BODY, AXIS, SPACE],
             Self::Extrude { .. }
             | Self::Tube { .. }
             | Self::HollowTube { .. }
             | Self::Loft { .. }
-            | Self::Sweep { .. } => vec![BODY, SPACE],
+            | Self::Sweep {
+                motion: SweepMotion::Path { .. },
+                ..
+            } => vec![BODY, SPACE],
             Self::World | Self::Space => vec![SPACE],
             Self::Split { .. } => vec![
                 OutputPort::of("above", VarKind::Body),
@@ -3697,6 +3964,72 @@ pub fn straight() -> [crate::Formula; 2] {
 }
 
 impl<P, S: Slot> Node<P, S> {
+    /// The line a section is turned about ([`Node::turned`]).
+    pub(crate) fn turned_line(&self) -> Option<&S::Read> {
+        match self {
+            Self::Revolve { axis, .. } => Some(axis),
+            Self::Sweep { motion, .. } => match motion.read()? {
+                (crate::OperandSlot::AxisLine, axis) => Some(axis),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// **The port that is the line this node turns its section about**,
+    /// read off [`Self::outputs`]: a revolve's or a screw's `axis`. `None`
+    /// for a node that defines none.
+    pub(crate) fn axis_port(&self) -> Option<u8> {
+        (0..)
+            .zip(self.outputs())
+            .find(|(_, port)| port.kind == PortKind::Of(crate::VarKind::Axis))
+            .map(|(at, _)| at)
+    }
+
+    /// **The section whose coordinates this node's `axis` output is
+    /// written in**, and the seat it is read at: what a revolve or a
+    /// screw turns. `None` for a node that defines no axis
+    /// ([`Self::axis_port`]).
+    pub(crate) fn axis_section(&self) -> Option<(crate::OperandSlot, &S::Read)> {
+        match self {
+            Self::Revolve { profile, .. } => Some((crate::OperandSlot::Profile, profile)),
+            Self::Sweep {
+                section,
+                motion: motion @ SweepMotion::Screw { .. },
+            } => Some((motion.section_seat(), section)),
+            _ => None,
+        }
+    }
+
+    /// How this node turns its section about [`Self::turned_line`].
+    pub(crate) fn line_reader(&self) -> Option<crate::LineReader> {
+        use crate::LineReader as L;
+        match self {
+            Self::Revolve { .. } => Some(L::Revolve),
+            Self::Sweep {
+                motion: SweepMotion::Screw { stance, .. },
+                ..
+            } => match stance {
+                ScrewStance::Beside { .. } => Some(L::ScrewBeside),
+                ScrewStance::Around { .. } => Some(L::ScrewAround),
+                ScrewStance::Across { .. } => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// [`Self::turned_line`], exclusive.
+    pub(crate) fn turned_line_mut(&mut self) -> Option<&mut S::Read> {
+        match self {
+            Self::Revolve { axis, .. } => Some(axis),
+            Self::Sweep { motion, .. } => match motion.read_mut()? {
+                (crate::OperandSlot::AxisLine, axis) => Some(axis),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// **This node in another slot form** — the one conversion between
     /// the authored and the stored node: every slot and every payload
     /// expression rewritten by `f`, every operand by `read` (handed its
@@ -3778,14 +4111,9 @@ impl<P, S: Slot> Node<P, S> {
                 matching: matching.try_map(f)?,
                 v_degree: f(v_degree)?,
             },
-            Node::Sweep {
-                profile,
-                path,
-                heading,
-            } => Node::Sweep {
-                profile: read(O::Profile, profile)?,
-                path: read(O::Path, path)?,
-                heading: f(heading)?,
+            Node::Sweep { section, motion } => Node::Sweep {
+                section: read(motion.section_seat(), section)?,
+                motion: motion.try_map(read, f)?,
             },
             Node::Fillet { radius, selection } => Node::Fillet {
                 radius: f(radius)?,
@@ -3800,7 +4128,7 @@ impl<P, S: Slot> Node<P, S> {
             },
             Node::Shell { thickness, open } => Node::Shell {
                 thickness: f(thickness)?,
-                open: read(O::Open, open)?,
+                open: open.try_map(f, read)?,
             },
             Node::Draft {
                 walls,
@@ -3887,6 +4215,9 @@ impl<P, S: Slot> Node<P, S> {
         use crate::OperandSlot as O;
         match self {
             Node::Split { target, .. } => vec![(O::Target, target)],
+            Node::Shell { open, .. } => {
+                (open.target().into_iter().map(|target| (O::Target, target))).collect()
+            }
             Node::Mirror { body, .. } => vec![(O::Body, body)],
             Node::Subtract { from, tool, .. } => core::iter::once((O::From, from))
                 .chain(tool.seated_in(crate::operand::Seats::CUTS))
@@ -3905,7 +4236,6 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Sweep { .. }
             | Node::Fillet { .. }
             | Node::Chamfer { .. }
-            | Node::Shell { .. }
             | Node::Draft { .. }
             | Node::InstantiatePart { .. }
             | Node::Datum { .. }
@@ -3951,7 +4281,14 @@ impl<P, S: Slot> Node<P, S> {
     pub fn body_read_mut(&mut self, seat: crate::OperandSlot) -> Option<&mut crate::BodyRead<S>> {
         use crate::OperandSlot as O;
         match (self, seat) {
-            (Node::Split { target, .. }, O::Target) => Some(target),
+            (
+                Node::Split { target, .. }
+                | Node::Shell {
+                    open: crate::ShellOpen::Closed { target },
+                    ..
+                },
+                O::Target,
+            ) => Some(target),
             (Node::Mirror { body, .. }, O::Body) => Some(body),
             (Node::Subtract { from, .. }, O::From) => Some(from),
             (Node::Subtract { tool, .. }, _) => tool
@@ -4024,6 +4361,10 @@ impl<P, S: Slot> Node<P, S> {
             Node::Draft { neutral, pull, .. } => {
                 vec![(O::Neutral, neutral.role), (O::Pull, pull.role)]
             }
+            Node::Assertion(
+                crate::measure::Claim::Releases { pull, .. }
+                | crate::measure::Claim::LeastDraft { pull, .. },
+            ) => vec![(O::Pull, pull.role)],
             node if let Some(constraints) = node.bundle() => constraints
                 .iter()
                 .flat_map(|c| match &c.kind {
@@ -4060,7 +4401,14 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Split { tool, .. }, O::Tool) => Some(&mut tool.role),
             (Node::Mirror { plane, .. }, O::Plane) => Some(&mut plane.role),
             (Node::Draft { neutral, .. }, O::Neutral) => Some(&mut neutral.role),
-            (Node::Draft { pull, .. }, O::Pull) => Some(&mut pull.role),
+            (
+                Node::Draft { pull, .. }
+                | Node::Assertion(
+                    crate::measure::Claim::Releases { pull, .. }
+                    | crate::measure::Claim::LeastDraft { pull, .. },
+                ),
+                O::Pull,
+            ) => Some(&mut pull.role),
             (
                 node,
                 O::Along { constraint } | O::About { constraint } | O::Side { constraint, .. },
@@ -4266,8 +4614,9 @@ fn value_claim_reads<P>(
 /// **The variables an assertion's claim evaluates**, each with the
 /// dimension it is read at: a value claim's value and bound at their
 /// variables' kinds, or, where `doc` no longer holds one, at the
-/// other's; and a clearance's bounds as lengths. The evaluator reads each
-/// with the measured values bound, since only an assertion may read one.
+/// other's; a clearance's bounds as lengths; and a least draft's angle.
+/// The evaluator reads each with the measured values bound, since only an
+/// assertion may read one.
 pub(crate) fn claim_reads<P>(
     doc: &crate::Doc<P>,
     claim: &crate::measure::Claim,
@@ -4281,6 +4630,8 @@ pub(crate) fn claim_reads<P>(
             .into_iter()
             .map(|&var| (var, Dimension::Length))
             .collect(),
+        crate::measure::Claim::Releases { .. } => Vec::new(),
+        crate::measure::Claim::LeastDraft { angle, .. } => vec![(*angle, Dimension::Angle)],
     }
 }
 
@@ -4402,6 +4753,7 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Draft { .. }, O::Walls) => "draft",
             (Node::Measure { .. }, O::Measured(..)) => "measure",
             (Node::Assertion(_), O::Cleared(..)) => "clearance",
+            (Node::Assertion(_), O::Leaning) => "least draft",
             (node, O::Side { .. }) if node.bundle().is_some() => "constraint",
             _ => return None,
         };
@@ -4521,6 +4873,42 @@ impl<P> Node<P, crate::Formula> {
         })
     }
 
+    /// **An assertion that the body `body` reads releases along `pull`**
+    /// ([`crate::Claim::Releases`]).
+    pub fn releases(
+        body: impl Into<crate::BodyRead<crate::Formula>>,
+        pull: impl Into<crate::pose::RoleRead<crate::Operand>>,
+    ) -> Self {
+        Node::Assertion(crate::measure::Claim::Releases {
+            body: whole(body.into()),
+            pull: pull.into(),
+        })
+    }
+
+    /// **An assertion that `faces` of the body `target` reads lean from
+    /// `pull` by at least `angle`** ([`crate::Claim::LeastDraft`]): the
+    /// faces named, each name's first occurrence kept
+    /// ([`crate::var::Select::canonical`]), or `None` for every face the
+    /// body has.
+    pub fn least_draft(
+        target: impl Into<crate::BodyRead<crate::Formula>>,
+        faces: Option<Vec<StableName>>,
+        pull: impl Into<crate::pose::RoleRead<crate::Operand>>,
+        angle: crate::Formula,
+    ) -> Self {
+        Node::Assertion(crate::measure::Claim::LeastDraft {
+            faces: match faces {
+                Some(names) => crate::Operand::select(
+                    target,
+                    crate::var::Select::canonical(crate::VarKind::Faces, names),
+                ),
+                None => whole(target.into()),
+            },
+            pull: pull.into(),
+            angle,
+        })
+    }
+
     /// **The names this authored node's selection seats author**
     /// ([`crate::Operand::Select`]): what the edit door mints selections
     /// of, in seat order, each with the body it is read in.
@@ -4530,10 +4918,13 @@ impl<P> Node<P, crate::Formula> {
     {
         let seats: Vec<&crate::Operand> = match self {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => vec![selection],
-            Node::Shell { open, .. } => vec![open],
+            Node::Shell { open, .. } => {
+                (open.opening().into_iter().map(|opening| &opening.faces)).collect()
+            }
             Node::Draft { walls, .. } => vec![walls],
             Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
+            Node::Assertion(crate::measure::Claim::LeastDraft { faces, .. }) => vec![faces],
             // A drawn profile's traced faces.
             Node::Profile(p) | Node::Path(p) => {
                 p.read_rows().into_iter().map(|(_, read)| read).collect()
@@ -4555,7 +4946,9 @@ impl<P> Node<P, crate::Formula> {
             | Node::Place { .. }
             | Node::Datum { .. }
             | Node::InstantiatePart { .. }
-            | Node::Assertion(crate::measure::Claim::Value { .. }) => Vec::new(),
+            | Node::Assertion(
+                crate::measure::Claim::Value { .. } | crate::measure::Claim::Releases { .. },
+            ) => Vec::new(),
         };
         seats
             .into_iter()
@@ -4592,22 +4985,19 @@ impl<P> Node<P, crate::Formula> {
         }
     }
 
-    /// Builds a [`Node::Shell`] over the selection of `open` in the body
-    /// `target` reads, in designation order with each name's first
-    /// occurrence kept ([`crate::var::Select::canonical`]): the first
-    /// designated face of a chart carries the rim's identity, so the
-    /// order is authored data.
+    /// Builds a [`Node::Shell`] of the body `target` reads: closed, or with
+    /// the faces `open` names opened in its mode, in designation order with
+    /// each name's first occurrence kept
+    /// ([`crate::var::Select::canonical`]): the first designated face of a
+    /// chart carries the rim's identity, so the order is authored data.
     pub fn shell(
         target: impl Into<crate::BodyRead<crate::Formula>>,
         thickness: crate::Formula,
-        open: Vec<StableName>,
+        open: Option<topo::Opening<topo::OpenFaces<StableName>>>,
     ) -> Self {
         Node::Shell {
             thickness,
-            open: crate::Operand::select(
-                target,
-                crate::var::Select::canonical(crate::VarKind::Faces, open),
-            ),
+            open: crate::ShellOpen::authored(target, open),
         }
     }
 
@@ -4643,6 +5033,16 @@ impl<P> Node<P, crate::Formula> {
             body: body.into().into(),
             plane: plane.into(),
         }
+    }
+}
+
+/// The body `body` reads, as an operand: itself for a plain read, and a
+/// source for one member of a family.
+fn whole(body: crate::BodyRead<crate::Formula>) -> crate::Operand {
+    if body.is_indexed() {
+        crate::Operand::source(body)
+    } else {
+        body.read
     }
 }
 
@@ -4739,9 +5139,8 @@ impl<P, S: Slot> Node<P, S> {
                 wall: _,
             }
             | Node::Sweep {
-                profile: _,
-                path: _,
-                heading: _,
+                section: _,
+                motion: _,
             }
             | Node::Fillet {
                 radius: _,

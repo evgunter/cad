@@ -241,7 +241,7 @@ fn an_unnamed_points_second_reader_is_refused_at_both_doors() {
     let text = save(&doc, Tol::witness()).unwrap();
     let doctored = crate::wire::doctored(&text, |v| {
         let loops = &mut v["snapshot"]["nodes"][p.0.to_string()]["Profile"]["loops"];
-        loops[1]["Circle"]["centre"] = loops[0]["Circle"]["centre"].clone();
+        loops[1]["Drawn"]["Circle"]["centre"] = loops[0]["Drawn"]["Circle"]["centre"].clone();
         let vars = v["snapshot"]["vars"].as_object_mut().unwrap();
         let def = vars.remove(&b.0.to_string()).expect("the other point");
         for at in def["def"]["Pose2"]["Written"]["at"].as_array().unwrap() {

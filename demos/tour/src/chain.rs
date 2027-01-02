@@ -489,7 +489,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Circle {
-                        centre: [x, Formula::zero(Dimension::Length)],
+                        centre: [x, Formula::zero(Dimension::Length)].into(),
                         radius: len(PIN_RADIUS),
                     }
                     .into(),

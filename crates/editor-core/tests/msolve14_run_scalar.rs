@@ -204,11 +204,17 @@ impl Parts {
     }
     /// The bolt's lateral edge `k`, as an axis `bolt` places.
     fn bolt_edge(&self, bolt: RecipeNodeId, k: usize) -> Operand {
-        fixture::axis(SitedRef::new(bolt, self.bolt_names.lateral[k].clone()))
+        fixture::axis(SitedRef::new(
+            bolt,
+            fixture::marked(bolt, self.bolt_names.lateral[k].clone()),
+        ))
     }
     /// The slab's lateral edge `k`, as an axis `slab` places.
     fn slab_edge(&self, slab: RecipeNodeId, k: usize) -> Operand {
-        fixture::axis(SitedRef::new(slab, self.slab_names.lateral[k].clone()))
+        fixture::axis(SitedRef::new(
+            slab,
+            fixture::marked(slab, self.slab_names.lateral[k].clone()),
+        ))
     }
     /// **One of the slab's two side directions**, as an axis: the `x`
     /// of the frame standing on its edge at canonical vertex 0 and aimed
@@ -218,7 +224,10 @@ impl Parts {
         RoleRead::through(
             through(
                 self.slab_edge(slab, 0),
-                fixture::point_of(SitedRef::new(slab, self.slab_names.corner[k].clone())),
+                fixture::point_of(SitedRef::new(
+                    slab,
+                    fixture::marked(slab, self.slab_names.corner[k].clone()),
+                )),
             ),
             PoseRole::X,
         )
@@ -623,7 +632,10 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
                 },
             ),
         };
-        through(edge, fixture::point_of(SitedRef::new(at, corner.clone())))
+        through(
+            edge,
+            fixture::point_of(SitedRef::new(at, fixture::marked(at, corner))),
+        )
     };
     let (doc, _) = editor_core::test_support::beside_past_the_bundle_rule(
         &doc,
@@ -742,8 +754,14 @@ impl Fnv {
     fn feed(&mut self, bytes: &[u8]) {
         self.0.feed(bytes);
     }
-    fn frame(&mut self, f: &editor_core::Frame) {
-        for x in f.columns.iter().flatten().chain(f.translation.iter()) {
+    fn frame(&mut self, f: &geom_core::RigidMotion<f64>) {
+        for x in f
+            .linear()
+            .to_cols_array()
+            .iter()
+            .flatten()
+            .chain(f.origin().to_array().iter())
+        {
             self.feed(&x.to_bits().to_le_bytes());
         }
     }
@@ -809,9 +827,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// digest its failure prints. Where ids alone should have moved, the
 /// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x0318_eb3f_562a_0afe),
-    ("1e-6", 0x0f24_a7a6_382b_6db4),
-    ("least", 0x48ce_27a3_af20_5c65),
+    ("1e-9", 0x4cc5_244d_fa4e_ed66),
+    ("1e-6", 0x9261_9c0b_0bf8_e50a),
+    ("least", 0xaf0d_320b_5891_1e93),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -842,7 +860,7 @@ fn each_seat_stands_on_what_it_is_seated_on() {
             poses
                 .placement(doc, instances[k])
                 .unwrap_or_else(|e| panic!("{label}'s copy {k} places: {e:?}"))
-                .affine()
+                .to_affine()
         };
         let t = (at(onto).inverse() * at(mover)).translation;
         [t.x, t.y, t.z]
@@ -871,8 +889,20 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// RE-PINNED when a step's point came to be one variable, which mints an id
 /// and moves every id after it.
 ///
+/// RE-PINNED when an instance came to mark every name of its copy: the
+/// marks are fed, and an edit that writes one moves the ids after it. All
+/// that the digest feeds, the evaluations' own feed too, was dumped on both
+/// sides at the three ε: with the ids and the marks stripped, every line is
+/// the same.
+///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
@@ -1113,7 +1143,10 @@ fn assert_pose_encloses_corners(
         "{what}: the solve over the box poses {instance:?}: {:?}",
         poses.fault(instance)
     );
-    let map = poses.relative_map(instance).expect("posed over the box");
+    let map = poses
+        .relative(instance)
+        .expect("posed over the box")
+        .to_affine();
     let entries = |m: &geom_core::Affine3<Boxed>| {
         [m.linear.c0, m.linear.c1, m.linear.c2, m.translation]
             .into_iter()
@@ -1126,7 +1159,7 @@ fn assert_pose_encloses_corners(
         let truth = solve(&at, opts, Tol::witness())
             .relative(instance)
             .expect("posed at f64")
-            .affine();
+            .to_affine();
         let truth = [
             truth.linear.c0,
             truth.linear.c1,
@@ -1500,9 +1533,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
 /// `Interval` over a box a twentieth of a radian wide on the spin, the
 /// placement's map is a fold of a mate and values, admitted as the
 /// rigid motion it is at every point of the box, so neither the
-/// placement nor the bolt it places refuses at the rigidity door
-/// (`NodeErrorKind::Motion`), which a widened rotation's enclosure
-/// cannot pass by its seven margins alone. Over a box this wide the
+/// placement nor the bolt it places refuses its motion
+/// (`NodeErrorKind::Motion`), though a widened rotation's entries alone
+/// enclose maps that are not rigid. Over a box this wide the
 /// bolt still refuses, at the placed edge's endpoint certification
 /// (`work/shell/transform-rigid-recertifies-images-enclosed-apart.md`).
 ///
@@ -1518,7 +1551,7 @@ fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
         let kind = ev.node_error(node).map(|e| &e.kind);
         assert!(
             !matches!(kind, Some(editor_core::NodeErrorKind::Motion(_))),
-            "{what} refuses at the rigidity door over a boxed spin: {kind:?}"
+            "{what} refuses its motion over a boxed spin: {kind:?}"
         );
     }
 }
@@ -1568,14 +1601,17 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
         )
     });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
-    let map = poses
-        .relative_map(mate.placement)
-        .expect("posed over the box");
-    let widest = [map.linear.c0, map.linear.c1, map.linear.c2, map.translation]
-        .into_iter()
-        .flat_map(|c| [c.x, c.y, c.z])
-        .map(|e| e.hi() - e.lo())
-        .fold(0.0_f64, f64::max);
+    let map = poses.relative(mate.placement).expect("posed over the box");
+    let widest = [
+        map.linear().c0,
+        map.linear().c1,
+        map.linear().c2,
+        map.to_affine().translation,
+    ]
+    .into_iter()
+    .flat_map(|c| [c.x, c.y, c.z])
+    .map(|e| e.hi() - e.lo())
+    .fold(0.0_f64, f64::max);
     assert!(
         widest <= 1e-13,
         "the drift's box, {} wide, widens the placed map to {widest}",
@@ -1585,7 +1621,7 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
         solve(&set_value(doc.clone(), drift(), v), &opts, Tol::witness())
             .relative(bolt)
             .expect("posed at f64")
-            .affine()
+            .to_affine()
     };
     let nominal = at(0.0);
     for v in [lo, hi, 1.0] {
@@ -1632,11 +1668,9 @@ fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
         )
     });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
-    let map = poses
-        .relative_map(mate.placement)
-        .expect("posed over the box");
+    let map = poses.relative(mate.placement).expect("posed over the box");
     let width = |e: Boxed| e.hi() - e.lo();
-    let linear = [map.linear.c0, map.linear.c1, map.linear.c2]
+    let linear = [map.linear().c0, map.linear().c1, map.linear().c2]
         .into_iter()
         .flat_map(|c| [c.x, c.y, c.z])
         .map(width)
@@ -1649,7 +1683,7 @@ fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
     let (s3, c3) = (0.3_f64.sin(), 0.3_f64.cos());
     let (st, ct) = (0.25_f64.sin(), 0.25_f64.cos());
     let d = [st * s3, -ct * s3, c3];
-    let t = map.translation;
+    let t = map.origin();
     for (k, (e, n)) in [t.x, t.y, t.z].into_iter().zip(d).enumerate() {
         let share = (hi - lo) * n.abs();
         assert!(
@@ -1991,7 +2025,7 @@ fn assert_interval_structure(
             "{label}: the escalation at {id:?} is over an enclosure, not a poisoned margin: {diag:?}"
         );
         assert!(
-            diag.predicate.is_some_and(|p| allowed.contains(&p)),
+            allowed.contains(&diag.predicate),
             "{label}: Interval escalates at {id:?} on {:?} at ε = {eps:e}, which the corpus's \
              escalations do not list ({allowed:?})",
             diag.predicate

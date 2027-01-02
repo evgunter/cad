@@ -549,11 +549,7 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     let committed = |session: &DocSession| -> Vec<LoopEntry<Formula>> {
-        program(session, profile)
-            .loops
-            .iter()
-            .map(LoopEntry::authored)
-            .collect()
+        sketch::written_program(session.committed_doc(), program(session, profile)).loops
     };
     let written = |loops: Vec<LoopEntry<Formula>>, slot: SlotId, value: f64| {
         let mut probe = Node::Profile(ProfileProgram {

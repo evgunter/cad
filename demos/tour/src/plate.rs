@@ -247,7 +247,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Circle {
-                        centre: [centre, Formula::zero(Dimension::Length)],
+                        centre: [centre, Formula::zero(Dimension::Length)].into(),
                         radius: param(radius),
                     }
                     .into(),
