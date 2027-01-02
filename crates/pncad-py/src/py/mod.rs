@@ -6,6 +6,7 @@ pub(crate) mod checks;
 pub(crate) mod doc;
 mod each;
 mod expr;
+mod lettering;
 mod mate;
 mod measure;
 mod mesh;
@@ -970,6 +971,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     quantity::register(m)?;
     path::register(m)?;
+    lettering::register(m)?;
     step::register(m)?;
     place::register(m)?;
     pose::register(m)?;

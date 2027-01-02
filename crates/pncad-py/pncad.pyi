@@ -2052,6 +2052,61 @@ def rectangle(
     `Role.piece(3)`: bottom, right, top, left. Its arguments are read
     as `circle`'s are."""
 
+class Font:
+    """A font that a document holds: the font file, and the version of
+    the reader that draws with it, so a saved document draws the same
+    letters on every machine."""
+
+    @staticmethod
+    def straight() -> Font:
+        """The font of straight lines that ships with the program: the
+        printable characters of ASCII, and `°`, `±`, `×`, `Ø` and `µ`.
+        Not yet: a font of your own."""
+    def __eq__(self, other: object) -> bool: ...
+
+class CharId:
+    """The minted id of a character of a text: what the name of a
+    letter's piece spells. NOT a position."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class Text:
+    """A line of text among a profile's loops: `Node.profile(Text("PN 104",
+    height=7 * mm))`, alone or in a list beside other loops. The
+    document draws it when it evaluates.
+
+    `string` is the string, or a variable that holds one
+    (`VarDecl.text`), so that one edit of the variable rewrites it.
+    `height` is the height of a capital. The line runs along `along`
+    (any length but 0, x if left out), and the place of it that
+    `anchor` names stands at `at` (the origin if left out): along the
+    line `"start"`, `"middle"` or `"end"`, and across it `"baseline"`,
+    `"middle"` or `"top"` of a capital. `font` is a `Font` or a variable
+    that holds one, `Font.straight()` if left out.
+
+    The names of a letter's faces and edges hold while the letters around
+    it are edited.
+
+    At `evaluate` a text refuses as `EvaluationError` `kind` `text`, its
+    reason the `inner_kind`: `blank`, a character that the font does not
+    have (`font_reader`), `letters_meet`, a `height` of 0 or less, and
+    others. An anchor word that is none of these raises `ValueError`."""
+
+    def __init__(
+        self,
+        string: str | Var | VarName,
+        *,
+        height: _LengthArg,
+        at: tuple[_LengthArg, _LengthArg] | None = None,
+        along: tuple[_ScalarArg, _ScalarArg] | None = None,
+        anchor: tuple[
+            Literal["start", "middle", "end"], Literal["baseline", "middle", "top"]
+        ]
+        | None = None,
+        font: Font | Var | VarName | None = None,
+    ) -> None: ...
+
 # --- a profile drawn on a frame, tracing faces --------------------------
 # A chain written in the document's own vocabulary: the document replays
 # it at every evaluation, against the traces of the faces it reads then.
@@ -2665,10 +2720,10 @@ class Node:
         placement's."""
     @overload
     @staticmethod
-    def profile(outline: ClosedLoop) -> Node: ...
+    def profile(outline: ClosedLoop | Text) -> Node: ...
     @overload
     @staticmethod
-    def profile(outline: list[ClosedLoop]) -> Node: ...
+    def profile(outline: Sequence[ClosedLoop | Text]) -> Node: ...
     @staticmethod
     def path(path: OpenPath) -> Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
@@ -4321,6 +4376,16 @@ class VarDecl:
         Declared under a name, several placements share it
         (`Doc.place(bracket, …)`); redefining it re-points every placement
         reading it."""
+    @staticmethod
+    def text(string: str, ids: Optional[Sequence[CharId | None]] = None) -> VarDecl:
+        """A text, which `Text` draws. Written over one that the document
+        holds, `ids` says which characters are the old ones: for each,
+        the `CharId` that it keeps (`Doc.char_ids`), or None for a new
+        one. Left out, the string keeps those of the beginning and the
+        end that it has in common with the old one."""
+    @staticmethod
+    def font(font: Font) -> VarDecl:
+        """A font, which `Text` draws with."""
     @property
     def expr(self) -> Formula | None:
         """The defining expression, or None for a free variable, an
@@ -4734,7 +4799,7 @@ class DocEdit:
     @staticmethod
     def set_program(
         node: NodeId,
-        outline: ClosedLoop,
+        outline: ClosedLoop | Text,
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit: ...
     @overload
@@ -4748,7 +4813,7 @@ class DocEdit:
     @staticmethod
     def set_program(
         node: NodeId,
-        outline: list[ClosedLoop],
+        outline: Sequence[ClosedLoop | Text],
         keep: list[dict[AuthoredStep, StepId]],
     ) -> DocEdit:
         """Replace a live profile's PROGRAM whole — its loops, their
@@ -4925,6 +4990,11 @@ class Doc:
         to last: what `DocEdit.set_loft_sections` keeps a section by.
         Raises `ValueError` for a node that is not a loft."""
 
+    def text(self, var: Var) -> str | None:
+        """The string that `var` holds, or None where it holds no text."""
+    def char_ids(self, var: Var) -> list[CharId] | None:
+        """The minted id of each character of the text that `var` holds,
+        in the string's order, or None where it holds no text."""
     def strut_ids(self, loft: NodeId) -> list[StrutId]:
         """The minted id of every strut the match of the loft at `loft`
         lists, in the list's order; empty for `LoftMatch.in_order()`.
@@ -8765,6 +8835,9 @@ class SplitOutcome:
     @property
     def strut_map(self) -> dict[StrutId, StrutId]:
         """The same for each strut of a carried loft's match."""
+    @property
+    def char_map(self) -> dict[CharId, CharId]:
+        """The same for each character of a carried text."""
 
 def split(
     doc: Doc, cut: list[NodeId], part_id: str, *, resolver: Optional[Workspace] = None
@@ -8825,6 +8898,9 @@ class InlineOutcome:
     @property
     def strut_map(self) -> dict[StrutId, StrutId]:
         """The same for each strut of a carried loft's match."""
+    @property
+    def char_map(self) -> dict[CharId, CharId]:
+        """The same for each character of a carried text."""
     @property
     def placement(self) -> NodeId:
         """The placement standing where the instance stood: the part's

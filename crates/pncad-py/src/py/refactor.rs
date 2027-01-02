@@ -55,6 +55,7 @@ use pncad::document as d;
 use pncad::tolerance::Tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
+use super::lettering::CharId;
 use super::step::{SectionId, StepId, StrutId};
 use super::store::{ContentPin, document_id};
 
@@ -321,6 +322,14 @@ fn section_dict<'py>(
     Ok(dict)
 }
 
+fn char_dict<'py>(py: Python<'py>, map: &d::CharMap) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    for (from, to) in map {
+        dict.set_item(CharId(*from), CharId(*to))?;
+    }
+    Ok(dict)
+}
+
 fn strut_dict<'py>(
     py: Python<'py>,
     map: &std::collections::BTreeMap<d::StrutId, d::StrutId>,
@@ -351,6 +360,7 @@ pub(crate) struct SplitOutcome {
     step_map: std::collections::BTreeMap<d::StepId, d::StepId>,
     section_map: std::collections::BTreeMap<d::SectionId, d::SectionId>,
     strut_map: std::collections::BTreeMap<d::StrutId, d::StrutId>,
+    char_map: d::CharMap,
 }
 
 #[pymethods]
@@ -441,6 +451,12 @@ impl SplitOutcome {
         strut_dict(py, &self.strut_map)
     }
 
+    /// The same for each character of a carried text.
+    #[getter]
+    fn char_map<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        char_dict(py, &self.char_map)
+    }
+
     fn __repr__(&self) -> String {
         format!("SplitOutcome(instance={})", self.instance.0.full())
     }
@@ -503,6 +519,7 @@ pub(crate) fn split(
         step_map: out.step_map,
         section_map: out.section_map,
         strut_map: out.strut_map,
+        char_map: out.char_map,
     })
 }
 
@@ -611,6 +628,7 @@ pub(crate) struct InlineOutcome {
     step_map: std::collections::BTreeMap<d::StepId, d::StepId>,
     section_map: std::collections::BTreeMap<d::SectionId, d::SectionId>,
     strut_map: std::collections::BTreeMap<d::StrutId, d::StrutId>,
+    char_map: d::CharMap,
     placement: d::RecipeNodeId,
     space: d::VarId,
 }
@@ -685,6 +703,12 @@ impl InlineOutcome {
         strut_dict(py, &self.strut_map)
     }
 
+    /// The same for each character of a carried text.
+    #[getter]
+    fn char_map<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        char_dict(py, &self.char_map)
+    }
+
     fn __repr__(&self) -> String {
         format!("InlineOutcome({} edit(s))", self.edits.len())
     }
@@ -737,6 +761,7 @@ pub(crate) fn inline(
         step_map: out.step_map,
         section_map: out.section_map,
         strut_map: out.strut_map,
+        char_map: out.char_map,
         placement: out.placement,
         space: out.space,
     })

@@ -1235,6 +1235,26 @@ impl Doc {
         }
     }
 
+    /// The string that the variable `var` holds, and `None` where it holds
+    /// no text.
+    fn text(&self, var: &Var) -> Option<String> {
+        let text = self.inner.var(var.0)?.def().text()?;
+        Some(text.as_str().to_owned())
+    }
+
+    /// The minted id of each character of the text that the variable `var`
+    /// holds, in the string's order, and `None` where it holds no text.
+    fn char_ids(&self, var: &Var) -> Option<Vec<super::lettering::CharId>> {
+        let text = self.inner.var(var.0)?.def().text()?;
+        Some(
+            text.ids()
+                .iter()
+                .copied()
+                .map(super::lettering::CharId)
+                .collect(),
+        )
+    }
+
     /// **The minted id of every strut the match of the loft at `loft`
     /// lists**, in the list's order; empty for `LoftMatch.in_order()` and `LoftMatch.wrap()`.
     ///
@@ -3113,7 +3133,7 @@ impl Recognised {
 }
 
 /// **The entries an `outline` argument spells** — ONE
-/// `ClosedLoop` or a list of them, in the order they were written
+/// `ClosedLoop` or `Text`, or a list of them, in the order they were written
 /// (`[outer, hole, hole]`) — the one reading both doors that take a
 /// profile description share: `Node.profile`, which mints a profile
 /// from it, and `DocEdit.set_program`, which writes it over a live
@@ -3131,15 +3151,20 @@ fn loops_from_outline(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
-    match outline.cast::<super::path::ClosedLoop>() {
-        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?.into()]),
-        Err(_) => {
-            let many: Vec<PyRef<'_, super::path::ClosedLoop>> = outline.extract()?;
-            many.iter()
-                .map(|l| Ok(super::path::loop_program(py, l)?.into()))
-                .collect::<PyResult<Vec<_>>>()
+    let one = |item: &Bound<'_, PyAny>| -> PyResult<d::LoopEntry<d::Formula>> {
+        if let Ok(text) = item.cast::<super::lettering::Text>() {
+            return Ok(text.get().entry());
         }
+        let closed: PyRef<'_, super::path::ClosedLoop> = item.extract()?;
+        Ok(super::path::loop_program(py, &closed)?.into())
+    };
+    if outline.cast::<super::path::ClosedLoop>().is_ok()
+        || outline.cast::<super::lettering::Text>().is_ok()
+    {
+        return Ok(vec![one(outline)?]);
     }
+    let many: Vec<Bound<'_, PyAny>> = outline.extract()?;
+    many.iter().map(one).collect()
 }
 
 /// **The loops a profile drawn on a face draws**, in any order: each a
@@ -3155,9 +3180,12 @@ fn loops_on_face(
         if let Ok(closed) = item.cast::<super::path::ClosedLoop>() {
             return Ok(super::path::loop_program(py, &closed.borrow())?.into());
         }
+        if let Ok(text) = item.cast::<super::lettering::Text>() {
+            return Ok(text.get().entry());
+        }
         let Ok(chain) = item.extract::<super::trace::Chain>() else {
             return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                "outline[{at}] is a {}, neither a ClosedLoop nor a Chain",
+                "outline[{at}] is a {}, not a ClosedLoop, a Chain or a Text",
                 item.get_type().name()?
             )));
         };
@@ -3185,13 +3213,14 @@ fn loops_on_face(
         Ok(loops.remove(0))
     };
     let is_one = outline.cast::<super::path::ClosedLoop>().is_ok()
-        || outline.cast::<super::trace::Chain>().is_ok();
+        || outline.cast::<super::trace::Chain>().is_ok()
+        || outline.cast::<super::lettering::Text>().is_ok();
     if is_one {
         return Ok(vec![one(0, outline)?]);
     }
     let Ok(items) = outline.extract::<Vec<Bound<'_, PyAny>>>() else {
         return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-            "the outline is a {}, neither a ClosedLoop, a Chain nor a list of them",
+            "the outline is a {}, not a ClosedLoop, a Chain, a Text or a list of them",
             outline.get_type().name()?
         )));
     };
@@ -4632,6 +4661,26 @@ impl VarDecl {
     #[staticmethod]
     fn source(body: BodyArg) -> Self {
         Self(d::VarDecl::Source(body.read()))
+    }
+
+    /// A text, which `Text` draws. Written over one that the document
+    /// holds, `ids` says which characters are the old ones: for each, the
+    /// `CharId` that it keeps, or `None` for a new one. Left out, the
+    /// string keeps those of the beginning and the end that it has in
+    /// common with the old one.
+    #[staticmethod]
+    #[pyo3(signature = (string, ids=None))]
+    fn text(string: String, ids: Option<Vec<Option<super::lettering::CharId>>>) -> Self {
+        Self(d::VarDecl::Text(d::TextDecl {
+            chars: string,
+            ids: ids.map(|ids| ids.into_iter().map(|id| id.map(|id| id.0)).collect()),
+        }))
+    }
+
+    /// A font, which `Text` draws with.
+    #[staticmethod]
+    fn font(font: &super::lettering::Font) -> Self {
+        Self(d::VarDecl::Font(font.0.clone()))
     }
 
     /// The defining expression, or `None` for a free variable, an
