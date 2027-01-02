@@ -263,3 +263,5 @@ PRs 11943 and 11952: all four reviewers stopped by the weekly usage limit at abo
 PR 11952: R2 (q3) delivered 2027-01-02T02:47Z, NOT-MERGEABLE-AS-IS 1/3/6, b2787d0074. Sent to the lane at once, with the order to push nothing while R1 reads the frozen head.
 
 PR 12425 (a spheroid face's area and volume carry their rates at a dual; P0): letter H, tier **dual**, as the dispatch said; logged 2027-01-02T03:09:50Z, before any draw. Frozen head 1364ca2c73, base main at 7be8f2974d.
+
+PR 12425: byte 152, 2027-01-02T03:10:01Z, arm OO. Protocol 1a8bbd3642. R1 lane t6, R2 lane m2, local agents.
