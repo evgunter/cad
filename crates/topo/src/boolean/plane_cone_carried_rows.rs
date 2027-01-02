@@ -301,9 +301,9 @@ fn read_pair(sa: &geom::Surface<f64>, sb: &geom::Surface<f64>, at: Placed) -> Re
 /// **The apex's question marches no spline wall**: a plane through a cone's
 /// apex answers it from its section, in either order, and a spline wall held
 /// against a plane answers that it is no such pair with its own section left
-/// unread, since reading that one is a march. Red where the question asks for
-/// the section before the faces' kinds: a union asks it at every germ, and the
-/// first to stand on a lofted wall marched it.
+/// unread, since reading a curved one's is a march. Red where the question asks
+/// for the section before the faces' kinds: a union asks it at every germ, and
+/// the first to stand on a lofted wall marched it.
 #[test]
 fn the_apex_question_marches_no_spline_wall() {
     let at = Placed::identity();
