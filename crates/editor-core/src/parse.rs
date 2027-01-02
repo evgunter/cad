@@ -19,6 +19,7 @@
 //!          | 'turn'                                   one full rotation
 //!          | IDENT '(' expr (',' expr)* ')'           calls
 //!          | IDENT                                    param refs
+//!          | IDENT '.' ('diameter' | 'pitch')         a thread's size
 //!          | '(' expr ')'
 //! ```
 //!
@@ -69,6 +70,11 @@
 //! [`Expr::child`](crate::expr::ExprTree::child)'s indices (persisted `ExprPath`s depend on it —
 //! pinned by descend tests).
 //!
+//! A length of a thread's size is the size and the length's word, joined
+//! by a point (`size.pitch`; DESIGN `[variables.threads]`). A size is no
+//! number, so it is in no table of dimensions: whether the name is one's
+//! is asked where the formula is lowered.
+//!
 //! Param refs resolve against the caller's name→dimension table (the
 //! doc's params, at the call site's discretion); an unresolved name
 //! refuses typed. Names shadow nothing: `sin` followed by `(` is
@@ -81,6 +87,7 @@ use quantity::{UnitDef, unit_by_symbol};
 use crate::doc::VarName;
 use crate::expr::{Dimension, DimensionError, UnitSym};
 use crate::formula::Formula;
+use crate::threads::ThreadLength;
 
 /// Typed refusal from the text door. Positions are byte offsets into
 /// the source string.
@@ -169,12 +176,30 @@ pub enum ParseError {
         /// The argument count found.
         found: usize,
     },
+    /// A word after a name and a point that is no length of a thread's
+    /// size.
+    UnknownSizeLength {
+        /// Byte offset of the word.
+        pos: usize,
+        /// The word.
+        word: String,
+    },
     /// An identifier that is not a declared parameter.
     UnknownParam {
         /// Byte offset of the identifier.
         pos: usize,
         /// The identifier.
         name: String,
+    },
+    /// An identifier that names a variable which is no number, such as a
+    /// thread's size ([`crate::Doc::parse_formula`]).
+    NoNumber {
+        /// Byte offset of the identifier.
+        pos: usize,
+        /// The identifier.
+        name: VarName,
+        /// What the variable is.
+        kind: crate::VarKind,
     },
     /// A reduction the dimension checker refused — the smart
     /// constructors are the only door, so the text door surfaces
@@ -273,6 +298,23 @@ impl core::fmt::Display for ParseError {
                 f,
                 "parse: byte {pos}: {name} takes {expected} argument(s), called with {found}"
             ),
+            Self::UnknownSizeLength { pos, word } => write!(
+                f,
+                "parse: byte {pos}: {word} is no length of a thread's size, which has a \
+                 diameter and a pitch",
+                word = geom_core::prose::Quoted(word)
+            ),
+            Self::NoNumber { pos, name, kind } => {
+                write!(
+                    f,
+                    "parse: byte {pos}: {name} is {}, and a formula reads numbers",
+                    kind.described()
+                )?;
+                if *kind == crate::VarKind::ThreadSize {
+                    write!(f, ": read {name}.diameter or {name}.pitch")?;
+                }
+                Ok(())
+            }
             Self::UnknownParam { pos, name } => write!(
                 f,
                 "parse: byte {pos}: {name} is not a parameter this document declares",
@@ -311,6 +353,8 @@ enum Tok {
     LParen,
     RParen,
     Comma,
+    /// A point between a name and a word.
+    Dot,
 }
 
 impl Tok {
@@ -328,6 +372,7 @@ impl Tok {
             Self::LParen => "(".to_string(),
             Self::RParen => ")".to_string(),
             Self::Comma => ",".to_string(),
+            Self::Dot => ".".to_string(),
         }
     }
 }
@@ -403,6 +448,12 @@ fn lex(src: &str) -> Result<Vec<(usize, Tok)>, (usize, char)> {
                         _ => Tok::Comma,
                     },
                 ));
+            }
+            // A point that no number holds stands after a name alone: any
+            // other is outside the alphabet.
+            '.' if matches!(out.last(), Some((_, Tok::Ident(_)))) => {
+                it.next();
+                out.push((pos, Tok::Dot));
             }
             c if c.is_ascii_digit() => {
                 let (text, integral) = lex_number(&mut it);
@@ -983,6 +1034,19 @@ impl Parser<'_> {
                         args: Vec::new(),
                     }));
                     Ok(None)
+                } else if let Some((_, Tok::Dot)) = self.peek() {
+                    self.expect(&Tok::Dot, "`.`")?;
+                    let Some((at, word)) = self.peeked_ident() else {
+                        return Err(self.unexpected("a length of a thread's size"));
+                    };
+                    self.i += 1;
+                    let Some(which) = ThreadLength::of_word(&word) else {
+                        return Err(ParseError::UnknownSizeLength { pos: at, word });
+                    };
+                    // `turn` is taken above, so an identifier here is a name.
+                    let size = VarName::new(name.clone())
+                        .map_err(|_| ParseError::UnknownParam { pos, name })?;
+                    Ok(Some(Formula::named_size_length(size, which)))
                 } else {
                     // Looked up by the lexed text (`VarName:
                     // Borrow<str>`), so the parser never mints a name
@@ -1008,6 +1072,22 @@ impl Parser<'_> {
                 pos: self.end,
                 expected: "a literal, parameter, call, or `(`",
             }),
+        }
+    }
+
+    /// The refusal of the token at the cursor, where `expected` was
+    /// required.
+    fn unexpected(&self, expected: &'static str) -> ParseError {
+        match self.peek() {
+            Some((pos, tok)) => ParseError::UnexpectedToken {
+                pos: *pos,
+                found: tok.describe(),
+                expected,
+            },
+            None => ParseError::UnexpectedEnd {
+                pos: self.end,
+                expected,
+            },
         }
     }
 

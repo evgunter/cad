@@ -12,6 +12,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::lift::Stated;
 use geom_core::spline::{KnotVector, Knots};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point2, Point3, Real as _, Tol};
 
 use super::{EnvelopeTerm, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck};
@@ -314,7 +315,10 @@ fn a_carrier_on_the_extension_past_the_seam_is_refused() {
     let bound = super::fitted_lane(
         &carrier,
         &image,
-        super::FittedChart::Spline(&surface),
+        super::FittedChart::Spline(
+            &surface,
+            crate::chart_cover::laps::NetClosure::of_surface(&surface, band()),
+        ),
         (0.0, 1.0),
         band(),
     );
@@ -522,6 +526,45 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
     }
 }
 
+/// **An image past the side of a wall its weights tear is refused as off the
+/// chart**, in either channel, and it is this certificate that refuses it:
+/// the volume lane reads such a trim on the net's own domain, as it does past
+/// any open side. The image runs along the rim where the two sides meet, so
+/// its edge is on the wall on both of them, and certifies on the wall that is
+/// not torn.
+///
+/// *Breaks if* a net closes by its control points alone: the image then
+/// crosses a seam, and certifies.
+#[test]
+fn an_image_past_a_torn_walls_side_is_refused_as_off_the_chart() {
+    let tube = tube();
+    let mut weights = tube.weights().to_vec();
+    weights[17] = 2.0;
+    let torn = NurbsSurface::new(
+        again(tube.knot_values_u()),
+        again(tube.knot_values_v()),
+        tube.control().to_vec(),
+        weights,
+    )
+    .unwrap();
+    let (a, b) = ((0.9, 0.0), (1.1, 0.0));
+    let (carrier, image) = (on_wall(&torn, a, b), line(a, b));
+    for (wall, closes) in [(&tube, true), (&torn, false)] {
+        let (turned, turned_image) = exchanged(wall, &image);
+        for (wall, image) in [(wall, &image), (&turned, &turned_image)] {
+            let read = certify(&carrier, image, wall);
+            if closes {
+                assert!(read.is_ok(), "{read:?}");
+            } else {
+                assert!(
+                    matches!(read, Err(PcurveCertifyError::ResidualExceeded { .. })),
+                    "{read:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A trim past a closed channel's seam is read on the net repeated past
 /// it**, and one past an open channel's end, which check 4 holds, on the
 /// chart's own.
@@ -571,12 +614,11 @@ fn a_trim_past_its_seam_lays_the_net_past_it_and_a_rounding_is_charged() {
     }
 }
 
-/// **A row that runs along a seam is held to the chart's own point there**:
-/// the wall's boundary rows agree in their control points and not in one
-/// weight, so its `u` reads closed while the two rows stand 7.5e-2 m apart
-/// over one piece of `v`, between the certificate's breaks and samples. The
-/// image runs up `u = 0.75`, the last row, and on past it; the carrier runs
-/// up the first.
+/// **A row along the side of a wall that its weights tear is held to its own
+/// side**: the wall's boundary rows agree in their control points and not in
+/// one weight, and stand 7.5e-2 m apart over one piece of `v`, between the
+/// certificate's breaks and samples, so its `u` does not close. The image runs
+/// up `u = 0.75`, the last row, and on past it; the carrier runs up the first.
 #[test]
 fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     let (lo, hi, past) = (0.1, 0.75, 0.065);
@@ -638,6 +680,11 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     )
     .unwrap();
     let t = 0.5 * (a + b);
+    assert!(!crate::spline_net_closes(
+        &wall,
+        crate::ChartAxis::U,
+        band()
+    ));
     let off = carrier.eval(t).distance(wall.eval(hi, t));
     assert!(off > 0.07, "the edge leaves the image's own point: {off:e}");
     let read = certify(&Curve3::Nurbs(Arc::new(carrier)), &image, &wall);
@@ -942,5 +989,177 @@ fn a_chain_of_windows_is_charged_the_seams_it_passes() {
         let read = crate::chart_cover::windows_in_domain(&square, &[along], Some(&along), band());
         let (read, _) = read.unwrap();
         assert_eq!((read[0].u_min, read[0].u_max), (end, end), "at {u}");
+    }
+}
+
+/// A net whose two sides have the points and weights `first` and `last`, over
+/// the knots `across`, the other channel linear.
+fn two_sides(
+    across: &KnotVector,
+    first: &[(Point3<f64>, f64)],
+    last: &[(Point3<f64>, f64)],
+) -> NurbsSurface<f64> {
+    let both = || first.iter().chain(last);
+    NurbsSurface::new(
+        KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
+        across.clone(),
+        both().map(|&(p, _)| p).collect(),
+        both().map(|&(_, w)| w).collect(),
+    )
+    .unwrap()
+}
+
+/// The greatest of [`crate::pcurve_cache::sides_apart`]'s lengths.
+fn most<T: geom_core::Decide>(net: &NurbsSurface<T>, axis: ChartAxis) -> T {
+    crate::pcurve_cache::sides_apart(net, axis)
+        .unwrap()
+        .into_iter()
+        .fold(T::zero(), |most, apart| most.max(apart))
+}
+
+/// **The sides' bound holds their distance as curves**, in either channel, at
+/// any degree, on knots that repeat inside, under weights a thousand times
+/// apart; and at an enclosure, where its upper end is a bound too. It is
+/// nought where the weights are in one proportion or the side is one point.
+///
+/// *Breaks if* the bound reads the points alone, if the pairs are cut to the
+/// nearer places of a span, if it charges a factor common to a side's weights,
+/// or if a scalar's `max` or `abs` loses an upper end.
+#[test]
+fn the_sides_bound_holds_their_distance_as_curves() {
+    let mut rng = test_utils::fuzz::pinned("the sides bound", 0x5ea1_b01d);
+    let mut nearest = f64::INFINITY;
+    for case in 0..300 {
+        let degree = 1 + case % 9;
+        let mut knots = vec![0.0; degree + 1];
+        let mut at = 0.0;
+        for _ in 0..case % 4 {
+            at += rng.range(0.05, 1.0);
+            knots.extend(vec![at; 1 + rng.below(degree)]);
+        }
+        knots.extend(vec![at + 1.0; degree + 1]);
+        let across = KnotVector::clamped(knots, degree).unwrap();
+        let mut side = || -> Vec<(Point3<f64>, f64)> {
+            (0..across.control_count())
+                .map(|_| {
+                    let mut x = || rng.range(-1.0, 1.0);
+                    (Point3::new(x(), x(), x()), rng.log_uniform(0.03, 30.0))
+                })
+                .collect()
+        };
+        let (first, other) = (side(), side());
+        let under = |points: &[(Point3<f64>, f64)], weights: &[(Point3<f64>, f64)]| {
+            let both = points.iter().zip(weights);
+            both.map(|(&(p, _), &(_, w))| (p, w)).collect::<Vec<_>>()
+        };
+        for last in [under(&first, &other), other.clone()] {
+            let net = two_sides(&across, &first, &last);
+            let apart = (0..=200)
+                .map(|k| f64::from(k) / 200.0 * (at + 1.0))
+                .map(|v| net.eval(0.0, v).distance(net.eval(1.0, v)))
+                .fold(0.0, f64::max);
+            for (net, axis) in [(net.transposed(), ChartAxis::V), (net, ChartAxis::U)] {
+                let bound = most(&net, axis);
+                assert!(
+                    apart <= bound * (1.0 + 1e-11),
+                    "case {case}, degree {degree}, {axis:?}: {apart} past {bound}"
+                );
+                nearest = nearest.min(bound / apart);
+                let enclosed = most(&net.fixture_at(Interval::from_f64), axis).hi();
+                assert!(bound <= enclosed, "case {case}: {enclosed} under {bound}");
+            }
+        }
+        let tripled: Vec<_> = first.iter().map(|&(p, w)| (p, 3.0 * w)).collect();
+        let bound = most(&two_sides(&across, &first, &tripled), ChartAxis::U);
+        assert!(bound <= 1e-14, "case {case}: in one proportion, {bound:e}");
+        let one = vec![(Point3::new(0.3, -0.7, 0.1), 0.0); first.len()];
+        let point = two_sides(&across, &under(&one, &first), &under(&one, &other));
+        assert_eq!(most(&point, ChartAxis::U), 0.0, "case {case}: one point");
+    }
+    assert!(
+        nearest < 2.0,
+        "the bound is never nearer than {nearest} times"
+    );
+}
+
+/// **A side's own scale is no part of its closing.** Rows torn by one weight
+/// are open and rows in one proportion close, on scales where the product of
+/// two weights is past `f64`'s range; and where the weights of one side leave
+/// the range among themselves, no two sides that differ close.
+///
+/// *Breaks if* the share multiplies a weight of one side by one of the other,
+/// or if a share that is no number reads as zero.
+#[test]
+fn a_seam_closes_alike_at_every_scale_of_its_weights() {
+    let across = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let points = [(1.0, 0.0), (0.4, 0.5), (1.0, 1.0)].map(|(x, z)| Point3::new(x, 0.0, z));
+    let side = |weights: [f64; 3]| -> Vec<_> { points.into_iter().zip(weights).collect() };
+    let closes = |first: [f64; 3], last: [f64; 3]| {
+        let net = two_sides(&across, &side(first), &side(last));
+        let boxed = net.fixture_at(Interval::from_f64);
+        let at = |axis, net: &NurbsSurface<f64>| crate::spline_net_closes(net, axis, band());
+        let told = [
+            at(ChartAxis::U, &net),
+            at(ChartAxis::V, &net.transposed()),
+            crate::spline_net_closes(&boxed, ChartAxis::U, band()),
+        ];
+        assert_eq!(told, [told[0]; 3], "{first:?} beside {last:?}");
+        told[0]
+    };
+    let row = [1.0, 0.7, 2.0];
+    let scales = [1e-300, 1e-200, 1.7e-162, 1e-160, 1.0, 1e155, 1e200, 1e300];
+    for a in scales {
+        for b in scales {
+            let first = row.map(|w| a * w);
+            for tear in [1.3, 1.0001] {
+                let last = [b * row[0], b * row[1] * tear, b * row[2]];
+                assert!(
+                    !closes(first, last),
+                    "torn by {tear}, scales {a:e} and {b:e}"
+                );
+            }
+            assert!(closes(first, row.map(|w| 3.0 * b * w)), "{a:e}, {b:e}");
+        }
+    }
+    for wide in [
+        [1e-200, 1e200, 1.0],
+        [1e200, 1e-200, 1.0],
+        [1e-160, 1e155, 1.0],
+    ] {
+        for tear in [1.3, 1.0001] {
+            let last = [2.0 * wide[0], 2.0 * wide[1] * tear, 2.0 * wide[2]];
+            assert!(!closes(wide, last), "{wide:?} torn by {tear}");
+        }
+        assert!(closes(wide, wide), "{wide:?} beside itself");
+    }
+}
+
+/// **A lap's gap holds what its seam's weights part it by**: the two rows
+/// have the same points and part inside the band by their weights alone, so
+/// the net closes and the gap is a bound on that distance, in either channel.
+///
+/// *Breaks if* the gap is read off the rows' points.
+#[test]
+fn a_lap_holds_what_its_seams_weights_part_it_by() {
+    let wall = tube();
+    let last = wall.control_counts().0 * wall.control_counts().1 - 1;
+    let mut weights = wall.weights().to_vec();
+    weights[last] += 1.5 * band().zero();
+    let wall = NurbsSurface::new(
+        wall.knot_values_u().clone(),
+        wall.knot_values_v().clone(),
+        wall.control().to_vec(),
+        weights,
+    )
+    .unwrap();
+    let apart = wall.eval(0.0, 0.5).distance(wall.eval(1.0, 0.5));
+    assert!(apart > 0.3 * band().zero(), "{apart:e}");
+    for (net, axis) in [(wall.transposed(), ChartAxis::V), (wall, ChartAxis::U)] {
+        let laps = crate::chart_cover::laps::laps(&net, axis, band()).unwrap();
+        assert!(
+            laps.gap >= apart,
+            "{axis:?}: {:e} under {apart:e}",
+            laps.gap
+        );
     }
 }

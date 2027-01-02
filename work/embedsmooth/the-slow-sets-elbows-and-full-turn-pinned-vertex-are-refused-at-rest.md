@@ -85,3 +85,11 @@ tangent held at its vertex is held as one point. So does
 turn 0.1, d 3e-7) and `a_circle_elbows_pinched_wall_is_embedded` still refuse,
 each on two rims, whose reading is `WedgeChartRead::Span` in an enclosure from
 -3.6e28 up: no turn bound. No corner of theirs is pinned.
+
+## 2026-12-29: run again with the refusal on
+
+Three of the four slow rows are red at 1e-9, 1e-6 and 1.37e-12, and so is the
+mesh row (run at 1e-9). `an_elbow_reads_alike_from_every_spelling` is red at
+1e-6 alone. At 1e-9 the elbows and the full turn end at the turn bound's cap
+`wedge_span_halvings` (6). The count is on
+`an-unread-edge-is-left-unmarked-not-refused-at-rest`.

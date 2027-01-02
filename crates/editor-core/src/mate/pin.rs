@@ -376,7 +376,7 @@ pub(crate) fn kept<R: PartialEq>(
 }
 
 /// **The kind a pose operand reads**, off the recipe: a variable's
-/// kind, a node output's (a revolve's axis port), or a definition's over
+/// kind, a node output's (a revolve's or a screw's axis port), or a definition's over
 /// what it reads ([`PoseDef::kind_over`]). `None` where it reads nothing live.
 pub fn operand_kind<P>(doc: &crate::doc::Doc<P>, operand: &Operand) -> Option<crate::VarKind> {
     match operand {

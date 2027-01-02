@@ -24,8 +24,8 @@ use crate::common::{tol, try_replay_at};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathError,
+    ProfileError, ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 const ULP: f64 = f64::EPSILON;
@@ -48,8 +48,10 @@ fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64
 fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
         Step::Start(p),
-        Step::ArcOnto(Target::Point(a)),
-        Step::Toward { dx: -cx, dy: -cy },
+        Step::ArcOnto(DirectedTarget::Point {
+            p: a,
+            dir: Direction::Toward { dx: -cx, dy: -cy },
+        }),
         Step::LineTo(Target::Start),
     ]
 }
@@ -71,10 +73,9 @@ fn f64_miss(lp: &ConstructedLoop<f64>, what: &str) -> f64 {
 
 /// The `f64` replay of `steps`, or `None` where the door's read-back
 /// refused it on a scene that cannot resolve the read: an arc of radius
-/// `r`, whose read's rounding at that magnitude (16 ulps for its
-/// landing, 8 for a `Via` arc's through-point) reaches the band,
-/// refuses loudly as the scene-resolution sibling or escalates in the
-/// band, naming the read. Any other refusal, or either of those on a
+/// `r` past the rounding reach refuses loudly as the scene-resolution
+/// sibling, and one whose read rounds past ε may escalate in the band,
+/// naming the read. Any other refusal, or either of those on a
 /// scene that resolves the read, fails the row.
 ///
 /// Which rows refuse is pinned at the ε rows the gate runs
@@ -106,31 +107,25 @@ fn f64_replay_or_unresolvable(
         Some(false),
         "{what}: pinned to build at ε = {eps:e}, refused: {refusal}"
     );
-    let (eps, k) = (tol().get().eps, tol().get().k);
-    let ulps = |read: geom_core::Predicate| {
-        if read == profile::Gate::PathArcThroughPoint.erased()
-            || read == profile::Gate::PathArcStartOnCarrier.erased()
-        {
-            Some(profile::READ_BACK_RIM_ULPS)
-        } else if read == profile::Gate::PathArcLanding.erased()
-            || read == profile::Gate::PathArcBranch.erased()
-        {
-            Some(profile::READ_BACK_LANDING_ULPS)
-        } else {
-            None
-        }
+    let read_back = |read: geom_core::Predicate| {
+        [
+            profile::Gate::PathArcThroughPoint,
+            profile::Gate::PathArcStartOnCarrier,
+            profile::Gate::PathArcLanding,
+            profile::Gate::PathArcBranch,
+        ]
+        .iter()
+        .any(|g| read == g.erased())
     };
-    let unresolvable = |read: geom_core::Predicate, scale: f64| {
-        ulps(read).is_some_and(|u| u * scale * ULP >= k * eps)
-    };
+    // A read's sixteen ulps at `scale` stay under ε.
+    let resolved = |scale: f64| 16.0 * scale * ULP <= eps;
     let answered = match &refusal.kind {
         ReplayErrorKind::Path(source) => match source.refusal() {
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
-                unresolvable(read.gate().erased(), crate::common::told(scale))
+                read_back(read.gate().erased())
+                    && crate::common::told(scale) >= tol().rounding_reach().get()
             }
-            PathError::Escalated { source, .. } => {
-                source.predicate.is_some_and(|read| unresolvable(read, r))
-            }
+            PathError::Escalated { source, .. } => read_back(source.predicate) && !resolved(r),
             _ => false,
         },
         ReplayErrorKind::Transition { .. } => false,
@@ -195,9 +190,23 @@ fn behind_at_radius(r: f64) -> Point2<f64> {
 /// The clearance rule's three answers.
 #[derive(Debug, PartialEq)]
 enum Clearance {
+    /// Never read: the radius is past the rounding reach, which refuses the
+    /// arc first.
+    PastReach,
     NearFull,
     Undecided,
     Clear,
+}
+
+/// The longest radius that validation reads at the run's ε.
+fn stored_radius_bound() -> f64 {
+    let band = geom_core::Band::linear(tol()).unwrap_or_else(|e| panic!("band: {e}"));
+    band.stored_extent_width().get()
+}
+
+/// Whether a refusal is of a radius past [`stored_radius_bound`].
+fn past_reach(result: &Result<(), ProfileError>) -> bool {
+    matches!(result, Err(ProfileError::ArcPastRoundingReach { .. }))
 }
 
 /// The clearance `2r(1 − sin(|Δθ|/4)) = 4r·sin²(gap/8)` of an arc of
@@ -205,7 +214,9 @@ enum Clearance {
 fn clearance_class(r: f64, gap: f64) -> (Clearance, f64) {
     let clearance = 4.0 * r * (gap / 8.0).sin().powi(2);
     let (eps, k) = (tol().get().eps, tol().get().k);
-    let class = if clearance <= eps {
+    let class = if r > stored_radius_bound() {
+        Clearance::PastReach
+    } else if clearance <= eps {
         Clearance::NearFull
     } else if clearance < k * eps {
         Clearance::Undecided
@@ -222,7 +233,7 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
     let undecided = matches!(
         result,
         Err(ProfileError::Escalated { source, .. })
-            if source.predicate == Some(profile::Gate::ArcDiameterClearance.erased())
+            if source.predicate == profile::Gate::ArcDiameterClearance.erased()
     );
     (near_full, undecided)
 }
@@ -231,7 +242,7 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
 /// `DegenerateArcChord` reports (its enclosure's ends), and whether the replay escalates on
 /// `profile::Gate::PathCollinearTarget` instead; the replay's own answer when it is
 /// anything else.
-fn departure_line_refusal<T: profile::ArcCarrierScalar>(
+fn departure_line_refusal<T: profile::ArcCarrierScalar + geom::StoresFoot>(
     steps: &[Step<f64>],
 ) -> Result<(Option<(f64, f64)>, bool), String> {
     match try_replay_at::<T>(steps) {
@@ -244,7 +255,7 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
                 _ => None,
             };
             let undecided = matches!(&e, PathError::Escalated { source, .. }
-                if source.predicate == Some(profile::Gate::PathCollinearTarget.erased()));
+                if source.predicate == profile::Gate::PathCollinearTarget.erased());
             Ok((chord, undecided))
         }
         Err(e) => Err(e.to_string()),
@@ -252,7 +263,9 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
     }
 }
 
-fn validated<T: profile::ArcCarrierScalar>(lp: &ConstructedLoop<T>) -> Result<(), ProfileError> {
+fn validated<T: profile::ArcCarrierScalar + geom::StoresFoot>(
+    lp: &ConstructedLoop<T>,
+) -> Result<(), ProfileError> {
     ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
         .validate(tol())
         .map(|_| ())
@@ -264,10 +277,10 @@ fn validated<T: profile::ArcCarrierScalar>(lp: &ConstructedLoop<T>) -> Result<()
 /// where the scene cannot resolve the door's landing read the replay
 /// refuses on that read instead of storing the arc; at
 /// `Interval` its sweep is an enclosure ~1e-14 wide whose landing holds
-/// the vertex (it was 2e-11 wide, then `[−2π, 2π]`). Validation answers
-/// the clearance rule: at the default ε the 1.37e8 arc is short of a
-/// full circle by 3.3e-9 m, inside the band, and escalates on that
-/// rather than reading `NearFullArc` wherever the replay stores it. A
+/// the vertex (it was 2e-11 wide, then `[−2π, 2π]`). Validation refuses an
+/// arc whose radius is past what the run's ε reads, and answers the
+/// clearance rule for the others: at ε 1e-6 the 1.37e8 arc is short of a
+/// full circle by 3.3e-9 m and reads `NearFullArc`. A
 /// clear arc has to validate at `f64` only where the chord home's
 /// near-tangent crossing with it resolves inside ε, about `r·δh/half`
 /// with `δh` a few ulps of `r`: at 1.36e4 that is ~3e-8 m, coarser than
@@ -326,6 +339,7 @@ fn the_rows_three_radii_keep_their_end_vertex() {
                 let answered = match class {
                     Clearance::NearFull => near_full,
                     Clearance::Undecided => undecided,
+                    Clearance::PastReach => past_reach(&result),
                     Clearance::Clear => !near_full && !undecided,
                 };
                 assert!(
@@ -366,6 +380,7 @@ fn the_rows_three_radii_keep_their_end_vertex() {
             let answered = match class {
                 Clearance::NearFull => near_full || undecided,
                 Clearance::Undecided => undecided,
+                Clearance::PastReach => past_reach(&iv),
                 Clearance::Clear => !near_full && !undecided,
             };
             assert!(
@@ -598,7 +613,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
             Err(ReplayError {
                 kind: ReplayErrorKind::Path(PathError::Escalated { source, .. }),
                 ..
-            }) if source.predicate == Some(profile::Gate::PathArcCenterEquidistant.erased())
+            }) if source.predicate == profile::Gate::PathArcCenterEquidistant.erased()
                 && 64.0 * r * ULP > tol().get().eps =>
             {
                 continue;
