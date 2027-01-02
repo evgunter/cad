@@ -1,0 +1,72 @@
+diff --git a/crates/geom-brep/src/ssi/march.rs b/crates/geom-brep/src/ssi/march.rs
+index d0a82b7a8c1..e1560ab9b7b 100644
+--- a/crates/geom-brep/src/ssi/march.rs
++++ b/crates/geom-brep/src/ssi/march.rs
+@@ -1332,6 +1332,7 @@ impl NodeCube {
+     /// the cube itself: a cone's apex, whose certificate's widest cube the
+     /// march does not yet guard, `listed` where the section lists it.
+     pub(crate) fn bare(point: Point3<f64>, half: f64, listed: bool) -> Self {
++        let listed = listed || rm(31);
+         Self {
+             point,
+             half,
+@@ -1406,7 +1407,7 @@ impl<E> NodeExit<'_, E> {
+             .iter()
+             .enumerate()
+             .filter_map(|(k, n)| n.entry(a, b).map(|t| (k, t)))
+-            .min_by(|(_, s), (_, t)| s.total_cmp(t))
++            .min_by(|(i, s), (j, t)| if rm(35) { i.cmp(j) } else { s.total_cmp(t) })
+             .map(|(k, t)| (k, chord_at(a, b, t)))
+     }
+ 
+@@ -1445,14 +1446,14 @@ impl<E> NodeExit<'_, E> {
+                 unsettled,
+             })?
+             .state;
+-        if let Some(cut) = self.inner.after_step(sys, states, inside, x, ctx, band)? {
++        if !rm(34) && let Some(cut) = self.inner.after_step(sys, states, inside, x, ctx, band)? {
+             return Ok(cut);
+         }
+         super::ends::close_at(sys, states, x);
+         let centre = node.point.to_array();
+         let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
+         // The share of the way left that each sample leaves.
+-        let (left, most) = if node.listed {
++        let (left, most) = if node.listed || rm(36) {
+             (0.5, super::ends::NODE_SETTLES)
+         } else {
+             (CUT_GRADE / (1.0 + CUT_GRADE), CUT_SETTLES)
+@@ -1476,6 +1477,7 @@ impl<E> NodeExit<'_, E> {
+             }
+             // question-mark: not-a-search — each sample's read is the next one's premise.
+             if !node.listed
++                && !rm(37)
+                 && let Some(cut) = self.inner.after_step(sys, states, prev, y, ctx, band)?
+             {
+                 return Ok(cut);
+@@ -1515,7 +1517,7 @@ impl<E> NodeExit<'_, E> {
+         let Some((k, at)) = self.entry(&inside, &to) else {
+             return Ok(None);
+         };
+-        if let Some(cut) = self.inner.after_step(sys, states, inside, at, ctx, band)? {
++        if !rm(32) && let Some(cut) = self.inner.after_step(sys, states, inside, at, ctx, band)? {
+             return Ok(Some(cut));
+         }
+         self.enter(sys, states, k, (inside, at), (ctx, band))
+@@ -1592,7 +1594,7 @@ where
+     fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+         self.inner.passes(a, b)
+             || (self.entry(a, b).is_some() && !self.in_node(b))
+-            || self.nodes.iter().any(|n| !n.listed && n.outruns(a, b))
++            || (!rm(33) && self.nodes.iter().any(|n| !n.listed && n.outruns(a, b)))
+     }
+ 
+     /// A predicted step whose chord meets a node's cube enters the cube as
+@@ -4434,3 +4436,7 @@ pub(crate) mod tests {
+         );
+     }
+ }
++
++fn rm(n: u32) -> bool {
++    std::env::var("R_MUT").is_ok_and(|v| v == n.to_string())
++}
