@@ -5268,3 +5268,13 @@ picks the track up:
 - 2026-12-29 — **From BORDERS, at Ev's word in chat:** `two-sweeps-along-one-curve-have-no-visible-way-to-be-lined-up-edge-by-edge` is filed, P1: Ev could not see how to mate two sweeps of one curved path by a pair of their edges. A way by a frame mate is in the row, read and not run.
 - 2026-12-29 — **From BORDERS, at Ev's word in chat:** `orbit-and-pan-have-no-touch-gesture` is P1 now, with the gestures that Ev named (as on a map), and is given to a lane on `ux/touch-navigation`.
 - 2026-12-29 — **From BORDERS, for Ev (in chat):** `a-traced-face-is-hard-to-change` filed, P1: how to change what a profile on a face traces is not clear, in the form or after.
+
+- 2027-01-02: taken up again `active` by the daily UX session, acting as
+  the UX orchestrator on Ev's word of 2027-01-02 ("oh yes please do take
+  up the ux track, and prioritize fixing things over doing lots of extra
+  modeling of parts"). This PR lands the rows the daily drives filed from
+  2026-12-24 to 2027-01-01 on `ux/orchestrator`. First on the slate are
+  the three open P1s from those drives:
+  `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text`,
+  `a-circle-drawn-on-a-mirrored-bosss-cap-lands-on-the-boss-it-copies` and
+  `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (design).
