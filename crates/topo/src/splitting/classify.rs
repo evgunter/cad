@@ -1548,7 +1548,7 @@ mod torn_rows {
         body.curves.remove(curve);
         let named = format!("{}'s curve names", EntityId::Edge(edge));
         assert_torn_op_panics("carrier_gate", &mut body, &[&named, ROW_FOUR], |b| {
-            super::carrier_gate(b, &plane, band)
+            super::carrier_gate(b, &plane, super::Near::Off, band)
         });
         assert_torn_op_panics("insert_crossings", &mut body, &[&named, ROW_FOUR], |b| {
             super::insert_crossings(b, &plane, (&mut sides, &mut on, &on_plane), tol)
@@ -1571,7 +1571,7 @@ mod torn_rows {
             let (plane, read) = super::plane_under(&body, cap, gap, tol);
             assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
             let run = geom_core::k_stats::Bracket::open();
-            let got = super::carrier_gate(&body, &plane, band);
+            let got = super::carrier_gate(&body, &plane, super::Near::Off, band);
             let left = run.finish();
             assert!(left.escalations.is_empty(), "{:?}", left.escalations);
             match got {
