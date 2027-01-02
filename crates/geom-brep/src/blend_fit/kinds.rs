@@ -21,9 +21,7 @@ use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Point3, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-use super::certificate::{
-    Spine, chamfer_cell, contraction, foot_reading, greville, spline_through,
-};
+use super::certificate::{Spine, chamfer_cell, contraction, foot_reading, spline_through};
 use super::rows::{certifies, closed_chamfer};
 use super::spine::{Band, Guide};
 use super::support::{Support, Track};
@@ -1052,8 +1050,8 @@ impl Rough {
     fn about(rng: &mut Rng, at: Point3<f64>, (wide, poor): (f64, f64)) -> Self {
         let control: Vec<_> = (0..6).map(|_| at + any_within(rng, wide)).collect();
         let curve = geom::curves::NurbsCurve3::new(cubic(), control, vec![1.0; 6]).unwrap();
-        let near = |u: &f64| curve.eval(*u) + any_within(rng, poor);
-        let points = greville(&cubic()).iter().map(near).collect();
+        let near = |u: f64| curve.eval(u) + any_within(rng, poor);
+        let points = cubic().greville_abscissae().map(near).collect();
         let from = at + any_within(rng, 1.0);
         Self {
             curve,
@@ -1093,7 +1091,10 @@ impl Rough {
             channels: [0, 1, 2].map(channel),
             from: self.from,
             points: self.points.clone(),
-            through: &|values| spline_through(&knots, &greville(&knots), values),
+            through: &|values| {
+                let at: Vec<f64> = knots.greville_abscissae().collect();
+                spline_through(&knots, &at, values)
+            },
         })
     }
 }
