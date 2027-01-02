@@ -640,6 +640,65 @@ fn an_aimed_paths_first_leg_ends_at_its_corner() {
     ));
 }
 
+/// **An aimed path turns at its target's reach from the apex, on `p`'s
+/// own nappe, wherever the cone is held**
+/// ([`RuledFaceRegion::aimed`]): from a point of either nappe to a target
+/// on either, the first leg runs the difference of the two reaches and
+/// the second passes the corner there, the cone held at its apex and at
+/// circles below, between and above the two. Red where the target's `v`,
+/// which from a circle is no reach, is read as one.
+#[test]
+fn an_aimed_path_turns_at_its_targets_reach_wherever_the_cone_is_held() {
+    let apex = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    ));
+    let circles = [0.3, 1.2, 5.0].map(|up| geom_brep::curve_face::conic_oracle::held_up(&apex, up));
+    for surface in core::iter::once(apex).chain(circles) {
+        let (charted, ruled) = on(&surface);
+        let region = RuledFaceRegion {
+            stretched: None,
+            charted,
+            surface: ruled,
+            sense: geom_brep::FaceSense::ALONG,
+            reach: reach_of(&ruled, 6.0),
+            edges: Vec::new(),
+        };
+        for (vp, vt) in [
+            (0.8f64, 2.0f64),
+            (2.0, 0.8),
+            (0.8, -2.0),
+            (-0.8, 2.0),
+            (-2.0, -0.8),
+        ] {
+            let case = format!("{surface:?}: from {vp} at {vt}");
+            let (first, second) = (region::LegFamily::Crossing, on_cone(1.5, vt));
+            let (_, corner, then) = region
+                .aimed(
+                    foot(&region, on_cone(0.5, vp)),
+                    second,
+                    first,
+                    true,
+                    true,
+                    b(),
+                )
+                .unwrap_or_else(|_| panic!("{case}: the path is read"));
+            let run = (vt.abs() - vp.abs()).abs();
+            assert!(
+                (corner.place - run).abs() < 1e-12,
+                "{case}: {}",
+                corner.place
+            );
+            let then = then().unwrap_or_else(|_| panic!("{case}: the second leg is read"));
+            let turn = on_cone(0.5, vt.abs().copysign(vp));
+            assert!(
+                then.course.values().passes(turn, b()),
+                "{case}: past {turn:?}"
+            );
+        }
+    }
+}
+
 fn cone_surface() -> Ruled<f64> {
     Ruled::Cone {
         apex: Point3::origin(),

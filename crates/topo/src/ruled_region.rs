@@ -995,15 +995,16 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
             // is decided, and a target on `p`'s own parallel is the
             // parallel's to read.
             let vt = region::level(surface, target, band);
-            let (v, gap) = match self.surface {
-                Ruled::Cylinder { .. } => (vt, vt - vp),
-                Ruled::Cone { .. } => {
-                    let reach = vt.abs();
+            let (v, gap) = match surface {
+                geom::Surface::Cone(cone) => {
+                    let reach = cone.slant_from_apex(vt).abs();
+                    let slant = if opening { reach } else { T::zero() - reach };
                     (
-                        if opening { reach } else { T::zero() - reach },
-                        reach - vp.abs(),
+                        cone.apex_v() + slant,
+                        reach - cone.slant_from_apex(vp).abs(),
                     )
                 }
+                _ => (vt, vt - vp),
             };
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(up, v));
             let outward = match decide(RuledRegionRead::Corner, Margin::of(gap), band)
