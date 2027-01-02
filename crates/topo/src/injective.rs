@@ -29822,48 +29822,7 @@ fn reaches(p: &Piece<'_>, end: Point2<Interval>) -> bool {
         })
 }
 
-/// **The side of `p` that is its zero under another face's surface, where
-/// tier 3 proved it**: `held` is that surface's edges with their distances
-/// ([`Facts::on_surface`]), and an edge is proved on it where its distance is
-/// nothing ([`geom_brep::SpanBound::NOTHING`]). For the carrier arm ([`first_order`]),
-/// where the distance that it measures along the zero is not shown zero
-/// ([`sign_on`]). The zero is `p`'s own image of the edges it lies on.
-///
-/// Over a box that distance is of two enclosures, and as wide as the edge's
-/// place, though at each member the edge is on both faces. No smaller cell
-/// narrows it. So a pair whose edge moves with the box would split to the
-/// budget, where each of its members certifies at its roots.
-///
-/// **Nothing is conceded by it.** At a member the image is on the surface by
-/// nothing, and `ψ`'s rate across the side ([`leaves_by`]) has one sign over
-/// the rectangle, which holds the image at every member. So `ψ` has one sign
-/// on the face's side of that member's image, which is where its part of the
-/// cell lies.
-///
-/// `None` where an edge of the zero has no such proof, a distance that is
-/// bounded and not nothing among them, and for a zero that is
-/// no side of the edges themselves: a corner, a side that may run on past them
-/// ([`Along::on_edges`]), and a curve, whose [`Along`] may name one of the two
-/// arcs it is read over ([`OnShared::Both`]), are read by their distance alone.
-fn proved_on_its_surface(held: &BTreeMap<EdgeKey, f64>, p: &Presented<'_>) -> Option<Side> {
-    let Zero::Side(side, along) = &p.zero else {
-        return None;
-    };
-    (along.on_edges
-        && along.vertex.is_none()
-        && !along.edges.is_empty()
-        && along.edges.iter().all(|e| held.get(e) == Some(&0.0)))
-    .then_some(*side)
-}
-
 /// [`departure`]'s separators, before a tied vertex is read.
-///
-/// The carrier arm takes a piece's zero from the first of these that shows it:
-/// the separator's value read along it ([`sign_on`]), or a row's by its edge's
-/// bounded distance ([`edges_on_its_surface`]); a bound on a spline wall's row
-/// against a plane ([`wall_row`]); and tier 3's proof that the edge's image is
-/// on the separator ([`proved_on_its_surface`]). The rate across the zero is
-/// read in each alike.
 fn first_order(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -30002,10 +29961,6 @@ fn first_order(
             // value is read along it ([`edges_on_its_surface`]). A spline
             // wall's keeps none; there a carrier that is a plane is held to
             // the wall's image of the edge by a bound on it ([`wall_row`]).
-            //
-            // Where neither shows the zero, over a box that the edge moves
-            // with, tier 3's proof that the image is on the carrier does
-            // ([`proved_on_its_surface`]).
             let rests = match (sep.surface, &sep.boundary.facts, &of.boundary.facts) {
                 (Surface::Plane { .. }, Some(plane), Some(face)) => Some(Rests { plane, face }),
                 _ => None,
@@ -30014,10 +29969,6 @@ fn first_order(
                 let on = p.row().and_then(|c| edges_on_its_surface(sep, of, c, band));
                 sign_on_or_held(&psi, on.as_ref(), p, None, band, rests)
                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
-                    .or_else(|| {
-                        let held = &sep.boundary.facts.as_ref()?.on_surface;
-                        leaves_by(&psi, p, proved_on_its_surface(held, p)?)
-                    })
             };
             // Its first reading, or a corner's second, up to the vertex.
             let second = up_to_the_vertex(of, other, band);
@@ -92695,60 +92646,6 @@ mod torus_carrier_rows {
             cache: Cache::default(),
             origin: None,
         }
-    }
-
-    /// **A proof speaks for the zero of its own edges, and only while the
-    /// zero is on them** ([`proved_on_its_surface`]): for a side on them, and
-    /// for none that lists another edge beside them, or one that is
-    /// held at a distance, that lies on their line past them, that runs on past them, that is a corner of them, or
-    /// that is a curve. Red if any of those is told zero: past an edge's end the face
-    /// goes on along another curve, whose image nothing proved.
-    #[test]
-    fn a_proof_speaks_for_no_zero_that_leaves_its_own_edges() {
-        let edge = |n: u64| EdgeKey::from(slotmap::KeyData::from_ffi(n));
-        let (own, next) = (edge(1), edge(2));
-        let vertex = VertexKey::from(slotmap::KeyData::from_ffi(1));
-        let (near, held) = (edge(3), BTreeMap::from([(own, 0.0), (edge(3), 1e-12)]));
-        let meridian = Surface::Plane {
-            frame: geom::Frame::new(
-                pt(Vec3::new(BIG, 0.0, 0.0)),
-                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
-                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            ),
-        };
-        let told = |zero: Zero| {
-            let mut p = meridian_curve(&meridian, 0.0, 1e-3);
-            p.zero = zero;
-            proved_on_its_surface(&held, &p)
-        };
-        let along = |edges: &[EdgeKey], on_edges: bool| Along {
-            edges: edges.to_vec(),
-            whole: true,
-            on_edges,
-            ..Along::default()
-        };
-        let side = Side::YHi;
-        assert_eq!(told(Zero::Side(side, along(&[own], true))), Some(side));
-        assert_eq!(told(Zero::Side(side, along(&[own], false))), None);
-        assert_eq!(told(Zero::Side(side, along(&[own, next], true))), None);
-        assert_eq!(told(Zero::Side(side, along(&[next], true))), None);
-        assert_eq!(told(Zero::Side(side, along(&[near], true))), None);
-        assert_eq!(told(Zero::Side(side, along(&[], true))), None);
-        assert_eq!(told(Zero::Past(side, along(&[own], true))), None);
-        assert_eq!(told(Zero::Through(side, along(&[own], true), vertex)), None);
-        let corner = (
-            (side, along(&[own], true)),
-            (Side::XLo, along(&[own], true)),
-        );
-        assert_eq!(told(Zero::Corner(corner.0, corner.1)), None);
-        assert_eq!(told(Zero::None), None);
-
-        // A curve may be read over a second shared arc that it does not name.
-        let Zero::Curve(side, mut c) = meridian_curve(&meridian, 0.0, 1e-3).zero else {
-            unreachable!("the fixture's zero is a curve")
-        };
-        c.along = along(&[own], true);
-        assert_eq!(told(Zero::Curve(side, c)), None);
     }
 
     /// **Item: a face whose zero curve lies off the torus by a few bands

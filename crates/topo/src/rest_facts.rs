@@ -326,18 +326,6 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// does one where either was passed with no bound handed on
     /// ([`geom_brep::OffBy`]).
     ///
-    /// **Two sources, two promises.** A bound says "within ε, by at most this",
-    /// and a reader adds what else it concedes. An identity says "by nothing, at
-    /// every member", and it alone settles a side whose measured distance is as
-    /// wide as the box (`crate::injective`'s `proved_on_its_surface`).
-    /// [`Self::on_plane`] holds lines on a plane, each within ε by a residual.
-    ///
-    /// At the symbolic scalar an image is first asked whether it lies on the
-    /// surface as an identity ([`geom_brep::image_is_on`]). One that does is
-    /// held at nothing ([`geom_brep::SpanBound::NOTHING`]) and its distances
-    /// are not read: over a box that the edge moves with, they would be as wide
-    /// as its place.
-    ///
     /// Held where the scalar certifies, and only of an edge described as its
     /// two surfaces' [`geom_brep::EdgeDescription::Intersection`], whose limbs
     /// bound both surfaces between the samples whatever their kinds. Any other

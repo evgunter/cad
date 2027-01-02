@@ -9952,42 +9952,6 @@ fn image_asked<'a, T: geom_core::Real>(
     (of.spline_chart().is_none() && !owed).then(|| row.map(|row| (row, chart)))
 }
 
-/// **No distance, where the stored image `row` is proved on the surface of
-/// the face `of`** ([`geom_brep::image_is_on`]), the other of the edge's two:
-/// over a box that the edge moves with, a distance read of it is as wide as the
-/// edge's place ([`crate::Tier3Facts::on_surface`]). It refuses nothing and
-/// records nothing, and where it is not proved the distance is read.
-///
-/// Not asked of a plane's image, which is a projection, nor of an edge with one
-/// face on both sides, which has two images there.
-fn image_proved_on<T: Decide + geom_core::Bounds>(
-    curve: &geom_brep::EdgeCurve<T>,
-    (of, by): (crate::readback::EdgeSide, crate::readback::EdgeSide),
-    row: Option<(&geom_brep::Pcurve<T>, &Surface<T>)>,
-    body: &Body<T>,
-    band: Band,
-) -> Option<T::Carries<geom_brep::SpanBound>> {
-    struct Nothing;
-    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Nothing {
-        type Record = geom_brep::SpanBound;
-        type Finding = core::convert::Infallible;
-        // bounds: certify-half — 2027-01-02, the certify half (geom-core README DL5.3): the clause on
-        // CertifyHalf::run, which makes a half no function at a dual; reads no bracket
-        fn run(self) -> Result<Self::Record, Self::Finding>
-        where
-            T: geom_core::Certifies + geom_core::CertifiedBounds,
-        {
-            Ok(geom_brep::SpanBound::NOTHING)
-        }
-    }
-    let (image, chart) = row.filter(|_| of.face != by.face)?;
-    let on = body.get_surface(of.surface).ok()?;
-    geom_brep::image_is_on(image, chart, on, curve.params().0, band).then(|| {
-        let Ok(held) = T::certified(Nothing);
-        held
-    })
-}
-
 /// **How far an edge's image on one face lies off the other's surface**, where
 /// that is within ε ([`crate::Tier3Facts::on_surface`]), held as the body's scalar holds a
 /// certificate: the image's distance from the edge's carrier and the
@@ -10361,12 +10325,6 @@ pub(crate) fn tier3_local_checks_marked<
                         else {
                             continue;
                         };
-                        if let Some(nothing) =
-                            image_proved_on::<T>(curve, (of, by), row, body, band)
-                        {
-                            facts.keep_on_surface(of.face, edge_key, nothing);
-                            continue;
-                        }
                         let on = of.surface;
                         if let Ok(held) = image_on_surface::<T>(curve, &certificate, on, row, band)
                         {

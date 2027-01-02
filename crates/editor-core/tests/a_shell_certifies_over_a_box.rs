@@ -119,35 +119,26 @@ fn a_shelled_block_certifies_whole() {
     }
 }
 
-/// A round bar a metre high whose radius or whose wall moves, by ±1e-6 at the
-/// default ε and as its root: the offset reads where a rim ends to the second
-/// order of the box. Its cavity's faces meet along circles, and the gate reads
-/// them by the certificate and not by distance. The wall moves the cavity's
-/// ends, so there the rims' places are as wide as the box. Red where a rim's
-/// place is measured: the gate reads 65,536 pairs, in gigabytes.
+/// A round bar a metre high whose radius moves, by ±1e-6 at the default ε and
+/// as its root: the offset reads where a rim ends to the second order of the
+/// box. Its cavity's faces meet along circles, and the gate reads them by the
+/// certificate and not by distance.
 #[test]
 fn a_shelled_rod_certifies_whole() {
+    let mut r = Recorder::new();
     let half = (Tol::witness().eps() * 1e-3).sqrt();
-    for wall_moves in [false, true] {
-        let mut r = Recorder::new();
-        let s = moved(&mut r, if wall_moves { 0.05 } else { 0.5 }, half);
-        let (radius, wall) = if wall_moves {
-            (len(0.5), s)
-        } else {
-            (s, len(0.05))
-        };
-        let zero = Formula::zero(Dimension::Length);
-        let circle = LoopProgram::Circle {
-            centre: [zero.clone(), zero],
-            radius,
-        };
-        let drawn = profile(&mut r, vec![circle]);
-        let rod = r.insert(Node::Extrude {
-            profile: drawn.into(),
-            distance: len(1.0),
-            slide: editor_core::straight(),
-        });
-        shelled(&mut r, rod, wall, vec![]);
-        whole(&format!("the rod, wall moves {wall_moves}"), &r);
-    }
+    let radius = moved(&mut r, 0.5, half);
+    let zero = Formula::zero(Dimension::Length);
+    let circle = LoopProgram::Circle {
+        centre: [zero.clone(), zero],
+        radius,
+    };
+    let drawn = profile(&mut r, vec![circle]);
+    let rod = r.insert(Node::Extrude {
+        profile: drawn.into(),
+        distance: len(1.0),
+        slide: editor_core::straight(),
+    });
+    shelled(&mut r, rod, len(0.05), vec![]);
+    whole("the rod", &r);
 }

@@ -18,17 +18,11 @@ use crate::Pcurve;
 /// **A certified upper bound on a distance over a whole span**, in metres:
 /// the upper end of an enclosure over the whole of it, never a value read at
 /// points. Built of the enclosure ([`SpanBound::of`]), or of an end that a
-/// limb decided by and kept as a number ([`OffBy::at_most`]), or nothing, where
-/// an identity proves it ([`SpanBound::NOTHING`]).
+/// limb decided by and kept as a number ([`OffBy::at_most`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpanBound(f64);
 
 impl SpanBound {
-    /// No distance at all, at any point of the span: for a curve that is
-    /// proved on a surface as an identity ([`crate::image_is_on`]), of which
-    /// nothing is read.
-    pub const NOTHING: Self = Self(0.0);
-
     /// The upper end of `distance`, an enclosure of the distance at every
     /// point of the span; `None` where it is not certified and finite.
     pub(crate) fn of(distance: Interval) -> Option<Self> {

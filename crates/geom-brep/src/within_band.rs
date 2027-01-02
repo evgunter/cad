@@ -83,9 +83,6 @@ geom_core::decisions! {
         EllipticRange,
         /// A line's end lies on the plane, by its height over it.
         LineEnd,
-        /// An edge's image on one face lies on the other face's surface,
-        /// as an identity.
-        ImageOn,
     }
 }
 

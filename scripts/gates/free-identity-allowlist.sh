@@ -33,14 +33,6 @@
 # every member of the box, which is what makes the distance, or the
 # separation, zero.
 #
-# There too, `image_is_on`, whose margin is how far an edge's image on one
-# face can stand from the other face's surface, with nothing measured, and
-# whose identity is that surface's implicit form along the image, its
-# parameter free. Zero as a form puts the image on the surface at every
-# parameter and member, so the distance is zero there; no number decides it.
-# The margin is as wide as the box and the residual's own value together, so
-# data that is no real number at some member has no margin and proves nothing.
-#
 # `crates/geom-brep/src/contact.rs` — `bound_or_identity`, its one call,
 # whose margin is a bound from above of a form's magnitude over a piece
 # of an edge (the dihedral's sine, its lower orders at an end, a row's

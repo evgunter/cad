@@ -29,3 +29,7 @@ Seven of eight stack samples of the first, five seconds apart, are in one place:
 (`Span::place_root_by`, `curve_face::carrier_distance::reading`). Not traced: how
 many legs are read, whether they are the same few, and what the search over the
 span halves for.
+
+On main 6290b964f24 (2027-01-02) `topo::shell` alone of such a pot, its mouth
+closed by a disc and its wall 1/256 m, takes 3 to 8 s with its base or its wall
+moving by ±1e-7. The drive above is not measured again since.
