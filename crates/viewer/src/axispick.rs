@@ -184,7 +184,7 @@ impl NoTurn {
     /// The reason, of a line of the profile named `profile`.
     fn said(&self, profile: &str) -> String {
         match self {
-            Self::Arc => "it is an arc, and a revolve turns about a straight line".to_owned(),
+            Self::Arc => "it is an arc, and an axis is a straight line".to_owned(),
             Self::Crosses => format!("{profile} is on both sides of it"),
             Self::Pinches => {
                 format!("{profile} touches it at a point, where a full turn would pinch")

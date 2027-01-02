@@ -2232,8 +2232,7 @@ mod axis_pick {
         click(&mut driver, "Revolve…");
         let r = 0.01;
         let across = "not the y axis of Profile: Profile is on both sides of it";
-        let bent =
-            "not along step 2 of Profile: it is an arc, and a revolve turns about a straight line";
+        let bent = "not along step 2 of Profile: it is an arc, and an axis is a straight line";
         for (at, said) in [
             ([0.5 * r, 0.0], "along step 1 of Profile"),
             // Past the side's end, where only the axis along it is.

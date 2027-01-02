@@ -2905,13 +2905,13 @@ fn drawn_on_ui(
     opened
 }
 
-/// The name a revolve's axis row opens with.
+/// The name the axis row of a revolve or a screw opens with.
 pub(crate) const AXIS_ROW: &str = "axis";
 
-/// The button on a revolve's axis row that picks another line.
+/// The button on an axis row that picks another line.
 pub(crate) const PICK_AXIS: &str = "Re-pick…";
 
-/// The button on a revolve's axis row that turns it the other way.
+/// The button on an axis row that turns it the other way.
 pub(crate) const FLIP: &str = "Flip";
 
 /// The button that takes a profile off its frame.

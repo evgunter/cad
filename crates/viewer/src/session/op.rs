@@ -2774,7 +2774,7 @@ pub enum Repicked {
     /// A frame the document defines, read as it is: the datum a profile
     /// is drawn on, by its frame.
     Frame(VarId),
-    /// The line a revolve turns about, whole: along a piece of its
+    /// The line a revolve or a screw turns about, whole: along a piece of its
     /// profile, or one of the profile's axes moved.
     Line(pncad::document::Pose2Def<Formula>),
     /// What a shell opens of one body, by name, and how its walls end
