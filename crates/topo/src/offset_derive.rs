@@ -2023,7 +2023,8 @@ pub const fn solves_root(surface: &Surface<f64>, carrier: &Curve3<f64>) -> bool 
 /// slope). None of them is a root the kernel read as the corner's and
 /// admitted, so a reader of a vertex's root takes it as fixing nothing
 /// there. A touch that it proves, no root being nearer the seed, is
-/// [`CornerVerdict::Graze`], which fixes nothing either. Only the analytic arm's escalation is the outer `Err`.
+/// [`CornerVerdict::Graze`], which fixes nothing either. Only the analytic
+/// arm's escalation is the outer `Err`.
 ///
 /// # Errors
 ///

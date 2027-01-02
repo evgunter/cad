@@ -54,8 +54,7 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::section_domain::{
-    Standing, Width, clears_its_cuts, read_past_an_edge, read_widening, reads_the_domain,
-    seed_shares,
+    Standing, clears_its_cuts, read_past_an_edge, read_widening, reads_the_domain, seed_shares,
 };
 use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
@@ -824,6 +823,9 @@ pub(crate) fn widened<'a>(
 struct Unread {
     id: u64,
     file: FileBand,
+    /// The printed point of the edge's first vertex, where the edge is a
+    /// shell's.
+    vertex: Option<Point3<f64>>,
     why: Option<StepImportError>,
 }
 
@@ -832,6 +834,7 @@ impl Unread {
         Self {
             id,
             file,
+            vertex: None,
             why: None,
         }
     }
@@ -901,7 +904,10 @@ fn choose(
     tol: Tol,
     file: FileBand,
 ) -> Result<Chosen, StepImportError> {
-    let mut unread = Unread::of(id, file);
+    let mut unread = Unread {
+        vertex: solid.vertices.get(&spec.start).copied(),
+        ..Unread::of(id, file)
+    };
     choose_by(solid, spec, faces, tol, &mut unread).map_err(|refused| unread.or(refused))
 }
 
@@ -1110,19 +1116,15 @@ fn read_section(
             };
             near((&spec.carrier, about), 1.0)
         };
-        read_widening(&seed_shares(), from, |place, got| match got {
+        read_widening(&seed_shares(), from, |got| match got {
             Ok(Err(verdict)) if verdict.march_in_band() => Standing::PassedOver,
-            // What a second march refuses can be of where it began too.
-            Ok(Err(_)) | Err(_) if place != Width::First => Standing::PassedOver,
             Ok(_) | Err(_) => Standing::Answers,
         })
     } else {
         read_past_an_edge(
             |wide| near(seed, wide),
-            |width, got| match got {
-                Err(source) if width != Width::First || reads_the_domain(source) => {
-                    Standing::PassedOver
-                }
+            |got| match got {
+                Err(source) if reads_the_domain(source) => Standing::PassedOver,
                 Ok(_) | Err(_) => Standing::Answers,
             },
         )
@@ -1456,7 +1458,7 @@ fn round_against_wall(
             // how far it may stand from it is `on_wall_section`'s to say.
             let placing = widely(file.band());
             let built = running_placed(id, branch.carrier().clone(), spec, (file, placing))?;
-            let carrier = of_one_turn(id, built, spec, (file, placing))?;
+            let carrier = of_one_turn(id, built, (spec, unread.vertex), (file, placing))?;
             let stands = on_wall_section(spec, (sa, sb), &carrier, extent.below(), unread)?;
             Ok(Chosen {
                 stands: Some(stands),
@@ -1622,7 +1624,7 @@ fn analytic_pair(
             // Any other answer is the section reading's consumer's to read;
             // a pair the reading reads elsewhere is its door's.
             Err(verdict) => served_pair(
-                (id, spec),
+                (id, spec, unread.vertex),
                 (sa, sb),
                 region,
                 (file, eps_band),
@@ -2070,7 +2072,7 @@ fn plane_normals(a: &Surface<f64>, b: &Surface<f64>) -> Option<(Vec3<f64>, Vec3<
 /// section value builds, a miss or a tie among them. A pair the section
 /// value reads elsewhere is `elsewhere`'s, handed the door it named.
 fn served_pair(
-    (id, spec): (u64, &EdgeSpec),
+    (id, spec, vertex): (u64, &EdgeSpec, Option<Point3<f64>>),
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     region: &geom_brep::Reach<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
@@ -2117,7 +2119,7 @@ fn served_pair(
     };
     let section = read_past_an_edge(
         |wide| over(wide, file.band()),
-        |_, got| got.as_ref().map_or_else(refused, |_| Standing::Answers),
+        |got| got.as_ref().map_or_else(refused, |_| Standing::Answers),
     );
     let at_file = match classified(section, true)? {
         geom_brep::SectionRead::Built(section) => section,
@@ -2149,7 +2151,7 @@ fn served_pair(
             };
             (section, carried)
         },
-        |width, (section, carried)| match (section, carried) {
+        |(section, carried)| match (section, carried) {
             (Err(e), _) => refused(e),
             (Ok(_), Some((Ok(carried), Some(at)))) => {
                 let component = carried.components()[*at].carrier().curve();
@@ -2158,10 +2160,10 @@ fn served_pair(
                     false => Standing::Answers,
                 }
             }
-            // A branch that does not certify can fail past the edge.
+            // A branch that does not certify can fail past the edge, where two
+            // walls run on toward a tangency.
             (Ok(_), Some((Err(_), _))) => Standing::PassedOver,
-            (Ok(_), _) if width == Width::First => Standing::Answers,
-            (Ok(_), _) => Standing::PassedOver,
+            (Ok(_), _) => Standing::Answers,
         },
     );
     let (geom_brep::SectionRead::Built(_), Some((carried, on_it))) =
@@ -2244,7 +2246,7 @@ fn served_pair(
     };
     let component = found.carrier().curve();
     let refused = match running_with(id, component.clone(), spec, file)
-        .and_then(|built| of_one_turn(id, built, spec, (file, file.band())))
+        .and_then(|built| of_one_turn(id, built, (spec, vertex), (file, file.band())))
         .and_then(|carrier| Ok((on_description(id, spec, &carrier, file)?, carrier)))
     {
         Ok((off, carrier)) => {
@@ -2265,7 +2267,7 @@ fn served_pair(
     let Some(built) = running_beside(component, spec, band) else {
         return Err(refused);
     };
-    let Ok(carrier) = of_one_turn(id, built, spec, (file, band)) else {
+    let Ok(carrier) = of_one_turn(id, built, (spec, vertex), (file, band)) else {
         return Err(refused);
     };
     let stands = Some(Stands {
@@ -2283,13 +2285,13 @@ fn served_pair(
 fn of_one_turn(
     id: u64,
     built: Curve3<f64>,
-    spec: &EdgeSpec,
+    printed: (&EdgeSpec, Option<Point3<f64>>),
     (file, band): (FileBand, geom_core::Band),
 ) -> Result<Curve3<f64>, StepImportError> {
     let Curve3::Periodic(p) = built else {
         return Ok(built);
     };
-    let turn = opened(id, &p, spec, (file, band, crate::stand_off::tubes))?;
+    let turn = opened(id, &p, printed, (file, band, crate::stand_off::tubes))?;
     Ok(Curve3::Nurbs(std::sync::Arc::new(turn)))
 }
 
@@ -2438,8 +2440,9 @@ fn running_beside(
 }
 
 /// Whether `component` is a branch its domain cuts too close to the printed
-/// edge ([`clears_its_cuts`]), which an end with no foot on it is. A loop is
-/// cut nowhere, and a closed form is no fit.
+/// edge ([`clears_its_cuts`]). A loop is cut nowhere, and a closed form is no
+/// fit. An end with no foot on it is off the branch and beside no cut: what
+/// holds the edge to the branch ([`on_description`]) refuses it.
 fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
     let Curve3::Nurbs(branch) = component else {
         return false;
@@ -2447,7 +2450,7 @@ fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool 
     let foot = |t| spline_param(branch, spec.carrier.eval(t), file.band());
     match (foot(spec.t0), foot(spec.t1)) {
         (Ok(Some(from)), Ok(Some(to))) => !clears_its_cuts(branch, (from, to)),
-        _ => true,
+        _ => false,
     }
 }
 
@@ -2463,7 +2466,9 @@ fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool 
 /// **A whole loop is cut at the knot nearest its vertex, where that is within a
 /// sixteenth of the run's ε**: a cut beside a knot leaves a span between the
 /// two, and on one a few 1e-12 m long the rounding of its poles is all that its
-/// derivatives say.
+/// derivatives say. Where the cut at the foot has both its ends at the printed
+/// `vertex`, as the run's band reads an edge's end, and the one at the knot has
+/// not, it stays at the foot.
 ///
 /// # Errors
 ///
@@ -2471,7 +2476,7 @@ fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool 
 fn opened(
     id: u64,
     p: &geom::PeriodicNurbs3<f64>,
-    spec: &EdgeSpec,
+    (spec, vertex): (&EdgeSpec, Option<Point3<f64>>),
     (file, band, tubes): (FileBand, geom_core::Band, fn() -> geom_core::work::Counter),
 ) -> Result<geom::NurbsCurve3<f64>, StepImportError> {
     let turn = p.base_opening();
@@ -2480,20 +2485,30 @@ fn opened(
             .map_err(|out| spent(file, id, FOOT_READ.to_owned(), out))
     };
     let period = p.period();
+    let cut_at = |t: f64| p.clamped_view((t, t + period)).ok();
     let cut = match (foot(spec.t0)?, foot(spec.t1)?) {
         (Some(from), _) if spec.start == spec.end => {
             let at = turn.eval(from);
-            let off = |knot: f64| turn.eval(knot).distance(at);
             let knots = turn.knot_values().breakpoints();
-            knots
+            let knot = knots
                 .min_by(|a, b| (a - from).abs().total_cmp(&(b - from).abs()))
-                .filter(|&knot| off(knot) <= file.run_eps() / 16.0)
-                .unwrap_or(from)
+                .filter(|&knot| turn.eval(knot).distance(at) <= file.run_eps() / 16.0);
+            let ends_there = |cut: &geom::NurbsCurve3<f64>| {
+                let (lo, hi) = cut.domain();
+                let run = file.of_the_build();
+                let zero = |off| run.read(Reading::EndAtVertex, off) == Read::Zero;
+                vertex.is_none_or(|v| [lo, hi].iter().all(|&t| zero(cut.eval(t).distance(v))))
+            };
+            let (beside, own) = (knot.and_then(cut_at), cut_at(from));
+            match (beside, own) {
+                (Some(beside), Some(own)) if !ends_there(&beside) && ends_there(&own) => Some(own),
+                (beside, own) => beside.or(own),
+            }
         }
-        (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
-        _ => return Ok(turn),
+        (Some(from), Some(to)) => cut_at(from - 0.5 * (period - (to - from).rem_euclid(period))),
+        _ => None,
     };
-    Ok(p.clamped_view((cut, cut + period)).unwrap_or(turn))
+    Ok(cut.unwrap_or(turn))
 }
 
 /// **One surface record on both sides** (a closed spline patch's seam is
@@ -5759,7 +5774,7 @@ mod tests {
         let turn = opened(
             7,
             &ring,
-            &spec,
+            (&spec, None),
             (file, file.band(), crate::stand_off::tubes),
         )
         .unwrap();
@@ -5775,7 +5790,7 @@ mod tests {
             lo + clear < from && from < to && to < hi - clear,
             "{lo} {from} {to} {hi}"
         );
-        let refused = opened(7, &ring, &spec, (file, file.band(), few))
+        let refused = opened(7, &ring, (&spec, None), (file, file.band(), few))
             .map(|_| ())
             .unwrap_err();
         assert!(
@@ -5786,7 +5801,9 @@ mod tests {
 
     /// **A whole loop opened at a vertex beside one of its knots is cut at the
     /// knot**, and has no span shorter than the loop's own; at a vertex past the
-    /// share of ε it is cut at the vertex.
+    /// share of ε it is cut at the vertex. A knot past ε from the printed vertex
+    /// is left for the foot where the foot is within ε of it, and not where the
+    /// two are both past it.
     #[test]
     fn a_whole_loop_is_cut_at_the_knot_its_vertex_is_beside() {
         let round = |k: u32| {
@@ -5802,15 +5819,25 @@ mod tests {
         };
         let own = shortest(&ring.base_opening());
         let eps = file.run_eps();
-        for (beside, whole) in [(0.0, true), (eps / 50.0, true), (eps / 4.0, false)] {
+        // The curve's start past the knot, the vertex past that start, and
+        // whether the cut is at the knot.
+        for (beside, past, whole) in [
+            (0.0, 0.0, true),
+            (eps / 50.0, 0.0, true),
+            (eps / 4.0, 0.0, false),
+            (eps / 20.0, 0.9 * eps, true),
+            (eps / 20.0, 0.99 * eps, false),
+            (eps / 20.0, 1.2 * eps, true),
+        ] {
             // The unit circle's own parameter is its length.
             let mut spec = arc_edge(0.0, 1.0);
             let from = core::f64::consts::TAU * 5.0 / 64.0 + beside;
             (spec.t0, spec.t1) = (from, from + core::f64::consts::TAU);
             spec.end = spec.start;
             let tubes = crate::stand_off::tubes;
-            let turn = opened(7, &ring, &spec, (file, file.band(), tubes)).unwrap();
-            assert_eq!(shortest(&turn) > 0.9 * own, whole, "{beside:e}");
+            let vertex = Some(spec.carrier.eval(from + past));
+            let turn = opened(7, &ring, (&spec, vertex), (file, file.band(), tubes)).unwrap();
+            assert_eq!(shortest(&turn) > 0.9 * own, whole, "{beside:e} {past:e}");
             let (lo, _) = turn.domain();
             let off = turn.eval(lo).distance(spec.carrier.eval(from));
             assert!(off <= eps / 16.0 + 1e-14, "{beside:e}: {off:e}");
@@ -6161,7 +6188,7 @@ mod tests {
         let mut unread = Unread::of(7, file);
         let shared = SharedBeside::of(&spec, (&a, &b), false, &region, extent, &mut unread);
         let got = served_pair(
-            (7, &spec),
+            (7, &spec, None),
             (&a, &b),
             &region,
             (file, eps_band),

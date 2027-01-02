@@ -197,10 +197,10 @@ fn less(body: &AtRestBody<f64>, tool: &AtRestBody<f64>) -> AtRestBody<f64> {
     at_rest(&cut.body)
 }
 
-/// **A side bore into a through bore a third again as wide**, both of a few
-/// millimetres. Red at 1e-6 if a branch that a wider ball lists and the march
-/// does not certify is an answer: one runs on toward where the two walls are
-/// nearly tangent, past the edge.
+/// **A side bore into a through bore a tenth to a sixth wider**, both of a few
+/// millimetres, blind from the axis and right through. Red at 1e-6 if a branch
+/// that a wider ball lists and the march does not certify is an answer: one
+/// runs on toward where the two walls are nearly tangent, past the edge.
 #[test]
 fn a_small_side_bore_into_a_through_bore_reads_back() {
     if stands_down() {
@@ -212,10 +212,10 @@ fn a_small_side_bore_into_a_through_bore_reads_back() {
         (-0.02, 0.02),
         tol(),
     ));
-    let through = less(&block, &length_of_rod(0.005, (-0.1, 0.1)));
-    for side in [0.003527, 0.00424] {
+    for (wide, side, from) in [(0.0036478, 0.0031275, 0.0), (0.004902, 0.0044784, -0.1)] {
+        let through = less(&block, &length_of_rod(wide, (-0.1, 0.1)));
         let bore = laid(
-            length_of_rod(side, (0.0, 0.1)),
+            length_of_rod(side, (from, 0.1)),
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::zero(),
         );
@@ -226,9 +226,7 @@ fn a_small_side_bore_into_a_through_bore_reads_back() {
     }
 }
 
-/// **Two holes through a slab, one leaned, whose walls cross.** Red at 1e-6 if
-/// a carrier that stops short of an end of the edge is taken: with no foot of
-/// that end on it, it is cut there as one is that stops beside it.
+/// **Two holes through a slab, one leaned, whose walls cross**, come back.
 #[test]
 fn an_upright_hole_and_a_leaned_one_across_it_read_back() {
     if stands_down() {
