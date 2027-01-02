@@ -2,11 +2,12 @@
 id: a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through
 kind: issue
 title: A shell whose seams pass each other can lose its moved loop first, and refuses with "There is no way through yet", where a thinner wall builds
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: E
 refs: [a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses]
+closed: 2026-12-28
 ---
 
 Found by `shell/drilled-rod-vertex`. A run of radius 10 mm less a through hole
@@ -31,10 +32,18 @@ cause 4 of
 `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
 
 `ReplaceFaceError::EdgeSection` with `SectionVerdict::NoBranch` is raised for
-the edge's section (`offset_derive::section_marched`) and is returned from
+the edge's section (`offset_derive::section_components`) and is returned from
 `replace_face::offset_charts_staged` before the corners' order is read
 (`replace_face::corners_in_order`). Reading the section again over a ball that holds
 the corners finds no branch either.
+
+## Built (`shell/seam-slides`)
+
+The offset door takes a cut off where the move loses the section of an edge that
+the cut ends on (`crates/topo/src/cuts.rs`), so the body above shells to its
+closed volume. Read back from STEP it refuses `CutNotLaid`,
+`CutTrouble::ArcsUnjoined`, whose words name both ways out. Where the seams keep
+their order the verdict is a refusal that the row on thin loops holds.
 
 ## Done when
 

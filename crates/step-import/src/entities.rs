@@ -34,7 +34,10 @@ use crate::recognize;
 use crate::recognize_curve;
 use crate::signed_zero;
 use crate::units::{self, Scale, UnitKind};
-use crate::{CurvePromotion, FaceCensus, NormalizationKind, PassedOver, StructureNormalization};
+use crate::{
+    CurvePromotion, FaceCensus, NormalizationKind, PassedOver, PromotedCurveKind,
+    StructureNormalization,
+};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 
 /// A resolved model: the shape content plus the ε_in each part of it was
@@ -282,6 +285,11 @@ impl FaceSpec {
     pub(crate) fn outer(&self) -> Option<&LoopSpec> {
         self.loops.iter().find(|l| l.role == BoundRole::Outer)
     }
+
+    /// The way round the face's boundary runs in its surface's chart.
+    pub(crate) fn drawn(&self) -> geom_brep::PolygonOrientation {
+        geom_brep::PolygonOrientation::of_face(geom_brep::FaceSense::of_same_sense(self.sense))
+    }
 }
 
 /// One `FACE_BOUND` / `FACE_OUTER_BOUND` as read: what the file said
@@ -393,10 +401,11 @@ pub(crate) struct Resolver<'a> {
     /// The normalizations minted so far, carried out as data
     /// ([`crate::StructureNormalization`]) — never silent.
     normalizations: std::cell::RefCell<Vec<StructureNormalization>>,
-    /// The curve promotions fired so far, keyed by carrier entity id
-    /// so a carrier read once per incident edge records once
+    /// The curve promotions fired so far, keyed by carrier entity id and
+    /// kind, so a carrier read once per incident edge records once, and
+    /// one that two parts read as two kinds once for each
     /// ([`crate::CurvePromotion`]) — never silent.
-    curve_promotions: std::cell::RefCell<BTreeMap<u64, CurvePromotion>>,
+    curve_promotions: std::cell::RefCell<BTreeMap<(u64, PromotedCurveKind), CurvePromotion>>,
     /// What was passed over so far ([`said`]).
     passed_over: std::cell::RefCell<Vec<PassedOver>>,
 }
@@ -1070,7 +1079,7 @@ impl Within<'_, '_> {
             }
             // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V. A conic
             // sweeps the cylinder over its shadow square to the vector,
-            // circular or elliptic by the kernel's one door for the form,
+            // circular or elliptic by the kernel's door for the wall,
             // at any lean; the vector's length is a parameter's and no
             // parameter crosses the wire. Any other swept curve refuses,
             // named with the surface.
@@ -1629,12 +1638,13 @@ impl Within<'_, '_> {
                         if let Some(covers) = covers {
                             self.kept.partial_promotions.borrow_mut().insert(id, covers);
                         }
-                        // One record for a curve that two parts read, its
-                        // residual the larger of theirs.
+                        // One record for a curve that two parts read as one
+                        // kind, its residual the larger of theirs.
                         let mut promotions = self.curve_promotions.borrow_mut();
-                        if promotions.get(&id).is_none_or(|p| p.residual < residual) {
+                        let of = (id, kind);
+                        if promotions.get(&of).is_none_or(|p| p.residual < residual) {
                             promotions.insert(
-                                id,
+                                of,
                                 CurvePromotion {
                                     curve: id,
                                     kind,
@@ -4692,7 +4702,8 @@ mod part_bands {
                 r.read_in(rep, rep, band).unwrap().curve(9, 8).unwrap();
             }
             let promotions = r.curve_promotions.borrow();
-            promotions[&8].residual
+            assert_eq!(promotions.len(), 1, "one kind, one record");
+            promotions[&(8, crate::PromotedCurveKind::Circle)].residual
         };
         let (metres, centimetres) = (residual(&[19]), residual(&[901]));
         assert!(metres > centimetres, "{metres:e} against {centimetres:e}");

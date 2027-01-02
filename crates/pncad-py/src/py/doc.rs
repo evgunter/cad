@@ -1304,10 +1304,10 @@ impl Doc {
     }
 
     /// **The piece every canonical segment of the profile at `profile`
-    /// is**, one list per canonical loop (0 the outer loop, then the
-    /// holes in description order), one piece per canonical segment in
-    /// the loop's canonical traversal from its authored start — under
-    /// the document's current parameter values.
+    /// is**, one list per canonical loop (each region's outer loop, then
+    /// its holes, regions and holes in description order), one piece per
+    /// canonical segment in the loop's canonical traversal from its
+    /// authored start — under the document's current parameter values.
     ///
     /// The positional reading, for a caller that holds no handle;
     /// `Doc.piece` spells a piece from the handle its authoring call
@@ -1466,10 +1466,13 @@ impl Doc {
     /// is held whole, and `by` places only what `held` leaves open. A pivot
     /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
     /// flipped where its mate is opposed. Three plane mates are one frame
-    /// mate, asked twice.
+    /// mate, asked twice. A plane mate and an axis mate read off an edge of
+    /// each plane's own face are a flag mate.
     ///
     /// It evaluates the document and writes the mate only where every
-    /// place it leaves the copy holds both. Raises `NoFinerMate`: a mate
+    /// place it leaves the copy holds both. The one exception is that flag
+    /// where the plane mate stands off: its two edges stand off by as much,
+    /// one over the other, and are not on one line. Raises `NoFinerMate`: a mate
     /// that would refuse alone (one with no sense) is refused here in the
     /// same words; two that do not cross; two that face opposite ways; an
     /// axis not square to the plane, where a pivot leaves a turn that the
@@ -1960,7 +1963,7 @@ impl Doc {
     /// gives, as one profile node in `body`'s space. Nothing is placed.
     /// `outline` is a closed loop (as `Node.profile` takes one) or a
     /// traced chain (as `Node.drawn_profile` takes one), or a list of
-    /// them, outer first; `traced` is the faces of that space a chain
+    /// them, in any order; `traced` is the faces of that space a chain
     /// reads the trace of, each `(body, name)`, by its place in the
     /// list. `face` is one of the opaque texts `Evaluation.all_faces` /
     /// `select` answered with.
@@ -3137,7 +3140,7 @@ fn loops_from_outline(
     }
 }
 
-/// **The loops a profile drawn on a face draws**, outer first: each a
+/// **The loops a profile drawn on a face draws**, in any order: each a
 /// closed loop of the paths vocabulary or a traced chain, one or a
 /// list. A chain's arguments are checked at their slots as
 /// `Node.drawn_profile` checks them, a refusal naming the loop by its
@@ -3195,6 +3198,93 @@ fn loops_on_face(
         .zip(0..)
         .map(|(item, at)| one(at, item))
         .collect()
+}
+
+/// How a shell's walls end beside a face it opens. Every opening states
+/// one, and only `Flat` is built today: the others refuse at `evaluate`.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum OpeningMode {
+    /// Each rim lies in the opened face.
+    Flat,
+    /// Straight in from the edge, square to the wall.
+    Square,
+    /// Where the wall meets the opened face moved in as well.
+    Mitred,
+}
+
+impl OpeningMode {
+    const fn to_kernel(self) -> pncad::topo::OpeningMode {
+        match self {
+            Self::Flat => pncad::topo::OpeningMode::Flat,
+            Self::Square => pncad::topo::OpeningMode::Square,
+            Self::Mitred => pncad::topo::OpeningMode::Mitred,
+        }
+    }
+
+    /// Over the kernel's enum with no wildcard, so a mode added there
+    /// breaks this build.
+    const fn of_kernel(mode: pncad::topo::OpeningMode) -> Self {
+        match mode {
+            pncad::topo::OpeningMode::Flat => Self::Flat,
+            pncad::topo::OpeningMode::Square => Self::Square,
+            pncad::topo::OpeningMode::Mitred => Self::Mitred,
+        }
+    }
+}
+
+/// The faces a shell opens, by name, and how its walls end beside them:
+/// what `Node.shell` takes. A closed shell takes `None`.
+#[pyclass(eq, hash, frozen, module = "pncad", from_py_object)]
+#[derive(Clone, PartialEq, Hash)]
+pub(crate) struct Opening {
+    inner: pncad::topo::Opening<pncad::topo::OpenFaces<pncad::prelude::StableName>>,
+}
+
+#[pymethods]
+impl Opening {
+    /// `faces` as text, in designation order, opened in `mode`. Raises
+    /// `ValueError` for no faces: a closed shell has no opening.
+    #[new]
+    fn new(faces: Vec<String>, mode: OpeningMode) -> PyResult<Self> {
+        let faces = faces
+            .iter()
+            .map(|text| name_from_text(text))
+            .collect::<PyResult<Vec<_>>>()?;
+        pncad::topo::Opening::of_list(faces, mode.to_kernel())
+            .map(|inner| Self { inner })
+            .ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err(
+                    "an opening opens at least one face: a closed shell takes None",
+                )
+            })
+    }
+
+    /// The faces' names, in designation order.
+    #[getter]
+    fn faces(&self, py: Python<'_>) -> PyResult<Vec<String>> {
+        (self.inner.faces.iter())
+            .map(|name| name_text(py, name))
+            .collect()
+    }
+
+    /// How the walls end beside the faces.
+    #[getter]
+    const fn mode(&self) -> OpeningMode {
+        OpeningMode::of_kernel(self.inner.mode)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "Opening({:?}, OpeningMode.{})",
+            self.faces(py)?,
+            match self.mode() {
+                OpeningMode::Flat => "Flat",
+                OpeningMode::Square => "Square",
+                OpeningMode::Mitred => "Mitred",
+            }
+        ))
+    }
 }
 
 /// A recipe node, before it is inserted into a document.
@@ -3294,8 +3384,9 @@ impl Node {
     /// form written with a formula is that form's program as written.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
-    /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
-    /// a `Vec`, and this is the whole of it).
+    /// `[outer, hole, hole]`, a word one loop per outline. How the
+    /// loops nest says which bound material and which bound holes, so
+    /// the list may be in any order.
     ///
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that
@@ -3337,7 +3428,9 @@ impl Node {
     /// Sweep an upstream section by one motion (`SweepMotion`): along a
     /// path, or along a screw. The motion says what the section is: a
     /// profile, or, for a screw it stands around, a path. The body lies in
-    /// the section's coordinates.
+    /// the section's coordinates. A sweep along a screw has a second
+    /// output, `Doc.output(sweep, 1)`: the axis it turns about, which other
+    /// nodes read. One along a path has none.
     ///
     /// Nothing is pre-checked here. The motion's refusals arrive at
     /// `evaluate` as `EvaluationError` `kind` `path_sweep` or
@@ -3367,8 +3460,7 @@ impl Node {
     /// each, a straight extrude. The depth stays the distance between
     /// the two end planes, so a slide leans the body and changes neither
     /// plane nor the volume. A lean by an angle is a formula:
-    /// `depth * tan(lean)`. A leaning extrude takes a profile of straight
-    /// segments only: one holding an arc is refused at `evaluate`.
+    /// `depth * tan(lean)`.
     ///
     /// `DocEdit.set_param(node, "distance", expr)` is what moves the
     /// depth, and what makes it a named, editable number: a literal is
@@ -3643,9 +3735,10 @@ impl Node {
     /// `selection_name_kind`), and so does an EMPTY selection
     /// (`selection_shape`, `name_count`): a set of edges holds at
     /// least one. A name that resolves to nothing (`select_resolve`)
-    /// and an edge whose supports are neither both planes nor a whole
-    /// rim of a cylinder on a plane square to its axis (`chamfer`) are
-    /// the kernel's own typed refusals at `evaluate`.
+    /// and an edge whose supports are neither both planes nor planes,
+    /// cylinders, cones, spheres or tori about one axis that the edge
+    /// runs round (`chamfer`) are the kernel's own typed refusals at
+    /// `evaluate`.
     ///
     /// The node is built through Rust's `Node::chamfer`, the one
     /// construction door, so the stored set is canonical.
@@ -3685,9 +3778,14 @@ impl Node {
     /// carry the rim's identity. A curved chart that wraps round its
     /// axis — a dome's cap — keeps every face as a branch of a seamed
     /// band, each named for its own designation. A repeated name keeps its first
-    /// occurrence. An EMPTY
-    /// list is the SEALED hollow — every face offset inward, a cavity
-    /// and no rim — which is legal and not a refusal.
+    /// occurrence.
+    ///
+    /// `open` is an [`Opening`]: the faces, at least one, and the
+    /// [`OpeningMode`] their walls end in beside them, which no caller may
+    /// leave out. `None` is the SEALED hollow — every face offset inward, a
+    /// cavity and no rim — which has no mode. A mode that is not built yet
+    /// refuses at `evaluate` (`shell`, inner `mode_not_built`).
+    /// `DocEdit.set_shell_open` changes the mode of a live shell.
     ///
     /// Every face of one solid on a chart must be named together:
     /// naming only some of the faces one solid has on one chart refuses
@@ -3713,13 +3811,10 @@ impl Node {
         py: Python<'_>,
         target: BodyArg,
         thickness: super::expr::SlotArg,
-        open: Vec<String>,
+        open: Option<PyRef<'_, Opening>>,
     ) -> PyResult<Self> {
         let thickness = slot_expr(py, d::SlotId::ShellThickness, &thickness)?;
-        let open = open
-            .iter()
-            .map(|text| name_from_text(text))
-            .collect::<PyResult<Vec<_>>>()?;
+        let open = open.map(|open| open.inner.clone());
         Ok(Self {
             inner: d::Node::shell(target.read(), thickness, open),
         })
@@ -3745,9 +3840,9 @@ impl Node {
     /// The drafted body keeps `target`'s names: every face, edge and
     /// vertex is named as `target` names it.
     ///
-    /// A name of the wrong kind, and a plane or pull of the wrong kind,
-    /// refuse at the insert. A name that resolves to nothing
-    /// (`select_resolve`), an empty selection, a wall or a neighbour
+    /// An empty selection, a name of the wrong kind, and a plane or pull of
+    /// the wrong kind, refuse at the insert. A name that resolves to nothing
+    /// (`select_resolve`), a wall or a neighbour
     /// that is curved, a plane that misses a wall, walls that run into
     /// each other (`draft`) are typed refusals at `evaluate`, and each
     /// names its walls as the document does.
@@ -3793,7 +3888,7 @@ impl Node {
     }
 
     /// **A profile drawn on `frame`, tracing `faces`**: its chain (a
-    /// `Chain`, or a list of them, outer first) reads the trace of each
+    /// `Chain`, or a list of them, in any order) reads the trace of each
     /// face, by its place in `faces`, in the frame's xy plane — a run
     /// onto a crossing (`TraceTarget.on_trace`), a heading along the
     /// trace (`Chain.along_trace`). `frame` is a frame pose of a body's
@@ -5169,6 +5264,25 @@ impl DocEdit {
         })
     }
 
+    /// **Write what a live shell opens, whole**: the body hollowed and the
+    /// [`Opening`], or `None` for a closed shell, as `Node.shell` takes
+    /// them. The edit that changes how the walls end beside the open faces
+    /// (`Opening.mode`), and the one that opens a closed shell or closes an
+    /// opened one. The thickness is kept.
+    ///
+    /// Every check `Doc.insert` makes of a shell is remade of the rewritten
+    /// one. A node that is no shell refuses `set_shell_open_on_non_shell`.
+    #[staticmethod]
+    fn set_shell_open(node: &NodeId, target: BodyArg, open: Option<PyRef<'_, Opening>>) -> Self {
+        Self {
+            inner: d::DocEdit::SetShellOpen {
+                node: node.0,
+                open: d::ShellOpen::authored(target.read(), open.map(|open| open.inner.clone())),
+                fresh: Vec::new(),
+            },
+        }
+    }
+
     /// **Write a `Node.loft`'s sections whole, each with its
     /// station**: `first`'s profile, then each later section as
     /// `(profile, station)`, `Node.loft`'s own shape. The edit that
@@ -5975,29 +6089,46 @@ impl SweepMotion {
     }
 
     /// Along a screw: turned about an axis as it rises along it, by
-    /// `climb` for each turn, over `turns` turns.
+    /// `climb` for each turn, over `turns` turns or until the body is
+    /// `length` long along the axis.
     ///
     /// `stance` is the axis and how the section stands to it
     /// (`ScrewStance`). `climb` is a signed length: positive turns
-    /// right-handed, negative left-handed. `turns` is a positive number,
-    /// whole or not. The flat ends are square to the axis.
+    /// right-handed, negative left-handed. Exactly one of `turns`,
+    /// a positive number, whole or not, and `length`, a positive length,
+    /// is given (`TypeError` otherwise), and it is the one the document
+    /// keeps. The flat ends are square to the axis.
     ///
     /// A section that reaches the axis, a turn that meets the next, an
     /// outline that does not close onto itself and the screw's other
     /// refusals arrive at `evaluate` as `EvaluationError` `kind`
     /// `screw_sweep`.
     #[staticmethod]
+    #[pyo3(signature = (stance, climb, turns = None, *, length = None))]
     fn screw(
         py: Python<'_>,
         stance: &ScrewStance,
         climb: super::expr::SlotArg,
-        turns: super::expr::SlotArg,
+        turns: Option<super::expr::SlotArg>,
+        length: Option<super::expr::SlotArg>,
     ) -> PyResult<Self> {
+        let extent = match (turns, length) {
+            (Some(turns), None) => d::ScrewExtent::Turns(slot_expr(py, d::SlotId::Turns, &turns)?),
+            (None, Some(length)) => {
+                d::ScrewExtent::Length(slot_expr(py, d::SlotId::ScrewLength, &length)?)
+            }
+            (Some(_), Some(_)) | (None, None) => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "SweepMotion.screw() takes one of turns and length, which says how far the \
+                     screw goes",
+                ));
+            }
+        };
         Ok(Self {
             inner: d::SweepMotion::Screw {
                 stance: stance.inner.clone(),
                 climb: slot_expr(py, d::SlotId::Climb, &climb)?,
-                turns: slot_expr(py, d::SlotId::Turns, &turns)?,
+                extent,
             },
         })
     }
@@ -6039,6 +6170,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DEFINITION_NODE_BOUND", d::DEFINITION_NODE_BOUND)?;
     m.add_class::<FreeValue>()?;
     m.add_class::<Node>()?;
+    m.add_class::<OpeningMode>()?;
+    m.add_class::<Opening>()?;
     m.add_class::<Recognised>()?;
     m.add_class::<TubeWindow>()?;
     m.add_class::<ScrewStance>()?;

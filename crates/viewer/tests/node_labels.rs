@@ -474,6 +474,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::SetBoundShape { .. }
         | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -634,13 +635,19 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         node: cylinder,
         body: 0,
     };
+    let start = editor_core::test_support::cap_role(
+        session.committed_doc(),
+        cylinder,
+        pncad::prelude::CapEnd::Start,
+        geom_core::Tol::witness(),
+    );
     run(
         &mut session,
         SessionOp::DrawOnFace {
             face: pick(pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: cylinder,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::Start)],
+                path: vec![start],
             }),
             traced: vec![pick(wall)],
             chains: vec![
@@ -708,12 +715,18 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         .made
         .expect("a row of the block");
     mirrored.pump();
+    let top = editor_core::test_support::cap_role(
+        mirrored.committed_doc(),
+        own,
+        pncad::prelude::CapEnd::End,
+        geom_core::Tol::witness(),
+    );
     let across = || {
         viewer::session::ToolPlane::Face(FaceSelection {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: own,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![top.clone()],
             },
             node: own,
             body: 0,
@@ -753,16 +766,22 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: block,
-            path: vec![pncad::prelude::RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                end,
+                geom_core::Tol::witness(),
+            )],
         },
         node: block,
         body: 0,
     };
+    let [start, end] = [pncad::prelude::CapEnd::Start, pncad::prelude::CapEnd::End].map(cap);
     run(
         &mut session,
         SessionOp::AddAssertion {
-            a: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::Start)),
-            b: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::End)),
+            a: viewer::session::AssertedSeat::Face(start),
+            b: viewer::session::AssertedSeat::Face(end),
             claim: viewer::session::AssertedClaim::Value {
                 measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::AtLeast,
@@ -828,7 +847,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         SessionOp::AddShell {
             target: block,
             thickness: len(0.001),
-            open: Vec::new(),
+            open: None,
         },
         "hollowed",
     );
@@ -836,7 +855,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let faces = pncad::select::all_faces(session.evaluation().expect("landed"), block);
     let (caps, sides): (Vec<_>, Vec<_>) = faces
         .into_iter()
-        .partition(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(_)]));
+        .partition(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(..)]));
     run(
         &mut session,
         SessionOp::AddDraft {

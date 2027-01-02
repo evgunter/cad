@@ -354,6 +354,6 @@ pub(crate) fn circle_for<T: Decide>(
             return Ok(None);
         }
     }
-    let landed = Landed::round(ends);
+    let landed = Some(Landed::round());
     Ok(Some(Round { arc, landed }))
 }

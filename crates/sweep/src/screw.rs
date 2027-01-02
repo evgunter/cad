@@ -5,7 +5,7 @@
 //! # What the author writes
 //!
 //! A screw is an axis, the climb for each turn, whose sign is the hand
-//! (positive is right-handed), and a number of turns. How the section
+//! (positive is right-handed), and how far it goes ([`ScrewExtent`]). How the section
 //! stands to the axis is one datum with it, [`ScrewSection`], because each
 //! stance places the axis where its own section can be read:
 //!
@@ -116,6 +116,16 @@ pub enum ScrewSection<'a, T: Real> {
     },
 }
 
+/// **How far a screw goes**, in one of the forms that people state it in.
+/// Either is positive: the climb's sign is the hand.
+#[derive(Clone, Copy, Debug)]
+pub enum ScrewExtent<T: Real> {
+    /// How many turns it makes, whole or not.
+    Turns(T),
+    /// How long the body is, along the axis.
+    Length(T),
+}
+
 /// What [`screw_sweep`] built, keyed.
 #[derive(Debug)]
 pub struct ScrewSwept<T: topo::AtRestPolicy> {
@@ -166,6 +176,14 @@ pub enum ScrewSweepError {
     Band(BandError),
     /// The profile has no loops.
     EmptyProfile,
+    /// The profile bounds several regions. Each would sweep a solid of its
+    /// own, and whether one region's turns stand clear of another's is not
+    /// asked yet
+    /// (`work/newverbs/a-screw-sweep-builds-one-region-of-several.md`).
+    SeveralRegions {
+        /// How many regions the profile bounds.
+        regions: usize,
+    },
     /// A segment is an ellipse arc, whose wall is not built yet: the
     /// profile may be valid.
     EllipseUnbuilt {
@@ -184,6 +202,8 @@ pub enum ScrewSweepError {
     /// The turns are not a positive number, or rise by nothing at
     /// tolerance.
     NoRise,
+    /// The length along the axis is not positive at tolerance.
+    NoLength,
     /// The section touches or crosses the axis.
     MeetsAxis,
     /// The outline's end is not its start moved along the axis by one
@@ -261,7 +281,7 @@ pub enum ScrewSweepError {
 fn question(read: ScrewRead) -> &'static str {
     match read {
         ScrewRead::Climb => "whether the screw climbs along its axis",
-        ScrewRead::Rise => "whether the screw's turns rise by any height",
+        ScrewRead::Rise => "whether the screw rises by any height",
         ScrewRead::AxisClearance => "whether the section stands clear of the screw's axis",
         ScrewRead::OutlineCloses => "whether the outline's end is its start one climb on",
         ScrewRead::OutlineRuns => "which way the outline runs along the screw's axis",
@@ -368,6 +388,10 @@ impl ScrewSweepError {
         let said = match self {
             Self::Band(e) => Parts::said(e),
             Self::EmptyProfile => Parts::said(crate::EMPTY_PROFILE),
+            Self::SeveralRegions { regions } => Parts::said(format_args!(
+                "the profile bounds {regions} separate regions, and a screw sweep builds one. \
+                 Recourse: sweep each region from a profile of its own"
+            )),
             Self::EllipseUnbuilt { segment } => Parts::said("the section's ")
                 .segment(*segment)
                 .words(format_args!(" {}", crate::swept::ELLIPSE_UNBUILT)),
@@ -387,6 +411,10 @@ impl ScrewSweepError {
                 "the screw's turns are not a positive number that rises by a height at \
                  tolerance. Recourse: give a positive number of turns; the climb's sign is the \
                  hand",
+            ),
+            Self::NoLength => Parts::said(
+                "the screw's length along its axis is not positive at tolerance. Recourse: give \
+                 a positive length; the climb's sign is the hand",
             ),
             Self::MeetsAxis => Parts::said(
                 "the section touches or crosses the screw's axis. Recourse: move it clear of \
@@ -538,7 +566,6 @@ impl<T: Decide> Flat<T> {
         Ok(Self {
             loops: profile
                 .loops()
-                .iter()
                 .enumerate()
                 .map(segs)
                 .collect::<Result<_, _>>()?,
@@ -954,8 +981,8 @@ struct Wall<T: Real> {
 }
 
 /// **A section swept along a screw** (module docs): `climb` is the height
-/// gained for each turn, whose sign is the hand, and `turns` how many, any
-/// positive number up to about 680: a wall is one fit of at least 24 spans
+/// gained for each turn, whose sign is the hand, and `extent` how far it
+/// goes, up to about 680 turns: a wall is one fit of at least 24 spans
 /// for each turn, and of 16384 at most
 /// ([`ScrewFitError::TooManySpans`]). The body starts at the axis' origin
 /// ([`ScrewSection`]).
@@ -975,7 +1002,7 @@ struct Wall<T: Real> {
 pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
     section: ScrewSection<'_, T>,
     climb: T,
-    turns: T,
+    extent: ScrewExtent<T>,
     tol: Tol,
 ) -> Result<ScrewSwept<T>, ScrewSweepError> {
     let band = Band::linear(tol).map_err(ScrewSweepError::Band)?;
@@ -992,9 +1019,13 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
     } else {
         T::zero() - climb
     };
-    let rise = pitch * turns;
+    // A length written is the body's own, and is not read through the turns.
+    let (rise, none) = match extent {
+        ScrewExtent::Turns(turns) => (pitch * turns, ScrewSweepError::NoRise),
+        ScrewExtent::Length(length) => (length, ScrewSweepError::NoLength),
+    };
     if ask(ScrewRead::Rise, Margin::of(rise), band)? != Sign::Positive {
-        return Err(ScrewSweepError::NoRise);
+        return Err(none);
     }
 
     let stood = stand(&section, pitch, right_handed, band)?;
@@ -1067,6 +1098,17 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
     assemble(&screw, rise, &loops, walls, tol)
 }
 
+/// Refuses a profile that does not bound one region
+/// ([`ScrewSweepError::SeveralRegions`]). Of one that does, loop 0 is the
+/// outer loop, which [`walls_apart`] and [`assemble`] read.
+fn one_region<T: Real>(profile: &ValidatedProfile<T>) -> Result<(), ScrewSweepError> {
+    match profile.regions().len() {
+        0 => Err(ScrewSweepError::EmptyProfile),
+        1 => Ok(()),
+        regions => Err(ScrewSweepError::SeveralRegions { regions }),
+    }
+}
+
 /// The section in its plane and how it stands to the axis, with what is
 /// asked of that.
 fn stand<T: geom::StoresFoot>(
@@ -1077,9 +1119,7 @@ fn stand<T: geom::StoresFoot>(
 ) -> Result<Stood<T>, ScrewSweepError> {
     let (flat, axis, plane, runs_on) = match *section {
         ScrewSection::Across { profile, at } => {
-            if profile.loops().is_empty() {
-                return Err(ScrewSweepError::EmptyProfile);
-            }
+            one_region(profile)?;
             let flat = Flat::of_profile(profile)?;
             let motion = flat.motion;
             let on_axis = motion.transform_point(Point3::new(at.x, at.y, T::zero()));
@@ -1092,9 +1132,7 @@ fn stand<T: geom::StoresFoot>(
             });
         }
         ScrewSection::Beside { profile, axis } => {
-            if profile.loops().is_empty() {
-                return Err(ScrewSweepError::EmptyProfile);
-            }
+            one_region(profile)?;
             (Flat::of_profile(profile)?, axis, *profile.plane(), None)
         }
         ScrewSection::Around {

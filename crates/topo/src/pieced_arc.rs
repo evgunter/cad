@@ -65,6 +65,9 @@ pub(crate) struct PieceBall<T: geom_core::Real> {
     pub(crate) center: Point3<T>,
     pub(crate) reach: T,
     pub(crate) on: Point3<T>,
+    /// The carrier's parameter at `on`, where the pieces are cut by number
+    /// (a spline's); `None` on a carrier that inverts in closed form.
+    pub(crate) at: Option<f64>,
 }
 
 /// The ray `q + d·t`, `t > 0`, in the loop's plane: `side` is the
@@ -185,7 +188,7 @@ pub(crate) trait PiecedArc<T: Decide> {
                     sign: Sign::Zero,
                     margin,
                     ..
-                }) => return Step::Stop(margin),
+                }) => return Step::Stop(OnEdgeAt { margin, near: b.at }),
                 Ok(_) => {}
                 Err(diag) => read = Some(diag),
             }
@@ -210,7 +213,7 @@ pub(crate) trait PiecedArc<T: Decide> {
             Step::Halve(self.halves(p))
         });
         match walk {
-            Ok(Some(margin)) => return Ok(ArcHit::On(margin)),
+            Ok(Some(on)) => return Ok(ArcHit::On(on)),
             Ok(None) => {}
             Err(_) => kept.unsettled(ArcRefusal::Unsettled),
         }
@@ -257,9 +260,31 @@ pub(crate) enum ArcHit {
     Off,
     /// Within the band of a point of the arc, clear of its ends, by the
     /// margin that decided it.
-    On(geom_core::MarginDiag),
+    On(OnEdgeAt),
     /// Within the band of one of the arc's two ends.
     End,
+}
+
+/// **How a boundary reading placed a point on a cell**: the margin that
+/// decided it, and where on a spline edge. A spline has no closed-form
+/// parameter of a point, so the reading that places one hands on the
+/// parameter it placed it at, and a split there starts from it
+/// (`boolean::reduce::split_other_at_point`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct OnEdgeAt {
+    /// The margin that decided the point on the cell.
+    pub(crate) margin: geom_core::MarginDiag,
+    /// The parameter of a point of the edge within the band's zero of the
+    /// placed one: a seed for its foot, and no foot itself. `None` on every
+    /// carrier but a spline, and at a vertex.
+    pub(crate) near: Option<f64>,
+}
+
+impl From<geom_core::MarginDiag> for OnEdgeAt {
+    /// A placement on a cell that names no parameter.
+    fn from(margin: geom_core::MarginDiag) -> Self {
+        Self { margin, near: None }
+    }
 }
 
 /// Why [`PiecedArc::contact`] places no point.
@@ -322,6 +347,7 @@ mod tests {
                 center: c,
                 reach: 0.0,
                 on: c,
+                at: None,
             }
         }
     }
