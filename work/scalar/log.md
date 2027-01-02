@@ -4669,3 +4669,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   and counts the refusal again on SECTARMS' 12340 and 12385. It lands no refusal: which causes refuse now is
   mine or Ev's from the table. Tier dual, letter M. After it, the P1
   `a-bound-left-out-has-no-rate-in-a-duals-enclosure` in the same session, as sessions are short.
+- The account's cap on sessions refused that lane's start at 18:28Z, so it runs as a subagent on this seat's
+  machine (branch `scalar/an-unread-edge-hides-no-fold`).
