@@ -515,9 +515,10 @@ fn sphere_holds(
     }
 }
 
-/// The lane's enclosures of `images`, the edges as read, hold the closed
-/// forms of the face `truth` bounds, under both names: where an image
-/// stands off the true boundary within its stated envelope, only the
+/// The lane's enclosures of a face whose carriers are `truth`'s, read
+/// through the images of `images`, hold the closed forms of the face that
+/// the carriers bound, under both names: where an image
+/// stands off its carrier within its stated envelope, only the
 /// pads pay for the strip between, and the lane stops at the floor they
 /// set rather than at the target.
 fn standing_off_holds(
@@ -532,8 +533,13 @@ fn standing_off_holds(
     let (flux, area) = sphere_truth(ball, outward, truth, area, about);
     let band = Band::linear(Tol::witness()).unwrap();
     for (which, name) in [("own", Name::Own), ("twin", Name::Twin)] {
+        let carriers = sphere_face(ball, outward, truth, about, name);
         let got = sphere_face(ball, outward, images, about, name)
             .and_then(|face| {
+                let face = RotationalFaceQ {
+                    chart_term: carriers?.chart_term,
+                    ..face
+                };
                 rotational_cut_face_rounds::<f64>(
                     &face,
                     band,
@@ -1026,15 +1032,14 @@ fn a_lune_whose_meridians_stand_off_holds_its_closed_form() {
     );
 }
 
-/// **A carrier standing off its circle, far out, is paid for by the map
-/// residual and the chart term's pad**: the sphere of radius `1.3`,
+/// **An image standing off its carrier, far out, is paid for by the map
+/// residual alone**: the sphere of radius `1.3`,
 /// `1e3` out, less a disc of angular radius `θ`, read through the circle
 /// at `θ + δ`, an exact rational quadratic on the sphere whose image is
-/// itself, within its stated envelope `r·δ` of the true circle. Its face
+/// itself, within its stated envelope `r·δ` of the carrier. Its face
 /// is smaller by about `2πr²·sin θ·δ`, which the residual pays at the
-/// image's metric length (the projected speed bound's), and its vector
-/// area off by the ribbon, which the chart term's pad pays at the lever
-/// to the world origin.
+/// image's metric length (the projected speed bound's). The chart term
+/// reads the carrier's own vector area, at any lever.
 #[test]
 fn a_circle_standing_off_its_carrier_far_out_holds_its_closed_form() {
     let ball = Ball::tilted(Point3::new(1e3, -1e3, 5e2), 1.3);
@@ -1051,6 +1056,38 @@ fn a_circle_standing_off_its_carrier_far_out_holds_its_closed_form() {
         &[vec![tilted(ball, (1.0, 0.2), theta, false)]],
         ball.sphere_area() - ball.cap(theta),
         Point3::origin(),
+    );
+}
+
+/// **A carrier off its sphere is read with its strip, and no lever widens
+/// it** (`[geom-brep.face-anchored.strip]`): the cap of angular radius
+/// `0.5` on a sphere of radius `1.3`, `1.5e3` out, whose rim is stored a
+/// third of ε farther from the centre. Its area is the cap's inside the
+/// rim's feet, and its flux about the world origin holds the strip's vector
+/// area at that lever. The enclosure is a hundredth of that share wide, so
+/// one that read the region's own vector area would miss.
+#[test]
+fn a_rim_off_its_sphere_far_out_is_read_with_its_strip() {
+    let ball = Ball::tilted(Point3::new(1e3, -1e3, 5e2), 1.3);
+    let off = Tol::witness().eps() / 3.0;
+    let out = Ball {
+        r: ball.r + off,
+        ..ball
+    };
+    let theta = 0.5_f64;
+    let loops = [vec![tilted(out, (1.0, 0.2), theta, true)]];
+    let label = "a cap whose rim stands off its sphere";
+    let about = Point3::origin();
+    sphere_holds(label, ball, true, &loops, ball.cap(theta), about);
+    let on = [vec![tilted(ball, (1.0, 0.2), theta, true)]];
+    let [(with, _), (without, _)] =
+        [&loops, &on].map(|lp| sphere_truth(ball, true, lp, ball.cap(theta), about));
+    let got = sphere_run(ball, true, &loops, about, Name::Own).unwrap();
+    assert!(
+        got.flux.width() <= 0.01 * (with - without).abs(),
+        "{label}: a flux {:e} wide, where its strip is {:e} of it",
+        got.flux.width(),
+        with - without
     );
 }
 

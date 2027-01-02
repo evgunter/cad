@@ -12,7 +12,10 @@
 //! sphere. Each is read at home, its middle at the world origin, and
 //! again turned 1.3 rad about `(1, 2, 3)` and moved 600 m. The references are 50-digit mpmath
 //! readings of each face's stored record
-//! (`scripts/oracles/sphere_face_mpmath.py`). Read as `R·Area + c·A⃗`, the
+//! (`scripts/oracles/sphere_face_mpmath.py`). Some have their boundary
+//! stored off the sphere within the band, and each of those is its sphere
+//! out to its boundary's feet and the strip that joins the two
+//! (`[geom-brep.face-anchored.strip]`). Read as `R·Area + c·A⃗`, the
 //! shape term of a cap `1e-8` of its radius high missed by more than its
 //! own size
 //! (`work/nearpoint/a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area.md`).
@@ -77,14 +80,34 @@ enum Shape {
     /// The same with its rim's plane [`OFF`] farther along its axis, and
     /// its radius as it was.
     Raised(f64),
+    /// The metre square of [`Patch`], each circle and each vertex stored off
+    /// the sphere its own way ([`MOVES`]), so that no circle's axis runs
+    /// through the centre.
+    Stood([f64; 4]),
+    /// An eighth of the sphere, bounded by three great arcs, as a corner
+    /// that three fillets meet at is: at home the least corner of its
+    /// vertices' box is the sphere's centre. Each is stored off the sphere
+    /// by this many [`MOVES`].
+    Octant(f64),
 }
 
-use Shape::{Belt, Cap, CapByPole, Chip, Grown, Holed, Patch, Raised, Ring};
+use Shape::{Belt, Cap, CapByPole, Chip, Grown, Holed, Octant, Patch, Raised, Ring, Stood};
 
 /// How far off its sphere a stood-off rim is stored: inside [`band`].
 const OFF: f64 = 3e-10;
 
 const LEANS: [f64; 4] = [0.0, 0.5, -0.7, 0.2];
+
+/// How an edge is stored off its sphere, in [`OFF`]: its circle's centre
+/// along the ball's `x`, `y` and `d`, and its radius. A vertex is moved by
+/// the next edge's first three. Two neighbours so part by under two thirds
+/// of ε.
+const MOVES: [[f64; 4]; 4] = [
+    [0.3, -0.2, 0.3, 0.2],
+    [-0.4, 0.1, -0.2, -0.3],
+    [0.1, 0.4, 0.2, 0.3],
+    [-0.2, -0.3, -0.3, 0.1],
+];
 
 /// A face's record: its surface and its loops, closed through their
 /// vertices' stored points as a body's are.
@@ -193,6 +216,18 @@ impl Ball {
                     vec![self.circle(self.r * c + OFF, self.r * s, true)],
                 )
             }
+            Stood(leans) => (self.x, vec![self.stood(self.patch(leans, 1.0), 1.0)]),
+            Octant(off) => {
+                let corners = [self.x, self.y, self.d];
+                let arcs = (0..3u32)
+                    .map(|i| {
+                        let (a, b) = (i as usize, (i as usize + 1) % 3);
+                        self.arc(corners[a], corners[b], 0.0, (i, (i + 1) % 3))
+                    })
+                    .collect();
+                // A pole at a corner, as a cut's own sphere has it.
+                (self.d, vec![self.stood(arcs, off)])
+            }
             Belt => {
                 let half = 0.5 / self.r;
                 let quarter = core::f64::consts::FRAC_PI_2;
@@ -217,11 +252,31 @@ impl Ball {
         let loops = loops
             .into_iter()
             .map(|lp| {
+                if lp.iter().all(|e| e.vertex_points().is_some()) {
+                    return lp;
+                }
                 let points = lp.iter().map(LoopEdge::traversal_start).collect();
                 state_vertex_points(lp, points).expect("a vertex per edge")
             })
             .collect();
         (surface, loops)
+    }
+
+    /// `loops`' edges and vertices stored off the sphere by this many of
+    /// their [`MOVES`].
+    fn stood(&self, lp: Vec<LoopEdge<f64>>, many: f64) -> Vec<LoopEdge<f64>> {
+        let by = |[x, y, d, _]: [f64; 4]| (self.x * x + self.y * y + self.d * d) * (OFF * many);
+        let points = lp
+            .iter()
+            .enumerate()
+            .map(|(i, e)| e.traversal_start() + by(MOVES[(i + 1) % 4]))
+            .collect();
+        let moved = lp.into_iter().zip(MOVES).map(|(e, by_this)| {
+            recircled(&e, |centre, radius| {
+                (centre + by(by_this), radius + by_this[3] * OFF * many)
+            })
+        });
+        state_vertex_points(moved.collect(), points).expect("a vertex per edge")
     }
 
     fn patch(&self, leans: [f64; 4], side: f64) -> Vec<LoopEdge<f64>> {
@@ -239,6 +294,28 @@ impl Ball {
                 )
             })
             .collect()
+    }
+}
+
+/// `e` on the circle that `to` makes of its own centre and radius.
+#[allow(clippy::disallowed_methods)]
+fn recircled(
+    e: &LoopEdge<f64>,
+    to: impl FnOnce(Point3<f64>, f64) -> (Point3<f64>, f64),
+) -> LoopEdge<f64> {
+    let Curve3::Circle(circle) = e.carrier else {
+        unreachable!("a circle")
+    };
+    let frame = circle.frame();
+    let (centre, radius) = to(frame.origin(), circle.radius());
+    LoopEdge {
+        carrier: Curve3::circle(
+            centre,
+            frame.axis(),
+            geom_core::Size::fixture(radius),
+            frame.u_ref(),
+        ),
+        ..e.clone()
     }
 }
 
@@ -277,14 +354,23 @@ fn faces() -> Vec<(Shape, f64, bool)> {
             out.push((Cap(hr), 10.0, placed));
         }
     }
-    // Off the sphere, where the two forms part by `δ·R/h` of the area and
-    // more: small caps, and caps either side of that threshold.
+    // Off the sphere: small caps, and caps either side of that threshold.
     for off in [Grown(1e-6), Raised(1e-6)] {
         out.push((off, 50.0, false));
     }
     for hr in [0.0651, 0.069, 0.2] {
         out.push((Grown(hr), 1.0, false));
         out.push((Raised(hr), 1.0, false));
+    }
+    for placed in [false, true] {
+        // A half sphere, a small share of one, and a square as wide as its
+        // radius, which is read by its solid angle.
+        out.push((Raised(1.0), 1.0, placed));
+        for r in [0.8, 10.0, 250.0] {
+            out.push((Stood(LEANS), r, placed));
+        }
+        out.push((Octant(0.0), 1.0, placed));
+        out.push((Octant(1.0), 1.0, placed));
     }
     out
 }
@@ -498,26 +584,23 @@ fn a_sphere_face_turned_and_moved_reads_its_record_to_its_own_digits() {
     faces_read_their_records(true);
 }
 
-/// **A face whose rim stands off its sphere reads the form its size
-/// picks**: its shape term and area meet the oracle's reading of that form
-/// ([`REFERENCES`]) to a thousandth of what the two forms part by, the
-/// least of which is `2δ` times the area. So the rows either side of the
-/// threshold red when it moves. Which of the two readings a face *should*
-/// give is open
-/// (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`),
-/// and no reference here says: the oracle states each form's own real.
+/// **A face whose boundary stands off its sphere reads its strip, whichever
+/// form its size picks** (`[geom-brep.face-anchored.strip]`): its shape term
+/// and its area meet the oracle's one real ([`REFERENCES`]) to a millionth of
+/// what the stand-off moves either by. The caps stand either side of the
+/// size that picks the form.
 #[test]
-fn a_face_off_its_sphere_reads_the_form_its_size_picks() {
+fn a_face_off_its_sphere_reads_its_strip_whichever_form_reads_it() {
     let mut read_off = 0;
     for (face, ([_, area, shape], ..)) in faces().into_iter().zip(REFERENCES) {
-        let (outline @ (Grown(_) | Raised(_)), r, placed) = face else {
+        let (outline @ (Grown(_) | Raised(_) | Stood(_) | Octant(1.0)), r, false) = face else {
             continue;
         };
         read_off += 1;
-        let (got_shape, _, got_area) = read(&Ball::new(r, placed).record(outline));
+        let (got_shape, _, got_area) = read(&Ball::new(r, false).record(outline));
         assert!(
-            (got_shape - shape).abs() <= 1e-3 * OFF * area
-                && (got_area - area).abs() <= 1e-3 * OFF / r * area,
+            (got_shape - shape).abs() <= 1e-6 * OFF * area
+                && (got_area - area).abs() <= 1e-6 * OFF / r * area + 4.0 * f64::EPSILON * area,
             "{}: the shape term {got_shape:e} misses {shape:e} by {:e} of δ·A, the area \
              {got_area:e} misses {area:e} by {:e} of δ·A/R",
             what(face),
@@ -525,7 +608,96 @@ fn a_face_off_its_sphere_reads_the_form_its_size_picks() {
             (got_area - area).abs() * r / (OFF * area)
         );
     }
-    assert_eq!(read_off, 8);
+    assert_eq!(read_off, 13);
+}
+
+/// **A boundary moved along the sphere's normal moves the strip alone**
+/// (`[geom-brep.face-anchored.strip]`): each face's loops scaled about the
+/// centre by `1 + δ/R` keep their feet, so the area stands, and the flux
+/// moves by what the strip adds to the vector area, `(1 + δ/R)² − 1` of it,
+/// at the centre.
+#[test]
+fn a_boundary_moved_along_its_rays_moves_its_strip_alone() {
+    for (outline, r) in [
+        (Cap(1e-6), 50.0),
+        (Cap(0.0651), 10.0),
+        (Cap(0.069), 10.0),
+        (Cap(0.9), 10.0),
+        (Patch(LEANS), 10.0),
+        (Holed(LEANS, 1.0, 0.05), 10.0),
+        (Octant(0.0), 1.0),
+    ] {
+        let ball = Ball::new(r, false);
+        let (surface, loops) = ball.record(outline);
+        let scale = 1.0 + OFF / r;
+        let out = |p: Point3<f64>| ball.c + (p - ball.c) * scale;
+        let moved: Vec<Vec<LoopEdge<f64>>> = loops
+            .iter()
+            .map(|lp| {
+                let edges = lp
+                    .iter()
+                    .map(|e| recircled(e, |centre, radius| (out(centre), radius * scale)))
+                    .collect();
+                let points = lp.iter().map(|e| out(e.vertex_points().unwrap().0));
+                state_vertex_points(edges, points.collect()).unwrap()
+            })
+            .collect();
+        let va = loops.iter().fold(v3(0.0, 0.0, 0.0), |va, lp| {
+            va + loop_vector_area(lp, ball.c).unwrap()
+        });
+        let strip = (ball.c - p3(0.0, 0.0, 0.0)).dot(va) * ((OFF / r) * (2.0 + OFF / r));
+        let (_, flux, area) = read(&(surface.clone(), loops));
+        let (_, moved_flux, moved_area) = read(&(surface, moved));
+        assert!(
+            (moved_flux - flux - strip).abs() <= 1e-5 * OFF * area
+                && (moved_area - area).abs() <= 1e-5 * OFF / r * area + 4.0 * f64::EPSILON * area,
+            "{outline:?} on R {r}: the flux moves by {:e} where its strip is {strip:e}, the area \
+             {area:e} by {:e}",
+            moved_flux - flux,
+            moved_area - area
+        );
+    }
+}
+
+/// **A vertex put on an edge of a boundary that stands off its sphere moves
+/// nothing** (`[geom-brep.face-anchored.strip]`): each edge cut in two on its
+/// own carrier, at a point that is its own stored one, to a millionth of what
+/// the stand-off moves. The anchor moves with the vertices, and with the
+/// small square's on a sphere of its own size the form too.
+#[test]
+fn a_vertex_on_an_edge_off_its_sphere_moves_nothing() {
+    for (outline, r) in [
+        (Stood(LEANS), 0.8),
+        (Stood(LEANS), 10.0),
+        (Octant(1.0), 1.0),
+        (Raised(0.2), 1.0),
+    ] {
+        let (surface, loops) = Ball::new(r, false).record(outline);
+        let cut: Vec<Vec<LoopEdge<f64>>> = loops
+            .iter()
+            .map(|lp| {
+                let many = u32::try_from(2 * lp.len()).unwrap();
+                let (mut edges, mut points) = (Vec::new(), Vec::new());
+                for (e, k) in lp.iter().zip((0..many).step_by(2)) {
+                    let at = e.t0 + 0.37 * (e.t1 - e.t0);
+                    let carrier = || e.carrier.clone();
+                    points.extend([e.vertex_points().unwrap().0, e.carrier.eval(at)]);
+                    edges.push(edge(carrier(), e.t0, at, k, k + 1));
+                    edges.push(edge(carrier(), at, e.t1, k + 1, (k + 2) % many));
+                }
+                state_vertex_points(edges, points).unwrap()
+            })
+            .collect();
+        let (_, flux, area) = read(&(surface.clone(), loops));
+        let (_, cut_flux, cut_area) = read(&(surface, cut));
+        assert!(
+            (cut_flux - flux).abs() <= 1e-6 * OFF * area
+                && (cut_area - area).abs() <= 1e-6 * OFF / r * area + 4.0 * f64::EPSILON * area,
+            "{outline:?} on R {r}: the flux {flux:e} moves by {:e}, the area {area:e} by {:e}",
+            cut_flux - flux,
+            cut_area - area
+        );
+    }
 }
 
 /// **An enclosure that holds both forms reads one area**: caps whose rim
