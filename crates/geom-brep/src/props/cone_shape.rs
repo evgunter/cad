@@ -61,7 +61,7 @@
 //!   (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`).
 
 use geom::Curve3;
-use geom_core::{Decide, Lit, Point3, Real, Vec3, lit};
+use geom_core::{Decide, Lit, Point3, Real, RestsOn, Vec3, lit};
 
 use super::closure::{pick, turn_less_sine};
 use super::{FaceAnchor, LoopEdge, loop_vector_area};
@@ -409,13 +409,61 @@ fn ellipse<T: Decide>(
     du: T,
 ) -> (T, T) {
     let sense = if edge.forward { T::one() } else { -T::one() };
+    let rests = || arc_rests(frame, face, edge, du);
     let near = ellipse_near(frame, face, edge, du * sense);
     let far = ellipse_far(frame, face, edge);
     let by = far.proved;
     (
-        by.select_le_zero(near.0, far.area + far.area_left.left_out()) * sense,
-        by.select_le_zero(near.1, far.bend + far.bend_left.left_out()) * sense,
+        by.select_le_zero(near.0, far.area + far.area_left.left_out(rests)) * sense,
+        by.select_le_zero(near.1, far.bend + far.bend_left.left_out(rests)) * sense,
     )
+}
+
+/// **What an ellipse arc's two remainders rest on**, none of it bounded, so
+/// where any of it moves an enclosure of either's rate is the whole line.
+///
+/// *Not yet* bounded
+/// (`work/nearpoint/a-cones-ellipse-arc-has-no-rate-in-a-duals-enclosure.md`).
+/// The closed form's stands off the face's own slant at once where a number
+/// lifts the arc off its cone, as it is off by nothing. The quadrature's is
+/// its rounding's size, and its rate wants the integrand's own over the disc.
+///
+/// The list is whole: the two read the cone, the anchor, the arc's carrier
+/// and span, the turn, and what the frame takes from the face's other edges,
+/// which is its direction, its base and its reference slant.
+fn arc_rests<T: Decide>(
+    frame: &Frame<T>,
+    face: &ConeFace<'_, T>,
+    edge: &LoopEdge<T>,
+    du: T,
+) -> RestsOn<T> {
+    let point = |p: Point3<T>| RestsOn::unbounded([p.x, p.y, p.z]);
+    let along = |v: Vec3<T>| RestsOn::unbounded([v.x, v.y, v.z]);
+    let zero = T::zero();
+    let rests = RestsOn::unbounded([
+        face.slope.get(),
+        face.nappe,
+        edge.t0,
+        edge.t1,
+        du,
+        frame.base_radius,
+        frame.level,
+        frame.radius,
+    ]);
+    [face.apex, face.anchor.lever, frame.base, edge.carrier.eval(zero)]
+        .into_iter()
+        .map(point)
+        .chain(
+            [
+                face.axis,
+                face.anchor.offset,
+                frame.e,
+                edge.carrier.deriv(zero),
+                edge.carrier.deriv2(zero),
+            ]
+            .map(along),
+        )
+        .fold(rests, RestsOn::and)
 }
 
 /// **An ellipse arc's closed form**, in its stored sense: with `F⃗` the
@@ -523,13 +571,14 @@ fn ellipse_near<T: Decide>(
     let low = low.max(ends - swing * step.powi(2) * T::from_f64(0.125));
     let split = low.max(most * T::from_f64(NEAR_APEX));
     let log = ((most - split) / split).min(T::from_f64(NEAR_APEX_LOG));
+    let rests = || arc_rests(frame, face, edge, du);
     let area_left = frame.steep(part * turn * half / cos_a, T::zero());
     let bend_left = frame.steep(part * turn, part * turn * half)
         + part * (T::one() + turn * half + two * log)
         + two * off_cone * (split - low) / cos_a;
     (
-        (along - half_square * du) / sin_a + area_left.left_out(),
-        (along - half_square * less) * cos_a / sin_a + fan.dot(frame.e) + bend_left.left_out(),
+        (along - half_square * du) / sin_a + area_left.left_out(rests),
+        (along - half_square * less) * cos_a / sin_a + fan.dot(frame.e) + bend_left.left_out(rests),
     )
 }
 

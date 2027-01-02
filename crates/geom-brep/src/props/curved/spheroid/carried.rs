@@ -20,7 +20,7 @@
 //! integral, so the closed form can hold it and not read it.
 
 use geom::{Circle, Curve3, Frame};
-use geom_core::{Decide, Point3, Real, Size, Vec3};
+use geom_core::{Decide, Point3, Real, RestsOn, Size, Vec3};
 
 use super::Stretch;
 use crate::props::{LoopEdge, PropsError};
@@ -28,6 +28,7 @@ use crate::props::{LoopEdge, PropsError};
 /// **A conic edge's image** over the sphere's radius: its centre's offset
 /// from the sphere's, its semi-diameters and its plane's normal, of no
 /// stated length.
+#[derive(Clone, Copy)]
 pub(super) struct Image<T: Real> {
     pub(super) n: Vec3<T>,
     pub(super) c: Vec3<T>,
@@ -54,6 +55,19 @@ pub(super) struct Carried<T: Real> {
     pub(super) round: Round<T>,
     /// The strip between it and the edge's own image, over `a²`, at most.
     pub(super) strip: T,
+    /// What the strip rests on.
+    pub(super) edges: Strip<T>,
+}
+
+/// **The strip between an edge's image and the circle read for it**, by the
+/// two curves that bound it.
+#[derive(Clone, Copy)]
+pub(super) struct Strip<T: Real> {
+    image: Image<T>,
+    round: Round<T>,
+    span: [T; 2],
+    /// How far its one side stands from its other at most.
+    stray: T,
 }
 
 /// **What the enclosures of a face's area and flux hold for a boundary off
@@ -222,14 +236,22 @@ impl<T: Decide> Stretch<T> {
     pub(super) fn read_as(
         self,
         e: &LoopEdge<T>,
+        image: &Image<T>,
         round: &Round<T>,
         turned: T,
     ) -> Result<Carried<T>, PropsError> {
         let share = (self.ratio() - T::one()).abs() / self.ratio().max(T::one());
+        let stray = round.stray + share * turned;
         Ok(Carried {
             edge: self.placed(e, round)?,
             round: *round,
-            strip: self.strip(round.stray + share * turned, round.radius, e.t1 - e.t0),
+            strip: self.strip(stray, round.radius, e.t1 - e.t0),
+            edges: Strip {
+                image: *image,
+                round: *round,
+                span: [e.t0, e.t1],
+                stray,
+            },
         })
     }
 
@@ -264,14 +286,140 @@ impl<T: Decide> Stretch<T> {
     /// the strip is carried, to the second order: the cone over the strip
     /// from `b` to `x`, on an arm of `2a` at most. An edge that stands
     /// off across itself needs `a`, and no face is known to need more.
-    pub(super) fn slack(self, strips: T) -> Slack<T> {
+    ///
+    /// `edges` are the strips and `anchor` the sphere face's. Their rates
+    /// are bounded by [`Self::strip_rests`].
+    pub(super) fn slack(self, strips: T, edges: &[Strip<T>], anchor: Point3<T>) -> Slack<T> {
         let (a, two) = (self.radius.get(), T::from_f64(2.0));
         let strips = a.powi(2) * strips;
+        let area = self.ratio().max(T::one()) * strips;
+        let flux = two * self.ratio() * a * strips;
+        let arm = (anchor - self.center) / a;
+        // Over `a` the strips are the numbers' own that `strip_rests` names,
+        // and the radius is in the measures' size alone.
+        let rests = |power: u16, most: T, of: fn(Rests<T>) -> RestsOn<T>| {
+            let scale = RestsOn::at_most(T::integer(power) * most / a, [a]);
+            let size = a.powi(i32::from(power));
+            edges.iter().fold(scale, |rests, strip| {
+                rests.and(of(self.strip_rests(strip, arm, size)))
+            })
+        };
         Slack {
-            area: (self.ratio().max(T::one()) * strips).left_out(),
-            flux: (two * self.ratio() * a * strips).left_out(),
+            area: area.left_out(|| rests(2, area, |r| r.area)),
+            flux: flux.left_out(|| rests(3, flux, |r| r.flux)),
         }
     }
+
+    /// **What a strip's share of the area and of the flux rests on**, over
+    /// `a`, with `size` the power of `a` that each is of. `anchor` is the
+    /// flux's, carried back.
+    ///
+    /// Each share is read in the spheroid's own space over `a`, where `X =
+    /// B + D` is the edge, `B` the circle and `D = K·d` what parts them,
+    /// `K` the stretch. So with `σ` the most of `d` and `G = max(1, κ)`, `|D|
+    /// ≤ G·σ`, and along the turn `|X′| ≤ G·(r + σ)` and `|D′| ≤ G·σ`.
+    ///
+    /// **The area.** The element inside the feet is the flux of `M = f·N`,
+    /// `N` the normal at a point's foot and `f` what the offset does to an
+    /// element there. It is closed, so a strip's share is `M`'s flux through
+    /// any surface from `B` to `X`, and as the two curves move it changes
+    /// through its boundary alone: by
+    ///
+    /// `∫ M(X)·(Ḋ × X′) + (M(X) − M(B))·(Ḃ × X′) + M(B)·(Ḃ × D′) dt`,
+    ///
+    /// and at each end by at most `(|Ḃ| + |Ḋ|)·|D|`, and by `|D|·|X′|` for
+    /// the end's own rate. `|M|` is one at the spheroid, and its slope there
+    /// is at most three times the greatest curvature `c`, which is `κ/w³` or
+    /// `κ/w`. Beside `c`, `|B′|` is `2·r` at most: the circle climbs by at most
+    /// its `cos`, so `|B′|² ≤ r²·(1 + κ²·cos²)`, which is under `2·(w·r)²` on a
+    /// prolate spheroid, where `c·w` is `κ`. The first term is
+    /// not small with `D`: an edge that leaves its spheroid as a number moves
+    /// has a rate where it has no strip yet.
+    ///
+    /// **The ratio** is in `B` and `D`, and moves the field besides, by at
+    /// most `2/w + 2c`: the normal turns by `2·cos·sin/w²` at most, and the
+    /// surface's own rate is at most one. **The axis** turns the spheroid
+    /// under its edges, which is the edges turned the other way.
+    ///
+    /// **The flux** has for its field the offset from the anchor, at most
+    /// `arm`, with a slope of one and a divergence of three. That one is not
+    /// closed, so its surface counts, by the strip's area times three to
+    /// first order in `D`.
+    ///
+    /// Each is doubled for what is of the second order in `D`, which is
+    /// `G·σ·c` of the first. Where that is no small share (a sixteenth) no
+    /// bound is stated: the slope is no number. Nothing here is halved by a
+    /// closer reading, as the feet's own place would: a strip is band-thin.
+    ///
+    /// *The list is whole*: `B` is `round` over `span`, `d` is the image less
+    /// it over the same, and the spheroid over `a`, its centre at the origin,
+    /// is its axis and its ratio.
+    fn strip_rests(self, strip: &Strip<T>, anchor: Vec3<T>, size: T) -> Rests<T> {
+        let n = |x: u16| T::integer(x);
+        let (one, two) = (T::one(), n(2));
+        let (ratio, k) = (self.ratio(), self.axis.get());
+        let (round, image, stray) = (&strip.round, &strip.image, strip.stray.abs());
+        let (up, x, y) = (
+            round.frame.axis() * round.height,
+            round.frame.u_ref() * round.radius,
+            round.frame.v_ref() * round.radius,
+        );
+        let grown = ratio.max(one);
+        // The least that `w` is over the strip and its feet, which are
+        // within three times the offset of the circle.
+        let reach = (x.dot(k).powi(2) + y.dot(k).powi(2)).sqrt();
+        let past = n(3) * grown * stray / ratio.min(one);
+        let low = (up.dot(k).abs() - reach - past).max(T::zero()).min(one);
+        let bend = (one - ratio) * (one + ratio);
+        let w = (ratio.powi(2) + bend * low.powi(2)).min(one).sqrt();
+        let curved = ratio / w.powi(3);
+
+        let turn = (strip.span[1] - strip.span[0]).abs();
+        let long = (round.radius.abs() + stray) * turn;
+        let speed = grown * (round.radius.abs() + stray);
+        // `∫|X′|` wherever `c` is beside it.
+        let bent = two * (round.radius.abs() + grown * stray) * turn;
+        let small = one - n(16) * grown * stray * curved;
+        let doubled = two * size / small.max(T::zero());
+        let arm = grown * (one + stray + anchor.norm());
+
+        // Each in the spheroid's own space.
+        let all = |v: [Vec3<T>; 3]| {
+            let [a, b, c] = v.map(|v| v + k * (v.dot(k) * (ratio - one)));
+            [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]
+        };
+        let (curve, offset) = (all([up, x, y]), all([up - image.c, x - image.p, y - image.q]));
+        let of = |field: T, slope: T, by_ratio: T, own: T| {
+            let (long, stray) = (grown * long, grown * stray);
+            let by_offset = field * (long + two * stray);
+            let by_curve = stray * (slope + own * long + field * (turn + n(4)));
+            let turned = grown * by_curve + stray * by_offset;
+            let at = |slope: T| doubled * slope;
+            RestsOn::at_most(at(by_offset), offset)
+                .and(RestsOn::at_most(at(by_curve), curve))
+                .and(RestsOn::at_most(at(turned), [k.x, k.y, k.z]))
+                .and(RestsOn::at_most(at(stray * by_ratio), [ratio]))
+                .and(RestsOn::at_most(at(field * stray * speed), strip.span))
+        };
+        Rests {
+            area: of(
+                one,
+                n(3) * curved * bent,
+                two * (one / w + curved) * bent,
+                T::zero(),
+            ),
+            flux: of(arm, grown * long, grown * long, n(3)).and(RestsOn::at_most(
+                doubled * two * grown.powi(3) * stray * long,
+                [anchor.x, anchor.y, anchor.z],
+            )),
+        }
+    }
+}
+
+/// What a strip's two shares rest on ([`Stretch::strip_rests`]).
+struct Rests<T> {
+    area: RestsOn<T>,
+    flux: RestsOn<T>,
 }
 
 #[cfg(test)]
