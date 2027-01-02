@@ -2379,7 +2379,7 @@ fn a_bar_through_a_sunk_boss_names_its_merged_wall_as_the_slot_does() {
         assert!(
             matches!(
                 (only_union.as_slice(), only_slot.as_slice()),
-                ([top], [floor]) if top.starts_with("the end cap of node ")
+                ([top], [floor]) if top.starts_with("the end cap over the loop ")
                     && **top == floor.replacen("the start cap", "the end cap", 1)
             ),
             "{order:?}: the faces one names and the other does not are the bar's top in the \

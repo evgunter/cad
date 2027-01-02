@@ -258,7 +258,7 @@ pub fn drawn_profile(
     }))
 }
 
-/// **`loops` as a profile's loops**, outer first, each argument
+/// **`loops` as a profile's loops**, in any order, each argument
 /// checked against its slot's dimension as [`drawn_profile`] checks it:
 /// the loops a profile drawn on a face takes
 /// ([`crate::document::draw_on_face`]), tracing its faces.

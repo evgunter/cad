@@ -10,8 +10,8 @@ use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     CapEnd, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName, UnitSym,
-    VarDecl, VarName,
+    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, UnitSym, VarDecl,
+    VarName,
 };
 use geom_core::Tol;
 
@@ -104,7 +104,15 @@ fn a_shelled_block_certifies_whole() {
                 distance: len(1.0),
                 slide: editor_core::straight(),
             });
-            let top = fixture::fname(block, RoleSeg::Cap(CapEnd::End));
+            let top = fixture::fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            );
             shelled(&mut r, block, wall, if open { vec![top] } else { vec![] });
             whole(&format!("open {open}, wall moves {wall_moves}"), &r);
         }
