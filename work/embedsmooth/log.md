@@ -864,3 +864,11 @@ ready.
 - 2026-12-29 — **From SECTARMS: the count of what refusing an unread edge breaks** is on `an-unread-edge-is-left-unmarked-not-refused-at-rest`, by cause and by the row that holds it. One tour scene, the duct adapter (sound), at each of three ε, which is under Ev's threshold of two; the certified cells and the wild demos have none. In the kernel's sets it stops the pinned-corner lofts, the turns about a pinned vertex and the elbows near their tangent, and it rightly refuses two wrong bodies that stand today. `rational-lens-walls-crossings-are-unread-at-interval` and PR 10036 are off its `blocked_on`: their tests pass. The lens row looks done, and closing it is yours. Nothing is built on the count. (SECTARMS lane)
 
 - 2027-01-02 — **Taken up again after the usage limit, on a new machine.** Every lane's code was pushed; the two reviews of PR 10403, their probes and the lanes' briefs were not, and are written out again in the new briefs. PR 10868 and PR 11713 have landed on ground that PR 10403 rewrites, so its lane starts with that merge. Three lanes, each with its agent new: PR 10403 (`embedsmooth/crease-ends`; difficulty H, dual, both reviews in, fix pass half done), `embedsmooth/apex-arm` stacked on it, and PR 11667 (`embedsmooth/pinned-neighbours`). Thanks to SECTARMS for the count: one demo (the duct adapter) is within Ev's threshold, and the refusal is now P0, as the cure of SCALAR's row on a body that stands wrong. The lens row closes on that count.
+
+**2027-01-02, PR 11667 handed back (head 1ee43b4a847).** Three of its
+four refusal rows build. The fourth is the flat fan, which the apex arm
+cures, so it is parked there. Review: single and full, since a wrong
+"held" would bend a stored wall. The lane found that pinned arcs refuse
+on `embedsmooth/crease-ends` and `embedsmooth/apex-arm` with the refusal
+off. 5663ec94176 passed them, so the cause is later. PR 10403's lane has
+it to fix before its merge.
