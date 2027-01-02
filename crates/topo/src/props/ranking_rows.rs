@@ -276,30 +276,38 @@ fn a_rings_rounds_leave_a_budget_what_it_was() {
 }
 
 /// **A face read again is read at the round its area was kept from**, where
-/// that is not its flux's. A cone's band between two askew planes, whose lane
-/// reads its area with each round's flux: a run that keeps round 2's flux and
-/// round 0's area is derived again as both.
+/// that is not its flux's. A barrel's flat cap, whose rim is a rational spline
+/// and whose lane reads its area with each round's flux: a run that keeps round
+/// 2's flux and round 0's area is derived again as both.
 ///
 /// Red where the area is taken off the flux's round.
 #[test]
 fn an_area_is_derived_again_at_its_own_round() {
+    use crate::test_support::{barrel, barrel_solid_windowed};
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("a band");
-    let (body, face) = crate::test_support_fixtures::cone_band_cut_askew(0.5, 0.2, [1.0, 2.0], tol);
+    let wall = barrel(1.0, 0.0);
+    let (axis, window) = (geom_brep::ChartAxis::V, ((1.1, 1.2), (0.3, 0.7)));
+    let body = barrel_solid_windowed(&wall, axis, (0.3, 0.95), window, tol);
     let lane = QuadLane::<f64>::certified();
-    let (hook, refs) = (
-        round_hook::<f64>(Some(lane)),
-        References::of(&body, core::iter::once(face), band, Some(lane), None),
-    );
-    let first = FaceRead::Window(RoundWindow::at(2));
-    let run = face_flux(&body, face, band, &hook, tol, first, &refs, None).expect("it measures");
+    let hook = round_hook::<f64>(Some(lane));
+    let faces = crate::query::all_faces(&body);
+    let refs = References::of(&body, faces.iter().copied(), band, Some(lane), None);
+    let run = faces
+        .iter()
+        .map(|&face| {
+            let first = FaceRead::Window(RoundWindow::at(2));
+            face_flux(&body, face, band, &hook, tol, first, &refs, None).expect("it measures")
+        })
+        .find(|run| matches!(run.state, FaceState::Quad { held: None, .. }))
+        .expect("fixture: a cap whose lane reads it whole");
     let derived = |flux_at: usize, area_at: usize| {
         let mut run = run.clone();
         let FaceState::Quad {
             taken, area_taken, ..
         } = &mut run.state
         else {
-            panic!("fixture: a band whose lane reads it whole")
+            panic!("read whole")
         };
         (*taken, *area_taken) = (flux_at, area_at);
         let read = rederive_faces(&body, band, tol, lane, &[run], true).expect("it is read again");
