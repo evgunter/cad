@@ -8174,8 +8174,21 @@ mod wiring {
     ///
     /// Mutants, each red: the discriminant's two terms read by their own hulls
     /// alone, and so on the rod's rulings alone.
+    ///
+    /// Pinned red at the least ε, where the walk takes more cells than the row
+    /// allows: `work/sectarms/main-red-a-thin-rod-beside-a-cones-tangency-takes-more-cells-than-its-row-allows-at-the-least-eps.md`.
     #[test]
     fn a_thin_rod_beside_a_cones_tangency_carries() {
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &[test_utils::least_eps()],
+            "a_thin_rod_beside_a_cones_tangency_carries",
+            &["Coverage { cells: 76558, depth: 13 }"],
+            a_thin_rod_beside_a_cones_tangency_carries_row,
+        );
+    }
+
+    fn a_thin_rod_beside_a_cones_tangency_carries_row() {
         use geom_core::{Point3, Vec3};
         let tol = geom_core::Tol::witness();
         let cone = geom::Surface::Cone(geom::Cone::at_apex(
