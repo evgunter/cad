@@ -6,7 +6,7 @@
 //!
 //! For each body the scope is every face of the body, in the body's own
 //! face order, at `f64`. The band is [`Band::linear`] of the run's
-//! tolerance ([`Tol::witness`]: ε from `CAD_TOLERANCE_EPS`, 1e-9 when
+//! tolerance ([`Tol::try_witness`]: ε from `CAD_TOLERANCE_EPS`, 1e-9 when
 //! unset), and the budgets are [`DEFAULT_MAX_CELL_DEPTH`] per pair and
 //! 65 536 cell pairs per body. The header line prints the ε and both
 //! budgets the run used.
@@ -54,7 +54,10 @@ const BUDGETS: Budgets = Budgets {
 };
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let band = Band::linear(tol).expect("the run's ε admits a linear band");
     // The assembly stop's document store.
     let work = std::env::temp_dir().join("embed-walk-store");
@@ -74,7 +77,7 @@ fn main() {
                 let started = std::time::Instant::now();
                 // The question takes tier 3's facts: a body tier 3's
                 // local battery refuses is not asked.
-                let geometric = match pncad::topo::geometric(&sb.body, tol) {
+                let geometric = match pncad::topo::geometric(sb.body(), tol) {
                     Ok(geometric) => geometric,
                     Err(findings) => {
                         println!(
@@ -84,7 +87,7 @@ fn main() {
                         continue;
                     }
                 };
-                let faces = sb.body.faces().map(|(k, _)| k).collect();
+                let faces = sb.body().faces().map(|(k, _)| k).collect();
                 let report = embedded(&geometric, faces, band, BUDGETS);
                 let verdict = match &report.verdict {
                     Embedding::Embedded => {
