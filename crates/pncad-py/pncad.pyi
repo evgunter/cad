@@ -559,9 +559,12 @@ class PersistError(PncadError):
 
     `variant` is the refusing arm's tag — `non_finite`,
     `profile_program`, `distribution`, `display_unit`, `serialize`,
-    `header_id`, `id_mismatch`, `parse`, `unreadable`, `dimension`,
+    `header_id`, `id_mismatch`, `file_missing`, `file_mismatched`,
+    `file_unnamed`, `parse`, `unreadable`, `dimension`,
     `index_before_binders`, `snapshot`, `tolerance_conflict` or
-    `tolerance_invalid`.
+    `tolerance_invalid`. `file_missing` is a font that the document names
+    and the file does not carry, `file_unnamed` the other way round, and
+    `file_mismatched` one whose bytes are not its own.
 
     Four arms wrap a refusal of their own, and its word rides beside
     the carrier's on `inner_variant`: a profile-program fault, a
@@ -1369,6 +1372,20 @@ class StepHandleError(PncadError):
     loop_: Optional[int]
     index: Optional[int]
     role: Optional[Role]
+
+class ToleranceError(PncadError):
+    """The environment sets a tolerance the kernel refuses, so this
+    process has none to decide at. Every door that decides geometry
+    raises it.
+
+    `variant` is `unparsable`, `invalid` or `below_floor`;
+    `variable` is the environment variable (`CAD_TOLERANCE_EPS` or
+    `CAD_AMBIGUITY_K`) and `raw` the text it holds. Unset the variable to
+    run at the default."""
+
+    variant: str
+    variable: str
+    raw: str
 
 # --- quantities -------------------------------------------------------
 # Canonical metres and radians underneath. The arithmetic is
@@ -3665,7 +3682,8 @@ class Var:
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "pivot",
         "flag", "frame"), a profile's line ("axis_line"), a shape's
-        ("body", "bodies", "profile", "path"), or a space's ("space").
+        ("body", "bodies", "profile", "path"), a space's ("space"), or
+        "text" and "font".
         None for a handle read where the document held no such
         variable."""
     def __eq__(self, other: object) -> bool: ...
@@ -5588,9 +5606,11 @@ class Doc:
         its name (`Doc.var`). A snapshot, not a view."""
     @property
     def vars(self) -> dict[Var, FreeVar]:
-        """The document's free variables, by identity, in declaration
-        order — the named ones and the anonymous ones. A snapshot, not
-        a view. A defined variable's definition is `Doc.definition`."""
+        """The document's free variables that hold a number, by identity,
+        in declaration order — the named ones and the anonymous ones. A
+        text and a font are free too, and are not among them. A snapshot,
+        not a view. A defined variable's definition is
+        `Doc.definition`."""
     def definition(self, var: Var) -> Expr | None:
         """The expression `var` is defined by, reading variables by id,
         or None for a free variable or one the document does not

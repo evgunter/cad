@@ -2,10 +2,11 @@
 id: a-screw-wall-meets-a-cone-on-its-axis
 kind: unit
 title: A thread's wall meets a coaxial cone, so a chamfered end and a countersunk mouth can be threaded
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H
+branch: finethread/cone
 ---
 
 A chamfered bolt end and a countersunk mouth refuse

@@ -148,6 +148,7 @@ use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     ScrewSweepError, SegmentError, SkinError, TubeError,
 };
+use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, DraftError, EntityId,
@@ -723,6 +724,8 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::UnknownVar { .. } => "unknown_var",
         EditError::VarNameTaken { .. } => "var_name_taken",
         EditError::FreshUnheld { .. } => "fresh_unheld",
+        EditError::FreshUnreadable { .. } => "fresh_unreadable",
+        EditError::TextIdsRefused { .. } => "text_ids_refused",
         EditError::FreshKind { .. } => "fresh_kind",
         EditError::FreshUnread { .. } => "fresh_unread",
         EditError::VarNameUnchanged { .. } => "var_name_unchanged",
@@ -1402,6 +1405,12 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::FreshUnheld { .. } => None,
         EditError::FreshKind { .. } => None,
         EditError::FreshUnread { .. } => None,
+        EditError::FreshUnreadable { .. } => None,
+        EditError::TextIdsRefused { fault, .. } => Some(match fault {
+            pncad::document::TextIdFault::Count { .. } => "count",
+            pncad::document::TextIdFault::NotThisTexts { .. } => "not_this_texts",
+            pncad::document::TextIdFault::Repeated { .. } => "repeated",
+        }),
         EditError::SlotUnresolvedVar { .. } => None,
         EditError::PayloadUnresolvedVar { .. } => None,
         EditError::VarNameUnchanged { .. } => None,
@@ -1473,7 +1482,6 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
             pncad::document::SourceFault::Kind { .. } => "kind",
             pncad::document::SourceFault::IndexNotCount { .. } => "index_not_count",
             pncad::document::SourceFault::IndexRank { .. } => "index_rank",
-            pncad::document::SourceFault::Fresh => "fresh",
         }),
         EditError::PlacementReadsNoSource { .. } => None,
         EditError::TwoBinders { .. } => None,
@@ -2586,6 +2594,7 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::NameOnMissingVar { .. } => "name_on_missing_var",
         SnapshotError::IndexSeat { .. } => "index_seat",
         SnapshotError::VarNameTwice { .. } => "var_name_twice",
+        SnapshotError::TextIds { .. } => "text_ids",
         SnapshotError::ReaderOfUnmintedVar { .. } => "reader_of_unminted_var",
         SnapshotError::SlotVarKind { .. } => "slot_var_kind",
         SnapshotError::PayloadVarKind { .. } => "payload_var_kind",
@@ -2624,6 +2633,9 @@ pub fn persist_error_tag(err: &PersistError) -> &'static str {
         PersistError::Serialize { .. } => "serialize",
         PersistError::HeaderId { .. } => "header_id",
         PersistError::IdMismatch { .. } => "id_mismatch",
+        PersistError::FileMissing { .. } => "file_missing",
+        PersistError::FileMismatched { .. } => "file_mismatched",
+        PersistError::FileUnnamed { .. } => "file_unnamed",
         PersistError::Parse { .. } => "parse",
         PersistError::Unreadable { .. } => "unreadable",
         // The document layer's own refusal, crossing whole: the word
@@ -4050,6 +4062,17 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
+    }
+}
+
+/// The stable tag for a refused tolerance variable
+/// (`ToleranceError.variant`).
+pub fn tolerance_env_error_tag(err: &ToleranceEnvError) -> &'static str {
+    match err.kind {
+        ToleranceEnvErrorKind::Unparsable => "unparsable",
+        ToleranceEnvErrorKind::Invalid { .. } => "invalid",
+        ToleranceEnvErrorKind::BelowFloor { .. } => "below_floor",
+        ToleranceEnvErrorKind::NoHeadroom { .. } => "no_headroom",
     }
 }
 

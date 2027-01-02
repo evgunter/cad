@@ -1311,6 +1311,35 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+impl<T: AtRestPolicy> BooleanBody<T> {
+    /// **The result's face pairs read back to other operands**, each face
+    /// through `read`: its verdicts, and its pairs shown apart.
+    /// [`Self::coincidences`] is read back first. Where two pieces of one face
+    /// were read apart they are one face here, and a face meets another where
+    /// any piece of it does, so a pair that a row holds is no longer one shown
+    /// apart.
+    ///
+    /// # Errors
+    ///
+    /// `read`'s.
+    pub(in crate::boolean) fn respell_face_pairs(
+        &mut self,
+        read: impl Fn(Operand, FaceKey) -> Result<FaceKey, BooleanError>,
+    ) -> Result<(), BooleanError> {
+        for v in &mut self.verdicts {
+            (v.a, v.b) = (read(Operand::A, v.a)?, read(Operand::B, v.b)?);
+        }
+        for pair in &mut self.parted {
+            (pair.a, pair.b) = (read(Operand::A, pair.a)?, read(Operand::B, pair.b)?);
+        }
+        let mut held: BTreeSet<(FaceKey, FaceKey)> = (self.coincidences.iter())
+            .filter_map(crate::Coincidence::face_pair)
+            .collect();
+        self.parted.retain(|pair| held.insert((pair.a, pair.b)));
+        Ok(())
+    }
+}
+
 /// [`boolean_op_with`], its coincidences `given` where they are a fold
 /// step's of the n-ary door ([`super::nary`]): `Some` makes those pairs
 /// the operation's only coincidences, and it decides none of its own.
@@ -2934,6 +2963,14 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // cut operands ([`crate::coincidence`]), through the one
         // door ([`spell`]).
         respell_through_cuts(&mut out.coincidences, cuts)?;
+        out.respell_face_pairs(|operand, face| {
+            match cuts[operand.index()].input_cell(Cell::Face(face)) {
+                Cell::Face(f) => Ok(f),
+                Cell::Edge(_) | Cell::Vertex(_) => Err(BooleanError::JoinDesync {
+                    what: "a cut operand's face lies in no face of the op's input",
+                }),
+            }
+        })?;
         name_the_inputs_edges(&mut out.naming, cuts);
     }
     Ok(result)
@@ -5064,6 +5101,9 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
+    // A cut wall lies in a slot of its own, and its faces are completed off
+    // what the edges state of that slot.
+    crate::describe::move_screw_statements(body, &worklist, tol).map_err(of_describe)?;
     // So that an edge's image on a spline wall is made and proved once: the
     // describer reads the wall beside the edge through it, and the finish
     // keeps the row.
