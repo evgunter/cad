@@ -6,7 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::text::{File, FileHash, Font, SpelledFont};
+use crate::file::{File, FileHash};
+use crate::text::{Font, SpelledFont};
 use crate::var::{Pick, Select, Var, VarDef, VarId, VarKind};
 
 /// A [`Var`] as a file spells it, field for field.

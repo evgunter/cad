@@ -47,10 +47,9 @@ selections.
   bytes to be its canonical bytes. The font's file wants the same means
   (`[variables.text]`). *Checked:* nothing does. A head is loaded and its
   pin is derived again (`Workspace::load_head`). What stands in the way is
-  a **version's** bytes, which many readers load as the whole document, so
-  the file is whole in them today and
-  `the-store-keeps-an-imported-file-whole-in-every-version` (VERSIONS)
-  says where it can be kept once.
+  a **version's** bytes, which many readers loaded as the whole document:
+  `the-store-keeps-an-imported-file-whole-in-every-version` gave them the
+  font's form, so a version carries its files beside them.
 - **A name's scope** is an id minted by the edit, and not the file's hash.
   Under a hash, putting an old file back could give one name to two cells,
   or refuse what the author states. It would have restored the old names
@@ -78,7 +77,7 @@ assembly piece by piece is the assembly row's
 
 **Then**, each its own row:
 
-- `the-store-keeps-an-imported-file-whole-in-every-version` (VERSIONS),
+- `the-store-keeps-an-imported-file-whole-in-every-version`,
   which comes before the viewer's part, since that writes a state for each
   action;
 - `the-viewer-cannot-place-a-step-file`: open, insert and replace;

@@ -3250,7 +3250,7 @@ fn wire_hollow_tube<T: Decide + topo::AtRestPolicy>(
 /// evaluation's is ([`super::ProfileLane::import_lane`]).
 fn wire_import<T: Decide + topo::AtRestPolicy + super::ProfileLane>(
     id: RecipeNodeId,
-    (file, file_id): (&crate::ImportFile, crate::FileId),
+    (file, file_id): (&crate::File, crate::FileId),
     uncertainty: &crate::ImportUncertainty,
     vals: &SlotValues<T>,
     tol: Tol,

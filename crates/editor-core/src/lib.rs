@@ -35,6 +35,7 @@ pub mod drive;
 pub mod edit;
 pub mod eval;
 pub mod expr;
+pub mod file;
 mod finding;
 pub mod formula;
 pub mod ident;
@@ -186,7 +187,7 @@ pub use expr::{
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
 pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
-pub use import::{FileId, ImportFile, ImportUncertainty};
+pub use import::{FileId, ImportUncertainty};
 pub use label::{Label, LabelFault};
 pub use mate::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, LeverRefusal, Mate, MateFault,
@@ -276,13 +277,14 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use file::{File, FileHash};
 pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
-pub use text::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+pub use text::{CharId, Font, ReaderId, Text, TextDecl, TextIdFault};
 pub use threads::{
     NoThread, SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
     ThreadTableFault,

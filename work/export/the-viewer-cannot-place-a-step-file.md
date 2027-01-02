@@ -2,11 +2,10 @@
 id: the-viewer-cannot-place-a-step-file
 kind: issue
 title: The viewer cannot open a STEP file, put one in a document, or replace one
-status: parked
+status: open
 opened: 2026-12-26
 priority: P1
 cost: H
-blocked_on: [the-store-keeps-an-imported-file-whole-in-every-version]
 ---
 
 Filed by the import node (`a-document-cannot-hold-an-imported-body`).
@@ -28,8 +27,8 @@ gesture makes one. A person has to build the document from Python or Rust.
   `what-a-replaced-file-kept-is-not-proposed`; a first version can go
   without it.
 
-**It waits for the store to keep a file once**, since the viewer writes a
-state for each action and each would hold the file whole. The band is the
+A state for each action costs no file: the store keeps each file once
+(`the-store-keeps-an-imported-file-whole-in-every-version`). The band is the
 one that `a-document-cannot-hold-an-imported-body` had. A verb that the GUI
 cannot author at all is P0 by `work/README.md`, so whoever takes this up may
-raise it, and its blocker with it.
+raise it.

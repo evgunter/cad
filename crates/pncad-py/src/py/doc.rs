@@ -3688,7 +3688,7 @@ impl Node {
     ) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Import {
-                file: d::ImportFile::new(AsRef::<[u8]>::as_ref(&file)),
+                file: d::File::new(AsRef::<[u8]>::as_ref(&file)),
                 uncertainty: import_uncertainty(py, uncertainty.as_ref())?,
                 id: None,
             },
@@ -5554,7 +5554,7 @@ impl DocEdit {
         Self {
             inner: d::DocEdit::ReplaceImportFile {
                 node: node.0,
-                file: d::ImportFile::new(AsRef::<[u8]>::as_ref(&file)),
+                file: d::File::new(AsRef::<[u8]>::as_ref(&file)),
             },
         }
     }

@@ -106,13 +106,11 @@ pub use editor_core::{
     SlotValue, StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
     slot_admits,
 };
-// An import's node payload: the file it holds, how it is read, and the id
+// An import's node payload beside its file (`File`): how it is read, and the id
 // its cells' names are scoped by, with what its value reports
 // (`NodeValue::import`), and what its file held where its value refuses
 // (`ImportHolds`). `ImportedCell` is what such a name says.
-pub use editor_core::{
-    FileId, ImportFile, ImportHolds, ImportReport, ImportUncertainty, ImportedCell,
-};
+pub use editor_core::{FileId, ImportHolds, ImportReport, ImportUncertainty, ImportedCell};
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
 pub use editor_core::{
@@ -486,8 +484,10 @@ pub use editor_core::{
 
 // Text (DESIGN `[variables.text]`): what a `Text` and a `Font` variable
 // hold, and how an edit writes them (`VarDecl::Text`, `VarDecl::Font`).
-// `File` is a file that a document holds, named by its `FileHash`.
-pub use editor_core::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+pub use editor_core::{CharId, Font, ReaderId, Text, TextDecl, TextIdFault};
+
+// A file that a document holds, a font's or an import's, and its name.
+pub use editor_core::{File, FileHash};
 
 // The content-hashing trait a scalar must satisfy to be evaluated
 // through the document layer (the memo currency's substrate).

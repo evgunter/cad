@@ -767,13 +767,13 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             angle: ang(0.1),
         },
         Node::Import {
-            file: editor_core::ImportFile::new(*b"ISO-10303-21;"),
+            file: editor_core::File::new(*b"ISO-10303-21;"),
             uncertainty: editor_core::ImportUncertainty::Declared,
             id: None,
         },
         // Read at a written length, which is its one slot.
         Node::Import {
-            file: editor_core::ImportFile::new(*b"ISO-10303-21;"),
+            file: editor_core::File::new(*b"ISO-10303-21;"),
             uncertainty: editor_core::ImportUncertainty::Written(len(1e-6)),
             id: None,
         },

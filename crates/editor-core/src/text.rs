@@ -3,15 +3,14 @@
 //! of the kinds [`crate::VarKind::Text`] and [`crate::VarKind::Font`].
 
 use core::fmt;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use sha2::{Digest, Sha256};
 pub use text_outlines::ReaderId;
 
 use crate::MintId;
+use crate::file::{File, FileHash};
 
 /// **The identity of one character of a text** (`names/README.md`, N1):
 /// minted from the document's mint chain when the character is written,
@@ -191,106 +190,6 @@ impl fmt::Display for TextIdFault {
     }
 }
 
-/// **The name of a file that a document holds**: the SHA-256 of its bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FileHash(pub [u8; 32]);
-
-impl FileHash {
-    /// The name of the file `bytes`.
-    #[must_use]
-    pub fn of_bytes(bytes: &[u8]) -> Self {
-        Self(Sha256::digest(bytes).into())
-    }
-
-    /// 64 lowercase hex digits.
-    #[must_use]
-    pub fn hex(&self) -> String {
-        crate::ContentPin(self.0).hex()
-    }
-
-    /// From the text that [`Self::hex`] gives, and no other spelling.
-    #[must_use]
-    pub fn parse_hex(text: &str) -> Option<Self> {
-        crate::ContentPin::parse_hex(text).map(|pin| Self(pin.0))
-    }
-}
-
-impl fmt::Display for FileHash {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.hex())
-    }
-}
-
-impl Serialize for FileHash {
-    fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        ser.serialize_str(&self.hex())
-    }
-}
-
-impl<'de> Deserialize<'de> for FileHash {
-    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(de)?;
-        Self::parse_hex(&text)
-            .ok_or_else(|| D::Error::custom("a file's name is 64 digits of 0 to 9 and a to f"))
-    }
-}
-
-/// **A file that a document holds**: its bytes, shared by every copy of the
-/// document, and their hash. Two are equal when their hashes are.
-#[derive(Clone)]
-pub struct File {
-    hash: FileHash,
-    bytes: Arc<[u8]>,
-}
-
-impl File {
-    /// The file `bytes`.
-    #[must_use]
-    pub fn new(bytes: impl Into<Arc<[u8]>>) -> Self {
-        let bytes = bytes.into();
-        Self {
-            hash: FileHash::of_bytes(&bytes),
-            bytes,
-        }
-    }
-
-    /// Its name.
-    #[must_use]
-    pub fn hash(&self) -> FileHash {
-        self.hash
-    }
-
-    /// Its bytes.
-    #[must_use]
-    pub fn bytes(&self) -> &Arc<[u8]> {
-        &self.bytes
-    }
-
-    /// `bytes` under the name `hash`, whether or not they hash to it.
-    #[cfg(test)]
-    pub(crate) fn named(hash: FileHash, bytes: &[u8]) -> Self {
-        Self {
-            hash,
-            bytes: bytes.into(),
-        }
-    }
-}
-
-impl PartialEq for File {
-    fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash
-    }
-}
-
-impl Eq for File {}
-
-/// Its name and its size, since its bytes say nothing to a person.
-impl fmt::Debug for File {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "File({}, {} bytes)", self.hash, self.bytes.len())
-    }
-}
-
 /// **A font** ([`crate::VarDef::Font`]): a font file, and the exact version
 /// of the library that reads it, so what a string means in it stays the
 /// same.
@@ -299,8 +198,7 @@ impl fmt::Debug for File {
 /// pin do too. A saved file has the font's bytes once, beside the document
 /// ([`crate::persist::save`]).
 ///
-/// It serializes and does not deserialize, since its hashes alone are no
-/// font: a load puts its bytes in, and an edit spells it whole.
+/// It serializes and does not deserialize, as a [`File`] does.
 ///
 /// ```compile_fail,E0277
 /// let _: editor_core::Font = serde_json::from_str("{}").unwrap();
@@ -347,7 +245,7 @@ impl Serialize for Font {
     fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
         SpelledFont {
             reader: FileHash(self.reader.0),
-            file: self.file.hash,
+            file: self.file.hash(),
         }
         .serialize(ser)
     }
@@ -361,14 +259,14 @@ pub(crate) mod whole {
     #[serde(deny_unknown_fields)]
     struct Whole {
         reader: FileHash,
-        #[serde(with = "crate::persist::base64")]
-        bytes: Vec<u8>,
+        #[serde(with = "crate::file::whole")]
+        bytes: File,
     }
 
     pub(crate) fn serialize<S: Serializer>(font: &Font, ser: S) -> Result<S::Ok, S::Error> {
         Whole {
             reader: FileHash(font.reader.0),
-            bytes: font.file.bytes.to_vec(),
+            bytes: font.file.clone(),
         }
         .serialize(ser)
     }
@@ -377,19 +275,7 @@ pub(crate) mod whole {
         let Whole { reader, bytes } = Whole::deserialize(de)?;
         Ok(Font {
             reader: ReaderId(reader.0),
-            file: File::new(bytes),
+            file: bytes,
         })
-    }
-}
-
-impl<P> crate::Doc<P> {
-    /// **The files that the document holds**, each once, by name.
-    #[must_use]
-    pub fn files(&self) -> BTreeMap<FileHash, File> {
-        self.vars
-            .values()
-            .filter_map(|var| var.def().file())
-            .map(|file| (file.hash, file.clone()))
-            .collect()
     }
 }

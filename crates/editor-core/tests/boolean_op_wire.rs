@@ -15,7 +15,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::AuthoredNode;
-use editor_core::{Bodies, Node, RecipeNodeId};
+use editor_core::{Bodies, DocEdit, Node, ProfileProgram, RecipeNodeId};
+
+/// The node that the insert of `text` states. A node alone is not read: an
+/// import spells its file by its hash, and an edit by its bytes.
+fn inserted(text: &str) -> Result<AuthoredNode, serde_json::Error> {
+    let edit = format!("{{\"InsertNode\":{{\"node\":{text}}}}}");
+    match serde_json::from_str::<DocEdit<ProfileProgram>>(&edit)? {
+        DocEdit::InsertNode { node, .. } => Ok(*node),
+        other => panic!("another edit: {other:?}"),
+    }
+}
 
 /// The three kinds, each over the operands `0:1` and `0:2`, with the
 /// exact bytes each writes. Written as whole-node
@@ -76,7 +86,7 @@ fn a_family_union_rides_the_wire_as_one_read() {
 fn every_boolean_kind_round_trips() {
     for (what, node, _) in rows() {
         let text = serde_json::to_string(&node).unwrap();
-        let back: AuthoredNode = serde_json::from_str(&text).unwrap();
+        let back = inserted(&text).unwrap();
         assert_eq!(back, node, "the {what} did not survive the round trip");
     }
 }
@@ -86,8 +96,7 @@ fn every_boolean_kind_round_trips() {
 #[test]
 fn the_retired_boolean_spelling_refuses() {
     let text = r#"{"Boolean":{"op":"Union","a":{"Node":"0:0000000000000001"},"b":{"Node":"0:0000000000000002"}}}"#;
-    let err = serde_json::from_str::<AuthoredNode>(text)
-        .expect_err("the retired Boolean spelling must refuse");
+    let err = inserted(text).expect_err("the retired Boolean spelling must refuse");
     assert!(
         err.to_string().contains("Boolean"),
         "the refusal names the spelling it could not read: {err}"

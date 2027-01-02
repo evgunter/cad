@@ -939,7 +939,7 @@ mod tests {
         };
         let (doc, _) = inserted(doc, loft);
         let import = Node::Import {
-            file: crate::ImportFile::new(&b"no file reads it"[..]),
+            file: crate::File::new(&b"no file reads it"[..]),
             uncertainty: crate::ImportUncertainty::Declared,
             id: None,
         };

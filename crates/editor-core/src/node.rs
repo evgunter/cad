@@ -2234,13 +2234,18 @@ impl AssertionBoundFault {
 /// type is carried as a value without this crate depending on it
 /// (spec D1's geom-core-only boundary + D3's "wrap, don't re-model",
 /// reconciled by genericity; PR 2 instantiates `P`).
+///
+/// `F` is how an import's file stands in it: the file, in every node that a
+/// document or an edit holds. A saved document spells it by its hash and an
+/// edit by its bytes, and those are this enum at another `F`, so the two
+/// wires have every arm that a node has ([`Self::try_map_parts`]).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(bound(
-    serialize = "P: serde::Serialize",
-    deserialize = "P: serde::Deserialize<'de>"
+    serialize = "P: serde::Serialize, F: serde::Serialize",
+    deserialize = "P: serde::Deserialize<'de>, F: serde::Deserialize<'de>"
 ))]
-pub enum Node<P, S: Slot = crate::VarId> {
+pub enum Node<P, S: Slot = crate::VarId, F = crate::File> {
     /// A programmatic sketch, carried opaquely (F4; never re-modeled).
     Profile(P),
     /// **A path** (D10 `[variables.kinds]`, `Path`): a planar open
@@ -2384,7 +2389,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// ([`crate::RoleSeg::Imported`]).
     Import {
         /// The file, byte for byte.
-        file: crate::ImportFile,
+        file: F,
         /// The coincidence distance the file is read at.
         uncertainty: crate::ImportUncertainty<S>,
         /// Which file it is: `None` on an authored node, and minted by the
@@ -3025,6 +3030,41 @@ macro_rules! node_rows {
             Node::Measure { primitive: _ } => {}
         }
     }};
+}
+
+/// **A node with the bytes of its file**, as an edit spells it: the
+/// document that the edit is applied to may not hold the file.
+pub(crate) mod whole {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::{Node, Slot};
+    use crate::file::Whole;
+
+    pub(crate) fn serialize<P, S, W>(node: &Node<P, S>, ser: W) -> Result<W::Ok, W::Error>
+    where
+        P: Serialize,
+        S: Slot,
+        W: Serializer,
+    {
+        let Ok(node) = node.try_map_file(
+            |payload| payload,
+            |file| Ok::<_, core::convert::Infallible>(Whole(file.clone())),
+        );
+        node.serialize(ser)
+    }
+
+    pub(crate) fn deserialize<'de, P, S, D>(de: D) -> Result<Box<Node<P, S>>, D::Error>
+    where
+        P: Deserialize<'de> + Clone,
+        S: Slot,
+        D: Deserializer<'de>,
+    {
+        let node = Node::<P, S, Whole>::deserialize(de)?;
+        let Ok(node) = node.try_map_file(P::clone, |Whole(file)| {
+            Ok::<_, core::convert::Infallible>(file.clone())
+        });
+        Ok(Box::new(node))
+    }
 }
 
 impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
@@ -4027,6 +4067,51 @@ impl<P, S: Slot> Node<P, S> {
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(crate::OperandSlot, &S::Read) -> Result<S2::Read, E>,
     ) -> Result<Node<P2, S2>, E> {
+        self.try_map_parts(payload, |file| Ok(file.clone()), f, read)
+    }
+}
+
+impl<P, S: Slot, F> Node<P, S, F> {
+    /// The file that it holds: an import's.
+    pub(crate) fn file(&self) -> Option<&F> {
+        match self {
+            Self::Import { file, .. } => Some(file),
+            _ => None,
+        }
+    }
+
+    /// **This node with its file spelled another way**, by `file`, and
+    /// everything else as it is.
+    ///
+    /// # Errors
+    ///
+    /// `file`'s refusal.
+    pub(crate) fn try_map_file<'a, P2, F2, E>(
+        &'a self,
+        payload: impl FnOnce(&'a P) -> P2,
+        file: impl FnOnce(&'a F) -> Result<F2, E>,
+    ) -> Result<Node<P2, S, F2>, E> {
+        self.try_map_parts(
+            |p, _, _| Ok(payload(p)),
+            file,
+            &mut |slot| Ok(slot.clone()),
+            &mut |_, read| Ok(read.clone()),
+        )
+    }
+
+    /// [`Self::try_map_slots`], with an import's file rewritten by `file`.
+    #[allow(clippy::type_complexity)]
+    fn try_map_parts<'a, P2, S2: Slot, F2, E>(
+        &'a self,
+        payload: impl FnOnce(
+            &'a P,
+            &mut dyn FnMut(&S) -> Result<S2, E>,
+            &mut dyn FnMut(crate::OperandSlot, &S::Read) -> Result<S2::Read, E>,
+        ) -> Result<P2, E>,
+        file: impl FnOnce(&'a F) -> Result<F2, E>,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(crate::OperandSlot, &S::Read) -> Result<S2::Read, E>,
+    ) -> Result<Node<P2, S2, F2>, E> {
         use crate::OperandSlot as O;
         Ok(match self {
             Node::Profile(p) => Node::Profile(payload(p, f, read)?),
@@ -4070,11 +4155,11 @@ impl<P, S: Slot> Node<P, S> {
                 wall: f(wall)?,
             },
             Node::Import {
-                file,
+                file: held,
                 uncertainty,
                 id,
             } => Node::Import {
-                file: file.clone(),
+                file: file(held)?,
                 uncertainty: uncertainty.try_map_slots(f)?,
                 id: *id,
             },

@@ -10,8 +10,8 @@
 //! - `versions/<pin>`: a version, a document's canonical bytes with the
 //!   id left out, in a file named by its pin, so a fork shares its
 //!   original's versions;
-//! - `files/<hash>`: a file that a version of either area names, a font,
-//!   in a file named by the SHA-256 of its bytes, written before the
+//! - `files/<hash>`: a file that a version of either area names, a font's
+//!   or an import's, in a file named by the SHA-256 of its bytes, written before the
 //!   version;
 //! - `ids/<id>/<pin>`: an empty marker, saying document `id` holds
 //!   version `pin`;

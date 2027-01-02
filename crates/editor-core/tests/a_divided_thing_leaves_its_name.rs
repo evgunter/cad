@@ -203,7 +203,7 @@ fn imported_cube(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Import {
-            file: editor_core::ImportFile::new(&file[..]),
+            file: editor_core::File::new(&file[..]),
             uncertainty: editor_core::ImportUncertainty::Declared,
             id: None,
         },

@@ -10908,7 +10908,7 @@ where
             uncertainty,
             id,
         } => {
-            h.write_bytes(&file.hash());
+            h.write_bytes(&file.hash().0);
             h.write_tag(match uncertainty {
                 crate::ImportUncertainty::Declared => 0,
                 crate::ImportUncertainty::Written(_) => 1,

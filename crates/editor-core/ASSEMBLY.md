@@ -493,7 +493,7 @@ grows, so a pin it served once it always serves.
   alone. The store has a *versions area*, every head and all that heads
   pin, transitively, which is the only thing `resolve` reads, and a
   *history area*. The door that writes a version fixes which. A file that
-  a version names by its hash (a font) is kept once beside the areas,
+  a version names by its hash (a font, an import's) is kept once beside the areas,
   written before the version, so a version held is held whole.
 - **What a pin is owed.** `resolve(id, pin)` serves any version held for
   `id`, whatever the head. A reference is current, behind or not held.

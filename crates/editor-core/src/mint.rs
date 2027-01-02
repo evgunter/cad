@@ -45,7 +45,8 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
-use crate::import::{FileId, ImportFile, ImportUncertainty};
+use crate::file::{File, FileHash};
+use crate::import::FileId;
 use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
 use crate::program::LoopEntry;
 use crate::text::CharId;
@@ -246,20 +247,12 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
         /// The node.
         node: Box<Node<P, S>>,
     },
-    /// An import inserted, its file by its hash: what the node states, in
-    /// bytes that do not grow with the file.
-    InsertImport {
-        /// The file's SHA-256.
-        file: [u8; 32],
-        /// How it is read.
-        uncertainty: ImportUncertainty<S>,
-    },
     /// An import given another file, by its hash.
     ReplaceImportFile {
         /// The import.
         node: RecipeNodeId,
-        /// The file's SHA-256.
-        file: [u8; 32],
+        /// The file's name.
+        file: FileHash,
     },
     /// A profile's program replaced.
     SetProgram {
@@ -399,19 +392,8 @@ impl<'a, P: Serialize + Clone + crate::program::SlotPayload<S>, S: crate::Slot>
 {
     /// The insert of `node`.
     fn insert(node: &Node<P, S>) -> Self {
-        match node {
-            Node::Import {
-                file,
-                uncertainty,
-                // `None`: the insert mints it.
-                id: _,
-            } => Self::InsertImport {
-                file: file.hash(),
-                uncertainty: uncertainty.clone(),
-            },
-            _ => Self::InsertNode {
-                node: Box::new(node.clone()),
-            },
+        Self::InsertNode {
+            node: Box::new(node.clone()),
         }
     }
 }
@@ -845,7 +827,7 @@ impl Mint {
     /// **The id for the `file` a `ReplaceImportFile` puts in `node`**: the
     /// chain extended by the edit's bytes, then once for the file. A file
     /// is given a new id whatever its bytes.
-    pub(crate) fn replace_import_file(&mut self, node: RecipeNodeId, file: &ImportFile) -> FileId {
+    pub(crate) fn replace_import_file(&mut self, node: RecipeNodeId, file: &File) -> FileId {
         let edit = self.extended(&MintingEdit::<'_, ()>::ReplaceImportFile {
             node,
             file: file.hash(),

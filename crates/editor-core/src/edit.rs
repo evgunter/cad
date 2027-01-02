@@ -97,6 +97,9 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The node payload (data only, spec D3), boxed: a whole node,
         /// a mate's two frames included, is many times every other
         /// arm, and a history is a `Vec` of edits.
+        ///
+        /// Spelled with the bytes of an import's file.
+        #[serde(with = "crate::node::whole")]
         node: Box<Node<P::Authored, Formula>>,
         /// The edit's fresh table (VR6): the variables it mints for its
         /// formulas to read as [`Formula::fresh`], entry by entry and
@@ -217,8 +220,9 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     ReplaceImportFile {
         /// The import.
         node: RecipeNodeId,
-        /// The new file.
-        file: crate::ImportFile,
+        /// The new file, spelled by its bytes.
+        #[serde(with = "crate::file::whole")]
+        file: crate::File,
     },
     /// **Change the coincidence distance an import reads its file at**
     /// ([`crate::ImportUncertainty`]). The file and its id are kept, so a
@@ -7487,7 +7491,7 @@ fn held_import<P: crate::program::ProfilePayload>(
     node: RecipeNodeId,
 ) -> Result<
     (
-        &crate::ImportFile,
+        &crate::File,
         &crate::ImportUncertainty,
         Option<crate::FileId>,
     ),

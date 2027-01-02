@@ -75,9 +75,9 @@
 //! document's identity (ASM-1 D-6 — the workspace scan reads it
 //! without parsing the body), then a JSON body `{ "snapshot": <Doc> }`
 //! — the document's current state. Beside the snapshot stands `"files"`,
-//! where it names any: each font file that a variable holds, in base64
-//! under the SHA-256 of its bytes, once however many variables hold it.
-//! The snapshot spells a font by its hashes, so its canonical bytes and
+//! where it names any: each file that the document holds, a font's or an
+//! import's, in base64 under the SHA-256 of its bytes, once however many
+//! hold it. The snapshot spells a file by its hash, so its canonical bytes and
 //! its pin do too, and whoever keeps those bytes keeps the files beside
 //! them ([`Version`]). (One known hatch, pinned rather
 //! than closed: serde's derived struct visitor also accepts the field
@@ -165,11 +165,11 @@ use std::collections::BTreeMap;
 
 use geom_core::tolerance::{EpsFloor, Tolerance, ToleranceError};
 
+use crate::file::{File, FileHash};
 use crate::ident::DocumentId;
 use crate::node::{Node, RecipeNodeId};
 use crate::program::{ProfileDoc, ProfileProgram};
 use crate::sentence::{Labelled, Labels, Staged};
-use crate::text::{File, FileHash};
 use crate::var::{Var, VarId};
 use geom_core::Tol;
 
@@ -214,7 +214,7 @@ struct SnapshotWire {
     id: DocumentId,
     mint: crate::mint::Mint,
     #[serde(with = "strict::nodes")]
-    nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram>>,
+    nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram, VarId, FileHash>>,
     #[serde(with = "strict::vars")]
     vars: BTreeMap<VarId, vars::SavedVar>,
     #[serde(default, with = "strict::var_names")]
@@ -257,12 +257,22 @@ impl SnapshotWire {
             labels,
             product,
         } = self;
-        let named: std::collections::BTreeSet<_> =
-            vars.values().filter_map(vars::SavedVar::file).collect();
+        let named: std::collections::BTreeSet<_> = (vars.values())
+            .filter_map(vars::SavedVar::file)
+            .chain(nodes.values().filter_map(|node| node.file().copied()))
+            .collect();
+        let missing = |file| PersistError::FileMissing { file };
         let mut vars = (vars.into_iter())
             .map(|(id, var)| Ok((id, var.with(files)?)))
             .collect::<Result<BTreeMap<VarId, Var>, _>>()
-            .map_err(|file| PersistError::FileMissing { file })?;
+            .map_err(missing)?;
+        let nodes = (nodes.iter())
+            .map(|(&id, node)| {
+                let held = |file: &FileHash| files.get(file).cloned().ok_or(*file);
+                Ok((id, node.try_map_file(ProfileProgram::clone, held)?))
+            })
+            .collect::<Result<BTreeMap<RecipeNodeId, Node<ProfileProgram>>, _>>()
+            .map_err(missing)?;
         if let Some(&file) = files.keys().find(|file| !named.contains(file)) {
             return Err(PersistError::FileUnnamed { file });
         }
@@ -624,7 +634,9 @@ impl PersistError {
             Self::FileMismatched { file } => write!(
                 f,
                 "the bytes of the file {file} are not the ones that it is named by. {}",
-                crate::sentence::Recourse("read the font again from its own file")
+                crate::sentence::Recourse(
+                    "take the file again from where it came, and put it in again"
+                )
             ),
             Self::FileUnnamed { file } => write!(
                 f,

@@ -45,7 +45,7 @@ impl SaidKey for crate::var::VarId {
     }
 }
 
-impl SaidKey for crate::text::FileHash {
+impl SaidKey for crate::file::FileHash {
     fn say(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{self}")
     }
@@ -209,14 +209,15 @@ pub(crate) mod nodes {
         out.end()
     }
 
-    pub(crate) fn deserialize<'de, P, D>(
+    pub(crate) fn deserialize<'de, P, F, D>(
         de: D,
-    ) -> Result<BTreeMap<crate::RecipeNodeId, crate::Node<P>>, D::Error>
+    ) -> Result<BTreeMap<crate::RecipeNodeId, crate::Node<P, crate::VarId, F>>, D::Error>
     where
         P: Deserialize<'de>,
+        F: Deserialize<'de>,
         D: Deserializer<'de>,
     {
-        let mut map: BTreeMap<crate::RecipeNodeId, crate::Node<P>> =
+        let mut map: BTreeMap<_, crate::Node<P, crate::VarId, F>> =
             strict_map(de, "snapshot node")?;
         if map.contains_key(&crate::RecipeNodeId::WORLD)
             || map.values().any(|node| matches!(node, crate::Node::World))
@@ -271,7 +272,7 @@ pub(crate) mod vars {
 /// bytes do not hash to its name refuses.
 pub(crate) mod files {
     use super::*;
-    use crate::text::{File, FileHash};
+    use crate::file::{File, FileHash};
 
     #[derive(Serialize, Deserialize)]
     #[serde(transparent)]

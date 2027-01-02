@@ -16,8 +16,8 @@ use crate::fixture;
 use editor_core::names::imported::{self, ImportedOrigin};
 use editor_core::names::{EntityKey, Entry, StableName};
 use editor_core::{
-    EntityKind, EvalOptions, Evaluation, ImportFile, ImportUncertainty, Node, ProfileDoc,
-    RecipeNodeId, RoleSeg,
+    EntityKind, EvalOptions, Evaluation, File, ImportUncertainty, Node, ProfileDoc, RecipeNodeId,
+    RoleSeg,
 };
 use geom_core::Tol;
 use step_import::{
@@ -255,7 +255,7 @@ fn imported(bytes: &[u8]) -> (ProfileDoc, RecipeNodeId, Evaluation<f64>) {
     let (doc, node) = fixture::insert(
         ProfileDoc::empty_derived("spelled", Tol::witness()),
         Node::Import {
-            file: ImportFile::new(bytes),
+            file: File::new(bytes),
             uncertainty: ImportUncertainty::Declared,
             id: None,
         },

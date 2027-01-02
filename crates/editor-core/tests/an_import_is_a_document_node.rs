@@ -13,13 +13,15 @@ use crate::fixture::{self, len};
 use editor_core::appearance::{Attr, Rgba8};
 use editor_core::names::imported::{FaceOrigin, FaceSource, ImportedCell, ImportedOrigin};
 use editor_core::names::{EntityKey, EntityRef, Entry, PlacedPart, Qualifier};
+use editor_core::persist::{Version, canonical_bytes, files_named};
 use editor_core::{
-    AuthoredNode, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, FileId, FileIdBreak,
-    ImportFile, ImportHolds, ImportUncertainty, Maintenance, Node, NodeErrorKind, Operand,
+    AuthoredNode, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, File, FileHash, FileId,
+    FileIdBreak, Font, ImportHolds, ImportUncertainty, Maintenance, Node, NodeErrorKind, Operand,
     PersistError, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, Took,
-    apply, load, save,
+    VarDecl, VarName, apply, load, save,
 };
 use geom_core::{Dual64, Interval, Tol};
+use std::collections::{BTreeMap, BTreeSet};
 use step_import::StepImportError;
 
 const CUBE: &[u8] = include_bytes!("../../step-export/tests/fixtures/cube.step");
@@ -30,7 +32,7 @@ const WIREFRAME: &[u8] = include_bytes!("../../step-export/tests/fixtures/nurbs_
 
 fn import(bytes: &[u8]) -> AuthoredNode {
     Node::Import {
-        file: ImportFile::new(bytes),
+        file: File::new(bytes),
         uncertainty: ImportUncertainty::Declared,
         id: None,
     }
@@ -251,7 +253,7 @@ fn an_import_saves_loads_and_evaluates_alike() {
     let Some(Node::Import { file, .. }) = back.node(node) else {
         panic!("the import is there")
     };
-    assert_eq!(file.bytes(), CUBE);
+    assert_eq!(&**file.bytes(), CUBE);
     let (was, now) = (eval(&doc), eval(&back));
     for at in [node, shell] {
         let (was, now) = (was.usable(at).ok().unwrap(), now.usable(at).ok().unwrap());
@@ -260,6 +262,114 @@ fn an_import_saves_loads_and_evaluates_alike() {
     assert_eq!(
         was.table_at(shell).unwrap().iter().collect::<Vec<_>>(),
         now.table_at(shell).unwrap().iter().collect::<Vec<_>>()
+    );
+}
+
+/// **A document spells its files by their hashes, and a save has each
+/// once**: two imports and a font of the same bytes are one file, and the
+/// canonical bytes are as long over a long file as over a short one.
+#[test]
+fn a_file_is_saved_once_and_spelled_by_its_hash_wherever_it_stands() {
+    let tol = Tol::witness();
+    let font = DocEdit::DeclareVar {
+        name: VarName::from_static("face"),
+        def: VarDecl::Font(Font::new(CUBE)),
+    };
+    let holding = |bytes| {
+        let (doc, a) = fixture::insert(empty("once"), import(bytes));
+        let (doc, _) = fixture::insert(doc, import(bytes));
+        (edited(&doc, &font), a)
+    };
+    let (doc, a) = holding(CUBE);
+    let name = FileHash::of_bytes(CUBE);
+    let bytes = canonical_bytes(&doc, tol).unwrap();
+    let spelled = core::str::from_utf8(&bytes).unwrap();
+    assert_eq!(spelled.matches(&name.hex()).count(), 3, "{spelled}");
+    assert!(!spelled.contains("ISO-10303"), "{spelled}");
+    let text = save(&doc, tol).unwrap();
+    // "ISO-10303-21;" in base64, less the digits that the next bytes share.
+    assert_eq!(text.matches("SVNPLTEwMzAzLTIx").count(), 1);
+
+    let (long, at) = holding(NOTCHED);
+    let long = canonical_bytes(&long, tol).unwrap();
+    assert_eq!((long.len(), at), (bytes.len(), at));
+    assert_eq!(
+        files_named(&long),
+        [name, FileHash::of_bytes(NOTCHED)].into()
+    );
+
+    // What the bytes name is what the document holds, whoever holds it.
+    let held = |doc: &ProfileDoc| doc.files().into_keys().collect::<BTreeSet<_>>();
+    let other = edited(
+        &doc,
+        &DocEdit::ReplaceImportFile {
+            node: a,
+            file: File::new(NOTCHED),
+        },
+    );
+    for doc in [empty("none"), doc, other] {
+        let bytes = canonical_bytes(&doc, tol).unwrap();
+        assert_eq!(files_named(&bytes), held(&doc));
+        let version = Version::of(&doc, tol).unwrap();
+        assert_eq!(version.load(doc.id(), tol).unwrap(), doc);
+    }
+}
+
+/// **A saved import without the bytes that it names refuses, and so does one
+/// with others**, as a font does.
+#[test]
+fn a_save_whose_bytes_are_not_the_imports_refuses() {
+    let tol = Tol::witness();
+    let (doc, _) = fixture::insert(empty("bytes"), import(b"a file"));
+    let text = save(&doc, tol).unwrap();
+    let name = FileHash::of_bytes(b"a file");
+    let row = format!("\"{name}\": \"YSBmaWxl\"");
+    assert!(text.contains(&row), "{text}");
+    assert_eq!(
+        load(&text.replace(&row, ""), tol).unwrap_err(),
+        PersistError::FileMissing { file: name }
+    );
+    let wrong = load(&text.replace("YSBmaWxl", "YSBmaWxm"), tol).unwrap_err();
+    assert!(
+        matches!(&wrong, PersistError::Unreadable { detail, .. }
+            if detail.contains(&name.hex()) && detail.contains("not the ones")),
+        "{wrong:?}"
+    );
+    let version = Version::of(&doc, tol).unwrap();
+    assert_eq!(
+        Version::of_bytes(version.bytes().to_vec(), &BTreeMap::new()).unwrap_err(),
+        PersistError::FileMissing { file: name }
+    );
+}
+
+/// **An edit carries an import's file whole**, since the document it is
+/// applied to may not have it: read back from its text, an insert and a
+/// replacement make the documents that they made, bytes and ids.
+#[test]
+fn an_edit_carries_an_imports_file_whole() {
+    let through = |edit: &DocEdit<editor_core::ProfileProgram>| {
+        let text = serde_json::to_string(edit).unwrap();
+        let back: DocEdit<_> = serde_json::from_str(&text).unwrap();
+        assert_eq!(&back, edit);
+        back
+    };
+    let insert = DocEdit::InsertNode {
+        node: Box::new(import(CUBE)),
+        fresh: Vec::new(),
+    };
+    let doc = edited(&empty("carried"), &insert);
+    let again = edited(&empty("carried"), &through(&insert));
+    assert_eq!(again, doc);
+    let node = *doc.ids().last().unwrap();
+    let replace = DocEdit::ReplaceImportFile {
+        node,
+        file: File::new(NOTCHED),
+    };
+    let (was, now) = (edited(&doc, &replace), edited(&again, &through(&replace)));
+    assert_eq!(was, now);
+    assert_eq!(
+        &**now.files()[&FileHash::of_bytes(NOTCHED)].bytes(),
+        NOTCHED
     );
 }
 
@@ -322,7 +432,7 @@ fn a_file_that_is_no_one_solid_is_a_document_whose_import_refuses() {
         let Some(Node::Import { file, .. }) = back.node(node) else {
             panic!("{what}: the import is there")
         };
-        assert_eq!(file.bytes(), bytes, "{what}");
+        assert_eq!(&**file.bytes(), bytes, "{what}");
         let kind = refusal(&back, node);
         assert!(refused(&kind), "{what}: {kind:?}");
         // Another file is all the repair a reader needs.
@@ -330,7 +440,7 @@ fn a_file_that_is_no_one_solid_is_a_document_whose_import_refuses() {
             &back,
             &DocEdit::ReplaceImportFile {
                 node,
-                file: ImportFile::new(CUBE),
+                file: File::new(CUBE),
             },
         );
         assert_eq!(faces_of(&eval(&repaired), node), 6, "{what}");
@@ -390,7 +500,7 @@ fn a_replaced_file_keeps_no_name_and_reports_what_it_strands() {
     for bytes in [VOIDED, CUBE] {
         let edit = DocEdit::ReplaceImportFile {
             node,
-            file: ImportFile::new(bytes),
+            file: File::new(bytes),
         };
         let applied = apply(&doc, &edit, Tol::witness()).expect("replaces");
         assert_ne!(file_id(&applied.doc, node), file_id(&doc, node));
@@ -469,7 +579,7 @@ fn what_is_kept_from_before_an_edit_answers_as_afresh() {
     };
     let replace = |bytes: &[u8]| DocEdit::ReplaceImportFile {
         node,
-        file: ImportFile::new(bytes),
+        file: File::new(bytes),
     };
     for (edit, moves) in [
         (rebound, [false, true]),
@@ -515,7 +625,7 @@ fn a_replaced_file_strands_what_names_it_at_any_depth_and_no_other_files() {
     for (node, strands) in [(a, vec![fillet, over_bead]), (b, vec![over_b])] {
         let edit = DocEdit::ReplaceImportFile {
             node,
-            file: ImportFile::new(NOTCHED),
+            file: File::new(NOTCHED),
         };
         let applied = apply(&doc, &edit, Tol::witness()).expect("replaces");
         let readers: Vec<_> = (applied.maintenance.iter())
@@ -541,7 +651,7 @@ fn two_branches_that_put_two_files_in_one_place_mint_two_ids() {
     let replaced = |bytes| {
         let edit = DocEdit::ReplaceImportFile {
             node,
-            file: ImportFile::new(bytes),
+            file: File::new(bytes),
         };
         file_id(&edited(&doc, &edit), node)
     };
@@ -657,7 +767,7 @@ fn the_edits_refuse_what_is_no_import() {
     };
     let replace = |node| DocEdit::ReplaceImportFile {
         node,
-        file: ImportFile::new(CUBE),
+        file: File::new(CUBE),
     };
     for edit in [replace(shell), written(shell, len(1e-6))] {
         let e = refused(edit);
@@ -681,7 +791,7 @@ fn the_edits_refuse_what_is_no_import() {
     );
     let e = refused(DocEdit::InsertNode {
         node: Box::new(Node::Import {
-            file: ImportFile::new(CUBE),
+            file: File::new(CUBE),
             uncertainty: ImportUncertainty::Declared,
             id: Some(said_cell(&top).file),
         }),
@@ -859,7 +969,7 @@ fn a_name_of_a_replaced_file_refuses_a_split_and_an_inline() {
         &doc,
         &DocEdit::ReplaceImportFile {
             node,
-            file: ImportFile::new(CUBE),
+            file: File::new(CUBE),
         },
     );
     let split = editor_core::split(
@@ -955,7 +1065,7 @@ fn an_instances_copy_of_an_imported_cell_is_named_under_its_mark() {
                 &edited(&painted, &paint(&painted, own, &theirs)),
                 &DocEdit::ReplaceImportFile {
                     node: own,
-                    file: ImportFile::new(NOTCHED),
+                    file: File::new(NOTCHED),
                 },
                 Tol::witness(),
             )

@@ -5670,6 +5670,157 @@ fn a_history_state_whose_font_went_bad_names_it() {
     }
 }
 
+/// The part `label` whose product is a copy of the solid that the STEP file
+/// `bytes` states, and the import.
+fn ws_import(
+    label: &str,
+    bytes: &[u8],
+) -> (pncad::document::ProfileDoc, pncad::document::RecipeNodeId) {
+    use pncad::document::{DocumentId, File, ImportUncertainty, Node, ProfileDoc};
+    let doc = ProfileDoc::empty(DocumentId::derive(label), Tol::witness());
+    let (doc, import) = insert(
+        doc,
+        Node::Import {
+            file: File::new(bytes),
+            uncertainty: ImportUncertainty::Declared,
+            id: None,
+        },
+    );
+    let (doc, copy) = place(doc, import);
+    (product_is(doc, &[copy]), import)
+}
+
+const WS_CUBE: &[u8] = include_bytes!("../../step-export/tests/fixtures/cube.step");
+const WS_VOIDED: &[u8] = include_bytes!("../../step-export/tests/fixtures/voided.step");
+
+/// **Every state and version that names an imported file finds it**, the one
+/// that a replacement took out included: the file is replaced, the replacing
+/// undone, and the folder opened again, and each state of the history reads
+/// back whole, builds its own file's body, and so does an assembly that pins
+/// the version before the replacement.
+#[test]
+fn a_replaced_file_is_found_by_an_undo_and_by_an_older_pin() {
+    use pncad::document::{DocEdit, File, FileHash};
+    use pncad::workspace::{
+        Attached, HistoryArea, HistoryNode, Missing, Replaces, Workspace, store, version_of,
+    };
+    let tol = Tol::witness();
+    let dir = WsDir::new("import-undo");
+    let (old, import) = ws_import("ws-import-part", WS_CUBE);
+    let replace = DocEdit::ReplaceImportFile {
+        node: import,
+        file: File::new(WS_VOIDED),
+    };
+    let new = applied(&old, replace).doc;
+    let (assembly, _) = asm2a_assembly("ws-import-asm", ws_ref(&old), 1);
+    let faces = |doc: &pncad::document::ProfileDoc, ws: &Workspace| {
+        let ev = asm2a_eval(doc, ws);
+        let body = pncad::document::product(doc, &ev, tol).expect("the product gathers");
+        body.faces().count()
+    };
+    let pin = |doc| version_of(doc, tol).expect("pins").pin();
+
+    let mut ws = Workspace::open(&dir.0).expect("opens");
+    let area = HistoryArea::open(&dir.0).expect("opens");
+    let action = |parent, doc: &pncad::document::ProfileDoc| {
+        let version = version_of(doc, tol).expect("pins");
+        let node = HistoryNode {
+            id: doc.id(),
+            parent,
+            pin: version.pin(),
+        };
+        let name = area.write(&node, &version).expect("writes");
+        area.set_cursor(doc.id(), name).expect("moves");
+        name
+    };
+    let first = action(None, &old);
+    ws.create(&old, &[], Missing::Refuse, tol).expect("creates");
+    ws.create(&assembly, &[], Missing::Refuse, tol)
+        .expect("creates");
+    let second = action(Some(first), &new);
+    ws.resave(&new, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("saves");
+    // The undo: the state before, and the head back at it.
+    let back = area.state(old.id(), pin(&old), tol).expect("reads");
+    assert_eq!(back, old);
+    area.set_cursor(old.id(), first).expect("moves");
+    ws.resave(&back, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("saves");
+    drop((ws, area));
+
+    let ws = Workspace::open(&dir.0).expect("opens again");
+    let area = HistoryArea::open(&dir.0).expect("opens again");
+    match area.attach(old.id(), pin(&old)).expect("reads") {
+        Attached { at: Some(at), .. } => assert_eq!(at, first),
+        other => panic!("the history is not at the undone state: {other:?}"),
+    }
+    let nodes = area.nodes(old.id()).expect("lists");
+    assert!(nodes.held.contains_key(&second), "the redo is there");
+    for (doc, bytes, count) in [(&old, WS_CUBE, 6), (&new, WS_VOIDED, 12)] {
+        let state = area.state(doc.id(), pin(doc), tol).expect("reads");
+        assert_eq!(&state, doc);
+        let name = FileHash::of_bytes(bytes);
+        assert_eq!(&**state.files()[&name].bytes(), bytes);
+        assert_eq!(faces(&state, &ws), count);
+        assert_eq!(
+            std::fs::read(store::file_path(&dir.0, name)).expect("the file is there"),
+            bytes
+        );
+    }
+    // The assembly builds the cube, also with the other file at the head.
+    assert_eq!(faces(&assembly, &ws), 6);
+    let mut ws = ws;
+    ws.resave(&new, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("saves");
+    let ws = Workspace::open(&dir.0).expect("opens again");
+    assert_eq!(faces(&assembly, &ws), 6);
+}
+
+/// **An action on a document that holds an import writes no more than one on
+/// a document that holds a shorter**: each state is as long, and the file is
+/// written with the first and never again.
+#[test]
+fn an_action_does_not_write_an_imported_file_again() {
+    use pncad::document::{DocEdit, FileHash};
+    use pncad::workspace::{Area, Backend, HistoryArea, HistoryNode, version_of};
+    let tol = Tol::witness();
+    let states = |bytes: &[u8]| {
+        let rec = Recording::new();
+        let area = HistoryArea::over(rec.clone()).expect("the store reads");
+        let (mut doc, import) = ws_import("ws-import-actions", bytes);
+        let mut parent = None;
+        let mut lengths = Vec::new();
+        for action in 0..3 {
+            let version = version_of(&doc, tol).expect("pins");
+            let node = HistoryNode {
+                id: doc.id(),
+                parent,
+                pin: version.pin(),
+            };
+            parent = Some(area.write(&node, &version).expect("writes"));
+            let wrote = rec.take();
+            let files: Vec<_> = (wrote.iter())
+                .filter(|event| event.starts_with("file "))
+                .collect();
+            if action == 0 {
+                assert_eq!(files, [&format!("file {}", FileHash::of_bytes(bytes))]);
+            } else {
+                assert!(files.is_empty(), "{files:?}");
+            }
+            let state = rec.version(Area::History, version.pin()).expect("reads");
+            lengths.push(state.expect("is there").len());
+            let label = DocEdit::SetLabel {
+                node: import,
+                label: Some(pncad::document::Label::new(format!("{action}")).expect("a label")),
+            };
+            doc = applied(&doc, label).doc;
+        }
+        lengths
+    };
+    assert_ne!(WS_CUBE.len(), WS_VOIDED.len());
+    assert_eq!(states(WS_CUBE), states(WS_VOIDED));
+}
+
 // ---- The history area: nodes, states and the cursor ----
 
 /// **A node is named by its bytes, and spelled one way**: its bytes

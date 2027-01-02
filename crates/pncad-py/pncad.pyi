@@ -562,9 +562,9 @@ class PersistError(PncadError):
     `header_id`, `id_mismatch`, `file_missing`, `file_mismatched`,
     `file_unnamed`, `parse`, `unreadable`, `dimension`,
     `index_before_binders`, `snapshot`, `tolerance_conflict` or
-    `tolerance_invalid`. `file_missing` is a font that the document names
-    and the file does not carry, `file_unnamed` the other way round, and
-    `file_mismatched` one whose bytes are not its own.
+    `tolerance_invalid`. `file_missing` is a font's or an import's file
+    that the document names and the save does not carry, `file_unnamed` the
+    other way round, and `file_mismatched` one whose bytes are not its own.
 
     Four arms wrap a refusal of their own, and its word rides beside
     the carrier's on `inner_variant`: a profile-program fault, a

@@ -14,7 +14,7 @@ use editor_core::names::imported::{
     EdgeOrigin, EdgeSource, ImportedCell, ImportedOrigin, WholeEdge,
 };
 use editor_core::{
-    DocEdit, EntityKind, ImportFile, ImportUncertainty, Node, Operand, RoleSeg, SlotId, StableName,
+    DocEdit, EntityKind, File, ImportUncertainty, Node, Operand, RoleSeg, SlotId, StableName,
 };
 
 /// The committed export of a unit cube, whose solid and edge the entity
@@ -27,7 +27,7 @@ const EDGE: u64 = 14;
 pub fn document() -> CorpusDoc {
     let mut r = Recorder::new();
     let import = r.insert(Node::Import {
-        file: ImportFile::new(FILE),
+        file: File::new(FILE),
         uncertainty: ImportUncertainty::Declared,
         id: None,
     });

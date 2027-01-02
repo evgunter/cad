@@ -1608,7 +1608,7 @@ BOUND_AS = {
     "FileMap": "SplitOutcome.file_map",
     # An import's file crosses as the bytes it is, and how it is read as
     # the length or `None` of the node's constructor.
-    "ImportFile": "Doc.import_file",
+    "File": "Doc.import_file",
     "ImportUncertainty": "Node.import_step",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
@@ -2804,8 +2804,9 @@ NOT_BOUND = {
     "node_text": SHAPE,
     "var_text": SHAPE,
     "CharId": f"{GAP}: B-TEXT the identity of one character of a text",
-    "File": f"{GAP}: B-TEXT a font file that a document holds",
-    "FileHash": f"{GAP}: B-TEXT the name of a font file",
+    # What a saved document calls a file: Python hands over bytes, takes
+    # bytes, and reads the name in a refusal's message.
+    "FileHash": SHAPE,
     "Font": f"{GAP}: B-TEXT a font: its file and its reader",
     "ReaderId": f"{GAP}: B-TEXT the version of the font reader",
     "Text": f"{GAP}: B-TEXT a string and the identities of its characters",

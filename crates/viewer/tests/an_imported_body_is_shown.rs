@@ -16,9 +16,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::{common, fixture};
-    use pncad::document::{
-        Doc, ImportFile, ImportUncertainty, Node, ProfileDoc, RecipeNodeId, save,
-    };
+    use pncad::document::{Doc, File, ImportUncertainty, Node, ProfileDoc, RecipeNodeId, save};
     use pncad::geom_core::Tol;
     use viewer::app::drive::Driver;
     use viewer::session::Selection;
@@ -30,7 +28,7 @@ mod driven {
         fixture::insert(
             Doc::empty_derived("imported", Tol::witness()),
             Node::Import {
-                file: ImportFile::new(file),
+                file: File::new(file),
                 uncertainty: ImportUncertainty::Declared,
                 id: None,
             },

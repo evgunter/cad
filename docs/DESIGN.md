@@ -1455,10 +1455,8 @@ document ([pure-model]), so a part that is an import builds the same
 wherever it is taken, and a newer file on a disk changes nothing until
 someone puts it in the document. *Today's means:* an `Import` node, with
 its body in a space of its own; a saved document carries the bytes, and
-its hash covers them by their own hash. *Not yet*: the hash covers the
-bytes themselves, and the store writes them whole in every version
-(`work/versions/the-store-keeps-an-imported-file-whole-in-every-version.md`);
-the body is built at `f64` alone
+its hash covers them by their own hash. *Not yet*: the body is built at
+`f64` alone
 (`work/export/an-import-is-built-at-f64-alone.md`); and a file of several
 solids is refused
 (`work/export/an-import-refuses-a-file-of-several-solids.md`).

@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::Tol;
 
 use super::{PersistError, canonical_bytes, loaded, parse_body, whole_files};
+use crate::file::{File, FileHash};
 use crate::ident::{ContentPin, DocumentId};
 use crate::program::ProfileDoc;
-use crate::text::{File, FileHash};
 
 /// **A version of a document, whole**: its canonical bytes
 /// ([`canonical_bytes`]), their pin, and each file that they name, whose
@@ -103,11 +103,12 @@ impl Version {
 /// document: none for bytes that spell no document, which a load refuses.
 #[must_use]
 pub fn files_named(bytes: &[u8]) -> BTreeSet<FileHash> {
-    // The variables' definitions and nothing else of a document: serde
-    // passes over every key that a struct here does not name.
+    // The variables' definitions, the nodes' imports, and nothing else of a
+    // document: serde passes over every key that a struct here does not name.
     #[derive(serde::Deserialize)]
-    struct Vars {
+    struct Spelled {
         vars: BTreeMap<String, Var>,
+        nodes: BTreeMap<String, NodeFile>,
     }
     #[derive(serde::Deserialize)]
     struct Var {
@@ -116,20 +117,63 @@ pub fn files_named(bytes: &[u8]) -> BTreeSet<FileHash> {
     #[derive(serde::Deserialize)]
     struct Def {
         #[serde(rename = "Font")]
-        font: Option<Font>,
+        font: Option<Holds>,
     }
     #[derive(serde::Deserialize)]
-    struct Font {
+    struct Holds {
         file: FileHash,
     }
-    serde_json::from_slice::<Vars>(bytes).map_or_else(
+    serde_json::from_slice::<Spelled>(bytes).map_or_else(
         |_| BTreeSet::new(),
         |doc| {
-            (doc.vars.into_values())
-                .filter_map(|var| Some(var.def.font?.file))
+            let fonts = (doc.vars.into_values()).filter_map(|var| Some(var.def.font?.file));
+            (doc.nodes.into_values())
+                .filter_map(|NodeFile(file)| file)
+                .chain(fonts)
                 .collect()
         },
     )
+}
+
+/// The file of a node as the wire spells the node: a word where the node has
+/// no field, and an object under its kind otherwise.
+struct NodeFile(Option<FileHash>);
+
+impl<'de> serde::Deserialize<'de> for NodeFile {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        struct Import {
+            file: FileHash,
+        }
+        struct Kind;
+        impl<'de> serde::de::Visitor<'de> for Kind {
+            type Value = NodeFile;
+
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("a node")
+            }
+
+            fn visit_str<E>(self, _: &str) -> Result<NodeFile, E> {
+                Ok(NodeFile(None))
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<NodeFile, A::Error> {
+                let mut file = None;
+                while let Some(kind) = map.next_key::<std::borrow::Cow<'de, str>>()? {
+                    if kind == "Import" {
+                        file = Some(map.next_value::<Import>()?.file);
+                    } else {
+                        map.next_value::<serde::de::IgnoredAny>()?;
+                    }
+                }
+                Ok(NodeFile(file))
+            }
+        }
+        de.deserialize_any(Kind)
+    }
 }
 
 #[cfg(test)]
@@ -160,9 +204,19 @@ mod tests {
         };
         let refused = PersistError::FileMismatched { file: name };
         let hollow = File::named(name, b"");
-        let doc = holding(hollow.clone());
-        assert_eq!(super::super::save(&doc, tol).unwrap_err(), refused);
-        assert_eq!(Version::of(&doc, tol).unwrap_err(), refused);
+        let insert = DocEdit::InsertNode {
+            node: Box::new(crate::Node::Import {
+                file: hollow.clone(),
+                uncertainty: crate::ImportUncertainty::Declared,
+                id: None,
+            }),
+            fresh: Vec::new(),
+        };
+        let importing = crate::apply(&ProfileDoc::empty_derived("hollow", tol), &insert, tol);
+        for doc in [holding(hollow.clone()), importing.unwrap().doc] {
+            assert_eq!(super::super::save(&doc, tol).unwrap_err(), refused);
+            assert_eq!(Version::of(&doc, tol).unwrap_err(), refused);
+        }
         let good = Version::of(&holding(File::new(*b"one font")), tol).unwrap();
         let files = BTreeMap::from([(name, hollow)]);
         assert_eq!(
