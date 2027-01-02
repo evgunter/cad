@@ -435,7 +435,7 @@ const ROW_COUNT: usize = 11_151;
 /// so each enclosure contains the real basis value, not the value over
 /// `f64`-rounded knot gaps (`basis.rs`'s
 /// `an_interval_coefficient_encloses_the_unrounded_knot_gap`).
-const DIGEST: u64 = 0x1836_e357_1f82_1ae6;
+const DIGEST: u64 = 0x798b_a97a_5f8a_cf7a;
 
 #[test]
 fn the_extended_corpus_is_bit_identical_to_the_retired_spellings() {

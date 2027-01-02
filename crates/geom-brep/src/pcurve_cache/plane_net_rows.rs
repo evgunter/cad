@@ -233,12 +233,12 @@ fn a_control_point_the_span_does_not_rest_on_is_not_read() {
     assert_eq!(read(&net), "in band", "over its whole domain");
 }
 
-/// **A net a kilometre out is read on its plane at the default ε**: 400 control
+/// **A net two kilometres out is read on its plane at the default ε**: 400 control
 /// points in the plane, whose samples' points are enclosed only past `10⁻⁹` of
 /// it. Red at ε 1e-9 where the sample points alone are read.
 #[test]
 fn a_net_far_out_in_its_plane_is_read_on_it_at_the_default_eps() {
-    let far = 1e3;
+    let far = 2e3;
     let net = net_from(&[0.0; 400], ROUNDED, false, far);
     let plane = plane_from(far);
     let points = by_the_points(&net, &plane);

@@ -327,10 +327,10 @@ mod tests {
         geom_brep::newell_plane(&corners, corners[1] - corners[0], band()).unwrap()
     }
 
-    /// The wall of the plate built `(100, 100, 100)` off the origin, where
-    /// its frame's enclosure is about 1.8e-12 wide.
+    /// The wall of the plate built `(200, 200, 200)` off the origin, where
+    /// its frame's enclosure is wider than the zero band.
     fn wall<T: geom_core::Decide>() -> Surface<T> {
-        wall_at(100.0)
+        wall_at(200.0)
     }
 
     const STATIONS: [(f64, f64); 5] = [

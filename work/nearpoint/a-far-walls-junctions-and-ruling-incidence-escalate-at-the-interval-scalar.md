@@ -39,7 +39,10 @@ The setup is the same as that row's: hand-built legal walls through
   (`a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar`),
   and those of 6 and 40 refuse at `2.19e-12` / `2.00e-12`.
 - **`props_meridian_fit`:** torus major 990, every arc count,
-  `[0, 1.48e-12]`.
+  `[0, 1.48e-12]`. Since a sum's bounds step outward only where the sum
+  was rounded inward (`interval-transcendentals`, 2027-01-02) the fit
+  decides at ε = 1.37e-12, and these walls refuse at their junction
+  closure, `[0, 2.33e-12]` at 1 arc and `[0, 1.51e-12]` at 200.
 
 These are the margins with the fixture's frame squared once at `f64`
 and lifted to `Interval` as the enclosure of its rotation (PR 7131).

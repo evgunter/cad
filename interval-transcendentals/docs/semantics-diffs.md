@@ -10,15 +10,16 @@ anything new the harness finds is a bug, not a difference.
 ## D1 — Value tightness (systematic, one-directional)
 
 We cannot set the rounding mode from portable Rust, so every inexact
-endpoint is padded outward: ≤ 1 ulp per arithmetic/sqrt endpoint
+endpoint is padded outward: ≤ 1 ulp per `× ÷ sqrt` endpoint
 (Lemma P1), ≤ 4 ulp per transcendental endpoint (PAD_ULPS, derivations
 §2). inari is correctly rounded (0 extra ulp). Our result therefore
 always CONTAINS inari's; it is never tighter. Exceptions that stay
 exact: extremum bounds (`±1.0` for sin/cos, clipped ranges of
 asin/acos/atan/atan2), zero lower bound of even powers over straddling
-intervals, FMA-witnessed exact squares/products, exact sums (TwoSum
-witness), FMA-witnessed exact quotients, `sqrt` of witnessed perfect
-squares.
+intervals, FMA-witnessed exact squares/products, FMA-witnessed exact quotients, `sqrt` of witnessed perfect
+squares. Sums and differences part from inari nowhere: the TwoSum error's
+sign says which way each end was rounded, so each is correctly rounded too
+(Lemma P4, asserted equal by `certify_arith`).
 
 The exact-quotient witness is not optional tightness. Padding *every*
 division makes `v / |v|` for an axis-aligned `v` no longer exactly unit,

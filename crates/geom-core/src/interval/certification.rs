@@ -684,11 +684,11 @@ mod certification_door_tests {
 
     #[test]
     fn ops_contain_the_true_result_and_widen_outward() {
-        // 0.1 + 0.2 is inexact at f64; the bracket must contain both the
-        // RN result and the exact sum.
+        // 0.1 + 0.2 is inexact at f64, and rounds up; the bracket must
+        // contain both the RN result and the exact sum below it.
         let s = Interval::point(0.1) + Interval::point(0.2);
         assert!(s.contains(0.1 + 0.2));
-        assert!(s.lo() < 0.1 + 0.2 && 0.1 + 0.2 < s.hi());
+        assert!(s.lo() < s.hi() && s.hi() == 0.1 + 0.2);
         let q = Interval::point(1.0) / Interval::point(3.0);
         assert!(q.contains(1.0 / 3.0) && q.lo() < q.hi());
         let m = ri(-2.0, 3.0) * ri(-5.0, 7.0);

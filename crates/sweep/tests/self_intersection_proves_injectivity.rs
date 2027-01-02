@@ -4206,7 +4206,7 @@ fn a_flush_union_moved_off_the_dyadic_grid_holds() {
 #[test]
 fn a_flush_union_at_the_session_boxs_wall_holds() {
     // Pinned red at the least ε: the `Interval` union escalates an
-    // edge's `geom_brep::CertifyRead::EndpointEnd` there
+    // edge's `geom_brep::CertifyRead::MappedSource` there
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
     // The crossing edge's insertion clears, and the minted edge's
     // description escalates, `hi` 1.478e-12.
@@ -4216,9 +4216,9 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
         "the flush union at the wall",
         &[
             "the op builds: Err(Euler(DescriptionUncertified { edge: Minted",
-            "error: Escalated { check: EndpointEnd, sample: 8",
+            "error: Escalated { check: MappedSource, sample: 8",
             "hi: 1.4779288903810084e-12",
-            "predicate: \"geom_brep::CertifyRead::EndpointEnd\"",
+            "predicate: \"geom_brep::CertifyRead::MappedSource\"",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
     );

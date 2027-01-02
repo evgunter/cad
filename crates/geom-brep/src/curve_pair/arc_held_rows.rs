@@ -476,19 +476,6 @@ const REFUSING: &[(Listed, &str)] = &[
         (
             "1e-9",
             "in-plane circle",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            false,
-            geom::CarrierRead::Gap.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            "1e-9",
-            "in-plane circle",
             1e9,
             false,
             0.3,

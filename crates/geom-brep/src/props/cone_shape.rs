@@ -1107,38 +1107,84 @@ mod tests {
     /// or down its axis, so its offset from the cone is levered by its
     /// height and not by its turn, and is still small enough that the
     /// ellipse clears the axis.
+    ///
+    /// The two sums are integrated at 60 digits off the stored numbers, by
+    /// the slant that [`Frame::slant`] reads. An `f64` sum of the arc's parts
+    /// is no reference here: it is `4e-15` of itself off, past what the
+    /// enclosure leaves about the area.
     #[test]
     fn a_closed_form_encloses_an_arc_that_runs_down_its_cone() {
-        for alpha in [0.05, 0.4, 0.8, 1.4] {
-            for off in [-1e-11, 1e-11] {
-                let (_, whole) = cut(alpha, 1.0, 0.9999 / Real::tan(alpha), PI);
-                let arc = LoopEdge::hand_built(whole.carrier, 0.3, 2.6, true, 0, 1);
-                let (s, c) = Real::sin_cos(alpha);
-                let at = Vec3::new(0.0, s, c);
-                let azimuth = |t: f64| {
-                    let p = arc.carrier.eval(t);
-                    Real::atan2(p.y, p.x)
-                };
-                let du = azimuth(arc.t1) - azimuth(arc.t0);
-                let mut stored = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
-                stored.apex = Point3::new(0.0, 0.0, off);
-                let (area, bend) = in_parts(&Frame::of(&stored).unwrap(), &stored, &arc);
-
-                let (at, wide) = enclosed(at, &arc);
-                let mut held = face(geom::ConeSlope::fixture_half_angle_at(alpha), at, &wide);
-                held.apex =
-                    Point3::new(Interval::zero(), Interval::zero(), Interval::from_f64(off));
-                let frame = Frame::of(&held).unwrap();
-                let near = ellipse_near(&frame, &held, &wide, Interval::from_f64(du));
-                for (name, near, parts) in [("area", near.0, area), ("bend", near.1, bend)] {
-                    // The reference is an `f64` reading, a rounding or two
-                    // off what the enclosure holds.
-                    let slack = 4.0 * f64::EPSILON * parts.abs();
-                    assert!(
-                        near.lo() <= parts + slack && parts - slack <= near.hi(),
-                        "α {alpha} {off:+e}: {name} {near:?} misses {parts:e}"
-                    );
-                }
+        // The half angle, how far the ellipse is off, and the two sums.
+        let poses: [(f64, f64, f64, f64); 8] = [
+            (
+                0.05,
+                -1e-11,
+                2.164_075_123_846_807e-4,
+                2.140_410_737_374_254_2e-4,
+            ),
+            (
+                0.05,
+                1e-11,
+                2.164_075_123_718_999_6e-4,
+                2.140_410_737_248_293_2e-4,
+            ),
+            (
+                0.4,
+                -1e-11,
+                1.686_163_575_063_369e-3,
+                1.537_998_729_340_202_4e-3,
+            ),
+            (
+                0.4,
+                1e-11,
+                1.686_163_574_955_387e-3,
+                1.537_998_729_242_058_5e-3,
+            ),
+            (
+                0.8,
+                -1e-11,
+                3.106_118_996_900_915_7e-3,
+                2.143_068_067_330_268_2e-3,
+            ),
+            (
+                0.8,
+                1e-11,
+                3.106_118_996_900_915_7e-3,
+                2.143_068_067_330_268_2e-3,
+            ),
+            (
+                1.4,
+                -1e-11,
+                4.266_952_167_328_101e-3,
+                7.182_086_495_172_706e-4,
+            ),
+            (
+                1.4,
+                1e-11,
+                4.266_952_167_328_101e-3,
+                7.182_086_495_172_706e-4,
+            ),
+        ];
+        for (alpha, off, area, bend) in poses {
+            let (_, whole) = cut(alpha, 1.0, 0.9999 / Real::tan(alpha), PI);
+            let arc = LoopEdge::hand_built(whole.carrier, 0.3, 2.6, true, 0, 1);
+            let (s, c) = Real::sin_cos(alpha);
+            let (at, wide) = enclosed(Vec3::new(0.0, s, c), &arc);
+            let azimuth = |t: Interval| {
+                let p = wide.carrier.eval(t);
+                Real::atan2(p.y, p.x)
+            };
+            let du = azimuth(wide.t1) - azimuth(wide.t0);
+            let mut held = face(geom::ConeSlope::fixture_half_angle_at(alpha), at, &wide);
+            held.apex = Point3::new(Interval::zero(), Interval::zero(), Interval::from_f64(off));
+            let frame = Frame::of(&held).unwrap();
+            let near = ellipse_near(&frame, &held, &wide, du);
+            for (name, near, sum) in [("area", near.0, area), ("bend", near.1, bend)] {
+                // The sum is stated to the nearest `f64`.
+                assert!(
+                    near.lo() <= sum.next_up() && sum.next_down() <= near.hi(),
+                    "α {alpha} {off:+e}: {name} {near:?} misses {sum:e}"
+                );
             }
         }
     }

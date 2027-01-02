@@ -100,3 +100,6 @@ prints the refusal.
   2.8421709430404007e-12 (main `eeb68b9a32`, run side by side). The unit
   makes a line's direction unit once and reads it undivided; which reading
   narrowed was not traced. The pin holds the new number.
+- 2027-01-02 — BOXFINISH's `boxfinish/a-vertexs-box-holds-every-reading-of-it`: at the least ε `EndpointEnd` now
+  decides, and the same edge escalates at the next check, `MappedSource`, sample 8, with the same `hi`. A sum's
+  bounds no longer step outward where they are exact or already outward. The pin names the new check.

@@ -110,6 +110,9 @@ lies in several corners of the dropped face". Least: `a` as in
 - A square block with one corner toleranced, under a tilted cut
   (`a-tilted-cut-of-a-square-block-with-a-toleranced-corner-certifies-over-no-range`):
   ten of sixty cuts are refused, and the block's outline and the plane say which.
+- The six seeds of `two-boxes-certify-over-a-member-whose-enters-read-has-another-sign`, on this row's last part.
+  617 needs `face_run`'s pick gone too: the cone's reference direction is off by 45° there. Is `Dir::drawn` still on
+  the record after it?
 - Documents that a changed place loses, so that no cure may:
   `a_block_flush_on_one_whose_side_moves_certifies`,
   `a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it`,

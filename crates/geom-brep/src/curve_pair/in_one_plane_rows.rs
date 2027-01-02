@@ -363,7 +363,8 @@ fn lifted(pair: [Flat; 2]) -> [Said; 2] {
 
 /// What the 3-D door says of two conics on the tilted record, one of them
 /// an ellipse: it reads their planes' tilt and height, whose rounding
-/// there is past the band's zero.
+/// there is past the band's zero. The enclosure of a touching pair's is
+/// under it ([`a_touch_is_one_touch`]).
 fn tilt_unread() -> [Said; 2] {
     [Err(CarrierRead::Gap.key()), Err(CarrierRead::Gap.key())]
 }
@@ -583,6 +584,7 @@ fn an_ellipse_crosses_where_the_walk_has_it() {
 #[test]
 fn a_touch_is_one_touch() {
     let touch = meets(false, &["on on touch"]);
+    let boxed = [tilt_unread()[0].clone(), touch.clone()];
     let same = [touch.clone(), touch];
     let top = Flat::Line([-1.0, 1.0], [1.0, 1.0]);
     touches(
@@ -610,7 +612,7 @@ fn a_touch_is_one_touch() {
         "a circle and an ellipse",
         [Flat::Arc([3.0, 0.0], 1.0, 2.5, 1.5), wide(-0.5, 0.75)],
         [2.0, 0.0],
-        &tilt_unread(),
+        &boxed,
     );
     touches(
         "two ellipses",
@@ -619,7 +621,7 @@ fn a_touch_is_one_touch() {
             Flat::Ellipse([3.5, 0.0], (1.5, 1.0), 0.0, (2.5, 3.75)),
         ],
         [2.0, 0.0],
-        &tilt_unread(),
+        &boxed,
     );
 }
 

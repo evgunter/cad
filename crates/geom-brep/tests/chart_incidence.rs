@@ -1425,8 +1425,8 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
     // rounds off unit), about an ulp wide at each entry where the stated
     // f64 frame read as points had none, so the enclosure of the distance
     // widens with the distance slid times that width (measured under the
-    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12 (9
-    // and 13 at the least ε, measured 2026-12-19), 29
+    // polar lift: 19 and 23 at 1e-9, 9 and 12 at 1e-12 (10
+    // and 14 at the least ε, measured 2027-01-02), 29
     // and none at 1e-6; summed in interval arithmetic 18, 21, 8, 11, 28
     // and none; the point frame read 20, 24, 10, 14, 30 and 31). So it
     // reads the placement on below the `k`
@@ -1436,10 +1436,10 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
     let row = test_utils::eps_row(e);
     let boundary = |shape: usize| match (shape, row.as_str()) {
         (0, "1e-9") => Some(19),
-        (0, "least") => Some(9),
+        (0, "least") => Some(10),
         (0, "1e-6") => Some(29),
-        (1, "1e-9") => Some(22),
-        (1, "least") => Some(13),
+        (1, "1e-9") => Some(23),
+        (1, "least") => Some(14),
         (1, "1e-6") => Some(31),
         _ => None,
     };
@@ -1573,12 +1573,12 @@ fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
         }
     }
     // The mint images the rim below `2¹⁹` and the plane's circle below
-    // `2²²` at ε 1e-9 (the far-anchor row's pins), so the `k` the twin's
+    // `2²³` at ε 1e-9 (the far-anchor row's pins), so the `k` the twin's
     // re-read refused are certified here.
     if eps() == 1e-9 {
         assert_eq!(
             certified,
-            [19, 22],
+            [19, 23],
             "the Interval images certified per shape"
         );
     }
@@ -1811,8 +1811,8 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
         ]
     };
     let k0 = match test_utils::eps_row(e).as_str() {
-        "1e-9" => Some(22),
-        "least" => Some(13),
+        "1e-9" => Some(23),
+        "least" => Some(14),
         "1e-6" => Some(31),
         _ => None,
     };

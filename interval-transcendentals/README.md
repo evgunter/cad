@@ -36,19 +36,16 @@ tier the kernel's CI runs.
 **What that tier catches, exactly.** A pad WIDENED — on any operation —
 goes red here, because `pad_contract.rs` bounds each endpoint's distance
 from the backend's own value by the derived pad. A pad DROPPED goes red
-here for `÷ × sqrt` only, where the exact-rational fuzz can compute the
-truth itself.
+here for `+ − ÷ × sqrt`, whose truth is computed exactly: by the
+exact-rational fuzz for `÷ × sqrt`, and for a sum, and so a difference,
+by whole numbers over a range of 72 binades (`round.rs`'s own rows).
 
-Two families are outside that, in the same direction and for different
-reasons. **`+ −`:** their witness (TwoSum) has no validity floor to get
-wrong — its error term is representable for all finite doubles with no
-underflow proviso (`docs/derivations.md` §1 Lemma P0), so there is no
-lying-witness failure mode to fuzz — but their *containment* is
-unguarded here: mutating `add_lo`/`add_hi` to bare round-to-nearest
-leaves this whole tier green. The u128 comparator the fuzz is built on
-cannot serve them, since aligning `2^1023` with `2^-1074` needs ~2100
-bits. **The seven transcendentals:** their truth needs a multi-precision
-reference at all.
+Two families are outside that. **`+ −` at the ends of the exponent
+range:** aligning `2^1023` with `2^-1074` needs ~2100 bits, which
+neither comparator holds. Their witness (TwoSum) has no validity floor to
+get wrong there — its error term is representable for all finite doubles
+with no underflow proviso (`docs/derivations.md` §1 Lemma P0). **The seven
+transcendentals:** their truth needs a multi-precision reference at all.
 
 Both are the oracle tier's, and it runs on **four paths** —
 `interval-transcendentals/src/`, `tests/`, `Cargo.toml`, `Cargo.lock`
