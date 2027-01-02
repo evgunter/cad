@@ -8780,6 +8780,84 @@ mod spline_charge_rows {
         );
     }
 
+    /// **A side read off an elliptic wall is one the ray stands on past the
+    /// band**: random rays from points all round sections up to twenty times as
+    /// long as wide, the sharp ends among them, held to the distance from the
+    /// wall itself along the ray.
+    ///
+    /// Mutant, red: the section's longest radius of curvature for its bound
+    /// about the point.
+    #[test]
+    fn a_side_off_an_elliptic_wall_is_past_the_band_on_it() {
+        let band = band();
+        let past = band.escalate();
+        let mut rng = test_utils::fuzz::start("side-off-an-elliptic-wall");
+        let mut decided = 0;
+        for case in 0..test_utils::fuzz::scaled(20_000) {
+            let least = rng.log_uniform(0.05, 1.0);
+            let long = least * rng.log_uniform(1.0, 20.0);
+            let section = geom::SectionAxes::fixture(long, least, Tol::witness());
+            let (axis, u) = (Vec3::unit_z(), Vec3::unit_x());
+            let frame = geom::Frame::new(Point3::origin(), axis, u);
+            let wall = geom::Surface::EllipticCylinder { frame, section };
+            // A third of the points beside a sharp end.
+            let turn = if case % 3 == 0 {
+                rng.range(-0.1, 0.1)
+            } else {
+                rng.range(0.0, core::f64::consts::TAU)
+            };
+            let (sin, cos) = turn.sin_cos();
+            let p = Point3::new(long * cos, least * sin, 0.0);
+            let n = Vec3::new(cos / long, sin / least, 0.0).normalize();
+            let round = axis.cross(n);
+            let bend = long * long / least;
+            let slope = ((past / bend).sqrt() * rng.log_uniform(1e-1, 1e2)).min(0.3);
+            let across = rng.log_uniform(slope, 1.0);
+            let sign = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+            let ray = n * (sign * slope)
+                + round * (across * across - slope * slope).max(0.0).sqrt()
+                + axis * (1.0 - across * across).max(0.0).sqrt();
+            let reach = rng.log_uniform(1e-2, 1e2);
+            let bound = BoundSupport::Chord {
+                base: p,
+                far: p + ray * reach,
+            };
+            let face = FaceDatum::of_face(
+                OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
+                FaceBend::at(&wall, geom_brep::FaceSense::ALONG, p),
+                super::PierceLever::of(&wall, p).within(reach),
+            );
+            let Ok(crate::bound_side::FirstOrder::Off(side)) =
+                crate::bound_side::read(ray, bound, face, Reading::plain(band))
+            else {
+                continue;
+            };
+            decided += 1;
+            let out = match side {
+                crate::bound_side::Side::Above => 1.0,
+                crate::bound_side::Side::Below => -1.0,
+            };
+            let what = format!(
+                "case {case}, {long} by {least} at {turn}, slope {slope:e}, sine {across:e}, \
+                 reach {reach:e} ({})",
+                test_utils::fuzz::replay()
+            );
+            assert!(out * sign > 0.0, "{what}: {side:?}");
+            // The farthest it stands off on that side before it first comes back,
+            // by more than the first samples' rounding.
+            let far = (2.0 * slope * bend / (across * across)).min(reach);
+            let off = (1..=400)
+                .map(|k| {
+                    let q = p + ray * (far * (f64::from(k) / 400.0).powi(3));
+                    out * geom_brep::elliptic_stand_off(frame, section, q)
+                })
+                .take_while(|&off| off > -0.01 * past)
+                .fold(0.0, f64::max);
+            assert!(off > 0.99 * past, "{what}: {off:e} off");
+        }
+        assert!(decided > 1000, "{decided} decided");
+    }
+
     /// The edge of 1 m rising `s` off the spline face `z = 0`, read at
     /// `lever` over a slack of `slack`.
     fn over_a_slack(

@@ -25,7 +25,18 @@ asked, so that change is no part of it.
 Not traced. Either the walk refuses a stretch that it could read as clear, or the 65
 samples step over the nearest point of a long stretch, and the row is at fault.
 
+**How often, and how far.** PR 12537's review drew 132 seeds at 1e-6, and 7 were red so:
+0x106, 0x111, 0x306, 0x309, 0x326, 0x352 and 0x353, with stretches 10.6 to 21.4 `ε` off
+(0x309, case 750, is the farthest). Twelve seeds at each of the other two ε passed.
+
+**It is a refusal and no wrong answer.** `cross` returns an error that names each
+stretch it left unread, beside the meetings that it found, so no caller takes the
+stretch for clear. What is wrong is that a clear stretch refuses.
+
+The row holds a stretch to `4 Kε` until this is mended, so that it is not red at
+random.
+
 ## Done when
 
-The seed passes, by the walk or by the row's own measure, and the cause is in the
-row's doc if it is the row's.
+Each of these seeds passes with the row's bound back at `1.05 Kε`, by the walk or by the
+row's own measure, and the cause is in the row's doc if it is the row's.

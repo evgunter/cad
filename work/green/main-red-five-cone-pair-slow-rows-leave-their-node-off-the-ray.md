@@ -17,7 +17,7 @@ tangent of a carried arc at its node is to run along the node's ray, with a cosi
 | `a_crossing_near_the_generator_is_carried_to_it` | the rod at 60°, end 0 | 0.953 |
 | `a_moved_crossing_is_carried_to_it` | the moved lobes, the partner first, end 1 | 0.988 |
 | `a_moved_cone_pairs_crossing_is_carried_to_it` | the narrow cone under motion 0, the partner first, end 0 | 0.982 |
-| `moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node` | the graze under motion 0, end 1 | 0.965 |
+| `moved_grazes_and_lobes_are_carried_to_their_crossings` | the graze under motion 0, end 1 | 0.965 |
 
 All fail on main `39e90ddc6f2` at the default ε, and in the same words in a run of the crate's whole slow set on PR 11731's branch. One check and one message, so read as one cause; that is not shown. Not looked for: which merge turned them, and whether
 the arc or the ray is the one that is off.

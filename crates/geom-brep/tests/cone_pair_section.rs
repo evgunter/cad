@@ -2939,20 +2939,12 @@ impl Motion {
 
 /// **How a moved crossing pose ends**: `"carried"` to its crossings
 /// ([`crossings_carried`], every check of it held, each crossing four
-/// arcs' end), `"seed in node"` where a count's witness settled in a
-/// node's guard, which the march refuses naming the node
-/// (`SsiError::SeedInNode`, a lever), and otherwise the error read
-/// whole, which no pinned outcome is: the carry's desync among it.
+/// arcs' end), and otherwise the error read whole.
 fn moved_outcome(what: &str, pair: (&Surface<f64>, &Surface<f64>), nodes: usize) -> String {
     match crossings_carried(what, pair, nodes) {
         Ok((_, ends)) => {
             assert!(ends >= 4 * nodes, "{what}: each crossing is four arcs' end");
             "carried".into()
-        }
-        Err(CarryError::Refused(CarryRefusal::March(SsiError::SeedInNode { node, .. })))
-            if node < nodes =>
-        {
-            "seed in node".into()
         }
         Err(e) => format!("{what}: {e:?}"),
     }
@@ -2993,40 +2985,37 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
     (at + n * 0.5, Vec3::unit_x(), 0.5)
 }
 
-/// **The graze moved rigidly ends carried or on a seed in a node's
-/// guard, never on a desync, in both orders**: the turn by `0.7` about
-/// `(0.3, −0.7, 0.65)`, and the same with the move `(0.4, −0.3, 0.2)`.
-/// A witness between the march's own cube and the certificate's widest would
-/// be on every arc ending at the node (`CarryError::Desync`, a fault), so a
-/// seed there is refused (`SeedInNode`). Which witness the sweep gives turns
-/// on the cells it cuts, and every run here is carried. At the least ε the row
-/// runs the first motion alone ([`at_the_finest`]).
+/// **The graze moved rigidly is carried to its crossings, in both orders**:
+/// the turn by `0.7` about `(0.3, −0.7, 0.65)`, and the same with the move
+/// `(0.4, −0.3, 0.2)`. At the least ε the row runs the first motion alone
+/// ([`at_the_finest`]).
 ///
-/// Pinned red at the default ε, where an arc leaves its node off the node's ray, and at the least, where the carry refuses on a desync, both since ONEROUND's PR 11605: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
+/// Pinned red at the default ε, where an arc leaves its node off the node's
+/// ray, and at the least, where the carry refuses on a desync
+/// (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
 #[test]
-fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
-    let eps = Tol::witness().eps();
-    test_utils::pinned_red::row(
-        eps,
-        &[geom_core::tolerance::DEFAULT_EPS],
-        "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
-        &["leaves its node along", "not its ray"],
-        || {
-            test_utils::pinned_red::row(
-                eps,
-                &[test_utils::least_eps()],
-                "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
+fn a_turned_graze_is_carried_to_its_crossings() {
+    test_utils::pinned_red::rows(
+        Tol::witness().eps(),
+        &[
+            (
+                geom_core::tolerance::DEFAULT_EPS,
+                &["leaves its node along", "not its ray"],
+            ),
+            (
+                test_utils::least_eps(),
                 &[
                     "the graze under motion 0: Desync",
                     "a marched arc's end names another ray",
                 ],
-                a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
-            );
-        },
+            ),
+        ],
+        "the turned graze",
+        a_turned_graze_is_carried_to_its_crossings_row,
     );
 }
 
-fn a_turned_graze_carries_or_refuses_its_seed_in_a_node_row() {
+fn a_turned_graze_is_carried_to_its_crossings_row() {
     let motions = [
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.0; 3]),
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.4, -0.3, 0.2]),
@@ -3046,40 +3035,37 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node_row() {
     pin_moved("the turned graze", got, &pinned);
 }
 
-/// **Generic motions of the graze and the lobes end carried or on a seed
-/// in a node's guard, never on a desync, in both orders**: turns about
-/// axes off every frame plane, with and without a move. Every run is
-/// carried, and at the least ε the row runs the first motion alone
+/// **Generic motions of the graze and the lobes are carried to their
+/// crossings, in both orders**: turns about axes off every frame plane, with
+/// and without a move. At the least ε the row runs the first motion alone
 /// ([`at_the_finest`]).
+///
+/// Pinned red at the default ε and at the least, as
+/// [`a_turned_graze_is_carried_to_its_crossings`] is.
 #[test]
-fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
-    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
-    // place: at the default ε an arc leaves its node off the node's ray, and at
-    // the least ε the carry answers a desync on the ray an arc's end names
-    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
-    let eps = geom_core::Tol::witness().eps();
-    test_utils::pinned_red::row(
-        eps,
-        &[geom_core::tolerance::DEFAULT_EPS],
-        "moved grazes and lobes carry or refuse their seeds in a node",
-        &["leaves its node along", "not its ray"],
-        || {
-            test_utils::pinned_red::row(
-                eps,
-                &[test_utils::least_eps()],
-                "moved grazes and lobes carry or refuse their seeds in a node",
+fn moved_grazes_and_lobes_are_carried_to_their_crossings() {
+    test_utils::pinned_red::rows(
+        Tol::witness().eps(),
+        &[
+            (
+                geom_core::tolerance::DEFAULT_EPS,
+                &["leaves its node along", "not its ray"],
+            ),
+            (
+                test_utils::least_eps(),
                 &[
                     "the moved grazes and lobes at ε 1.37e-12: the outcomes read",
                     "names another ray than its tube's last box's sector",
                 ],
-                moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row,
-            );
-        },
+            ),
+        ],
+        "the moved grazes and lobes",
+        moved_grazes_and_lobes_are_carried_to_their_crossings_row,
     );
 }
 
-/// The row [`moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node`] runs, under its pin.
-fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row() {
+/// The row [`moved_grazes_and_lobes_are_carried_to_their_crossings`] runs, under its pin.
+fn moved_grazes_and_lobes_are_carried_to_their_crossings_row() {
     let motions = [
         Motion::new([-2.0, 1.0, 0.5], 0.9, [0.0; 3]),
         Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),

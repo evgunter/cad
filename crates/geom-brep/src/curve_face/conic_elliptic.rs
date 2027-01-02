@@ -42,10 +42,9 @@ const CLEAR_BUDGET: Cap = Cap::new(
 );
 
 /// The most times a span is halved: a double's mantissa, past which a piece
-/// has no middle of its own. A point a piece's length along a span that
-/// crosses the wall is off it by about that length, so a piece speaks for its
-/// points only where it is short beside the band, and a turn of some metres
-/// takes over forty halvings to be that at the least `ε`.
+/// has no middle of its own. No lesser count would do at every `ε`: a piece of
+/// a span that crosses the wall speaks for its points only where it is short
+/// beside the band.
 // work-bound: floor — a piece this short has no point that was not asked
 const HALVINGS: Cap = Cap::new(
     &Counted {
