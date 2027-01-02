@@ -2,7 +2,7 @@
 id: a-screw-sweep-defines-no-axis
 kind: issue
 title: A screw sweep's node defines its body and not the axis it turned about, so nothing mates to a thread's axis by name
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: E
