@@ -156,6 +156,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                        "declaration in crates/topo/src/validate.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "EdgeUncovered": ("argued", "non-carriage with its falsifier, beside its carrier "
+                      "`OffsetUnread` in crates/topo/src/plane_offsets.rs; the "
+                      "carry is the facade crate's row and owes the CUR3 property "
+                      "row plus a Python word"),
     "WedgeRun": ("argued", "beside the declaration in "
                  "crates/topo/src/boolean/mod.rs"),
     "BuildQuestion": ("argued", "non-carriage with its falsifier, beside the "

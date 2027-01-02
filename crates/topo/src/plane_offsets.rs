@@ -61,6 +61,18 @@ pub struct Offsets<T> {
 }
 
 /// Why an entity's offsets were not read.
+///
+/// **[`EdgeUncovered`] is not on the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung; the disposition table
+/// cites this paragraph as its home). None of its causes is the query's to
+/// mend: a curve that is not certified, a carrier that bounds nothing and an
+/// end that is no finite number are each a state of the body. A Rust caller
+/// can match it, since `pncad` re-exports `topo` whole, and a Python caller
+/// gets the refusal's variant and its sentence, which names the cause.
+///
+/// The falsifier is a Python caller that must tell those causes apart without
+/// reading the sentence. When the façade carries the cause, delete this
+/// paragraph and the disposition row with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OffsetUnread {
     /// The entity does not resolve in the body, or the body has no face.
