@@ -19,6 +19,14 @@ readouts' rulings and the close.
   Opus (OO). It is a new experiment, not a continuation of the reviewer
   comparison: its question and its draw differ, and no row there is
   pooled with these. The opening era is Opus 5.6 and Fable 5.2.
+- **2027-01-02: the stopping point is reached** (rule 11: 25 fair
+  concurrent pairs in each arm, in the opening era). The count by the
+  rows on main at `bf53dc00ac5` is about 37 fair pairs in OO and 32 in
+  OF. It was made by a scan of each row's arm, kind of review and
+  fairness line, and a readout counts again. Nothing was read for a
+  result. **Ev ruled (PR 12450, 2027-01-02): read it out now, by an
+  agent that hands out no reviews, and the draws go on until Ev rules on
+  the readout.**
 
 ## Later escapes, single reviews
 
