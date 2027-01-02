@@ -8,10 +8,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use super::quantity::{Angle, Length};
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use pncad::document as d;
-use pncad::tolerance::Tol;
 
 /// Raise `FrameError` carrying the refusal's stable tag and the arm's
 /// payload.
@@ -251,7 +251,7 @@ impl Frame {
         // The BAND is the run's tolerance configuration, not the axis:
         // it crosses as the frame door's own band refusal, never wearing
         // the axis's words.
-        let band = pncad::geom_core::Band::linear(Tol::witness())
+        let band = pncad::geom_core::Band::linear(run_tol()?)
             .map_err(|error| frame_err(py, &pncad::geom_core::FrameError::Band(error)))?;
         d::rotate_then_translate([axis.0, axis.1, axis.2], angle.0.radians(), meters(v), band)
             .map(Self)
@@ -277,7 +277,7 @@ impl Frame {
                 "a fraction of a turn has a nonzero denominator",
             )
         })?;
-        let band = pncad::geom_core::Band::linear(Tol::witness())
+        let band = pncad::geom_core::Band::linear(run_tol()?)
             .map_err(|error| frame_err(py, &pncad::geom_core::FrameError::Band(error)))?;
         d::rotate_by_turns_then_translate([axis.0, axis.1, axis.2], turns, meters(v), band)
             .map(Self)
@@ -304,7 +304,7 @@ impl Frame {
             Point3::from_array(meters(eye)),
             Point3::from_array(meters(target)),
             Vec3::new(roll_reference.0, roll_reference.1, roll_reference.2),
-            Tol::witness(),
+            run_tol()?,
         )
         .map(Self)
         .map_err(|err| frame_err(py, &err))
