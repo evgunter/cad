@@ -318,6 +318,18 @@ impl<T: Real> StretchedForm<T> {
             .fold(Vec3::zero(), |sum, &(e, m)| sum + e * (v.dot(e) * m))
     }
 
+    /// `vᵀMv`.
+    fn bent(&self, v: Vec3<T>) -> T {
+        (self.metric.iter()).fold(T::zero(), |sum, &(e, m)| sum + v.dot(e).powi(2) * m)
+    }
+
+    /// How far the quadric climbs to here from `root`, `v` away, at the
+    /// slope it has there and in its residual's metres:
+    /// `(G − vᵀMv/2)/|∇G(root)|`, for `G(root)` zero.
+    fn climb_from(&self, root: &Self, v: Vec3<T>) -> T {
+        (self.g - self.bent(v) / T::from_f64(2.0)) / root.grad.norm()
+    }
+
     /// `G/|g|`.
     fn residual(&self) -> T {
         self.g / self.grad.norm()
@@ -333,10 +345,7 @@ impl<T: Real> StretchedForm<T> {
     /// `(dMd − 2(n·d)(nMd))/|g| + G·(3(nMd)² − |Md|²)/|g|³`.
     fn hessian_form(&self, d: Vec3<T>) -> T {
         let (n, len) = self.grad.direction_and_length();
-        let bent = self
-            .metric
-            .iter()
-            .fold(T::zero(), |sum, &(e, m)| sum + d.dot(e).powi(2) * m);
+        let bent = self.bent(d);
         let turned = self.under_metric(d);
         let along = n.dot(turned);
         (bent - T::from_f64(2.0) * n.dot(d) * along) / len
@@ -493,6 +502,78 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
         // approximating surface's stand-in IS a spline, so it has no
         // implicit form either — and its description has none to lend.
         Surface::Nurbs(_) | Surface::Approx(_) => poison_vec(),
+    }
+}
+
+/// **What the residual's linear part at `root` leaves out on the way to
+/// `p`**: `f(p) − f(root) − ∇f(root)·(p − root)`, in meters, for `f` the
+/// [`implicit_residual`] and `∇f` its [`implicit_gradient`]. For a `root`
+/// on the surface, `f(p)` less this is how far the residual climbs from
+/// `root` to `p` at the slope it has at `root`.
+///
+/// It is formed from what bends, and never as that difference, so it is
+/// as small as the bend: `|v|²/2r` on a sphere and on a cylinder (there
+/// `v` off the axis), `v = p − root`. A cone and a torus bend by the
+/// point's distance from the axis, `ρ − w·ŵ₀` for `ŵ₀` the radial
+/// direction at `root`; a cone also by its other nappe, where `p` is
+/// past the apex plane. No slope is read, so an error in `root` enters as a
+/// length and is not multiplied by the way from it. `ŵ₀` alone turns with
+/// it, by the error over `root`'s distance from the axis, and that is
+/// multiplied by how far `p` lies across `ŵ₀`.
+///
+/// A stretched quadric's residual (a spheroid's, an elliptic cylinder's) is
+/// a greatest of three, and what it leaves out holds its curve and no more:
+/// it is the residual less the way its own quadratic climbs
+/// (`StretchedForm::climb_from`), which is formed at `p` and from the bend
+/// and reads no slope either.
+///
+/// Poison where the gradient is (`root` on the axis of a cone, a torus or an
+/// elliptic cylinder, or at a spheroid's centre), and on a spline, which has
+/// no such form.
+pub fn implicit_bend<T: Real>(s: &Surface<T>, root: Point3<T>, p: Point3<T>) -> T {
+    let two = T::from_f64(2.0);
+    match *s {
+        Surface::Plane { .. } => T::zero(),
+        Surface::Sphere { radius, .. } => (p - root).norm_squared() / (two * radius.get()),
+        Surface::Cylinder { frame, radius, .. } => {
+            let (_, v) = axial_radial(p, root, frame.axis());
+            v.norm_squared() / (two * radius.get())
+        }
+        Surface::Cone(cone) => {
+            let (origin, axis) = (cone.held_point(), cone.axis());
+            let ((h0, w0), (h, w)) = (
+                axial_radial(root, origin, axis),
+                axial_radial(p, origin, axis),
+            );
+            let radius = cone.radius_at(h);
+            // copysign-mint: asked — the root's nappe, as [`cone_gradient`] reads it there
+            let nappe = T::one().copysign(cone.radius_at(h0));
+            (w.norm() - w.dot(w0.normalize()) - (radius.abs() - radius * nappe))
+                * cone.slope().cos()
+        }
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major_radius, minor_radius) = s.revolved_radii();
+            let (center, axis) = (frame.origin(), frame.axis());
+            let ((h0, w0), (h, w)) = (
+                axial_radial(root, center, axis),
+                axial_radial(p, center, axis),
+            );
+            let (w_hat, rho0) = w0.direction_and_length();
+            let rho = w.norm();
+            (two * (rho0 - major_radius) * (rho - w.dot(w_hat))
+                + (rho - rho0).powi(2)
+                + (h - h0).powi(2))
+                / (two * minor_radius)
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            let form = |x| StretchedForm::elliptic(frame, section, x);
+            implicit_residual(s, p) - form(p).climb_from(&form(root), p - root)
+        }
+        Surface::Spheroid { frame, radii } => {
+            let form = |x| StretchedForm::spheroid(frame, radii, x);
+            implicit_residual(s, p) - form(p).climb_from(&form(root), p - root)
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => poison(),
     }
 }
 
@@ -881,12 +962,16 @@ pub struct ConicForm<T: Real> {
     /// `F` along the conic.
     pub f: geom::ConicPoly<T>,
     /// The length the m² form is divided by: `2r` on a sphere or a wall,
+    /// `2a²/m` on a spheroid of equatorial radius `a` and lesser radius `m`,
     /// the carrier's reach from the apex on a cone.
     pub per: T,
     /// A floor on `|F| / |res|` along the carrier, `res` the surface's
-    /// [`implicit_residual`]: `1` on a sphere or a wall, where `F` IS the
-    /// residual. Its ceiling is `1` on every kind, so `|F| ≤ |res|`
-    /// everywhere and a definite sign of `F` is the residual's.
+    /// [`implicit_residual`], a spheroid's the distance from it: `1` on a
+    /// sphere or a wall, where `F` IS the residual, and
+    /// [`conic_spheroid_form`] and [`conic_cone_form`] state theirs. Its
+    /// ceiling is `1` on every kind, so `|F| ≤ |res|` (on a spheroid to first
+    /// order in the distance over the radius, as a sphere's residual is of
+    /// its distance) and a definite sign of `F` is the residual's.
     pub floor: T,
 }
 
@@ -899,15 +984,19 @@ fn quadric_form<T: Real>(
     axis: Option<geom_core::UnitVec3<T>>,
 ) -> ConicForm<T> {
     let per = T::from_f64(2.0) * r;
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let r2 = Rounded::exact(r).square();
-    let square = conic.position().squared_distance(origin, axis);
-    let f = canonical_form::round(r2, &square, &Unweighted).divided(per);
     ConicForm {
-        f,
+        f: round_form(&conic.position().squared_distance(origin, axis), r, per),
         per,
         floor: T::one(),
     }
+}
+
+/// `(square − r²)/per`, `square` a point's squared distance from what the
+/// surface is round about, along a conic.
+fn round_form<T: Real>(square: &geom::ConicPoly<T>, r: T, per: T) -> geom::ConicPoly<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let r2 = Rounded::exact(r).square();
+    canonical_form::round(r2, square, &Unweighted).divided(per)
 }
 
 /// [`ConicForm`] of `conic` against the wall `(origin, w_axis,
@@ -930,6 +1019,35 @@ pub fn conic_sphere_form<T: Real>(
     s_radius: T,
 ) -> ConicForm<T> {
     quadric_form(conic, s_center, s_radius, None)
+}
+
+/// [`ConicForm`] of `conic` against the spheroid of `radii` about
+/// `(centre, axis)`: `(|⊥q|² + (a/c)²·(q·â)² − a²)·m/2a²`, `q = C(θ) −
+/// centre` and `m` the lesser radius. It is the residual of the sphere of
+/// radius `m` at the point's image there ([`geom::ToSphere`]), and not the
+/// spheroid's [`implicit_residual`].
+///
+/// The map draws points together, by `m` over the greater radius at most.
+/// So how far an image stands off the sphere is at most how far its point
+/// stands off the spheroid, and at least that times
+/// [`ConicForm::floor`], the ratio.
+#[must_use]
+pub fn conic_spheroid_form<T: Real>(
+    conic: &dyn Conic<T>,
+    (centre, axis): (Point3<T>, geom_core::UnitVec3<T>),
+    radii: geom::SpheroidRadii<T>,
+) -> ConicForm<T> {
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let per = T::from_f64(2.0) * a * (a / radii.least());
+    let position = conic.position();
+    let across = position.squared_distance(centre, Some(axis));
+    let along = position.height(centre, axis.get()).square();
+    let square = FormTerm::plus(&across, &along.divided((c / a).powi(2)));
+    ConicForm {
+        f: round_form(&square, a, per),
+        per,
+        floor: radii.least() / a.max(c),
+    }
 }
 
 /// [`ConicForm`] of `conic` against the cone `(apex, c_axis,
@@ -982,8 +1100,10 @@ pub fn conic_cone_form<T: Real>(
 /// **A bound on a conic's chart form `|f|` over its whole turn**, in the
 /// form's own units, which the projected row converts to metres
 /// (`pcurve_cache::projected::Meters`): on a sphere or a wall
-/// `|⊥(p − o)|² − r²` (m²), on an elliptic cylinder its round image's
-/// ([`crate::RoundWall::of`]), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
+/// `|⊥(p − o)|² − r²` (m²), on a spheroid the sphere's of radius `a` with
+/// heights scaled by `a/c` (m², [`conic_spheroid_form`]), on an elliptic
+/// cylinder its round image's ([`crate::RoundWall::of`]), on a cone
+/// `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
 /// on a torus `F` (m⁴, [`ConicTorusForm`]). Each is the form's range over
 /// the turn ([`geom::ConicPoly::range_over_turn`]), which holds every
 /// coefficient's rounding and the evaluation's: on a quadric times
@@ -991,7 +1111,7 @@ pub fn conic_cone_form<T: Real>(
 /// [`conic_cone_form`]), on a torus as it stands ([`conic_torus_form`]).
 /// The charge is what makes the bound hold at `f64`: the torus's
 /// degree-four form cancels to `R⁴·ε` of its terms, which is `R²·ε/r`
-/// in metres. `None` off those five kinds.
+/// in metres. `None` off those kinds.
 #[must_use]
 pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
     let sup = |f: &geom::ConicPoly<T>| {
@@ -1004,6 +1124,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             let center = frame.origin();
             quadric(conic_sphere_form(conic, center, radius.get()))
         }
+        Surface::Spheroid { frame, radii } => quadric(conic_spheroid_form(
+            conic,
+            (frame.origin(), frame.axis_unit()),
+            radii,
+        )),
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
             quadric(conic_cylinder_form(
@@ -1045,7 +1170,6 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             lo.abs().max(hi.abs()) * section.greatest().powi(2)
         }
         Surface::Plane { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
@@ -1292,6 +1416,103 @@ mod tests {
 
     fn dyadic_vec(v: [f64; 3]) -> [Dyadic; 3] {
         v.map(d)
+    }
+
+    /// **The bend is what the residual's linear part leaves out**, on
+    /// every kind that has one, from a root on the carrier to points a
+    /// thousandth of it to three times it away, across the axis and past
+    /// the apex among them. *Breaks if* a kind's closed form is not its
+    /// residual's.
+    #[test]
+    fn the_bend_is_the_residuals_remainder() {
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.5),
+            Vec3::new(1.0, 2.0, 2.0) / 3.0,
+            Vec3::new(2.0, 1.0, -2.0) / 3.0,
+        );
+        let r = |x| geom::Radius::fixture(x, tol);
+        let kinds: [Surface<f64>; 8] = [
+            Surface::Plane { frame },
+            Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::new(r(2.0), r(1.2)),
+            },
+            Surface::Sphere {
+                frame,
+                radius: r(2.0),
+            },
+            Surface::Cylinder {
+                frame,
+                radius: r(2.0),
+            },
+            Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(0.5))),
+            Surface::Cone(geom::Cone::at_circle(
+                frame,
+                r(1.5),
+                geom::ConeSlope::fixture(0.5),
+            )),
+            Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(2.0, 1.2, tol),
+            },
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+            },
+        ];
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x5eed);
+        for surface in &kinds {
+            let (mut read, mut most) = (0, 0.0_f64);
+            for _ in 0..2_000 {
+                let mut unit = || rng.range(-1.0, 1.0);
+                let start = frame.origin() + Vec3::new(unit(), unit(), unit()) * 4.0;
+                let way = Vec3::new(unit(), unit(), unit()).normalize();
+                // Down the residual's own gradient to the carrier.
+                let mut root = start;
+                for _ in 0..60 {
+                    root = root
+                        - implicit_gradient(surface, root).normalize()
+                            * implicit_residual(surface, root);
+                }
+                let on = implicit_residual(surface, root).abs();
+                if on.is_nan() || on > 1e-13 {
+                    continue;
+                }
+                for reach in [1e-3, 0.1, 1.0, 3.0, 9.0] {
+                    let p = root + way * reach;
+                    let linear = implicit_gradient(surface, root).dot(p - root);
+                    let owed = implicit_residual(surface, p) - linear;
+                    let bend = implicit_bend(surface, root, p);
+                    assert!(
+                        (bend - owed).abs() < 1e-12 * (1.0 + reach * reach),
+                        "{surface:?} from {root:?} to {p:?}: {bend:e}, owed {owed:e}"
+                    );
+                    most = most.max(bend.abs());
+                    read += 1;
+                }
+            }
+            assert!(read > 5_000, "{surface:?}: {read} read");
+            assert_eq!(most > 1.0, !matches!(surface, Surface::Plane { .. }));
+        }
+    }
+
+    /// **The bend is poison where the gradient is**: from a cone's apex
+    /// and from a point of a torus's axis.
+    #[test]
+    fn the_bend_is_poison_from_a_singular_point() {
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let cone: Surface<f64> =
+            Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(0.5)));
+        let torus = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+        };
+        for s in [cone, torus] {
+            let p = Point3::new(1.0, 0.0, 0.5);
+            assert!(implicit_bend(&s, Point3::origin(), p).is_nan(), "{s:?}");
+        }
     }
 
     /// **The running bounds hold against the exact factored form.** On

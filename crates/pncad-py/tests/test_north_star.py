@@ -1466,19 +1466,38 @@ class TestPlate(unittest.TestCase):
 
     def test_the_loop_set_is_validated_kernel_side(self):
         """Nothing about the loop SET is pre-checked at the boundary.
-        Two disjoint circles are not an outline and its hole, and the
-        refusal is the kernel's own profile validation reaching Python
-        typed, when the profile evaluates: the edit door reads no
-        value."""
+        Circles that cross bound no region, and the refusal is the
+        kernel's own profile validation reaching Python typed, when the
+        profile evaluates: the edit door reads no value."""
         doc = Doc()
         profile = doc.insert(
             Node.profile(
-                [circle((0 * m, 0 * m), 1 * m), circle((5 * m, 0 * m), 1 * m)],
+                [circle((0 * m, 0 * m), 1 * m), circle((1 * m, 0 * m), 1 * m)],
             )
         )
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(profile)
         self.assertEqual(caught.exception.kind, "profile")
+        self.assertEqual(caught.exception.inner_kind, "non_simple")
+
+    def test_circles_apart_are_regions_of_one_profile(self):
+        """Circles that stand apart, and one inside a hole, are one
+        profile: one extrude builds a solid of each region."""
+        doc = Doc()
+        profile = doc.insert(
+            Node.profile(
+                [
+                    circle((0 * m, 0 * m), 1 * m),
+                    circle((5 * m, 0 * m), 3 * m),
+                    circle((5 * m, 0 * m), 2 * m),
+                    circle((5 * m, 0 * m), 1 * m),
+                ],
+            )
+        )
+        pegs = doc.insert(Node.extrude(profile, Formula.length_in(0.5, m)))
+        self.assertAlmostEqual(
+            volume_of(doc, pegs), 0.5 * math.pi * (1 + 9 - 4 + 1), delta=1e-9
+        )
 
 
 class TestAz(unittest.TestCase):
@@ -4526,6 +4545,10 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # as a node, and a profile carried along one. The positive
         # forms are `tests/test_path_sweep.py`, `TestKlein`'s loop and
         # `TestSDuct`.
+        #
+        # `releases` and `least_draft` are the two claims about a mould
+        # (DRAFT-DESIGN DR6). The positive form is
+        # `tests/test_mould_claims.py`.
         self.assertEqual(
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
@@ -4535,8 +4558,8 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
-                "linear_pattern", "loft", "measure", "mirror", "path", "place",
-                "polygon", "profile", "revolve", "shell",
+                "least_draft", "linear_pattern", "loft", "measure", "mirror", "path", "place",
+                "polygon", "profile", "releases", "revolve", "shell",
                 "space", "split", "subtract", "sweep", "tube", "union",
             ],
         )

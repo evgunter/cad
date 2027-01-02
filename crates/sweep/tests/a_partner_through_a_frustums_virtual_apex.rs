@@ -648,20 +648,20 @@ fn meridian_depth(poly: &[(f64, f64)], p: Point3<f64>) -> f64 {
     if inside { best } else { -best }
 }
 
-/// **A rod through a grooved cone's apex builds every op, but on the axes
-/// at `ε = 1e-6`**: the grooved cone ([`GROOVED`]) against the node's rod
-/// of [`RODS`], whole, on the axes and turned, in both member orders. The
-/// face above the groove reaches the apex, a node of the two surfaces
-/// there, so its pair is cut by its cover's ball alone; the face below
-/// the groove is a frustum's, `ConeStance::Clear`. On the axes at
-/// `ε = 1e-6` every op refuses at the march's open end: a step from
-/// `1.08e-3` inside the cover's ball lands `3.8e-6` past its sphere, in
-/// the band (`Escalated { BranchOpenEnd }`), where main, whose march ends
-/// at the operation's ball, builds. Filed
-/// (`work/sectcone/a-cone-pairs-march-step-landing-in-band-past-its-exits-sphere-escalates.md`).
+/// **A rod through a grooved cone's apex builds every op**: the grooved
+/// cone ([`GROOVED`]) against the node's rod of [`RODS`], whole, on the
+/// axes and turned, in both member orders. The face above the groove
+/// reaches the apex, a node of the two surfaces there, so its pair is cut
+/// by its cover's ball alone; the face below the groove is a frustum's,
+/// `ConeStance::Clear`. Before main's march ended a branch at its exit's
+/// sphere by a structure test (PR 12424), on the axes at `ε = 1e-6` every
+/// op refused at the march's open end: a step from `1.08e-3` inside the
+/// cover's ball landed `3.8e-6` past its sphere, in the band
+/// (`work/sectcone/a-cone-pairs-march-step-landing-in-band-past-its-exits-sphere-escalates.md`,
+/// closed). Red where a step landing past the exit's sphere is read as in
+/// band again.
 #[test]
-fn a_rod_through_a_grooved_cones_apex_builds_every_op_but_at_one_band() {
-    let tol = Tol::witness();
+fn a_rod_through_a_grooved_cones_apex_builds_every_op() {
     let (x0, y0) = RODS[1].1;
     let rho = x0.hypot(y0 - APEX_Y);
     let (vi, err) = rod_in_revolved(
@@ -676,33 +676,13 @@ fn a_rod_through_a_grooved_cones_apex_builds_every_op_but_at_one_band() {
         let g = revolved(&GROOVED, &pose, "the grooved cone");
         let inv = pose.inverse();
         let (rod, sr, vr) = rod_over((x0, y0), (-ROD_HALF, ROD_HALF), &pose);
-        let refuses = where_ == "on the axes" && tol.eps() >= 1e-6;
         every_op_is(
             &format!("the grooved cone × the rod (node), {where_}"),
             (&g, &|q| meridian_depth(&GROOVED, inv.transform_point(q))),
             (&rod, &|q| sr.depth(q)),
             (vg, vr, vi),
             (&pose, 10.0 * err + 1e-7, 2.1),
-            &|_| {
-                if refuses {
-                    Outcome::Refuses("the march's open end in band", |e| {
-                        matches!(
-                            e,
-                            BooleanError::GermSectionUnbuilt {
-                                why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
-                                    geom_brep::SsiError::Escalated {
-                                        decision: geom_brep::TraceDecision::BranchOpenEnd,
-                                        ..
-                                    }
-                                )),
-                                ..
-                            }
-                        )
-                    })
-                } else {
-                    Outcome::Builds
-                }
-            },
+            &|_| Outcome::Builds,
         );
     }
 }

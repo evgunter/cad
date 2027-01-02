@@ -119,7 +119,7 @@ use super::{
 };
 use crate::aperture::decided_open;
 use crate::intersect::SectionError;
-use crate::{ExtentBall, Reach};
+use crate::{ExtentBall, Reach, SectionDomain};
 
 geom_core::decisions! {
     /// **The questions a cone pair's pose decides.**
@@ -235,7 +235,9 @@ pub enum ConeStance<T: Real> {
 }
 
 /// **The region a cone pair's pose is read over** (C3): the ball its
-/// sweep cuts the section by and its march ends at, and, where its reader
+/// clauses are levered across, the ball its sweep cuts the section by and
+/// its march ends at (its domain: that ball, or a wider one,
+/// [`crate::section_domain`]), and, where its reader
 /// holds the region the pair's own faces can share
 /// ([`Reach::Region`], [`super::pair_section_over`]), that cover, read as
 /// plane × cone reads it. Each clause is levered at the cover's own
@@ -248,16 +250,19 @@ pub enum ConeStance<T: Real> {
 #[derive(Clone, Debug)]
 pub(crate) struct Over<T: Real> {
     ball: ExtentBall<T>,
+    /// The ball the section is listed over.
+    domain: SectionDomain<T>,
     /// The cover, as a [`Reach::Region`].
     cover: Option<Reach<T>>,
 }
 
 impl<T: Decide> Over<T> {
     /// Over `reach`: a ball's own, or a cover with its ball
-    /// ([`Reach::ball`]).
-    fn of(reach: &Reach<T>) -> Self {
+    /// ([`Reach::ball`]), the section listed over `domain`.
+    fn of(reach: &Reach<T>, domain: SectionDomain<T>) -> Self {
         Self {
             ball: reach.ball(),
+            domain,
             cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
         }
     }
@@ -267,6 +272,7 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
+            domain: ball.into(),
             cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
         }
     }
@@ -315,7 +321,7 @@ impl<T: Decide> Over<T> {
             return false;
         }
         let point = super::cylinders::Occupant::point(apex);
-        super::cylinders::placement(point, self.ball, band) == RegionPlacement::Outside
+        super::cylinders::placement(point, self.domain, band) == RegionPlacement::Outside
             || self
                 .stations(apex, axis, band)
                 .is_some_and(|[lo, hi]| lo.apex_past || hi.apex_past)
@@ -672,7 +678,7 @@ pub(super) fn parallel_plane<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<ParallelPlane<T>, SectionError> {
-    let over = Over::of(&Reach::Ball(region));
+    let over = Over::of(&Reach::Ball(region), region.into());
     let (Some(one), Some(two)) = (carrier(a, &over, band)?, carrier(b, &over, band)?) else {
         return Err(SectionError::WrongLane {
             expected: "two cones of one aperture on parallel axes",
@@ -738,20 +744,22 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
-        Self::decide_over(a, b, &Reach::Ball(region), band)
+        Self::decide_over(a, b, &Reach::Ball(region), region.into(), band)
     }
 
     /// **[`Self::decide`] over the region its reader holds** ([`Reach`]):
     /// a ball, or the cover of where the pair's own faces can share
-    /// ([`super::pair_section_over`]), read as [`Over`] reads it.
+    /// ([`super::pair_section_over`]), read as [`Over`] reads it, the
+    /// section listed over `domain` ([`crate::section_domain`]).
     ///
     /// # Errors
     ///
     /// As [`Self::decide`].
-    pub fn decide_over(
+    pub(crate) fn decide_over(
         a: &Surface<T>,
         b: &Surface<T>,
         region: &Reach<T>,
+        domain: SectionDomain<T>,
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
@@ -762,7 +770,7 @@ impl<T: Decide> ConeRuledPose<T> {
             | (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
-        Some(Self::decide_read(a, b, Over::of(region), band))
+        Some(Self::decide_read(a, b, Over::of(region, domain), band))
     }
 
     /// **Decides the pose of a cone and a sphere**, `a` and `b` in either
@@ -1223,9 +1231,8 @@ impl<T: Decide> ConeRuledPose<T> {
         (&self.first, &self.second)
     }
 
-    /// **The ball of the region the pose was read across**: the ball the
-    /// sweep cuts the section by and the march ends at, with the window
-    /// where the pose was read over a cover ([`Self::window`]).
+    /// **The region the pose was read across**: the ball its angles are
+    /// levered at, with the cover where the pose was read over one.
     pub fn region(&self) -> ExtentBall<T> {
         self.over.ball
     }
@@ -1236,6 +1243,13 @@ impl<T: Decide> ConeRuledPose<T> {
     /// at a node at the apex, whose arcs leave it on both nappes.
     pub(crate) fn window(&self) -> Option<Window<T>> {
         self.ruled.window
+    }
+
+    /// **The ball the section is listed over**, which the sweep cuts it by
+    /// and the march ends at: the region, or a wider one
+    /// ([`crate::section_domain`]).
+    pub fn domain(&self) -> SectionDomain<T> {
+        self.over.domain
     }
 
     /// How the ruled cone's apex stands to the partner.
@@ -1488,11 +1502,10 @@ pub(crate) fn cone_ruled<T: Decide>(
     mut pose: ConeRuledPose<T>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let region = pose.over.ball;
     let apex = pose.ruled.apex.projected();
     let mut decided = Vec::new();
     let mut listed = Vec::new();
-    let within = region.projected();
+    let within = pose.over.domain.projected();
     let window = pose.ruled.window.map(|w| w.projected());
     // Inside the domain the sweep reads, its ball and its window: where a
     // point it finds (a touch, the apex's passes) stands among the arcs it
@@ -1560,7 +1573,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets => {
             let swept = ruling::sweep_about(
                 &pose.ruled.projected(),
-                region.projected(),
+                within,
                 band,
                 about.map(|f| f.projected()),
             )?;
@@ -1593,7 +1606,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             });
             let divided = ruling::sweep_divided(
                 &pose.ruled.projected(),
-                region.projected(),
+                within,
                 band,
                 about.map(|f| f.projected()),
             )?;
@@ -2235,10 +2248,8 @@ mod wall_rows {
             geom::Frame::new(Point3::new(0.1, -1.5, 0.1), Vec3::unit_y(), Vec3::unit_x()),
             geom::ConeSlope::fixture_half_angle(0.1),
         ));
-        let region = super::Over::of(&crate::Reach::Ball(ExtentBall::fixture(
-            Point3::origin(),
-            2.5,
-        )));
+        let ball = ExtentBall::fixture(Point3::origin(), 2.5);
+        let region = super::Over::of(&crate::Reach::Ball(ball), ball.into());
         let band = Band::linear(tol).unwrap();
         let cone = super::carrier(&cone, &region, band).unwrap().unwrap();
         for wall in [
@@ -2304,7 +2315,7 @@ mod cover_rows {
     }
 
     fn pose(reach: &Reach<f64>, partner: &Surface<f64>) -> ConeRuledPose<f64> {
-        match ConeRuledPose::decide_over(&cone(), partner, reach, band()) {
+        match ConeRuledPose::decide_over(&cone(), partner, reach, reach.ball().into(), band()) {
             Some(Ok(ConeRead::Pose(pose))) => pose,
             other => panic!("a cone × wall pose: {other:?}"),
         }

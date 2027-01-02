@@ -279,12 +279,16 @@ accounting of the whole domain shows that none was missed.
   (`work/sectcone/the-sectors-read-a-plane-cone-pair-at-their-own-window.md`)
   and the interior-loop guard
   (`work/sectcone/the-guard-reads-plane-cone-on-its-own-classifier.md`).
-  *Not yet*: the box a caller hands to the search in space
-  can still cut a branch
-  (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
   (C5). Where a spline takes part, its boundary is solved first. Those
-  crossings, and nodes, are the only ends that a branch can have.
+  crossings, and nodes, are the only ends that a branch can have. Two
+  analytic surfaces whose ball holds their section have no boundary to
+  meet, and a branch that the region cuts ends where it crosses the
+  region's ball, wherever the march's steps happened to land. The ball
+  that cuts a section is not what its pose is levered at: a caller that
+  reads the section near one edge, whose own ball the edge touches, may
+  list it over a wider one (`section_domain`), and the levers stay the
+  edge's.
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
@@ -405,8 +409,8 @@ returns. A curve that no route can image refuses where the body is made.
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
   general lane, and a curve on a spheroid has an image only where it is a
-  parallel or a meridian of it
-  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`).
+  conic
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -681,9 +685,18 @@ it, and answers where they meet.
   and at a fine tolerance a shallow corner's own crossing is stored past the
   band of it, and is named or refused
   ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
-  and over a box a sound corner near a tangent refuses, where its root comes out
-  wider than the band
+  and over a box a sound corner near a tangent, but no smooth joint of a line and a
+  conic, refuses where its root comes out wider than the band
   ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
+- **Over a box, where two spans share an end is what their holder says of it**, and the
+  reader takes it: each carrier's own end within so many of the band's zeros of the one
+  point, at every member. The numbers say it only to the width of the box. An edge's
+  certificate says it of its vertices (`Span::joined`), a cut of one curve is one point of
+  it (`Span::ending_at_cut`), and a sketch's segment passes on what its own checks showed
+  (`SketchSpan::landing_within`; `crates/profile/src/seg.rs`, `Landed`). Nothing behind
+  those doors reads it again, so a figure that is too small is a pair wrongly found clear,
+  and whoever states one decides it first. A span read off a surface's chart carries none
+  of it (`SketchSpan::charted`), and is read from the numbers.
 - **Two edges on one curve are one run, whatever nets they are stored
   on**, decided once by a bound that holds all along the run and by no
   search. The run's ends are the edges' own ends, each with its foot on the
@@ -856,8 +869,8 @@ The fourth has one question and one answer, for every reader:
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), any but a
-  line against a spheroid face
-  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`),
+  line, a circle and an ellipse against a spheroid face
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
   and against an elliptic cylinder's face a touch of a circle or an ellipse,
   whose roots are read, and any span of a spline or a spiric
   (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
@@ -869,6 +882,8 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
+- a conic's run on a spheroid, whose end is read by its chord alone
+  (`work/ovoid/a-conics-run-on-a-spheroid-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).

@@ -95,6 +95,9 @@ UNHASHABLE = {
     "`WrittenLength`, which folds `-0.0` and hashes",
     "Angle": "by design: `Length`'s reason, for the angle newtype; "
     "`WrittenAngle` is the authored record that keys",
+    "ThreadTable": "by design: `editor_core::ThreadTable` derives "
+    "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
+    "document holds a table as a variable, which is the key",
     "AnalysisPolicy": "by design: `editor_core::AnalysisPolicy` derives "
     "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
     "policy is an argument to one run (E2: request configuration, never "
