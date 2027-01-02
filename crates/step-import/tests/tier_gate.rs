@@ -339,11 +339,11 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
     // -- the gripper trigger's section edges ---------------------------
-    // At ambient 1e-6 the march of `#351`'s section cannot tell whether it
-    // has left the ball that ends at the edge itself (the row the custom
-    // shaft names below).
+    // Its section edges are read at every ε: each march ends where its curve
+    // crosses the ball that ends at the edge. The file then stops at an edge
+    // that is shorter than its band at any of them.
     (GRIPPER_TRIGGER, "1e-9", "file", Refused(ENDS_AT_ONE_POINT)),
-    (GRIPPER_TRIGGER, "1e-6", "file", Refused(MARCH_EXIT_IN_BAND)),
+    (GRIPPER_TRIGGER, "1e-6", "file", Refused(ENDS_AT_ONE_POINT)),
     (GRIPPER_TRIGGER, "least", "file", Refused(ENDS_AT_ONE_POINT)),
     // -- the custom shaft's 0.1 mm hole --------------------------------
     // At ambient 1e-6 the hole is a hundred bands across, and its loop
@@ -413,7 +413,6 @@ const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigge
 /// (`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
 const ENDS_AT_ONE_POINT: &str =
     "entity #422: a LINE edge whose end projects at or before its start";
-const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";

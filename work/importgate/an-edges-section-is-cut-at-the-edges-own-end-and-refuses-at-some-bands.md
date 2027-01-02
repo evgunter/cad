@@ -58,6 +58,17 @@ refuses at the march's exit.
 Both files get past these edges at each ε above, with the pose levers still
 read off the edge's own region.
 
+## 2026-12-26: the march's exit is answered (`ssi/region-bounds-the-search`)
+
+A march ends at the crossing of the ball, wherever its steps land, and
+decides no margin there, so "whether the march ... has gone past the
+edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
+gone). What is left of this row is the sweep cell (`ruling_cut`).
+At the three ε that `tier_gate.rs` runs, the gripper now gets past these edges
+and stops at a later one, a line shorter than its band
+(`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`),
+and the shaft refuses as before. The other ε have not been measured again.
+
 `shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
 default band: a run of radius 10 mm less a through hole of radius 1.5 mm
 crossing it at 25 degrees, both seams at 0, written to STEP and read back,
