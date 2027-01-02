@@ -8,7 +8,7 @@ priority: P0
 cost: H
 ---
 
-`topo::star` cuts every corner of half a turn or more, so that each piece is
+For the Boolean `topo::star` cuts every corner of half a turn or more, so that each piece is
 convex: at its bisector on the walk (`star/walk.rs`), and again by `place()`
 (`star/place.rs`) in the widest gap that its neighbours leave. The cut is no
 edge of either solid. The readings that it is asked for stand on the record,
@@ -27,6 +27,12 @@ lie on one side of the partner's plane, whether the corner is over half a turn,
 say how often the plane crosses it. The split first, then the pierce, then
 vertex against vertex. `place()` and the walk's bisectors go.
 
+**The split is done**, and `vertex_section` with it: they read the star's own
+edges (`Star::undivided`), and what a corner passes between two of them
+(`corner_pass`). So there are two readings of a corner in the tree until
+the pierce and vertex against vertex follow. `corner_pass` is the design
+and `Star::walk`, `Star::refine` and `star::place()` are not.
+
 It holds the cause of the P0 row
 [a corner's divider along the partner's edge](../splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md),
 whose ball at the least ε is to be run on it.
@@ -37,8 +43,8 @@ Read off the code (the lane of PR 11794, 2026-12-27). Not every caller was
 traced.
 
 - **The two ends' sides stand for the inside** (`sector_shape`, "Why convex
-  subdivision"): `star::cuts` for the split and the pierce,
-  `vertex_section::entered_faces`, the pair search's codes. Of an undivided
+  subdivision"): `star::cuts` for the pierce, the pair search's codes. The
+  split and `vertex_section::entered_faces` read whole corners. Of an undivided
   corner over half a turn whose two ends read alike, both crossings are missed.
 - **`sectors::within` and `within_signs`** (`WithinSectorRead::Within`), read
   by `rays_within`, `insert::germ_dir` and `record_germ_dir`: "left of the
@@ -58,7 +64,8 @@ traced.
 ## Who still reads a corner's span at a face that touches itself
 
 There a corner spans directions that its face does not hold
-(`boolean::pinch`). Read off the code on 2026-12-27, one line each:
+(`boolean::pinch`). Read off the code on 2026-12-27, one line each. All of them
+are the Boolean's, and the split's undivided corners take none away:
 
 | Reader | At such a face |
 |---|---|

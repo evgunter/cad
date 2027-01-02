@@ -91,10 +91,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// The edge's other end.
         far: Point3<T>,
     },
-    /// A probe direction with no edge behind it, levered at a read of
-    /// the consumed extent (`geom_brep::Reach`): a hand-stated row's
-    /// probe, a straight ray.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// A straight ray with no edge behind it, levered at how far it is read:
+    /// the split plane's extremal ruling inside a corner at a cone's apex, and a
+    /// hand-stated row's probe.
     Extent(geom_core::Lever<T>),
     /// A curved edge — a conic, a spiric or a spline: its departure
     /// tangent at the base vertex, levered at the edge's own extent,
@@ -387,14 +386,45 @@ impl<T: geom_core::Real> FaceBend<T> {
         }
     }
 
+    /// The matrix `M` in space and the factor `k` for which `k·(d·M·d)` is
+    /// [`Self::section`] along every tangent `d`; `None` on a spline face.
+    pub(crate) fn form(self, n: Vec3<T>) -> Option<(Mat3<T>, T)> {
+        match self {
+            Self::Plane => {
+                let none = Vec3::zero();
+                Some((Mat3::from_cols(none, none, none), T::one()))
+            }
+            Self::Implicit {
+                gradient, hessian, ..
+            } => Some((
+                hessian,
+                geom_brep::graph_acceleration(T::one(), gradient, n),
+            )),
+            Self::Fitted => None,
+        }
+    }
+
     /// The length the face's bend is read over: its smallest radius of
     /// curvature, `None` on a plane or a spline face.
-    fn radius(self) -> Option<T> {
+    pub(crate) fn radius(self) -> Option<T> {
         match self {
             Self::Implicit { radius, .. } => Some(radius),
             Self::Plane | Self::Fitted => None,
         }
     }
+}
+
+/// The arm that a reading over `reach` is taken at beside bends of the `radii`
+/// given: the shortest of them all.
+pub(crate) fn arm_within<T: geom_core::Real>(
+    radii: [Option<T>; 2],
+    reach: geom_core::Lever<T>,
+) -> geom_core::Lever<T> {
+    radii
+        .into_iter()
+        .flatten()
+        .map(geom_core::Lever::curvature_radius)
+        .fold(reach, geom_core::Lever::min)
 }
 
 #[cfg(test)]
@@ -1316,11 +1346,7 @@ impl<T: Decide> Tie<T> {
             // A chart's bend is fitted, which this order does not read.
             Some(ChargeLever::Bound(_)) => return uncertified,
         };
-        let arm = [lever, face.bend.radius()]
-            .into_iter()
-            .flatten()
-            .map(geom_core::Lever::curvature_radius)
-            .fold(reach.lever(), geom_core::Lever::min);
+        let arm = arm_within([lever, face.bend.radius()], reach.lever());
         geom_brep::parting_arm(arm.length(), band).map_err(ReadFault::Parting)?;
         let bend = own - n * section;
         // A charge tie's jet stands on its parting: where the bound's

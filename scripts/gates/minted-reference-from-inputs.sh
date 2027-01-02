@@ -32,6 +32,9 @@
 #   topo/src/cover.rs             a sphere zone's normal-plane frame,
 #                                 read only through the norm of a
 #                                 direction's components in it;
+#   topo/src/link/forms.rs        the two axes that a second form is read
+#                                 along: its extremes and its lines are the
+#                                 form's own, whichever axes;
 #   topo/src/side_reader.rs       a ray's aim, which no output keeps;
 #   geom-brep/src/curve_face/line_quadric.rs  a cone handed to the
 #                                 within-band reader, which reads it by
@@ -67,6 +70,7 @@ BASIS_HOMES=(
   crates/geom-brep/src/curve_face/conic_oracle.rs
   crates/topo/src/boxes.rs
   crates/topo/src/cover.rs
+  crates/topo/src/link/forms.rs
   crates/topo/src/side_reader.rs
   crates/geom-brep/src/curve_face/line_quadric.rs
   crates/topo/src/boolean/section_cert.rs

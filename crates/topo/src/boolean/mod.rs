@@ -1071,7 +1071,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::vertex_section::VertexSectionRead as R;
         return Some(match read {
             R::Side => Coincide::VertexOnSection.subject(),
-            R::Sine | R::SineStraddle => {
+            R::Sine
+            | R::SineStraddle
+            | R::Along
+            | R::AlongStraddle
+            | R::Bearing
+            | R::BearingStraddle
+            | R::Sweep
+            | R::SweepStraddle => {
                 "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
             }
         });

@@ -1332,7 +1332,9 @@ pub(crate) struct Bound<T: Real> {
 
 pub(crate) mod arc;
 mod dir;
+pub(crate) mod forms;
 pub(crate) use dir::Dir;
+pub use forms::FormRead;
 
 /// A plain reading on `band`, for a caller outside the link's own readings
 /// ([`arc::arcs`]).
@@ -7250,6 +7252,8 @@ mod arc_rows;
 mod cone_oracle;
 #[cfg(test)]
 mod dir_fuzz;
+#[cfg(test)]
+mod forms_rows;
 #[cfg(test)]
 mod oracle_rows;
 #[cfg(test)]

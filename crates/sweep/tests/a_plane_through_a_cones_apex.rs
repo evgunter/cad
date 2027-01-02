@@ -183,9 +183,7 @@ fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> 
 /// The variant name of a refusal [`near_tangent`] names.
 fn refusal_name(e: &SplitError) -> Option<&'static str> {
     match e {
-        SplitError::Reduce(SplitReduceError::ConsecutiveOnSectors { .. }) => {
-            Some("ConsecutiveOnSectors")
-        }
+        SplitError::Reduce(SplitReduceError::SliverSector { .. }) => Some("SliverSector"),
         SplitError::Reduce(SplitReduceError::CrossingEscalated { .. }) => Some("CrossingEscalated"),
         SplitError::Reduce(SplitReduceError::SectionGermsEscalated { .. }) => {
             Some("SectionGermsEscalated")
@@ -339,6 +337,74 @@ fn a_plane_grazing_a_conical_pit_through_its_apex_refuses_the_knife_edge() {
                     Ok(geom::SurfaceKind::Cone),
                     "{what}: names the pit's wall"
                 );
+            }
+        }
+    }
+}
+
+/// **A flanged cone, a milliradian off tangency along its seam.** The cone of
+/// [`near_tangent`]'s poses stands on a drum whose flange is past the plane, so
+/// the body is on both sides and the split reads the graze. At ε 1e-6 the base
+/// circle leaves the seam's foot by a tangent that rises off the plane, and
+/// bends back to it within the band. The foot is read by the tangent, the
+/// circle's second meeting is the foot's own, and the crossing at the foot has
+/// no partner
+/// (`work/pointlink/an-edge-whose-crossing-is-joined-to-its-end-is-on-one-side-for-its-vertex-and-another-for-the-join.md`).
+/// The refusal names the foot. At the finer ε the plane is off the cone, and both
+/// sides have a body.
+#[test]
+fn a_flanged_cone_grazed_within_the_band_refuses_at_the_seams_foot() {
+    let tol = Tol::witness();
+    for deg in [30.0_f64, 45.0] {
+        let r = deg.to_radians().tan();
+        let profile = [
+            (0.0, -2.0),
+            (5.0, -2.0),
+            (5.0, -1.0),
+            (r, -1.0),
+            (r, 0.0),
+            (0.0, 1.0),
+        ];
+        let lp = bulge_loop(
+            profile
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                .collect(),
+        );
+        let vp = Profile::new(SketchPlane::xy(), vec![lp])
+            .validate(tol)
+            .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        };
+        let body = sweep::revolve(&vp, axis, sweep::Revolution::Full, tol)
+            .unwrap()
+            .body;
+        let body = sweep::test_support::finished("the flanged cone", body, tol);
+        for pose in poses(r) {
+            if !pose.near_tangent || pose.theta != 0.0 {
+                continue;
+            }
+            let plane = topo::test_support::split_plane(pose.foot, pose.normal, tol);
+            let what = format!("α = {deg}°, {}", pose.label);
+            match split(&body, &plane, tol) {
+                Err(SplitError::Reduce(SplitReduceError::SliverSector { vertex, .. })) => {
+                    assert_eq!(tol.eps(), 1e-6, "{what}: a sliver within the band");
+                    let named = body.vertex_points().find(|&(v, _)| v == vertex);
+                    let (_, at) = named.expect("the refusal's vertex");
+                    assert!((at - pose.foot).norm() < 1e-9, "{what}: at {at:?}");
+                }
+                // The section read off the apex, as in `near_tangent`.
+                Err(SplitError::Reduce(SplitReduceError::ApexSection { .. })) => {
+                    assert_eq!(tol.eps(), test_utils::least_eps(), "{what}");
+                }
+                Ok(cut) => {
+                    assert!(tol.eps() < 1e-6, "{what}: answered");
+                    let both = [&cut.above, &cut.below].map(|part| part.body().is_some());
+                    assert_eq!(both, [true, true], "{what}");
+                }
+                Err(e) => panic!("{what}: refused {e:?}"),
             }
         }
     }

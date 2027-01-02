@@ -9,6 +9,19 @@
 //! cut", "The germs' order"); a verb supplies the sides after its folds
 //! and its rule for a tie.
 //!
+//! # Whole corners
+//!
+//! A face's directions at the vertex between two of its edges are one
+//! corner, however wide, and [`Star::undivided`] holds it so: a bound for
+//! each edge and a sector for each corner. The split and a vertex's
+//! section read it, and take what the plane does inside a corner from the
+//! corner's own edges ([`crate::corner_pass`]). No direction there is one
+//! that the kernel chose.
+//!
+//! *Not yet*: the pierce and the vertex–vertex readings take the star
+//! that the walk below divides
+//! (`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
+//!
 //! # The walk
 //!
 //! [`Star::walk`] reads no side. It is the cyclic list of the vertex's
@@ -39,7 +52,7 @@
 //! divider is no geometry, so a verb places its corners' before it reads a
 //! side: [`place()`] cuts a corner again, wherever a reader may not decide
 //! a side of the walk's cut, in the widest gap that the edges and faces it
-//! is read beside leave ([`Around`]: the splitting plane, the pierced
+//! is read beside leave ([`Around`]: the pierced
 //! face, every star of both operands at the point), so a clean crossing is
 //! not read in band of a direction chosen here; a corner whose reach is
 //! too short for that keeps the walk's. No body hangs on the place, but
@@ -55,7 +68,7 @@
 //! # Refinement
 //!
 //! A verb's datums are the surfaces through the vertex whose sides it
-//! reads off the bounds ([`Datum`]): the splitting plane, the pierced
+//! reads off the bounds ([`Datum`]): the pierced
 //! face's tangent plane, a partner vertex's faces. [`Star::refine`] cuts
 //! every sector at each datum's extremum strictly inside it, one rule for
 //! every pair of sector and datum:
@@ -142,7 +155,7 @@
 //!   ([`Body::run_site`]), read in the body as it stands, so earlier
 //!   splices at the vertex are counted;
 //! - **a strut whose tip stands for the arc**: the arc holds no real
-//!   half-edge (subdivision duplicates of one sector alone), so nothing
+//!   half-edge (it lies inside one corner), so nothing
 //!   moves, and the strut `mev(Fan { c, c })` splices into the corner
 //!   the arc lies in, before the sector's next real half-edge
 //!   ([`Body::strut_before_next_real`]);
@@ -192,7 +205,7 @@ pub(crate) use order::{
     OneLine, OrderRefusal, Ties, Turn, before, germ_order, leaned, same_sense, turn,
 };
 pub(crate) use place::{Around, place};
-pub(crate) use walk::{Bound, Corner, Datum, Leaves, Orbit, Star, StarFace, StarFault};
+pub(crate) use walk::{Bound, Datum, Leaves, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};
@@ -205,8 +218,8 @@ use crate::null::{NewVertexSide, NullEdge};
 pub(crate) trait Member {
     /// The orbit half-edge the entry's sector carries.
     fn he(&self) -> HalfEdgeKey;
-    /// Whether the entry is a real edge of the orbit, not a subdivision
-    /// duplicate.
+    /// Whether the entry is a real edge of the orbit, not a place inside a
+    /// corner.
     fn real(&self) -> bool;
     /// Whether the entry lies on the side the verb's runs move to their
     /// copies.
@@ -214,12 +227,19 @@ pub(crate) trait Member {
 }
 
 /// A bound of a [`Star`] as a verb's runs read it: whether the verb's
-/// side of it is the one its runs move ([`Star::moved`]).
+/// side of it is the one its runs move.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Moved {
     he: HalfEdgeKey,
     real: bool,
     moved: bool,
+}
+
+impl Moved {
+    /// An entry of the corner after `he`, or `he`'s own edge where `real`.
+    pub(crate) fn of(he: HalfEdgeKey, real: bool, moved: bool) -> Self {
+        Self { he, real, moved }
+    }
 }
 
 impl Member for Moved {
@@ -231,22 +251,6 @@ impl Member for Moved {
     }
     fn moved(&self) -> bool {
         self.moved
-    }
-}
-
-impl<T: Real> Star<T> {
-    /// The star's bounds as the verb's runs read them, `moved(k)` whether
-    /// the verb's side of bound `k` is the one its runs move.
-    pub(crate) fn moved(&self, moved: impl Fn(usize) -> bool) -> Vec<Moved> {
-        self.bounds
-            .iter()
-            .enumerate()
-            .map(|(k, b)| Moved {
-                he: b.he,
-                real: b.real(),
-                moved: moved(k),
-            })
-            .collect()
     }
 }
 
@@ -372,7 +376,7 @@ impl Site {
 /// # Panics
 ///
 /// Where the arc's real half-edges have no orbit successor, or the
-/// duplicates' corner moved (both kernel bugs, stated at the callees).
+/// corner of an arc with no edge moved (both kernel bugs, stated at the callees).
 #[track_caller]
 pub(crate) fn arc_site<T: Real, E: Member>(
     body: &Body<T>,
@@ -445,7 +449,7 @@ impl<T: Real> Body<T> {
         }
     }
 
-    /// **Where a run of duplicate entries alone hangs its strut**, its
+    /// **Where a run with no edge in it hangs its strut**, its
     /// tip standing for the run: the corner after `corner`, a half-edge
     /// out of `at`, before its orbit successor, the first real entry of
     /// `past` (the entries past the run in orbit order, each its

@@ -44,8 +44,9 @@
 //!    New vertices are ON **by construction** (declared coincidence —
 //!    round-8 ladder), not re-measured.
 //! 4. **Neighborhood classification** per ON vertex: the vertex's star
-//!    ([`crate::star`]) refined against the plane, each bound's side
-//!    read as `neighborhood` says ([`BoundClass`]), rule (a) via the F3
+//!    ([`crate::star`]), each edge's side of the plane and what each
+//!    corner passes between two read as `neighborhood` says
+//!    ([`BoundClass`]), rule (a) via the F3
 //!    primitive [`geom_brep::enters_material`] and rule (b) per the F4
 //!    adjudication ([`rules`] — the derivation lives there).
 //! 5. **Null-edge insertion** (`insert`): one
@@ -323,9 +324,8 @@ pub struct NullEdgeRecord {
     /// The F9 side attribute (`above_end` = the end standing for the
     /// piece above the plane) — orientation as data.
     pub attr: NullEdge,
-    /// True for a dangling null edge (subdivision entries of one sector
-    /// that crossed where its bounds did not — the strut case, either way
-    /// round).
+    /// True for a dangling null edge (the plane crosses one corner twice, whose
+    /// edges are on one side — the strut case, either way round).
     pub dangling: bool,
 }
 
@@ -629,8 +629,8 @@ pub enum SplitReduceError {
         diag: Indeterminate,
     },
     /// A sector-level reading at an ON vertex (the face's extent, the
-    /// coplanarity gate, the material sense, wideness, the bisector side,
-    /// or a grazed wall's material) cannot place the vertex's
+    /// coplanarity gate, the material sense, wideness, the side that a corner
+    /// goes to between its edges, or a grazed wall's material) cannot place the vertex's
     /// neighbourhood at this ε.
     SliverSector {
         /// The ON vertex being classified.
@@ -661,7 +661,7 @@ pub enum SplitReduceError {
     },
     /// The walk read the plane crossing a cone face at its apex, and the
     /// section table, asked for the ruling the plane leaves the apex
-    /// along inside one of the face's sub-sectors, does not agree:
+    /// along inside one of the face's sectors, does not agree:
     /// `reading` says how.
     ApexSection {
         /// The apex vertex.
@@ -1253,8 +1253,7 @@ pub(in crate::splitting) fn reduce<T: geom_core::Decide + crate::props::AtRestPo
     let mut one_run = Vec::new();
     for &v in &on_vertices {
         let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
-        let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
-        let runs = crate::star::runs(&members);
+        let runs = crate::star::runs(&hood.moved());
         // An operand vertex decided ON whose neighbourhood leaves two or
         // more runs on a side: pieces of the solid touch there. A
         // crossing's vertex was minted on the plane, so no margin
@@ -1271,8 +1270,10 @@ pub(in crate::splitting) fn reduce<T: geom_core::Decide + crate::props::AtRestPo
         let hood = insert::Neighborhood {
             vertex: v,
             star: &hood.star,
+            entries: &hood.entries,
             classes: &hood.classes,
             in_plane: &hood.in_plane,
+            reaches: &hood.reaches,
         };
         insert::insert_null_edges(
             &mut body,
@@ -1410,7 +1411,22 @@ pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::A
     // `red` is a local of this function and the failure path drops it,
     // which is what makes an early `?` between the two lines harmless.
     red.body.enter_surgery();
-    let (completed, rows) = join::split_connect(&mut red, band, tol)?;
+    let connected = join::split_connect(&mut red, band, tol).map_err(|refused| {
+        // A crossing that nothing pairs with, or a section of no area, beside a side
+        // that lies in the plane by its shortness, or an edge that bends back to it
+        // within the band: which side the material is on there is what was not read.
+        let among = match refused {
+            JoinError::UnpairedCrossings { face, .. } => Some(face),
+            JoinError::DegenerateSection { .. } | JoinError::PartedCrossings { .. } => None,
+            _ => return refused.into(),
+        };
+        neighborhood::short_side(operand, plane, &red.sides, among, band)
+            .or_else(|| {
+                classify::leaves_past_the_band(operand, plane, &red.sides, among?, band).err()
+            })
+            .map_or_else(|| refused.into(), SplitError::Reduce)
+    });
+    let (completed, rows) = connected?;
     red.body.leave_surgery_and_sweep();
     Ok((red, completed, rows))
 }

@@ -338,7 +338,7 @@ one vertex
 (`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
 and refuses a crossing that runs between two vertices
 (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
-Both the Boolean and the split cut a corner of half a turn or more
+The Boolean cuts a corner of half a turn or more
 (`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns

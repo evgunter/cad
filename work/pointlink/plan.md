@@ -50,10 +50,13 @@ is.**
        it comes back, take the plain difference of the two forms, since
        `product / farther` rounds at the square of the bends. Rods of one
        radius with axes 3e-9 to 1e-8 apart must read as crossing.
-     - An edge is in the plane over its own length alone. Its bearing at a
-       longer reach says too much where the edge is short, and refuses where
-       it runs along the plane's line. Ask first whether its end is on that
-       line, in the face, and ask a curved wall at every such edge.
+     - An edge is in the plane over its own length. Beside an edge off the
+       plane and under half a turn, ask the corner nothing. At half a turn or
+       more take the edge along the plane's line and ask no distance: its far
+       end's corner reads what is past it. Only two such edges under half a
+       turn apart need a side at the face's reach. A distance `δ / sin θ` in
+       the face goes into the band at every slanted plane, and refuses what
+       main builds. Ask a curved wall at every such edge.
      - `arc::line_on` reads side and sweep at one reach, so by reading it can
        only refuse too much. No pose shows it.
 2. `a-links-least-is-asked-of-an-edge-alone`, and

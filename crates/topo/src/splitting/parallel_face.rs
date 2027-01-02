@@ -31,7 +31,7 @@ use geom_core::{
 
 use crate::PlaneSide;
 use crate::body::Body;
-use crate::entity::FaceKey;
+use crate::entity::{FaceKey, VertexKey};
 use crate::face_reach::{UncoveredFace, face_extent};
 use crate::live::Proven;
 use crate::star::{Star, StarFace};
@@ -98,12 +98,7 @@ impl<T: geom_brep::ScalarLanes> SectorReach<T> {
         band: Band,
     ) -> Result<Self, FaceUnreached> {
         let (vertex, sector) = (star.vertex, &star.sectors[k]);
-        let face = sector.face;
-        let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
-        let pivot = body.resolve_vertex_point(vertex, Proven);
-        // cover-reader: two-sided — the boundary's reach from the vertex, read from below, is the face's reach from below, which levers the split's coplanarity sine where it reads the two normals apart (a definite sign at that lever, not shown of the face): on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
-        let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
-            .map_err(|why| FaceUnreached::Boundary { face, why })?;
+        let (below, above) = reaches(body, vertex, sector.face, band)?;
         Ok(match sector.at {
             StarFace::Tangent(normal) => Self::Tangent(FaceReach {
                 below,
@@ -124,7 +119,50 @@ impl<T: geom_brep::ScalarLanes> SectorReach<T> {
     }
 }
 
+/// `face`'s reach from `vertex`, from below and from above.
+fn reaches<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    face: FaceKey,
+    band: Band,
+) -> Result<(Lever<T>, Lever<T>), FaceUnreached> {
+    let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
+    let pivot = body.resolve_vertex_point(vertex, Proven);
+    // cover-reader: two-sided — the boundary's reach from the vertex, read from below, is the face's reach from below, which levers the split's coplanarity sine where it reads the two normals apart (a definite sign at that lever, not shown of the face): on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
+    let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
+        .map_err(|why| FaceUnreached::Boundary { face, why })?;
+    Ok((below, above))
+}
+
+impl<T: geom_brep::ScalarLanes> FaceReach<T> {
+    /// The reach of `face`, of outward normal `normal`, from `vertex`, one of
+    /// its boundary's.
+    ///
+    /// # Errors
+    ///
+    /// As [`SectorReach::of`].
+    pub(super) fn of(
+        body: &Body<T>,
+        vertex: VertexKey,
+        (face, normal): (FaceKey, OutwardNormal<T>),
+        band: Band,
+    ) -> Result<Self, FaceUnreached> {
+        let (below, above) = reaches(body, vertex, face, band)?;
+        Ok(Self {
+            below,
+            above,
+            normal,
+        })
+    }
+}
+
 impl<T: Real> FaceReach<T> {
+    /// The face's reach from below, a length that some point of its boundary
+    /// stands off the vertex.
+    pub(super) fn below(&self) -> Lever<T> {
+        self.below
+    }
+
     /// The face's outward normal at the vertex.
     pub(super) fn normal(&self) -> OutwardNormal<T> {
         self.normal

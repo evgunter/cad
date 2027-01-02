@@ -35,6 +35,14 @@ impl geom_core::k_stats::Answer for PlaneSide {
 }
 
 impl PlaneSide {
+    /// The side of the plane that a bound leaves to.
+    const fn of_side(side: Side) -> Self {
+        match side {
+            Side::Below => Self::Below,
+            Side::Above => Self::Above,
+        }
+    }
+
     /// The side a decided offset's sign names: the one reading of a
     /// sign as a side of a plane.
     #[must_use]
@@ -78,13 +86,35 @@ impl PlaneSide {
     }
 }
 
+/// **An edge's side of the plane at the vertex, read over the edge's own
+/// length.** How its line stands farther out is another question, which the
+/// corner beside it asks at its face's reach ([`crate::corner_pass`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EdgeSide {
+    /// It leaves to this side: a line's far end is there, or a curve's tangent.
+    Off(Side),
+    /// It is held in the plane to first order as far as it runs, and bends to
+    /// this side of it, or stays. A short edge is held at any bearing.
+    Held(PlaneSide),
+}
+
+impl EdgeSide {
+    /// The side it leaves to, by its bend where it is held.
+    pub(crate) fn class(self) -> PlaneSide {
+        match self {
+            Self::Off(side) => PlaneSide::of_side(side),
+            Self::Held(class) => class,
+        }
+    }
+}
+
 /// Why [`bound_side`] read no side: the far vertex's (`far`'s), or an
 /// escalated reading, which the caller names its sector for.
 #[derive(Debug)]
 pub(crate) enum EntryFault<E> {
     /// The far vertex's side did not read.
     Far(E),
-    /// A curved edge's or a divider's reading lies in the band.
+    /// A curved edge's reading lies in the band.
     Undecided(Indeterminate),
 }
 
@@ -94,51 +124,44 @@ pub(crate) enum EntryFault<E> {
 ///
 /// - A LINE edge: its far vertex's side (`far`); a straight edge's
 ///   interior is the chord.
-/// - Every other bound, a curved edge or a divider: through the one
-///   reading of a bound's side ([`crate::bound_side::read_plane_side`]),
-///   at first order levered at its reach, and one order down where that
-///   ties: a curved edge by which side it bends to, a divider by its
-///   face's normal section along it. The far vertex misleads on conics:
-///   a belly arc between ON vertices departs into its own side while
-///   both endpoints read On. Post-root-insertion the interior is
-///   sign-constant (every interior crossing was split out), so the
-///   departure IS the interior side. A bound that rides the plane, or
-///   whose descent reads nothing past its tie, reads On.
+/// - A curved edge: through the one reading of a bound's side
+///   ([`crate::bound_side::read_plane_side`]), at first order levered at
+///   its reach, and one order down where that ties, by which side it bends
+///   to. The far vertex misleads on conics: a belly arc between ON vertices
+///   departs into its own side while both endpoints read On.
+///   Post-root-insertion the interior is sign-constant (every interior
+///   crossing was split out), so the departure IS the interior side. An
+///   edge that rides the plane, or whose descent reads nothing past its
+///   tie, reads On.
+///
+/// An edge held in the plane is told apart from one off it ([`EdgeSide`]).
 pub(crate) fn bound_side<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
     reference: geom_brep::ReferenceNormal<T>,
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
-) -> Result<PlaneSide, EntryFault<E>> {
-    bound_reading(body, bound, reference, far, band).map(|(side, _)| side)
-}
-
-/// [`bound_side`], and whether an `On` is a descent that read nothing
-/// past its tie ([`Descent::Unresolved`]) rather than one that rides the
-/// plane: rule (b) reads such a divider as main's first order left it,
-/// by its wall.
-pub(crate) fn bound_reading<T: Decide, E>(
-    body: &Body<T>,
-    bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
-    far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
-    band: Band,
-) -> Result<(PlaneSide, bool), EntryFault<E>> {
+) -> Result<EdgeSide, EntryFault<E>> {
     if let BoundSupport::Chord { .. } = bound.support() {
         return far(body.proven_half_edge_end(bound.he))
-            .map(|side| (side, false))
+            .map(|class| match class {
+                PlaneSide::Below => EdgeSide::Off(Side::Below),
+                PlaneSide::Above => EdgeSide::Off(Side::Above),
+                PlaneSide::On => EdgeSide::Held(PlaneSide::On),
+            })
             .map_err(EntryFault::Far);
     }
     match crate::bound_side::read_plane_side(bound.dir.get(), bound.support(), reference, band) {
-        Ok(BoundSide::Off(Side::Below) | BoundSide::Tied(Descent::Leaves(Side::Below))) => {
-            Ok((PlaneSide::Below, false))
-        }
-        Ok(BoundSide::Off(Side::Above) | BoundSide::Tied(Descent::Leaves(Side::Above))) => {
-            Ok((PlaneSide::Above, false))
-        }
-        Ok(BoundSide::Tied(Descent::Rides)) => Ok((PlaneSide::On, false)),
-        Ok(BoundSide::Tied(Descent::Unresolved(_))) => Ok((PlaneSide::On, true)),
+        Ok(BoundSide::Off(side)) => Ok(EdgeSide::Off(side)),
+        Ok(tied @ BoundSide::Tied(_)) => Ok(EdgeSide::Held(side_of(tied))),
         Err(fault) => Err(EntryFault::Undecided(fault.diag())),
+    }
+}
+
+/// The side of the plane that a bound's reading says.
+pub(crate) fn side_of(read: BoundSide) -> PlaneSide {
+    match read {
+        BoundSide::Off(side) | BoundSide::Tied(Descent::Leaves(side)) => PlaneSide::of_side(side),
+        BoundSide::Tied(Descent::Rides | Descent::Unresolved(_)) => PlaneSide::On,
     }
 }

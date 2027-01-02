@@ -20,7 +20,7 @@
 
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::boolean::{PairVerdict, carrier_pair_decided};
-use topo::splitting::{SplitError, SplitPart, SplitReduceError, SplitResult, split};
+use topo::splitting::{SplitError, SplitPart, SplitResult, split};
 use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane};
 use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
 
@@ -65,9 +65,10 @@ fn hinged_split(
 ///
 /// The slab 2 along its side and 100 deep is below the plane too where the
 /// plane rises off it. Turned the other way its top stands `50ε` past the
-/// plane at its far end, and the split refuses on consecutive On sectors:
-/// rule (a) reads the face oblique while every bound of its corner reads On
-/// (`work/splitdoor/a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors.md`).
+/// plane at its far end, and the plane cuts that wedge off: a corner whose
+/// edges run along the hinge is read across at the face's reach. Red where a
+/// corner is read no farther out than its edges, or the join pairs the
+/// section's ends on a face by how far apart they stand.
 #[test]
 fn a_strip_within_the_band_of_the_plane_over_its_whole_top_is_whole() {
     let tol = Tol::witness();
@@ -94,13 +95,11 @@ fn a_strip_within_the_band_of_the_plane_over_its_whole_top_is_whole() {
         whole_below(&format!("slab 2 × 100, {k}·ε per unit"), &got);
     }
     let got = hinged_split(&deep, 2.0, -0.5 * eps, tol);
-    let refused = matches!(
-        got,
-        Err(SplitError::Reduce(
-            SplitReduceError::ConsecutiveOnSectors { .. }
-        ))
+    let cut = matches!(
+        &got,
+        Ok(r) if matches!((&r.above, &r.below), (SplitPart::Body(_), SplitPart::Body(_)))
     );
-    assert!(refused, "slab 2 × 100, past the plane: {got:?}");
+    assert!(cut, "slab 2 × 100, past the plane: {got:?}");
 }
 
 /// **The boolean.** A tool 80 × 0.6 rests on the strip's top, its bottom

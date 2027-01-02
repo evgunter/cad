@@ -7,24 +7,22 @@
 //! cylinder is whole on its one side.
 //!
 //! **With a collar past the plane at its far end** the body is on both sides,
-//! and the split reads the graze. It ends on the join's invariant arm: today's
-//! outcome, pinned, and not its merit
+//! and the split reads the graze. It refuses as a sliver at the seam's end:
+//! today's outcome, pinned, and not its merit
 //! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //! Rule (a) levers the turn at the wall's reach from the vertex, about
 //! 100, where `c·ε·100` is past the band: it reads the wall's normal
 //! apart from the plane's, a definite sign at a lever that is no arm of
-//! a turn about the ruling. Rule (b) acts on that reading (it sends the
-//! On entry across), the null edge is minted, and the join finds the
-//! tangent section's chord ends coinciding along the ruling
-//! (`JoinError::SectionInvariant`), where a typed refusal or the graze's
-//! answer is owed. A repair of the definite sign's lever turns it red.
+//! a turn about the ruling. The vertex then asks at the ruling, which the
+//! plane holds, which way the wall goes past it, and the plane is not told
+//! from the tangent plane there. A repair of the definite sign's lever turns
+//! it red.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::JoinError;
-use topo::splitting::{SplitError, SplitResult, split};
+use topo::splitting::{SplitError, SplitReduceError, SplitResult, split};
 
 /// The cylinder of radius 1 about `y`, from `y = 0` to `y = 100`, its
 /// seam ruling at `x = 1, z = 0`; `collared`, with a collar of radius 2 on it
@@ -89,13 +87,13 @@ fn a_long_cylinder_grazed_about_its_seam_is_whole() {
 }
 
 #[test]
-fn a_collared_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant() {
+fn a_collared_cylinder_grazed_about_its_seam_is_refused_as_a_sliver() {
     let tol = Tol::witness();
     for (label, _, got) in poses(&long_cylinder(true, tol), &[0.0], tol) {
         assert!(
             matches!(
                 got,
-                Err(SplitError::Join(JoinError::SectionInvariant { .. }))
+                Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
             ),
             "{label}: {:?}",
             got.map(|_| ())

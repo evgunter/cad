@@ -165,6 +165,25 @@ dropped face only where it runs inside an arc of it.
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 
+## An edge that a plane holds (`corner_pass`)
+
+A side of a plane is read off the edges of a corner by the meeting table above. An
+edge that is in the plane to the band is so over its own length, and says
+nothing of how the face stands farther out.
+
+**What a vertex needs of such an edge**: both its ends are on the plane, so a
+section may go along it, and what lies past its far end is that end's own
+corner's to read. So a corner asks no distance from the edge to the plane's line
+in the face. That distance is the edge's own offset over the sine between plane
+and face, which a slanted plane carries into the band where the edge is on the
+plane.
+
+- *Under half a turn, beside an edge off the plane*, the corner passes nothing.
+- *At half a turn or more* the edge is taken along the plane's line.
+- *Under half a turn, between two such edges*, a quarter turn from either may lie
+  outside the corner, and there alone each edge's side is read at the reach at
+  which the corner is.
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to
@@ -256,6 +275,36 @@ its faces' normals all out of it (a *thorn* of material) or all into it
 
 **Sheets along the ray** become half-lines and lines. Where no two meet
 but at a point that they share, they bound the material as edges do.
+
+## A face and its tangent plane (`forms::off_plane`)
+
+Near `p` a face is the graph, over its tangent plane, of half its second
+form. It stands off the plane by `q(d)·s²/2` along the normal, out along the
+unit tangent `d`, with `q` the form. The signs of `q`'s greatest and least
+value say how:
+
+| Greatest, least | The face |
+|---|---|
+| Of one sign | On one side all round, meeting the plane at `p` alone |
+| One of them zero | Touches along a line, and stands to one side of it |
+| Of opposite signs | Goes through, along the two lines on which `q` vanishes |
+| Both zero | The plane, to second order |
+
+Only the two values are decided. Neither hangs on the axes that the plane is
+given.
+
+**A zero by form stays one over a box.** The value farther from zero is half
+`q`'s trace and half its spread together, which cancel nothing. The other is
+`q`'s determinant over it, with the bend outside its products, so a rod's
+straight ruling makes it zero whatever the rod's radius is. As a difference of
+the trace and the spread it would be as wide as the box.
+
+A vertex's section on a plane reads it (`vertex_section`), of a wall that the
+plane is tangent to there. *Not yet*: two walls that share a tangent plane, which
+the pierce and two vertices
+[ask](../../../../work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md).
+The reading is not this one with two forms in it: a determinant of their
+difference loses its digits where the two bend nearly alike.
 
 ## Lenses and lunes: two sheets over one wedge (`second_order::lenses`)
 

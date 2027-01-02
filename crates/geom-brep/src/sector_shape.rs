@@ -492,6 +492,68 @@ pub fn sector_shape<T: Decide>(
 ) -> Result<SectorShape<T>, SectorFault> {
     sector_arm(arm, band)?;
     let (a, b) = (own.get(), next.get());
+    let bisector = match turn_rung((own, next), arm, normal, full_circle, band)? {
+        CornerTurn::Convex => None,
+        // Symmetric in the two bounds at the scalars the module docs name.
+        // The collapse â + b̂ → 0 happens only at θ → π, which reads straight.
+        CornerTurn::Reflex => Some(UnitVec3::along(-(a + b))),
+        // 90° into the interior, valid throughout the band.
+        CornerTurn::Straight | CornerTurn::Whole => Some(UnitVec3::along(normal.vec().cross(b))),
+    };
+    Ok(SectorShape {
+        unit_own: own,
+        unit_next: next,
+        bisector,
+    })
+}
+
+/// How far a corner turns, against half a turn ([`corner_turn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CornerTurn {
+    /// Decided under it.
+    Convex,
+    /// Half a turn to the band.
+    Straight,
+    /// Decided over it.
+    Reflex,
+    /// A whole turn: one edge, or two along each other at a slit's tip.
+    Whole,
+}
+
+/// **How far a corner turns, asked alone**: [`corner_shape`]'s third rung,
+/// of a corner whose arm the caller has read ([`sector_arm`]). A corner of
+/// one edge is whole by structure.
+///
+/// # Errors
+///
+/// The third rung's, as [`corner_shape`].
+pub fn corner_turn<T: Decide>(
+    dirs: (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
+    normal: OutwardNormal<T>,
+    bounds: CornerBounds,
+    band: Band,
+) -> Result<CornerTurn, SectorFault> {
+    if bounds == CornerBounds::OneEdge {
+        return Ok(CornerTurn::Whole);
+    }
+    match turn_rung(dirs, arm, normal, false, band) {
+        Err(fault) if reads_slit_tip_turn(bounds, &fault, Sign::Positive) => Ok(CornerTurn::Whole),
+        read => read,
+    }
+}
+
+/// The third rung of [`sector_shape`]. `full_circle` admits every reading
+/// of a corner that is not decided either side of half a turn, and says
+/// nothing of which it is.
+fn turn_rung<T: Decide>(
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    arm: CornerArm<T>,
+    normal: OutwardNormal<T>,
+    full_circle: bool,
+    band: Band,
+) -> Result<CornerTurn, SectorFault> {
+    let (a, b) = (own.get(), next.get());
     // Wideness: sin θ = (b̂ × â)·n metered at the arm. Positive ⇒
     // convex; negative ⇒ reflex; zero-band ⇒ disambiguate by cosine
     // (for unit bounds sin and cos cannot both vanish, so the second
@@ -502,12 +564,9 @@ pub fn sector_shape<T: Decide>(
         b.cross(a).dot(n),
         band,
     );
-    let bisector = match reflex {
-        Ok(Sign::Positive) => None,
-        // Definite reflex, θ ∈ (π, 2π): symmetric in the two bounds at
-        // the scalars the module docs name. The collapse â + b̂ → 0
-        // happens only at θ → π, which lands in the Zero band below.
-        Ok(Sign::Negative) => Some(UnitVec3::along(-(a + b))),
+    match reflex {
+        Ok(Sign::Positive) => Ok(CornerTurn::Convex),
+        Ok(Sign::Negative) => Ok(CornerTurn::Reflex),
         Ok(Sign::Zero) | Err(_) => {
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
@@ -529,15 +588,9 @@ pub fn sector_shape<T: Decide>(
                     SizedPass::Negative,
                 )));
             }
-            // 90° into the interior, valid throughout the band.
-            Some(UnitVec3::along(n.cross(b)))
+            Ok(CornerTurn::Straight)
         }
-    };
-    Ok(SectorShape {
-        unit_own: own,
-        unit_next: next,
-        bisector,
-    })
+    }
 }
 
 /// Rungs 0 and 1 of [`sector_shape`]: the arm's bounds are numbers, and

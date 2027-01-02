@@ -19,8 +19,8 @@
 //! star's reading of the vertex's bounds and sectors ([`crate::star`],
 //! each bound's side as [`crate::plane_side::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
-//! opposite sides of the plane, or where a divider inside it leaves on
-//! the side its edges do not. A sector with a bound
+//! opposite sides of the plane, or where the corner passes the other side
+//! between them ([`crate::corner_pass`]). A corner with an edge
 //! in the plane holds the trace along that edge, which ends at the
 //! vertex. Of the faces a section enters, a planar one is cut along a
 //! line the join mints through its ends, and a cylinder or cone the
@@ -38,17 +38,26 @@
 //! the shallowest entered face's sine ([`ApartSine`]).
 
 use geom_brep::ReferenceNormal;
+use geom_brep::sector_shape::{CornerTurn, corner_turn, sector_arm};
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{
+    Band, Decide, Decided, Indeterminate, Margin, NonzeroSign, Point3, Sign, SizedPass, UnitVec3,
+    Vec3,
+};
 
 use crate::PlaneSide;
 use crate::SplitReduceError;
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
+use crate::corner_pass::{CornerStand, sides_passed};
 use crate::entity::{FaceKey, VertexKey};
-use crate::plane_side::{EntryFault, bound_side};
+use crate::link::Dir;
+use crate::link::arc::{End, On, Tie, place_in, way_past};
+use crate::link::forms::{OffPlane, off_plane};
+use crate::live::Proven;
+use crate::plane_side::{EdgeSide, EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
+use crate::star::{Bound, Orbit, StarFace, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
@@ -61,6 +70,20 @@ geom_core::decisions! {
         Sine,
         /// That sine's two readings disagree.
         SineStraddle,
+        /// A face both of whose edges leave along the plane is along it.
+        Along,
+        /// That sine's two readings disagree.
+        AlongStraddle,
+        /// Which side of the plane an edge that leaves along it by its own
+        /// reach is on at its corner's.
+        Bearing,
+        /// That side's two readings disagree.
+        BearingStraddle,
+        /// Which side of the plane a corner goes to past an edge that leaves
+        /// along it.
+        Sweep,
+        /// That side's two readings disagree.
+        SweepStraddle,
     }
 }
 
@@ -145,13 +168,12 @@ pub(crate) enum VertexRefusal<N: geom_core::Decision> {
     /// asked about.
     Walk(SplitReduceError),
     /// The star could not read a corner the reading asked about: its
-    /// face's resolution, its shape, or its refinement against the
-    /// plane. Each verb maps it as its own walk's fault.
+    /// face's resolution, or its shape. Each verb maps it as its own walk's fault.
     Star(StarFault),
-    /// A curved edge's or a divider's side of the plane, in the corner
-    /// of `face`, lies in the band.
+    /// A curved edge's side of the plane, or what the corner of `face`
+    /// passes between its edges, lies in the band.
     Side {
-        /// The face whose corner the bound bounds.
+        /// The face whose corner it is.
         face: FaceKey,
         /// The escalation.
         diag: Indeterminate,
@@ -429,11 +451,9 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
 /// full turn round the slit's tip.
 ///
 /// **It reads only what the question needs**: every orbit edge's side, and
-/// a read face's corner ([`Orbit::corner`], refined against the plane)
-/// only where both its edges leave on one strict side, so a corner or a
-/// face the trace's question does not reach is never walked and none of
-/// its readings can refuse the vertex. Within such a corner it stops at
-/// the first divider across from its edges.
+/// a read face's corner ([`Orbit::sector`]) only where both its edges leave
+/// to one strict side, so a corner or a face the trace's question does not
+/// reach is never read and none of its readings can refuse the vertex.
 fn entered_faces<N: geom_core::Decision, T: Decide>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
@@ -460,48 +480,17 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
             continue;
         }
         let (a, b) = (edges[i], edges[(i + 1) % n]);
-        // A cut lies between two bounds read strictly apart: the corner's
-        // two edges, or an edge and a divider inside it.
-        let cut = |x: PlaneSide, y: PlaneSide| crate::star::apart(x.strict(), y.strict());
-        let holds = match (a, b) {
-            _ if cut(a, b) => true,
+        let [x, y] = [a, b].map(EdgeSide::class);
+        let holds = match (x, y) {
+            _ if crate::star::apart(x.strict(), y.strict()) => true,
             (PlaneSide::On, _) | (_, PlaneSide::On) => false,
             _ => {
-                // The corner and the edge after it, refined in the corner
-                // alone.
-                let Corner {
-                    mut bounds,
-                    mut sectors,
-                } = orbit
-                    // question-mark: not-a-search — every corner is entered or not by its own reading.
-                    .corner(body, i, tips, band)
-                    .map_err(VertexRefusal::Star)?;
-                bounds.push(orbit.edges[(i + 1) % n]);
-                sectors.push(sectors[sectors.len() - 1]);
-                let mut corner = Star {
-                    vertex,
-                    bounds,
-                    sectors,
+                let corner = CornerAt {
+                    orbit: &orbit,
+                    i,
+                    edges: [a, b],
                 };
-                crate::star::place(
-                    &mut [(body, &mut corner)],
-                    Around::plane(plane.normal.get()),
-                    band,
-                );
-                // The corner's own pieces, all but the edge after it.
-                let pieces = corner.sectors.len() - 1;
-                corner
-                    // question-mark: not-a-search — every corner is entered or not by its own reading.
-                    .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
-                    .map_err(VertexRefusal::Star)?;
-                let mut cut_inside = false;
-                for divider in &corner.bounds[1..corner.bounds.len() - 1] {
-                    if cut(side(divider, face)?, a) {
-                        cut_inside = true;
-                        break;
-                    }
-                }
-                cut_inside
+                corner.passes_across((body, tips), plane.normal.get(), band)?
             }
         };
         if holds {
@@ -509,6 +498,121 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
         }
     }
     Ok(entered)
+}
+
+/// The corner after edge `i` of `orbit`, whose two edges leave to one side of
+/// the plane.
+struct CornerAt<'a, T: geom_core::Real> {
+    orbit: &'a Orbit<T>,
+    i: usize,
+    edges: [EdgeSide; 2],
+}
+
+impl<T: Decide> CornerAt<'_, T> {
+    /// Whether the corner passes the other side of the plane of unit normal
+    /// `normal` between its edges ([`sides_passed`]).
+    fn passes_across<N: geom_core::Decision>(
+        &self,
+        (body, tips): (&Body<T>, &SlitTips),
+        normal: Vec3<T>,
+        band: Band,
+    ) -> Result<bool, VertexRefusal<N>> {
+        let Self { orbit, i, edges } = *self;
+        let sector = orbit.sector(body, i, band).map_err(VertexRefusal::Star)?;
+        let (face, arm) = (sector.face, sector.arm);
+        let shape = |fault| VertexRefusal::Star(StarFault::Shape(face, fault));
+        sector_arm(arm, band).map_err(shape)?;
+        let StarFace::Tangent(outward) = sector.at else {
+            unreachable!("a cone read at its apex is no read face")
+        };
+        let n = orbit.edges.len();
+        let (own, next) = (&orbit.edges[i], &orbit.edges[(i + 1) % n]);
+        let dirs = (own.dir, next.dir);
+        let bounds = tips.bounds(orbit.vertex, face, n == 1);
+        let turn = || corner_turn(dirs, arm, outward, bounds, band).map_err(shape);
+        let undecided = |diag: Escalation<VertexSectionRead>| VertexRefusal::Side {
+            face,
+            diag: diag.erased(),
+        };
+        let edge = |end| match end {
+            End::Out => next.dir.get(),
+            End::Back => own.dir.get(),
+        };
+        let next_side = edges[1].class();
+        let bearing = |end| {
+            let names = (
+                VertexSectionRead::Bearing,
+                VertexSectionRead::BearingStraddle,
+            );
+            arm.decide_levered(names, edge(end).dot(normal), band)
+                .map_err(undecided)
+        };
+        let sweep = |end| {
+            way_past(outward.vec(), edge(end), |on| {
+                let names = (VertexSectionRead::Sweep, VertexSectionRead::SweepStraddle);
+                let read = arm.decide_levered_reading(names, on.dot(normal), band);
+                let read = read.map_err(undecided)?;
+                read.sign.nonzero().ok_or_else(|| {
+                    undecided(geom_core::k_stats::gate_rejection(
+                        VertexSectionRead::Sweep,
+                        read,
+                        band,
+                        SizedPass::NonZero,
+                    ))
+                })
+            })
+        };
+        let sides = sides_passed(
+            edges,
+            || {
+                let sine = outward.vec().cross(normal).norm();
+                let names = (VertexSectionRead::Along, VertexSectionRead::AlongStraddle);
+                match arm.decide_levered(names, sine, band).map_err(undecided)? {
+                    Sign::Positive | Sign::Negative => return Ok(CornerStand::Across),
+                    Sign::Zero => {}
+                }
+                // The plane is the face's tangent plane, and the face bends off it.
+                let bends = off_plane(UnitVec3::along(normal), sector.bend, sector.seam, band)
+                    .map_err(|why| VertexRefusal::Side {
+                        face,
+                        diag: why.erased(),
+                    })?
+                    .unwrap_or_else(|| unreachable!("a read face has an implicit form"));
+                Ok(CornerStand::Along(match bends {
+                    OffPlane::Same => PlaneSide::On,
+                    OffPlane::Clear(side) | OffPlane::Touch(side) => match side {
+                        NonzeroSign::Positive => PlaneSide::Above,
+                        NonzeroSign::Negative => PlaneSide::Below,
+                    },
+                    OffPlane::Cross(lines) => {
+                        let whole = matches!(turn()?, CornerTurn::Whole);
+                        let at = |u| Dir::at(u, geom_brep::LeverBounds::Exact(sector.seam));
+                        let arc = (at(next.dir), at(own.dir), whole.then_some(Tie::FullTurn));
+                        let p = body.resolve_vertex_point(orbit.vertex, Proven);
+                        // One in band of an edge counts as inside. The plane is
+                        // tangent to the face at the corner's arm, so where that
+                        // ray is off the corner the vertex is held to one section
+                        // more than its own: at the face's reach the sine is in
+                        // band, and refuses it, or else stands apart and asks it to
+                        // be nearer to the plane than the others do.
+                        let inside = |&ray: &UnitVec3<T>| {
+                            let on = place_in(p, outward.vec(), arc, at(ray), band);
+                            !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends))
+                        };
+                        let rays = lines.into_iter().flat_map(|u| [u, u.reversed()]);
+                        return Ok(CornerStand::Lines {
+                            from: next_side,
+                            inside: rays.filter(inside).count(),
+                        });
+                    }
+                }))
+            },
+            bearing,
+            sweep,
+            turn,
+        )?;
+        Ok(!sides.is_empty())
+    }
 }
 
 /// `sin ψ` between the plane and entered `face` at `at`; `None` where
@@ -539,6 +643,7 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::bound_side::Side;
     use crate::construction::{FaceSurface, MevSite};
     use geom_core::Tol;
 
@@ -759,5 +864,255 @@ mod tests {
         .unwrap()
         .expect("two faces read");
         assert_eq!(both.divide(1.0), 10.0, "the least of the two sines");
+    }
+
+    /// `surface`'s one face, holding one edge: the arc of the circle about
+    /// `about`, along `axis` of its plane, from the point `(2, 0, 0)` over a
+    /// half radian. The corner there is a whole turn. Whether the plane through
+    /// the point of unit normal `n` enters it.
+    fn enters(
+        surface: geom::Surface<f64>,
+        (about, axis): (Point3<f64>, Vec3<f64>),
+        n: Vec3<f64>,
+    ) -> Result<bool, VertexRefusal<VertexSectionRead>> {
+        let tol = Tol::witness();
+        let at = Point3::new(2.0, 0.0, 0.0);
+        let out = at - about;
+        let circle = geom::Curve3::circle(
+            about,
+            axis,
+            geom_core::Size::fixture(out.norm()),
+            out.normalize(),
+        );
+        let arc = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle.clone()),
+            0.0,
+            0.5,
+        )
+        .unwrap();
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+        let lone = MevSite::Lone {
+            r#loop: seed.r#loop,
+        };
+        body.mev(lone, circle.eval(0.5), arc, tol).unwrap();
+        let band = Band::linear(tol).unwrap();
+        let plane = SectionPlane {
+            origin: at,
+            normal: UnitVec3::new(n, geom_core::test_support::StandIn::Reading, band).unwrap(),
+            reference: ReferenceNormal::of_split_plane(n),
+        };
+        let far = |_| -> Result<PlaneSide, _> { panic!("no line edge leaves the vertex") };
+        let tips = SlitTips::of(&body);
+        entered_faces((&body, &tips), (seed.vertex, at), plane, &far, band)
+            .map(|faces| faces == [seed.face])
+    }
+
+    /// **A plane tangent to a wall at a vertex is taken to enter it where the
+    /// wall leaves the plane both ways, and nowhere else**: on the inner side of
+    /// a ring, whichever way its one edge there bends, and not on its outer side,
+    /// a ball or a rod, which stay on one side. Either normal of the plane reads
+    /// alike. A plane that crosses the wall enters it, the edge along their line
+    /// or off it. Red where the wall's two bends are read as one, or the corner's
+    /// width is not asked.
+    #[test]
+    fn a_tangent_plane_enters_a_wall_that_leaves_it_both_ways() {
+        let tol = Tol::witness();
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let o = Point3::origin();
+        let frame = |at| geom::Frame::new(at, z, x);
+        let ring = |at, major| geom::Surface::Torus {
+            frame: frame(at),
+            ring: geom::RingTorus::fixture(major, 1.0, tol),
+        };
+        let radius = geom::Radius::fixture(2.0, tol);
+        let ball = geom::Surface::Sphere {
+            frame: frame(o),
+            radius,
+        };
+        let rod = geom::Surface::Cylinder {
+            frame: frame(o),
+            radius,
+        };
+        // The equator, and the tube's circle through the point.
+        let equator = (o, z);
+        let tube = |x| (Point3::new(x, 0.0, 0.0), y);
+        // About the origin with a tube of radius 1 the point is on the inner side
+        // of a ring of radius 3; of one about `(-1, 0, 0)` of radius 2, the outer.
+        let away = (Point3::new(-1.0, 0.0, 0.0), z);
+        let rows = [
+            ("a ring's inner side, along it", ring(o, 3.0), equator, true),
+            (
+                "a ring's inner side, round it",
+                ring(o, 3.0),
+                tube(3.0),
+                true,
+            ),
+            (
+                "a ring's outer side, along it",
+                ring(away.0, 2.0),
+                away,
+                false,
+            ),
+            (
+                "a ring's outer side, round it",
+                ring(away.0, 2.0),
+                tube(1.0),
+                false,
+            ),
+            ("a ball", ball, equator, false),
+            ("a rod", rod, equator, false),
+        ];
+        for (name, wall, edge, tangent) in rows {
+            for sign in [1.0, -1.0] {
+                let read = |n: Vec3<f64>| enters(wall.clone(), edge, n.normalize() * sign);
+                let got = read(x).unwrap();
+                assert_eq!(got, tangent, "{name}, tangent, {sign}");
+                for n in [x + y, x + z, x - z, y + z] {
+                    assert!(read(n).unwrap(), "{name}, across along {n:?}, {sign}");
+                }
+            }
+        }
+    }
+
+    /// **A corner of two edges on one side of the plane, one of them along it,
+    /// is entered where its face goes over the plane between them.** On a rod
+    /// of radius 2 about `z`, at `(2, 0, 0)`, one edge goes round it and bends
+    /// under the plane through that edge's tangent, and the other goes straight
+    /// down. The quarter turn between them stays under the plane and the three
+    /// quarters pass over it, by either normal of the plane. Red where the side
+    /// that a face goes to past an edge along the plane is taken the other way.
+    #[test]
+    fn a_corner_beside_an_edge_along_the_plane_is_entered_where_it_goes_over() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let at = Point3::new(2.0, 0.0, 0.0);
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
+        let surface = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(2.0, tol),
+        };
+        let sense = geom_brep::FaceSense::ALONG;
+        body.set_face_surface(seed.face, FaceSurface::New { surface, sense })
+            .unwrap();
+        let circle = geom::Curve3::circle(Point3::origin(), z, geom_core::Size::fixture(2.0), x);
+        let arc = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle.clone()),
+            0.0,
+            0.5,
+        )
+        .unwrap();
+        let lone = MevSite::Lone {
+            r#loop: seed.r#loop,
+        };
+        let round = body.mev(lone, circle.eval(0.5), arc, tol).unwrap();
+        let down = at - z;
+        let line = geom_brep::EdgeCurveSpec::line_between(at, down);
+        let beside = MevSite::Fan {
+            he1: round.he_plus,
+            he2: round.he_plus,
+        };
+        body.mev(beside, down, line, tol).unwrap();
+        let orbit = Orbit::of(&body, seed.vertex).unwrap();
+        assert_eq!(orbit.edges.len(), 2, "the two edges");
+        let tips = SlitTips::of(&body);
+        for sign in [1.0, -1.0] {
+            let n = (x + z).normalize() * sign;
+            let (side, class) = if sign > 0.0 {
+                (Side::Below, PlaneSide::Below)
+            } else {
+                (Side::Above, PlaneSide::Above)
+            };
+            for i in 0..2 {
+                let edge = |k: usize| {
+                    let round = orbit.edges[k % 2].dir.get().dot(z).abs() < 0.5;
+                    if round {
+                        EdgeSide::Held(class)
+                    } else {
+                        EdgeSide::Off(side)
+                    }
+                };
+                let edges = [edge(i), edge(i + 1)];
+                let corner = CornerAt {
+                    orbit: &orbit,
+                    i,
+                    edges,
+                };
+                let over = corner
+                    .passes_across::<VertexSectionRead>((&body, &tips), n, band)
+                    .unwrap();
+                // The face runs counterclockwise from the next edge to the
+                // corner's own, so from the round edge to the one down it is
+                // three quarters.
+                assert_eq!(
+                    over,
+                    matches!(edges[1], EdgeSide::Held(_)),
+                    "corner {i}, {sign}"
+                );
+            }
+        }
+    }
+
+    /// **A line along which a wall crosses its tangent plane counts as inside a
+    /// corner that its ray is in band of.** On the inner side of a ring of radius 3
+    /// and tube 1 the wall crosses the plane tangent to it along two lines, each
+    /// `atan √½` off the equator. A corner of under half a turn has its one edge short
+    /// of such a line by three of the band's zeros and its other well inside it, and
+    /// both under the plane by their own bends. It is entered, and it is not where the
+    /// edge stops well short of the line. Red where a ray that is not told from an edge
+    /// is taken to be outside.
+    #[test]
+    fn a_crossing_line_in_band_of_an_edge_counts_as_inside() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let at = Point3::new(2.0, 0.0, 0.0);
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let line = 0.5f64.sqrt().atan();
+        for (short, entered) in [(3.0 * band.zero(), true), (0.2, false)] {
+            let mut body = Body::<f64>::new();
+            let sense = geom_brep::FaceSense::ALONG;
+            let seed = body.mvfs(at, sense).unwrap();
+            let surface = geom::Surface::Torus {
+                frame: geom::Frame::new(Point3::origin(), z, x),
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+            };
+            body.set_face_surface(seed.face, FaceSurface::New { surface, sense })
+                .unwrap();
+            let lone = MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let ends = [line - short, 0.1 - line].map(|a| at + y * a.cos() + z * a.sin());
+            let first = body.mev_line(lone, ends[0], tol).unwrap();
+            let beside = MevSite::Fan {
+                he1: first.he_plus,
+                he2: first.he_plus,
+            };
+            body.mev_line(beside, ends[1], tol).unwrap();
+            let orbit = Orbit::of(&body, seed.vertex).unwrap();
+            let tips = SlitTips::of(&body);
+            // The ring's material is on the far side of the wall from its axis.
+            let turns = |i: usize| {
+                let (own, next) = (orbit.edges[i].dir.get(), orbit.edges[1 - i].dir.get());
+                next.cross(own).dot(-x) > 0.0
+            };
+            let i = (0..2).find(|&i| turns(i)).expect("one corner is narrow");
+            let corner = CornerAt {
+                orbit: &orbit,
+                i,
+                edges: [EdgeSide::Held(PlaneSide::Below); 2],
+            };
+            let got = corner.passes_across::<VertexSectionRead>((&body, &tips), x, band);
+            assert_eq!(got.unwrap(), entered, "{short:e} short of the line");
+        }
     }
 }
