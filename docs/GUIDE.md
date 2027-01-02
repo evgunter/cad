@@ -1830,6 +1830,102 @@ except EvaluationError as refusal:
     assert (refusal.kind, refusal.inner_kind) == ("draft", "pivot_misses_wall")
 ```
 
+### Claiming that a part leaves its mould
+
+Two claims record what a moulded part has to do, and an evaluation
+answers them. Neither stops a build.
+
+- `Node.releases(body, pull)`: some mould in two parts, opening along the
+  pull, lets the body go.
+- `Node.least_draft(body, faces, pull, angle)`: each face leans from the
+  pull by at least `angle` at every point. `faces` is a list of names, or
+  `None` for every face the body has. The angle is the one that `draft`
+  leaves a wall at, so one variable can be the draft and the claim of it.
+
+`Value.assertion` reads the answer, and `status` is one of three.
+
+- `"Holds"`.
+- `"Violated"`, with what shows it. A release has its `undercut`: a line
+  along the pull that leaves the part and enters it again, its two faces,
+  and at least how wide the `gap` between them is. The gap is that of this
+  one line, and the part can overhang by more elsewhere. A least draft has
+  a `short` face, the point of it that leans the least, and how far it
+  falls `behind`.
+- `"NotDecided"`, with `holds` `None` and the reason on `reason`. It is
+  not a pass.
+
+A verdict has no truth value, so that a failed claim cannot pass an
+`assert`: read `verdict.holds`.
+
+A least draft of no faces asks nothing, and the insert refuses it. One at
+90 degrees or more asks nothing either: its node fails, and has no verdict
+to read.
+
+```python
+from pncad import (
+    CapEnd,
+    Doc,
+    EditError,
+    EntityKind,
+    Formula,
+    NamePat,
+    Node,
+    PoseDef,
+    RoleRead,
+    SegPat,
+    SegTag,
+    Selector,
+    deg,
+    evaluate,
+    m,
+)
+
+
+def extruded(doc, points, height):
+    corners = [(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in points]
+    return doc.insert(Node.extrude(doc.insert(Node.polygon(corners)), Formula.length_in(height, m)))
+
+
+# A block a unit deep, with a V-shaped notch in its left side.
+doc = Doc()
+part = extruded(
+    doc,
+    [(0, 0), (4, 0), (4, 3), (0, 3), (0, 2), (1, 1.5), (0, 1)],
+    1,
+)
+faces = NamePat.of_kind(EntityKind.Face)
+ev = evaluate(doc)
+(top,) = ev.select(part, Selector.of(faces.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End))))
+along_depth = RoleRead(PoseDef.plane(part, top), "normal")
+
+# Pulled along its depth it comes out, and pulled across the notch it does not.
+sides = ev.select(part, Selector.of(faces.seg(SegPat.tag(SegTag.Lateral))))
+across = next(
+    face for face in sides if abs(ev.face_frame(part, face).axis[1]) == 1
+)
+out = doc.insert(Node.releases(part, along_depth))
+stuck = doc.insert(Node.releases(part, RoleRead(PoseDef.plane(part, across), "normal")))
+ev = evaluate(doc)
+assert ev.value(out).assertion().holds
+verdict = ev.value(stuck).assertion()
+assert verdict.status == "Violated"
+assert 0 < verdict.undercut.gap.meters < 1
+assert {verdict.undercut.leaves, verdict.undercut.enters} <= set(sides)
+
+# It releases along its depth, and its upright sides have no draft.
+bare = doc.insert(Node.least_draft(part, sides, along_depth, 1 * deg))
+verdict = evaluate(doc).value(bare).assertion()
+assert not verdict.holds
+assert verdict.short.face in sides
+
+# A claim of no faces is no pass.
+try:
+    doc.insert(Node.least_draft(part, [], along_depth, 1 * deg))
+    raise AssertionError("a claim of nothing should be refused")
+except EditError as refusal:
+    assert refusal.variant == "selection_shape"
+```
+
 ### Naming a role before the body exists
 
 The selections above were read off an evaluation. The first time you

@@ -288,12 +288,12 @@ pub enum EdgeInFaceGap {
     /// piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
-    /// The edge's carrier is not certified off the face's surface over
-    /// its whole length, and nothing reads it on: the carrier is a spline
+    /// The edge's carrier is not certified off the face's surface over its
+    /// whole length, and nothing reads it on: the carrier is a spline
     /// that no plane holds all of or a spiric, or the surface a spindle
-    /// sheet or a spheroid, against which no carrier is read. Whether it
-    /// lies in the face along some piece is not read
-    /// ([`carrier_on_surface`]).
+    /// sheet, against which no carrier is read, or the pair's pose has no
+    /// closed form that the band holds. Whether it lies in the face along
+    /// some piece is not read ([`carrier_on_surface`]).
     CarrierUnread,
     /// An end the parting would divide into one vertex per wedge touches
     /// an edge's interior, and the census does not read that touch at
@@ -1893,9 +1893,9 @@ fn part_mid_slit<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// **Whether the chart's pole of `face`'s sphere lies beyond `part`**:
-/// beyond one of its circles (each edge of `part` in `section` on a
-/// circle), on the far side of the circle's plane from `other`, the
+/// **Whether the chart's pole of `face`'s sphere or spheroid lies beyond
+/// `part`**: beyond one of its circles (each edge of `part` in `section` on a
+/// circle, or on an ellipse of a spheroid), on the far side of the circle's plane from `other`, the
 /// rest of the face's loop. The face lies on `other`'s side of each of
 /// `part`'s circles, which it does not cross, so a pole beyond one lies
 /// in the region that circle cuts off the face.
@@ -1912,16 +1912,19 @@ fn pole_beyond<T: Decide>(
     section: &BTreeSet<EdgeKey>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let &geom::Surface::Sphere { frame, radius, .. } = body.proven_face(face).expect_described()
-    else {
-        return Err(BooleanError::JoinDesync {
-            what: "a chart cut's face is not on a sphere",
-        });
+    let (frame, polar) = match *body.proven_face(face).expect_described() {
+        geom::Surface::Sphere { frame, radius } => (frame, radius.get()),
+        geom::Surface::Spheroid { frame, radii } => (frame, radii.polar_radius()),
+        _ => {
+            return Err(BooleanError::JoinDesync {
+                what: "a chart cut's face is on no sphere and no spheroid",
+            });
+        }
     };
     // Either pole serves: the face holds no edge of its own boundary
     // here, so its chart's seam, which joins the two poles, lies outside
     // it, both poles beyond one loop.
-    let pole = frame.origin() + frame.axis() * radius.get();
+    let pole = frame.origin() + frame.axis() * polar;
     let Some(&first) = other.first() else {
         return Err(BooleanError::JoinDesync {
             what: "a chart cut's piece parts its loop with nothing on one side",
@@ -1944,16 +1947,19 @@ fn pole_beyond<T: Decide>(
         if !section.contains(&e) {
             continue;
         }
-        let Some(geom::Curve3::Circle(circle)) = body
+        let Some(carrier) = body
             .edge(e)
             .and_then(|view| view.certified())
             .map(|c| c.carrier().clone())
         else {
             continue;
         };
+        let Some(section) = carrier.conic() else {
+            continue;
+        };
         let (at, normal) = (
             body.resolve_vertex_point(half(body, h).start, crate::live::Proven),
-            circle.axis(),
+            section.axis(),
         );
         match (side(inside, at, normal), side(pole, at, normal)) {
             (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)) => {
@@ -2600,14 +2606,14 @@ pub(super) enum Placed {
 /// **Where edge carrier `carrier`, over `(t0, t1)`, lies against face
 /// `f`'s surface** ([`Placed`]): on it, off it along every piece, or
 /// unread. A line, a circle or an ellipse against a plane, a sphere, a
-/// cylinder of either section, a cone or a torus is
-/// read by the curve × face pose ([`geom_brep::curve_face::pose()`], the one reading of whether a span
+/// spheroid, a cylinder of either section, a cone or a torus is read by the
+/// curve × face pose ([`geom_brep::curve_face::pose()`], the one reading of whether a span
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
 /// a pose with no closed form (a refused meter, an arm not built) is unread
 /// ([`EdgeInFaceGap::CarrierUnread`]). No line lies along a piece of a
-/// sphere or of any torus, a quartic, which meets a line in four points
-/// at most: off, by degree, before any pose.
+/// sphere or a spheroid, or of any torus, a quartic, which meets a line in
+/// four points at most: off, by degree, before any pose.
 ///
 /// A spiric lies in its own plane, so against a plane it reads by the
 /// spiric × plane arm's pose, as a conic does. A spline can lie on a
@@ -2653,12 +2659,16 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Placed, BooleanError> {
     match (carrier, surface) {
-        // No line lies along any piece of a sphere or of any torus (a
-        // quartic meets a line in four points at most): a degree argument,
-        // as for a spiric on a quadric below, so no pose is asked.
-        (geom::Curve3::Line(_), geom::Surface::Sphere { .. } | geom::Surface::Torus { .. }) => {
-            Ok(Placed::Off)
-        }
+        // No line lies along any piece of a sphere or a spheroid, which it
+        // meets in two points at most, or of any torus (a quartic meets a
+        // line in four points at most): a degree argument, as for a spiric
+        // on a quadric below, so no pose is asked.
+        (
+            geom::Curve3::Line(_),
+            geom::Surface::Sphere { .. }
+            | geom::Surface::Spheroid { .. }
+            | geom::Surface::Torus { .. },
+        ) => Ok(Placed::Off),
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Plane { .. },
@@ -2668,7 +2678,10 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         // circle on its torus, so no second reading of `Lies` stands here.
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
-            geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_),
+            geom::Surface::Sphere { .. }
+            | geom::Surface::Spheroid { .. }
+            | geom::Surface::Cylinder { .. }
+            | geom::Surface::Cone(_),
         )
         | (geom::Curve3::Line(_), geom::Surface::EllipticCylinder { .. })
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
@@ -2704,7 +2717,8 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             Some(chart) if chart_crosses(carrier, (t0, t1), (surface, chart), band) => Placed::Off,
             Some(chart) if chart_beside(carrier, chart, band) => Placed::EndOnly,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
-            // A spindle sheet or a spheroid, which no arm above reads.
+            // A spindle sheet, or a spline or a spiric against a spheroid,
+            // which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
         }),
     }
@@ -7991,31 +8005,62 @@ mod curved_carrier_rows {
         }
     }
 
-    /// **A carrier against a spheroid is unread**, a circle clear of it
-    /// and a line through it both. Red where a kind outside the pose's
-    /// table reads off.
+    /// **A conic and a line read on or off a spheroid**: a plane's section
+    /// reads on it, one moved past the band off it, whichever way, and one
+    /// clear of it off; a line off, whatever it runs through; and a section
+    /// moved by the band's middle escalates.
+    ///
+    /// Mutant: the pose read with no floor, which places a section moved
+    /// along the longer radius on the spheroid.
     #[test]
-    fn a_carrier_against_a_spheroid_is_unread() {
-        let spheroid = geom::Surface::Spheroid {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radii: geom::SpheroidRadii::fixture(1.0, 0.5, geom_core::Tol::witness()),
-        };
-        let circle = geom::Curve3::circle(
-            Point3::new(0.0, 0.0, 5.0),
-            Vec3::unit_z(),
-            geom_core::Size::fixture(1.0),
-            Vec3::unit_x(),
-        );
-        let line = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(0.0, 0.0, -2.0),
-            dir: geom_core::UnitVec3::exact_z(),
-        });
-        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
-            let read = conic_or_line_on(&carrier, (0.0, span), &spheroid, band());
-            assert!(
-                matches!(read, Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))),
-                "{carrier:?} against a spheroid: {read:?}"
+    fn a_carrier_reads_on_or_off_a_spheroid() {
+        use geom_brep::intersect::{PlaneSite, PlaneSpheroidSection, plane_spheroid_section};
+        let eps = band().zero_width().at::<f64>();
+        for (a, c) in [(1.0, 0.5), (1.0, 100.0), (100.0, 1.0)] {
+            let spheroid = geom::Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let normal = geom_core::UnitVec3::along(Vec3::new(1.0 / a, 0.2 / a, 0.7 / c));
+            let site = PlaneSite::new(Point3::new(0.2 * a, 0.0, 0.1 * c), normal);
+            let Ok(PlaneSpheroidSection::Aslant(section)) =
+                plane_spheroid_section(&site, &spheroid, band())
+            else {
+                panic!("({a}, {c}): the plane cuts it aslant");
+            };
+            let read =
+                |curve: &geom::Curve3<f64>, span| conic_or_line_on(curve, span, &spheroid, band());
+            let turn = (0.0, core::f64::consts::TAU);
+            let at = |by: Vec3<f64>| section.translated(by).unwrap();
+            for (span, on) in [(turn, &section), ((0.3, 0.5), &section)] {
+                let got = read(on, span);
+                assert!(matches!(got, Ok(Placed::On(_))), "({a}, {c}): {got:?}");
+            }
+            let far = 40.0 * eps * a.max(c) / a.min(c);
+            for way in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z(), normal.get()] {
+                let got = read(&at(way * far), turn);
+                let off = matches!(got, Ok(Placed::Off));
+                assert!(off, "({a}, {c}) moved along {way:?}: {got:?}");
+                // Where the move is short of `Kε` it is nowhere on it.
+                let got = read(&at(way * (4.0 * eps)), turn);
+                let on = matches!(got, Ok(Placed::On(_)));
+                assert!(!on, "({a}, {c}) moved in the band along {way:?}: {got:?}");
+            }
+            let circle = geom::Curve3::circle(
+                Point3::new(0.0, 0.0, 5.0 * c),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(a),
+                Vec3::unit_x(),
             );
+            let line = geom::Curve3::Line(geom::Line {
+                origin: Point3::new(0.0, 0.0, -2.0 * c),
+                dir: geom_core::UnitVec3::exact_z(),
+            });
+            for (carrier, span) in [(&circle, turn), (&line, (0.0, 4.0 * c))] {
+                let got = read(carrier, span);
+                let off = matches!(got, Ok(Placed::Off));
+                assert!(off, "{carrier:?} against a spheroid: {got:?}");
+            }
         }
     }
 
