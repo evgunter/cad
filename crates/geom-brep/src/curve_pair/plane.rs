@@ -78,6 +78,16 @@
 //! answer of the carriers' moves, and two that meet, or stay in the band of each
 //! other, are refused as before.
 //!
+//! **A corner of an ellipse over a box is asked of the spans first**, and of the
+//! carriers only where the spans are not shown apart. The two say one thing of a pair
+//! that they both answer: the spans' answer is that they meet at the shared vertices and
+//! nowhere else, and what the carriers find beside a vertex inside its own stretch
+//! ([`Meetings::took_in`]) is not told, as it is not from a refusal. The order is for
+//! the cost alone: the carriers' reading looks for feet and roots that no corner needs.
+//! Whether the two are one curve is no matter of the spans, so a pair that is not shown
+//! to be of two is asked of the carriers, which say it.
+//! At a point the carriers are asked first, where they are cheap.
+//!
 //! **Lines, circles and ellipses only.** A plane record can also bound a
 //! spline or a spiric, for which the table has no in-plane arm. Such a pair
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
@@ -94,7 +104,8 @@ use geom_core::{
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
 use super::pose::{
-    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, shown_two_curves, whether_one_left_open,
+    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, shown_two_curves,
+    whether_one_left_open,
 };
 use super::span::OwnEnd;
 use super::{
@@ -615,6 +626,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     ///
     /// An answer from either drops what the carriers left open, but whether they
     /// are one curve, which it still says ([`whether_one_left_open`]).
+    ///
+    /// A pair that is shown to be of two curves is asked of its spans before its
+    /// carriers where that is the cheaper order ([`spans_are_cheaper`]).
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped: a refusal of the carriers' that the spans answer leaves the spans' record alone (ledger row F84); any other outcome is spliced whole"
@@ -721,12 +735,11 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
 }
 
 /// **Whether a corner is asked of the two spans before the carriers**: at a scalar that
-/// can hold a box, of an ellipse and another conic. There the carriers' roots are looked
-/// for piece by piece all the way round, and take some hundred times as long to read.
-fn spans_are_cheaper<T: Real>(arm: super::Arm) -> bool {
-    use super::Arm::{CircleEllipse, EllipseCircle, EllipseEllipse};
-    matches!(T::WITNESS, geom_core::Witness::Exact)
-        && matches!(arm, CircleEllipse | EllipseCircle | EllipseEllipse)
+/// can hold a box, where either is an ellipse. There the carriers' feet and roots are
+/// looked for by trial and piece by piece, and take some tens to hundreds of times as
+/// long to read.
+fn spans_are_cheaper<T: Real>(a: CurveKind, b: CurveKind) -> bool {
+    matches!(T::WITNESS, geom_core::Witness::Exact) && [a, b].contains(&CurveKind::Ellipse)
 }
 
 /// **A point at `p`, for a chart to stand at**: `p` itself at a point

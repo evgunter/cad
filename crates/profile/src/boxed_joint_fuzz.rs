@@ -571,6 +571,120 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
     (cleared, crossed)
 }
 
+/// **Two arcs that share both ends, cleared over a box, cross nowhere between them at
+/// any member**: an arc of an ellipse and one of an ellipse or a circle, each at most a
+/// half turn over the one chord: on its two sides, on one, or on one and as high as each
+/// other to a thirtieth, where most cross. Each ellipse's height is known to a box from
+/// none to a tenth of a metre.
+///
+/// An arc of semi-axes `u` along the chord and `v` across it, over a chord of `2c`, stands
+/// `v·(√(1 − x²/u²) − √(1 − c²/u²))` off it at `x`. So two of them cross where the
+/// difference of the two heights changes sign.
+///
+/// Red where the rest of a leg is not read against the other beside an end that they share.
+#[test]
+fn two_arcs_cleared_between_the_ends_they_share_cross_nowhere_over_a_box() {
+    let band = band();
+    let mut rng = fuzz::start("boxed-lens");
+    let (mut cleared, mut crossed) = ([0usize; 2], 0usize);
+    let draws = fuzz::scaled(30);
+    for draw in 0..draws {
+        let chord = rng.range(0.3, 1.0);
+        let wide = [0.0, 3.0 * band.zero(), 1e-3, 0.01, 0.1][rng.below(5)];
+        // The semi-axes, and which side of the chord it stands on.
+        let any_arc = |rng: &mut fuzz::Rng, round: bool, side: f64| {
+            let u = if rng.below(3) == 0 {
+                chord
+            } else {
+                chord * rng.range(1.02, 2.0)
+            };
+            let v = if round { u } else { u * rng.range(0.5, 1.5) };
+            (u, v, side)
+        };
+        let first = any_arc(&mut rng, false, 1.0);
+        let near = draw % 3 == 2;
+        let round = !near && rng.below(3) == 0;
+        let mut second = any_arc(&mut rng, round, if draw % 3 == 0 { -1.0 } else { 1.0 });
+        if near {
+            let rise = |u: f64| 1.0 - (1.0 - (chord / u).powi(2)).max(0.0).sqrt();
+            second.1 = first.1 * rise(first.0) / rise(second.0) * rng.range(0.97, 1.03);
+        }
+        let arcs = [(first, false), (second, round)];
+        let clear = in_session(|| {
+            let k = Lane::from_f64;
+            let ends = [
+                Point2::new(k(chord), k(0.0)),
+                Point2::new(k(-chord), k(0.0)),
+            ];
+            let seg = |name: &str, ((u, v, side), round): ((f64, f64, f64), bool), back: bool| {
+                let way = if back { -side } else { side };
+                // The phases of the ends, from the axis across the chord.
+                let sweep = k(2.0 * way * (chord / u).min(1.0).asin());
+                let low = (1.0 - (chord / u).powi(2)).max(0.0).sqrt();
+                let [a, b] = if back { [ends[1], ends[0]] } else { ends };
+                let high = if round { k(v) } else { param(name, v, wide) };
+                let centre = Point2::new(k(0.0), k(0.0) - high * k(side * low));
+                let segment = if round {
+                    Segment::Arc(Arc2 {
+                        centre,
+                        radius: k(u),
+                        sweep,
+                    })
+                } else {
+                    Segment::Ellipse(Ellipse2 {
+                        centre,
+                        principal: UnitVec2::exact_x(),
+                        semi_u: k(u),
+                        semi_v: high,
+                        sweep,
+                    })
+                };
+                built(a, b, segment, band)
+            };
+            let (one, two) = (seg("one", arcs[0], false)?, seg("two", arcs[1], true)?);
+            let ends = [SharedEnds::EndToStart, SharedEnds::StartToEnd];
+            Some(matches!(read(&one, &two, &ends, band), Ok(Meeting::Clear)))
+        });
+        let Some(clear) = clear else { continue };
+        let crosses = |x: f64, y: f64| {
+            let height = |((u, v, side), round): ((f64, f64, f64), bool), by: f64, at: f64| {
+                let v = if round { v } else { v + by * wide };
+                let root = |x: f64| (1.0 - (x / u).powi(2)).max(0.0).sqrt();
+                side * v * (root(at) - root(chord))
+            };
+            let apart = (1..400).map(|i| {
+                let at = chord * f64::from(i) / 400.0;
+                height(arcs[0], x, at) - height(arcs[1], y, at)
+            });
+            let (least, most) = apart.fold((0.0_f64, 0.0_f64), |(l, m), d| (l.min(d), m.max(d)));
+            least < -band.escalate() && most > band.escalate()
+        };
+        let corners = [
+            (0.0, 0.0),
+            (1.0, 1.0),
+            (1.0, -1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+        ];
+        let crosses = corners.into_iter().any(|(x, y)| crosses(x, y));
+        assert!(
+            !(clear && crosses),
+            "cleared, and crosses: {arcs:?} over ±{chord}, to ±{wide:e} — {}",
+            fuzz::replay()
+        );
+        crossed += usize::from(crosses);
+        cleared[usize::from(wide > band.escalate())] += usize::from(clear);
+    }
+    eprintln!("boxed-lens: cleared {cleared:?} of {draws}, crossed {crossed}");
+    if draws >= 30 {
+        assert!(
+            cleared.iter().all(|&n| n > 2) && crossed > 2,
+            "premise: some are cleared over a wide box and a narrow one, and some cross: \
+             {cleared:?}, {crossed}"
+        );
+    }
+}
+
 /// An outline's vertices, each with the segment that leaves it.
 type Outline = Vec<(Point2<Lane>, Segment<Lane>)>;
 

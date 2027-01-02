@@ -731,6 +731,8 @@ it, and answers where they meet.
   (`InOnePlane::meet`, `parted_past_ends`), since two carriers can be in the
   band of each other where neither span is. That one walks beside no shared
   end: two legs part at their corner by a line through it, or are refused.
+  Over a box, a corner with an ellipse is put to it before the carriers are
+  read, for the cost alone.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says

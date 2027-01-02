@@ -3083,3 +3083,69 @@ fn a_boxed_smooth_joint_is_one_place_and_a_second_crossing_is_not() {
         }
     }
 }
+
+/// **Over a box, a corner of an ellipse arc is answered by its spans, and any other by
+/// its carriers**, and the two say one thing: two arcs over the chord from
+/// `(1, 0)` to `(-1, 0)`, one above and one below it, and the one above beside the chord.
+///
+/// Red where the spans are asked first at a point, or of a line and a circle, and where
+/// they are asked of an ellipse's corner only once the carriers refuse.
+#[test]
+fn a_boxed_corner_of_an_ellipse_arc_is_answered_by_its_spans() {
+    fn answered<T: StoresFoot>([up, down]: [f64; 2]) -> [(Meetings<T>, bool); 2] {
+        let k = T::from_f64;
+        let (right, left) = (Point2::new(k(1.0), k(0.0)), Point2::new(k(-1.0), k(0.0)));
+        // A half turn about the chord's middle, `high` of it, on round it.
+        let half = |a, b, high: f64| {
+            let centre = Point2::new(k(0.0), k(0.0));
+            let span = if high == 1.0 {
+                let (radius, sweep) = (k(1.0), k(PI));
+                SketchSpan::arc(
+                    a,
+                    b,
+                    Arc2 {
+                        centre,
+                        radius,
+                        sweep,
+                    },
+                )
+            } else {
+                let ellipse = Ellipse2 {
+                    centre,
+                    principal: UnitVec2::exact_x(),
+                    semi_u: k(1.0),
+                    semi_v: k(high),
+                    sweep: k(PI),
+                };
+                SketchSpan::ellipse(a, b, ellipse)
+            };
+            span.unwrap().landing_within([1, 2])
+        };
+        let chord = SketchSpan::line(&SketchLine::along(left, UnitVec2::exact_x(), k(2.0)), right);
+        let ends = [
+            (SpanEnd::Stop, SpanEnd::Start),
+            (SpanEnd::Start, SpanEnd::Stop),
+        ];
+        let of_spans = |p| {
+            super::beside::BesideRead::ALL
+                .iter()
+                .any(|row| row.erased() == p)
+        };
+        [half(left, right, down), chord.landing_within([0, 0])].map(|other| {
+            let pair = InOnePlane::in_sketch(half(right, left, up), other).sharing(&ends, band());
+            let (met, record) = k_stats::detached(|| pair.meet(band()));
+            let by_carriers = pair.meet_by_carriers(band()).unwrap();
+            let met = met.unwrap();
+            assert_eq!(format!("{met:?}"), format!("{by_carriers:?}"));
+            let by_spans = (record.recorded().verdicts.iter()).any(|v| of_spans(v.predicate));
+            (met, by_spans)
+        })
+    }
+    for heights in [[0.6, 0.8], [0.6, 1.0], [1.0, 0.6], [1.0, 1.0]] {
+        let an_ellipse = [heights != [1.0, 1.0], heights[0] != 1.0];
+        let at_a_point = answered::<f64>(heights).map(|(_, by_spans)| by_spans);
+        let over = answered::<Interval>(heights).map(|(_, by_spans)| by_spans);
+        assert_eq!(at_a_point, [false, false], "{heights:?} at a point");
+        assert_eq!(over, an_ellipse, "{heights:?} over a box");
+    }
+}
