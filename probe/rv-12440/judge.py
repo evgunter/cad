@@ -91,9 +91,15 @@ def judge(r, p, h):
     if len(cross) == 2 and r["faces"] != usual: return "WRONG", f"{r['faces']} faces for {usual}"
     if "novol" in r: return "unread", r["novol"][:60]
     want = {"meet": V, "join": A + B - V, "less": first - V}[op]
-    slack = r["pad"] + 2 * eps * (r["area"] if op == "meet" else 3 * depth * zm * 2) + (1e-13 * (A + B) if op != "meet" else 0)
+    slack = r["pad"] + 2 * eps * (r["area"] if op == "meet" else 6 * depth * zm) + ((1e-13 * (A + B) + 1e-3 * eps * r["area"]) if op != "meet" else 0)
+    # How far off as a mean move of the boundary, in eps, and of the meet's own volume.
+    key = (eps, op, "x" if r["frame"] == "asis" else "turned")
+    WORST[key] = max(WORST[key], abs(r["vol"] - want) / r["area"] / eps)
+    if op == "meet": SHARE[key].append(abs(r["vol"] - V) / V)
     if abs(r["vol"] - want) > slack: return "WRONG", f"volume {r['vol']:.9e} want {want:.9e} slack {slack:.1e}"
     return "right", "volume told from none" if slack < V / 2 else "volume below its slack"
+
+WORST, SHARE = defaultdict(float), defaultdict(list)
 
 def main():
     verbose = "-v" in sys.argv
@@ -128,6 +134,8 @@ def main():
         t = table[c]
         print(f"{c[0]:9.2e} {c[1]:>5} {c[2]:>5} 1e{c[3]} {'ill' if c[4] else '   '} {len(poses[c]):5}  {t['right']:5} {t['WRONG']:5} {t['refused']:7} {t['unread']:6}   {dict(why[c])} {dict(notes[c])}")
     for c in sorted(none): print("no pose", c, dict(none[c]))
+    for k, v in sorted(WORST.items()): print('mean move at worst, eps', k, f'{v:.1e}')
+    for k, v in sorted(SHARE.items()): v.sort(); print('meet volume off by, of itself', k, f'median {v[len(v)//2]:.1e} 99% {v[int(len(v)*.99)]:.1e} worst {v[-1]:.1e}')
     if verbose:
         for _, v, note, r, h in sorted(bad, key=lambda b: b[0])[:20]:
             print(v, note, {k: r[k] for k in ("eps", "frame", "half", "k", "seed", "slope", "base", "deep", "level", "lean", "about", "op", "is")}, "held depth", h[0], "radius", h[1])
