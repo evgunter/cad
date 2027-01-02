@@ -331,6 +331,39 @@ the angle as it stands when it is pressed, one just typed included. An
 axis moved off the profile's x or y axis has its slides and
 its spin as rows under it.
 
+**Screw…**, beside a selected profile or path, makes a spring, a threaded
+rod or a twisted bar of it. It asks for the line that the section climbs
+about, as Revolve… asks for the line that it turns about, and makes the
+screw on the click. What the click makes follows the section:
+
+- **A profile is a spring's wire**, drawn beside its axis. It starts at 3
+  turns, with a climb of half as much again as the wire is high, so the
+  turns stand apart. The keyboard is in the climb.
+- **A path is one turn of a rod's outline**, drawn up its axis. The
+  outline says its own climb, which is how far it rises along the line,
+  and the climb is written as the outline writes it. So a rod whose
+  outline ends at a thread's pitch follows that pitch. It starts at ten
+  climbs long, and the keyboard is in the length.
+- **Twist in place**, a button of the panel, twists a profile about the
+  middle of its own plane, square to it. It starts at one turn over five
+  times the profile's longer side.
+
+The hover over a line says those numbers before the click, or why the
+line is no axis: it is a side of the section, the section touches or
+crosses it, or an outline does not close onto its next turn along it.
+That verdict is the kernel's, asked without building
+(`sweep::screw_admits`). Turns that meet are the built screw's own
+failure, since the climb is a row to change. **New axis line** stands
+three widths clear. Where a line on offer is outside the view as the pick
+opens, the view is drawn back to hold it.
+
+**A screw's axis is a row of its Properties as a revolve's is**, with
+**Re-pick…**, and **Flip**, which negates the climb and so makes the screw
+of the other hand. A twisted bar's axis is two rows, the point that it
+passes through, so it has Flip alone. *Not yet*: a screw written by its
+turns cannot be rewritten by its length, nor the other way
+([row](../../work/newverbs/a-made-screw-cannot-switch-between-turns-and-length.md)).
+
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
 instance of that part, as one undo step. Until then the pinned version
@@ -1683,9 +1716,9 @@ commit. It is drawn again while the draft's pull or neutral plane is
 re-picked.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
-preview too. A revolve's axis is drawn while the revolve or its profile
-is selected, and cannot be picked. While a line is picked for a new
-revolve, no other revolve's axis is drawn among the lines on offer.
+preview too. The axis of a revolve or a screw is drawn while it or its
+section is selected, and cannot be picked. While a line is picked for a
+new one, no other axis is drawn among the lines on offer.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the

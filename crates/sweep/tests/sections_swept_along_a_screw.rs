@@ -16,7 +16,7 @@ use geom_core::{Band, Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
 use profile::{
     ConstructedProfile, End, PlanarChain, SketchPlane, Start, ValidatedProfile, Via, start,
 };
-use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
+use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_admits, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
 pub(super) const R: f64 = 3.0e-3;
@@ -664,6 +664,22 @@ fn a_screw_is_as_long_as_it_is_written() {
     }
 }
 
+/// The refusal that [`screw_sweep`] gives of `section`, which
+/// [`screw_admits`] gives too where it stands wrong to its axis.
+fn refusal(section: ScrewSection<'_, f64>, climb: f64, turns: f64) -> ScrewSweepError {
+    let admitted = screw_admits(&section, climb, tol());
+    let refused = screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
+        .map(drop)
+        .unwrap_err();
+    match &refused {
+        ScrewSweepError::NoRise | ScrewSweepError::TurnsMeet { .. } => {
+            assert!(admitted.is_ok(), "{admitted:?}");
+        }
+        why => assert_eq!(format!("{:?}", admitted.unwrap_err()), format!("{why:?}")),
+    }
+    refused
+}
+
 #[test]
 fn what_is_no_screw_is_refused() {
     let wire = |x: f64, h: f64| box_at::<f64>(x, (P, h), SketchPlane::zx());
@@ -672,9 +688,7 @@ fn what_is_no_screw_is_refused() {
             profile,
             axis: axis(0.0),
         };
-        screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
-            .map(drop)
-            .unwrap_err()
+        refusal(section, climb, turns)
     };
     let (good, tall) = (wire(5.0e-3, P), wire(5.0e-3, 2.5 * P));
     assert!(matches!(ask(&good, 0.0, 1.0), ScrewSweepError::NoClimb));
@@ -708,9 +722,7 @@ fn what_is_no_screw_is_refused() {
             plane: SketchPlane::zx(),
             axis: axis(0.0),
         };
-        screw_sweep(section, climb, sweep::ScrewExtent::Turns(1.0), tol())
-            .map(drop)
-            .unwrap_err()
+        refusal(section, climb, 1.0)
     };
     assert!(matches!(
         around(&m6(0.0), 1.1 * P),

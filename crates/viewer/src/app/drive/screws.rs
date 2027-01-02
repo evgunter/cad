@@ -280,7 +280,7 @@ fn an_outline_clicked_to_its_axis_is_a_rod() {
 }
 
 /// **An outline that is no one turn of a rod is told so by each axis**: it
-/// does not rise along the one, and does not end straight up the other.
+/// starts on the one, and does not end straight up the other.
 #[test]
 fn an_outline_that_does_not_close_says_why_of_each_axis() {
     let mut driver = started_on(Vec::new(), vec![m6([2.9e-3, 1e-3])]);
@@ -290,9 +290,10 @@ fn an_outline_that_does_not_close_says_why_of_each_axis() {
         "{}",
         driver.dump()
     );
-    let why = "Path ends nearer to it or further from it than it starts, so one turn would not \
-               close onto the next";
-    for (x, y, axis) in [(0.0, 0.9e-3, "y"), (2.7e-3, 0.0, "x")] {
+    let ends = "Path ends nearer to it or further from it than it starts, so one turn would not \
+                close onto the next";
+    let on = "Path touches or crosses it, and a screw climbs clear of it";
+    for (x, y, axis, why) in [(0.0, 0.9e-3, "y", ends), (2.7e-3, 0.0, "x", on)] {
         let said = hovering(&mut driver, x, y);
         assert_eq!(said, format!("not the {axis} axis of Path: {why}"));
     }

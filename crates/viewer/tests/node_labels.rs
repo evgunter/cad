@@ -401,6 +401,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
         | SessionOp::AddSweep { .. }
+        | SessionOp::AddScrew { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -967,6 +968,18 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             heading: ang(0.0),
         },
         "rail",
+    );
+    run(
+        &mut session,
+        SessionOp::AddScrew {
+            section: profile,
+            about: viewer::session::ScrewAbout::Across([len(0.0), len(0.0)]),
+            climb: len(0.05),
+            extent: pncad::document::ScrewExtent::Turns(
+                Formula::literal(1.0, pncad::document::Dimension::Scalar).expect("a turn"),
+            ),
+        },
+        "twist",
     );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
