@@ -601,3 +601,28 @@ impl SizeDef {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{RowLength, ThreadLength, ThreadName};
+
+    /// **A row's symbol is one document's**: a part and the host that began
+    /// as its copy hold tables of one id, and a length of each is its own.
+    #[test]
+    fn a_rows_symbol_is_of_one_document_and_one_length() {
+        let name = ThreadName::new("M6").unwrap_or_else(|_| unreachable!("a name"));
+        let of = |ordinal, which| RowLength {
+            table: crate::VarId::new(ordinal, 1),
+            row: &name,
+            which,
+        };
+        let pitch = of(0, ThreadLength::Pitch);
+        assert_eq!(pitch.symbol_in(7), pitch.symbol_in(7));
+        assert_ne!(pitch.symbol_in(7), pitch.symbol_in(8));
+        assert_ne!(
+            pitch.symbol_in(7),
+            of(0, ThreadLength::Diameter).symbol_in(7)
+        );
+        assert_ne!(pitch.symbol_in(7), of(1, ThreadLength::Pitch).symbol_in(7));
+    }
+}

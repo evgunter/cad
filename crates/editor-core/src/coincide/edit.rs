@@ -105,9 +105,8 @@ pub(super) struct Residue {
     pub(super) reads: [Option<VarKind>; 2],
     /// The row's two axes, where it has them.
     pub(super) axes: Option<Axes>,
-    /// The two variables whose difference the row's gap is a constant
-    /// times.
-    pub(super) gap: Option<[VarId; 2]>,
+    /// What the row's gap is a constant times the difference of.
+    pub(super) gap: Option<super::replay::Gap>,
 }
 
 /// **One of a row's two cells, as a side of a mate**.
@@ -245,7 +244,8 @@ impl<'a> Edits<'a> {
             return Ok((Some(Recourse::Mate(Box::new(mate))), Vec::new()));
         }
         let variable = match residue.gap {
-            Some(pair) => self.one_variable(at, whole, pair)?,
+            Some(super::replay::Gap::Variables(pair)) => self.one_variable(at, whole, pair)?,
+            Some(super::replay::Gap::Rows(sizes)) => Some(Recourse::OneRow { sizes }),
             None => None,
         };
         Ok((variable, untried))

@@ -8479,7 +8479,7 @@ test_utils::f6_variants! {
     /// `coincide::Recourse`'s arms, for the `Check/UnprovenCoincidence(…)`
     /// rows.
     const COINCIDENCE_RECOURSE: Recourse = [
-        Mate, OneConstruction, OneVariable, Assert, Budget, ReadTheAxis, MemberBudget,
+        Mate, OneConstruction, OneRow, OneVariable, Assert, Budget, ReadTheAxis, MemberBudget,
     ];
 }
 
@@ -8889,6 +8889,16 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         (
             "UnprovenCoincidence(Mate, axis)",
             one_coincidence(mated(editor_core::VarKind::Axis), 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(OneRow)",
+            one_coincidence(
+                R::OneRow {
+                    sizes: [read(2), read(3)],
+                },
+                7,
+                8,
+            ),
         ),
         (
             "UnprovenCoincidence(OneVariable)",

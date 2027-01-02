@@ -89,7 +89,19 @@ fn two_sizes_are_flush_by_proof_where_they_name_one_row() {
             .expect("the door answers")
             .remove(0);
         let structural = |proof: &&coincide::Proof| matches!(proof, coincide::Proof::Structural(_));
-        (proofs.iter().filter(structural).count(), proofs.len())
+        let size = |name| doc.var_named(name).expect("a size");
+        let sizes = [size("one"), size("two")];
+        let one_row = |proof: &coincide::Proof| {
+            matches!(proof, coincide::Proof::Unproven {
+                recourse: coincide::Recourse::OneRow { sizes: said },
+                ..
+            } if said.iter().all(|size| sizes.contains(size)))
+        };
+        (
+            proofs.iter().filter(structural).count(),
+            proofs.len(),
+            proofs.iter().any(one_row),
+        )
     };
     let plain = || scene.doc.clone();
     let (base, wide) = declare(
@@ -110,6 +122,9 @@ fn two_sizes_are_flush_by_proof_where_they_name_one_row() {
         apart.0 < one.0,
         "the scene tells them apart: {apart:?} {one:?}"
     );
+    // Two rows are told to be one; two variables, to be one variable.
+    assert!(!apart.2 && !one.2);
+    let two_rows = (apart.0, apart.1, true);
 
     let pitches = || {
         [
@@ -130,9 +145,13 @@ fn two_sizes_are_flush_by_proof_where_they_name_one_row() {
         pitch: named("wide"),
     };
     for (what, got, want) in [
-        ("M6 and M7", sizes(row("M6"), row("M7"), false), apart),
+        ("M6 and M7", sizes(row("M6"), row("M7"), false), two_rows),
         ("M6 twice", sizes(row("M6"), row("M6"), false), one),
-        ("M6 of two tables", sizes(row("M6"), row("M6"), true), apart),
+        (
+            "M6 of two tables",
+            sizes(row("M6"), row("M6"), true),
+            two_rows,
+        ),
         (
             "one variable",
             sizes(reads_wide(), reads_wide(), false),

@@ -1890,6 +1890,51 @@ impl Doc {
         })
     }
 
+    /// **Cut a thread** of the size `size` in `body`, as one action
+    /// (`pncad::thread`): the tap or the die, its placement, the
+    /// subtraction, and assertions that the diameter of `rim` suits the
+    /// size and that the thread is there. It starts at the flat face `end` of `body`, about the
+    /// round edge `rim` of that face, and runs `length` into the body.
+    /// `rim` is the edge of a shank, or with `hole=True` a hole's mouth, and
+    /// which of the two is always said.
+    /// `fit` is the clearance on the diameter: a shank's thread is cut that
+    /// much slimmer than the size, a hole's that much wider.
+    #[pyo3(signature = (body, end, rim, size, *, length, fit, hole))]
+    #[allow(clippy::too_many_arguments)]
+    fn thread(
+        &mut self,
+        py: Python<'_>,
+        body: AtArg,
+        end: &str,
+        rim: &str,
+        size: VarArg,
+        length: super::expr::SlotArg,
+        fit: super::thread::FitArg,
+        hole: bool,
+    ) -> PyResult<super::thread::Threaded> {
+        use pncad::thread::{Thread, Threading, thread};
+        let cut = Thread {
+            body: body.read(),
+            of: if hole {
+                Threading::Hole
+            } else {
+                Threading::Shank
+            },
+            end: name_from_text(end)?,
+            rim: name_from_text(rim)?,
+            size: size.var_ref(),
+            length: length.formula(py, d::Dimension::Length)?,
+            fit: fit.formula(py)?,
+        };
+        let done = thread(&self.inner, &cut, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+        self.take_up(done.recorded.doc, done.recorded.maintenance);
+        Ok(super::thread::Threaded {
+            body: NodeId(done.body),
+            placed: NodeId(done.placed),
+            checks: done.checks.into_iter().map(NodeId).collect(),
+        })
+    }
+
     /// **Author the assertion a check carries** (`CheckEvidence.quieting`),
     /// as one action: a split's unnamed tool named first (a variable two
     /// readers share is named), the measure, whose insert mints each

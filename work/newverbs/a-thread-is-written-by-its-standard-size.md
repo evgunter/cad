@@ -22,7 +22,13 @@ clearances by pitch, which waits for a source that can be cited.
 **The table and the size as values are in** (`crates/editor-core/src/threads.rs`):
 `ThreadTable` with the coarse series, `ThreadSize`, `size.diameter` and
 `size.pitch` in a formula, Python, and a line each in the viewer's variables
-pane. The call is what remains.
+pane.
+
+**So is the call** (`crates/pncad/src/thread.rs`, `Doc.thread` in Python),
+with a clearance written as a length. It asserts that the diameter suits the
+size, that the corners of the thread's deepest flat are where the thread
+starts, and how long a shank's thread is. What remains is a clearance by the
+letter of a standard.
 
 **Review: single, full; letter H.**
 

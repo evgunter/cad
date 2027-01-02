@@ -61,6 +61,12 @@ A blank less a die of the same radius also needs the carrier ladder
 (`carrier_pair`) to read the crest as a cylinder, which the second way gives
 for nothing.
 
+`pncad::thread` with a clearance of zero on a bar of the size's diameter is
+this cut, and is refused at 1e-9 and at 1e-6 on an M6 and an M8. At 1e-6 a
+clearance of 0.01 or 0.02 mm is undecided (`ScrewStand`), and 0.03, 0.04, 0.1
+and 0.15 mm are built. `docs/GUIDE.md` 3.4 tells a person to write a
+clearance, and that sentence goes when this cut is made.
+
 ## Done when
 
 A shank and a blank of the crest's own radius join and cut at 20 turns, both

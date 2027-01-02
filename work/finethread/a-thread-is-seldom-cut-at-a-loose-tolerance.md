@@ -36,6 +36,26 @@ stretch of it and charged over a reach that grows with the tolerance, until the
 charge is as large as the side that is read. A screw's wall has a bend that its screw and
 its section state at a point.
 
+**What a person meets** who taps a hole with `pncad::thread` at 1e-6, drilled a
+diameter less a pitch wide and 0.05 mm of clearance. An M6 is told of a
+tolerance that refuses too, since 1e-7 does:
+
+> the Boolean op refused: whether an edge leaves a curved face steeply enough
+> against its bend to read which side it goes is undecided: enclosure
+> [2.9188067367882783e-6, inf] cannot be classified against the ambiguity band
+> (1e-6, 9.999999999999999e-6). Recourse: make the edge leave the face more
+> steeply, or make the face curve less sharply there, or, if this departure
+> beyond the bend is intended, tighten the tolerance below 2.918e-7 m
+
+An M8 is told of no tolerance, though 1e-8 builds it:
+
+> the Boolean op refused: at an edge of the first operand against a curved face
+> of the other, where an edge meets a curve of a curved face's boundary is
+> undecided: enclosure [9.998722419023294e-6, 9.99872241902961e-6] cannot be
+> classified against the ambiguity band (1e-6, 9.999999999999999e-6). Recourse:
+> move the parts so the edge clearly crosses that curve or clearly parts from
+> it
+
 ## Done when
 
 The cuts of `crates/sweep/tests/screw_walls_turned_and_bored.rs` are made at
