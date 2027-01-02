@@ -157,3 +157,102 @@ Append-only. Newest last. Times are `date -u`.
 - 2027-01-02 14:28Z — **Ev on PR 10863 (2026-12-26 16:47Z, unanswered until now):** was the example for question 2 not dependent on the whole-run rule that question 1 would drop? It was. The designers' model, run again with only shown pairs linked (6,000 trials at sizes near ε, planes only; the rebuilt model gives the PR's published counts to the unit): a cut merges faces that it never touched in 36 trials where the whole-run rule gave 448, and the restriction takes that to 0 and the trials whose two routes differ from 45 to 70. So I now lean to dropping the restriction too, and said so, and that the designers have not weighed it at 36. One word is wanted from Ev: is this the rule? Then the body, the doc text and the fork-log row are rewritten, by the handoff's point 1.
 - 2027-01-02 14:28Z — **Four lanes dispatched**, tiers in the plan's table: main into the integration branch (`session_01EdpJs4zpdsWhZy9eBr7ebc`; single, since each unit in it was reviewed and the merge is bounded), the corners and then pipes and elbows (`session_01EdpJs6VpBscoonDffVLRjv`; the regression at the least ε first), the key rows and then the pen (`session_01EdpJs8ME47CCgrpdfhRXmN`), and lengths (`session_01EdpJs54tDXct1P26vZ4q16`; a plan first, since the row is larger than its H).
 - 2027-01-02 14:28Z — **The track stands at 74 of 30 points.** The seam to split at is probably lengths, which share no reader with the claims. That waits for the lane's plan, which says how large they are.
+- 2027-01-02 14:42Z — **Lengths: the plan is in** (`analysis/lengths/plan.md` on `lever/lengths`): six PRs, and E3 has a form for every contact row that an assertion says today, if one question is answered. **Order changed to 1, 3, 2, 4, 5, 6**, axes before the rename, since two leaning pins read a wrong 0 without a word. PR 11261 is closed in its favour, and REFS is asked on PR 11359 to land its read of the least and greatest offset.
+- 2027-01-02 14:42Z — **A fork is with three designers**: what an offset is measured from when that is an edge or a vertex. E3 does not say, `[assertions.quiet]` leans on it, and a document's words are hard to change later. Record: `lever-0102` on `analysis/design-fork/lever-0102`. The plan's PR 2 waits for it.
+
+## 2027-01-02, 15:00Z: the edge and the vertex are with Ev (PR 12466)
+
+Three designers weighed what an offset from an edge or a vertex means, in two
+rounds, and agree: nothing is offset from either, and a contact where neither
+cell is a face is `min distance = 0`. The `[ev]` PR asks the two as separate
+questions. The lengths lane had leaned to the wedge of the cell's faces, which
+the PR gives as an alternative. Its PR 1 and its axes go on, and its
+`offset` PR waits for the answer.
+
+Two `[ev]` PRs wait on Ev: 10863 (which faces a cut may merge) and 12466.
+
+Found beside the question, and on the item in that PR: a long edge that leans
+over a small face is denied its contact, like two large faces over a small
+overlap; an edge or a vertex on a cone, a torus or a spline has no form.
+
+## 2027-01-02, 15:05Z: shallow legs are not asked of Ev
+
+The pen's survey on its final code: no outline drawn, to 10 km and 1:50000,
+ends past the headroom at ε 1e-6 or 1e-9. At 1.37e-12 long flat ones do (1 km
+from 1:5000, 2 km from 1:2000, 10 km at every fall), at the worst by about 3500ε
+and with no word. **Ruled: no refusal is built, and no `[ev]` question.** The
+alternatives were a replay at `Interval` that refuses past the headroom, and
+double-double arithmetic for outlines. Either would serve only the least ε, where
+a 1 km coordinate's last place is already ε/12. What is left is filed at P3 with
+the pen's PR.
+
+## 2027-01-02, 15:10Z: main is in the integration branch's merge lane, and the hinge is out
+
+`lever/main-merge-2` @ `30ae6cd15ae` merges main at `62b50d7cc50` and compiles;
+no test has run on it. The line hinge starts stacked on it
+(`session_01EdpJs4SSDyZTWj1tW1zqj5`), with a survey first, since PR 10868 took
+away most of what PR 10486 was for. PR 12467 (the key rows) is read and merges
+when its gate is green.
+
+## 2027-01-02, 15:20Z: two Opus reviewers on a hard unit, with no draw and no row
+
+Ev on PR 12461 (15:12Z): "opus, close the experiment, and always dual-review hard
+changes". So PRs 10741 and 12468, the pipes, the faces and the hinge get two
+current Opus reviewers at once, and none owes a row. PR 10741's lost first review
+is replaced by a fresh one, with nothing to record. `PR-10639.md` under
+`docs/opus-first-log/rows/` goes from the integration branch with its next
+merge of main (ONEROUND's note).
+
+PR 12468 (the pen) is open and not yet frozen. Its text on PATHS-DESIGN only says how
+the tip's position is held, and the general rule stands in `pose.rs`.
+
+## 2027-01-02, 15:35Z: little is left of the line hinge
+
+The lane's survey: PR 10868 cured PR 10486's whole table of profiles, and both
+operand-order families build in all six operations. Two doors still ask an
+edge's class only to choose how to store it (`splitting/finish.rs`,
+`describe.rs`), and refuse ordinary flush cuts for it: 22 of 80 poses. That is
+one M unit, single full review, into main if it can go there. The readers that
+need a class were found to give no wrong answer where probed, and wait for the
+shorter run (PR 12084). **Ruled: the parallelism cap is not built now.** Its run
+is not on any merged branch, and three doors know it only from below, so it would
+bring back the refusal by operand order.
+
+## 2027-01-02, 16:30Z: the pen's first review refutes its claim
+
+PR 12468: REQUEST-CHANGES. A pen held as the last written coordinate and a sum is
+rounded at the size of the sum. An outline that runs back toward the origin has a
+large sum at a small place, and ends up to 28ε off where main is exact, refuses
+where main builds, and can leave a union in two solids. The survey drew only
+outlines that stay near their written height. The author widens it, and looks for
+a form that is never worse than either. Leaving main's pen is a possible answer.
+
+## 2027-01-02, 17:05Z: the pen's new form, and shallow legs reopened
+
+- **The pen** (`lever/pen-from-written-fix`): a tip is its last written numbers
+  and the steps since, summed once by a new `Real::sum`. `Sym` is numbered by the
+  base's sum, so it agrees with `f64` bit for bit. The swept arc's chord is out:
+  it gained nothing that anyone draws, and it caused both MINORs. The cost of n
+  steps with nothing written is to be measured before the freeze.
+- **The 15:05Z decision on shallow legs is withdrawn.** It rested on a survey in
+  which nothing passed the headroom at 1e-9. The wider one has a 1 km leg and then
+  1:100000 past it, silently, on main too. The row
+  (`a-shallow-leg-after-long-ones-ends-past-the-headroom`) goes to P1 with its own
+  unit: the cure first, and a typed refusal where a cure doesn't reach.
+
+## 2027-01-02, 17:40Z: the pen's second review
+
+REQUEST-CHANGES, the same fault as the first, found independently, with two more
+families that go to the author. Its question on `PATHS-DESIGN.md` §2: the new
+paragraph describes rounding and changes no clause, so it needs no sign-off. Both
+reviewers read the fixed head again.
+
+## 2027-01-02, 17:55Z: the pen lands with one family refused more often
+
+The new form cures both reviews' MAJORs. A short leg and then a long one straight
+on is refused more often than on main: 5 mm and then 70 m, 900 m out at 1e-9, 14%
+against 0.4%. Validation carries the line of the short stored chord out to the long
+leg's end, and each stored corner is now rounded by itself. Ruled: it lands with
+that near the top of the body, since these are typed refusals where main has silent
+errors. The cure, in the validator, is this program's at P1 and the pen lane's next
+unit, before the shallow legs.

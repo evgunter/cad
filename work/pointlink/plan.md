@@ -1,6 +1,6 @@
 # POINTLINK: the plan
 
-No orchestrator holds the track. Live state is the tail of `work/pointlink/log.md` and the item files beside this plan.
+An orchestrator holds the track. Live state is the tail of `work/pointlink/log.md` and the item files beside this plan.
 
 The branch prefix is **`pointlink/`**. The away-channel tag is `(POINTLINK orchestrator)`.
 
@@ -14,9 +14,11 @@ The branch prefix is **`pointlink/`**. The away-channel tag is `(POINTLINK orche
 ## Slate
 
 Steps 1 and the first half of 2 are on main (PRs 11848, 11877). BOXFINISH
-lands the second half of 2 (PR 11904) and the split's half of 3 (PR 11970).
-**Start on the P0 row when 11970 is in, and on its second part when 11904
-is.**
+lands the split's half of 3 (PR 11970). PR 11904, for the second half of 2,
+closes unmerged, since a boolean divides such a face at its output now (PR
+12180), and nothing here waits for it: `arc::common` is on main.
+**Start on the P0 row from 11970's next head, without waiting for its
+merge.**
 
 1. `a-corner-is-divided-by-a-direction-that-the-kernel-draws` (P0): the
    Boolean's half of step 3, as two PRs, each a dual review under letter H
@@ -56,13 +58,19 @@ is.**
        line, in the face, and ask a curved wall at every such edge.
      - `arc::line_on` reads side and sweep at one reach, so by reading it can
        only refuse too much. No pose shows it.
-2. `a-links-least-is-asked-of-an-edge-alone`. Nothing is begun.
+2. `a-links-least-is-asked-of-an-edge-alone`, and
+   `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`. Neither waits
+   for the P0.
 3. Behind the P0: the tilted cut, the edge-face red, and the two boxes.
-4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, opens when
-   11904 lands. Its form must also answer two vertices at one point in two
-   solids of one operand
-   (`a-block-met-with-one-that-a-ring-parted-refuses-in-one-order`, which PR
-   11982 files).
+   `a-blocks-corner-on-a-balls-seam-ends-as-a-kernel-defect-or-loses-a-name`
+   (P1) does not wait for the P0's code, but its cause may lie in the cone
+   that vertex against vertex replaces. Trace it first, and let the trace say
+   whether it goes ahead or behind.
+4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, is open: the
+   row now has a pose with no face that touches itself, two solids of one
+   operand with a vertex each at the point. Two pierces there tie, and each
+   tie rests on the other. It reads the pierce's runs, so it is built after
+   the P0's pierce.
 5. Steps 5 and 6: `the-check-at-rest-cuts-a-point-by-directions-of-its-own`
    and `what-two-solids-share-at-a-point-is-recorded-sign-by-sign`.
 

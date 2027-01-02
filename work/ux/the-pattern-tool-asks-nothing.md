@@ -98,3 +98,12 @@ dump
   constants, and the form still offers only `rule` and `output` before commit.
 - `pattern_op` passes `linear_op` and `circular_op` the output, count, axis
   and step, and no label. What names the node after that was not traced.
+
+## Seen again by the daily UX drive (2026-12-26)
+
+A circular pattern (`click "circular"`, `click "fused"`, `click
+"Commit pattern"`) of one 3 mm hole cutter drawn on a revolved flange's
+face, 11 mm off the flange's axis, turns the four copies about a fixed
+axis of the space and not the flange's: two of them stand half off the
+flange's rim. A bolt circle needs the axis to be the one the part was
+revolved about, and nothing in the form asks.

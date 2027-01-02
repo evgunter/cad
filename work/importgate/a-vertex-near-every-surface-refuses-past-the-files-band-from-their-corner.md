@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-27
 priority: P2
 cost: M
+design: true
 ---
 
 Found by PR 11743's draw of files cut to few digits: a loft's wall with a
@@ -54,6 +55,11 @@ across the digit counts, and none of the 90 changes. The moves were 1.1 to 5.2 Î
 moved off a surface by 1.5 uncertainties still refuses. One moved 1.5 along an
 edge imports in one of four bodies, at the right corner: it is still within the
 uncertainty of every surface.
+
+**How common it is.** With the edge's rule built
+(`a-flat-spline-walls-section-refuses-against-the-closed-form-it-is-read-as`), 26 of
+48 files of a flat loft wall drilled at 0.12 to 0.3 rad, cut to 7 to 10 digits,
+refuse for this and nothing earlier, by 1.05 to 4.5 Îµ_in.
 
 ## Done when
 

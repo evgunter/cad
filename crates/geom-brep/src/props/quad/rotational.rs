@@ -2232,6 +2232,7 @@ fn entered_rounds<T: Decide>(
     let mut round = run.first();
     loop {
         let mut removable = 0.0_f64;
+        let mut outsides: Vec<SphereOutside> = Vec::new();
         let (term, term_rem) = chart_term_at(&face.chart_term, &term_schedules, round);
         let term = term + Interval::from_bounds(-term_pad, term_pad);
         // Per loop at this resolution, its connectors included: the
@@ -2264,9 +2265,19 @@ fn entered_rounds<T: Decide>(
                     .into_iter()
                     .map(|[g]| g)
                     .collect();
-                let area = sphere_face_area(*radius, *outward, &areas, &turns);
+                outsides = sphere_outsides(*radius, *outward, &areas, &turns);
+                let area = sphere_face_area(*radius, outsides.iter().map(|o| o.area));
                 let signed = if *outward { area } else { -area };
-                (term + *radius * signed, signed, area, areas)
+                let flux = term + *radius * signed;
+                // A round that takes more than one count is the wider for it,
+                // and a later one removes as large a share of that as it does
+                // of the rule's own width.
+                let own = sphere_face_area(*radius, outsides.iter().map(|o| o.at_midpoint));
+                let own = (term + *radius * own).width();
+                if own > 0.0 {
+                    removable *= (flux.width() / own).max(1.0);
+                }
+                (flux, signed, area, areas)
             }
             Reading::Torus {
                 radii,
@@ -2316,15 +2327,8 @@ fn entered_rounds<T: Decide>(
                 let winds: Vec<bool> = turns.iter().map(|&[k, _]| k != 0).collect();
                 require_holes_wound_against(entries, &areas, &winds, signed, band)
             }
-            Reading::Sphere {
-                radius, outward, ..
-            } => {
+            Reading::Sphere { radius, .. } => {
                 let sphere = sphere_area(*radius);
-                let outsides: Vec<Interval> = areas
-                    .iter()
-                    .zip(&turns)
-                    .map(|(&l, &[k, _])| sphere_outside(*radius, *outward, l, k))
-                    .collect();
                 let lengths: Vec<Interval> = entries.iter().map(|e| loop_length(e)).collect();
                 require_sphere_sides(sphere, &outsides, &lengths, area, band)
             }
@@ -2712,32 +2716,47 @@ fn torus_face(radii: (Interval, Interval), outward: bool, per_loop: &[[Interval;
 /// loop's right under the face's normal, the region the loop alone
 /// leaves outside the face (module docs, the sphere): `n·4πr² − X`, `X =
 /// s_f·A₀ + 2πr²·W` its Green form `A₀` read with its winding `W`, and
-/// `n` the whole number of spheres that leaves it in `[0, 4πr²)` at `X`'s
-/// midpoint. The loops' decision ([`require_sphere_sides`]) reads where
-/// the midpoint's `n` is not every point's.
-fn sphere_outside(radius: Interval, outward: bool, area: Interval, turns: i64) -> Interval {
+/// `n` the whole number of spheres that leaves it in `[0, 4πr²)`.
+struct SphereOutside {
+    /// The area at the count that `X`'s midpoint takes: what says whether that
+    /// is the only one ([`require_sphere_sides`]).
+    at_midpoint: Interval,
+    /// The area at every count that `X` admits, held together: the sound one.
+    area: Interval,
+}
+
+fn sphere_outside(radius: Interval, outward: bool, area: Interval, turns: i64) -> SphereOutside {
     let sphere = sphere_area(radius);
     #[allow(clippy::cast_precision_loss)]
     let x = (if outward { area } else { -area }) + pt(0.5) * sphere * pt(turns as f64);
     let n = (mid(x) / mid(sphere)).floor() + 1.0;
-    pt(n) * sphere - x
+    let at_midpoint = pt(n) * sphere - x;
+    // Past either end of `[0, 4πr²]` the next count's area is as good.
+    let one = certified_lo(at_midpoint) >= 0.0 && certified_hi(at_midpoint) <= certified_lo(sphere);
+    let all = Interval::from_bounds(0.0, certified_hi(sphere));
+    SphereOutside {
+        at_midpoint,
+        area: if one { at_midpoint } else { all },
+    }
 }
 
 /// **A sphere face's area** `|Ω| = 4πr² − Σ` its loops'
 /// [`sphere_outside`] areas: the region left of every loop under the
 /// face's normal.
-fn sphere_face_area(
+fn sphere_face_area(radius: Interval, outsides: impl Iterator<Item = Interval>) -> Interval {
+    outsides.fold(sphere_area(radius), |a, outside| a - outside)
+}
+
+/// Each loop's [`sphere_outside`].
+fn sphere_outsides(
     radius: Interval,
     outward: bool,
     areas: &[Interval],
     turns: &[[i64; 2]],
-) -> Interval {
-    areas
-        .iter()
-        .zip(turns)
-        .fold(sphere_area(radius), |a, (&l, &[k, _])| {
-            a - sphere_outside(radius, outward, l, k)
-        })
+) -> Vec<SphereOutside> {
+    (areas.iter().zip(turns))
+        .map(|(&area, &[turn, _])| sphere_outside(radius, outward, area, turn))
+        .collect()
 }
 
 /// A loop's metric length from above.
@@ -2748,35 +2767,46 @@ fn loop_length(entries: &[EdgeEntry]) -> Interval {
 /// **Every loop of a sphere face leaves area outside it, and the face
 /// some inside them all**, decided at the interval scalar through the
 /// closed forms' mean width `2·A/P`
-/// ([`crate::props::curved::require_holes_wound_against`]'s predicates):
-/// each loop's outside ([`sphere_outside`]) as a ring's hole
-/// (`FaceRead::RingWinding`), and the face's own area `face` as its whole
-/// (`FaceRead::AreaSide`), each against its boundary's length. A
-/// loop's outside read in `(0, whole)` and the face's area positive say
-/// the whole spheres each was read with are the true ones. One whose
-/// enclosure straddles a chart's multiple escalates, and a later round
-/// narrows it ([`super::run::Run::ringed`]); a face whose area reads
-/// negative has a loop wound with it ([`PropsError::RingWoundWithFace`]),
-/// and one of no area is degenerate.
+/// ([`crate::props::curved::require_holes_wound_against`]'s predicates).
+///
+/// Each loop's whole number of spheres is decided first
+/// (`FaceRead::RingWinding`): its outside at the count its midpoint takes
+/// ([`SphereOutside`]) stands clear of nothing and of the whole sphere, against
+/// the loop's length. Where another count is admitted it straddles one of the
+/// two and escalates, and a later round narrows it
+/// ([`super::run::Run::ringed`]).
+///
+/// Then the face's own area `face`, against all its loops' length
+/// (`FaceRead::AreaSide`): one that reads negative has a loop wound with it
+/// ([`PropsError::RingWoundWithFace`]), and one of no area is degenerate. Asked
+/// before the counts, it would be read at one that the numbers do not
+/// determine, and a true hole refused by it.
 fn require_sphere_sides(
     whole: Interval,
-    outsides: &[Interval],
+    outsides: &[SphereOutside],
     lengths: &[Interval],
     face: Interval,
     band: Band,
 ) -> Result<(), PropsError> {
-    let total = lengths.iter().fold(Interval::zero(), |l, &x| l + x);
-    let mut holes = Vec::with_capacity(2 * outsides.len());
-    for (&outside, &length) in outsides.iter().zip(lengths) {
-        holes.push((-outside, length));
-        holes.push((outside - whole, length));
+    use crate::props::curved::mean_width_side;
+    use geom_core::Sign;
+    for (outside, &length) in outsides.iter().zip(lengths) {
+        let at = outside.at_midpoint;
+        for past in [-at, at - whole] {
+            match mean_width_side(FaceRead::RingWinding, (past, length), band)? {
+                Sign::Negative => {}
+                // The midpoint's own count leaves its area in `[0, 4πr²)`, so
+                // one past an end of it is past by rounding.
+                Sign::Zero | Sign::Positive => return Err(PropsError::DegenerateFace),
+            }
+        }
     }
-    crate::props::curved::require_holes_wound_against(
-        FaceRead::AreaSide,
-        (face, total),
-        &holes,
-        band,
-    )
+    let total = lengths.iter().fold(Interval::zero(), |l, &x| l + x);
+    match mean_width_side(FaceRead::AreaSide, (face, total), band)? {
+        Sign::Positive => Ok(()),
+        Sign::Zero => Err(PropsError::DegenerateFace),
+        Sign::Negative => Err(PropsError::RingWoundWithFace),
+    }
 }
 
 /// An edge's chart point `(u, v)` where its traversal starts (`end`
@@ -3457,8 +3487,8 @@ mod tests {
                 ),
                 "ring {r} at {level}: round 0's enclosure must straddle the band: {at0:?}"
             );
-            // A window at round 0 with work past it refines the ring on,
-            // and a walk is charged what it ran, refused or not.
+            // A face's first reading refines the ring on, and a walk is
+            // charged what it ran, refused or not.
             let (refused, at0_ran) = crate::props::quad::work_spent_by(|| {
                 rotational_cut_face_rounds::<f64>(
                     &unit_face(&loops),
@@ -3472,14 +3502,12 @@ mod tests {
                 rotational_cut_face_rounds::<f64>(
                     &unit_face(&loops),
                     band,
-                    RoundWindow::at(0).within(4096),
+                    RoundWindow::first_enclosure(),
                     &mut to_target(target),
                 )
             });
             let past = past.unwrap_or_else(|e| {
-                panic!(
-                    "ring {r} at {level}: a window with work past round 0 refines the ring: {e:?}"
-                )
+                panic!("ring {r} at {level}: the first reading refines the ring: {e:?}")
             });
             // Decided at round 1 at ε 1e-9, at round 2 at 1e-6.
             assert_eq!(ran, past.spent, "ring {r} at {level}: metered as it spent");
@@ -3511,6 +3539,34 @@ mod tests {
                 whole.flux
             );
         }
+    }
+
+    /// **What a face counts toward a reading is its round 0's work**, whatever
+    /// its ring takes past it: the ringed rectangle costs the same unit with a
+    /// ring decided at once as with one that takes rounds, whose work it spends.
+    #[test]
+    fn a_rings_rounds_are_spent_and_are_no_part_of_a_reading() {
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let read = |r: f64| {
+            let [outer, ring] = rectangle_with_circle(true, 0.0, (r, 0.95));
+            rotational_cut_face_rounds::<f64>(
+                &unit_face(&[&outer, &ring]),
+                band,
+                RoundWindow::first_enclosure(),
+                &mut |_, _| Ok(false),
+            )
+            .unwrap()
+        };
+        // Clear of the band at a coarse ε, and of `f64`'s floor at a fine one.
+        let small = (3.0 * tol.k() * tol.get().eps).max(3e-8);
+        let (wide, small) = (read(0.04), read(small));
+        assert_eq!((wide.rounds, wide.spent), (1, wide.first_cost));
+        assert!(
+            small.rounds > 1 && small.spent > small.first_cost,
+            "{small:?}"
+        );
+        assert_eq!(small.first_cost, wide.first_cost);
     }
 
     /// **A ring wholly inside the band escalates at once**
