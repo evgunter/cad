@@ -67,9 +67,10 @@ circle of the cone beside the region, the lengths are the region's own, and the
 apex enters once, through that circle's height, unsquared. The wall's axis is
 read beside the region too.
 
-## Perhaps the same, not measured
+## Not the same: SECTCONE's rod at π/3
 
-`a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band`
-(SECTCONE) holds the rod at `π/3` refused on `CutStraddle` at the least ε, over
-`[-3.87e-11, 3.26e-11]`. Its other poses escalate the tangency's ceiling, which
-reads `form_ceiling` and `point` here.
+`a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band` held
+the rod at `π/3` refused on `CutStraddle` at the least ε. Since PR 10976 its
+section is read there, and the union stops in the join
+(`work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md`).
+Its other poses escalate a tangency's ceiling, near a true one.

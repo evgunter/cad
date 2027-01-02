@@ -1193,7 +1193,7 @@ pub(crate) fn residual<T: Real>(form: &Form<T>, p: Point3<T>) -> T {
 /// the whole line `B(φ) + t·v(φ)`, `v = cos α·â + sin α·e(φ)` along the unit
 /// radial `e = cos φ·n + sin φ·m` (`n`, `m` unit, square to the axis and each
 /// other), from its point `B = C + ρe` on a **circle of the cone beside the
-/// region**, of centre `C` and signed radius `ρ` ([`RuledCone::held`]). A
+/// region**, of centre `C` and signed radius `ρ` ([`RuledCone::circle`]). A
 /// point of it stands `ρ + t sin α` off the axis: that is positive on the nappe
 /// `v` opens into at azimuth `φ` and negative on the mirror nappe at `φ + π`,
 /// so the turn of `φ` reads both nappes, each point of the double cone but the

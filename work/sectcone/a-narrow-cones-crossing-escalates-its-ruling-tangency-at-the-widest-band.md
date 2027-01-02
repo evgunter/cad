@@ -34,6 +34,10 @@ rod at `π/3` escalates its section on another ruling reading,
 `RulingRead::CutStraddle` over `[-3.87e-11, 3.26e-11]`, and
 `escalates_at_the_finest` pins that.
 
+**2027-01-02 (ONEROUND).** That reading is gone since PR 10976: the rod at `π/3`
+has its section at the least ε, and its union stops in the join
+(`work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md`).
+
 ## An isolated touch too (2026-12-24, the tangent-ruling-clear lane)
 
 The same ceiling reads in band over an isolated touch (a maximum of the discriminant, no crossing) once the pair is moved off the frame (`Placed::oblique`, turned `0.9` about `(0.3, −0.5, 0.8)` and moved by `(0.7, −1.3, 2.1)`): the narrow cone of half-angle `0.3` touching the 45° cone from outside at `(0, 1, 1)` reads `1.31e-6` and `1.01e-6` (the two orders) at ε 1e-6, and the rod of radius `0.3` touching it there reads `1.11e-12` at ε 1e-12; each escalates `ruling_tangency` in every region, and both build unmoved at every ε and moved at the other two (local runs, `crates/geom-brep/tests/a_tangency_the_region_does_not_reach_is_no_verdict.rs`, which checks the escalation and skips the pose).
