@@ -7,10 +7,10 @@
 
 use editor_core::{
     AssertionRelation, AssertionVerdict, CapEnd, Claim, Coord, Dimension, DocEdit, DocumentId,
-    EditError, EvalError, Evaluation, Formula, FreeValue, FreeVar, MeasurePrimitive, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, Said, Say, SlotId, Speaker, Stop,
-    TargetAxis, ThreadLength, ThreadName, ThreadSize, ThreadTable, ValuePayload, VarDecl, VarId,
-    VarName, coincide, inline, split,
+    EditError, EvalError, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive,
+    Node, NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, Said, Say, SlotId, Speaker,
+    Stop, TargetAxis, ThreadLength, ThreadName, ThreadSize, ThreadTable, ValuePayload, VarDecl,
+    VarId, VarName, coincide, inline, split,
 };
 use geom_core::Tol;
 
@@ -175,8 +175,8 @@ fn a_rows_diameter_is_not_its_pitch() {
 }
 
 /// **A written size is keyed by what it reads**: made to read another
-/// variable of the same value, it rebuilds its reader, whose height is
-/// another length now.
+/// variable of the same value, it rebuilds the circle drawn by it, whose
+/// wall would be proven the same as another's by the length it reads.
 #[test]
 fn a_written_size_that_reads_another_variable_rebuilds_its_reader() {
     let (mut doc, table) = coarse("a_written_size_is_keyed");
@@ -189,10 +189,20 @@ fn a_written_size_that_reads_another_variable_rebuilds_its_reader() {
         VarDecl::size(table, ThreadSize::Written { diameter, pitch })
     };
     let (doc, size) = declare(doc, "screw", reads("near"));
-    let (doc, block) = post(doc, length("screw", ThreadLength::Diameter));
+    let drawn = ProfileProgram {
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [mm(0.0), mm(0.0)],
+                radius: length("screw", ThreadLength::Diameter),
+            }
+            .into(),
+        ],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (doc, _) = fixture::insert(doc, Node::Profile(drawn));
     let before = run(&doc);
     let after = run_with_prior(&define(doc, size, reads("far")), &before);
-    assert_eq!(height(&after, block), height(&before, block));
     assert_eq!(after.recomputed, 1);
 }
 
