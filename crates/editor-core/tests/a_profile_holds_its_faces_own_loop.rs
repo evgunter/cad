@@ -756,7 +756,7 @@ fn an_edge_answers_the_loop_it_is_on_and_whether_it_is_held() {
         bore,
         profile: both,
     } = piped();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let rims = loops(&run(&doc), pipe, &cap);
     let outer = &rims[0].1;
     assert_eq!((outer.len(), bore.len()), (2, 2), "each rim is two arcs");
@@ -775,10 +775,7 @@ fn an_edge_answers_the_loop_it_is_on_and_whether_it_is_held() {
         ));
         assert_eq!(at(&doc, both, pipe, edge), held(1, FaceLoopKind::Hole));
     }
-    let start = StableName {
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
-        ..cap.clone()
-    };
+    let start = self::cap(&doc, pipe, CapEnd::Start);
     for (_, rim) in loops(&run(&doc), pipe, &start) {
         assert_eq!(at(&doc, empty, pipe, &rim[0]), LoopAtEdge::NotOnTheFace);
     }

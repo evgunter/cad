@@ -113,7 +113,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame,
-    PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
+    LoopAdded, PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
     ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
@@ -4671,7 +4671,13 @@ impl DocSession {
             } => self.edit_profile(node, &base, loops, ids),
             SessionOp::TakeFaceLoop { profile, edge } => match self.face_loop_taken(profile, &edge)
             {
-                Ok(edit) => self.commit(edit),
+                Ok((edit, added)) => {
+                    let outcome = self.commit(edit);
+                    OpOutcome {
+                        added: outcome.refusal.is_none().then_some(added),
+                        ..outcome
+                    }
+                }
                 Err(refusal) => OpOutcome::refused(refusal),
             },
             op @ (SessionOp::AddProfile { .. }
@@ -6561,35 +6567,36 @@ impl DocSession {
         let edge = Operand::select(body, vec![name]);
         pncad::document::loop_at_edge(doc, ev, program, &edge).map_err(|error| match error {
             LoopAtEdgeError::Lower(error) => Refusal::Edit(error),
-            LoopAtEdgeError::Read(error) => refuse(FaceLoopRefused::Unread(error)),
+            error => refuse(FaceLoopRefused::Unread(error)),
         })
     }
 
     /// **Whether a click on `edge` is `profile`'s to take a loop by**
     /// ([`SessionOp::TakeFaceLoop`]): the edge is one of the face the
     /// profile is drawn on, whether or not the profile holds its loop
-    /// already.
+    /// already, and whether or not it picks one loop out.
     #[must_use]
     pub fn takes_loop_at(&self, profile: RecipeNodeId, edge: &EdgeSelection) -> bool {
-        use pncad::document::{LoopAtEdge, NodeErrorKind};
+        use pncad::document::LoopAtEdge;
         match self.loop_at(profile, edge) {
             Ok(LoopAtEdge::Free(_) | LoopAtEdge::Held { .. }) => true,
             Ok(LoopAtEdge::NotOnTheFace) => false,
-            // On the face, and of no one loop: the op says why.
+            // Of no one loop of the face: the op says why.
             Err(Refusal::FaceLoop {
                 why: FaceLoopRefused::Unread(error),
                 ..
-            }) => matches!(*error, NodeErrorKind::FaceLoop(_)),
+            }) => error.is_on_the_face(),
             Err(_) => false,
         }
     }
 
-    /// The one `SetProgram` that [`SessionOp::TakeFaceLoop`] commits.
+    /// The one `SetProgram` that [`SessionOp::TakeFaceLoop`] commits, and the
+    /// loop it adds.
     fn face_loop_taken(
         &self,
         profile: RecipeNodeId,
         edge: &EdgeSelection,
-    ) -> Result<DocEdit<ProfileProgram>, Refusal> {
+    ) -> Result<(DocEdit<ProfileProgram>, LoopAdded), Refusal> {
         use pncad::document::LoopAtEdge;
         let found = self.loop_at(profile, edge)?;
         let doc = self.committed_doc();
@@ -6601,7 +6608,7 @@ impl DocSession {
         };
         let of = match found {
             LoopAtEdge::Free(of) => of,
-            LoopAtEdge::Held { of, .. } => return refused(FaceLoopRefused::Held(of)),
+            LoopAtEdge::Held { loop_, of } => return refused(FaceLoopRefused::Held { loop_, of }),
             LoopAtEdge::NotOnTheFace => return refused(FaceLoopRefused::NotOnTheFace),
         };
         let Some(Node::Profile(program)) = doc.node(profile) else {
@@ -6609,14 +6616,19 @@ impl DocSession {
         };
         let mut loops: Vec<_> = program.loops.iter().map(LoopEntry::authored).collect();
         let mut ids = program.kept_in_place();
+        let added = LoopAdded {
+            profile: crate::nodes::name_of(doc, profile),
+            of: of.kind(),
+        };
         loops.push(of.into());
         ids.push(vec![None]);
-        Ok(DocEdit::SetProgram {
+        let edit = DocEdit::SetProgram {
             node: profile,
             loops,
             ids,
             fresh: Vec::new(),
-        })
+        };
+        Ok((edit, added))
     }
 
     /// **What [`SessionOp::EditSteps`] would report, without

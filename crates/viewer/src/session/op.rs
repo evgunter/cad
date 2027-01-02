@@ -2967,6 +2967,26 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+    /// **The loop of its face that a profile was given**
+    /// ([`SessionOp::TakeFaceLoop`]): the click is on the body, and the
+    /// profile it writes is elsewhere.
+    pub added: Option<LoopAdded>,
+}
+
+/// **A loop of a face added to a profile on it**, said as other done things
+/// are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoopAdded {
+    /// The profile, as a label names it.
+    pub profile: String,
+    /// Which of the face's loops.
+    pub of: pncad::document::FaceLoopKind,
+}
+
+impl core::fmt::Display for LoopAdded {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "added {} to {}", self.of, self.profile)
+    }
 }
 
 /// **The file a save wrote**, said as other done things are.

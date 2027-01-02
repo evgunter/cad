@@ -266,18 +266,28 @@ number that would cover a label is left out, but the lit step's never is.
 edges.** **New profile on a face…**, a flat face and **New profile on a
 face** make a profile with nothing in it. While a profile on a face is
 selected and no tool is open, a click on an edge of that face adds the
-loop the edge is on: the face's outline, or the hole through the edge. So
+loop the edge is on: the face's outline, or the hole through the edge. The
+editor says so while the profile is empty, and the status line says which
+loop was added. So
 an elbow on the end of a pipe is the outer rim, the bore's rim and
 **Revolve…**, with no number typed.
 
 - The profile holds the loop as the face has it, so it follows the body.
-  The loops may be clicked in any order.
+  The loops may be clicked in any order. The far end of what is swept from
+  them lends its own in turn.
 - **A loop is held once.** A click on any edge of a loop that the profile
-  holds writes nothing, and says that it is held.
+  holds writes nothing, and says which of its loops holds it.
+- **A hole is held by the edge that was clicked.** Where that edge is gone,
+  the entry holds nothing: the profile refuses, and says to remove the entry.
+  A click on the hole then adds it again, beside the dead entry, which the
+  person removes.
 - An edge that the face shares with another face is an edge of the face.
   An edge that is not on the face is selected, as anywhere else, and so is
   a face or a profile's outline. To select an edge of the face itself,
   deselect the profile first.
+- An edge of the face that picks out no one loop of it writes nothing, and
+  says why. One is a rim whose two halves have one name, on a face that is
+  cut in two between them.
 - A loop with a side on a curve that no profile step draws is added as any
   other is, and the profile's badge says which curve it cannot draw.
 - The profile editor previews the loops that steps draw, and beside them

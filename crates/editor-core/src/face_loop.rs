@@ -82,9 +82,35 @@ pub enum LoopAtEdge<R> {
 pub enum LoopAtEdgeError {
     /// The edge does not lower in the document.
     Lower(Box<crate::EditError>),
-    /// The face or the edge does not read against the evaluation, or the
-    /// edge picks out no one loop of the face.
+    /// The face or the edge does not read against the evaluation.
     Read(Box<crate::NodeErrorKind>),
+    /// The edge is on the face, and its name is on another edge too, which
+    /// is in another loop or off the face: the refusal of the name as one
+    /// edge (`names/README.md`, N5).
+    Tied(Box<crate::NodeErrorKind>),
+    /// The edge is on the face, and picks out no one loop of it.
+    NoOneLoop(Box<FaceLoopFault>),
+}
+
+impl LoopAtEdgeError {
+    /// Whether the edge is on the face all the same.
+    #[must_use]
+    pub fn is_on_the_face(&self) -> bool {
+        match self {
+            Self::Tied(_) | Self::NoOneLoop(_) => true,
+            Self::Lower(_) | Self::Read(_) => false,
+        }
+    }
+}
+
+impl crate::Say for LoopAtEdgeError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::Lower(error) => crate::say!(f, Said(&**error, by)),
+            Self::Read(error) | Self::Tied(error) => crate::say!(f, Said(&**error, by)),
+            Self::NoOneLoop(fault) => crate::say!(f, Said(&**fault, by)),
+        }
+    }
 }
 
 /// **Why a face's own loop, held by a profile, refused**, naming the loop.

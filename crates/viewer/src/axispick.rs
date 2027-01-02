@@ -132,9 +132,6 @@ pub(crate) fn piece_in(
 pub enum NoTurn {
     /// The piece is an arc.
     Arc,
-    /// The piece is a side of a loop of the face the profile is drawn on,
-    /// which the profile drew no step of, so no axis can name it.
-    OfFace,
     /// The profile is on both sides of the line.
     Crosses,
     /// The profile touches the line at a point, where a full turn would
@@ -161,9 +158,6 @@ impl NoTurn {
     fn said(&self, profile: &str) -> String {
         match self {
             Self::Arc => "it is an arc, and a revolve turns about a straight line".to_owned(),
-            Self::OfFace => "it is a side of the face's loop, and an axis reads only a side \
-                             that the profile draws"
-                .to_owned(),
             Self::Crosses => format!("{profile} is on both sides of it"),
             Self::Pinches => {
                 format!("{profile} touches it at a point, where a full turn would pinch")
@@ -175,34 +169,55 @@ impl NoTurn {
 
 /// **A line on offer**, and whether the profile can turn about it.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Candidate {
-    /// The line; none for a piece that no axis can name
-    /// ([`NoTurn::OfFace`]), which is refused.
-    pub line: Option<ProfileLine>,
-    /// The kernel's refusal of it.
-    pub refused: Option<NoTurn>,
+pub enum Candidate {
+    /// A line the profile can turn about.
+    Free(ProfileLine),
+    /// A line that the kernel does not turn it about.
+    Refused(ProfileLine, NoTurn),
+    /// A side of a loop of the face the profile is drawn on, which the
+    /// profile drew no step of, so that no axis can name it.
+    OfFace,
 }
 
 impl Candidate {
+    /// The line, whether or not the profile can turn about it; `None` for
+    /// one that no axis can name.
+    #[must_use]
+    pub fn line(&self) -> Option<&ProfileLine> {
+        match self {
+            Self::Free(line) | Self::Refused(line, _) => Some(line),
+            Self::OfFace => None,
+        }
+    }
+
+    /// The line that a click takes.
+    #[must_use]
+    pub fn free(&self) -> Option<&ProfileLine> {
+        match self {
+            Self::Free(line) => Some(line),
+            Self::Refused(..) | Self::OfFace => None,
+        }
+    }
+
     /// **What the pointer over it says**: the line a click takes, or the
     /// line and why a click takes nothing.
     #[must_use]
     pub fn said(&self, doc: &Doc<ProfileProgram>, profile: RecipeNodeId) -> String {
-        match (&self.refused, &self.line) {
-            (None, Some(line)) => line.said(doc, profile),
-            (_, None) => {
-                let name = crate::nodes::name_of(doc, profile);
-                format!("not along a side of {name}: {}", NoTurn::OfFace.said(&name))
+        let name = crate::nodes::name_of(doc, profile);
+        match self {
+            Self::Free(line) => line.said(doc, profile),
+            Self::Refused(line, why) => {
+                let line = match line {
+                    ProfileLine::Along(piece) => {
+                        format!("along {}", piece_said(doc, piece, profile))
+                    }
+                    ProfileLine::Axis(_) => line.said(doc, profile),
+                };
+                format!("not {line}: {}", why.said(&name))
             }
-            (Some(why), Some(ProfileLine::Along(piece))) => format!(
-                "not along {}: {}",
-                piece_said(doc, piece, profile),
-                why.said(&crate::nodes::name_of(doc, profile))
-            ),
-            (Some(why), Some(line @ ProfileLine::Axis(_))) => format!(
-                "not {}: {}",
-                line.said(doc, profile),
-                why.said(&crate::nodes::name_of(doc, profile))
+            Self::OfFace => format!(
+                "not along a side of {name}: it is a side of the face's loop, and an axis reads \
+                 only a side that the profile draws"
             ),
         }
     }
@@ -286,15 +301,16 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
             .err()
             .map(NoTurn::from)
     };
+    let judged = |line, refused: Option<NoTurn>| match refused {
+        None => Candidate::Free(line),
+        Some(why) => Candidate::Refused(line, why),
+    };
     let mut out = Vec::new();
     for (l, lp) in value.validated.loops().enumerate() {
         for k in 0..lp.segments().len() {
             let edge = value.pieces.edge(l, k)?;
             if let ProfileEdgeRef::Edge { .. } = edge {
-                out.push(Candidate {
-                    line: None,
-                    refused: Some(NoTurn::OfFace),
-                });
+                out.push(Candidate::OfFace);
                 continue;
             }
             let piece = edge.drawn()?;
@@ -302,20 +318,15 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
                 None => Some(NoTurn::Arc),
                 Some((origin, dir)) => refusal(origin, dir.get()),
             };
-            out.push(Candidate {
-                line: Some(ProfileLine::Along(piece)),
-                refused,
-            });
+            out.push(judged(ProfileLine::Along(piece), refused));
         }
     }
     for (axis, dir) in [
         (SketchAxis::X, Vec2::new(1.0, 0.0)),
         (SketchAxis::Y, Vec2::new(0.0, 1.0)),
     ] {
-        out.push(Candidate {
-            line: Some(ProfileLine::Axis(axis)),
-            refused: refusal(Point2::new(0.0, 0.0), dir),
-        });
+        let refused = refusal(Point2::new(0.0, 0.0), dir);
+        out.push(judged(ProfileLine::Axis(axis), refused));
     }
     Some(out)
 }

@@ -29,6 +29,7 @@ use crate::eval::{Frame, Framed, NodeErrorKind};
 use crate::expr::VarEnv;
 use crate::face_loop::{
     FaceLoopFault, FaceLoopRead, FaceLoopRefusal, FaceLoopSteps, FaceSide, LoopAtEdge,
+    LoopAtEdgeError,
 };
 use crate::names::{self, NameRef, NameTable, ProfileEdgeRef, ProfileVertexRef};
 use crate::pose::PoseDef;
@@ -76,7 +77,11 @@ pub(super) fn face_loops<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 return Ok(None);
             };
             let refuse = refused(li, of);
-            let at = drawn.loop_of(doc, env, (li, of))?.map_err(&refuse)?;
+            let at = match drawn.loop_of(doc, env, (li, of))? {
+                Ok(at) => at,
+                Err(NoLoop::Fault(fault)) => return Err(refuse(fault)),
+                Err(NoLoop::Tied(tied)) => return Err(tied),
+            };
             let step = (program.ids.get(li).and_then(|ids| ids.first()))
                 .copied()
                 .unwrap_or_else(|| {
@@ -93,39 +98,36 @@ pub(super) fn face_loops<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 ///
 /// # Errors
 ///
-/// [`NodeErrorKind::FaceLoop`], as the loop after `program`'s last, where
-/// the edge is on the face and picks out no one loop of it; and what the
-/// read of the face or of the edge refuses. A held entry whose own read
-/// refuses holds no loop.
+/// [`LoopAtEdgeError::NoOneLoop`] and [`LoopAtEdgeError::Tied`] where the
+/// edge is on the face and picks out no one loop of it, and
+/// [`LoopAtEdgeError::Read`], what the read of the face or of the edge
+/// refuses. A held entry whose own read refuses holds no loop.
 pub(in crate::eval) fn loop_at_edge<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     seats: &Seats<'_, T>,
     program: &ProfileProgram,
     edge: VarId,
     env: &VarEnv<T>,
-) -> Result<LoopAtEdge<VarId>, NodeErrorKind> {
+) -> Result<LoopAtEdge<VarId>, LoopAtEdgeError> {
+    let read = |error| LoopAtEdgeError::Read(Box::new(error));
     let frame = program.on.as_ref().and_then(|on| doc.var(on.frame));
     let Some(VarDef::Pose(PoseDef::FaceChart { face, .. })) = frame.map(crate::Var::def) else {
         return Ok(LoopAtEdge::NotOnTheFace);
     };
-    let on = DrawnOnFace::read(doc, seats, *face, env)?;
-    let next = program.loops.len();
-    let hole = FaceLoop::Hole { edge };
-    let (of, at) = match on.loop_of(doc, env, (next, &hole))? {
-        Ok(at) => (hole, at),
-        Err(FaceLoopFault::OnTheOutline) => {
+    let on = DrawnOnFace::read(doc, seats, *face, env).map_err(read)?;
+    let slot = OperandSlot::HoleEdge(program.loops.len());
+    let left = match on.left_of(doc, (slot, edge), env).map_err(read)? {
+        Ok(left) if on.may_hold(&left) => left,
+        Ok(_) | Err(FaceLoopFault::OtherBody) => return Ok(LoopAtEdge::NotOnTheFace),
+        Err(fault) => return Err(LoopAtEdgeError::NoOneLoop(Box::new(fault))),
+    };
+    let (of, at) = match on.hole_by(&left) {
+        Ok(at) => (FaceLoop::Hole { edge }, at),
+        Err(NoLoop::Fault(FaceLoopFault::OnTheOutline)) => {
             (FaceLoop::Outline, outline_of(on.framed.body(), on.face))
         }
-        Err(FaceLoopFault::NotOnTheFace | FaceLoopFault::OtherBody) => {
-            return Ok(LoopAtEdge::NotOnTheFace);
-        }
-        Err(fault) => {
-            return Err(NodeErrorKind::FaceLoop(FaceLoopRefusal {
-                loop_: program_index(next),
-                of: hole.kind(),
-                fault,
-            }));
-        }
+        Err(NoLoop::Fault(fault)) => return Err(LoopAtEdgeError::NoOneLoop(Box::new(fault))),
+        Err(NoLoop::Tied(tied)) => return Err(LoopAtEdgeError::Tied(Box::new(tied))),
     };
     let held = (program.loops.iter().enumerate()).find(|(li, lp)| {
         lp.of_face()
@@ -212,6 +214,26 @@ struct Left {
     elsewhere: bool,
 }
 
+/// [`Left`], and what the edge's name says by itself.
+struct LeftBy {
+    left: Left,
+    /// The edges of the face's body that have the name; `None` where no
+    /// edge has it any more.
+    named: Option<BTreeSet<EdgeKey>>,
+    /// Whether some of the edge has no record, so that `left` is not all.
+    unfollowed: bool,
+    /// The refusal of the name as one edge, where it is a tie.
+    tied: Option<NodeErrorKind>,
+}
+
+/// Why an edge picks out no one hole.
+enum NoLoop {
+    Fault(FaceLoopFault),
+    /// Its name is a tie whose places are not all in one loop: the
+    /// selection's own refusal.
+    Tied(NodeErrorKind),
+}
+
 impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
     fn read(
         doc: &crate::doc::Doc<ProfileProgram>,
@@ -271,13 +293,41 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
         doc: &crate::doc::Doc<ProfileProgram>,
         env: &VarEnv<T>,
         (li, of): (usize, &FaceLoop),
-    ) -> Result<Result<LoopKey, FaceLoopFault>, NodeErrorKind> {
+    ) -> Result<Result<LoopKey, NoLoop>, NodeErrorKind> {
         let edge = match of {
             FaceLoop::Outline => return Ok(Ok(outline_of(self.framed.body(), self.face))),
             FaceLoop::Hole { edge } => *edge,
         };
         let left = self.left_of(doc, (OperandSlot::HoleEdge(li), edge), env)?;
-        Ok(left.and_then(|left| hole_of(self.framed.body(), self.face, &left)))
+        Ok(left
+            .map_err(NoLoop::Fault)
+            .and_then(|left| self.hole_by(&left)))
+    }
+
+    /// The hole that `by`, all that is left of an edge, lies in. **Each place
+    /// of a tie is some of the edge**, so a tie whose places are all in one
+    /// hole picks it out: which hole is asked, and not which edge.
+    fn hole_by(&self, by: &LeftBy) -> Result<LoopKey, NoLoop> {
+        if by.unfollowed {
+            return Err(NoLoop::Fault(FaceLoopFault::Unfollowed));
+        }
+        let found = hole_of(self.framed.body(), self.face, &by.left);
+        found.map_err(|fault| match (&fault, &by.tied) {
+            (FaceLoopFault::SeveralLoops { .. } | FaceLoopFault::PartlyOff, Some(tied)) => {
+                NoLoop::Tied(tied.clone())
+            }
+            _ => NoLoop::Fault(fault),
+        })
+    }
+
+    /// Whether the edge that `by` is read of is an edge of the face: one
+    /// that has its name is, or, where none has it, some of it may be.
+    fn may_hold(&self, by: &LeftBy) -> bool {
+        let edges = by.named.as_ref().unwrap_or(&by.left.here);
+        (by.named.is_none() && by.unfollowed)
+            || loops_of(self.framed.body(), self.face)
+                .flat_map(|(cycle, _)| cycle.sides())
+                .any(|(_, edge)| edges.contains(&edge))
     }
 
     /// **What is left of the edge that `edge` selects** (N5): every edge
@@ -285,15 +335,14 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
     ///
     /// # Errors
     ///
-    /// The ladder's for a name that is a tie, or of which nothing is left.
-    /// The inner refusal is [`FaceLoopFault::OtherBody`] or
-    /// [`FaceLoopFault::Unfollowed`].
+    /// The ladder's for a name of which nothing is left. The inner refusal
+    /// is [`FaceLoopFault::OtherBody`].
     fn left_of(
         &self,
         doc: &crate::doc::Doc<ProfileProgram>,
         (slot, edge): (OperandSlot, VarId),
         env: &VarEnv<T>,
-    ) -> Result<Result<Left, FaceLoopFault>, NodeErrorKind> {
+    ) -> Result<Result<LeftBy, FaceLoopFault>, NodeErrorKind> {
         if !super::pose::one_body(doc, env, slot, self.select, edge)? {
             return Ok(Err(FaceLoopFault::OtherBody));
         }
@@ -303,29 +352,34 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
         let [name] = select.names.as_slice() else {
             unreachable!("a singleton selection holds one name (`Select::fault`)")
         };
-        let Some(left) = self.table.all_left_of(name) else {
+        let as_one = || {
             let refuse = |error| NodeErrorKind::SelectResolve {
                 slot,
                 var: edge,
                 reference: 0,
                 error,
             };
-            let whole =
-                ladder::resolve_key::<EdgeKey, _>(name, doc, self.read, &self.table, refuse);
-            return whole.map(|(body, key)| {
-                Ok(Left {
-                    here: (body == self.at).then_some(key).into_iter().collect(),
-                    elsewhere: body != self.at,
-                })
-            });
+            ladder::resolve_key::<EdgeKey, _>(name, doc, self.read, &self.table, refuse)
         };
-        if left.unfollowed {
-            return Ok(Err(FaceLoopFault::Unfollowed));
-        }
-        let here = left.edges.iter().filter(|e| e.body == self.at);
-        Ok(Ok(Left {
-            here: here.filter_map(|e| names::EntityKey::edge(e.key)).collect(),
-            elsewhere: left.edges.iter().any(|e| e.body != self.at),
+        let Some(left) = self.table.all_left_of(name) else {
+            return match as_one() {
+                Err(gone) => Err(gone),
+                Ok(_) => unreachable!("a name that resolves has a row"),
+            };
+        };
+        let here = |edges: &[names::EntityRef]| -> BTreeSet<EdgeKey> {
+            (edges.iter().filter(|e| e.body == self.at))
+                .filter_map(|e| names::EntityKey::edge(e.key))
+                .collect()
+        };
+        Ok(Ok(LeftBy {
+            named: (!left.named.is_empty()).then(|| here(&left.named)),
+            left: Left {
+                here: here(&left.edges),
+                elsewhere: left.edges.iter().any(|e| e.body != self.at),
+            },
+            unfollowed: left.unfollowed,
+            tied: (left.named.len() > 1).then(as_one).and_then(Result::err),
         }))
     }
 }

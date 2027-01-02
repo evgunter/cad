@@ -1520,6 +1520,7 @@ impl PreviewedProfile {
             preview
                 .loops
                 .iter()
+                .flatten()
                 .map(|lp| lp.drawn_on(&preview.plane))
                 .collect()
         });

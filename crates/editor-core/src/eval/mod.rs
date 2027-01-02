@@ -4126,17 +4126,28 @@ impl crate::spoken::Say for NodeErrorKind {
                 var,
                 reference,
                 error,
-            } => match by.selection_reference(*slot, *var, *reference, error.name()) {
-                Some(at) => say!(
-                    f,
-                    crate::spoken::Said(&crate::resolve::AboutReference(error, at), by)
-                ),
-                None => say!(
-                    f,
-                    "a selected name failed to resolve: ",
-                    crate::spoken::Said(error.as_ref(), by)
-                ),
-            },
+            } => {
+                match by.selection_reference(*slot, *var, *reference, error.name()) {
+                    Some(at) => say!(
+                        f,
+                        crate::spoken::Said(&crate::resolve::AboutReference(error, at), by)
+                    ),
+                    None => say!(
+                        f,
+                        "a selected name failed to resolve: ",
+                        crate::spoken::Said(error.as_ref(), by)
+                    ),
+                }?;
+                // The edge only says which hole, so another may say it.
+                match slot {
+                    crate::OperandSlot::HoleEdge(loop_) => write!(
+                        f,
+                        "; or remove loop {loop_}, the hole that this edge was to pick out, and \
+                         take the hole by an edge that it has now"
+                    ),
+                    _ => Ok(()),
+                }
+            }
             Self::ToleranceConflict {
                 document_eps,
                 process_eps,
@@ -6100,8 +6111,7 @@ pub fn loop_at_edge<T: EvalScalar>(
     let env = probe_env(&scratch, ev);
     let view = wire::View::of_evaluation(ev);
     let seats = wire::Seats::Whole(&view);
-    let found = wire::face_loop::loop_at_edge(&scratch, &seats, program, *at, &env)
-        .map_err(|e| LoopAtEdgeError::Read(Box::new(e)))?;
+    let found = wire::face_loop::loop_at_edge(&scratch, &seats, program, *at, &env)?;
     Ok(match found {
         LoopAtEdge::NotOnTheFace => LoopAtEdge::NotOnTheFace,
         LoopAtEdge::Held { loop_, of } => LoopAtEdge::Held { loop_, of },

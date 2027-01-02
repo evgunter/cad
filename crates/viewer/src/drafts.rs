@@ -399,17 +399,7 @@ pub(crate) struct DoorLoops {
     /// What they are read as.
     pub(crate) read: sketch::ReadAs,
     /// The loops, in description order.
-    pub(crate) loops: Vec<DoorLoop>,
-}
-
-/// One loop the profile editor would preview ([`DoorLoops`]).
-#[derive(Clone, Debug)]
-pub(crate) enum DoorLoop {
-    /// The loop its steps draw, at plain numbers.
-    Steps(Vec<Step<f64>>),
-    /// A loop of the face the profile is drawn on, by the committed step
-    /// it is; `None` for one the document does not hold.
-    OfFace(Option<StepId>),
+    pub(crate) loops: Vec<sketch::LoopShape>,
 }
 
 impl DoorLoops {
@@ -417,45 +407,26 @@ impl DoorLoops {
     /// alike ([`sketch::authors_same_loops`]), and the same loops of the
     /// face.
     pub(crate) fn previews_as(&self, other: &Self) -> bool {
-        let of_face = |held: &Self| -> Vec<Option<Option<StepId>>> {
-            (held.loops.iter())
-                .map(|each| match each {
-                    DoorLoop::Steps(_) => None,
-                    DoorLoop::OfFace(step) => Some(*step),
-                })
-                .collect()
-        };
+        use core::slice::from_ref;
+        use sketch::LoopShape as Shape;
         self.read == other.read
-            && of_face(self) == of_face(other)
-            && sketch::authors_same_loops(&self.steps(), &other.steps())
+            && self.loops.len() == other.loops.len()
+            && (self.loops.iter().zip(&other.loops)).all(|pair| match pair {
+                (Shape::Steps(a), Shape::Steps(b)) => {
+                    sketch::authors_same_loops(from_ref(a), from_ref(b))
+                }
+                (Shape::OfFace(a), Shape::OfFace(b)) => a == b,
+                (Shape::Steps(_), Shape::OfFace(_)) | (Shape::OfFace(_), Shape::Steps(_)) => false,
+            })
     }
 
-    /// Each loop's steps at plain numbers; none for a loop of the face.
+    /// Each loop's steps, of loops that are all drawn by steps.
+    #[cfg(test)]
     pub(crate) fn steps(&self) -> Vec<Vec<Step<f64>>> {
         (self.loops.iter())
             .map(|each| match each {
-                DoorLoop::Steps(steps) => steps.clone(),
-                DoorLoop::OfFace(_) => Vec::new(),
-            })
-            .collect()
-    }
-
-    /// **What the preview of `node`'s loops draws each from**: its steps,
-    /// or, for a loop of the face, what the landed run drew of it.
-    pub(crate) fn sources(
-        &self,
-        node: RecipeNodeId,
-        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
-        chord: f64,
-    ) -> Vec<sketch::PreviewSource> {
-        (self.loops.iter())
-            .map(|each| match each {
-                DoorLoop::Steps(steps) => sketch::PreviewSource::Steps(steps.clone()),
-                DoorLoop::OfFace(step) => {
-                    sketch::PreviewSource::OfFace(landed.zip(*step).and_then(|(ran, step)| {
-                        sketch::face_loop_drawing(ran, (node, step), chord)
-                    }))
-                }
+                sketch::LoopShape::Steps(steps) => steps.clone(),
+                sketch::LoopShape::OfFace(step) => panic!("a loop of the face: {step:?}"),
             })
             .collect()
     }
@@ -1169,9 +1140,10 @@ impl StepsEdit {
             .map(|(loop_, steps)| match &self.loops[loop_][..] {
                 [row] if row.is_of_face() => {
                     let step = self.loaded_as[loop_].first().copied().flatten();
-                    Some(DoorLoop::OfFace(step))
+                    Some(sketch::LoopShape::OfFace(step))
                 }
-                _ => (steps.into_iter().collect::<Result<Vec<_>, _>>().ok()).map(DoorLoop::Steps),
+                _ => (steps.into_iter().collect::<Result<_, _>>().ok())
+                    .map(sketch::LoopShape::Steps),
             })
             .collect::<Option<_>>()?;
         Some(DoorLoops {

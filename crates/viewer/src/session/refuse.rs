@@ -15,8 +15,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, FaceLoopKind, Node,
-    NodeErrorKind, Operand, ParseError, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId,
+    Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, FaceLoopKind, LoopAtEdgeError, Node,
+    Operand, ParseError, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId,
     SlotKind, Speaker, SpokenNode, SpokenVar, VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
@@ -1016,7 +1016,12 @@ pub enum Refusal {
 pub enum FaceLoopRefused {
     /// It holds the loop: a second entry of it would be drawn over the
     /// first.
-    Held(FaceLoopKind),
+    Held {
+        /// The profile's loop that holds it.
+        loop_: u32,
+        /// Which of the face's loops it is.
+        of: FaceLoopKind,
+    },
     /// The edge is on no loop of the face the profile is drawn on, or the
     /// profile is drawn on no face.
     NotOnTheFace,
@@ -1024,7 +1029,7 @@ pub enum FaceLoopRefused {
     NotWorkedOut,
     /// The face or the edge does not read, or the edge picks out no one
     /// loop.
-    Unread(Box<NodeErrorKind>),
+    Unread(LoopAtEdgeError),
 }
 
 impl Refusal {
@@ -2354,15 +2359,16 @@ impl Refusal {
                 say!(out, node(assertion), " says this already")
             }
             Self::FaceLoop { profile, why } => match why {
-                FaceLoopRefused::Held(FaceLoopKind::Outline) => say!(
+                FaceLoopRefused::Held { loop_, of } => say!(
                     out,
                     node(profile),
-                    " holds the outline of its face already; nothing was added"
-                ),
-                FaceLoopRefused::Held(FaceLoopKind::Hole) => say!(
-                    out,
-                    node(profile),
-                    " holds this hole of its face already; nothing was added"
+                    format_args!(
+                        " holds {} already, as loop {loop_}; nothing was added",
+                        match of {
+                            FaceLoopKind::Outline => "the outline of its face",
+                            FaceLoopKind::Hole => "this hole of its face",
+                        }
+                    )
                 ),
                 FaceLoopRefused::NotOnTheFace => say!(
                     out,
@@ -2380,7 +2386,7 @@ impl Refusal {
                     out,
                     node(profile),
                     " takes no loop through this edge: ",
-                    Said(&**error, by)
+                    Said(error, by)
                 ),
             },
         };

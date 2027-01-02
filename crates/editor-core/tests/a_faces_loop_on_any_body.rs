@@ -19,7 +19,8 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopProgram, Node, NodeErrorKind,
+    FaceLoop, FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopAtEdge,
+    LoopAtEdgeError, LoopProgram, Node, NodeErrorKind,
     OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, ResolveError, RoleSeg,
     RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
@@ -282,6 +283,124 @@ fn a_turned_parts_ends_lend_their_closed_circles() {
                 over(ring, |s| matches!(s, RoleSeg::MeridianVertex(..)), 1);
             }
         }
+    }
+}
+
+/// What the edge `edge` of `body` is to `profile`, as `ev` has the body
+/// (`editor_core::eval::loop_at_edge`).
+fn at_edge(
+    (doc, ev): (&ProfileDoc, &Evaluation<f64>),
+    profile: RecipeNodeId,
+    (body, edge): (RecipeNodeId, &StableName),
+) -> Result<LoopAtEdge<Operand>, LoopAtEdgeError> {
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        panic!("a profile")
+    };
+    let edge = Operand::select(Operand::output(body, 0), vec![edge.clone()]);
+    editor_core::eval::loop_at_edge(doc, ev, program, &edge)
+}
+
+/// **A loop that a profile holds is not offered again, nor is one of a face
+/// it is not drawn on**: a plate with one hole, and a profile on its top that
+/// holds the outline.
+#[test]
+fn only_a_free_loop_of_the_sketched_face_is_offered() {
+    let doc = ProfileDoc::empty_derived("own-loop-offered", Tol::witness());
+    let rings = vec![
+        slot((0.0, 0.0), (4.0, 3.0)).into(),
+        slot((0.0, 0.0), (2.0, 1.0)).into(),
+    ];
+    let (doc, plate) = extruded(doc, rings, len(1.0));
+    let top = end_cap(&doc, plate);
+    let (doc, profile) = draw(&doc, plate, &top, vec![OUTLINE]).unwrap();
+    let ev = run(&doc);
+    let at = |edge: &StableName| at_edge((&doc, &ev), profile, (plate, edge)).unwrap();
+    let on_top = loops(&ev, plate, &top);
+    let outline = LoopAtEdge::Held {
+        loop_: 0,
+        of: FaceLoopKind::Outline,
+    };
+    assert_eq!(at(&on_top[0].1[1]), outline);
+    let side = &on_top[1].1[2];
+    let edge = Operand::select(Operand::output(plate, 0), vec![side.clone()]);
+    assert_eq!(at(side), LoopAtEdge::Free(FaceLoop::Hole { edge }));
+    for (_, ring) in loops(&ev, plate, &cap(&doc, plate, CapEnd::Start)) {
+        assert_eq!(at(&ring[0]), LoopAtEdge::NotOnTheFace);
+    }
+}
+
+/// **The end of what is swept from a face's closed circles lends its own in
+/// turn.** Each rim there is two edges under one name, a tie, and both are in
+/// one loop, so either picks that loop out: it is offered, it is held, and it
+/// sweeps, however many times over.
+#[test]
+fn the_end_of_a_swept_closed_circle_lends_its_loops_in_turn() {
+    let part = turned(true);
+    let end = &part.ends[0];
+    let (doc, first) = draw(&part.doc, part.node, end, part.held(end, true)).unwrap();
+    let (doc, straight) = raised(doc, first, 0.5);
+    let bend = revolve_about(first, (3.0, 0.0), ang(FRAC_PI_2), ang(1.0));
+    let (mut doc, bend) = insert(doc, bend);
+    for mut on in [straight, bend] {
+        for _ in 0..2 {
+            let end = cap(&doc, on, CapEnd::End);
+            let rims = tied_rims(&run(&doc), on, &end);
+            let held = vec![OUTLINE, hole(on, &rims[1])];
+            let (drawn, none) = draw(&doc, on, &end, Vec::new()).unwrap();
+            let (drawn, both) = draw(&drawn, on, &end, held).unwrap();
+            let (swept, next) = raised(drawn, both, 0.25);
+            let ev = run(&swept);
+            let at = |profile, rim| at_edge((&swept, &ev), profile, (on, rim)).unwrap();
+            assert_eq!(at(none, &rims[0]), LoopAtEdge::Free(FaceLoop::Outline));
+            let hole = at(none, &rims[1]);
+            assert!(matches!(hole, LoopAtEdge::Free(FaceLoop::Hole { .. })));
+            let kinds = [FaceLoopKind::Outline, FaceLoopKind::Hole];
+            for (loop_, (rim, of)) in (0..).zip(rims.iter().zip(kinds)) {
+                assert_eq!(at(both, rim), LoopAtEdge::Held { loop_, of });
+            }
+            let ring = PI * (1.0 - 0.64);
+            near(volume(&ev, next), ring * 0.25, "the next length of pipe");
+            (doc, on) = (swept, next);
+        }
+    }
+}
+
+/// The names of the two rims of `end`, each a tie of its two halves.
+fn tied_rims(ev: &Evaluation<f64>, on: RecipeNodeId, end: &StableName) -> [StableName; 2] {
+    let rims = loops(ev, on, end);
+    let [(_, outer), (_, bore)] = rims.as_slice() else {
+        panic!("a pipe's end has two rims: {rims:?}")
+    };
+    [outer, bore].map(|rim| {
+        assert_eq!((rim.len(), &rim[0]), (2, &rim[1]), "one name, twice");
+        let row = table(ev, on).lookup(&rim[0]);
+        assert!(matches!(row, Some(Entry::Tied(all)) if all.len() == 2));
+        rim[0].clone()
+    })
+}
+
+/// **A tie whose places are in two loops picks out neither**: a pipe's end
+/// slotted across where its halves meet, so that each half of a rim bounds a
+/// face of its own. The edge is on the face all the same, and is none of
+/// another face's.
+#[test]
+fn a_tie_over_two_faces_picks_out_no_loop() {
+    let part = turned(true);
+    let end = &part.ends[0];
+    let (doc, first) = draw(&part.doc, part.node, end, part.held(end, true)).unwrap();
+    let (doc, pipe) = raised(doc, first, 0.5);
+    let far = cap(&doc, pipe, CapEnd::End);
+    let [rim, _] = tied_rims(&run(&doc), pipe, &far);
+    for (w, h) in [(4.0, 0.2), (0.2, 4.0)] {
+        let (doc, parted) = cut(doc.clone(), pipe, pipe, slot((0.0, 0.0), (w, h)));
+        let ev = run(&doc);
+        for face in planar(&ev, parted) {
+            println!("{w} {h} {face:?}");
+            for (role, ring) in loops(&ev, parted, &face) {
+                println!("  {role:?} {ring:?}");
+            }
+        }
+        println!("{:?}", table(&ev, parted).lookup(&rim));
     }
 }
 

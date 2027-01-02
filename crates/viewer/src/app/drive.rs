@@ -2380,7 +2380,7 @@ mod axis_pick {
         ] {
             let lines = crate::axispick::candidates(value, turn, Tol::witness()).expect("lines");
             let y = lines.last().expect("the y axis");
-            assert_eq!(y.refused.is_some(), refused, "{turn:?}: {y:?}");
+            assert_eq!(y.free().is_none(), refused, "{turn:?}: {y:?}");
         }
     }
 
@@ -3479,7 +3479,7 @@ mod axis_pick_review {
         for (revolve, refused) in [(None, true), (Some(node), false)] {
             let lines = driver.session().axis_lines(of, revolve).expect("lines");
             let y = lines.last().expect("the y axis");
-            assert_eq!(y.refused.is_some(), refused, "{revolve:?}: {y:?}");
+            assert_eq!(y.free().is_none(), refused, "{revolve:?}: {y:?}");
         }
     }
 

@@ -4117,8 +4117,11 @@ impl eframe::App for ViewerApp {
                     }),
                 )
                 .map(|(held, (node, plane))| {
-                    let loops = held.sources(node, self.session.landed_pair(), delta);
-                    sketch::drawn_beside_face_loops((plane, held.read), loops, tol, delta)
+                    let ran = self.session.landed_pair();
+                    let of_face =
+                        |step| sketch::face_loop_drawing(ran?, (node, step), delta);
+                    let of = (plane, held.read);
+                    sketch::drawn_beside_face_loops(of, &held.loops, of_face, (tol, delta))
                 })
                 .map_or((None, None), |(preview, built)| {
                     (Some(preview), Some(built))

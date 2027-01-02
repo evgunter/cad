@@ -11,11 +11,11 @@ use common::{ang, inserted, len, session_insert};
 
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use pncad::document::{
-    Bodies, BodyRead, Dimension, Doc, FaceLoop, FaceLoopFault, FaceLoopKind, Formula, LoopProgram,
-    Node, NodeErrorKind, Operand, Pose2Def, ProfileProgram, RecipeNodeId, SketchAxis,
+    Bodies, BodyRead, Dimension, Doc, FaceLoop, FaceLoopFault, FaceLoopKind, Formula, LoopEntry,
+    LoopProgram, Node, NodeErrorKind, Operand, Pose2Def, ProfileProgram, RecipeNodeId, SketchAxis,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName, SurfaceKind};
+use pncad::prelude::{CapEnd, EntityKind, StableName, SurfaceKind};
 use pncad::select::{CurveKind, all_faces, edge_carrier_kind, face_carrier_kind};
 use viewer::session::{
     DocSession, EdgeSelection, FaceLoopRefused, FaceSelection, Refusal, SessionOp,
@@ -28,6 +28,8 @@ const ASIDE: f64 = 0.03;
 const RADII: [f64; 2] = [0.01, 0.006];
 /// The pipe's length.
 const LONG: f64 = 0.02;
+/// A slot across the pipe.
+const SLOT: [f64; 2] = [0.1, 0.002];
 
 fn circle(radius: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
@@ -62,11 +64,12 @@ pub(crate) fn pipe(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
     raised(&doc, RADII.map(circle).into(), LONG, tol)
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> FaceSelection {
+fn cap(doc: &Doc<ProfileProgram>, node: RecipeNodeId, end: CapEnd) -> FaceSelection {
+    let tol = Tol::witness();
     let name = StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, node, end, tol)],
     };
     picked_face(node, name)
 }
@@ -148,6 +151,26 @@ fn take(profile: RecipeNodeId, edge: &EdgeSelection) -> SessionOp {
     }
 }
 
+/// `profile` turned a quarter about the line along its `y` at `x`.
+fn turned_about(profile: RecipeNodeId, x: f64) -> SessionOp {
+    let quarter = Formula::turn_over(4).expect("a quarter turn");
+    let at = [len(x), Formula::zero(Dimension::Length)];
+    SessionOp::AddRevolve {
+        profile,
+        axis: Pose2Def::moved(SketchAxis::X, at, quarter),
+        angle: ang(core::f64::consts::FRAC_PI_2),
+    }
+}
+
+fn why_not(session: &DocSession, node: RecipeNodeId) -> Option<String> {
+    let ev = session.evaluation().expect("landed");
+    ev.node_error(node).map(|error| error.kind.to_string())
+}
+
+fn stands(session: &DocSession, node: RecipeNodeId) {
+    assert_eq!(why_not(session, node), None);
+}
+
 /// `op` writes nothing, and is refused for why it says.
 fn refused(session: &mut DocSession, op: SessionOp) -> FaceLoopRefused {
     let before = session.history().len();
@@ -172,12 +195,12 @@ fn a_pipes_two_rims_make_an_elbow_in_either_order() {
     let (doc, pipe) = pipe(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let end = cap(pipe, CapEnd::End);
+    let end = cap(session.committed_doc(), pipe, CapEnd::End);
     let on_the_end = rims(&session, &end);
     let [outer, bore] = on_the_end.as_slice() else {
         panic!("an outline and a hole: {on_the_end:?}")
     };
-    let elsewhere = rims(&session, &cap(pipe, CapEnd::Start))[0][0].clone();
+    let elsewhere = rims(&session, &cap(session.committed_doc(), pipe, CapEnd::Start))[0][0].clone();
     let (outline, hole) = (FaceLoopKind::Outline, FaceLoopKind::Hole);
     for (clicks, holds) in [
         ([outer, bore], [outline, hole]),
@@ -198,34 +221,305 @@ fn a_pipes_two_rims_make_an_elbow_in_either_order() {
                 assert!(session.takes_loop_at(profile, edge));
                 let why = refused(&mut session, take(profile, edge));
                 assert!(
-                    matches!(why, FaceLoopRefused::Held(held) if held == kind),
+                    matches!(why, FaceLoopRefused::Held { of, .. } if of == kind),
                     "{why:?}"
                 );
             }
             session.pump();
         }
         assert_eq!(held(&session, profile), holds);
-        let elbow = session_insert(
-            &mut session,
-            SessionOp::AddRevolve {
-                profile,
-                axis: Pose2Def::moved(
-                    SketchAxis::X,
-                    [
-                        Formula::zero(Dimension::Length),
-                        Formula::zero(Dimension::Length),
-                    ],
-                    Formula::turn_over(4).expect("a quarter turn"),
-                ),
-                angle: ang(core::f64::consts::FRAC_PI_2),
-            },
-        );
+        let elbow = session_insert(&mut session, turned_about(profile, 0.0));
         session.pump();
-        let ev = session.evaluation().expect("landed");
-        if let Some(error) = ev.node_error(elbow) {
-            panic!("{clicks:?}: {}", error.kind);
+        stands(&session, elbow);
+    }
+}
+
+/// A plate with two square holes, and its session.
+fn plate(tol: Tol) -> (DocSession, RecipeNodeId) {
+    let rectangle = |x: f64, width: f64, height: f64| LoopProgram::Rectangle {
+        centre: [len(x), Formula::zero(Dimension::Length)],
+        width: len(width),
+        height: len(height),
+    };
+    let hole = |x: f64| rectangle(x, 0.01, 0.01);
+    let doc = Doc::empty_derived("face-loop-click-plate", tol);
+    let loops = vec![rectangle(0.0, 0.1, 0.06), hole(0.02), hole(-0.02)];
+    let (doc, plate) = raised(&doc, loops, 0.01, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    (session, plate)
+}
+
+/// The sketch that `plate`'s session draws it from.
+fn sketch_of(session: &DocSession) -> RecipeNodeId {
+    let doc = session.committed_doc();
+    (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(Node::Profile(program)) if program.on.is_none()))
+        .expect("the plate's sketch")
+}
+
+/// The loops of `sketch` that `anew` says drawn again, by steps of other
+/// ids, and the rest kept.
+fn drawn_anew(session: &mut DocSession, sketch: RecipeNodeId, anew: impl Fn(usize) -> bool) {
+    let program = program(session, sketch);
+    let loops = program.loops.iter().map(LoopEntry::authored).collect();
+    let mut ids = program.kept_in_place();
+    for (_, ids) in ids.iter_mut().enumerate().filter(|(at, _)| anew(*at)) {
+        ids.fill(None);
+    }
+    let base = viewer::sketch::written_steps_of(session.committed_doc(), sketch);
+    let redrawn = session.perform(SessionOp::EditSteps {
+        node: sketch,
+        base: base.expect("a sketch"),
+        loops,
+        ids,
+    });
+    assert!(redrawn.refusal.is_none(), "{:?}", redrawn.refusal);
+    session.pump();
+}
+
+/// **Every edge of a loop takes it, and answers for it once it is held**, by
+/// the place it is held at; and each loop taken is said, and is one undo
+/// step.
+#[test]
+fn any_edge_of_a_loop_takes_it_once() {
+    let (mut session, plate) = plate(Tol::witness());
+    let doc = session.committed_doc();
+    let (top, below) = (cap(doc, plate, CapEnd::End), cap(doc, plate, CapEnd::Start));
+    let (rims, below) = (rims(&session, &top), rims(&session, &below).concat());
+    assert_eq!(rims.len(), 3, "an outline and two holes");
+    let profile = drawn_on(&mut session, top);
+    for (loop_, (at, said)) in (0..).zip([
+        (1, "added a hole of the face to "),
+        (0, "added the face's outline to "),
+        (2, "added a hole of the face to "),
+    ]) {
+        assert!(rims.concat().iter().all(|e| session.takes_loop_at(profile, e)));
+        assert!(!below.iter().any(|e| session.takes_loop_at(profile, e)));
+        let taken = session.perform(take(profile, &rims[at][at + 1]));
+        assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
+        let added = taken.added.expect("a loop was added").to_string();
+        assert!(added.starts_with(said), "{added}");
+        for edge in &rims[at] {
+            let why = refused(&mut session, take(profile, edge));
+            assert!(
+                matches!(why, FaceLoopRefused::Held { loop_: by, .. } if by == loop_),
+                "{why:?}"
+            );
         }
     }
+    session.pump();
+    stands(&session, profile);
+    for (step, left) in [
+        (SessionOp::Undo, [2, 1, 0]),
+        (SessionOp::Redo, [1, 2, 3]),
+    ] {
+        for left in left {
+            session.perform(step.clone());
+            assert_eq!(program(&session, profile).loops.len(), left);
+        }
+    }
+}
+
+/// **Only a profile drawn on the edge's own face takes its loop**: a profile
+/// on no face takes none, a node that is no profile none, and one whose face
+/// is no longer there none, which the act says.
+#[test]
+fn a_profile_without_the_edges_face_takes_no_loop() {
+    let (mut session, plate) = plate(Tol::witness());
+    let sketch = sketch_of(&session);
+    let top = cap(session.committed_doc(), plate, CapEnd::End);
+    let on_top = rims(&session, &top).concat();
+    for edge in &on_top {
+        assert!(!session.takes_loop_at(sketch, edge));
+        assert!(!session.takes_loop_at(plate, edge));
+    }
+    let why = refused(&mut session, take(sketch, &on_top[0]));
+    assert!(matches!(why, FaceLoopRefused::NotOnTheFace), "{why:?}");
+
+    let walls = |session: &DocSession| {
+        let ev = session.evaluation().expect("landed");
+        (all_faces(ev, plate).into_iter())
+            .map(|name| picked_face(plate, name))
+            .filter(|face| rims(session, face).len() == 1)
+            .collect::<Vec<_>>()
+    };
+    let wall = walls(&session).remove(0);
+    let on_wall = rims(&session, &wall).concat();
+    let profile = drawn_on(&mut session, wall);
+    assert!(on_wall.iter().all(|e| session.takes_loop_at(profile, e)));
+    drawn_anew(&mut session, sketch, |_| true);
+    for wall in walls(&session) {
+        for edge in rims(&session, &wall).concat() {
+            assert!(!session.takes_loop_at(profile, &edge));
+            let why = refused(&mut session, take(profile, &edge));
+            assert!(matches!(why, FaceLoopRefused::Unread(_)), "{why:?}");
+        }
+    }
+}
+
+/// **A loop held by an edge that is gone is held no more**, so a click on
+/// the hole adds it again, and the profile goes on refusing for the first
+/// entry: it says to remove that one, and stands once it is removed.
+#[test]
+fn a_hole_whose_edge_is_gone_is_added_again_beside_the_dead_entry() {
+    let (mut session, plate) = plate(Tol::witness());
+    let sketch = sketch_of(&session);
+    let top = cap(session.committed_doc(), plate, CapEnd::End);
+    let hole = rims(&session, &top)[1][0].clone();
+    let profile = drawn_on(&mut session, top.clone());
+    assert!(session.perform(take(profile, &hole)).refusal.is_none());
+    drawn_anew(&mut session, sketch, |at| at == 1);
+    let says = "remove loop 0, the hole that this edge was to pick out";
+    let why = why_not(&session, profile).expect("the edge is gone");
+    assert!(why.contains(says), "{why}");
+
+    let doc = session.committed_doc();
+    let hole = rims(&session, &cap(doc, plate, CapEnd::End))
+        .into_iter()
+        .skip(1)
+        .find(|rim| rim.iter().all(|edge| edge.name != hole.name) && rim[0].name.node == plate)
+        .expect("the hole drawn anew");
+    assert!(session.takes_loop_at(profile, &hole[0]));
+    let taken = session.perform(take(profile, &hole[0]));
+    assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
+    session.pump();
+    assert_eq!(program(&session, profile).loops.len(), 2);
+    let why = why_not(&session, profile).expect("the dead entry is still there");
+    assert!(why.contains(says), "{why}");
+
+    let held = program(&session, profile);
+    let base = viewer::sketch::written_steps_of(session.committed_doc(), profile);
+    let drop_it = SessionOp::EditSteps {
+        node: profile,
+        base: base.expect("a profile"),
+        loops: vec![held.loops[1].authored()],
+        ids: vec![held.kept_in_place().remove(1)],
+    };
+    assert!(session.perform(drop_it).refusal.is_none());
+    session.pump();
+    stands(&session, profile);
+}
+
+/// A pipe turned whole about its axis, so that each circle of its ends is
+/// one closed edge, and one of its ends.
+fn turned_pipe(tol: Tol) -> (DocSession, RecipeNodeId, FaceSelection) {
+    let [outer, bore] = RADII;
+    let wall = LoopProgram::Rectangle {
+        centre: [len(f64::midpoint(outer, bore)), len(LONG / 2.0)],
+        width: len(outer - bore),
+        height: len(LONG),
+    };
+    let section = ProfileProgram {
+        loops: vec![wall.into()],
+        ids: Vec::new(),
+        on: None,
+    };
+    let doc = Doc::empty_derived("face-loop-click-turned", tol);
+    let (doc, section) = inserted(&doc, Node::Profile(section), tol);
+    let quarter = Formula::turn_over(4).expect("a quarter turn");
+    let zero = || Formula::zero(Dimension::Length);
+    let whole = Node::Revolve {
+        profile: section.into(),
+        axis: Pose2Def::moved(SketchAxis::X, [zero(), zero()], quarter).into(),
+        angle: ang(core::f64::consts::TAU),
+    };
+    let (doc, pipe) = inserted(&doc, whole, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let ev = session.evaluation().expect("landed");
+    let end = (all_faces(ev, pipe).into_iter())
+        .find(|face| face_carrier_kind(ev, pipe, face) == Ok(SurfaceKind::Plane))
+        .expect("an end");
+    (session, pipe, picked_face(pipe, end))
+}
+
+/// A profile on `end` of both its rims, clicked.
+fn of_both_rims(session: &mut DocSession, end: FaceSelection) -> RecipeNodeId {
+    let on_the_end = rims(session, &end);
+    let [outer, bore] = on_the_end.as_slice() else {
+        panic!("an outline and a hole: {on_the_end:?}")
+    };
+    let profile = drawn_on(session, end);
+    for rim in [outer, bore] {
+        for edge in rim {
+            assert!(session.takes_loop_at(profile, edge));
+        }
+        let taken = session.perform(take(profile, &rim[0]));
+        assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
+    }
+    session.pump();
+    let kinds = [FaceLoopKind::Outline, FaceLoopKind::Hole];
+    assert_eq!(held(session, profile), kinds);
+    stands(session, profile);
+    profile
+}
+
+/// **A person goes on from what the gesture made**: the far end of an elbow,
+/// or of a straight length, lends its two rims as the first end did, on a
+/// pipe whose circles are drawn and on one whose circles are each one closed
+/// edge, where a rim's two halves have one name.
+#[test]
+fn the_far_end_of_an_elbow_lends_its_rims_too() {
+    let tol = Tol::witness();
+    let drawn = {
+        let (doc, pipe) = pipe(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let end = cap(session.committed_doc(), pipe, CapEnd::End);
+        (session, end)
+    };
+    let (turned, _, end) = turned_pipe(tol);
+    for (mut session, end) in [drawn, (turned, end)] {
+        let first = of_both_rims(&mut session, end);
+        let straight = |profile| SessionOp::AddExtrude {
+            profile,
+            distance: len(LONG),
+        };
+        for go_on in [turned_about(first, 0.06), straight(first)] {
+            let made = session_insert(&mut session, go_on);
+            session.pump();
+            stands(&session, made);
+            let far = cap(session.committed_doc(), made, CapEnd::End);
+            let next = of_both_rims(&mut session, far);
+            let next = session_insert(&mut session, straight(next));
+            session.pump();
+            stands(&session, next);
+        }
+    }
+}
+
+/// **An edge of the face that picks out no one loop is refused, and not
+/// selected**: a pipe's end slotted in two where the halves of its rims meet,
+/// so that one name is on both of the faces left. The same name on a face
+/// that the profile is not drawn on is no click of the gesture.
+#[test]
+fn an_edge_of_no_one_loop_is_refused_and_says_why() {
+    let tol = Tol::witness();
+    let (mut session, _, end) = turned_pipe(tol);
+    let first = of_both_rims(&mut session, end);
+    let long = SessionOp::AddExtrude {
+        profile: first,
+        distance: len(LONG),
+    };
+    let pipe = session_insert(&mut session, long);
+    let doc = session.committed_doc().clone();
+    let (doc, whole) = common::placed_read(&doc, Operand::output(pipe, 0), tol);
+    let slot = LoopProgram::Rectangle {
+        centre: [Formula::zero(Dimension::Length), Formula::zero(Dimension::Length)],
+        width: len(SLOT[0]),
+        height: len(SLOT[1]),
+    };
+    let (doc, tool) = raised(&doc, vec![slot], 0.1, tol);
+    let (doc, tool) = common::placed_at(&doc, tool, [0.0, 0.0, -0.05], tol);
+    let cut = Node::Subtract {
+        from: whole.into(),
+        tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),
+    };
+    let (doc, cut) = inserted(&doc, cut, tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    stands(&session, cut);
 }
 
 /// **A loop taken keeps the loops drawn beside it**, their steps and the
@@ -236,7 +530,7 @@ fn a_loop_taken_keeps_the_loops_drawn_beside_it() {
     let (doc, pipe) = pipe(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let end = cap(pipe, CapEnd::End);
+    let end = cap(session.committed_doc(), pipe, CapEnd::End);
     let outer = rims(&session, &end)[0][0].clone();
     let drawn = SessionOp::DrawOnFace {
         face: end,
@@ -265,7 +559,7 @@ fn the_last_run_answers_how_it_drew_a_faces_loop() {
         let (doc, pipe) = pipe(tol);
         let mut session = DocSession::inline(doc, tol);
         session.pump();
-        let end = cap(pipe, CapEnd::End);
+        let end = cap(session.committed_doc(), pipe, CapEnd::End);
         let outer = rims(&session, &end)[0][0].clone();
         let drawn = SessionOp::DrawOnFace {
             face: end,
@@ -380,7 +674,7 @@ mod driven {
     use pncad::document::{FaceLoop, FaceLoopKind, Node, RecipeNodeId, SketchAxis};
     use pncad::geom_core::Point3;
     use viewer::app::drive::Driver;
-    use viewer::axispick::NoTurn;
+    use viewer::axispick::Candidate;
     use viewer::session::Selection;
 
     fn click_point(d: &mut Driver, at: [f64; 3]) {
@@ -426,6 +720,8 @@ mod driven {
             panic!("the new profile is selected: {}", d.dump())
         };
         assert!(program(d.session(), profile).loops.is_empty());
+        let offer = "no loops yet, so nothing is drawn: a click on an edge of the face adds";
+        assert!(d.dump_all().contains(offer), "{}", d.dump_all());
         (d, profile)
     }
 
@@ -474,6 +770,20 @@ mod driven {
         assert!(radius.contains("value: 0.0025"), "{radius}");
     }
 
+    /// **With a tool open, a click on an edge of the face is the tool's**, and
+    /// the profile takes no loop by it.
+    #[test]
+    fn an_open_tool_takes_the_click_on_an_edge_of_the_face() {
+        let (mut d, profile) = sketching_on_the_end("face-loop-click-tool");
+        click(&mut d, "Reshape");
+        click(&mut d, "Blend tool…");
+        let steps = d.session().history().len();
+        let outer = facing(&d, RADII[0], LONG);
+        click_point(&mut d, outer);
+        assert!(program(d.session(), profile).loops.is_empty(), "{}", d.dump());
+        assert_eq!(d.session().history().len(), steps);
+    }
+
     /// **An elbow, clicked**: New profile on a face on the pipe's end, the
     /// outer rim, the bore's, Revolve. The profile stays selected and its
     /// editor open as the rims are taken, and a rim clicked again is said
@@ -514,6 +824,8 @@ mod driven {
             [FaceLoopKind::Outline, FaceLoopKind::Hole]
         );
 
+        assert!(d.dump().contains("added a hole of the face to "), "{}", d.dump());
+
         // The editor previews both, as the run drew them.
         let previewed = d.shows("2 loop(s), drawn in the viewport");
         assert!(previewed, "{}", d.dump_all());
@@ -528,11 +840,15 @@ mod driven {
         let lines = d.session().axis_lines(profile, None).expect("it evaluates");
         let (sides, axes) = lines.split_at(4);
         assert!(
-            (sides.iter()).all(|side| side.line.is_none() && side.refused == Some(NoTurn::OfFace)),
+            (sides.iter()).all(|side| *side == Candidate::OfFace),
             "{sides:?}"
         );
         assert_eq!(axes.len(), 2);
 
+        click(&mut d, "Revolve…");
+        let prompt = "turns about: the x or y axis of it. Its sides are the face's";
+        assert!(d.dump().contains(prompt), "{}", d.dump());
+        click(&mut d, "Cancel");
         common::revolve_about(&mut d, &viewer::axispick::ProfileLine::Axis(SketchAxis::Y));
         let Selection::Node(elbow) = *d.session().selection() else {
             panic!("the elbow is selected: {}", d.dump())

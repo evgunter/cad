@@ -415,7 +415,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
 /// **One drawn preview's loops, placed on its plane and appended to a
 /// lane** ([`push_loop`]) — its geometry, which a fit frames.
 fn push_preview(lane: &mut marks::LegLane, drawn: &sketch::ProfilePreview) {
-    for polyline in &drawn.loops {
+    for polyline in drawn.loops.iter().flatten() {
         push_loop(lane, &drawn.plane, polyline);
     }
 }
@@ -452,14 +452,13 @@ fn push_step_marks(
     lit: &[pncad::geom_core::Point3<f64>],
 ) {
     let plane = drawn.plane;
-    for polyline in &drawn.loops {
+    for polyline in drawn.loops.iter().flatten() {
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
             sketch::LoopEnd::Closed
             | sketch::LoopEnd::Open
-            | sketch::LoopEnd::Unfinished(_)
-            | sketch::LoopEnd::Unread => None,
+            | sketch::LoopEnd::Unfinished(_) => None,
         };
         for &at in &polyline.vertices {
             let here = points[at];
@@ -3001,7 +3000,7 @@ impl ViewerBehavior<'_> {
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
                     && pick.node == node
-                    && let Some(polyline) = drawn.loops.get(pick.loop_)
+                    && let Some(Some(polyline)) = drawn.loops.get(pick.loop_)
                     && let Some(step) = sketch::step_of_segment(polyline, pick.segment)
                 {
                     self.drafts.step_focus = Some((pick.loop_, step));
@@ -3353,7 +3352,7 @@ impl ViewerBehavior<'_> {
     fn edited_drawing(
         &self,
         node: pncad::document::RecipeNodeId,
-    ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
+    ) -> Option<(&sketch::ProfilePreview, Vec<sketch::LoopShape>)> {
         if self.drafts.steps_edit.as_ref().map(|edit| edit.node) != Some(node)
             || !self.profile_was_drawn.edit
         {
@@ -3365,7 +3364,7 @@ impl ViewerBehavior<'_> {
         let loops = self
             .drafts
             .door_loops(self.session.doc(), self.session.tol())?
-            .steps();
+            .loops;
         Some((drawn, loops))
     }
 
@@ -3419,7 +3418,10 @@ impl ViewerBehavior<'_> {
         // Each label, its loop's name first: whether it names its loop,
         // whether it says the lit step, where it points, and its words.
         let mut labels: Vec<(bool, bool, egui::Pos2, String)> = Vec::new();
-        for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
+        for (index, (polyline, shape)) in drawn.loops.iter().zip(&loops).enumerate() {
+            let (Some(polyline), sketch::LoopShape::Steps(steps)) = (polyline, shape) else {
+                continue;
+            };
             let Some(owners) = polyline.legs() else {
                 continue;
             };
@@ -3776,7 +3778,7 @@ impl ViewerBehavior<'_> {
             for (at, polyline) in drawn.iter().enumerate() {
                 // With no answer about it, no line is on offer.
                 let taken = (lines.as_ref())
-                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.refused.is_none()));
+                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.free().is_some()));
                 match (taken, crate::axispick::is_axis(at, drawn.len())) {
                     (true, _) if hovered == Some(at) => push_points(&mut lit, polyline),
                     (true, _) => push_points(&mut offered, polyline),
@@ -3802,8 +3804,8 @@ impl ViewerBehavior<'_> {
             (Some(waits), _) => Some(crate::axispick::AxisEvent::Waits(waits)),
             (None, None) => Some(tool.missed()),
             (None, Some(line)) => line
-                .refused
-                .is_some()
+                .free()
+                .is_none()
                 .then(|| crate::axispick::AxisEvent::Refused(line.said(doc, profile))),
         });
         if let Some(missed) = missed {
@@ -3814,7 +3816,7 @@ impl ViewerBehavior<'_> {
         } else if let Some(line) = clicked
             .flatten()
             .and_then(line)
-            .and_then(|c| c.line.as_ref())
+            .and_then(crate::axispick::Candidate::free)
         {
             self.axis_clicked(line);
         }
