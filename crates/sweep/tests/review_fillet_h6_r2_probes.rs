@@ -45,10 +45,9 @@ fn wall_plane(chord: Vec3<f64>, w: Vec3<f64>) -> Surface<f64> {
     }
 }
 
-/// The vector at both direction gates' thresholds at ambiguity
-/// multiplier `k`: in-plane component exactly ε (the coincidence
-/// threshold `sweep::ExtrusionRead::Obliquity` still calls Zero) against
-/// a normal component of exactly `k·ε` (the escalation threshold
+/// A tilt of `1/k` at the height gate's threshold at ambiguity
+/// multiplier `k`: in-plane component exactly ε against a normal
+/// component of exactly `k·ε` (the escalation threshold
 /// `sweep::ExtrusionRead::NormalComponent` still calls definite).
 fn threshold_w(eps: f64, k: f64) -> Vec3<f64> {
     Vec3::new(eps, 0.0, k * eps)

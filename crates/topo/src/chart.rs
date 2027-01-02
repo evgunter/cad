@@ -50,7 +50,7 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
-    /// Cone; v = slant meters from the apex.
+    /// Cone; v = slant meters from the circle it is held at.
     Cone {
         /// The slope `tan α`.
         slope: geom::ConeSlope<T>,
@@ -60,6 +60,9 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
+    /// Elliptic cylinder; u = the section's eccentric anomaly, v = metres
+    /// along the axis.
+    EllipticCylinder,
     /// Spheroid; v = parametric latitude.
     Spheroid,
     /// Torus; v = minor angle (periodic).
@@ -89,8 +92,11 @@ impl<T: Real> Chart<T> {
         let kind = match inverse.arm() {
             ChartArm::Plane => return None,
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
-            ChartArm::Cone { slope } => ChartKind::Cone { slope },
+            ChartArm::Cone(cone) => ChartKind::Cone {
+                slope: cone.slope(),
+            },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
+            ChartArm::EllipticCylinder { .. } => ChartKind::EllipticCylinder,
             ChartArm::Spheroid { .. } => ChartKind::Spheroid,
             ChartArm::Torus { major, minor } => ChartKind::Torus { major, minor },
             ChartArm::Spindle { major, minor } => ChartKind::Spindle { major, minor },
@@ -102,8 +108,8 @@ impl<T: Real> Chart<T> {
         })
     }
 
-    /// The surface's placement: its axis point (apex, centre or
-    /// origin), axis and seam ([`geom::Surface::frame`]).
+    /// The surface's placement: its axis point (a cone's held point, a
+    /// centre or an origin), axis and seam ([`geom::Surface::frame`]).
     pub fn frame(&self) -> &geom::Frame<T> {
         self.inverse.frame()
     }
@@ -115,7 +121,7 @@ impl<T: Real> Chart<T> {
     ///
     /// Kind-free on purpose: it reads the POINT, not the surface
     /// parameters, so the cone — whose radius varies along the loop as
-    /// `v·sin α` rather than sitting in `ChartKind` — needs no special
+    /// `r + v·sin α` rather than sitting in `ChartKind` — needs no special
     /// case, and a point on the axis correctly reports 0.
     pub fn radial(&self, p: Point3<T>) -> T {
         let (x, y) = self.frame().in_plane(p);
@@ -138,7 +144,9 @@ impl<T: Real> Chart<T> {
     /// metres, which is the only honest unit to compare against ε.
     pub fn v_lever(&self) -> Option<T> {
         match self.kind {
-            ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => Some(T::one()),
+            ChartKind::Cylinder { .. } | ChartKind::EllipticCylinder | ChartKind::Cone { .. } => {
+                Some(T::one())
+            }
             ChartKind::Sphere { r } => Some(r),
             ChartKind::Spheroid => None,
             ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => Some(minor),
@@ -158,6 +166,7 @@ impl<T: Real> Chart<T> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
             | ChartKind::Spheroid
             | ChartKind::Spindle { .. } => false,
         }
@@ -201,7 +210,7 @@ impl<T: Decide> Chart<T> {
 impl Chart<f64> {
     /// The chart's singular points with their v values: the list
     /// [`geom_brep::chart_singularity::singular_points`] states (a sphere's
-    /// or a spheroid's poles, cone apex, a spindle sheet's apexes at `v =
+    /// or a spheroid's poles, a cone's apex ([`geom::Cone::apex_v`]), a spindle sheet's apexes at `v =
     /// ±v*`; empty otherwise). A horn's apexes are one cusp at `v = ±π`,
     /// listed at both copies: which one a face reaches is its lift's `v`
     /// there.
@@ -212,6 +221,7 @@ impl Chart<f64> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
             | ChartKind::Spheroid
             | ChartKind::Torus { .. } => {
                 unreachable!("Chart::poles: only a spindle sheet has sheet apexes")
@@ -223,7 +233,10 @@ impl Chart<f64> {
                 let v = match which {
                     Singularity::North => core::f64::consts::FRAC_PI_2,
                     Singularity::South => -core::f64::consts::FRAC_PI_2,
-                    Singularity::Apex => 0.0,
+                    Singularity::Apex => match self.surface {
+                        Surface::Cone(cone) => cone.apex_v(),
+                        _ => unreachable!("Chart::poles: only a cone has an apex"),
+                    },
                     Singularity::SheetApexUp => v_star(),
                     Singularity::SheetApexDown => -v_star(),
                     // `Chart::of` admits the analytic kinds alone.
@@ -255,20 +268,52 @@ mod tests {
 
     #[test]
     fn cone_mirror_nappe_u_of() {
-        let chart = Chart::of(&Surface::Cone {
-            frame: geom::Frame::new(
+        let chart = Chart::of(&Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        })
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )))
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
         assert!(
             (u - core::f64::consts::PI).abs() < 1e-12,
             "expected pi, got {u}"
         );
+    }
+
+    /// **A cone's pole is its apex, at the `v` the chart has there**,
+    /// wherever the cone is held: that `v` evaluates to the apex at every
+    /// `u`.
+    #[test]
+    fn a_cones_pole_is_its_apex_wherever_it_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let frame =
+                |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = geom::Radius::fixture(1.0 + k * h, geom_core::Tol::witness());
+                geom::Cone::at_circle(frame(h), radius, slope)
+            };
+            let far = 4.0 * f64::EPSILON / k;
+            for cone in [
+                geom::Cone::at_apex(frame(-1.0 / k), slope),
+                circle(0.0),
+                circle(0.5),
+            ] {
+                let surface = Surface::Cone(cone);
+                let poles = Chart::of(&surface).unwrap().poles();
+                let [(p, v)] = poles[..] else {
+                    panic!("one apex: {poles:?}")
+                };
+                for u in [0.0, 2.0] {
+                    let off = surface.eval(u, v).distance(p);
+                    assert!(off <= far, "k = {k:e}, {:?}: {off:e} off", cone.hold());
+                }
+            }
+        }
     }
 
     /// **A sheet's poles are its own apexes**: each pole's `v` evaluates,
@@ -332,9 +377,11 @@ mod tests {
     /// different points. On a 45° cone from the origin, radius = height.
     #[test]
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
-        let c = z_chart(|apex, axis, u_ref| Surface::Cone {
-            frame: geom::Frame::new(apex, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        let c = z_chart(|apex, axis, u_ref| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            ))
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));

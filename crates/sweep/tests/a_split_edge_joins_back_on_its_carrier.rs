@@ -1,5 +1,5 @@
 //! **A split edge joins back on its own carrier** (`Body::join_edges`,
-//! `topo::boolean::edge_join`): both children of a split hold their
+//! `topo::edge_join`): both children of a split hold their
 //! parent's one statement of its curve, so the join carries the killed
 //! child's own end parameter as the far parameter, with no inverse and no
 //! period.
@@ -724,7 +724,7 @@ fn grid() -> Vec<f64> {
 /// off the carrier lands some ulps off at some fractions (a circle's at 15
 /// of the 63, an ellipse's at 3), so this row pins the rung's wiring on
 /// those kinds; a line's reading lands exactly at every fraction, so the
-/// line's rung is the `carry` unit row's (`topo::boolean::edge_join`).
+/// line's rung is the `carry` unit row's (`topo::edge_join`).
 #[test]
 fn each_analytic_kind_joins_back_exactly_across_a_grid_of_splits() {
     let tol = Tol::witness();

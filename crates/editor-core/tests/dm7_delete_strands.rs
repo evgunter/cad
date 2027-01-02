@@ -30,8 +30,8 @@ use crate::fixture::resolver::PartStore;
 use editor_core::Formula;
 use editor_core::{
     AttrKind, CapEnd, DocEdit, DocumentId, EntityKind, Maintenance, MeasurePrimitive, Node,
-    ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName, appearance::Attr, appearance::Rgba8,
-    apply, cascade_delete_order,
+    ProfileDoc, RecipeNodeId, SitedRef, StableName, appearance::Attr, appearance::Rgba8, apply,
+    cascade_delete_order,
 };
 use fixture::{fname, insert, len, wall};
 use geom_core::Tol;
@@ -149,7 +149,10 @@ fn every_payload_kind_that_carries_a_name_reports_its_strand() {
 
     let f0 = fname(victim, wall(&doc, victim, 0));
     let f2 = fname(victim, wall(&doc, victim, 2));
-    let f4 = fname(victim, RoleSeg::Cap(CapEnd::Start));
+    let f4 = fname(
+        victim,
+        editor_core::test_support::cap_role(&doc, victim, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let e0 = crate::fixture::end_rim(&doc, victim, 0);
     let e1 = crate::fixture::end_rim(&doc, victim, 1);
 
@@ -169,10 +172,7 @@ fn every_payload_kind_that_carries_a_name_reports_its_strand() {
     );
     let (doc, shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(body, vec![f2.clone()]),
-        },
+        Node::shell(body, len(0.1), crate::fixture::flat(vec![f2.clone()])),
     );
     let (doc, measure) = crate::fixture::measure_node(
         &doc,
@@ -318,10 +318,7 @@ fn a_cascade_reports_each_strand_at_the_step_that_made_it() {
     let face = fname(fillet, wall(&doc, fillet, 2));
     let (doc, derived) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(other, vec![face.clone()]),
-        },
+        Node::shell(other, len(0.1), crate::fixture::flat(vec![face.clone()])),
     );
 
     let order = cascade_delete_order(&doc, body);
@@ -353,7 +350,8 @@ fn a_cascade_reports_each_strand_at_the_step_that_made_it() {
         panic!("the survivor is still a shell")
     };
     assert_eq!(
-        doc.selection(*still).map(|select| select.names.clone()),
+        doc.selection(still.opening().expect("an opened shell").faces)
+            .map(|select| select.names.clone()),
         Some(vec![face]),
         "the survivor's selection holds the name unchanged, now resolving to nothing"
     );
@@ -381,7 +379,7 @@ fn instance_face(
         name: StableName {
             kind: EntityKind::Face,
             node: part_body,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![crate::fixture::resolver::part_cap(part_body, CapEnd::Start)],
         },
     }
 }
@@ -426,7 +424,7 @@ fn a_mates_side_strands_as_a_read() {
             [
                 Maintenance::StrandedRead { slot: editor_core::OperandSlot::Member(0), .. },
                 Maintenance::StrandedSelection { readers, name, .. },
-            ] if readers == &vec![doc.spoken(mate.placement)] && *name.name() == *head_a
+            ] if readers == &vec![doc.spoken(mate.placement)] && *name.name() == head_a.marked()
         ),
         "and its selection, once, naming the side's face: {rows:?}"
     );
@@ -654,7 +652,7 @@ fn a_delete_reports_its_strands_alone_and_a_constraint_add_reports_nothing() {
                 Maintenance::StrandedRead { slot: editor_core::OperandSlot::Member(0), .. },
                 Maintenance::StrandedSelection { .. },
                 Maintenance::StrandedAppearance { name, .. },
-            ] if *node == doc.spoken(mate) && *name == doc.spoken_name(&painted.name)
+            ] if *node == doc.spoken(mate) && *name == doc.spoken_name(&painted.marked())
         ),
         "both strand kinds are read at the door, and the delete reports no placement row: \
          {rows:?}"

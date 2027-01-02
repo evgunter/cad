@@ -1,10 +1,11 @@
 ---
 id: a-hole-past-an-inward-corner-refuses-as-if-in-the-strip-that-ends-there
 kind: issue
-title: "blend: a hole in a pocket's floor beside a corner that points in refuses, though the fillet or chamfer does not reach it"
-status: open
+title: "blend: the foot of a boss refuses a fillet and a chamfer for a bolt hole in line with one of its sides, however far off"
+status: closed
 opened: 2026-12-25
-priority: P1
+closed: 2026-12-29
+priority: P0
 cost: M
 refs: [a-rounded-rim-builds-over-a-hole-beside-a-turn]
 ---
@@ -51,3 +52,47 @@ it: `strip_clearance` (arm (d)) already reads outer edges and requested rings
 along the edge too, between the stations and feet of its `chord`. That one
 over-reads oblique edges
 (`a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback`).
+
+## It is ordinary round a boss or a pocket (2026-12-29)
+
+Round the foot of a boss, or the mouth of a pocket, every corner points into
+the face that is blended, so the face goes on past the end of every side. A
+bolt hole in line with a side of the boss refuses, however far off it is: a
+skewed post's foot, chamfered at 0.188, refuses for a hole 2.04 clear of it.
+
+A hole or a second boss, square or round and 0.02 to 0.4 across its half, was
+drawn at random beside the foot or the mouth of five outlines (a square with
+one clip and with four, a triangle, a skewed post, a slot), in place and
+turned, both verbs, at sizes 0.03 to 0.6. Of 6,082 that a reading of its own
+in the plane calls clear, 4,524 build, each of the right volume, and 1,545
+refuse `RingClearance`, which is one in four. (13 more refuse `FaceClearance`,
+in turned poses.) All 878 that do meet the blend refuse. None of the
+refusals is on the slot, whose rim is one closed chain and is read by another
+arm.
+
+So the read along the edge is owed for these first. `strip_clearance` has it
+for an outer cycle and for a ring with a requested edge, with the edge's own
+directions and an arc's; a ring with none needs the same reading, beside the
+one that finds a ring wholly inside a strip.
+
+**The plainest witness**: a block 13 by 11, a post 2 by 2 on it, one round
+bolt hole of radius 0.3 at (5, 0.1), the post's front side running from (0, 0)
+to (2, 0). The post's foot, chamfered or filleted at 0.4, refuses
+`RingClearance` for the hole, which stands 2.7 from the post.
+
+## Closed
+
+Arm (a) of `surgery::ring_clearance_pass` still reads a ring against the
+trimline first. A ring that the line, run on for ever, does meet is then read
+against what the band takes, the strip between the edge's two stations and
+their feet, by the reader that the outer cycle has (`surgery::ChordStrip`). It
+is clear where every piece of it stands definitely apart. A ring lies on the
+face and goes round no material of it, so it meets the strip with an edge or
+lies wholly inside, and neither stands apart.
+
+The reader itself is sharper, for both: it knows the slant of the strip's ends,
+which counts beside a sharp corner, and the directions from a round hole's
+centre to the strip's corners, so a straight edge and a disc are each told
+apart wherever they are apart.
+
+Held to volumes by `crates/sweep/tests/band_bolt_holes.rs`.

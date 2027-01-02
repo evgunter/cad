@@ -6,7 +6,7 @@
 //! stopped. Such a window is the whole span.
 //!
 //! The first carrier touches the surface at its ends, leaving it along
-//! its tangent, so each end's contact is a window and no meeting. What is
+//! its tangent, so each end's contact is a touch or a window. What is
 //! within the band is read by an oracle of its own: the surface's residual
 //! at the carrier's point, sampled ever closer to each end.
 
@@ -18,7 +18,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use super::test_support_end_window::{bezier, ground};
-use crate::curve_face::{CrossRefusal, Crossings, OnSpan, Pose, cross};
+use crate::curve_face::{CrossRefusal, Crossings, MeetingKind, OnSpan, Pose, cross};
 use crate::curve_pair::Span;
 
 /// The band's zeros the rows are read at.
@@ -147,14 +147,14 @@ fn partners(drop: f64, placed: &Placed) -> [(&'static str, Surface<f64>); 5] {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: placed.frame(
+            Surface::Cone(geom::Cone::at_apex(
+                placed.frame(
                     [-5.0, 0.0, -drop],
                     [half.cos(), 0.0, -half.sin()],
                     [half.sin(), 0.0, half.cos()],
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            },
+                geom::ConeSlope::fixture_half_angle(half),
+            )),
         ),
         (
             "torus",
@@ -219,14 +219,22 @@ fn holds_every_contact(
 }
 
 /// Whether a window of `got` holds `t`.
-fn windowed(got: &Answer, t: f64) -> bool {
-    matches!(got, Err(r) if r.windows.iter().any(|w| w.window.0 <= t && t <= w.window.1))
+fn kept(got: &Answer, t: f64) -> bool {
+    let (found, windows) = match got {
+        Ok(read) => (&read.meetings, &[][..]),
+        Err(refusal) => (&refusal.found, &refusal.windows[..]),
+    };
+    let holds = |(lo, hi): (f64, f64)| lo <= t && t <= hi;
+    windows.iter().any(|w| holds(w.window))
+        || found
+            .iter()
+            .any(|m| matches!(m.kind, MeetingKind::Touch { arc } if holds(arc)))
 }
 
 /// **An end on the surface that the carrier leaves along its tangent is
 /// never dropped**, whatever the end weighs: both ends and one, either
 /// way along, against a plane standing at `placed`, at each zero.
-fn a_light_end_is_a_window_at(placed: &Placed) {
+fn a_light_end_is_kept_at(placed: &Placed) {
     for w in &WEIGHTS[2..] {
         let c = curve(winding(BOTH, *w, false, placed));
         assert!(
@@ -252,10 +260,10 @@ fn a_light_end_is_a_window_at(placed: &Placed) {
                     continue;
                 }
                 let start = if back { 1.0 } else { 0.0 };
-                assert!(windowed(&got, start), "{label}: {got:?}");
+                assert!(kept(&got, start), "{label}: {got:?}");
                 assert_eq!(
-                    windowed(&got, 1.0 - start),
-                    z == BOTH || floor(&c) < 0.0,
+                    kept(&got, 1.0 - start),
+                    z == BOTH || (got.is_err() && floor(&c) < 0.0),
                     "{label}: {got:?}"
                 );
             }
@@ -264,25 +272,25 @@ fn a_light_end_is_a_window_at(placed: &Placed) {
 }
 
 #[test]
-fn a_light_end_on_a_plane_is_a_window() {
-    a_light_end_is_a_window_at(&Placed::HOME);
+fn a_light_end_on_a_plane_is_kept() {
+    a_light_end_is_kept_at(&Placed::HOME);
 }
 
 #[test]
-fn a_light_end_on_a_slanted_plane_is_a_window() {
-    a_light_end_is_a_window_at(&Placed::slanted(Vec3::zero()));
+fn a_light_end_on_a_slanted_plane_is_kept() {
+    a_light_end_is_kept_at(&Placed::slanted(Vec3::zero()));
 }
 
 #[test]
-fn a_light_end_on_a_plane_far_from_the_origin_is_a_window() {
-    a_light_end_is_a_window_at(&Placed::slanted(Vec3::new(120.0, -75.0, 40.0)));
+fn a_light_end_on_a_plane_far_from_the_origin_is_kept() {
+    a_light_end_is_kept_at(&Placed::slanted(Vec3::new(120.0, -75.0, 40.0)));
 }
 
 /// **At the band's edges**: an end just inside the zero, in the gap and
-/// just inside the escalation is a window, and one past the escalation is
+/// just inside the escalation is a touch or a window, and one past the escalation is
 /// no meeting.
 #[test]
-fn a_light_end_at_the_bands_edges_is_a_window_until_the_escalation() {
+fn a_light_end_at_the_bands_edges_is_kept_until_the_escalation() {
     for (zero, w) in ZEROS.iter().flat_map(|&zero| WEIGHTS.map(|w| (zero, w))) {
         let c = curve(winding(BOTH, w, false, &Placed::HOME));
         for (off, held) in [
@@ -297,7 +305,7 @@ fn a_light_end_at_the_bands_edges_is_a_window_until_the_escalation() {
             let label = format!("zero {zero:e}, {w:?}, {off}: {got:?}");
             holds_every_contact(&label, &c, &plane, &got, band(zero));
             if held {
-                assert!(windowed(&got, 0.0) && windowed(&got, 1.0), "{label}");
+                assert!(kept(&got, 0.0) && kept(&got, 1.0), "{label}");
             } else {
                 assert!(
                     matches!(&got, Ok(read) if read.meetings.is_empty()),
@@ -311,7 +319,7 @@ fn a_light_end_at_the_bands_edges_is_a_window_until_the_escalation() {
 /// **Every partner alike**: the window is dropped or kept by the span
 /// alone, whichever surface the composite is of.
 #[test]
-fn a_light_end_on_every_partner_is_a_window() {
+fn a_light_end_on_every_partner_is_kept() {
     let weights = [WEIGHTS[0], WEIGHTS[5]];
     for (zero, w) in ZEROS.iter().flat_map(|&zero| weights.map(|w| (zero, w))) {
         for back in [false, true] {
@@ -324,7 +332,7 @@ fn a_light_end_on_every_partner_is_a_window() {
                     holds_every_contact(&label, &c, &s, &got, band(zero)) > 0,
                     "{label}"
                 );
-                assert!(windowed(&got, start), "{label}: {got:?}");
+                assert!(kept(&got, start), "{label}: {got:?}");
                 if floor(&c) < 0.0 {
                     let whole = matches!(&got, Err(r) if r.found.is_empty()
                         && matches!(r.windows[..], [ref w] if w.window == (0.0, 1.0)));
@@ -428,9 +436,9 @@ fn hairpin() -> Curve3<f64> {
 }
 
 /// **No weight is needed**: a polynomial hairpin has no least speed
-/// either, and its touch inside the span is a window.
+/// either, and its touch inside the span is answered or a window.
 #[test]
-fn a_hairpins_touch_is_a_window() {
+fn a_hairpins_touch_is_kept() {
     let c = hairpin();
     assert!(
         floor(&c) < 0.0,
@@ -443,14 +451,14 @@ fn a_hairpins_touch_is_a_window() {
             holds_every_contact("hairpin", &c, &ground(), &got, band(zero)) > 0,
             "zero {zero:e}"
         );
-        assert!(windowed(&got, 0.3), "zero {zero:e}: {got:?}");
+        assert!(kept(&got, 0.3), "zero {zero:e}: {got:?}");
     }
 }
 
 /// **A closed cubic's edge reaches it with a loop that certifies**: the
 /// loop's least speed is positive, so certification meters the edge's
 /// span, and the clamped view that the edge is read on has none. The
-/// view's touch inside the edge is a window.
+/// view's touch inside the edge is answered or a window.
 #[test]
 fn a_certified_loops_view_keeps_its_touch() {
     let through = [
@@ -486,7 +494,7 @@ fn a_certified_loops_view_keeps_its_touch() {
     };
     for zero in ZEROS {
         let got = cross(&Span::new(&c, span), &wall, band(zero));
-        assert!(windowed(&got, t), "zero {zero:e}: {got:?}");
+        assert!(kept(&got, t), "zero {zero:e}: {got:?}");
     }
 }
 
@@ -564,22 +572,29 @@ fn cubic(x: [f64; 4], y: [f64; 4], z: [f64; 4]) -> Curve3<f64> {
     ))
 }
 
-/// **The price of no least speed**: a carrier that touches the ground at
-/// `0.3` and crosses it at `0.8`. With a least speed the touch is a window
+/// **The price of no least speed**: a carrier that passes three zeros
+/// above the ground at `0.3` and crosses it at `0.8`. With a least speed the pass is a window
 /// about itself and the crossing is found. With none, no parameter step is
-/// known to hold the touch's meetings, so its window is the whole span,
+/// known to hold the pass's meetings, so its window is the whole span,
 /// and the refusal gives no meeting, the plain crossing included.
 #[test]
-fn a_touch_on_a_span_with_no_least_speed_refuses_the_whole_span() {
+fn an_in_band_pass_on_a_span_with_no_least_speed_refuses_the_whole_span() {
     let height = [-0.072, 0.57, -1.4, 1.0];
     let along = [0.0, 1e-3, 0.0, 0.0];
     let steady = cubic([0.0, 1.0, 0.0, 0.0], along, height);
     let stopping = cubic([-0.27, 1.8, -3.0, 0.0], along, height);
     assert!(floor(&steady) > 0.0 && floor(&stopping) < 0.0);
     for zero in ZEROS {
-        let read = |c| match cross(&Span::new(c, (0.0, 1.0)), &ground(), band(zero)) {
+        let low = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -3.0 * zero),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+        };
+        let read = |c| match cross(&Span::new(c, (0.0, 1.0)), &low, band(zero)) {
             Err(refusal) => refusal,
-            Ok(read) => panic!("zero {zero:e}: the touch is undecided: {read:?}"),
+            Ok(read) => panic!("zero {zero:e}: the pass is undecided: {read:?}"),
         };
         let held = read(&steady);
         assert!(

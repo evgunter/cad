@@ -64,6 +64,14 @@ fn built(doc: &ProfileDoc, node: RecipeNodeId, opts: &EvalOptions) -> Result<(us
     Ok((body.faces().count(), volume))
 }
 
+/// A shell's one open face.
+fn opened(face: StableName) -> Option<topo::Opening<topo::OpenFaces<StableName>>> {
+    Some(topo::Opening {
+        faces: [face].into(),
+        mode: topo::OpeningMode::Flat,
+    })
+}
+
 // ---- A chain, a feature at a time ----
 
 /// A document in the making: a block `[0,4] × [0,3] × [0,2]` and the body
@@ -172,7 +180,7 @@ impl Chain {
             let mut at: &StableName = name;
             let mut pieces: &[RoleSeg] = &[];
             while let [
-                RoleSeg::From { of, .. } | RoleSeg::Copy(of) | RoleSeg::Member { of, .. },
+                RoleSeg::From { of, .. } | RoleSeg::OfPart(of) | RoleSeg::Member { of, .. },
                 rest @ ..,
             ] = at.path.as_slice()
             {
@@ -210,7 +218,9 @@ impl Chain {
     }
 
     fn cap(&self) -> StableName {
-        fixture::fname(self.block, RoleSeg::Cap(editor_core::CapEnd::Start))
+        let start = editor_core::CapEnd::Start;
+        let cap = editor_core::test_support::cap_role(&self.doc, self.block, start, Tol::witness());
+        fixture::fname(self.block, cap)
     }
 
     /// Puts `step` on the end, and answers the node a person deletes to
@@ -230,7 +240,7 @@ impl Chain {
             }
             Step::Shell => {
                 let open = self.name(&self.cap());
-                (Node::shell(read, len(0.5), vec![open]), None)
+                (Node::shell(read, len(0.5), opened(open)), None)
             }
             Step::Draft => {
                 let wall = fixture::fname(self.block, fixture::wall(&self.doc, self.block, 3));
@@ -757,9 +767,21 @@ fn places(ev: &Evaluation<f64>, var: VarId, table: &NameTable) -> BTreeMap<Entit
     out
 }
 
+/// Whether `name` is the whole seam of two faces, whatever carried it in.
+fn whole_seam(name: &StableName) -> bool {
+    match name.path.as_slice() {
+        [RoleSeg::Seam { .. }] => true,
+        [RoleSeg::From { of, .. } | RoleSeg::Member { of, .. }] => whole_seam(of.name()),
+        _ => false,
+    }
+}
+
 /// Whether `now` is what is left of `was`, or `was` grown: on its line and
-/// over a part of it, or in its plane.
-fn same_carrier(was: &Place, now: &Place) -> bool {
+/// over a part of it, or in its plane. A seam may stand on another stretch of
+/// its line: its name is the two faces that meet there (names README, N1), and
+/// where they meet can change with what trims them. So for a `seam` the line
+/// is enough, and for no other edge.
+fn same_carrier(was: &Place, now: &Place, seam: bool) -> bool {
     let f = |p: [i64; 3]| p.map(|x| x as f64 / 1e6);
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -777,8 +799,7 @@ fn same_carrier(was: &Place, now: &Place) -> bool {
         let [s, t] = [c, d].map(|p| dot(along, p) / dot(along, along));
         return size(cross(along, c)) < 1e-4
             && size(cross(along, d)) < 1e-4
-            && s.max(t) > 1e-6
-            && s.min(t) < 1.0 - 1e-6;
+            && (seam || s.max(t) > 1e-6 && s.min(t) < 1.0 - 1e-6);
     }
     let Some(&from) = was.first() else {
         return false;
@@ -811,7 +832,8 @@ struct Names {
 
 /// **Every named face and edge of every body that `target` is upstream of,
 /// each held by a selection of its own, and `target` deleted.** Each name is
-/// told by where its entity stood before and stands after, and one that still
+/// told by where its entity stood before and stands after
+/// ([`same_carrier`]), and one that still
 /// spells a deleted node has to be as it was and in the delete's report.
 ///
 /// # Errors
@@ -847,7 +869,7 @@ fn every_name(doc: &ProfileDoc, opts: &EvalOptions, target: RecipeNodeId) -> Res
                         Node::chamfer(read, len(0.01), vec![name.clone()])
                     }
                     (EntityKind::Face, Entry::Unique(_)) => {
-                        Node::shell(read, len(0.01), vec![name.clone()])
+                        Node::shell(read, len(0.01), opened(name.clone()))
                     }
                     _ => continue,
                 };
@@ -919,7 +941,9 @@ fn every_name(doc: &ProfileDoc, opts: &EvalOptions, target: RecipeNodeId) -> Res
         match table.denotes(is) {
             Some(Entry::Unique(entity)) => {
                 let now = &new[&entity.key];
-                if now == place || !new.values().any(|p| p == place) && same_carrier(place, now) {
+                if now == place
+                    || !new.values().any(|p| p == place) && same_carrier(place, now, whole_seam(is))
+                {
                     names.held += 1;
                 } else {
                     names

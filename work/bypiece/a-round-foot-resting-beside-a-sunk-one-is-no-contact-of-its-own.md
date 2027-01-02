@@ -42,3 +42,10 @@ only their rims are curved.
 
 The census reads two flat faces with curved rims, opposed on one plane, as it
 reads two with straight ones, and a corner in one.
+
+**2026-12-28 (GREEN, lane C, round 13).** The headed press fit of the first
+bullet is quietable on main since SCALAR PR 11219 ("A round seat needs its
+pair of faces alone"; bisected, its first parent `6f56cef9e00` still `[false]`),
+and its row is re-blessed as `a_headed_press_fit_is_quietable`. The square head,
+the table's round foot and the could-not-look finding where nothing overlaps
+were not read.

@@ -14,7 +14,6 @@ not built:
 | the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` as the only entry and the shapes of §5 | an entry side that is a filleted arc is `Open.arc_fillet(…)`, whose arc names the entry point; four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
 | every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
-| a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
@@ -142,8 +141,11 @@ along, factor, winding, p })`**: the circle about `c` through the tip,
 stretched by `factor` along the direction `along`, ending at `p`. It is
 `Center`'s arc in the plane with the stretch undone, so it is self-aiming
 as `Center` is, and like `Center`'s its data say one number twice: `p`
-must lie on the ellipse, and is checked and never moved. A bound
-direction checks its start tangent as it does an arc's, the ellipse arc's
+must lie on the ellipse, and is checked and never moved. *Not yet*: a
+`p` that passes, up to ε off, can still be refused by validation where
+the next leg leaves the arc at a shallow angle
+([the row](../work/ovoid/an-end-that-ellipse-to-accepts-is-refused-at-a-shallow-corner.md)).
+A bound direction checks its start tangent as it does an arc's, the ellipse arc's
 own arm being its arm at that end (`crates/profile/README.md`, "The
 profile loop"), so
 `.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of

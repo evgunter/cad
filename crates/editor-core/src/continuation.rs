@@ -65,7 +65,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::edit::{DocEdit, EditError, Recording};
-use crate::names::{Carry, Level, PlacedPart, RoleSeg, SegRewrite, StableName, Whose};
+use crate::names::{Carry, Level, RoleSeg, SegRewrite, StableName};
 use crate::node::{Node, RecipeNodeId, SlotId};
 use crate::operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead};
 use crate::var::{VarDef, VarId};
@@ -117,9 +117,13 @@ fn continues<P: crate::program::ProfilePayload>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
             doc.selection(*selection).map(|select| input(&select.body))
         }
-        Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => {
-            doc.selection(*faces).map(|select| input(&select.body))
-        }
+        Node::Draft { walls: faces, .. } => doc.selection(*faces).map(|select| input(&select.body)),
+        Node::Shell { open, .. } => match open {
+            crate::ShellOpen::Closed { target } => Some(input(target)),
+            crate::ShellOpen::Faces(opening) => doc
+                .selection(opening.faces)
+                .map(|select| input(&select.body)),
+        },
         Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
             match members {
                 Bodies::Spelled(reads) => sole_whole(
@@ -427,8 +431,8 @@ fn of_dead<P>(doc: &Doc<P>, dead: &Dead, var: VarId) -> bool {
             .is_some_and(|op| dead.contains_key(&op))
 }
 
-/// **What the name `name`, read at `read`, returns to once a plan's `dead`
-/// nodes are deleted**: the name that a body built without them has for the
+/// **What the name `name` returns to once a plan's `dead` nodes are
+/// deleted**: the name that a body built without them has for the
 /// entity. In it and in every name it carries, one that a deleted node
 /// carried in from the body it continues is the name it carried, with any
 /// piece's qualifier kept, and a read of a deleted operation is a read of
@@ -436,33 +440,24 @@ fn of_dead<P>(doc: &Doc<P>, dead: &Dead, var: VarId) -> bool {
 ///
 /// A name that would still spell something of a deleted node is answered
 /// whole, as it was: a deleted node made what it names, or a wall or an end
-/// that tells its piece, and it strands. A part's name is of none of them.
-///
-/// The names of a placed part hold the instance's mark where an operation
-/// that is left continues the body between the instance and the read, and are
-/// bare where none is ([`Doc::placed_part`]), so what a deleted node carried
-/// bare takes the mark, and each name loses it where it is read bare.
+/// that tells its piece, and it strands. What stands under an instance's mark
+/// is its part's, and is kept with the mark.
 fn returned<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
-    read: crate::doc::ReadIn<'_, P>,
     name: &StableName,
 ) -> StableName {
-    if read.parts(name) {
-        return name.clone();
-    }
     let mut returning = Returning {
         doc,
         dead,
-        read,
         strands: false,
     };
     let Ok(walked) = name.clone().rewrite_path(&mut returning);
     let to = returning.carried_by(name, walked);
-    if returning.strands {
-        return name.clone();
+    match returning.strands {
+        true => name.clone(),
+        false => to,
     }
-    returning.bared(read, &to).unwrap_or(to)
 }
 
 /// **The family of which `read` is one member alone** once `dead` is
@@ -496,8 +491,6 @@ fn of_member(family: Option<RecipeNodeId>, name: StableName) -> StableName {
 struct Returning<'a, P> {
     doc: &'a Doc<P>,
     dead: &'a Dead,
-    /// Where the name walked is read.
-    read: crate::doc::ReadIn<'a, P>,
     /// Whether what comes back still spells something of a deleted node.
     strands: bool,
 }
@@ -515,46 +508,13 @@ impl<P: crate::program::ProfilePayload> Returning<'_, P> {
             return walked;
         };
         if let Some(now) = continued
-            && let Some(RoleSeg::From {
-                read: was,
-                of: bare,
-            }) = name.path.first()
             && let Some((RoleSeg::From { read, of }, pieces)) = walked.path.split_first()
             && *read == now.read
         {
-            let level = Level {
-                at: name.node,
-                read: Some(*was),
-                piece: false,
-                name: bare,
-            };
-            return match self.read.within(level).whose(bare) {
-                Whose::Part(Some(instance)) => {
-                    PlacedPart { instance }.marked(of.clone()).pieced(pieces)
-                }
-                Whose::Here => of.name().pieced(pieces),
-                Whose::Part(None) | Whose::Unknown => {
-                    self.strands = true;
-                    walked
-                }
-            };
+            return of.name().pieced(pieces);
         }
         self.strands = true;
         walked
-    }
-
-    /// `name` without the mark of the placed part that it is of, where the
-    /// delete is what leaves the body read at `place` holding that part's
-    /// names bare.
-    fn bared(&self, place: crate::doc::ReadIn<'_, P>, name: &StableName) -> Option<StableName> {
-        let left = |op| self.dead.get(&op)?.as_ref().map(|now| now.read);
-        let (part, false) = place.placed(&left)? else {
-            return None;
-        };
-        if place.placed(&|_| None) == Some((part, false)) {
-            return None;
-        }
-        part.unmarked(name)
     }
 }
 
@@ -569,11 +529,8 @@ impl<P: crate::program::ProfilePayload> SegRewrite for Returning<'_, P> {
         Ok(s)
     }
 
-    fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
-        Ok(match self.read.within(level).parts(level.name) {
-            true => Carry::Keep,
-            false => Carry::Descend,
-        })
+    fn carried(&mut self, _: Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(Carry::Descend)
     }
 
     fn descended(
@@ -583,10 +540,6 @@ impl<P: crate::program::ProfilePayload> SegRewrite for Returning<'_, P> {
     ) -> Result<Option<StableName>, Self::Error> {
         let to = self.carried_by(n, walked);
         Ok((to != *n).then_some(to))
-    }
-
-    fn at_place(&mut self, level: Level<'_>, now: &StableName) -> Option<StableName> {
-        self.bared(self.read.within(level), now)
     }
 
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
@@ -653,7 +606,6 @@ fn handed<P: crate::program::ProfilePayload>(
         }
         Operand::Node(_) | Operand::Output { .. } => Ok(Some(read.clone())),
         Operand::Select { body, names } => {
-            let at_body = doc.read_authored(&body.read);
             let of = match &body.read {
                 Operand::Var(var) => Some(*var),
                 Operand::Output { node, port } => doc.output(*node, *port),
@@ -669,7 +621,7 @@ fn handed<P: crate::program::ProfilePayload>(
                     .and_then(|of| read_alone(doc, dead, of));
                 let names = names
                     .iter()
-                    .map(|name| of_member(member, returned(doc, dead, at_body, name)));
+                    .map(|name| of_member(member, returned(doc, dead, name)));
                 Operand::Select {
                     body: Box::new(now),
                     names: canonical(names.collect()),
@@ -771,9 +723,17 @@ fn reaches_directly<P>(doc: &Doc<P>, dead: &Dead, var: VarId, sources: &mut Vec<
             }
             direct
         }
-        Some(VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_)) | None => {
-            false
-        }
+        Some(
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Pose2(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_),
+        )
+        | None => false,
     }
 }
 
@@ -1257,17 +1217,13 @@ fn rebinds<P: crate::program::ProfilePayload>(doc: &Doc<P>, dead: &Dead) -> Vec<
         if of_dead(doc, dead, body) {
             continue;
         }
-        let read = doc.read_in(body);
         let member = match select.body.is_indexed() {
             true => None,
             false => read_alone(doc, dead, body),
         };
         for name in &select.names {
-            let to = of_member(member, returned(doc, dead, read, name));
-            if to != *name
-                && (doc.node(to.node).is_some() || read.brings_in(&to))
-                && seen.insert((body, name))
-            {
+            let to = of_member(member, returned(doc, dead, name));
+            if to != *name && doc.node(to.node).is_some() && seen.insert((body, name)) {
                 out.push(DocEdit::Rebind {
                     body: Some(body),
                     from: name.clone(),

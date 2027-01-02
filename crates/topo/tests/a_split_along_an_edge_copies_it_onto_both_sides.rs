@@ -137,18 +137,12 @@ fn a_split_along_a_pinch_leaves_each_side_its_record_kept_or_given_up() {
     }
 }
 
-/// **A plane grazing a drum's two circles states what it made of them.**
-/// The seamless drum (radius 0.5, height 1) split by `y = 0.5`, tangent
-/// to its wall along a ruling: a convex graze, so the plane cuts nothing
-/// and the drum lands whole on one side. Each circle is split at its
-/// tangency and joined whole again on that side. The split's lineage
-/// states each circle divided into its pieces, with the tangency vertex
-/// the cut decided between them, which a join killed and no section face
-/// holds. Red where the uncut split drops its edge pieces, or where an
-/// edge division names only vertices on a section face: the split then
-/// refuses the vertex the join killed, `FinishDesync::CellUnstated`.
+/// **A drum that a plane only grazes lands whole as it stands.** The
+/// seamless drum (radius 0.5, height 1) split by `y = 0.5`, tangent to its
+/// wall along a ruling: the drum is nowhere past the plane, so each circle is
+/// held by itself, undivided at its tangency.
 #[test]
-fn a_graze_states_each_circle_divided_at_its_tangency() {
+fn a_graze_of_a_whole_drum_divides_no_circle() {
     let tol = Tol::witness();
     let drum = topo::test_support::finished(
         "the drum",
@@ -168,19 +162,10 @@ fn a_graze_states_each_circle_divided_at_its_tangency() {
     assert_eq!(held, ["below"], "the drum lands whole below");
     let lineage = r.lineage();
     for e in circles {
-        match lineage.fate(Cell::Edge(e)) {
-            topo::Fate::Divided(d) => {
-                assert!(
-                    d.pieces.len() >= 2,
-                    "circle {e:?}: its pieces {:?}",
-                    d.pieces
-                );
-                assert!(
-                    d.minted.iter().any(|c| matches!(c, Cell::Vertex(_))),
-                    "circle {e:?}: the tangency vertex between its pieces, {d:?}"
-                );
-            }
-            other => panic!("circle {e:?}: divided at its tangency, got {other:?}"),
-        }
+        let fate = lineage.fate(Cell::Edge(e));
+        assert!(
+            matches!(fate, topo::Fate::Held(_)),
+            "circle {e:?}: {fate:?}"
+        );
     }
 }
