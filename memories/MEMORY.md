@@ -30,9 +30,8 @@ not what it says.
 - [Agent lane operations](agent-lane-operations.md) — lane creation,
   build-slot locks, disk, liveness, death recovery
 - [Experiments](experiments.md) — the process experiments that are
-  live (design-fork review, the dual tier's second reviewer) or paused
-  (dual Opus review concordance), where each one's normative log is,
-  and what any experiment binds
+  live (design-fork review) or paused (dual Opus review concordance),
+  where each one's normative log is, and what any experiment binds
 
 ## Testing, review, measurement
 

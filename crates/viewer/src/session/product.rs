@@ -1202,7 +1202,7 @@ impl Bench {
     fn recordable(&self, op: &SessionOp, press: Press<'_>) -> Result<Option<Staged>, Refusal> {
         let staged = self.staged(op, press)?;
         if let Some(staged) = &staged {
-            pncad::workspace::Version::of(&staged.recorded.doc, self.tol)?;
+            pncad::workspace::version_of(&staged.recorded.doc, self.tol)?;
         }
         Ok(staged)
     }

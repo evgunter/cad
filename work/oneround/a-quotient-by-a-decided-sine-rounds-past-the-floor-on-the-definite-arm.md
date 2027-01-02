@@ -2,12 +2,15 @@
 id: a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm
 kind: issue
 title: "A quotient by a decided sine rounds past the admission floor on its definite arm: the census's crossing gap and reaches are off by up to u·|e|·L_min/(Kε), so they stay charged"
-status: open
+status: closed
 opened: 2026-12-18
 priority: P2
 cost: M
 design: true
 parent: site-rounding-charges-owed-a-re-posing
+closed: 2026-12-26
+branch: oneround/crossing-lines-gap
+pr: 11767
 ---
 
 Found by the span-projection unit (U9 of the re-posing census). U5
@@ -112,3 +115,13 @@ against the exact answer. The gap was unplaced, an escalation, on:
 
 So what is left here is the ray's refusals, and its charge. The same
 distances would answer it.
+
+## Closed
+
+The ray's edge pass (`census::RayPass`) reads option (d). Whether the lines
+come closest ahead of the ray's start and inside the edge is read as how far
+the start stands off the edge's line and each end off the ray's, across the
+common normal, which is the advance times the sine: a distance, and with no
+charge. The normal is `UnitVec3::cross`'s. The advance, still a quotient by the
+sine, is kept as a place alone. The family row `ray_pass` holds all four lengths
+against exact arithmetic at every angle, at most 7 u·D of 32.

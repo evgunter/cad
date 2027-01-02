@@ -100,6 +100,7 @@
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::{ErrorClass, QuantityOpMismatch, dimension_tag};
 use crate::py::typed_err;
 use crate::tags::{
@@ -108,7 +109,6 @@ use crate::tags::{
 };
 use pncad::analysis as a;
 use pncad::document as d;
-use pncad::tolerance::Tol;
 
 /// One offset argument, as it crossed: the canonical `f64` and the
 /// dimension the caller wrote it in.
@@ -1211,7 +1211,7 @@ fn monte_carlo(
     config: Option<&McConfig>,
 ) -> PyResult<McReport> {
     let config = config.map_or_else(a::McConfig::default, |c| c.0);
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let recipe = &doc.inner;
     let box_ = &analyzed.0;
     // One full document evaluation per sample is the lane's honest

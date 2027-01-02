@@ -92,9 +92,8 @@ standard costs.
   `docs/prompts/implementer-discipline.md` by path. A brief or a
   program's plan has only what is particular to it.
 - **Which model**: an implementer and its fix pass run on the current
-  Opus, and so does a single reviewer (Ev, 2026-12-24). A dual-tier
-  unit's reviewers run on the models that their experiment gives them.
-  Any other phase that an experiment specifies follows that
+  Opus, and so does every reviewer (Ev, 2026-12-24, and PR 12461,
+  2027-01-02). A phase that an experiment specifies follows that
   experiment. Elsewhere the choice is yours.
 - **Reviews**: a reviewer gets explicit claims to falsify, and
   `docs/prompts/reviewer-style-lane.md` by path
@@ -109,15 +108,22 @@ names the tier and gives one line of reason.
 | Tier | When | Who |
 |---|---|---|
 | your own read | a mechanical change, where neither correctness nor style is really at risk | you. It merges once it is verified |
-| single | the default | one reviewer, on the current Opus. No draw, and no row |
-| dual | logic that is especially tricky, or a decision with a broad effect or one that is hard to change later | one Opus, and a second reviewer that `docs/OPUS-FIRST-PROTOCOL.md` draws (another Opus, or a Fable), run as that protocol says |
+| single | the default | one reviewer, on the current Opus |
+| dual | logic that is especially tricky, or a decision with a broad effect or one that is hard to change later | two reviewers, both on the current Opus, run as below |
 
 - A single review is of *style* where the change can be read and
   believed. It is *full*, with claims to falsify as well, where
   believing it would take more than reading it. That is a feel for the
   unit and no criterion.
-- **When Fable's usage limit is used up**, single reviews go on, and a
-  dual-tier unit asks Ev first (that protocol's rule 12).
+- **A dual-tier unit's two reviews** (Ev, PR 12461, 2027-01-02) follow
+  from the difficulty letter that its item or log names beside the tier.
+  A hard unit (H or L) always gets both, at the same time, on the same
+  frozen head and with the same brief. Neither reviewer sees the other's
+  report until both are in, and the fix pass works from one list that you
+  make from both. An M or S unit gets one review first. Only if that
+  raises a MAJOR does a second, fresh reviewer read the whole unit, after
+  the fix pass and on its head, with the same claims to falsify and the
+  findings whose fixes it is to confirm.
 
 **A finding with no durable home cannot warn anyone.** When you read a
 report, each finding about a *class* of defect gets a log line or an

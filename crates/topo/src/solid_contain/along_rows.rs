@@ -495,15 +495,11 @@ fn orders<T: ScalarLanes<Value = T> + AtRestPolicy>(seed: u64, draws: usize) -> 
 /// 900 m along at down to a millionth of a sine: the exact side half an ε in
 /// from the root, along the carrier's own normal there, is not the side half
 /// an ε out.
-///
-/// A torus is left out. Its door places a root off it by more than that at a
-/// thin tube, and it joins this row with what mends that
-/// (`work/oneround/a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing.md`).
 #[test]
-fn every_root_but_a_toruss_is_placed_on_its_own_carrier() {
+fn every_root_is_placed_on_its_own_carrier() {
     let mut rng = Rng::from_seed(0xa113);
     let mut held = [0; KINDS.len()];
-    for (k, &kind) in KINDS.iter().enumerate().filter(|(_, k)| **k != Kind::Torus) {
+    for (k, &kind) in KINDS.iter().enumerate() {
         for _ in 0..600 {
             let mut place = || rng.range(-1.0, 1.0);
             let q = Point3::new(place(), place(), place());
@@ -528,8 +524,7 @@ fn every_root_but_a_toruss_is_placed_on_its_own_carrier() {
         }
     }
     println!("{held:?} roots of {KINDS:?}");
-    let least = held.iter().zip(KINDS).filter(|(_, k)| *k != Kind::Torus);
-    assert!(least.clone().all(|(n, _)| *n > 50), "{held:?}");
+    assert!(held.iter().all(|n| *n > 50), "{held:?}");
 }
 
 /// **An order that is shown is the exact one**: of any two carriers met

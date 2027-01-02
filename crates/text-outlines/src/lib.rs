@@ -31,6 +31,11 @@ use std::ops::Range;
 pub use readers::{NotAReaderId, ReaderId, newest, published};
 pub use refusal::{Cap, Refusal};
 
+/// The font of straight lines that ships: the printable characters of ASCII,
+/// and `°`, `±`, `×`, `Ø` and `µ`. `fonts/make.py` draws it, and holds every
+/// letter to outlines that neither cross nor touch.
+pub const STRAIGHT: &[u8] = include_bytes!("../fonts/straight.ttf");
+
 /// A string as one line of glyphs. Every number is in the font's units, need
 /// not be a whole one, is exactly what the reader says, and is measured from the line's origin with
 /// `x` to the right and `y` up.

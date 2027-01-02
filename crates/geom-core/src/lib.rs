@@ -31,6 +31,7 @@ pub mod descent;
 pub mod dual;
 mod ends;
 pub mod exact;
+pub mod homotopy;
 pub mod interval;
 pub mod k_stats;
 pub mod ladder;
@@ -44,6 +45,7 @@ pub mod predicate;
 pub mod prose;
 pub mod readable;
 pub mod real;
+mod rests;
 pub mod running;
 pub mod scalar_map;
 pub mod size;
@@ -119,6 +121,7 @@ pub use real::{
     is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_slope_sin_cos,
     plain_sphere_offset, plain_tube_stand, poison, pow2, radius_gap, width,
 };
+pub use rests::RestsOn;
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;
 pub use size::{Size, SizeRefusal, SizeRole};

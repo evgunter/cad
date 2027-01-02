@@ -10026,110 +10026,6 @@ fn ee_cross_backed<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// Where a ray's line and an edge's come closest, the two not parallel,
-/// each quantity as `[lower, upper]`: an enclosure of the real value under
-/// the closed form's rounding.
-struct LinesClosest<T: Real> {
-    /// The lines' distance there.
-    gap: [T; 2],
-    /// Per span, `[from its start, to its end]` along it.
-    reach: [[[T; 2]; 2]; 2],
-}
-
-/// Where a ray's line and an edge's come closest, for the ray's edge pass
-/// ([`line_passes`]). Two edges are read without a place along them
-/// ([`crossing_run`]).
-///
-/// Every quantity is read from the nearest ends the closed
-/// form allows, and charged its rounding. With `n = da × db` and `s =
-/// |n| = sin φ`, an end `p` of one span stands `(q − p)·(d' × n)/s²`
-/// from the closest point, for any point `q` of the other line (`d'`
-/// its direction); the lines' distance is `|(q − p)·n|/s` for any `p`,
-/// `q` on them. Read from ends `e = q − p` apart, the rounding of `e`,
-/// of the unit directions and of `n` (whose cancellation leaves it
-/// `u` off in any direction, `u/s` relative) is about `|e|·u/s` in the
-/// gap, and `(|e| + |reach| + gap/s)·u/s` in a reach: `n`'s tilt leaks
-/// the off-plane part of every `e`, the lines' real distance, into it
-/// over `s` once more, so a reach is charged the gap's upper bound.
-/// Counted to first order, the error is about
-/// `8.5u·|e|/s + 5.5u·|reach| + 5.5u·gap/s` in a reach and
-/// `(5.5/s + 4)u·|e|` in the gap, under the
-/// `16u` of [`geom_core::rounding_charge`] by about 2×, and every single
-/// reading's error is held under half its charge at coordinates to
-/// `1e4` and ends to a thousand lengths off the crossing
-/// (`segment_fuzz::each_readings_error_stays_inside_its_charge_far_from_the_unit_box`).
-/// Each reading is taken from every pair of ends it allows and the
-/// enclosures intersected, so the nearest ends bound it.
-///
-/// The charge is the closed form's own, for the ends as stored. The ends'
-/// places are not charged, so a reach far from the origin is not known to
-/// it. What the ray decides on one near an end of the edge, its reading of
-/// that end's vertex decides beside it (`solid_contain::edge_meets`).
-fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T> {
-    let (n, nn, s) = lines_frame(ea, eb);
-    let ends = [
-        (ea.p0, eb.p0),
-        (ea.p0, eb.p1),
-        (ea.p1, eb.p0),
-        (ea.p1, eb.p1),
-    ];
-    let [lo, hi] = ends
-        .into_iter()
-        .map(|(p, q)| gap_from_ends(q - p, n, s))
-        .reduce(both_enclose)
-        .unwrap_or_else(|| unreachable!("four ends"));
-    // `x`'s ends against the line of `y`: from its start, to its end.
-    let reaches = |x: &EdgeGeo<T>, y: &EdgeGeo<T>| {
-        let w = reach_axis(x, y, nn);
-        let from = |p: Point3<T>, flip: bool| {
-            let read = |q: Point3<T>| reach_from_end(q - p, w, flip, hi, s);
-            both_enclose(read(y.p0), read(y.p1))
-        };
-        [from(x.p0, false), from(x.p1, true)]
-    };
-    LinesClosest {
-        gap: [lo.max(T::zero()), hi],
-        reach: [reaches(ea, eb), reaches(eb, ea)],
-    }
-}
-
-/// Two edge lines' frame: `n = da × db`, `|n|²` and `s = |n|`.
-fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
-    let n = ea.dir.get().cross(eb.dir.get());
-    let nn = n.norm_squared();
-    (n, nn, nn.sqrt())
-}
-
-/// The lines' gap read from ends `e` apart, `|e·n|/s`, enclosed by its
-/// rounding charge ([`ee_lines_closest`]).
-fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T) -> [T; 2] {
-    let g = e.dot(n).abs() / s;
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let charge = geom_core::rounding_charge(e.norm() * (T::one() + s)) / s;
-    [g - charge, g + charge]
-}
-
-/// The axis `w = d_y × (d_x × d_y)/|n|²` whose dot with `q − p` is how
-/// far `x`'s end `p` stands from the closest point, `q` on `y`'s line.
-fn reach_axis<T: Real>(x: &EdgeGeo<T>, y: &EdgeGeo<T>, nn: T) -> Vec3<T> {
-    y.dir.get().cross(x.dir.get().cross(y.dir.get())) / nn
-}
-
-/// A reach read from an end `e` short of a point of the other line,
-/// `e·w` (negated from an edge's far end, `flip`), enclosed by its
-/// rounding charge, `gap_hi` the gap's upper bound ([`ee_lines_closest`]).
-fn reach_from_end<T: Real>(e: Vec3<T>, w: Vec3<T>, flip: bool, gap_hi: T, s: T) -> [T; 2] {
-    let r = if flip { -e.dot(w) } else { e.dot(w) };
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let charge = geom_core::rounding_charge(e.norm() + r.abs() + gap_hi / s) / s;
-    [r - charge, r + charge]
-}
-
-/// The intersection of two enclosures of one value.
-fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
-    [lo_a.max(lo_b), hi_a.min(hi_b)]
-}
-
 /// Which end of each edge is one point key the two share, where they do: of
 /// two edges read already, whose ends say their keys. [`shares_an_end`] asks
 /// the body of an edge named by its key.
@@ -14040,6 +13936,8 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod edge_records;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;
@@ -19860,35 +19758,8 @@ fn span_along<T: Real>(p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
     }
 }
 
-/// **A line edge as its stored line holds it**: the span from the
-/// line's point at the start of the edge's interval, along the line's
-/// direction, to the interval's end, with `edge`'s keys and faces.
-///
-/// The edge itself runs from vertex to vertex ([`crate::straight_edge`]),
-/// and its stored line passes both within the band's zero, which
-/// certification's endpoint check decided. [`line_passes`] asks how far a ray
-/// stands from the line and how far along it they come closest, and takes
-/// neither end for the vertex, so it may read this one. Over a box a line
-/// stored with a narrow direction then keeps it, where two vertices that
-/// share a boxed coordinate give their chord a wide one.
-fn on_its_line<T: Real>(
-    edge: &EdgeGeo<T>,
-    (line, (t0, t1)): (geom::Line<T>, (T, T)),
-) -> EdgeGeo<T> {
-    EdgeGeo {
-        key: edge.key,
-        v0: edge.v0,
-        v1: edge.v1,
-        f_plus: edge.f_plus,
-        f_minus: edge.f_minus,
-        ..span_along(line.at(t0), line.dir, t1 - t0)
-    }
-}
-
-/// **How a ray's span passes one of a body's line edges** — the
-/// edge-edge closest read ([`ee_lines_closest`]) with the span as the
-/// first: what a ray reads of the edges it passes
-/// (`solid_contain::ray_crossings`).
+/// **How a ray passes one of a body's line edges** ([`RayPass`]): what a
+/// ray reads of the edges it passes (`solid_contain::ray_crossings`).
 pub(crate) struct LinePass<T: Real> {
     /// The edge.
     pub(crate) edge: EdgeKey,
@@ -19896,56 +19767,100 @@ pub(crate) struct LinePass<T: Real> {
     pub(crate) faces: (FaceKey, FaceKey),
     /// Its two ends, `he_plus`'s start first.
     pub(crate) ends: [VertexKey; 2],
-    /// The lines' distance where they come closest, enclosed.
-    pub(crate) gap: [T; 2],
-    /// The advance along the span's direction, from its start, where
-    /// they come closest, enclosed.
-    pub(crate) along: [T; 2],
-    /// How far along the edge they come closest, from each of its ends,
-    /// enclosed.
-    pub(crate) reach: [[T; 2]; 2],
+    /// How the ray passes its line.
+    pub(crate) read: RayPass<T>,
+}
+
+/// **How a ray passes a span of a line that it is not parallel to.**
+///
+/// Whether the two lines come closest ahead of the ray's start, and inside
+/// the span, is read as a distance and not as a place along either: how far
+/// the start stands off the span's line, and each end of the span off the
+/// ray's, across the lines' common normal. Each is the way along to the
+/// closest point times the lines' sine, so its sign is the way's, and its
+/// rounding, as the gap's, is a short chain's at any angle
+/// ([`UnitVec3::cross`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RayPass<T: Real> {
+    /// The lines' distance where they come closest.
+    pub(crate) gap: T,
+    /// How far off the span's line the ray's start stands: positive where
+    /// the lines come closest ahead of it.
+    pub(crate) ahead: T,
+    /// How far off the ray's line each end of the span stands, its start
+    /// first: positive where the lines come closest on the span's side of it.
+    pub(crate) inside: [T; 2],
+    /// The advance along the ray's line, from its origin, where the lines
+    /// come closest: a place, which moves by the rounding over the sine.
+    pub(crate) along: T,
+}
+
+impl<T: Real> RayPass<T> {
+    /// How `ray` passes `line` over the span `(t0, t1)`, the ray's line read
+    /// from its origin and from the advance `top`.
+    pub(crate) fn of(
+        (ray, top): (&geom::Ray<T>, T),
+        (line, (t0, t1)): (geom::Line<T>, (T, T)),
+    ) -> Self {
+        let geom::Line { origin, dir } = ray.line();
+        let cross = dir.cross(line.dir);
+        let sine = cross.norm();
+        // Across each line, in the plane that the two directions span.
+        let off_ray = dir.get().cross(cross) / sine;
+        let off_line = line.dir.get().cross(cross) / sine;
+        // Any point of a line says where it runs. Over a box each says it to
+        // a width that grows with its distance, so both ends are read.
+        let far = || origin + dir.get() * top;
+        let [q0, q1] = [t0, t1].map(|t| line.at(t));
+        let gap = |p: Point3<T>, q: Point3<T>| (q - p).dot(cross) / sine;
+        let past =
+            |q: Point3<T>| T::meet_readings((q - origin).dot(off_ray), || (q - far()).dot(off_ray));
+        let along =
+            T::meet_readings((q0 - origin).dot(off_line), || (q1 - origin).dot(off_line)) / sine;
+        Self {
+            gap: T::meet_readings(gap(origin, q0), || {
+                T::meet_readings(gap(origin, q1), || {
+                    T::meet_readings(gap(far(), q0), || gap(far(), q1))
+                })
+            })
+            .abs(),
+            ahead: ray.past_start(along) * sine,
+            inside: [past(q0), T::zero() - past(q1)],
+            along,
+        }
+    }
 }
 
 /// Every line edge of `body` among `edges`, in the order they come, as
-/// the span from `from` along the unit `dir` to advance `top` passes it
-/// ([`LinePass`]). A caller asking of some faces hands the edges of
-/// those, so a body of many solids is not read whole for each.
+/// `ray` passes it out to the advance `top` ([`LinePass`]). A caller asking of
+/// some faces hands the edges of those, so a body of many solids is not read
+/// whole for each. It names only edges whose line is not parallel to the ray.
 ///
-/// Both spans are read as given: the ray's by
-/// its start and direction ([`span_along`]), each edge by its stored line
-/// ([`on_its_line`]), found once. The caller names only edges whose line
-/// is not parallel to the span: the closed form divides by the sine of
-/// their angle.
-///
-/// Reading the edge off its line and not off its two vertices changes a
-/// reading only where the two differ: by the body's tolerance at `f64`
-/// (`the_ray_passes_an_edges_stored_line_not_its_vertices_chord`), and
-/// over a box wherever the line was stored narrower than the chord. The
-/// sweep doors store a moving edge's line as wide as its chord today
+/// An edge is read by its stored line over its interval, and not from vertex
+/// to vertex ([`crate::straight_edge`]): the line passes both vertices within
+/// the band's zero, which certification's endpoint check decided, and nothing
+/// read here takes an end for the vertex. Over a box, a line stored with a
+/// narrow direction then keeps it, where two vertices that share a boxed
+/// coordinate give their chord a wide one. The sweep doors store a moving
+/// edge's line as wide as its chord today
 /// (`work/boxfinish/the-extrude-mints-its-plane-normals-and-a-cylinders-u-ref-through-arithmetic-over-the-box.md`),
 /// so over their bodies it changes none yet.
 pub(crate) fn line_passes<T: Real>(
     body: &Body<T>,
-    (from, dir, top): (Point3<T>, UnitVec3<T>, T),
+    (ray, top): (&geom::Ray<T>, T),
     edges: impl IntoIterator<Item = EdgeKey>,
 ) -> Vec<LinePass<T>> {
-    let ray = span_along(from, dir, top);
     edges
         .into_iter()
         .filter_map(|key| {
             let line = edge_line_span(body, key)?;
-            Some(on_its_line(&edge_geo(body, key)?, line))
-        })
-        .map(|e| {
-            let closest = ee_lines_closest(&ray, &e);
-            LinePass {
-                edge: e.key,
-                faces: (e.f_plus, e.f_minus),
-                ends: [e.v0, e.v1],
-                gap: closest.gap,
-                along: closest.reach[0][0],
-                reach: closest.reach[1],
-            }
+            let edge = edge_geo(body, key)?;
+            Some(LinePass {
+                edge: key,
+                faces: (edge.f_plus, edge.f_minus),
+                ends: [edge.v0, edge.v1],
+                read: RayPass::of((ray, top), line),
+            })
         })
         .collect()
 }
@@ -36784,17 +36699,72 @@ mod line_pass_rows {
         let across = edge.dir.get().cross(Vec3::new(0.0, 0.0, 1.0));
         let passes = line_passes(
             &body,
-            (middle - across, geom::stated_direction(across), 2.0),
+            (
+                &geom::Ray::new(middle - across, geom::stated_direction(across)),
+                2.0,
+            ),
             [key],
         );
         let [pass] = &passes[..] else {
             panic!("the one edge kept: {} passes", passes.len());
         };
         assert!(
-            pass.gap[1] < 1e-12,
-            "the span runs through the edge's stored line: gap {:?}",
-            pass.gap
+            pass.read.gap < 1e-12,
+            "the span runs through the edge's stored line: {:?}",
+            pass.read
         );
+    }
+
+    /// **Over a box a pass is as narrow as its nearest ends read it**: a
+    /// kilometre of ray or of edge, whichever's direction is a box a
+    /// millionth wide, met within a metre of either end, is placed to some
+    /// millionths. *Breaks if* the gap or an end's distance is read from one
+    /// end of the ray, or the gap or the place from one end of the span: a
+    /// far one reads it to a millimetre.
+    #[test]
+    fn a_pass_over_a_box_is_read_from_the_nearest_ends() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let (long, wide) = (1e3, 1e-6);
+        let of = |v: Vec3<f64>, half: f64| {
+            let c = |x: f64| Interval::from_bounds(x - half, x + half);
+            Vec3::new(c(v.x), c(v.y), c(v.z))
+        };
+        let (d, e) = (Vec3::new(0.6, 0.8, 0.0), Vec3::new(-0.8, 0.6, 0.0));
+        let narrow = |what: &str, x: Interval| {
+            let w = x.hi() - x.lo();
+            assert!(w < 20.0 * wide, "{what}: {w:e} wide");
+        };
+        for near in [1.0, long - 1.0] {
+            // The edge's direction is the box, and the ray runs the kilometre.
+            let pass = |ray: Vec3<f64>, by: [f64; 2], at: [f64; 2], span: f64, top: f64| {
+                // The ray's origin, and the edge's start half a metre over it.
+                let q = Vec3::new(0.0, 0.0, 0.5) + ray * at[0] - e * at[1];
+                RayPass::of(
+                    (
+                        &geom::Ray::new(
+                            Point3::origin() + of(Vec3::zero(), 0.0),
+                            UnitVec3::along(of(ray, by[0])),
+                        ),
+                        Interval::from_f64(top),
+                    ),
+                    (
+                        geom::Line {
+                            origin: Point3::origin() + of(q, 0.0),
+                            dir: UnitVec3::along(of(e, by[1])),
+                        },
+                        (Interval::from_f64(0.0), Interval::from_f64(span)),
+                    ),
+                )
+            };
+            let by_the_ray = pass(d, [0.0, wide], [near, 0.5], 1.0, long);
+            narrow("the gap, along the ray", by_the_ray.gap);
+            narrow("the edge's start", by_the_ray.inside[0]);
+            narrow("the edge's end", by_the_ray.inside[1]);
+            let by_the_edge = pass(d, [wide, 0.0], [1.0, near], long, 2.0);
+            narrow("the gap, along the edge", by_the_edge.gap);
+            narrow("the place", by_the_edge.along);
+        }
     }
 }
 
