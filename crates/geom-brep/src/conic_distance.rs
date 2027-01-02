@@ -183,7 +183,7 @@ use crate::half_angle::{
 };
 use crate::roots::RootRefusal;
 use geom::Conic;
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{prove, step};
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 
 mod turned;
@@ -205,16 +205,53 @@ fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
 }
 
 /// Whether a cell's least distance from the spine is decided positive
-/// (`ConicDistanceRead::OffSpine`).
+/// (`ConicDistanceRead::OffSpine`), which leaves nothing. It picks which of two
+/// bounds the cell is read by: the fourth derivative's, which holds wherever
+/// this is shown, or the conic's top speed, which holds on every cell. Each is a
+/// bound on the same distance, so either settles the cell truly or cuts it, and
+/// the walk answers alike by both
+/// (`conic_quadric::distance_rows::either_bound_of_a_cell_answers_truly`).
 fn off_spine<T: Decide>(least: T) -> bool {
-    matches!(
-        decide(
-            ConicDistanceRead::OffSpine,
-            Margin::sign_of(least),
-            Band::enclosure_sign()
-        ),
-        Ok(Sign::Positive)
-    )
+    !by_speed::forced()
+        && step(
+            "it picks which of two bounds the cell is read by, and the answer rests on the \
+             cell's reading",
+            || {
+                let read = prove(ConicDistanceRead::OffSpine, Margin::sign_of(least));
+                matches!(read, Ok(Sign::Positive))
+            },
+            |_| true,
+        )
+}
+
+/// **The row's door to the bound by speed** ([`off_spine`]): every cell of a walk
+/// read by it, as if each might reach the spine.
+pub(crate) mod by_speed {
+    #[cfg(test)]
+    std::thread_local! {
+        static FORCED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    }
+
+    /// Whether it is forced on this thread: never outside a test.
+    #[cfg(not(test))]
+    pub(super) const fn forced() -> bool {
+        false
+    }
+
+    /// Whether it is forced on this thread.
+    #[cfg(test)]
+    pub(super) fn forced() -> bool {
+        FORCED.with(core::cell::Cell::get)
+    }
+
+    /// `body` with it forced.
+    #[cfg(test)]
+    pub(crate) fn forcing<R>(body: impl FnOnce() -> R) -> R {
+        FORCED.with(|f| f.set(true));
+        let out = body();
+        FORCED.with(|f| f.set(false));
+        out
+    }
 }
 
 /// `2/√3`, the third derivative's bound on a length (module docs).

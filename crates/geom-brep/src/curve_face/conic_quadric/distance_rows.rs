@@ -103,12 +103,16 @@ impl Tally {
     ) {
         let truth = exact::truth(c, s);
         for &arc in arcs {
-            match judged(c, s, &truth, arc, eps) {
-                Ok(said) => *self.said.entry(said).or_default() += 1,
-                Err(why) => self.wrong.push(format!(
-                    "ε {eps:e}, {label}, {arc:?}: {why}\n  {c:?} on {s:?}"
-                )),
-            }
+            let said = judged(c, s, &truth, arc, eps)
+                .map_err(|why| format!("ε {eps:e}, {arc:?}: {why}\n  {c:?} on {s:?}"));
+            self.note(label, said);
+        }
+    }
+
+    fn note(&mut self, label: &str, said: Result<String, String>) {
+        match said {
+            Ok(said) => *self.said.entry(said).or_default() += 1,
+            Err(why) => self.wrong.push(format!("{label}, {why}")),
         }
     }
 
@@ -175,6 +179,62 @@ fn a_rim_far_larger_than_the_surface_is_answered() {
     }
 }
 
+/// A conic of 1 mm to 1 km that grazes a sphere or a wall, for the two rows
+/// below: itself, the surface, two spans about the graze, and what was drawn.
+type Graze = (Curve3<f64>, Surface<f64>, [(f64, f64); 2], String);
+
+fn graze(rng: &mut fuzz::Rng, eps: f64) -> Graze {
+    let rho = rng.log_uniform(1e-3, 1e3);
+    // A radius is a length past the run's band.
+    let least = 20.0 * eps.max(geom_core::Tol::witness().get().eps);
+    let r = (rho * rng.log_uniform(1e-6, 1e3)).max(least);
+    let axis = unit(|lo, hi| rng.range(lo, hi));
+    let across = axis.orthonormal_basis().0;
+    let o = Point3::origin() + unit(|lo, hi| rng.range(lo, hi)) * rng.log_uniform(0.1, 10.0);
+    let frame = geom::Frame::new(o, axis, across);
+    let sign = if rng.below(2) == 0 { -1.0 } else { 1.0 };
+    let depth = sign * eps * rng.log_uniform(0.1, 1e4);
+    let inside = rng.below(2) == 0;
+    let off = if inside {
+        r - rho + depth
+    } else {
+        r + rho - depth
+    };
+    let lean = [0.0, rng.log_uniform(1e-9, 1.0)][rng.below(2)];
+    let normal = (axis + unit(|lo, hi| rng.range(lo, hi)) * lean).normalize();
+    let u = (across - normal * across.dot(normal)).normalize();
+    let wall = rng.below(2) == 0;
+    // The conic's far or near point stands `depth` past the surface.
+    let along = if wall { across } else { u };
+    let near = o + along * off - along * rho * if inside { -1.0 } else { 1.0 };
+    let centre = near + u * rho * if inside { -1.0 } else { 1.0 };
+    let at = geom::Frame::new(centre, normal, u);
+    let carrier = if rng.below(2) == 0 {
+        Curve3::Circle(geom::Circle::new(at, Size::fixture(rho)))
+    } else {
+        let b = rho * (1.0 - rng.log_uniform(1e-9, 0.9));
+        Curve3::Ellipse(geom::Ellipse::new(at, Size::fixture(rho), Size::fixture(b)))
+    };
+    let surface = if wall {
+        Surface::Cylinder {
+            frame,
+            radius: radius(r),
+        }
+    } else {
+        Surface::Sphere {
+            frame,
+            radius: radius(r),
+        }
+    };
+    let vertex = if inside { 0.0 } else { core::f64::consts::PI };
+    let arcs = [
+        (vertex - 1.0, vertex + 1.0),
+        (vertex - 1.0, vertex - 1.0 + TAU),
+    ];
+    let label = format!("depth {:.2} ε, inside {inside}", depth / eps);
+    (carrier, surface, arcs, label)
+}
+
 /// **A conic beside a surface of any size is answered truly or not at all**:
 /// circles and ellipses of 1 mm to 1 km that graze a sphere or a wall whose
 /// radius is from a millionth of theirs to a thousand times it, from inside or
@@ -189,55 +249,7 @@ fn a_conic_beside_a_surface_of_any_size_is_answered_truly() {
     let mut tally = Tally::default();
     for eps in EPS {
         for _ in 0..fuzz::scaled(400) {
-            let rho = rng.log_uniform(1e-3, 1e3);
-            // A radius is a length past the run's band.
-            let least = 20.0 * eps.max(geom_core::Tol::witness().get().eps);
-            let r = (rho * rng.log_uniform(1e-6, 1e3)).max(least);
-            let axis = unit(|lo, hi| rng.range(lo, hi));
-            let across = axis.orthonormal_basis().0;
-            let o =
-                Point3::origin() + unit(|lo, hi| rng.range(lo, hi)) * rng.log_uniform(0.1, 10.0);
-            let frame = geom::Frame::new(o, axis, across);
-            let sign = if rng.below(2) == 0 { -1.0 } else { 1.0 };
-            let depth = sign * eps * rng.log_uniform(0.1, 1e4);
-            let inside = rng.below(2) == 0;
-            let off = if inside {
-                r - rho + depth
-            } else {
-                r + rho - depth
-            };
-            let lean = [0.0, rng.log_uniform(1e-9, 1.0)][rng.below(2)];
-            let normal = (axis + unit(|lo, hi| rng.range(lo, hi)) * lean).normalize();
-            let u = (across - normal * across.dot(normal)).normalize();
-            let wall = rng.below(2) == 0;
-            // The conic's far or near point stands `depth` past the surface.
-            let along = if wall { across } else { u };
-            let near = o + along * off - along * rho * if inside { -1.0 } else { 1.0 };
-            let centre = near + u * rho * if inside { -1.0 } else { 1.0 };
-            let at = geom::Frame::new(centre, normal, u);
-            let carrier = if rng.below(2) == 0 {
-                Curve3::Circle(geom::Circle::new(at, Size::fixture(rho)))
-            } else {
-                let b = rho * (1.0 - rng.log_uniform(1e-9, 0.9));
-                Curve3::Ellipse(geom::Ellipse::new(at, Size::fixture(rho), Size::fixture(b)))
-            };
-            let surface = if wall {
-                Surface::Cylinder {
-                    frame,
-                    radius: radius(r),
-                }
-            } else {
-                Surface::Sphere {
-                    frame,
-                    radius: radius(r),
-                }
-            };
-            let vertex = if inside { 0.0 } else { core::f64::consts::PI };
-            let arcs = [
-                (vertex - 1.0, vertex + 1.0),
-                (vertex - 1.0, vertex - 1.0 + TAU),
-            ];
-            let label = format!("depth {:.2} ε, inside {inside}", depth / eps);
+            let (carrier, surface, arcs, label) = graze(&mut rng, eps);
             // Coordinates that round by more than the band hold no such pose.
             if slack(&carrier, &surface, eps) < eps {
                 tally.read(&label, (&carrier, &surface), &arcs, eps);
@@ -246,6 +258,65 @@ fn a_conic_beside_a_surface_of_any_size_is_answered_truly() {
     }
     let n = fuzz::scaled(1);
     tally.holds(&[("0t 0x", 100 * n), ("0t 2x", 100 * n), ("1t 0x", 20 * n)]);
+}
+
+/// **Either bound of a cell answers truly, and alike**: the walk of a conic read
+/// as it is, by the fourth derivative wherever a cell is shown off the spine, and
+/// read by the conic's top speed on every cell. The oracle holds both, and where
+/// both answer they find as many meetings. By speed alone no piece is shown to
+/// turn or to climb, so what meets the surface is refused, and a miss is found.
+///
+/// On one cell, the two bounds hold the distance at every point of it. Red where
+/// the speed is halved.
+#[test]
+fn either_bound_of_a_cell_answers_truly() {
+    use crate::conic_distance::{ConicDistance, Surface as Of, by_speed};
+    let mut rng = fuzz::start("conic_quadric::either_bound");
+    let (mut read, mut by_speed_alone) = (Tally::default(), Tally::default());
+    let mut cells = 0;
+    for eps in EPS {
+        for _ in 0..fuzz::scaled(60) {
+            let (carrier, surface, arcs, label) = graze(&mut rng, eps);
+            if slack(&carrier, &surface, eps) >= eps {
+                continue;
+            }
+            let truth = exact::truth(&carrier, &surface);
+            for arc in arcs {
+                let ask = || judged(&carrier, &surface, &truth, arc, eps);
+                let (one, other) = (ask(), by_speed::forcing(ask));
+                if let (Ok(one), Ok(other)) = (&one, &other) {
+                    assert!(
+                        one == other || one == "refused" || other == "refused",
+                        "{label}: {one} and by speed {other}"
+                    );
+                }
+                read.note(&label, one);
+                by_speed_alone.note(&label, other);
+            }
+            let conic = carrier.conic().unwrap();
+            let distance = ConicDistance::new(&conic, Of::of(&surface).unwrap());
+            for _ in 0..8 {
+                let (m, w) = (rng.range(0.0, TAU), rng.log_uniform(1e-4, 0.2));
+                let Some(fourth) = distance.fourth(m, w) else {
+                    continue;
+                };
+                cells += 1;
+                let jet = distance.jet(m);
+                let round = slack(&carrier, &surface, eps);
+                for k in -4..=4 {
+                    let h = w * f64::from(k) / 4.0;
+                    let at = truth.distance_at(m + h);
+                    let taylor = jet[0] + h * (jet[1] + h * (jet[2] / 2.0 + h * jet[3] / 6.0));
+                    assert!((at - taylor).abs() <= fourth * h.powi(4) / 24.0 + round);
+                    assert!((at - jet[0]).abs() <= distance.slope_hi() * h.abs() + round);
+                }
+            }
+        }
+    }
+    let n = fuzz::scaled(1);
+    read.holds(&[("0t 2x", 10 * n), ("1t 0x", 2 * n)]);
+    by_speed_alone.holds(&[("0t 0x", 10 * n), ("refused", 10 * n)]);
+    assert!(cells > 100 * n, "{cells}");
 }
 
 /// **A conic that swings by a few bands, and one with two near points, are

@@ -856,7 +856,16 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 /// `ε` = 1e-12, the least `ε` the kernel runs. So the true bound stands
 /// past `2Kε − 7.3e-12 > Kε`, and the conic past `Kε`.
 ///
-/// **The room is `Kε`, and not the rounding alone**, since the rungs behind it
+/// **On a sphere and a round wall the whole turn's distances are asked beside
+/// the ball**, and the better of the two bounds is read: the least that
+/// `δ = ρ − R` is round the turn, or the least that `−δ` is
+/// ([`crate::conic_distance::ConicDistance::round_the_turn`]). Both are lengths
+/// of the conic's own, and they ask no room: they show clear a conic that goes
+/// round the surface, whose ball holds it. The two are one reading, so that a
+/// box that neither shows clear, and whose member one does, is left open by it
+/// ([`past_a_clearance`]).
+///
+/// **The ball's room is `Kε`, and not the rounding alone**, since the rungs behind it
 /// read the residual, which inside a wall of radius `r` falls short of the
 /// distance `d` by `d²/2r`: a conic a little past `Kε` of a small wall reads
 /// within `Kε` there, and is theirs.
@@ -906,7 +915,14 @@ pub(super) fn culled<T: Decide>(
         _ => return None,
     };
     let room = band.escalate_width().at::<T>();
-    Some(stands_off(g.abs() - reach * lipschitz - room, band))
+    let ball = g.abs() - reach * lipschitz - room;
+    // The ball says nothing of a conic round the surface's own axis or centre.
+    let turn = crate::conic_distance::Surface::of(surface)
+        .and_then(|of| crate::conic_distance::ConicDistance::new(conic, of).round_the_turn());
+    Some(stands_off(
+        turn.map_or(ball, |(least, most)| ball.max(least).max(-most)),
+        band,
+    ))
 }
 
 /// Whether the ball cull shows `span` clear of `surface` ([`culled`]).
@@ -2741,9 +2757,9 @@ fn conic_quadric<T: ScalarLanes>(
     }
 }
 
-/// **A conic against a sphere or a round wall**: clear of it round the whole
-/// turn ([`round_the_turn_as`]), lying on it over the span, or the walk's,
-/// which finds its crossings and its touches alike
+/// **A conic against a sphere or a round wall**, past the clearance that shows
+/// it off the surface round its whole turn ([`culled`]): lying on it over the
+/// span, or the walk's, which finds its crossings and its touches alike
 /// (`super::conic_quadric::settled`).
 ///
 /// A span whose farthest point reads in the band's gap is not read on the
@@ -2757,9 +2773,6 @@ fn conic_round<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
-    if let Some(Constant::Apart) = round_the_turn_as(EdgeFacePose::Constant, conic, surface, band) {
-        return Ok(Pose::Apart);
-    }
     let to_one_side = || {
         let of = crate::conic_distance::Surface::of(surface)?;
         let (lo, hi) = crate::conic_distance::ConicDistance::new(conic, of).round_the_turn()?;
@@ -2786,23 +2799,23 @@ fn conic_round<T: ScalarLanes>(
     Ok(lies?.unwrap_or_else(ladder))
 }
 
-/// **A conic's distance from a sphere or a round wall read as one value round
-/// its whole turn** ([`crate::conic_distance::ConicDistance::round_the_turn`]):
-/// clear of it, or on it, and `None` for any other reading, which says nothing
-/// of the conic.
-pub(crate) fn round_the_turn_as<N: geom_core::decision::Names, T: Decide>(
+/// **Whether a conic lies on a sphere or a round wall round its whole turn**, by
+/// its least and greatest distance from it
+/// ([`crate::conic_distance::ConicDistance::round_the_turn`]), with the worse of
+/// the two readings. `None` says nothing of the conic, and leaves nothing.
+pub(crate) fn on_round_the_turn_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Option<Constant> {
+) -> Option<geom_core::MarginDiag> {
     let of = crate::conic_distance::Surface::of(surface)?;
     let ends = crate::conic_distance::ConicDistance::new(conic, of).round_the_turn()?;
     k_stats::step(
         "the answer rests on the readings behind the whole turn's, where that says nothing",
         || match crate::curve_pair::pose::ends_as(name, ends, band) {
-            Ok(Constant::Straddle(_)) | Err(_) => None,
-            Ok(one) => Some(one),
+            Ok(Constant::Lies(margin)) => Some(margin),
+            Ok(_) | Err(_) => None,
         },
         Option::is_none,
     )

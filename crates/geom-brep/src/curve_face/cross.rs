@@ -1541,8 +1541,8 @@ impl<T: Decide> Walked<T> {
     /// **Each touch of `roots` the window again that it was read in**, as the walk
     /// left it. Over a box a touch's place can reach further than the band, and so
     /// it can by rounding alone at a fine one, so that it is an end's at one
-    /// member and not at another, and is then no one place. The window holds it wherever it is, and says more of it: that the
-    /// curve keeps to one side there.
+    /// member and not at another, and is then no one place. The window holds it
+    /// wherever it is, and says more of it: that the curve keeps to one side there.
     fn take_back(&mut self, roots: &[usize]) {
         let (back, kept) = core::mem::take(&mut self.touches)
             .into_iter()

@@ -124,3 +124,6 @@ them (`circle_roots::roots_between_extremes`). DL5.2 has since settled that
 the band meters no root's place, so no slack is asked. Rows:
 `conic_quadric::ellipse_rows::a_shallow_crossings_roots_are_placed_along_the_arc`
 (every depth certified) and `bracket_rows`.
+
+Against a sphere or a round wall the arm is gone since 2027-01-02: a conic is
+read there by its distance, and the arm stands against a cone alone.

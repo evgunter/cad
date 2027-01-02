@@ -284,9 +284,9 @@ pub(crate) fn as_limb(
 /// the span on the surface — a circle coaxial with a ring torus at a
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
 /// a conic's distance from a sphere or a round wall round its whole turn
-/// ([`pose::round_the_turn_as`]), and its first harmonic against a cone at a
-/// constant residual ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
-/// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
+/// ([`pose::on_round_the_turn_as`]), and its first harmonic against a cone at a
+/// constant residual ([`pose::harmonic_constant_as`]); a conic's offset from a
+/// plane it is parallel to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
 /// its other classes, and answers the worst of the Zeros the claim rests
 /// on: the constant's two ends, with the coaxial or parallel reading
 /// (and a cone's reach) where there is one, or the meridian deviation.
@@ -339,10 +339,7 @@ fn closed_form_lies<T: Decide>(
         // turn's distance reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
         geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } => {
-            match pose::round_the_turn_as(WithinBandRead::Constant, &conic, surface, band)? {
-                pose::Constant::Lies(margin) => Some(margin),
-                _ => None,
-            }
+            pose::on_round_the_turn_as(WithinBandRead::Constant, &conic, surface, band)
         }
         &geom::Surface::Cone(cone) => {
             let at = (cone.apex(), cone.axis_unit(), cone.slope());

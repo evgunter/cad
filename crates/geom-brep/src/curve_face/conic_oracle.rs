@@ -432,7 +432,7 @@ pub fn settled_outside(
                         "a meeting at the {end:?} {off:e} m off the surface"
                     ));
                 }
-                if !within(at, e) {
+                if !joined(m, e) {
                     return Err(format!(
                         "a meeting at the {end:?} whose root {at} is not joined to it within eps"
                     ));

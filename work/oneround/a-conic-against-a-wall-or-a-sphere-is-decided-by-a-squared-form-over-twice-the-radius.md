@@ -2,8 +2,10 @@
 id: a-conic-against-a-wall-or-a-sphere-is-decided-by-a-squared-form-over-twice-the-radius
 kind: issue
 title: A conic against a plane, a wall or a sphere is decided by a squared form over twice the radius, so a large rim beside a thin parallel wall is refused
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
+branch: oneround/conic-distance-pose
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
@@ -59,3 +61,25 @@ Some of `polynomial`'s stay until U5 and U6 of the parent no longer read them.
 
 The extremes read as distances from the wall's axis, or the sphere's centre,
 less the radius, about a point of the axis beside the conic.
+
+## Done
+
+Against a sphere or a round wall a conic is read by its distance alone
+(`curve_face::conic_quadric`'s module docs, "Against a sphere or a round wall").
+The pose reads it clear of the surface round its whole turn, or lying on it over
+the span, and the walk answers the rest. A stretch that the walk refuses is
+settled at the distance's one turning point (`conic_distance::turned`). The
+squared form, its noise bound and the first-harmonic arm are left to a cone.
+
+The bound on the whole turn rests on the mean of the squared distance round it
+and the amplitudes of its two harmonics (`conic_distance`, "Round the whole
+turn"). It is loosest beside a surface far smaller than the conic, where it gives
+up to twice the true spread.
+
+**5 of the 35 sites close here**, `implicit::circle_sphere_harmonic`. The 24 of
+`polynomial`, `quadric_form`, `FirstHarmonic::noise` and the pose's 4 are read
+by a cone, a plane or a spline's row, and wait on U3, U5 and U6.
+
+**Five touches stay refused** at the least ε: circles almost square to a wall
+that they graze, over a span that ends beside the touch. Giving the search of the
+span's own distance 256 or 1,024 pieces in place of 64 changed no answer there.

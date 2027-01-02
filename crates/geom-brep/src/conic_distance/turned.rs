@@ -275,9 +275,10 @@ pub(crate) fn turned<T: Decide>(
         )
     };
     let turning = step(
-        "the refused window carries it, and puts it on the record where it is rested on",
+        "a meeting says which it is, one off the span is no answer's, and the refused window \
+         carries what was not decided",
         || decide(TurnedRead::TurningPoint, Margin::of(least), band).map_err(Escalation::erased),
-        Result::is_err,
+        |_| true,
     );
     let mut open = Wanting::default();
     open.note_undecided(&turning);
@@ -294,10 +295,18 @@ pub(crate) fn turned<T: Decide>(
             } else {
                 Sign::Positive
             };
-            let end = |t: T| match decide(TurnedRead::WindowEnd, Margin::of(off(t)), band) {
-                Ok(Sign::Positive) => Some(true),
-                Ok(Sign::Negative) => Some(false),
-                Ok(Sign::Zero) | Err(_) => None,
+            let end = |t: T| {
+                let read = step(
+                    "the crossings that it tells say so, and the window is the walk's again \
+                     where it tells none",
+                    || decide(TurnedRead::WindowEnd, Margin::of(off(t)), band),
+                    |_| true,
+                );
+                match read {
+                    Ok(Sign::Positive) => Some(true),
+                    Ok(Sign::Negative) => Some(false),
+                    Ok(Sign::Zero) | Err(_) => None,
+                }
             };
             let (before, after) = (end(l)?, end(r)?);
             Turned::Across([
