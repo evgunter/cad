@@ -105,6 +105,13 @@ The four forks below were decided by the CURVE orchestrator on
    enclosure whose lower end is above zero, and `certainly_positive` now
    calls it. Why: a net divided by an unchecked weight bounds nothing. So
    a reader of a net gets a refusal, never an empty net.
+   **A constant weight is not restricted at all** (ruled 2027-01-02): a
+   net whose weights are one constant hands it on, exactly and at every
+   scalar. Built for any channel whose coefficients on the span are one
+   plain constant (`pieces::one_constant`), which holds the whole net's
+   and a run of equal weights inside a rational net alike. The reader it
+   matters to is `rate.rs`'s `net_rate`, which differences the weights: a
+   rounding there gave a flat coordinate of `1e6` a rate of `1.2e-9`.
 4. **A window is cut as `span_stretches` cut it.** No piece of no width at
    an interior knot, one piece for a window that is one point, and none
    for a window that leaves the domain. Why: a piece of no width is a
