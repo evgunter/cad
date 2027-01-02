@@ -177,7 +177,7 @@ fn sphere() -> Surface<f64> {
 /// Because `radius + offset = 0.11 < 1`, the cylinder wall never reaches
 /// the sphere's equator: the intersection is **two disjoint small loops**
 /// near the poles (`z ≈ ±0.996`, each about 0.5 m long), and *nothing*
-/// else. Neither touches the session slab's boundary, so
+/// else. Neither touches the boundary of what is searched, so
 /// boundary-curve×surface seeding — the only seeding a marcher gets for
 /// free — finds nothing at all. This is the classic silent disaster the
 /// banked principle names, planted deliberately.
@@ -1809,7 +1809,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
 /// The two lanes reach `SSI_MAX_CELLS` through different exclusion
 /// rules over differently shaped cells, but the shape of the row is
 /// identical — a mode pin at a feature extent proportionate to the
-/// slab, then the claim at an extent orders finer — so it is written
+/// region, then the claim at an extent orders finer — so it is written
 /// here rather than twice. `run` is the lane's whole operation as a
 /// function of the caller's named feature extent; everything else the
 /// two rows differ in is in `run`'s closure.
@@ -2474,13 +2474,16 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     .unwrap();
     assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
     // Both non-Positive arms produce this refusal, and it says so.
-    let err = SsiError::SelfCrossingLocus {
+    let err = SsiError::LocusNearItself {
         cos_phi: -0.87,
         arc_length: 0.42,
     };
     let msg = format!("{err}");
-    assert!(msg.contains("wrong way"), "{msg}");
-    assert!(msg.contains("cusps or crosses itself"), "{msg}");
+    assert!(msg.contains("another way"), "{msg}");
+    assert!(
+        msg.contains("a loop that thin, a cusp or a crossing"),
+        "{msg}"
+    );
 }
 
 #[test]
@@ -2760,7 +2763,7 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
 
 /// **An unusable domain refuses at the door, by its knob**, at every
 /// SSI door's rule (`SsiDomain::check`, `SsiScale::check`): never routed into the floor
-/// door, where an unreadable slab used to read as a scale and end
+/// door, where an unreadable box would read as a scale and end
 /// "move the geometry nearer the origin". A zero half-extent is an
 /// empty domain, and refuses too: an `Ok` with no branch over it would
 /// be evidence of nothing.
@@ -3050,13 +3053,15 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
     }
 }
 
-/// **The same pair at `1e8` m, far outside the session box, refuses**,
-/// and never by a reach of its coordinates: its states are rounded past
-/// the tolerance, so its steps are held short until the step budget is
-/// spent, or fall in the band. At `1e8` m the accounting floor is stated as `1e-7` m so the floor door passes and the
-/// march's own door is what refuses.
+/// **The same pair at `1e8` m, far outside the session box, refuses as
+/// its steps shrink into the band**, and never by a reach of its
+/// coordinates. They stand `1.5e-8` m apart there, fifteen times the
+/// tolerance, so a step's end rounds off the locus by more than ε however
+/// short the step, and the march halves it until it is too short to
+/// decide as a move. At `1e8` m the accounting floor is stated as `1e-7` m
+/// so the floor door passes and the march's own door is what refuses.
 #[test]
-fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
+fn a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps() {
     let b = band_at(1.0e-9);
     let (c, s) = far_cylinder_sphere(1.0e8);
     let d = SsiScale {
@@ -3064,14 +3069,11 @@ fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
         ..scale()
     };
     match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
-        Err(
-            SsiError::StepBudget { .. }
-            | SsiError::Escalated {
-                decision: ssi::TraceDecision::StepProgress,
-                ..
-            },
-        ) => {}
-        other => panic!("expected its steps' refusal, got {other:?}"),
+        Err(SsiError::Escalated {
+            decision: ssi::TraceDecision::StepProgress,
+            ..
+        }) => {}
+        other => panic!("expected a step undecided as a move, got {other:?}"),
     }
 }
 

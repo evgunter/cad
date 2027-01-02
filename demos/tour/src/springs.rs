@@ -453,9 +453,6 @@ pub fn stop(tol: Tol) -> TourStop {
         ops: "sweep::sweep_body(square, a 4-turn helix) -> the left one; a document: \
               Node::Profile (square beside the sketch's y) -> Node::Sweep(SweepMotion::Screw, \
               ScrewStance::Beside) -> Node::place, stood on z -> the right one",
-        // GAP (work/newverbs/a-helix-is-meshed-along-its-straight-flank.md):
-        // at this deviation the screw's walls take 210,038 triangles, where
-        // the same wire along the path takes 21,920.
         delta: 1e-3,
         note: Some(format!(
             "coil radius {COIL_R}, wire {side}, climb {PITCH} a turn, {TURNS} turns. LEFT: V \

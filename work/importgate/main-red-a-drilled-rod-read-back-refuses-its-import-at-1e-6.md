@@ -5,9 +5,9 @@ title: Main red: a drilled rod read back refuses at the import at the default ep
 status: closed
 opened: 2026-12-27
 priority: P1
-closed: 2026-12-27
-pr: 11562
-branch: importgate/marched-results
+closed: 2027-01-02
+pr: 12424
+branch: importgate/region-bounds-the-search
 ---
 
 **At 1e-6 the rows stand down now**, and print it: `common::read_back` admits these
@@ -50,5 +50,6 @@ describes, and its cure is this row's.
 
 ## Closed
 
-The three rows pass at 1e-6 and at 1e-9 with PR 11562: an edge's section is listed
-past the edge, and a march ends where it crosses its ball.
+With PR 12424 a march ends where its curve crosses the ball and decides no
+margin there, so `a_corner_nearer_the_far_side` reads back and shells at 1e-9,
+and the second refusal above is gone.

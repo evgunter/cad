@@ -541,11 +541,11 @@ pub enum SsiError {
         /// The residual the step's settle stopped at, on the band.
         unsettled: Unsettled,
     },
-    /// The trace arrived back at its seed running the **wrong way** —
-    /// perpendicular to, or reversed from, the direction it left in.
-    /// That is a cusp or a self-crossing of the candidate locus, which
-    /// is a degenerate operand pair, not a loop to close.
-    SelfCrossingLocus {
+    /// The trace came back within the tolerance of its seed running
+    /// **another way**: perpendicular to, or reversed from, the direction it
+    /// left in. Two stretches of the locus stand nearer than the tolerance
+    /// tells apart: the two sides of a loop that thin, a cusp, or a crossing.
+    LocusNearItself {
         /// The cosine of the angle between the returning and seed
         /// tangents (≈ +1 for a genuine closure).
         cos_phi: f64,
@@ -763,8 +763,8 @@ pub enum SsiError {
     /// none of whose gaps halves, and not every one because half of it
     /// falls in the band: some gap's midpoint did not settle onto the
     /// locus where the surfaces cross clear of the band, or settled
-    /// outside the domain (a wall's rectangle, a region's ball). The
-    /// march's limit.
+    /// outside the box it is searched in (a wall's rectangle, the cube about a
+    /// region's ball). The march's limit.
     MarchShortOfFit {
         /// The samples the march gave.
         samples: usize,
@@ -772,7 +772,7 @@ pub enum SsiError {
         in_band: usize,
         /// Gaps whose midpoint did not settle onto the locus.
         unsettled: usize,
-        /// Gaps whose midpoint settled outside the domain, or onto an end.
+        /// Gaps whose midpoint settled outside that box, or onto an end.
         off_domain: usize,
         /// The reading the march stopped at: the first gap read
         /// undecided (half its chord in the band, or a midpoint whose
@@ -1098,14 +1098,15 @@ impl core::fmt::Display for SsiError {
                  not settle back onto the surface pair, so the march lost the branch it \
                  was tracing: {unsettled}"
             ),
-            Self::SelfCrossingLocus {
+            Self::LocusNearItself {
                 cos_phi,
                 arc_length,
             } => write!(
                 f,
-                "ssi: the trace returned to its start running the wrong way \
-                 (cos φ = {cos_phi:e} over {arc_length:e} m of arc) — the candidate \
-                 locus cusps or crosses itself, which is a degenerate operand pair"
+                "ssi: the trace came back within the tolerance of its start, running \
+                 another way (cos φ = {cos_phi:e} over {arc_length:e} m of arc) — two \
+                 stretches of the intersection stand nearer than the tolerance tells \
+                 apart: a loop that thin, a cusp or a crossing"
             ),
             Self::CertificateLimb { limb, margin } => match limb {
                 // The chart arm's label says it reads through the pcurve.
@@ -1672,8 +1673,8 @@ impl SsiError {
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
             Self::TubeStraddles { verdict, .. } => SsiLimb::Tube.check().end(verdict.arm()),
-            Self::SelfCrossingLocus { .. } => {
-                End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None))
+            Self::LocusNearItself { .. } => {
+                End::Sized(TWO_STRETCHES, RefusedArm::SignCertain(None))
             }
             // Only a certifying door edited to march at another tolerance
             // reaches it.
@@ -3011,7 +3012,7 @@ pub enum TraceDecision {
     /// a strand between ε and the band's outer edge of the start refuses.
     ClosureReturn,
     /// `MarchRead::ClosureTangent`: it came back running the way it left
-    /// ([`SsiError::SelfCrossingLocus`] is its verdict).
+    /// ([`SsiError::LocusNearItself`] is its verdict).
     ClosureTangent,
     /// `CsDecision::WallReach`, `CsDecision::NearReach`, `CsDecision::FarReach`: the cylinder ×
     /// sphere pose's reach past a tangent pose ([`SsiError::PairTangent`]
@@ -3126,7 +3127,7 @@ impl TraceDecision {
     ///   length, as the edge certifier's does.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
-    ///   [`SsiError::StepCollapsed`] and [`SsiError::SelfCrossingLocus`] do.
+    ///   [`SsiError::StepCollapsed`] and [`SsiError::LocusNearItself`] do.
     /// - The return reads a margin in the band as a return, so it
     ///   escalates only on a poisoned margin, and ends in the defect
     ///   ending whatever its cause.
@@ -3166,7 +3167,7 @@ impl TraceDecision {
             }
             Self::StepProgress => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
             Self::ClosureReturn => End::Sized(NEAR_ITSELF, RefusedArm::SignCertain(None)),
-            Self::ClosureTangent => End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None)),
+            Self::ClosureTangent => End::Sized(TWO_STRETCHES, RefusedArm::SignCertain(None)),
             // Every arm is reported; a poisoned distance is no input's,
             // since both operands are refused at the door unless finite.
             Self::BoundarySection => End::Defect,
@@ -3308,11 +3309,12 @@ impl OneArcRefusal {
 }
 
 /// The closure's tangent decision (`MarchRead::ClosureTangent`), refused when
-/// the trace comes back across or against the way it left: the locus
-/// cusps or crosses itself. Read on its sign-certain arm alone, since
+/// the trace comes back across or against the way it left: two stretches
+/// of the locus stand within ε. Read on its sign-certain arm alone, since
 /// the closure angle is the march's own.
-const SELF_CROSSING: SizedDecision = SizedDecision {
-    lever: "move the surfaces so their intersection does not cusp or cross itself",
+const TWO_STRETCHES: SizedDecision = SizedDecision {
+    lever: "move the surfaces so that no two stretches of their intersection stand \
+            within the tolerance of each other",
     size: "closure angle",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
@@ -4098,12 +4100,15 @@ pub(crate) fn march_cone_ruled(
     let listed = !nodes.is_empty();
     let nodes: Vec<march::NodeCube> = match (pose.stance(), tangency.is_some(), listed) {
         (crate::pair_section::ConeStance::Touch { .. }, ..) => return Err(wrong),
+        // An apex that the region is decided clear of is no node of the
+        // section, and the arcs that run toward it end at the sphere.
         // The apex's seeds are guarded at the march's own cube only: at
         // the certificate's widest, two apex rows at ε 1e-6 refuse their
         // seeds (work/sectcone/an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only.md).
         (crate::pair_section::ConeStance::Node { .. }, false, _) => vec![march::NodeCube::bare(
             enclose::cone_apex(ruled.0).ok_or(wrong)?,
             half,
+            listed,
         )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes
@@ -4583,7 +4588,7 @@ fn finished_r3(
             let carrier = fitted.graded((end, level), points)?;
             let lane = certify::Lane::Spatial {
                 pair: (a, b),
-                slab: search.cube(),
+                searched: search.cube(),
             };
             match branch_limbs(carrier.carrier(), lane, search.scale.extent, band, limbs) {
                 Ok(locus) => return Ok(locus),
@@ -5415,7 +5420,7 @@ mod ending_tests {
     ///   [`CertCheck::TransversalityArm`];
     /// - the pair's tangency escalation ends as its verdict does;
     /// - the step and the closure angle end exactly as their decided
-    ///   refusals (`StepCollapsed`, `SelfCrossingLocus`);
+    ///   refusals (`StepCollapsed`, `LocusNearItself`);
     /// - the return, which the march escalates on a poisoned margin
     ///   alone, and the boundary section end in the defect ending.
     #[test]
@@ -5479,7 +5484,7 @@ mod ending_tests {
             step_meters: 5e-9,
             speed: 1.0,
         };
-        let crossing = SsiError::SelfCrossingLocus {
+        let crossing = SsiError::LocusNearItself {
             cos_phi: -1.0,
             arc_length: 1.0,
         };
@@ -5497,7 +5502,8 @@ mod ending_tests {
         }
         assert_eq!(
             crossing.ending(Reading::Build),
-            "Recourse: move the surfaces so their intersection does not cusp or cross itself"
+            "Recourse: move the surfaces so that no two stretches of their intersection stand \
+             within the tolerance of each other"
         );
         // Every arm of the boundary pass's distances is reported, so only a
         // poisoned margin escalates it, and no input reaches that.
@@ -6060,7 +6066,7 @@ mod ending_tests {
             SsiError::StepUnusable { .. } => 8,
             SsiError::SeedRefinementFailed { .. } => 9,
             SsiError::StepRefinementFailed { .. } => 10,
-            SsiError::SelfCrossingLocus { .. } => 11,
+            SsiError::LocusNearItself { .. } => 11,
             SsiError::CertificateLimb { .. } => 12,
             SsiError::TubeLadderEmpty { .. } => 13,
             SsiError::TubeProbeSilent { .. } => 14,
@@ -6361,8 +6367,8 @@ mod ending_tests {
                 },
             ),
             (
-                "self crossing",
-                SsiError::SelfCrossingLocus {
+                "locus near itself",
+                SsiError::LocusNearItself {
                     cos_phi: -1.0,
                     arc_length: 1.0,
                 },
@@ -7054,7 +7060,7 @@ mod finer_tests {
             );
             let lane = certify::Lane::Spatial {
                 pair: (&ball, &rod),
-                slab: search.cube(),
+                searched: search.cube(),
             };
             let own =
                 LocusCertificate::searched(new.carrier().clone(), lane, search.scale.extent, band)

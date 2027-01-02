@@ -1679,7 +1679,7 @@ mod tests {
     /// at height ½ cuts the ramp `z = v` along `v = ½`; two states of that
     /// section `2e-9` apart in `u` have their one gap's half in the band,
     /// so the fit's minimum refuses the sized way, bounded by the wall's
-    /// rectangle with the wall's recourse, not the ℝ³ slab's. Red against
+    /// rectangle with the wall's recourse, not the region ball's. Red against
     /// a bound read off the state's length as ℝ⁴ alone.
     #[test]
     fn a_short_implicit_chart_branch_is_bounded_by_the_wall() {
