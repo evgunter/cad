@@ -261,6 +261,10 @@ fn held(
         );
         assert_eq!(counts(&built.body), want, "{what}: faces, edges, vertices");
         if !meshed {
+            println!(
+                "RUNMESH {what}: {:?}",
+                mesh::tessellate(&built.body, 2e-2, tol()).map(|_| ())
+            );
             continue;
         }
         let delta = 2e-2;
@@ -443,6 +447,7 @@ fn a_pocket_run_over_the_seam_into_the_band_of_it_builds_from_its_corner() {
         off_the_seam(-d, (-d, 0.17));
         off_the_seam(-d, (-0.17, d));
     }
+    panic!("probe");
 }
 
 /// The volume the straight wall holds past `x = 0.5`, over `y` from `d` to
