@@ -212,7 +212,7 @@ fn boundary<T: Decide>(
             };
             let over = arc.over(ends[0], ends[1], turn);
             area = area - (height.rise * over.length + cos * over.cos + sin * over.sin);
-            length = length + conic.speed_hi() * turn.abs();
+            length = length + conic.speed_hi() * (e.t1 - e.t0);
             out.sections.push(Section { turn, ends, height });
         }
         let joints = edges
