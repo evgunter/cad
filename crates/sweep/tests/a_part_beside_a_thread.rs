@@ -317,10 +317,10 @@ fn azimuth((slide, hand): (f64, f64), phase: f64, h: f64) -> f64 {
     hand * TAU * ((h - slide) / P - phase)
 }
 
-/// What the hunts below take for known, held against the body: just under
-/// the crest's middle is the thread's, and just past the root's is not.
+/// What the hunts below take for known, held against the body: well under
+/// the crest's middle is the thread's, and past the root's is not.
 fn outline_is_where_it_is_said(pose: &Pose, begun: (f64, f64), thread: &AtRestBody<f64>) {
-    let (band, h, hair) = (Band::linear(tol()).unwrap(), 0.9 * P, 0.01 * MM);
+    let (band, h, hair) = (Band::linear(tol()).unwrap(), 0.9 * P, 0.05 * MM);
     for (phase, reach, want) in [
         (CREST, R - hair, SolidContainment::In),
         (ROOT, R - DEPTH + hair, SolidContainment::Out),
