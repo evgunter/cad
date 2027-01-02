@@ -2,8 +2,9 @@
 id: a-lines-cone-graze-divides-by-the-vertexs-distance-which-reads-zero-through-the-apex
 kind: issue
 title: line_cone_read's graze bound divides by |q(vertex)|, zero for a segment on a line through the cone's apex: f64 decides through +inf, the box scalars read Invalid
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2027-01-02
 priority: P2
 cost: E
 ---
@@ -43,3 +44,11 @@ margin it does not make zero), or the arm says what it holds at the
 apex. A row with a segment on a line through the apex, at `f64` and
 `Interval`, that logs the same decision at both. Pattern for the fix:
 `curve_pair/pose.rs` `route`'s parallel margin (`boxfinish/pose-rate`).
+
+## Closed (2027-01-02)
+
+The graze's bound is gone with its quotient. The depth is the residual itself at
+a vertex on the run, so its zero is a touch and nothing is asked of it again. It
+is divided by the cone's factor at the run's nearest point to the vertex, which
+the apex's rung has shown to stand off the apex. The neighbour named above,
+`conic_quadric.rs`'s `apex_spread_bound`, is not touched.
