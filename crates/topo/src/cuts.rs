@@ -1589,6 +1589,8 @@ fn corner_holding<T: Decide + crate::props::AtRestPolicy>(
         let face = proven(&body.loops, lk, EntityId::Loop).face;
         let unread = || refused(face, CutTrouble::Disagree);
         let before = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
+        // question-mark: which — a corner's side with no departure is the corner's own, and it is
+        // refused below, whatever another corner holds.
         let side = |he| crate::validate::side(body, he, band)?.2;
         let bounds = side(he).zip(body.mate(before).and_then(side));
         let (out, back) = bounds.ok_or_else(unread)?;
