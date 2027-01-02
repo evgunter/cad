@@ -8850,3 +8850,6 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **The switch's deletion, its battery so far:** 45, 450, 110 and 54 documents. Five are lost, and in all five main's certificate is false by PR 9588's rule (a proof claims only what is true of every
   value that an enclosure holds). None is gained. 27 of 108 runs of the last set gave no result on either side, for time or memory. The times are equal where the machine was quiet.
 - PR 11974's fix pass runs as an agent of another lane, and so does the slit tip's unit: the account's limit keeps two sessions from starting.
+- 2027-01-02 21:10Z — **PR 11971's second run, decided by the orchestrator:** an operation is asked whole first. If it refuses, by whatever name, and the reduction has decided that a vertex parts a line, it is
+  asked once more with its lines parted. Over 185,888 drawn operations none of main's results is lost or changed, and 1,472 of the 5,209 refusals build. **The alternative** is to part first and ask whole only where that refuses. It leaves a box's record clean and
+  mends 107 results whose own contacts don't validate, and it is the better end state, since the whole run could go once 150 results that it can't build yet are cured. It changes 280 names meanwhile. A selftouch design row holds it. Easy to turn round, so not asked of Ev.
