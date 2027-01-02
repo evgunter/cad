@@ -63,15 +63,14 @@ the size can be cut in". A shank has no such gap, as its two bounds are `fit` ap
 **MINOR 1. Three wrong threads leave all rows green.** DEMONSTRATED by mutants
 of `thread.rs`, 8 of 8 rows passing:
 - a **left-handed** thread, as the author suspects;
-- **leaning flanks** (the root's flat moved a sixteenth of a pitch, about 24 and
-  36 degrees for 30 and 30), which the author does not name. An area by height
+- **leaning flanks** (the root's flat moved a sixteenth of a pitch, about 25 and
+  35 degrees for 30 and 30), which the author does not name. An area by height
   cannot see it, and both corners keep their radius;
 - a **tap out of place in z**: started at 0.3 or at 1.1 pitches for 0.6, or a
   fifth shorter than asked.
-No assertion of the call sees any of the three either. The body
-names only the depth as "not caught", and the guide says that the others "fail
-where the thread asked for is not on it". One row that checks points of the
-walls by angle and height would hold all three.
+No assertion of the call sees any of the three either. The body names only the
+depth as "not caught", and the guide says that the others "fail where the thread
+asked for is not on it". A row of wall points by angle and height would see all.
 
 **MINOR 2. Three bounds of the assertions are held by no row.** DEMONSTRATED,
 each survives: a shank's least diameter without the clearance; the most diameter
@@ -96,8 +95,7 @@ Nothing is to be rebound: the thread is not there. DEMONSTRATED (`p2_wrong.py`).
 before and after. DEMONSTRATED (`p11.py`).
 
 **MINOR 6. A chamfered end or mouth is refused, and the guide does not say so.**
-`crates/sweep/README.md` `[sweep.screw]` has it as
-*Not yet*. The guide lists the other limits and not this. The rim of a chamfered
+`[sweep.screw]` has it as *Not yet*. The guide lists the other limits and not this. The rim of a chamfered
 end would also fail the least diameter (4.8 for 5.95). DEMONSTRATED (`p6b.py`).
 
 **NOTE 1. A nut blank whose bore is revolved cannot be tapped from either face.**
@@ -108,8 +106,8 @@ tapped. DEMONSTRATED (`p12.py` to `p14.py`). Likely the kernel's and not this
 unit's, but I did not run it on main. I found no row for it.
 
 **NOTE 2. A hole's clearance may be negative with everything green**: -0.05, -0.3
-and -0.9 mm on an M6 all hold, and the bolt does not enter. A shank's is caught.
-So does a bar called as a hole at -0.05. DEMONSTRATED.
+and -0.9 mm on an M6 all hold, and the bolt does not enter. A bar called
+as a hole at -0.05 holds too. A shank's is caught. DEMONSTRATED.
 
 **NOTE 3. Two clearances add up.** The guide's stud and nut have 0.1 mm of play
 on the diameter and 0.058 mm along the axis. The guide states no play.
@@ -151,8 +149,8 @@ new rows here and no new code.
    Wrong arguments raise typed. Words: MAJOR 2, MINOR 5 and 6.
 9. **Held.** Opt 1, 1e-9, slower of two: rod 1.1 and 0.9 s, plate 2.7 and 2.1 s.
    Rod at 1e-6: 1.2 and 1.0 s. All below the body's figures. Tolerances: the
-   body's table reproduces in every cell, and its hole at 1e-6, which it did not
-   run, is refused in all 23. At 1e-11 all 46 hold.
+   body's table reproduces at 0.05 mm (0.1 not run), and the hole at 1e-6, which
+   it did not run, is refused in all 23. At 1e-11 all 46 hold.
 10. **Broken**: 16 mutants, 7 red. Survivors: left hand, leaning flanks, three of
     the tap's z and length, the shank's least, the most, the second corner, and
     `RING` at 0.51, which changes no thread within the bounds.
