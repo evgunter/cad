@@ -415,3 +415,55 @@ fn two_lofts_whose_walls_turn_along_the_edge_they_share_are_united() {
         meshes(what, &both);
     }
 }
+
+/// The block from `side` back, less `loft`, and the two united again in either
+/// order: the block whole, with a closed mesh.
+fn given_back(what: &str, side: f64, loft: &AtRestBody<f64>) -> [AtRestBody<f64>; 2] {
+    let tol = Tol::witness();
+    let block = block((-3.0, side), (-3.0, 3.0), (-1.0, 4.0));
+    let hollow = built(what, topo::subtract(&block, loft, tol));
+    let orders = [("", &hollow, loft), (", the loft first", loft, &hollow)];
+    let [whole, _] = orders.map(|(order, a, b)| {
+        let what = format!("{what}{order}");
+        let whole = built(&what, topo::union(a, b, tol));
+        holds(&what, &whole, 1, (3.0 + side) * 6.0 * 5.0);
+        assert_eq!(whole.faces().count(), 6, "{what}");
+        meshes(&what, &whole);
+        whole
+    });
+    [hollow, whole]
+}
+
+/// **A block a loft was cut from takes the loft back**, where the loft's
+/// widest edge lies in the block's side between flat walls, and is cut again
+/// as it was. Red where a wall's normal is not read at the edge's image.
+#[test]
+fn a_block_a_loft_was_cut_from_takes_it_back() {
+    for (what, widths) in [("the frustum", &[1.0, 1.4][..]), ("the belly", &BELLY)] {
+        let loft = lofted(widths, 1);
+        let [hollow, whole] = given_back(what, 1.4, &loft);
+        let again = built(what, topo::subtract(&whole, &loft, Tol::witness()));
+        let count = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count());
+        assert_eq!(count(&again), count(&hollow), "{what}, cut again");
+    }
+}
+
+/// The same between curved walls: a flare at its rim, and the degree-2 waist,
+/// which reaches the side at either end.
+#[test]
+fn a_block_takes_a_curved_loft_back() {
+    given_back("the flare", 1.4, &lofted(&[1.0, 1.1, 1.4], 2));
+    given_back("the waist", 1.4, &lofted(&WAIST, 2));
+}
+
+/// The same where the walls turn along the edge, so that the gap between
+/// them opens and narrows from one of its ends to the other.
+#[test]
+fn a_block_takes_a_loft_back_whose_walls_turn_along_the_edge() {
+    let turning = [
+        [(-1.0, -1.0), (0.5, -1.0), (0.8, 1.0), (-1.0, 1.0)],
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)],
+        [(-1.0, -1.0), (0.8, -1.0), (0.5, 1.0), (-1.0, 1.0)],
+    ];
+    given_back("the turning loft", 1.0, &lofted_through(&turning, 1));
+}

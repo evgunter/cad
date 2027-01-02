@@ -2051,7 +2051,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         let (a_in_loop, a_out_loop) = resolve_roles_geometric(
             (red, uncut),
             Operand::A,
-            b_pristine,
+            (a_pristine, b_pristine),
             c.a_face,
             (c.a_outer, c.a_ring),
             band,
@@ -2060,7 +2060,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         let (b_in_loop, b_out_loop) = resolve_roles_geometric(
             (red, uncut),
             Operand::B,
-            a_pristine,
+            (b_pristine, a_pristine),
             c.b_face,
             (c.b_outer, c.b_ring),
             band,
@@ -5517,21 +5517,29 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// What this question adds to the ladder is [`loop_roles`]: the two
 /// loops' regions flank the seam, so their sides are opposite.
 ///
-/// **A sliver along the other's slit reads Out**, where neither loop
+/// **A loop in the gap of the other's slit reads Out**, where neither loop
 /// reads a side and no witness met a limit, the one case [`loop_roles`]
 /// would refuse [`JoinError::SectionLoopUndecided`]; a limit keeps
-/// its refusal. Where the other solid
-/// glues away the face a slit or ring of its lies in, `side`'s face
-/// flush with it is cut along the slit's two edges, and one loop's
-/// regions are the slivers between them, faces of no area
-/// ([`sliver_along_a_slit`]). The ladder reads neither loop: the flush
-/// region lies on the other boundary, and a sliver has no interior. A
-/// slit is a gap of no width in its face, opening on the region between
+/// its refusal. Two poses come to such a loop, and the ladder reads neither
+/// loop of either, since the flush regions lie on the other boundary:
+/// - the other solid glues away the face a slit or ring of its lies in, and
+///   `side`'s face flush with it is cut along the slit's two edges, so one
+///   loop's regions are the slivers between them, faces of no area;
+/// - `side`'s edge lies along the slit, its two faces flush with the slit's
+///   two walls, as a cavity's own tool has them, and one loop runs out and
+///   back along the edge with no region beside it.
+///
+/// A slit is a gap of no width in its face, opening on the region between
 /// its two walls, which the other solid's material does not fill (tier
 /// 3: the material about the line is the two wedges, face | wall a and
-/// wall b | face). So the sliver, the face's piece across that gap,
-/// lies outside the other solid, and the flush region on the opposite
-/// side.
+/// wall b | face). So the loop, which holds no area across that gap, lies
+/// outside the other solid, and the flush region on the opposite side.
+///
+/// Two readings tell it, and neither covers the other. A sliver is read by the
+/// slit that it lies along, however the walls lean ([`sliver_along_a_slit`]).
+/// A loop with no region beside it has no slit to name, and is read by the
+/// material about its chords, where the direction out of `side`'s own material
+/// lies in the gap ([`lies_in_a_gap`]).
 ///
 /// Where the op keeps the sliver, the output stage pairs the slit's two
 /// walls across it into one edge ([`super::slit::merge_slivers`]); where
@@ -5549,7 +5557,7 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     (red, uncut): (&BooleanReduction<T>, UncutLoops),
     side: Operand,
-    other_pristine: &Indexed<'_, T>,
+    (own_pristine, other_pristine): (&Indexed<'_, T>, &Indexed<'_, T>),
     face: FaceKey,
     (outer, ring): (LoopKey, LoopKey),
     band: Band,
@@ -5594,6 +5602,14 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         if sliver_along_a_slit(red, side, face, ring)? {
             r = Against::Off(Strict::Out);
         } else if sliver_along_a_slit(red, side, face, outer)? {
+            o = Against::Off(Strict::Out);
+        }
+    }
+    if undecided(&o) && undecided(&r) {
+        let both = ((own_pristine, side), (other_pristine, side.other()));
+        if lies_in_a_gap(body, face, ring, both, band)? {
+            r = Against::Off(Strict::Out);
+        } else if lies_in_a_gap(body, face, outer, both, band)? {
             o = Against::Off(Strict::Out);
         }
     }
@@ -5649,6 +5665,106 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
         }
     }
     Ok(slit.is_some())
+}
+
+/// **Whether section loop `l` of null face `face`, a loop that holds no
+/// area, lies in the gap that a slit of the other operand's opens in its
+/// face**: nothing flanks it but slivers ([`super::slit::sliver_halves`]), or
+/// nothing at all, where both halves of each of its chords lie on `face`
+/// itself, and each of its chords lies in the gap ([`in_a_gap`]). A loop of no
+/// chord, a strut's scaffolding alone, is in none.
+fn lies_in_a_gap<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    face: FaceKey,
+    l: LoopKey,
+    both: (Of<'_, '_, T>, Of<'_, '_, T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let regions = region_faces(body, face, l)?;
+    if !regions
+        .into_iter()
+        .all(|f| super::slit::sliver_halves(body, f).is_some())
+    {
+        return Ok(false);
+    }
+    let mut chords = false;
+    for half in section_halves(body, l)? {
+        let record = body
+            .get_half_edge(half)
+            .ok_or(desync("section half no longer resolves"))?;
+        let edge = body.linked_edge(record.edge, crate::entity::EntityId::HalfEdge(half), "edge");
+        // A null edge has no carrier, and lies on neither boundary.
+        let Some(curve) = edge.certified() else {
+            continue;
+        };
+        // question-mark: not-a-search — every chord is asked, and one read in band is a no.
+        if !in_a_gap(curve, both, band)? {
+            return Ok(false);
+        }
+        chords = true;
+    }
+    Ok(chords)
+}
+
+/// An operand's pristine body, and which it is.
+type Of<'a, 'b, T> = (&'a Indexed<'b, T>, Operand);
+
+/// The sheets of `of`'s boundary that hold `q` ([`sheets_at`]), where one or
+/// two do: none where more do, `q` is at a corner, or one does not read.
+fn two_sheets_at<T: crate::props::AtRestPolicy>(
+    of: Of<'_, '_, T>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<Vec<Held<T::Value>>, BooleanError> {
+    let read = sheets_at((of.0, of.1), of.0.near().holding(q), q, 2, band)?;
+    Ok(read.ok().flatten().unwrap_or_default())
+}
+
+/// **Whether a chord lies in a gap between two wedges of the other operand's
+/// material**, read at the chord's middle ([`sheets_at`]): two edges of the
+/// other hold that point, and the direction that leaves this operand's own
+/// material there, and its opposite, each leave both wedges. The direction is
+/// the outward normal of the one face that holds the point, or the sum of the
+/// two faces' of the one edge that does.
+///
+/// Two wedges leave a gap on either side of them (tier 3). This operand's
+/// material fills the one or stands flush with it, and the chord's loop, which
+/// holds no area, is in the other. A gap that the direction does not lie in is
+/// not read here: a cavity that leans, one the operand's material fills past a
+/// wall, or one with a third wedge on the line.
+///
+/// One point speaks for the chord: its loop crosses no boundary, so it is on
+/// one side of the other operand from end to end.
+///
+/// A reading that refuses, or is in band, claims nothing: the loop then
+/// refuses [`JoinError::SectionLoopUndecided`].
+fn in_a_gap<T: crate::props::AtRestPolicy>(
+    chord: &geom_brep::EdgeCurve<T>,
+    (own, other): (Of<'_, '_, T>, Of<'_, '_, T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let (t0, t1) = chord.params();
+    let tm = geom::mid_param(t0, t1);
+    let (q, along) = (chord.carrier().eval(tm), chord.carrier().deriv(tm));
+    let extent = (along.norm() * (t1 - t0).abs()).without_tangent();
+    let away = match two_sheets_at(own, q, band)?[..] {
+        [Held::Face(n)] => n,
+        [
+            Held::Edge {
+                normals: [a, b], ..
+            },
+        ] => (a + b).normalize(),
+        _ => return Ok(false),
+    };
+    let wedges = two_sheets_at(other, q, band)?;
+    let two = matches!(wedges[..], [Held::Edge { .. }, Held::Edge { .. }]);
+    let leaves = |held: &Held<T::Value>| {
+        [away, -away]
+            .into_iter()
+            .all(|into| held_side(other.0, *held, into, extent, band) == Some(SideCode::Out))
+    };
+    Ok(two && wedges.iter().all(leaves))
 }
 
 /// **The side a section loop's regions leave its seam on**, where no
@@ -6127,7 +6243,7 @@ enum Held<V: geom_core::Real> {
 /// # Errors
 ///
 /// As [`sheets_at`].
-fn holding_side<T: geom_brep::ScalarLanes>(
+fn holding_side<T: crate::props::AtRestPolicy>(
     other: (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
@@ -6175,7 +6291,7 @@ type HeldRead<R> = Result<Option<R>, HoldingUnread>;
 /// - each face that holds `q` strictly inside, a spline face's normal
 ///   read at the in-trim foot the placement found ([`spline_held_normal`]);
 /// - each edge whose interior holds `q`, with both its faces' normals
-///   there ([`held_normal`]);
+///   there ([`edge_side_normal`]);
 /// - `Ok(None)` where `q` is at a corner, or more than `most` hold it;
 /// - the refusal, carried ([`HoldingUnread`]), where a placement or a
 ///   holding face's normal did not read.
@@ -6190,7 +6306,7 @@ type HeldRead<R> = Result<Option<R>, HoldingUnread>;
 ///
 /// Where the placement door answers that a face of `other` it walks is
 /// stale, as [`super::ops::place_witness`] does.
-fn sheets_at<T: geom_brep::ScalarLanes>(
+fn sheets_at<T: crate::props::AtRestPolicy>(
     (other, other_is): (&Body<T>, Operand),
     near: impl IntoIterator<Item = FaceKey>,
     q: Point3<T>,
@@ -6246,8 +6362,8 @@ fn sheets_at<T: geom_brep::ScalarLanes>(
         let mut normals = [Vec3::zero(); 2];
         for (n, side) in normals.iter_mut().zip([sides.plus, sides.minus]) {
             // question-mark: not-a-search — an edge's two faces: the wedge needs both normals.
-            match held_normal(other, side.face, q, band, HOLDER_GONE)? {
-                Ok(read) => *n = read.map(Real::without_tangent),
+            match edge_side_normal(other, edge, side, q, band)? {
+                Ok(read) => *n = read,
                 Err(why) => return Ok(Err(why)),
             }
         }
@@ -6299,6 +6415,65 @@ fn spline_held_normal<T: Decide>(
             | SplineNormalError::NotSpline
             | SplineNormalError::PendingChart,
         ) => Err(BooleanError::JoinDesync { what: HOLDER_GONE }),
+    }
+}
+
+/// **The outward normal at `q`, inside `edge`, of the face on one side of
+/// it**: a spline face's where the edge's image on its chart puts `q`
+/// ([`crate::edge_wedge::spline_image`]), any other's at the point
+/// ([`held_normal`]). A spline face with no image of the edge has no normal
+/// here ([`HoldingUnread::Spline`]). The census reads the same normal for a
+/// wedge's sheets (`census.rs`, the `normal` of `wedge`), off the image the
+/// face stores alone and at the edge's stored parameter; this one takes a
+/// derived image too, since a slit's edge may store none.
+///
+/// # Errors
+///
+/// As [`held_normal`].
+fn edge_side_normal<T: crate::props::AtRestPolicy>(
+    other: &Body<T>,
+    edge: EdgeKey,
+    side: crate::readback::EdgeSide,
+    q: Point3<T>,
+    band: Band,
+) -> Result<Result<Vec3<T::Value>, HoldingUnread>, BooleanError> {
+    use crate::face_normal::SplineNormalError;
+    use geom_brep::curve_pair::{Hit, Span};
+    let gone = BooleanError::JoinDesync { what: HOLDER_GONE };
+    let charted = other
+        .face(side.face)
+        .and_then(|f| f.surface().ok())
+        .is_some_and(|s| s.spline_chart().is_some());
+    if !charted {
+        let read = held_normal(other, side.face, q, band, HOLDER_GONE)?;
+        return Ok(read.map(|n| n.map(Real::without_tangent)));
+    }
+    let Some(curve) = other.edge(edge).and_then(|e| e.certified()) else {
+        return Err(gone);
+    };
+    let (t0, t1) = curve.params();
+    let hit = Span::new(curve.carrier(), (t0, t1)).contact(q, geom::mid_param(t0, t1), band);
+    let Ok(Some(Hit::On { t, .. })) = hit else {
+        return Ok(Err(HoldingUnread::Spline));
+    };
+    let Some(image) = crate::edge_wedge::spline_image(other, side.half_edge, band) else {
+        return Ok(Err(HoldingUnread::Spline));
+    };
+    let uv = image.eval(t);
+    match crate::face_normal::spline_outward_normal_on_image(
+        other,
+        side.face,
+        (uv.x, uv.y),
+        q,
+        band,
+    ) {
+        Ok(n) => Ok(Ok(n.vec().map(Real::without_tangent))),
+        Err(SplineNormalError::At(why)) => Ok(Err(HoldingUnread::Normal { why })),
+        Err(
+            SplineNormalError::StaleFace
+            | SplineNormalError::NotSpline
+            | SplineNormalError::PendingChart,
+        ) => Err(gone),
     }
 }
 
@@ -6852,6 +7027,118 @@ mod holding_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod gap_rows {
+    //! **A chord lies in a gap of the other operand by the material about
+    //! it** ([`super::in_a_gap`]): plans in `x` and `y` about the line at the
+    //! origin, which the prisms over them run along in `z`.
+
+    use super::super::Operand;
+    use super::in_a_gap;
+    use crate::Body;
+    use crate::face_boxes::Indexed;
+    use crate::test_support_fixtures::prism_z;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn over(plan: &[(f64, f64)]) -> Body<f64> {
+        prism_z::<f64>(plan, 0.0, 1.0, Tol::witness()).body
+    }
+
+    /// Prisms over these plans, in one body.
+    fn wedges(plans: &[[(f64, f64); 3]]) -> Body<f64> {
+        let mut plans = plans.iter().map(|plan| over(plan));
+        let mut body = plans.next().unwrap();
+        for more in plans {
+            crate::instance::graft_disjoint(&mut body, &more).unwrap();
+        }
+        body
+    }
+
+    /// A slab with a face through the line, whose outward normal is `(x, y)`.
+    fn slab((x, y): (f64, f64)) -> Body<f64> {
+        let n = Vec3::new(x, y, 0.0).normalize();
+        let at = |along: f64, out: f64| (out * n.x + along * n.y, out * n.y - along * n.x);
+        over(&[at(-2.0, -2.0), at(2.0, -2.0), at(2.0, 0.0), at(-2.0, 0.0)])
+    }
+
+    /// Whether the line lies in a gap of `other`, for `own`.
+    fn gap(own: &Body<f64>, other: &Body<f64>) -> bool {
+        let on = |p: Point3<f64>| p.x.abs().max(p.y.abs()) < 1e-12;
+        let line = other.edges().find_map(|(e, _)| {
+            let curve = other.edge(e)?.certified()?;
+            let (t0, t1) = curve.params();
+            let runs = on(curve.carrier().eval(t0)) && on(curve.carrier().eval(t1));
+            runs.then_some(curve)
+        });
+        let (own, other) = (Indexed::fresh(own, band()), Indexed::fresh(other, band()));
+        let both = ((&own, Operand::A), (&other, Operand::B));
+        in_a_gap(line.unwrap(), both, band()).unwrap()
+    }
+
+    const LEFT: [(f64, f64); 3] = [(0.0, 0.0), (-2.0, 0.0), (-2.0, -2.0)];
+    const RIGHT: [(f64, f64); 3] = [(0.0, 0.0), (2.0, -2.0), (2.0, 0.0)];
+    const OVER: [(f64, f64); 3] = [(0.0, 0.0), (1.0, 2.0), (-1.0, 2.0)];
+    const UNDER: [(f64, f64); 3] = [(0.0, 0.0), (-1.0, -2.0), (1.0, -2.0)];
+
+    /// A slit opens on a cavity below it: its own tool below, and a slab laid
+    /// on the face above it.
+    #[test]
+    fn a_slit_is_a_gap_to_its_tool_and_to_a_slab_on_it() {
+        let slit = wedges(&[LEFT, RIGHT]);
+        assert!(gap(&over(&[(0.0, 0.0), (-1.0, -1.0), (1.0, -1.0)]), &slit));
+        assert!(gap(&slab((0.0, -1.0)), &slit));
+    }
+
+    /// Material over and under the line, and none to the left and right of
+    /// it: a face that leaves it to either side is in a gap, and one that
+    /// faces the material is in none. Red where one direction alone is asked, or
+    /// one wedge alone.
+    #[test]
+    fn material_before_a_face_is_no_gap() {
+        let parted = wedges(&[OVER, UNDER]);
+        for x in [1.0, -1.0] {
+            assert!(gap(&slab((x, 0.0)), &parted), "x {x}");
+            assert!(!gap(&slab((0.0, x)), &parted), "y {x}");
+        }
+        // The one way is free of both, and the other goes into one of them.
+        assert!(!gap(&slab((0.0, -1.0)), &wedges(&[OVER, RIGHT])));
+        // One wedge alone, before the face or behind it.
+        for one in [OVER, UNDER] {
+            assert!(!gap(&slab((0.0, 1.0)), &wedges(&[one])));
+        }
+    }
+
+    /// A direction along a wall, or in band of it to either side, claims
+    /// none; a tenth past it is in the gap, and a tenth short of it in the
+    /// material.
+    #[test]
+    fn a_direction_in_band_of_a_wall_claims_no_gap() {
+        let parted = wedges(&[OVER, UNDER]);
+        let off = 0.5 * (band().zero() + band().escalate());
+        let along = |turn: f64| slab((1.0 + turn * 2.0, 2.0 - turn));
+        for (turn, want) in [
+            (0.1, true),
+            (off, false),
+            (0.0, false),
+            (-off, false),
+            (-0.1, false),
+        ] {
+            assert_eq!(gap(&along(turn), &parted), want, "turned by {turn}");
+        }
+    }
+
+    /// One wedge has no second to leave a gap to.
+    #[test]
+    fn one_wedge_leaves_no_gap() {
+        assert!(!gap(&slab((0.0, -1.0)), &wedges(&[RIGHT])));
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod wedge_side_rows {
     //! **A point on the other body's edge reads a direction against the
@@ -7130,14 +7417,8 @@ fn region_faces<T: Decide>(
     Ok(out)
 }
 
-/// Each half-edge of section loop `l` of null face `face` as its mate
-/// and the region face that mate bounds, in loop order; a mate on `face`
-/// itself is left out.
-fn region_halves<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    l: LoopKey,
-) -> Result<Vec<(HalfEdgeKey, FaceKey)>, BooleanError> {
+/// The half-edges of section loop `l`, in loop order.
+fn section_halves<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<HalfEdgeKey>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body
@@ -7147,11 +7428,21 @@ fn region_halves<T: Decide>(
     else {
         return Err(desync("completed section loop is empty"));
     };
+    body.loop_cycle(first)
+        .ok_or(desync("completed section loop not walkable"))
+}
+
+/// Each half-edge of section loop `l` of null face `face` as its mate
+/// and the region face that mate bounds, in loop order; a mate on `face`
+/// itself is left out.
+fn region_halves<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    l: LoopKey,
+) -> Result<Vec<(HalfEdgeKey, FaceKey)>, BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
     let mut out = Vec::new();
-    for ch in body
-        .loop_cycle(first)
-        .ok_or(desync("completed section loop not walkable"))?
-    {
+    for ch in section_halves(body, l)? {
         let mate = body.mate(ch).ok_or(desync("section half has no mate"))?;
         let region_loop = body
             .get_half_edge(mate)

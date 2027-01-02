@@ -306,3 +306,34 @@ impl Piece {
         })
     }
 }
+
+#[cfg(test)]
+mod piece_rows {
+    use super::Piece;
+    use geom_core::{Interval, Point3, Vec3};
+
+    /// **Two sheets are apart where their turn has one sign about both
+    /// tangents**, and not where it changes sign from the one tangent to the
+    /// other: the run's direction may be either, so the sheets may cross. Red
+    /// where one tangent alone is asked.
+    #[test]
+    fn a_turn_is_asked_about_both_tangents() {
+        let v = |x, y, z| Vec3::new(x, y, z).map(<Interval as geom_core::Real>::from_f64);
+        let piece = |along, sheet| Piece {
+            at: Point3::origin(),
+            along,
+            sheets: [(sheet, true); 2],
+        };
+        // The two sheets' cross product is `(-1, 0, 1/4)`.
+        let (one, two) = (v(0.0, 1.0, 0.0), v(-0.25, 1.0, -1.0));
+        let up = v(0.0, 0.0, 1.0);
+        for (what, leaning, apart) in [
+            ("one sign about both", v(0.125, 0.0, 1.0), true),
+            ("the sign changes between them", v(0.5, 0.0, 1.0), false),
+        ] {
+            let (a, b) = (piece(up, one), piece(leaning, two));
+            assert_eq!(a.sheets_apart(&b), apart, "{what}");
+            assert_eq!(b.sheets_apart(&a), apart, "{what}, the other first");
+        }
+    }
+}

@@ -2080,8 +2080,11 @@ fn twins<T: crate::props::AtRestPolicy>(
         .collect()
 }
 
-/// Whether edge `x` runs between the two points edge `e` does, each of its
-/// ends decided at another of `e`'s.
+/// Whether each end of edge `x` is decided at one of edge `e`'s. For a straight
+/// `x`, which is all that [`twins`] keeps, those are `e`'s two ends and not one
+/// twice, since no edge is certified that is not longer than the band
+/// ([`geom_brep::CertifyError::IntervalNotForward`]). A closed `x` has one
+/// vertex for both its ends, and may stand at one of `e`'s.
 fn ends_at_the_ends_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     x: EdgeKey,
@@ -2092,15 +2095,14 @@ fn ends_at_the_ends_of<T: crate::props::AtRestPolicy>(
         return false;
     };
     let span = Span::new(&carrier, (t0, t1));
-    let end = |v: VertexKey| {
-        let at = crate::readback::vertex_point(body, v).ok()?;
-        match span.contact(at, geom::mid_param(t0, t1), band) {
-            Ok(Some(Hit::End(end))) => Some(end),
-            Ok(Some(Hit::On { .. }) | None) | Err(_) => None,
-        }
+    let at_an_end = |v: VertexKey| {
+        crate::readback::vertex_point(body, v).is_ok_and(|at| {
+            let met = span.contact(at, geom::mid_param(t0, t1), band);
+            matches!(met, Ok(Some(Hit::End(_))))
+        })
     };
     let (p, q) = crate::query::edge_ends(body, x);
-    matches!((end(p), end(q)), (Some(p), Some(q)) if p != q)
+    at_an_end(p) && at_an_end(q)
 }
 
 /// Every edge of `body` lying in faces that neither it nor one of its

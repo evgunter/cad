@@ -74,9 +74,9 @@
 //! them apart is below what a crossing is read at. No drawn body reaches it.
 //!
 //! No line reads a face that leaves the other boundary tangent to it, nor a
-//! spline face, whose normal no point of its edge gives. What sides those is
-//! a point of the inside: a flat face's, ahead of the lines, or a spline
-//! one's, after them. *Not yet*: a face of another curved kind that leaves
+//! spline face of the shell's own, whose normal no point of its edge gives.
+//! What sides those is a point of the inside: a flat face's, ahead of the
+//! lines, or a spline one's, after them. *Not yet*: a face of another curved kind that leaves
 //! the boundary tangent to it
 //! (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 //!

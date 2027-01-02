@@ -17,7 +17,7 @@ That body and the same prism again:
 | body less prism | the body | `CoincidentShell`, `Opposite`, on the prism's shell |
 | body ∩ prism, either order | nothing | the same |
 | prism less body | the prism | the same |
-| the union | the cube | `a-block-a-loft-was-cut-from-refuses-the-loft-back` |
+| the union | the cube | the cube |
 
 A clear box cavity and a box pocket answer the same operations rightly.
 
