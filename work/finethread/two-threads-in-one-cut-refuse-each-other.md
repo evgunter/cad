@@ -2,10 +2,11 @@
 id: two-threads-in-one-cut-refuse-each-other
 kind: issue
 title: Two threaded walls refuse each other wherever their boxes overlap, whether or not they meet
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P2
 cost: M
+branch: finethread/wall-clear-of-a-face
 ---
 
 The boolean gate asks `geom_brep::screw_stand::screw_stand` how a screw's

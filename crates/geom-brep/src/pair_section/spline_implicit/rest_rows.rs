@@ -461,10 +461,9 @@ enum StandOff {
     Escalates,
     /// Past the escalation bound: off the locus, definitely.
     Refuses,
-    /// Past the escalation bound on a moved wall: definitely off where
-    /// limb 1's best iterate reads as a foot, and otherwise undecided on
-    /// the iterate's straddle, the enclosure from zero to its distance
-    /// ([`stopped_short`]).
+    /// Past the escalation bound on a moved wall: definitely off where a
+    /// station's best iterate reads as a foot, and otherwise limb 2's own
+    /// refusal, which blames neither the carrier nor its image.
     PastTheBand,
 }
 
@@ -474,20 +473,6 @@ fn off_a_surface(read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
     matches!(
         read,
         Err(CertifyError::Incidence(r)) if matches!(r.read(), crate::IncidenceRead::Off(Some(_)))
-    )
-}
-
-/// Whether `read` refuses undecided on limb 1's straddle of a best
-/// iterate that is no foot: an escalation of the on-locus residual whose margin, at
-/// `f64`, is an enclosure, which only the straddle mints there.
-fn stopped_short(read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
-    matches!(
-        read,
-        Err(CertifyError::Escalated {
-            check: CertCheck::PlaneNurbsOnLocus,
-            cause,
-            ..
-        }) if cause.margin.kind() == geom_core::MarginKind::Enclosure
     )
 }
 
@@ -521,7 +506,16 @@ impl StandOff {
                     ))
                 ) || off_a_surface(read)
             }
-            Self::PastTheBand => Self::Refuses.holds(read) || stopped_short(read),
+            Self::PastTheBand => {
+                Self::Refuses.holds(read)
+                    || matches!(
+                        read,
+                        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
+                            limb: SsiLimb::HullValueChart | SsiLimb::HullSupChart,
+                            ..
+                        }))
+                    )
+            }
         }
     }
 }
@@ -530,8 +524,8 @@ impl StandOff {
 /// against a partner swollen, or a wall pushed out, by a multiple of ε
 /// certifies up to ε, escalates on the on-locus residual from there to
 /// ten ε, and refuses on it past that: definitely, or on a moved wall
-/// undecided where limb 1's best iterate is no foot ([`StandOff::PastTheBand`],
-/// DESIGN `[tolerance.recourse]` (iv)). The cylinder's arc is
+/// where no station's best iterate is a foot, at limb 2
+/// ([`StandOff::PastTheBand`], DESIGN `[tolerance.recourse]` (iv)). The cylinder's arc is
 /// read at seven multiples either side of both bounds; the sphere's at
 /// `s = 0.01`, whose certificates are the dearer,
 /// at the three nearest them. The wall is pushed along `y`, which is

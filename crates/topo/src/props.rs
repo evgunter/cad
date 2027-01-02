@@ -1849,11 +1849,9 @@ pub fn walk_cell_faces(
         .iter()
         .map(|face| face(CellRounds::Every(0)).map(run_of))
         .collect::<Result<_, _>>()?;
-    let mut spend = Spend::reading(
-        Budget::work(budget),
-        runs.iter().map(FaceRun::reading).sum(),
-    )
-    .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
+    let reading = runs.iter().map(FaceRun::reading).sum();
+    let mut spend = Spend::opened(Budget::work(budget), reading, reading)
+        .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
     let met = loop {
         if whole_width_len(&runs).is_ok_and(|width| width <= len) {
             break true;
@@ -1901,14 +1899,18 @@ pub(crate) struct Spend {
 }
 
 impl Spend {
-    /// **A question that has read the surface itself**, for `reading`,
-    /// under `budget` ([`Budget::with_reading`]), or the multiple the
-    /// door refuses.
-    #[cfg(any(test, feature = "test-support"))]
-    fn reading(budget: Budget, reading: usize) -> Result<Self, f64> {
+    /// **A question that has read the surface itself**, its unit `reading` and
+    /// the work that the reading took `spent`, under `budget`
+    /// ([`Budget::with_reading`]), or the multiple the door refuses.
+    ///
+    /// The reading takes more than its unit where a ring took rounds to be
+    /// decided. No budget refuses those, so they are allowed as they are spent,
+    /// and what is left to refine with does not depend on them.
+    fn opened(budget: Budget, reading: usize, spent: usize) -> Result<Self, f64> {
+        let past_the_unit = spent.saturating_sub(reading);
         Ok(Self {
-            budget: budget.with_reading(reading)?,
-            spent: reading,
+            budget: budget.with_reading(reading)?.saturating_add(past_the_unit),
+            spent,
         })
     }
 
@@ -2222,14 +2224,11 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
         let mut certificate = Self::of_runs(body, band, tol, quad, runs);
-        certificate.spend = Spend {
-            budget: budget
-                .with_reading(certificate.reading())
-                .map_err(|readings| MassPropsError::Budget { readings })?,
-            // The rounds that a ring took to be decided with it.
-            spent: (certificate.runs.iter())
-                .fold(0usize, |sum, run| sum.saturating_add(run.spent())),
-        };
+        // The rounds that a ring took to be decided with it.
+        let spent =
+            (certificate.runs.iter()).fold(0usize, |sum, run| sum.saturating_add(run.spent()));
+        certificate.spend = Spend::opened(budget, certificate.reading(), spent)
+            .map_err(|readings| MassPropsError::Budget { readings })?;
         Ok(certificate)
     }
 

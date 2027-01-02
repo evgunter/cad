@@ -1,9 +1,12 @@
 ---
 id: a-section-that-passes-a-cones-apex-within-microns-refuses-in-scattered-poses
 kind: issue
-title: "A section that passes a cone's apex within microns, just outside the region's ball, refuses TubeProbeSilent in scattered poses"
-status: open
+title: A section that passes a cone's apex within microns, just outside the region's ball, refuses TubeProbeSilent in scattered poses
+status: closed
 opened: 2027-01-02
+closed: 2027-01-02
+priority: P3
+cost: M
 ---
 
 Found by the review of PR 12424, whose head and main both refuse here and there
@@ -39,3 +42,11 @@ or not the partner goes through it.
 ## Done when
 
 The poses above are carried on one rule, and not by where a step lands.
+
+## Closed
+
+The cause is as read. The steps are graded beside each cone's apex that the section
+does not list as a node (`march::Apexes`), on the partner or off it. Both poses above
+are carried at ε 1e-9 and 1.37e-12, in both orders, and refuse with the grading out.
+Held by `an_apex_that_the_partner_misses_by_microns_is_passed`
+(`crates/geom-brep/tests/cone_pair_section.rs`).

@@ -2,11 +2,12 @@
 id: a-line-that-skims-a-threads-crest-is-read-turn-by-turn
 kind: issue
 title: A line that skims a thread's crest costs its turns, and is refused whole on a long rod
-status: open
+status: parked
 opened: 2026-12-26
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
+blocked_on: [12428]
 ---
 
 Found by the review of PR 10761 (its probe `cost`, on

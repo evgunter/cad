@@ -129,8 +129,9 @@ impl RoundWindow {
     ///
     /// Until its rings are decided a face has no enclosure, and no question
     /// about a surface has an answer without one for each of its faces. So no
-    /// budget refuses those rounds. They are spent all the same, and are no part
-    /// of the unit that a budget is a multiple of ([`LaneRun::first_cost`]): how
+    /// budget refuses those rounds: they are spent, and allowed past what a
+    /// budget is a multiple of ([`LaneRun::first_cost`]), which they are no part
+    /// of, since how
     /// many there are depends on how the surface is cut into faces. The
     /// kernel's own constant bounds them, a face at a time.
     #[must_use]

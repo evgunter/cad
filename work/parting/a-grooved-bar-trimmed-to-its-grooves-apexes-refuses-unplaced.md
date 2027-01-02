@@ -2,10 +2,11 @@
 id: a-grooved-bar-trimmed-to-its-grooves-apexes-refuses-unplaced
 kind: issue
 title: A stepped bar with grooves, trimmed to the height of their apexes, refuses EdgeInFace Unplaced in one of 30 drawn
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: parting/grooved-bar-trim
 ---
 
 What is left of `a-block-with-two-grooves-trimmed-to-their-apexes-refuses-shared`. Of the

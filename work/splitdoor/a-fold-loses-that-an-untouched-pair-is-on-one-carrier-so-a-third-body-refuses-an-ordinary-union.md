@@ -2,12 +2,13 @@
 id: a-fold-loses-that-an-untouched-pair-is-on-one-carrier-so-a-third-body-refuses-an-ordinary-union
 kind: issue
 title: A peg in a bore with interleaved seams unites as a pair, and refuses in every member order once any third body joins
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 refs: [10725]
 cost: M
 branch: splitdoor/fold-one-carrier
+closed: 2026-12-30
 ---
 
 Found by the review of PR 10725, and run again by that PR's lane on its head.
@@ -42,3 +43,17 @@ the step reads and does not act on.
 
 **Done** when the three bodies unite in every order at 20° and 60°, to the
 volume of the pair's union and the cube.
+
+## Closed (2026-12-30)
+
+PR 12103 fixed it, for a loft cut twice. A judgement now hands on each pair of
+faces that it showed apart on one carrier (`BooleanBody::parted`), and the
+fold's steps are given the fact (`nary::given_pairs`). The cause is the one
+read above.
+
+A merged face is told that it stands apart from a face only where every member
+face in it does, so nothing read is acted on over a face that it does not
+cover.
+
+PR 11536 pins this row's own poses, and four more, in
+`crates/sweep/tests/a_fold_knows_two_untouching_faces_are_on_one_carrier.rs`.

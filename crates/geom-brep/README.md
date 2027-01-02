@@ -131,6 +131,13 @@ it:
 2. **It lies on both surfaces between the samples.** The curve is put
    into the surface's equation, or, on a spline, compared with its image
    there. The whole result is bounded in certification arithmetic (C9).
+   On a spline the image is the chart's pcurve row, from the one image
+   function (below). **Limbs 1 and 2 on a spline chart are that row's
+   certificate** (C4). Its bound holds at the samples too, so there limb 1
+   is read only where the bound refuses, to tell the curve's miss from its
+   image's.
+   *Not yet*: the mint runs that proof a second time for the half-edge
+   (`work/ssi/a-half-edges-row-proves-again-what-its-edge-proved.md`).
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
@@ -155,6 +162,8 @@ no tube is needed (`intersect::tube_bounds`).
   bound, since a change below ε in the surfaces can move that curve much
   farther than ε, or remove it. The figure describes the pair and says
   nothing against the edge, so it is stated and nothing refuses on it.
+  So the distance certifies an edge and does not say where it is: its
+  selector does ("Edge descriptions").
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -232,9 +241,9 @@ its caller, and no stored hint.
 - The tube of such an edge is read lap by lap. *Not yet*: the part of a
   tube past a seam beside the edge is not read
   (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
-- *Not yet*: an image that runs out of its allowed refinement is to end
-  as a limit reached, and not as a fault of the edge (Ev, PR 8918)
-  (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+- An image that runs out of its allowed refinement ends as that bound
+  spent (`WallImageStop::Spent`), a limit of the kernel, and never as a
+  fault of the edge.
 
 ### Surface–surface intersection
 
@@ -321,7 +330,7 @@ accounting of the whole domain shows that none was missed.
   them.** The fitted curve holds none of the march's samples, and a span
   of it that misses them is halved. When limb 1 or 2 refuses, it names
   the spans it refused, and those are halved, with new samples where a
-  span has too few. Limb 3 reads its tube as one claim and names no
+  span has too few. On a spline chart those spans are limb 2's alone. Limb 3 reads its tube as one claim and names no
   span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
   with what each round of limbs 1 and 2 refused. The boxes that a branch
@@ -1955,11 +1964,12 @@ are derived from it.
 **Which curve of the two surfaces is it?** The description's *selector*
 says, and it depends on whether the curve is known in advance.
 
-- **Structural**: a closed form, such as the line where a plane meets a
-  cylinder, the circle where two coaxial surfaces meet, or a row of a
-  swept wall. A construction that knows the curve states it. An import
-  finds the same closed form from the same surfaces, so a native body
-  and its imported copy agree. The row along which a blend's band meets
+- **Structural**: a closed form, such as a line in two planes, the line
+  where a plane meets a cylinder, the circle where two coaxial surfaces
+  meet, or a row of a swept wall. It is stated by its image in each
+  chart, and no angle is read to choose it. A construction that knows
+  the curve states it. An import finds the same closed form from the
+  same surfaces, so a native body and its imported copy agree. The row along which a blend's band meets
   its support is one, named by the band and the support's place in its
   description (C7). *Not yet*: an import finds no such row.
 - **A witness**: a point on the branch, where the curve has to be found

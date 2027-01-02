@@ -146,21 +146,49 @@ fn every_op_with_a_small_ball_in_the_cap_measures() {
     }
 }
 
-/// A ball of radius 0.05 cut from the core at each of twelve places. At a
-/// coarse ε, 0.12: a smaller one's join reads a ring's turn in band there, at
-/// two of the places
-/// (`work/germ/a-small-ball-in-a-cap-escalates-its-ring-winding-in-the-join-at-1e-6.md`).
+/// A ball of radius 0.05 cut from the core at each of twelve places.
 #[test]
 fn a_small_ball_is_cut_from_the_cap_wherever_it_stands() {
-    let (core, volume, small) = (
-        core(),
-        core_volume(),
-        if tol().eps() > 1e-7 { 0.12 } else { 0.05 },
-    );
+    let (core, volume, small) = (core(), core_volume(), 0.05);
     let want = volume - lens_volume(1.0, small, 1.0);
     for place in 0..12 {
         let cut = topo::subtract(&core, &bead(small, place), tol());
         sound(&format!("at {place}"), cut, want);
+    }
+}
+
+/// **Rings take nothing off a budget.** The core meets 1024·ε within eight
+/// readings of itself, and so it does with six balls of radius 0.02 cut from
+/// its cap, whose rings take rounds past the reading to be decided.
+///
+/// Red where those rounds are spent out of the budget: eight readings are then
+/// used up before anything is refined.
+#[test]
+fn a_cap_with_many_rings_is_measured_within_the_same_budget() {
+    let bare = core();
+    let mut ringed = bare.clone();
+    let mut want = core_volume();
+    for i in 0..6 {
+        let turn = core::f64::consts::TAU * f64::from(i) / 6.0 + 0.1;
+        let at = Vec3::new(-1.0, OFF.0 + 0.2 * turn.cos(), OFF.1 + 0.2 * turn.sin()).normalize();
+        let ball = finished("the small ball", ball_poled_y(0.02, at, tol()), tol());
+        let cut = topo::subtract(&ringed, &ball, tol()).expect("it is cut");
+        ringed = cut.body().expect("one body").body.clone();
+        want -= lens_volume(1.0, 0.02, 1.0);
+    }
+    for (what, body, want) in [("bare", &bare, core_volume()), ("ringed", &ringed, want)] {
+        let question = topo::Question {
+            budget: topo::Budget::readings(8.0),
+            ..topo::test_support::pinned_resolution(tol())
+        };
+        let read = topo::mass_properties(body, tol(), question).expect("it is measured");
+        assert_eq!(read.stop, topo::Stop::Met, "{what}: {read:?}");
+        let (volume, pad) = (read.enclosure.volume, read.enclosure.volume_pad);
+        // The core's own volume is a sum of slices.
+        assert!(
+            (volume - want).abs() <= pad + 1e-8,
+            "{what}: {volume} ± {pad} for {want}"
+        );
     }
 }
 

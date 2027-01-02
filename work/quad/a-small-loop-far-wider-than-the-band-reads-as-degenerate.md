@@ -36,3 +36,7 @@ in `a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk`).
   lane's floor, which costs rounds that main does not spend.
 - Bound a short loop's length as tightly as its size: the bound sums sups of the
   speed over a fixed number of pieces.
+
+**Holes as well as discs** (the review of PR 11666, 2027-01-02, at 1e-6): 49 of
+240 caps drawn with up to three holes end `DegenerateFace`. No Boolean reached
+it there either.

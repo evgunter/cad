@@ -205,12 +205,9 @@ fn a_face_keeps_its_narrowest_area_apart_from_its_flux() {
     assert!((across(flux) - 2.0).abs() < 1e-12 && (across(area) - 0.5).abs() < 1e-12);
 }
 
-/// **A face that has moved is not read on from the area it held**: that is of
-/// the numbers it stored before.
-///
-/// Red where a rigid motion leaves the area it holds as it is.
-#[test]
-fn a_moved_faces_area_is_read_afresh() {
+/// The flat unit square as the walk reads it first: its flux exact, and its
+/// area in blocks.
+fn flat_square() -> FaceRun<f64> {
     use geom_brep::props::quad::{CellRounds, PatchNet, nurbs_patch_face_cells};
     use geom_core::spline::KnotVector;
     let side = KnotVector::bezier(1, (0.0, 1.0)).expect("a side");
@@ -229,14 +226,53 @@ fn a_moved_faces_area_is_read_afresh() {
     )
     .expect("a flat square");
     let cells = FaceCells::of(read);
-    let face = FaceRun::<f64> {
+    FaceRun {
         face: FaceKey::null(),
         contribution: cells.contribution(None),
         state: FaceState::Cells(Box::new(cells)),
         about: ReadAbout::Shell(Point3::origin()),
-    };
+    }
+}
+
+/// **A face that has moved is not read on from the area it held**: that is of
+/// the numbers it stored before.
+///
+/// Red where a rigid motion leaves the area it holds as it is.
+#[test]
+fn a_moved_faces_area_is_read_afresh() {
+    let face = flat_square();
     assert!(face.area().expect("an area").is_current());
     assert!(!face.reread().area().expect("an area").is_current());
+}
+
+/// **What a first reading spends holds the area it reads**, as the unit that a
+/// budget is a multiple of does: a face whose flux costs nothing and whose area
+/// does.
+///
+/// Red where either leaves the area out.
+#[test]
+fn a_first_reading_is_charged_the_area_it_reads() {
+    let face = flat_square();
+    let area = face.area().expect("an area").spent();
+    assert!(area > 0, "fixture: an area costs something");
+    assert_eq!((face.reading(), face.spent()), (area, area));
+}
+
+/// **What no budget refuses is allowed as it is spent.** A reading whose unit is
+/// 100 and whose rings took 250 more: a budget of 3 readings leaves two to
+/// refine with, one of 1 none, and a fixed 40 leaves 40, as they would with no
+/// ring.
+///
+/// Red where the rings' rounds are spent out of the budget, and where they are
+/// multiplied with the unit.
+#[test]
+fn a_rings_rounds_leave_a_budget_what_it_was() {
+    for spent in [100, 350] {
+        let left = |budget| Spend::opened(budget, 100, spent).expect("a budget").left();
+        assert_eq!(left(Budget::readings(3.0)), 200, "{spent} spent");
+        assert_eq!(left(Budget::readings(1.0)), 0, "{spent} spent");
+        assert_eq!(left(Budget::work(40)), 40, "{spent} spent");
+    }
 }
 
 /// **A face read again is read at the round its area was kept from**, where
