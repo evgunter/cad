@@ -993,7 +993,7 @@ fn a_wall_with_a_window_in_it_is_cut_again() {
 /// middle of a side does not tell.
 #[test]
 fn a_window_stands_where_it_is_cut_along_an_uneven_side() {
-    let corners = [(-2.6, -1.3), (2.3, -1.55), (2.05, 1.9), (-2.45, 1.65)]
+    let corners: [(f64, f64); 4] = [(-2.6, -1.3), (2.3, -1.55), (2.05, 1.9), (-2.45, 1.65)]
         .map(|(x, y)| (1.0e-3 * x, 1.0e-3 * y));
     // Each side with the axis is a triangle, and what the circle leaves of it
     // is a segment's triangle and two sectors beside it.
