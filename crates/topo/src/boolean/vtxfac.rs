@@ -2370,7 +2370,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                     why: super::NodeWhy::CoplanarCaps,
                 });
             }
-            let line = ra.normal.cross(rb.normal).normalize();
+            let line = caps_line_of(ra.normal, rb.normal);
             match decide(
                 VertexGlueRead::NodeCapLine,
                 Margin::levered(line.dot(normal), arm),
@@ -2842,6 +2842,18 @@ struct Rim<T: geom_core::Real> {
     halves: [(usize, Vec3<T>); 2],
     /// Whether the rim through the node is a straight ruling of its wall.
     straight: bool,
+}
+
+/// **The line two caps share**, along the cross of their outward normals.
+/// They are only decided more than a band apart, so the cross is taken of
+/// unit vectors ([`UnitVec3::cross`](geom_core::UnitVec3::cross)): taken of
+/// two vectors it is tilted by a roundoff over the caps' sine, and
+/// `VertexGlueRead::NodeCapLine` reads which way it runs. A cap's normal is its
+/// plane's stored axis, which `UnitVec3::along` answers bit for bit at a point
+/// scalar; at an enclosure it may widen it by a rounding.
+fn caps_line_of<T: geom_core::Real>(a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
+    let [a, b] = [a, b].map(geom_core::UnitVec3::along);
+    a.cross(b).normalize()
 }
 
 /// The two caps' line at a node with two rims, and whether it reads
@@ -4273,7 +4285,7 @@ fn germ_order<T: Decide>(
     let mut ties: Vec<[usize; 2]> = Vec::new();
     // Of germs `i` and `j` along one direction, whether `i` comes after
     // `j` clockwise.
-    let after = |i: usize, j: usize, why| -> Result<bool, BooleanError> {
+    let after = |i: usize, j: usize, line: &crate::star::OneLine| -> Result<bool, BooleanError> {
         if member[i] != member[j] {
             if ties.iter().flatten().any(|&k| k == i || k == j) {
                 return Err(BooleanError::PinchRaysInAFace {
@@ -4284,11 +4296,9 @@ fn germ_order<T: Decide>(
             ties.push([i, j]);
             return tie_breaks_after(germs, (i, j), normal, band);
         }
-        match curving(Turn { from: j, to: i }, germs[i].1.min(germs[j].1))? {
-            Some(Sign::Negative) => Ok(true),
-            Some(Sign::Positive) => Ok(false),
-            Some(Sign::Zero) | None => Err(BooleanError::from(why)),
-        }
+        let bends = curving(Turn { from: j, to: i }, germs[i].1.min(germs[j].1));
+        let turn = line.ordered_by(bends, BooleanError::from)?;
+        Ok(turn == geom_core::NonzeroSign::Negative)
     };
     let pair = |i: usize, j: usize, arm| {
         if member[i] == member[j] {
@@ -4596,18 +4606,23 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// with no node where that region stands clear of it (a frustum's virtual
 /// apex). Its callers read which from the section's nodes
 /// ([`super::node::apex_node`]).
+///
+/// Only a plane and a cone are asked for their section: a pair of two
+/// spline walls, or of one and an implicit partner, is held unread, and its
+/// reading is a march that answers nothing here.
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,
 ) -> bool {
-    matches!(
-        sections.held(a, b),
-        Some(Ok(section)) if matches!(
-            section.pose(),
-            geom_brep::PairPose::PlaneCone(pose)
-                if matches!(pose.section(), geom_brep::PlaneConeSection::ApexLinePair { .. })
+    super::join::plane_and_cone(a, b)
+        && matches!(
+            sections.held(a, b),
+            Some(Ok(section)) if matches!(
+                section.pose(),
+                geom_brep::PairPose::PlaneCone(pose)
+                    if matches!(pose.section(), geom_brep::PlaneConeSection::ApexLinePair { .. })
+            )
         )
-    )
 }
 
 /// A germ's direction with its lean, and its arm, as [`germ_order`]
@@ -6905,6 +6920,54 @@ mod tests {
             }
         }
         out
+    }
+
+    /// **Which way two caps' line runs is their stored normals' own answer**
+    /// ([`caps_line_of`]), against exact arithmetic on them: caps `3e-10`
+    /// apart, turned every way, about a node's normal their line stands
+    /// nearly square to. Red where the cross is taken of two vectors, which
+    /// reads one pose in ten or so the other way.
+    #[test]
+    fn two_near_parallel_caps_line_runs_the_way_exact_arithmetic_says() {
+        use geom_core::test_support::exact;
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            f64::from(u32::try_from(seed >> 32).unwrap()) / f64::from(u32::MAX) * 2.0 - 1.0
+        };
+        let (mut read, mut past) = (0, 0);
+        for _ in 0..2000 {
+            let mut way = || Vec3::new(draw(), draw(), draw()).normalize();
+            let (a, across) = (way(), way());
+            let across = across.cross(a).normalize();
+            // As a plane stores them.
+            let [a, b] = [a, a + across * 3e-10].map(|v| geom_core::UnitVec3::along(v).get());
+            // Their line is `a × across`, and the node's normal is square to
+            // it but for a lean both ways about it.
+            let line = a.cross(across).normalize();
+            let node = (way().cross(line).normalize() + line * (1e-7 * draw())).normalize();
+            let [x, y, n] = [a, b, node].map(|v| [v.x, v.y, v.z].map(exact));
+            let part = |i: usize, j: usize, k: usize| {
+                n[i].times(&x[j].times(&y[k]).minus(&x[k].times(&y[j])))
+            };
+            let truth = part(0, 1, 2).plus(&part(1, 2, 0)).plus(&part(2, 0, 1));
+            let up = truth.sign().is_gt();
+            let along = caps_line_of(a, b).dot(node);
+            // Nearer than this the line is square to the normal but for the
+            // rounding of a dot.
+            if along.abs() > 1e-14 {
+                read += 1;
+                assert_eq!(along > 0.0, up, "{a:?}, {b:?} against {node:?}: {along:e}");
+                past += usize::from((a.cross(b).normalize().dot(node) > 0.0) != up);
+            }
+        }
+        assert!(read > 1900, "{read}");
+        assert!(
+            past > 50,
+            "the poses part the two readings: {past} of {read}"
+        );
     }
 
     /// **A rim half's side of the partner's cap** is read off the caps'

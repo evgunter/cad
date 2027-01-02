@@ -161,7 +161,7 @@ dropped face only where it runs inside an arc of it.
   ([row](../../../../work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md));
 - an edge's class beside such a face is read by the whole corner
   (`vtxfac::cone_classes`,
-  [row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
+  [row](../../../../work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md));
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 

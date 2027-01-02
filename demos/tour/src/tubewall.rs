@@ -87,12 +87,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
+use pncad::document::{Coord, Dimension, Doc, Formula, Node, Recording, TargetAxis};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::sweep::{CavityOrigin, TubeWindow, tube_along_arc, tube_along_arc_hollow};
 use pncad::topo::Body;
 
+use crate::world::{evaluated, held_of, set_in_world, turn};
 use crate::{SceneBody, TourStop, View};
 
 // The spine, the window, the outer radius and the chord budget are
@@ -104,9 +107,6 @@ use crate::{SceneBody, TourStop, View};
 // `verbs_tubewall.rs`'s constants too, R for R and window for window.)
 use crate::scalar::axis_frame;
 use crate::tube::{DELTA as DELTA_ELBOW, MINOR as OUTER, R, T0, T1};
-use pncad::document::{
-    Coord, Dimension, Doc, DocEdit, Formula, Node, ProfileProgram, TargetAxis, apply,
-};
 
 /// The wall thickness — the one number the solid door has no seat for
 /// (`verbs_tubewall.rs::WALL`).
@@ -144,11 +144,12 @@ fn hollow(window: TubeWindow<f64>, tol: Tol) -> pncad::sweep::Revolved<f64> {
 /// about its own `z`, its window read from its own `x`; a quarter turn
 /// back about `x` carries that `z` onto `+y` and leaves `x` where it
 /// is.
-fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
+fn recipe_elbow(tol: Tol) -> Result<pncad::topo::AtRestBody<f64>, Box<dyn Error>> {
     let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a finite length");
     let ang = |v: f64| Formula::literal(v, Dimension::Angle).expect("a finite angle");
-    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-elbow", tol);
-    let node = Node::HollowTube {
+    let empty = Doc::empty_derived("hollow-elbow", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let tube = rec.insert(Node::HollowTube {
         major_radius: len(R),
         // Qualified because this module also holds the sweep door's
         // `TubeWindow`, a different type under the same name
@@ -159,33 +160,11 @@ fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
         },
         minor_radius: len(OUTER),
         wall: len(WALL),
-    };
-    // Inserted by hand: Rust's document authoring has no `Doc::insert`
-    // (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md).
-    let applied = apply(
-        &doc,
-        &DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        },
-        tol,
-    )
-    .expect("the edit applies");
-    doc = applied.doc;
-    let tube = applied.record.minted.expect("insert mints an id");
-    let placed = crate::world::in_world_by(
-        &doc,
-        tube,
-        vec![(
-            Coord::Spin(Some(TargetAxis::X)),
-            crate::world::turn(4, true),
-        )],
-        tol,
-    );
-    let ev = crate::world::evaluated(&placed.doc, tol);
-    crate::world::held_of(&ev, placed.placement, tol)
-        .at_f64()
-        .clone()
+    })?;
+    let back = vec![(Coord::spin(TargetAxis::X), turn(4, true))];
+    let placed = set_in_world(&mut rec, tube, back)?;
+    let ev = evaluated(rec.doc(), tol);
+    Ok(held_of(&ev, placed, tol).at_f64().clone())
 }
 
 /// Every torus wall's stored minor radius, as the body holds it.
@@ -370,7 +349,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     assert_eq!((ve, ee, fe), (8, 12, 6), "elbow census");
 
     // ---- the same elbow through the recipe: `Node::HollowTube` ----
-    let twin = recipe_elbow(tol);
+    let twin =
+        recipe_elbow(tol).unwrap_or_else(|err| panic!("the elbow's document is refused: {err}"));
     assert_intent_stored_bit_exact(&twin, "the recipe elbow");
     assert_eq!(
         (
