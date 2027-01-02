@@ -30,7 +30,7 @@
 //!   ([`SegmentCurve`]); if the first `mef` split a
 //!   face that still owns rings, the rings are re-homed by trilean
 //!   containment ([`crate::containment`] on a plane,
-//!   [`path_ring_side`] on a cylinder, a sphere, a cone, a torus or a
+//!   [`path_ring_side`] on a cylinder, a sphere, a spheroid, a cone, a torus or a
 //!   spline wall) +
 //!   [`Body::ring_move`](crate::construction::Construct::ring_move) — the `laringmv` step (lkemr/ring-placement
 //!   mirror site);
@@ -102,7 +102,8 @@
 //! section of two loops (a torus's) is first narrowed to the loop the
 //! chord's sites lie on. What reaches it is bounded upstream, not here:
 //! the boolean's planar side wires a cylinder, round or elliptic, a
-//! sphere, cone or torus partner, and the split's reduce refuses a sphere and a torus.
+//! sphere, spheroid, cone or torus partner, and the split's reduce refuses
+//! a sphere and a torus.
 //!
 //! A **self-loop chord** (both ends one vertex) is a one-site section
 //! loop's: a one-face closed wall cut across its one wrap edge, in the
@@ -574,8 +575,8 @@ pub enum JoinError {
     /// refused typed. The chord is minted in the curved face itself
     /// (`divided` is `wall`), or in a plane face against it (`divided`
     /// is [`geom::SurfaceKind::Plane`]). The chord layer serves a plane
-    /// against a cylinder, a sphere, a cone or a torus; every other curved
-    /// kind is unarmed.
+    /// against a cylinder, a sphere, a spheroid, a cone or a torus; every
+    /// other curved kind is unarmed.
     SectionUnarmed {
         /// The face being divided.
         face: FaceKey,
@@ -623,7 +624,7 @@ pub enum JoinError {
     },
     /// A ring whose island the ring lane does not read: on a curved face
     /// it winds an island, and re-homes a ring, on a cylinder wall's
-    /// chart and on a sphere, a cone, a torus or a spline wall by a
+    /// chart and on a sphere, a spheroid, a cone, a torus or a spline wall by a
     /// path's parity (a spline wall's island where its chord's midpoint
     /// and an outer-loop point have feet on the wall and its edges are
     /// the wall's certified sections, and a ring re-homed on one where
@@ -1843,7 +1844,7 @@ pub(crate) struct SectionConic<T: Real> {
     arcs: StatedCurve<T>,
     /// Whether the table stood this circle in for the plane's own
     /// section, square to the wall's axis by a Zero of its trilean
-    /// (`geom_brep::SectionPoseRead::PlaneCylinderRim`, `geom_brep::SectionPoseRead::PlaneConeNormal`, `geom_brep::SectionPoseRead::PlaneTorusNormal`): the
+    /// (`geom_brep::SectionPoseRead::PlaneCylinderRim`, `geom_brep::SectionPoseRead::PlaneSpheroidRim`, `geom_brep::SectionPoseRead::PlaneConeNormal`, `geom_brep::SectionPoseRead::PlaneTorusNormal`): the
     /// circle lies in the plane through `center` square to `normal`,
     /// which is the section plane only to within that Zero.
     square: bool,
@@ -2132,8 +2133,8 @@ pub(crate) struct WallReach<T: geom_core::Real> {
 /// what it did with the tangent arm.
 ///
 /// **Pair-general, not plane-first.** The arms wired today are
-/// plane×cylinder, plane×elliptic cylinder, plane×cone, plane×sphere
-/// and plane×torus (its
+/// plane×cylinder, plane×elliptic cylinder, plane×cone, plane×sphere,
+/// plane×spheroid and plane×torus (its
 /// meridian and concentric circles), and either order is accepted: the
 /// caller hands over the pair it has, and which member is the plane is
 /// this function's question rather than the caller's. A pair with no
@@ -2173,8 +2174,8 @@ fn section_case<T: Decide>(
         _ => {
             return Err(invariant(
                 "a chord's section pair has no plane — the C5 arms this lane reads are \
-                 plane×cylinder, plane×elliptic cylinder, plane×cone, plane×sphere and \
-                 plane×torus, and a curved×curved pair has no conic \
+                 plane×cylinder, plane×elliptic cylinder, plane×cone, plane×sphere, \
+                 plane×spheroid and plane×torus, and a curved×curved pair has no conic \
                  to take an arc of; refused typed rather than defaulted to a straight chord. A \
                  sphere pair never arrives here: the operation's section table carries it",
             ));
@@ -2242,6 +2243,20 @@ fn plane_wall_case<T: Decide>(
                 )
             })
     };
+    if let geom::Surface::Spheroid { .. } = wall {
+        return match geom_brep::plane_spheroid_section(plane_s, wall, band).map_err(table)? {
+            // Stood in on the spheroid's own axis, as a cylinder's rim is.
+            geom_brep::PlaneSpheroidSection::Parallel(c) => conic(c, true),
+            geom_brep::PlaneSpheroidSection::Aslant(c) => conic(c, false),
+            geom_brep::PlaneSpheroidSection::TangentPoint(_) => Err(invariant(
+                "tangent plane×spheroid germ pair under a minted chord — a touching \
+                 configuration, the typed frontier of the supported envelope",
+            )),
+            geom_brep::PlaneSpheroidSection::Empty => Err(invariant(
+                "empty plane×spheroid classification under a minted chord",
+            )),
+        };
+    }
     // The torus (C5's plane×torus arm): the meridian circles, the
     // concentric circles and the spiric ovals are two loops, a chord an
     // arc of the one its sites lie on, told apart by the section's
@@ -3709,6 +3724,7 @@ fn armed<T: Real>(wall: &geom::Surface<T>, face: FaceKey) -> Result<(), JoinErro
         geom::Surface::Cylinder { .. }
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Cone(_)
         | geom::Surface::Torus { .. } => Ok(()),
         _ => Err(JoinError::SectionUnarmed {
@@ -3755,10 +3771,10 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
         geom::Surface::Cylinder { .. }
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Cone(_)
         | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
         geom::Surface::Plane { .. }
-        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -4911,8 +4927,12 @@ impl<T: Decide> RingWall<'_, T> {
 
     /// The loop arc of a curve of the face held with its evidence
     /// ([`CertifiedArc`]): on an elliptic wall its image
-    /// ([`CertifiedArc::shrunk`]).
+    /// ([`CertifiedArc::shrunk`]). `None` on a spheroid, whose paths run on
+    /// its image sphere, where such a curve has no image.
     fn certified_arc(&self, arc: Option<CertifiedArc<T>>, band: Band) -> Option<LoopArc<T>> {
+        if let Carrier::Quadric(Quadric::Spheroid { .. }) = self.carrier {
+            return None;
+        }
         let arc = match self.shrunk {
             None => arc,
             Some(wall) => arc?.shrunk(&wall, band),
@@ -4952,7 +4972,10 @@ impl<T: Decide> RingWall<'_, T> {
 
 /// The loop arc of a closed-form edge on `quadric` over `params`; `None`
 /// on a carrier its loops do not carry: on a sphere a line, an ellipse
-/// or a spiric, on a cylinder or a cone a spiric, on a torus any but a
+/// or a spiric, on a spheroid any but a conic whose image is a circle to
+/// within the band (**`RingPathRead::ImageRound`**,
+/// [`crate::spheroid_region::ConicImage::miss`]), whose arc is the image's,
+/// where the paths run; on a cylinder or a cone a spiric, on a torus any but a
 /// meridian, a parallel ([`Quadric::torus_circle_arc`]) or a spiric oval
 /// ([`Quadric::torus_spiric_arc`]). A spline is read with its evidence
 /// of lying on the face ([`CertifiedArc`], [`run_loop_arcs`]), never here.
@@ -4972,6 +4995,16 @@ fn quadric_loop_arc<T: Decide>(
             quadric.torus_spiric_arc(carrier, params)
         }
         (Quadric::Torus { .. }, _) => quadric.torus_circle_arc(carrier, params, band)?,
+        (Quadric::Spheroid { onto }, _) => {
+            let Some(image) = crate::spheroid_region::conic_image(onto, carrier) else {
+                return Ok(None);
+            };
+            let miss = Margin::of(image.miss);
+            match decide(RingPathRead::ImageRound, miss, band).map_err(Escalation::erased)? {
+                Sign::Zero => LoopArc::of(&image.circle, params),
+                _ => None,
+            }
+        }
         _ => None,
     })
 }
@@ -5102,8 +5135,8 @@ fn loop_points<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<Point3<T>>, 
         .collect())
 }
 
-/// **The winding of a ring-lane island on a cylinder, a sphere, a cone, a
-/// torus or a spline face**,
+/// **The winding of a ring-lane island on a cylinder, a sphere, a
+/// spheroid, a cone, a torus or a spline face**,
 /// about the face's OUTWARD normal, read without a chart: whether the
 /// open run `h1 → h2` (`next` order, through `h2`), closed by `closing`
 /// (the chord from `h2`'s site back to `h1`'s; `None`, the straight
@@ -5233,7 +5266,7 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
         Some((_, Some(diag))) => Ok(Err(WindingMargin(diag))),
         _ => Err(JoinError::SectionInvariant {
             face,
-            what: "no outer-loop point of a cylinder, sphere, cone, torus or spline face reads \
+            what: "no outer-loop point of a cylinder, sphere, spheroid, cone, torus or spline face reads \
                    which side of a ring-lane island it is on (every path to the closing chord \
                    meets the island's boundary in the zero band)",
         }),
@@ -5316,8 +5349,8 @@ impl<T: Decide> IslandReading<T> {
             ) =>
             {
                 return Err(invariant(
-                    "a sphere, torus or spline ring run is closed by a straight chord (the \
-                     section lanes mint an arc on a sphere, a torus or a spline)",
+                    "a sphere, spheroid, torus or spline ring run is closed by a straight chord \
+                     (the section lanes mint an arc on each)",
                 ));
             }
             None => {
@@ -6162,7 +6195,7 @@ enum SideReading {
     Width,
 }
 
-/// [`ring_side`] on a cylinder, a sphere, a cone, a torus or a spline
+/// [`ring_side`] on a cylinder, a sphere, a spheroid, a cone, a torus or a spline
 /// face, without a chart: whether `ring` lies inside `newf`'s outer loop
 /// (the run a `mef` just walled off), read off that loop alone. A path
 /// ([`Carrier::paths`]) from a ring vertex to a point of one of the
@@ -7648,7 +7681,7 @@ impl ChordJoiner {
         }
         let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
         // How a ring's side is read: off the plane, or by a path on a
-        // cylinder, a sphere, a cone, a torus or a spline wall.
+        // cylinder, a sphere, a spheroid, a cone, a torus or a spline wall.
         let plane = match body
             .face(oldf)
             .ok_or_else(|| corrupt_face(oldf))?
@@ -9733,7 +9766,10 @@ mod section_case_pair_tests {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::JoinError;
-    use super::{SectionCase, SectionReach, WallReach, section_case};
+    use super::{
+        Quadric, SectionCase, SectionConic, SectionCurve, SectionEndReading, SectionReach,
+        WallReach, quadric_loop_arc, section_case, section_end_reading,
+    };
     use crate::entity::FaceKey;
 
     fn band() -> Band {
@@ -9796,6 +9832,75 @@ mod section_case_pair_tests {
             };
             let (sa, sb) = c.conic().semi_axes();
             assert!((sa - 1.0).abs() < 1e-12 && (sb - 1.0).abs() < 1e-12);
+        }
+    }
+
+    fn spheroid((a, c): (f64, f64)) -> geom::Surface<f64> {
+        geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        }
+    }
+
+    /// The plane `up` the axis whose normal leans `lean` off it.
+    fn leant(up: f64, lean: f64) -> geom::Surface<f64> {
+        geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, up),
+                Vec3::new(lean.sin(), 0.0, lean.cos()),
+                Vec3::new(lean.cos(), 0.0, -lean.sin()),
+            ),
+        }
+    }
+
+    /// The conic a leaning plane cuts in a spheroid.
+    fn cut(radii: (f64, f64), lean: f64) -> SectionConic<f64> {
+        let (plane, wall) = (leant(0.3 * radii.1, lean), spheroid(radii));
+        let f = FaceKey::default();
+        match section_case(f, band(), &plane, &wall, reach()).unwrap() {
+            SectionCase::Conic(c) => c,
+            _ => panic!("{radii:?}, {lean}: no conic"),
+        }
+    }
+
+    /// **A spheroid's section stands in for the plane's own only where the
+    /// table read the plane square to its axis**, and there a chord's refusal
+    /// is read as a stood-in circle's.
+    ///
+    /// Mutants: the parallel read as the plane's own section; an aslant
+    /// section read as stood in.
+    #[test]
+    fn a_spheroids_section_is_stood_in_only_square_to_its_axis() {
+        for radii in [(1.0, 1.5), (1.5, 1.0)] {
+            for (lean, want) in [
+                (0.0, SectionEndReading::SquareToAxis),
+                (0.5 * band().zero(), SectionEndReading::SquareToAxis),
+                (1e-3, SectionEndReading::OnPlane),
+                (0.7, SectionEndReading::OnPlane),
+            ] {
+                let read = section_end_reading(&SectionCurve::Conic(cut(radii, lean)));
+                assert_eq!(read, Some(want), "{radii:?}, {lean}");
+            }
+        }
+    }
+
+    /// **A spheroid's loop carries a conic of it and no other**, whose image
+    /// is no circle.
+    ///
+    /// Mutant: how far the image is from its circle not asked.
+    #[test]
+    fn a_spheroids_loop_carries_only_its_own_conics() {
+        for (radii, other) in [((1.0, 1.5), (1.0, 1.6)), ((1.5, 1.0), (1.6, 1.0))] {
+            let quadric = Quadric::of(&spheroid(radii)).unwrap();
+            for (of, want) in [(radii, true), (other, false)] {
+                let conic = cut(of, 0.7);
+                let arc = quadric_loop_arc(&quadric, &conic.carrier, (0.0, 1.0), band()).unwrap();
+                assert_eq!(arc.is_some(), want, "{radii:?}, of {of:?}");
+            }
         }
     }
 

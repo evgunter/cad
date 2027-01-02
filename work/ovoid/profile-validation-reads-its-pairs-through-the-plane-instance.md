@@ -135,23 +135,34 @@ makes the table again at `CAD_FUZZ_EFFORT=6`):
 | plate with a round bump | 30 | 60 | 30 | 60 | 0 | 37 |
 | oval of four smooth arcs | 0 | 60 | 0 | 60 | 0 | 3 |
 
-**An L turned and known to ± 0.1 is lost where `seg` clears it**, one in some sixty, and so is
-a turned rectangle that is narrow for its box: 0.23 by 0.059, known to ± 0.024, which a review
-drew. **The plane's reader is the one that loses them, so the switch does not mend it: it
-brings it.** Of 220 such L's, 21 are lost at ± 0.1, and 44 of 213 a fifth the size at ± 0.025; of
-3,000 drawn at ± 0.03 and less none is, and no rectangle of ordinary shape. What is left open is:
+**An L turned and known to ± 0.1 can be lost where `seg` clears it.** Of 3,000 drawn, `l` of 1
+to 2 m, `r` of 0.25 to 0.8 m and any turn, `seg` clears 2,821 and the reader leaves 94 of those
+open (the table's L's are of these sizes, half of them not turned). Narrower strips lose more.
+At ± 0.03 and less none of some 500 was lost, nor of 500 a fifth the size at ± 0.0075. Nor was any rectangle of ordinary shape; one
+narrow for its box, 0.23 by 0.059 known to ± 0.024, was, in a review's draws. **The plane's
+reader is the one that loses them, so the switch does not mend it: it brings it.** What those
+94 leave open, sides counted from the one at the start:
 
-- **two parallel sides**, whose distance reads from nought (`EdgePairPose::Offset`, and
-  `Overlap` past it). The distance is the length of a turned vector, each coordinate of which
-  holds the place and both sizes, and `seg` reads the same gap across one side's own
-  direction, where the rest cancels;
-- **a corner of two lines** (`geom::CarrierRead::Gap`), where a leg is short for the box.
+| pair | open at `EdgePairPose` | pairs |
+|---|---|---|
+| sides 2 and 4, parallel | `Tilt` 28, `Overlap` 16 | 44 |
+| sides 3 and 5, parallel | `Offset` | 36 |
+| sides 2 and 3, a corner | `Overlap` | 14 |
+| sides 3 and 4, a corner | `Overlap` | 2 |
 
-A turned rectangle is an everyday sketch, so the switch waits for this: `line_line` reads two
-lines' distance across the one, signed, as `seg` does.
+An L of 1.003 and 0.411 m, turned by 1.01, left its corner of 3 and 4 open at
+`geom::CarrierRead::Gap`. The distance of
+two parallel sides is read as the length of a turned vector, each coordinate of which holds the
+place and both sizes. `seg` reads the same gap across one side's own direction, where the rest
+cancels, and by the sides of a line that the other's ends are on, whichever way the overlap and
+the tilt read.
 
-*Not yet*: a lens of two arcs, and two segments that cross away from their corner, were
-not drawn over a box.
+A turned rectangle is an everyday sketch, so the switch waits for this: the reader asks which
+side of each line the other's ends are on, as `seg` does.
+
+*Not yet*: no row here draws a lens of two arcs over a box, or two segments that cross away
+from their corner. A review drew 5,000 pairs of circles and lines that share no end or both, and
+cleared some 2,000 with no crossing.
 
 **`seg`'s own kinds have the gap of the sharp corner, and a wider one.** Corners drawn off
 the axes, sizes of 0.4 m and more known to ± 1e-3 to ± 0.1. How many each clears:

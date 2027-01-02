@@ -612,8 +612,11 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// (module docs, "A refusal is read again from the spans").
     ///
     /// Two lines are asked first which side of each the other's ends are on
-    /// ([`parted_by_sides`]). Two circles are asked the other way round first, and two spans either way round, so
-    /// that which is named first does not decide whether the two answer.
+    /// ([`parted_by_sides`]). Two circles are asked the other way round first, and two
+    /// spans either way round, so that which is named first seldom decides whether the two
+    /// answer. It still may where one order leaves open a root of theirs beside a shared
+    /// vertex: that is a meeting found, and is not asked again. Drawn arcs of some hundred
+    /// zeros over a box of a few have done so.
     ///
     /// An answer from either drops what the carriers left open, but whether they
     /// are one curve, which it still says ([`whether_one_left_open`]).
