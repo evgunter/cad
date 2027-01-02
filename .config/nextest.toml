@@ -6982,7 +6982,7 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room)) |
   (binary_id(sweep::all) & test(=a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes)) |
   (binary_id(sweep::all) & test(=a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held)) |
-  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_across_a_rods_rim_keeps_its_corners) | test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners)) |
   (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_shallow_groove_shells_however_far_its_corners_slide)) |
   (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_corner_that_slides_off_its_edge_refuses)) |
   (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out)) |
