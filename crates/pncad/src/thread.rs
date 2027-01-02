@@ -17,8 +17,9 @@ use editor_core::{
     AssertionRelation, BodyRead, CapEnd, Claim, Coord, Dimension, DimensionError, EditError,
     EntityKind, Formula, FreeVar, LoopProgram, Mate, MateSense, MeasurePrimitive, Node, Operand,
     Placed, Pose2Def, ProfileDoc, ProfileProgram, ProfileVertexRef, ProgramStep, ProgramTarget,
-    RecipeNodeId, Recorded, Recording, RoleSeg, ScrewExtent, ScrewStance, Sensed, SketchAxis,
-    StableName, SweepMotion, ThreadLength, UnitSym, VarDecl, VarName, VarRef, band_rim,
+    RecipeNodeId, Recorded, Recording, RegionRef, RoleSeg, ScrewExtent, ScrewStance, Sensed,
+    SketchAxis, StableName, StepId, SweepMotion, ThreadLength, UnitSym, VarDecl, VarName, VarRef,
+    band_rim,
 };
 use geom_core::Tol;
 
@@ -182,8 +183,12 @@ impl Cutting<'_> {
 
     /// **The thread's own solid**, about the y axis from the origin up,
     /// its crest `crest` from the axis and `height` tall. It climbs to the
-    /// right.
-    fn screw(&mut self, crest: Sum, height: Sum) -> Result<RecipeNodeId, EditError> {
+    /// right. Answers the solid and the outline it is swept from.
+    fn screw(
+        &mut self,
+        crest: Sum,
+        height: Sum,
+    ) -> Result<(RecipeNodeId, RecipeNodeId), EditError> {
         let root = Sum {
             pitches: crest.pitches - DEPTH,
             ..crest
@@ -199,9 +204,9 @@ impl Cutting<'_> {
             false,
         )?;
         let (climb, tall) = (self.formula(pitches(1.0))?, self.formula(height)?);
-        let section = self.action.insert(Node::Path(outline))?.into();
-        self.action.insert(Node::Sweep {
-            section,
+        let outline = self.action.insert(Node::Path(outline))?;
+        let solid = self.action.insert(Node::Sweep {
+            section: outline.into(),
             motion: SweepMotion::Screw {
                 stance: ScrewStance::Around {
                     axis: upright().into(),
@@ -209,7 +214,8 @@ impl Cutting<'_> {
                 climb,
                 extent: ScrewExtent::Length(tall),
             },
-        })
+        })?;
+        Ok((solid, outline))
     }
 
     /// **The die**: a ring as far out as a shank of the size wants, less
@@ -244,7 +250,7 @@ impl Cutting<'_> {
             lengths: 1.0,
             ..pitches(PAST + 1.0)
         };
-        let screw = self.screw(crest, height)?;
+        let (screw, _) = self.screw(crest, height)?;
         let below = Sum {
             lengths: -1.0,
             ..pitches(-0.5)
@@ -277,12 +283,18 @@ impl Cutting<'_> {
             lengths: 1.0,
             ..pitches(PAST)
         };
-        let tap = self.screw(crest, height)?;
+        let (tap, outline) = self.screw(crest, height)?;
         // The tap climbs into the hole, so its first end faces out of it.
         let first = StableName {
             kind: EntityKind::Face,
             node: tap,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(
+                CapEnd::Start,
+                RegionRef::Drawn {
+                    step: self.step(outline, 0),
+                    member: Vec::new(),
+                },
+            )],
         };
         let first = Operand::select(Operand::output(tap, 0), vec![first]);
         let end = centre(first, Operand::output(tap, 1));
@@ -302,13 +314,19 @@ impl Cutting<'_> {
         }))
     }
 
+    /// The step `at` of the one loop or chain that `drawn` draws.
+    fn step(&self, drawn: RecipeNodeId, at: usize) -> StepId {
+        let Some(Node::Profile(program) | Node::Path(program)) = self.action.doc().node(drawn)
+        else {
+            unreachable!("the outline drawn above")
+        };
+        program.ids[0][at]
+    }
+
     /// The start of the step `at` of the one loop that `profile` draws.
     fn corner(&self, profile: RecipeNodeId, at: usize) -> ProfileVertexRef {
-        let Some(Node::Profile(drawn)) = self.action.doc().node(profile) else {
-            unreachable!("the profile drawn above")
-        };
         ProfileVertexRef::Piece {
-            step: drawn.ids[0][at],
+            step: self.step(profile, at),
             role: editor_core::PieceRole::Leg,
             member: Vec::new(),
         }

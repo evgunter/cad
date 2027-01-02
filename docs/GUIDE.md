@@ -2389,6 +2389,36 @@ assert abs(doc.eval(doc.parse_formula("screw.pitch")).in_unit(mm) - 0.75) < 1e-9
 A name that the table does not have refuses where the size is read, and
 the refusal lists the nearest threads that it has.
 
+**`Doc.thread` cuts a thread from a size in one call.** It takes the body,
+the flat face that the thread starts at, the round edge of that face, the
+size, how long the thread is and its clearance on the diameter. It writes
+ordinary nodes over formulas of those, and two assertions that the bar or
+the hole has a diameter that the size can be cut in.
+
+```python
+from pncad import *
+
+doc = Doc("a stud")
+threads, screw = VarName("threads"), VarName("screw")
+doc.apply(DocEdit.declare_var(threads, VarDecl.threads(ThreadTable.iso_metric_coarse())))
+doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M6")))
+radius = doc.parse_formula("screw.diameter / 2")
+bar = doc.insert(Node.extrude(doc.insert(Node.profile([circle((0 * mm, 0 * mm), radius)])), 12 * mm))
+
+built = evaluate(doc)
+flat, round_ = SurfaceKind.Plane, SurfaceKind.Cylinder
+ends = built.select_where(bar, Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(flat)])
+rims = built.select_where(bar, Selector.of(NamePat.of_kind(EntityKind.Edge)), [GeomPred.adjacent_kinds(flat, round_)])
+end, rim = ([name for name in names if "End" in name][0] for names in (ends, rims))
+
+stud = doc.thread(bar, end, rim, screw, length=5 * mm, fit=0.05 * mm)
+```
+
+Make `screw` an M8 and the bar, the thread and its clearance all follow.
+A threaded hole is the same call with `hole=True`, in a hole drilled
+between the thread's two diameters. A thread through a part is written
+longer than the part, so that no end of it lies in a face.
+
 ## 4. The rest of the documentation
 
 | Page | What it is for |

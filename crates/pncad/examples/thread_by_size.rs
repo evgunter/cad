@@ -20,7 +20,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, PieceRole, ProfileEdgeRef, RoleSeg};
+use pncad::select::{CapEnd, EntityKind, PieceRole, ProfileEdgeRef, RegionRef, RoleSeg};
 use pncad::thread::{DEPTH, Thread, Threaded, Threading, thread};
 
 const FIT: f64 = 0.05;
@@ -106,6 +106,10 @@ fn threaded(of: Threading, cap: CapEnd, length: f64) -> Threaded {
         role: PieceRole::Piece(0),
         member: Vec::new(),
     };
+    let region = RegionRef::Drawn {
+        step: drawn.ids[0][0],
+        member: Vec::new(),
+    };
     let name = |kind, seg| StableName {
         kind,
         node: solid,
@@ -118,7 +122,7 @@ fn threaded(of: Threading, cap: CapEnd, length: f64) -> Threaded {
     let cut = Thread {
         body: Operand::from(solid),
         of,
-        end: name(EntityKind::Face, RoleSeg::Cap(cap)),
+        end: name(EntityKind::Face, RoleSeg::Cap(cap, region)),
         rim: name(EntityKind::Edge, RoleSeg::RimEdge(cap, piece.into())),
         size: VarName::from_static("screw").into(),
         length: f(&format!("{long} mm")),
