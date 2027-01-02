@@ -1607,24 +1607,24 @@ impl<T: Decide> Run<T> {
         self.leaving[1 - toward][0].dir().get()
     }
 
-    /// Whether `p`, on its line, lies short of its end `toward`
-    /// (`FateRead::RunEnd`).
-    fn short_of(&self, p: Point3<T>, toward: usize, band: Band) -> Result<bool, BooleanError> {
-        let left = (self.points[toward] - p).dot(self.dir(toward));
-        let read = crate::validate::decide(FateRead::RunEnd, Margin::of(left), band)?;
-        Ok(read == Sign::Positive)
+    /// How far `p`, on its line, lies short of its end `toward`.
+    fn left(&self, p: Point3<T>, toward: usize) -> T {
+        (self.points[toward] - p).dot(self.dir(toward))
     }
 
-    /// **Whether `p` stands on its line, and short of its ends as `short` asks**
-    /// (`FateRead::RunStands`): each of them an end and whether `p` is to be short
-    /// of it. One that is decided against says no, whatever the others leave open:
-    /// a point clear past an end is not on the edge, however near its line it is.
-    /// No is said too of an edge that is no line. It is asked of an edge that is to
-    /// be laid, before the face holds it, where [`lies`] asks the division.
+    /// Whether `p`, on its line, lies short of its end `toward`.
+    fn short_of(&self, p: Point3<T>, toward: usize, band: Band) -> Result<bool, BooleanError> {
+        is_short(self.left(p, toward), band)
+    }
+
+    /// Whether `p` [`stands_on`] its line, and short of its ends as `short` asks:
+    /// each of them an end and whether `p` is to be short of it. No is said too of
+    /// an edge that is no line. It is asked of an edge that is to be laid, before
+    /// the face holds it, where [`lies`] asks the division.
     ///
     /// # Errors
     ///
-    /// None is decided against, and one reads in band.
+    /// [`stands_on`]'s.
     fn stands<const N: usize>(
         &self,
         p: Point3<T>,
@@ -1634,21 +1634,8 @@ impl<T: Decide> Run<T> {
         let Some(line) = self.curve.carrier().as_line() else {
             return Ok(false);
         };
-        let asked = core::iter::once(None).chain(short.into_iter().map(Some));
-        // any-climb: pin — wedges_a_gap_apart_and_in_band_of_one_line_build
-        geom_core::ladder::climb_every(
-            FateRead::RunStands,
-            asked,
-            |ask| match ask {
-                None => {
-                    let off = Margin::of(line.distance(p));
-                    let on = crate::validate::decide(FateRead::RunOn, off, band);
-                    on.map(|on| on == Sign::Zero).map_err(BooleanError::from)
-                }
-                Some((toward, short)) => self.short_of(p, toward, band).map(|is| is == short),
-            },
-            BooleanError::refusal,
-        )
+        let ends = short.map(|(toward, short)| (self.left(p, toward), short));
+        stands_on(&line, p, ends, band)
     }
 
     /// **How it leaves `p`, a point inside it, for its end `toward`**, by its
@@ -1671,6 +1658,49 @@ impl<T: Decide> Run<T> {
         let (ahead, _) = straight_corner(carrier, (t, (t0, t1)), onward, p, ends, from);
         Ok(([ahead.ray(); 2], t))
     }
+}
+
+/// Whether a point that lies `left` before an edge's end is short of it
+/// (`FateRead::RunEnd`).
+fn is_short<T: Decide>(left: T, band: Band) -> Result<bool, BooleanError> {
+    let read = crate::validate::decide(FateRead::RunEnd, Margin::of(left), band)?;
+    Ok(read == Sign::Positive)
+}
+
+/// **Whether `p` stands on the line of an edge, and beside its ends as asked**
+/// (`FateRead::RunStands`): `ends` are how far before an end it lies, and whether it
+/// is to be short of it. One of these that is decided against says no, whatever the
+/// others leave open: a point clear past an end is not on the edge, however near its
+/// line it is, and one clear off the line is not, wherever along it the edge ends.
+///
+/// Both partings of lines ask it: of the edges that divide a face that two solids
+/// share ([`part`]), and of one solid's edges in a face of the other
+/// ([`super::reduce::part_in_face`]). What a point in band means is for them to say.
+///
+/// # Errors
+///
+/// In band: none is decided against, and one is left open.
+pub(super) fn stands_on<T: Decide, const N: usize>(
+    line: &geom::Line<T>,
+    p: Point3<T>,
+    ends: [(T, bool); N],
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let asked = core::iter::once(None).chain(ends.into_iter().map(Some));
+    // any-climb: pin — wedges_a_gap_apart_and_in_band_of_one_line_build
+    geom_core::ladder::climb_every(
+        FateRead::RunStands,
+        asked,
+        |ask| match ask {
+            None => {
+                let off = Margin::of(line.distance(p));
+                let on = crate::validate::decide(FateRead::RunOn, off, band);
+                on.map(|on| on == Sign::Zero).map_err(BooleanError::from)
+            }
+            Some((left, short)) => is_short(left, band).map(|is| is == short),
+        },
+        BooleanError::refusal,
+    )
 }
 
 /// **Parts each kept line where another kept edge ends inside it**, so

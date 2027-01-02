@@ -433,6 +433,9 @@ failure-output = "immediate-final"
 #    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
 #    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
 #    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
+#    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_ridge_between_two_grooves_is_read_over_a_box_as_at_its_members (a 4-core cloud box, alone)
+#   1.2 and 3.3 s  sweep::all two_lines_of_one_solid_over_a_box (both rows; a 4-core cloud box, beside each other)
+#    4.4 s  topo boolean::reduce::parts_at_rows::a_box_of_ends_parts_an_edge_as_its_members_do (the hosted gate, beside other runs)
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
 #   0.53 s  text-outlines tests::a_damaged_font_never_panics
@@ -7189,7 +7192,9 @@ not (
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
-  (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
+  (binary_id(topo) & test(=boolean::reduce::parts_at_rows::a_box_of_ends_parts_an_edge_as_its_members_do)) |
+  (binary_id(sweep::all) & (test(=two_lines_of_one_solid_over_a_box::an_end_level_with_an_edge_on_another_line_leaves_nothing_open) | test(=two_lines_of_one_solid_over_a_box::a_box_whose_second_run_is_undecided_is_not_refused_for_its_members))) |
+  (binary_id(editor-core::all) & (test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves) | test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_ridge_between_two_grooves_is_read_over_a_box_as_at_its_members))) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_mirrored_seam_states_its_image_in_its_own_turn)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_turning_seam_splits_at_every_place_in_turn)) |
   (binary_id(topo) & test(=boolean::shared_run_rows::a_bar_trimmed_twice_holds_turned_what_it_holds_upright)) |

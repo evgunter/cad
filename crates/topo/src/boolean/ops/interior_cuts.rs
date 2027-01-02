@@ -10,7 +10,7 @@
 //! place: the sphere face is cut along a meridian of its own chart the
 //! loop crosses ([`super::SphereCutIn`], [`super::apply_cut_ins`]), and
 //! the pipeline re-enters once. The re-entered crossing layer meets the
-//! loop where it crosses the cut ([`super::Pass::CutIn`]), and the
+//! loop where it crosses the cut ([`super::Pass::cuts`]), and the
 //! output stage closes the cut ([`super::super::slit`], closing a cut).
 //!
 //! Against a plane or a sphere the loop is the carriers' one circle.
@@ -436,20 +436,20 @@ fn off_sections<T: Decide>(
 /// re-enters on them, or `None` where none is held: the op then does not
 /// cut in, and the guard's refusal stands. The closing reads no join
 /// chord along a cut ([`super::cuts_in_result`]), so each cut's meridian
-/// plane is chosen off every first-pass section on its face:
+/// plane is chosen off every section that the run which cuts found on its
+/// face:
 ///
 /// - **a circle's cut** runs in the first plane of [`meridian_turns`]
 ///   that meets the circle decidedly twice, leaves both crossings
 ///   decidedly on the cut's half-plane ([`meridian_chord`]), and is
-///   decidedly off every first-pass section's plane on the face. A
-///   first-pass section is read where the crossing layer met the cut face
-///   (`events`): a partner plane's own plane, or a partner sphere's
+///   decidedly off every such section's plane on the face. A section is
+///   read where the crossing layer met the cut face (`events`): a partner plane's own plane, or a partner sphere's
 ///   radical plane. Any other partner on a cut face (a cylinder, a cone, a
 ///   torus) is not read, and the op does not cut in. Where no turn clears
 ///   and one was read in band, the op escalates as that turn's reading;
 ///   only where every turn is decidedly blocked does it go on uncut;
 /// - **a loop's cut** runs in its own meridian (through its net's sum,
-///   [`loop_cut_in`]), off every first-pass section's plane on the face
+///   [`loop_cut_in`]), off every such section's plane on the face
 ///   as above, or the op does not cut in.
 ///
 /// Each cut is also turned off every other cut-in circle's plane on the
@@ -466,8 +466,8 @@ fn off_sections<T: Decide>(
 /// ([`super::super::slit::close_cuts`]): where it cannot, the op refuses
 /// with [`BooleanError::CutOutlineUndecided`].
 ///
-/// The meridians read the operands and the first pass, the same in
-/// either operand order.
+/// The meridians read the operands and the run that cuts them, the same
+/// in either operand order.
 ///
 /// # Errors
 ///
@@ -518,8 +518,8 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
             }
         };
         let (center, axis) = (frame.origin(), frame.axis().normalize());
-        // Each first-pass section's plane on the face, by a point of it
-        // and its unit normal.
+        // Each such section's plane on the face, by a point of it and its
+        // unit normal.
         let mut planes: Vec<(Point3<T>, Vec3<T>)> = Vec::new();
         for &(fa, fb) in events {
             let other = match cut.operand {

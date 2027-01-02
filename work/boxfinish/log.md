@@ -8357,6 +8357,7 @@ are inside, now none.
 - The gates of PRs 11872 and 11908 show main's reds alone so far. One is new today, from PR 11690, and has a
   row with OVOID: `work/ovoid/main-red-a-parallel-near-the-pole-winds-at-the-least-eps.md`.
 
+- 2026-12-28 — **Two grooves that leave a ridge build** (`a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges`, closed). An operation whose gate decides that sheets on a line pair against the material is done once more with the lines of one solid parted at each other's ends. The operation that builds the first time is what it was. Its names are a unit before it (`a-slab-less-a-tool-that-touches-itself-along-a-line-panics-or-refuses-its-names`, P0, closed). Left: `lump ∪ slab` at 1,392 lumps of the row's grid, and runs that turn back in band, which `a-run-on-one-line-with-no-tie-at-its-ends-refuses-under-some-orders-of-a-joins-segments` says how to reach.
 ## 2026-12-27 19:31Z — PRs 11908 and 11872 merged; the deletion has a real blocker
 
 - **PR 11872 merged**: a result meets its own operands again. Where no test point of a shell finds a side, the

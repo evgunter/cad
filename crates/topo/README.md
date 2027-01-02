@@ -1175,6 +1175,18 @@ how a touch is kept.
   that a tie says meet at one place may touch at another
   that the census could not read
   (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
+- **A boolean that refuses is done once more with its lines parted, where
+  there is one to part.** Two edges of one operand that run along each
+  other in a face of the other, and share no vertex, are then cut at each
+  other's ends (`boolean/reduce.rs`, `part_in_face`). What asks is a
+  decision, that a vertex stands inside such an edge, and never which
+  refusal it was. Where the second run builds, its result is the answer.
+  Where it refuses too, the first refusal speaks, and of the second all
+  that it left open stands on the record, so that a box is split and not
+  refused (`boolean/ops.rs`, `boolean_door`). *Not yet* one run with its
+  lines parted, which would leave the record of a box clean and refuses
+  some operations that build today
+  (`work/selftouch/which-lines-of-an-operand-need-parting-is-asked-before-the-first-run.md`)
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.

@@ -943,6 +943,10 @@ mod tube_rim_touch_rows;
 mod two_crossing_lofts_build;
 #[path = "two_leaning_blocks_are_split_as_flush_ones.rs"]
 mod two_leaning_blocks_are_split_as_flush_ones;
+#[path = "two_lines_of_one_solid_in_one_face.rs"]
+mod two_lines_of_one_solid_in_one_face;
+#[path = "two_lines_of_one_solid_over_a_box.rs"]
+mod two_lines_of_one_solid_over_a_box;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
 mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]

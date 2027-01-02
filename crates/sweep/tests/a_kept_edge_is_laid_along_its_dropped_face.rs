@@ -20,16 +20,16 @@ use topo::{AtRestBody, Body, BooleanBody, BooleanOp, BooleanResult, Cell, FaceKe
 
 /// Prisms along `x`, each a triangle from the line `y = 2, z = 1`, over a range
 /// of `x`.
-type Wedge = ([(f64, f64); 2], (f64, f64));
+pub(crate) type Wedge = ([(f64, f64); 2], (f64, f64));
 
 /// Through the slab's top.
-const CROSS: [(f64, f64); 2] = [(1.5, 1.5), (1.5, 0.5)];
+pub(crate) const CROSS: [(f64, f64); 2] = [(1.5, 1.5), (1.5, 0.5)];
 /// Below the slab's top, one side on it.
-const FLUSH: [(f64, f64); 2] = [(2.5, 0.5), (2.5, 1.0)];
+pub(crate) const FLUSH: [(f64, f64); 2] = [(2.5, 0.5), (2.5, 1.0)];
 /// The same on the other side of the line.
 const FLUSH_BACK: [(f64, f64); 2] = [(1.25, 1.0), (1.5, 0.5)];
 /// Through the slab's top on `FLUSH`'s side.
-const CROSS_AHEAD: [(f64, f64); 2] = [(2.75, 0.5), (2.75, 1.25)];
+pub(crate) const CROSS_AHEAD: [(f64, f64); 2] = [(2.75, 0.5), (2.75, 1.25)];
 
 /// What `op` builds, or nothing.
 #[track_caller]
@@ -100,7 +100,7 @@ fn held(built: &BooleanBody<f64>, swapped: bool) -> Vec<Vec<(usize, FaceKey)>> {
     faces
 }
 
-fn volume(body: &AtRestBody<f64>) -> f64 {
+pub(crate) fn volume(body: &AtRestBody<f64>) -> f64 {
     fixtures::pinned_volume("the solid", body, tol()).volume
 }
 
@@ -111,12 +111,12 @@ fn united(parts: impl IntoIterator<Item = AtRestBody<f64>>) -> AtRestBody<f64> {
 }
 
 /// The lump of `wedges`.
-fn lump(wedges: &[Wedge]) -> AtRestBody<f64> {
+pub(crate) fn lump(wedges: &[Wedge]) -> AtRestBody<f64> {
     let wedges = wedges.iter();
     united(wedges.map(|&([p, q], x)| prism(&[(2.0, 1.0), p, q], x)))
 }
 
-fn slab() -> AtRestBody<f64> {
+pub(crate) fn slab() -> AtRestBody<f64> {
     let outline = [(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)];
     prism(&outline, (-1.0, 5.0))
 }
@@ -124,7 +124,7 @@ fn slab() -> AtRestBody<f64> {
 /// `op` of `a` and `b` is of volume `owed`, none where that is nothing, to within
 /// what an edge moved by two band's zeros adds.
 #[track_caller]
-fn makes(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, owed: f64) {
+pub(crate) fn makes(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>, owed: f64) {
     let got = built(op, a, b).as_ref().map_or(0.0, volume);
     let near = (2.0 * tol().eps()).max(1e-9);
     assert!((got - owed).abs() < near, "{op:?}: {got}, owed {owed}");

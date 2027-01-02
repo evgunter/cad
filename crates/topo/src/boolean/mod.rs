@@ -4257,6 +4257,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// Each edge that bounds a face settled one carrier with a face of the
     /// other operand ([`riding_edges`]).
     pub(in crate::boolean) riding: Vec<RidingEdge>,
+    /// Whether a line of an operand was parted in a face of the other
+    /// ([`reduce::part_in_face`]).
+    pub(in crate::boolean) parts_a_line: bool,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(in crate::boolean) mints: Mints,
@@ -9162,7 +9165,8 @@ where
         &Indexed::finished(b_operand, band),
     );
     let decls = &*glue::decided_glue(a, b, &none, band)?;
-    boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)
+    let whole = InFaceLines::Whole;
+    boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, whole, tol)
 }
 
 /// `operand`'s working clone, every shell under one solid: the reduction,
@@ -9289,6 +9293,7 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
         strategy,
         [&ab_knobs, &ba_knobs],
         [Some(&mut ab), Some(&mut ba)],
+        InFaceLines::Whole,
         tol,
     )?;
     Ok((ab, ba))
@@ -9340,6 +9345,7 @@ pub fn sweep_split(
         SweepStrategy::Realized,
         [&knobs, &knobs],
         [Some(&mut ab), Some(&mut ba)],
+        InFaceLines::Whole,
         tol,
     )?;
     Ok((a, b, ab, ba))
@@ -9385,6 +9391,7 @@ pub fn sweep_records(
         strategy,
         [&knobs, &knobs],
         [None, None],
+        InFaceLines::Whole,
         tol,
     )?;
     let sizes = [
@@ -9423,7 +9430,7 @@ pub(in crate::boolean) fn through_the_join(
             &Indexed::fresh(b, band),
             &Glue::none(),
             SweepStrategy::Realized,
-            &ops::Pass::First,
+            &ops::Pass::FIRST,
             tol,
         )? {
             ops::Joined::Answered(_) => None,
@@ -9477,7 +9484,9 @@ pub(in crate::boolean) fn join_refusal(
     let none = Glue::none();
     let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let decls = &*glue::decided_glue(a, b, &none, band)?;
-    let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
+    let whole = InFaceLines::Whole;
+    let mut red =
+        boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, whole, tol)?;
     if red.null_pairs.is_empty() {
         return Ok(None);
     }
@@ -9523,6 +9532,16 @@ const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSit
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
 
+/// How the reduction takes the edges of one operand that run along each other in
+/// one face of the other ([`ops::Pass`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::boolean) enum InFaceLines {
+    /// Each edge whole.
+    Whole,
+    /// Each parted at the others' ends ([`reduce::part_in_face`]).
+    Parted,
+}
+
 /// [`boolean_reduce`] with an explicit [`SweepStrategy`] —
 /// the idealized/realized door (PERF-PLAN §4.4): production always
 /// runs `Realized`; the differential suite runs both and pins
@@ -9537,6 +9556,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     b_indexed: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
+    lines: InFaceLines,
     tol: Tol,
 ) -> Result<BooleanReduction<T>, BooleanError> {
     let band = Band::linear(tol)?;
@@ -9634,10 +9654,12 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         strategy,
         [&over_b, &over_a],
         [None, None],
+        lines,
         tol,
     )?;
     let riding = riding_edges([&a, &b], &coincident);
     let mut mints = core::mem::take(&mut acc.splits);
+    let parts_a_line = acc.parts_a_line;
     let node_tags = acc.take_nodes();
     let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
@@ -10407,6 +10429,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         crossed,
         coincident,
         riding,
+        parts_a_line,
         mints,
         edge_classes,
         shared_rims,

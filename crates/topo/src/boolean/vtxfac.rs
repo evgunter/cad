@@ -4265,7 +4265,8 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
 /// - of different pierces (`member`), two cones touching along a ray in
 ///   the face: each cone's run keeps its own side of the ray, so the two
 ///   take the order in which their runs' chords nest
-///   ([`tie_breaks_after`]). A third germ on that ray has no such order,
+///   ([`tie_breaks_after`]), and where both runs go straight through along
+///   one line, the order that keeps them apart. A third germ on that ray has no such order,
 ///   and refuses [`BooleanError::PinchRaysInAFace`] (`site`: the
 ///   piercing operand and the face).
 ///
@@ -4347,6 +4348,14 @@ struct Turn {
 /// after `j` clockwise: where `i`'s partner (the other germ of its run)
 /// lies nearer clockwise from the shared direction than `j`'s. Then
 /// `i`'s chord nests inside `j`'s; the other order would cross them.
+///
+/// **Where the partners tie as well**, both runs go through the vertex along one
+/// line, and nothing measured orders them. What they hold does: a run turns
+/// clockwise from its start germ to its end, so where the one starts and the other
+/// ends along one direction, the two lie on either side of the line, and the one
+/// that ends there comes first. The germs stand at one vertex, the ring's, and
+/// which of a run's two each is was fixed when it was minted. Two that start along
+/// one direction hold one side both, and have no order.
 fn tie_breaks_after<T: Decide>(
     germs: &[(Leaned<T>, geom_core::Lever<T>)],
     (i, j): (usize, usize),
@@ -4356,7 +4365,15 @@ fn tie_breaks_after<T: Decide>(
     let (at, at_arm) = germs[i];
     let ((pi, pi_arm), (pj, pj_arm)) = (germs[i ^ 1], germs[j ^ 1]);
     let arm = at_arm.min(pi_arm).min(pj_arm);
-    super::insert::strut_order((at, arm), normal, (pi, pj), arm, || Ok(None), band)
+    // `2r` starts run `r`, and `2r + 1` ends it.
+    let sides = || {
+        Ok(match (i % 2, j % 2) {
+            (0, 1) => Some(Sign::Negative),
+            (1, 0) => Some(Sign::Positive),
+            _ => None,
+        })
+    };
+    super::insert::strut_order((at, arm), normal, (pi, pj), arm, sides, band)
 }
 
 /// **The refusal of a flat sector whose pair the glue door did not

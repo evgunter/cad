@@ -2,11 +2,11 @@
 id: a-run-on-one-line-with-no-tie-at-its-ends-refuses-under-some-orders-of-a-joins-segments
 kind: issue
 title: A ring's run that goes back along one line past an end of its chord, with no tie at the other, refuses, and whether a join meets one follows its order
-status: parked
+status: open
 opened: 2026-12-25
 priority: P1
 cost: M
-blocked_on: [a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges]
+blocked_on: []
 ---
 
 **Found** driving 1,803 chains of five or six wedges, united in turn and then taken with a slab, on main at 838908d89d and with PR 11156 and PR 11167. Two unions that main builds refuse there, both `LoopTurnRead::Turn` in band with a margin of 0.0, on
@@ -84,3 +84,23 @@ of the `wlong` seeds. In other orders 20 of them build one body, and 13 meet oth
 **First step**: the 33 on that row's commit. The harness and the documents are on
 `boxfinish/probe-parted-collinear` at e1f8da17b1e: `crates/sweep/examples/review_join_order.rs` (`rows 0 0 30`, and
 `wlong <seed> <seed + 1> 12`), the seeds in `probe/parted/run33.sh`, and `probe/parted/pv.py` for the volumes.
+
+## What it needs (2026-12-27)
+
+**The parting in the join is there, and it does not reach these**: with the harness above, 13 `wlong`
+seeds and 12 orders of each, one operation of `slab ∖ lump` more builds than on main (seed 623, by
+volume), nine still refuse on `LoopTurn` and one on another open reading.
+
+**Parting the lines cures it, and nothing asks for the parting yet.** All these lumps hold edges of
+their own that run along each other in the slab's top and share no vertex. With those parted at each
+other's ends before the join (`boolean/reduce.rs`, `part_in_face`), no `LoopTurn` refusal is left in 15
+`wlong` seeds (461, 818, 1449, 1682, 1979, 10023, 10048, 10277, 11101, 11388, 11429, 11841, 11967, 1609
+and 623), where there were 725 over 30 drawn orders of each operation, and no operation's answer
+hangs on its order.
+
+An operation is done again with its lines parted only where its gate has *decided* that the sheets on a
+line pair against the material (`boolean/ops.rs`, `boolean_door`). Here the refusal is an escalation:
+the run's turn reads in band, at an exact zero. Over a box an escalation says to split, so it may start
+nothing. What is needed is the finding stated as decided: that the run goes back along one line, which
+its edges lying on one line say with no turn measured. That finding could then ask for the parting as
+the gate's does.

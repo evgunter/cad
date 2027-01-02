@@ -1622,9 +1622,27 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
     }
 }
 
-/// [`boolean_op_with`]'s body.
+/// [`boolean_op_with`]'s body: **the op, and where it refuses, once more with its lines
+/// parted**, if the reduction decides that there is one to part ([`parts_a_line`]).
+///
+/// Two edges of one operand that run along each other in a face of the other, and share
+/// no vertex, are then cut at each other's ends ([`super::reduce::part_in_face`]). What
+/// asks is that the op has no answer and that a vertex stands inside such an edge. The
+/// refusal is not read: taken whole, such edges stop an op at one check or another.
+///
+/// *Not yet* one run, its lines parted
+/// (`work/selftouch/which-lines-of-an-operand-need-parting-is-asked-before-the-first-run.md`).
+/// That refuses operations which build with their lines whole, so it is asked second.
+///
+/// **Where the second run refuses, the first refusal speaks**, and of the second what it
+/// left open stands: over a box, a member that decides it may build. What the first left
+/// open stands either way, since a member that decides it may need no second run.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, spliced whole where the parted run builds and dropped where it does not (ledger row F109), but for what it left open: the op's answer is then the first run's refusal"
+)]
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
@@ -1635,7 +1653,47 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<BooleanResult<T>, BooleanError> {
     let band = Band::linear(tol)?;
     let (a, b) = (Indexed::finished(a, band), Indexed::finished(b, band));
-    boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
+    let run = |pass| boolean_pipeline(op, &a, &b, decls, strategy, pass, tol);
+    let first = run(Pass::FIRST);
+    if first.is_ok() {
+        return first;
+    }
+    let again = || {
+        let parts = parts_a_line(op, &a, &b, decls, strategy, tol);
+        let asked = matches!(parts, Ok(true));
+        asked.then(|| run(Pass::PARTED).ok()).flatten()
+    };
+    let parted = geom_core::k_stats::sealed(|| geom_core::k_stats::undecided_in(again));
+    if parted.look().0.is_some() {
+        return parted.splice().0.map_or(first, Ok);
+    }
+    let (_, left) = parted.dropped_under("F109");
+    if let Some(left) = left {
+        left.stand();
+    }
+    first
+}
+
+/// **Whether the op's reduction parts a line** where it is asked to
+/// ([`super::reduce::part_in_face`]).
+///
+/// # Errors
+///
+/// The reduction's own, which a run with its lines parted meets too.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
+fn parts_a_line<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+    decls: &Glue<T>,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<bool, BooleanError> {
+    let glued = super::glue::decided_glue(a, b, decls, Band::linear(tol)?)?;
+    let lines = super::InFaceLines::Parted;
+    let red = super::boolean_reduce_declared_strategy(op, a, b, &glued, strategy, lines, tol)?;
+    Ok(red.parts_a_line)
 }
 
 /// **∖'s check on an operand part it reverts and nothing joins
@@ -1871,8 +1929,8 @@ impl SeamEdges {
 /// The operands' own edges are read the same way
 /// ([`super::slit::CutRoots::authored`]). No join
 /// chord runs along a cut: the no-crossings path cuts in only where the
-/// first pass found no crossing, and the crossings path only where no
-/// first-pass section on a face it cuts lies in the plane its cut runs
+/// run that cuts found no crossing, and the crossings path only where no
+/// section of that run on a face it cuts lies in the plane its cut runs
 /// in, chosen before it cuts in ([`interior_cuts::closing_meridians`]);
 /// and the meridian crosses each
 /// circle it cuts through transversally (`apply_cut_ins` refuses a
@@ -1980,10 +2038,11 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let tangent_partings = red.tangent_partings.clone();
     let shown_apart = red.parted.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
-    let cut_roots = match &pass {
-        Pass::First => super::slit::CutRoots::default(),
-        Pass::CutIn(cuts) => cuts_in_result(cuts, &fin),
-    };
+    let cut_roots = pass
+        .cuts
+        .map_or_else(super::slit::CutRoots::default, |cuts| {
+            cuts_in_result(cuts, &fin)
+        });
     // The zip, the merge and the re-description are one door's surgery
     // (`crate::surgery`): the operators inside them do not each
     // re-derive the whole body, and `gate` below — tier 3
@@ -2000,7 +2059,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         .with_along(along)
         .with_fragments([connected.a_fragments.clone(), connected.b_fragments.clone()])
         .with_absorbed(connected.absorbed.clone());
-    if let Pass::CutIn(cuts) = pass {
+    if let Some(cuts) = pass.cuts {
         desc = desc.with_cut_ins(cuts);
     }
     // A vertex several seams meet is fused by the first: each later zip
@@ -2643,24 +2702,26 @@ fn fused_through(map: &SeamCorrespondence, merges: &Fusions) -> SeamCorresponden
     out
 }
 
-/// **Which pass of the pipeline runs** ([`boolean_pipeline`]).
-pub(super) enum Pass<'a> {
-    /// The caller's operands, which the no-crossings sphere scan may
-    /// cut in.
-    First,
-    /// The re-entry over the cut operands, with what the cut-ins made in
-    /// each: they divided faces and split arcs before the join did, so a
-    /// cell of the op's input is read through both
-    /// ([`Descendants::cut_fragments`], [`Descendants::arcs`]). It cuts
-    /// nothing in: a cut-in's meridian runs through its circle's two
-    /// crossings, so cut operands that meet in no crossing are a loud
-    /// invariant failure rather than a loop.
-    CutIn(&'a CutsPerOperand),
+/// **What one run of the pipeline is asked with** ([`boolean_pipeline`]): how it takes
+/// the lines ([`boolean_door`]), and what was cut into its operands
+/// ([`through_the_join`]), which are taken over them as the run that cut them took them.
+#[derive(Clone, Copy)]
+pub(super) struct Pass<'a> {
+    /// What the cut-ins made in each operand, in the re-entry over them: they
+    /// divided faces and split arcs before the join did, so a cell of the op's
+    /// input is read through both ([`Descendants::cut_fragments`],
+    /// [`Descendants::arcs`]). `None` where the operands are the caller's, which the
+    /// no-crossings sphere scan may cut in. The re-entry cuts nothing in: a cut-in's
+    /// meridian runs through its circle's two crossings, so cut operands that meet in
+    /// no crossing are a loud invariant failure rather than a loop.
+    pub(super) cuts: Option<&'a CutsPerOperand>,
+    /// How the reduction takes the lines that lie in one face.
+    pub(super) lines: super::InFaceLines,
 }
 
 /// **The operands an op was given, as [`Held::apart_at_rest`] asks them.** A
 /// cut-in divides their faces, so a pass that carries one
-/// ([`Pass::CutIn`]) has none to give: [`Pass::uncut`] alone makes one.
+/// ([`Pass::cuts`]) has none to give: [`Pass::uncut`] alone makes one.
 mod uncut {
     use super::{Body, Operand, Pass, Real};
 
@@ -2673,10 +2734,7 @@ mod uncut {
             &self,
             operands: [&'a Body<T>; 2],
         ) -> Option<Uncut<'a, T>> {
-            match self {
-                Self::First => Some(Uncut(operands)),
-                Self::CutIn(_) => None,
-            }
+            self.cuts.is_none().then_some(Uncut(operands))
         }
     }
 
@@ -2689,16 +2747,25 @@ mod uncut {
 use uncut::Uncut;
 
 impl Pass<'_> {
+    /// The op as it is asked first: the caller's operands, their lines whole.
+    pub(super) const FIRST: Self = Self {
+        cuts: None,
+        lines: super::InFaceLines::Whole,
+    };
+
+    /// The op as it is asked where it refused: its lines parted ([`boolean_door`]).
+    const PARTED: Self = Self {
+        cuts: None,
+        lines: super::InFaceLines::Parted,
+    };
+
     /// Each operand's face divisions: the cut-ins', then `join`'s.
     fn face_divisions(
         &self,
         join: [&crate::lineage::FaceDivisions; 2],
     ) -> Result<[crate::lineage::FaceDivisions; 2], BooleanError> {
         let [a, b] = join;
-        let cut = |s: usize| match self {
-            Self::First => &[][..],
-            Self::CutIn(cuts) => &cuts[s].divisions[..],
-        };
+        let cut = |s: usize| self.cuts.map_or(&[][..], |cuts| &cuts[s].divisions[..]);
         Ok([
             crate::lineage::FaceDivisions::from_rows(cut(0).iter().chain(a.rows()).copied())?,
             crate::lineage::FaceDivisions::from_rows(cut(1).iter().chain(b.rows()).copied())?,
@@ -2733,7 +2800,7 @@ pub(super) enum Joined<T: crate::props::AtRestPolicy> {
 /// there is no null pair, and otherwise the join.
 /// [`boolean_pipeline`] finishes what it returns, and the test hook
 /// that stops at the join (`boolean::through_the_join`) reads it, so
-/// the two run one sequence. A cut-in re-enters ([`Pass::CutIn`]) with
+/// the two run one sequence. A cut-in re-enters ([`Pass::cuts`]) with
 /// the caller's declarations, and the glue door reads the cut operands
 /// afresh.
 ///
@@ -2755,7 +2822,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<Joined<T>, BooleanError> {
     let band = Band::linear(tol)?;
     let glued = super::glue::decided_glue(a, b, decls, band)?;
-    let mut red = super::boolean_reduce_declared_strategy(op, a, b, &glued, strategy, tol)?;
+    let mut red =
+        super::boolean_reduce_declared_strategy(op, a, b, &glued, strategy, pass.lines, tol)?;
 
     if red.null_pairs.is_empty() {
         if !red.null_edges.is_empty() {
@@ -2815,7 +2883,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             (Err(e), None) => return Err(e),
             (Err(_), Some(refusal)) => return Err(refusal),
         };
-        let result = reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol)?;
+        let result = reenter_cut_in(op, (&a2, &b2), decls, strategy, (&cuts, pass.lines), tol)?;
         return Ok(Joined::Answered(Box::new(result)));
     }
 
@@ -2823,13 +2891,13 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let first_refusing = |pairs: &[PairOutcome]| pairs.iter().position(|p| p.verdict.is_err());
     // An interior loop the guard proves on a sphere face is cut in as
     // the no-crossings path cuts one in ([`interior_cuts`]), and the
-    // pipeline re-enters once on the cut operands ([`Pass::CutIn`]).
+    // pipeline re-enters once on the cut operands ([`Pass::cuts`]).
     // Where the cut-in cannot be made the pipeline goes on, and the
     // guard's refusal is raised on the built body as it would be. A
     // decision of the cut-in's in band escalates as itself: the guard's
     // refusal stands for a cut that cannot be made, not for one the
     // band could not read.
-    if matches!(pass, Pass::First)
+    if pass.cuts.is_none()
         && let Ok(pairs) = &pairs
         && first_refusing(pairs).is_some()
     {
@@ -2845,7 +2913,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         if let Some(cut_ins) = cut_ins {
             let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
             if let Ok(cuts) = cut_in_made(apply_cut_ins(&mut a2, &mut b2, &cut_ins, band, tol))? {
-                let reentered = reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol);
+                let run = (&cuts, pass.lines);
+                let reentered = reenter_cut_in(op, (&a2, &b2), decls, strategy, run, tol);
                 return reentered.map(|result| Joined::Answered(Box::new(result)));
             }
         }
@@ -2919,7 +2988,7 @@ fn cut_in_made<C>(made: Result<C, BooleanError>) -> Result<Result<C, BooleanErro
 }
 
 /// **The pipeline re-entered once on cut-in operands** `a2` and `b2`
-/// ([`Pass::CutIn`]): the output stage closes every cut
+/// ([`Pass::cuts`]): the output stage closes every cut
 /// ([`super::slit`]), each row's cells read back to the op's inputs
 /// ([`respell_through_cuts`]), and no row reads a cut as an edge.
 ///
@@ -2933,7 +3002,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a2, b2): (&Body<T>, &Body<T>),
     decls: &Glue<T>,
     strategy: SweepStrategy,
-    cuts: &CutsPerOperand,
+    (cuts, lines): (&CutsPerOperand, super::InFaceLines),
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     // The re-entry's operands are not finished (the cut-ins leave
@@ -2954,7 +3023,11 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The cut operands are other bodies than the caller's, with boxes of
     // their own.
     let (a2, b2) = (Indexed::fresh(a2, band), Indexed::fresh(b2, band));
-    let mut result = boolean_pipeline(op, &a2, &b2, decls, strategy, Pass::CutIn(cuts), tol)?;
+    let pass = Pass {
+        cuts: Some(cuts),
+        lines,
+    };
+    let mut result = boolean_pipeline(op, &a2, &b2, decls, strategy, pass, tol)?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
         // cut operands ([`crate::coincidence`]), through the one
@@ -4473,8 +4546,15 @@ fn reduced_as_the_op_does(
 ) -> Result<(BooleanReduction<f64>, Glue<f64>), BooleanError> {
     let none = Glue::none();
     let glued = super::glue::decided_glue(a, b, &none, band)?.into_owned();
-    let red =
-        super::boolean_reduce_declared_strategy(op, a, b, &glued, SweepStrategy::Realized, tol)?;
+    let red = super::boolean_reduce_declared_strategy(
+        op,
+        a,
+        b,
+        &glued,
+        SweepStrategy::Realized,
+        super::InFaceLines::Whole,
+        tol,
+    )?;
     Ok((red, glued))
 }
 
@@ -5320,7 +5400,7 @@ impl KeyView<'_> {
 }
 
 /// **Whose keys a cell the carry reads is in.** On a re-entry
-/// ([`Pass::CutIn`]) the two differ by the cut-ins: a carried record
+/// ([`Pass::cuts`]) the two differ by the cut-ins: a carried record
 /// names a cell of the op's input, and a row the op found or decided
 /// names one of the re-cut operand; outside a re-entry they agree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5365,12 +5445,12 @@ pub(super) struct Descendants {
     fragments: [crate::lineage::FaceDivisions; 2],
     /// Each operand's arcs a re-entry's sphere cut-ins split, `(new
     /// vertex, new edge, split edge)` in its clone keys and mint order
-    /// ([`Pass::CutIn`]): read before the reduction's own splits, so an
+    /// ([`Pass::cuts`]): read before the reduction's own splits, so an
     /// edge of the op's input is read through both ([`edge_pieces`]).
     arcs: [Vec<(VertexKey, EdgeKey, EdgeKey)>; 2],
     /// Each operand's face divisions a re-entry's sphere cut-ins made
     /// before the join, `(new face, divided-from face)` in its clone keys
-    /// and mint order ([`Pass::CutIn`], [`Self::divisions`]).
+    /// and mint order ([`Pass::cuts`], [`Self::divisions`]).
     cut_fragments: [Vec<(FaceKey, FaceKey)>; 2],
     /// Each operand's faces the join killed, `(killed face, face
     /// holding its region)` in its clone keys: a division's fragment the
@@ -9293,7 +9373,7 @@ struct SphereCutIn<T: Real> {
     /// The section the cut is across.
     section: CutSection<T>,
     /// The normal of the meridian plane the cut runs in, where the
-    /// crossings path chose one clear of the face's first-pass sections
+    /// crossings path chose one clear of the sections on the face
     /// ([`interior_cuts::closing_meridians`]). `None`: the section's
     /// own, the plane through its centre's direction ([`CutSection`]).
     meridian: Option<Vec3<T>>,
@@ -13257,7 +13337,7 @@ mod tests {
                     &crate::face_boxes::Indexed::fresh(&b, band()),
                     &decls,
                     SweepStrategy::Realized,
-                    &super::Pass::First,
+                    &super::Pass::FIRST,
                     tol,
                 )
                 .unwrap() else {
@@ -13342,7 +13422,7 @@ mod tests {
                 &crate::face_boxes::Indexed::fresh(&b, band()),
                 &decls,
                 SweepStrategy::Realized,
-                &super::Pass::First,
+                &super::Pass::FIRST,
                 tol,
             )
             .unwrap() else {
@@ -15496,7 +15576,7 @@ mod join_row_rows {
             &crate::face_boxes::Indexed::fresh(&b, band),
             &super::super::Glue::none(),
             SweepStrategy::Realized,
-            &super::Pass::First,
+            &super::Pass::FIRST,
             tol,
         )
         .unwrap()

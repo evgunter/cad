@@ -37,7 +37,7 @@
 //!   premise: an operand is finished ([`crate::AtRestBody`]), and the
 //!   at-rest check 8 ([`crate::ValidationError::Pcurve`]) certifies every
 //!   stored image on its face. It holds of the operands cut in
-//!   mid-operation too (`Pass::CutIn`): a cut runs in a sphere's face, so
+//!   mid-operation too (`Pass::cuts`): a cut runs in a sphere's face, so
 //!   an edge on a spline wall is a finished operand's or a piece of one. A
 //!   side not so certified is not held whole, which is no finding, and its
 //!   edges are asked. The row's ends are corners of the charts, where

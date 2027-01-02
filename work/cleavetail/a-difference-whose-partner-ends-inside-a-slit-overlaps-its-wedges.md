@@ -141,6 +141,23 @@ their volumes. Pinned as the refusal it is by
 
 Priced H on 2026-12-24, when the two rows above were merged in: one re-pairing in the join has to build all three families of witnesses.
 
+## Evidence from BOXFINISH (2026-12-27)
+
+Traced for `work/boxfinish/a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges.md`,
+whose cases needed no re-pairing: one run of material is left on the line there, and the sheets pair
+by themselves once the two edges run over the same stretches. These do need it.
+
+The slab is `y` in [-1, 5], `z` in [-0.5, 1], `x` in [-1, 5]. The lump is two wedges with an edge on
+`y = 2, z = 1`, each filling one or two sectors of 45 degrees about it (0 along +y, counterclockwise
+to +z), over two ranges of `x`. Of 2,560 such lumps, slab less lump refuses `LineWedges` `Overlap` in
+152, and 76 of those are of two other kinds:
+
+- **32: two runs of material are left on the line.** The least is 135 to 225 degrees and 270 to 315,
+  both over [0, 1]: what stays is 225 to 270 and 315 to 360, two edges. The join pairs (225, 360) and
+  (270, 315). In 16 of the 32 the two wedges have one length, so nothing about the ends is at fault.
+- **44: the line is another one**, in the plane where two wedges meet end to end: 135 to 225 over
+  [0, 1] and 225 to 270 over [1, 2], from (1, 2, 1) to (1, 1.5, 0.5). By reading and not traced: each
+  wedge takes one quadrant about that line, and two opposite quadrants are left.
 ## P1: a plain cut on a curve reaches it (SECTARMS, 2026-12-29)
 
 SECTARMS asks for this one. The first curved witness is an ordinary cut that refuses: the lens of two balls of
