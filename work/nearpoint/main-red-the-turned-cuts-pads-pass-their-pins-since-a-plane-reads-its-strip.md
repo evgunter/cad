@@ -57,56 +57,43 @@ If the new cut is right, the row needs a fixture whose region leaves one plane.
 `1e0d0553fc1`, at ε 1e-9: it is pinned to stop on pads of 4.25e-6 and 4.21e-6,
 and stops on 1.78e-5 and 1.18e-5. PR 11180 is a candidate, not bisected.
 
-## The cause of the first three, and a draft cure (2027-01-02)
+## The cause of the first three, and the cure (2027-01-02)
 
-**The cause is PR 11180, and the wider pad is a loss, not the price of the
+**The cause is PR 11180, and the wider pad was a loss, not the price of the
 strip.** A spiric's vector area is a thin part and `n·r·J`, `J` its one
 quadrature. The flux dotted the lever with that sum component by component, so
 `J`'s width entered as `Σₖ |leverₖ·nₖ|`, and not as `|lever·n|`. For a cap the
 lever lies in the cap's own plane, where `lever·n` is zero: all of that width
-is spurious, and it grows with the way from the face's corner to the shell's
-point once the plane is turned off the axes. PR 11180 moved the near end of
+was spurious, and it grew with the way from the face's corner to the shell's
+point once the plane was turned off the axes. PR 11180 moved the near end of
 that lever from the vertices' mean to the face's least corner, which is the
-farther one here.
+farther one here. The sum was spurious before PR 11180 too, and the cut's torus
+walls carried the same one in their chart term (`rotational::chart_term_at`).
 
-The sum was already spurious before PR 11180, and the cut's torus walls carry
-the same one in their chart term (`rotational::chart_term_at`), levered from
-the torus's centre.
+**The cure:** `spiric::SpiricArea` keeps the scalar apart and dots the lever
+with `n` first, at the cap and at the chart term. Interval products are
+subdistributive, so at one round no pad widens by it but by rounding.
 
-**Modelled, not run on the kernel.** The rule's widths at round 0 over each
-oval's two arcs, computed apart from the kernel, against the pads of the
-nightlies and of PR 11213's slow-set job, at ε 1e-9:
+Measured at ε 1e-9, main at `dead732a88` and with the cure:
 
-| | `T ∪ P` | `P ∪ T` |
+| | main | cured |
 |---|---|---|
-| before PR 11180, measured | 8.96e-6 | 3.01e-5 |
-| before PR 11180, modelled | 9.00e-6 | 3.02e-5 |
-| main, measured | 1.680e-5 | 3.429e-5 |
-| main, modelled | 1.687e-5 | 3.445e-5 |
-| cap and walls dotted with `n` first, modelled | 4.1e-6 | 4.1e-6 |
+| `T ∪ P` | 1.680e-5 | 4.098e-6 |
+| `P ∪ T` | 3.429e-5 | 4.098e-6 |
+| the rotations of `P ∖ T`, apart | 2.31× | 1.00002× |
+| the long prism of `a_long_plane_turned_off_the_axes…`, widest | 7.8e-7 | 4.0e-7 |
 
-4.1e-6 is also what the file records for the same cut left on the axes, where
-each product but one is an exact zero.
+4.1e-6 is what the same cut reads left on the axes. At the least ε the turned
+cut reads 1.19e-7 in every order, from 7.9e-8 and 2.39e-7.
 
-**The cure, drafted on `claude/project-thread-98wdez`, neither compiled nor
-run:** `spiric::SpiricArea` keeps the scalar apart and dots the lever with `n`
-first, at the cap and at the chart term. Interval products are subdistributive,
-so no pad can widen by it but by rounding, at one resolution. The unit row that
-pinned the component-wise reading is restated.
+**A narrower face can end a walk a round sooner.** At the least ε one of the long
+prism's thirteen rotations now meets its resolution at 2.59e-6, where main read
+it at 1.64e-6 a round later (its area's pad is 1.2e-6 against 3.8e-8). The other
+twelve are narrower, 4.0e-7 to 4.3e-7 against 6.7e-7 to 1.67e-6. What was asked
+is met in all.
 
-What its run has to settle:
-
-- The rows' pins. At 1e-9 and 1e-6 the first two should pass and can be
-  tightened. At the least ε the walk may stop a round sooner on the narrower
-  faces, so `one_solid_in_two_face_orders_carries_nearly_one_pad`'s 1.02e-7 may
-  not hold (the model's round 1 is 1.2e-7).
-- The third's pinned stop, whose two pads both move.
-- `every_op_far_off_and_turned_keeps_its_pads_at_home`'s header, which calls the
-  axis-aligned pad luck.
-- A cap at its flux's floor is not refined, so its area keeps its first round's
-  width. Whether a caller reads that is to be checked.
-- A rational rim states no plane, so its area still meets the lever component
-  by component, in both places.
+**Left as it was:** a rational rim states no plane, so its area still meets the
+lever component by component, at the cap and at the chart term.
 
 ## The fourth and fifth rows are not PR 11180's
 
@@ -116,4 +103,4 @@ red), and at the default ε in PR 11213's slow-set job. Both are red from the
 nightly of 2026-12-27 (run 52062352842, on `654cfd53fab`) through that of
 2027-01-01. So what turned them merged between those two heads, and is not
 bisected. The fifth's volume moved with its pads, so its body or its reading
-changed there. The cure above is not expected to mend either.
+changed there. The cure above moves neither. GREEN has both (2027-01-02).
