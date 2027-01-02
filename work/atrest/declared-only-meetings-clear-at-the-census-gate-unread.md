@@ -209,47 +209,31 @@ and never a rest. With the vertex–edge and edge–edge records added to
 The bodies are `crates/topo/src/census/pierce_beside_touch.rs`
 (`probe_sunk`, ignored) on the branch `splitdoor/pierce-beside-a-touch`.
 
-## Records that name an edge are read, and what is left (2026-12-26, SPLITDOOR)
+## 2026-12-25: what is left (CENSUSREAD, `censusread/record-sides`)
 
-A pair on record by vertex–edge, edge–edge or edge–face records was not probed
-and not read at all. It is now
-(`work/splitdoor/a-vertex-on-edge-record-alone-is-never-read-as-a-touch.md`),
-so a pair whose meetings are records of any kind but a face pair's refuses
-where one of them decides a crossing.
+Built: `records_on_their_word` is gone. A recorded touch, and one a
+confirmed face pair answers for, is read by the touch analysis and refused
+where it crosses or does not decide (`VouchedBy::Records`). A recorded line
+edge in another solid's face is read for its sides as well. The I-profile
+through the slab is refused under its four confirmed seats.
 
-**Built bodies that pass still**, on readings in band taken on the records'
-word: two straight bars, one through the other, that touch at edges alone, no
-vertex inside. 1,000 pairs are drawn at each ε, under a drawn affine map, a few
-metres long, their half-widths from a floor of 100ε to 100,000ε up to a metre.
-In each pair that passes, every recorded touch reads `InBand` or `PieceInBand`
-(read at 1e-9 and 1.37e-12), edge–edge and edge–face records alike.
+The section above, a pair on record only by vertex–edge or edge–edge records,
+is closed by this: those records, and every touch a sweep met on one, are in
+`recorded` now, so the pair is probed and its touches read. `probe_sunk`, run
+once on the merged code at 1e-9, 1e-6 and 1.37e-12 with the corners exactly on
+the edges: of 972, 938 and 971 bodies none passes, with the touches recorded or
+with every record, and each is refused as an interference
+(`InstanceInterference` among its findings). A pair whose only record is an
+edge in a face is not among those bodies.
 
-| floor | pass at ε = 1e-6 | at 1e-9 | at 1.37e-12 |
-|---|---|---|---|
-| 100ε | 4 of 267 | 19 of 263 | 7 of 136 |
-| 1,000ε | 0 of 260 | 2 of 218 | 9 of 144 |
-| 10,000ε | 0 of 242 | 0 of 239 | 8 of 165 |
-| 100,000ε | 0 of 231 | 0 of 280 | 8 of 190 |
+Left, and why the row stays open:
 
-At 1e-6 and 1e-9 the thickest that passes is 2,697ε in half-width. At 1.37e-12
-the thickest is 0.2 mm (1.5e8 ε), so there the band's width does not bound what
-passes: *not found out* why each piece reads in band; the fixture's points are
-rounded at metres' scale, a thousandth of ε. (365 of the pairs did not build
-there.) The records are supplied by hand: no operation is known to build such a
-body. (The drawing test is `probe_drawn` on `splitdoor/edge-probe-9`.)
+- a touch whose curved face or edge no reading reaches is still held on its
+  record at the census (`VouchedBy::Records`, and `read_self_touches` inside
+  one solid);
+- a vertex-on-face record still clears a whole curved face at arm 1 (the log
+  above).
 
-**What the word is still needed for, measured** on that branch over the fast
-sets of topo, sweep and editor-core at 1e-9, with a switch that does not land
-(`splitdoor/edge-strict-4`):
-
-- **Every record read strictly** (no undecided touch taken): 10 tests red. Nine
-  in sweep are bodies at rest at a curved face or edge, which no reading here
-  reaches. One in topo is a planar rest that reads `Unanalysed`
-  (`a_vertex_read_by_two_sector_passes::a_cut_parted_into_the_top_carries_the_records_on_it`).
-- **Only a curved touch taken on its record's word** (`Unrest::Undecided`
-  refuses, `Unrest::Unreached` as today): that one topo test, and the row in
-  `blocked_rows` that states today's rule. Every sunk pair above reads in band
-  at each touch, so each would refuse.
-
-So the word can be narrowed to the curved touches and `Unanalysed` with no test
-newly refused. *Not measured*: the slow sets, and the other ε.
+Asked of three poses whose edge dips past the band beside its recorded
+overlap: no operation there leaves such a record. `union` and `subtract`
+join the two, and a `⊔` reports the pose and holds no record.

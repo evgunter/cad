@@ -60,7 +60,7 @@ fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
     };
     let lp = if !matches!(form, Form::Corners) {
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::Angle(ang(0.0)),
             ProgramStep::Line(w()),
             ProgramStep::Turn(quarter()),
@@ -78,7 +78,7 @@ fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
         ])
     };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![lp],
+        loops: vec![lp.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -174,7 +174,6 @@ fn directors_under(
         };
         pv.validated
             .loops()
-            .iter()
             .flat_map(|l| l.segments())
             .filter_map(|seg| match seg.kind {
                 profile::SegmentKind::Line { stride } => {

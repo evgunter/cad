@@ -2,10 +2,11 @@
 id: the-tour-die-corpus-is-not-yet-regenerated-for-the-sensed-mate
 kind: issue
 title: The tour die corpus was moved to the sensed mate by hand and is not yet regenerated
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: E
+closed: 2026-12-26
 ---
 
 
@@ -28,3 +29,6 @@ The fix: run `cd demos/tour && cargo run --release -- die-corpus
 ../../crates/editor-core/tests/corpus/tour/die_composed_tour.pncad` on
 main and commit the result, checking that any diff is the mate shape
 and the ids it moves, and nothing else; an empty diff closes this row.
+
+Closed 2026-12-26: `die-corpus`, run from a release build of main at
+`f314db0f3da`, writes the checked-in file byte for byte.

@@ -1,5 +1,5 @@
 //! **A rod cut by a slanted plane and united again leaves nothing
-//! undecided** (ERROR-DESIGN E6; `geom_brep::EdgePairPose::StandsApart`).
+//! undecided** (ERROR-DESIGN E6; `geom_brep::MeetRead::Meets`).
 //! Each half's seam ruling starts on the cut's rim at the angle of the cut
 //! to the axis, 18° here, and the union reads it against that rim on the
 //! cylinder the halves share. The two meet at an end of where they can,
@@ -22,7 +22,7 @@ use geom_core::Tol;
 fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -34,7 +34,7 @@ fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(rod),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));
@@ -66,10 +66,10 @@ fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let built = ev
         .usable(union)
         .unwrap_or_else(|why| panic!("{why}: {:?}", ev.node_error(union)));
-    let apart = geom_brep::EdgePairPose::StandsApart.erased();
+    let meets = geom_brep::MeetRead::Meets.erased();
     assert!(
-        built.verdicts.iter().any(|v| v.predicate == apart),
-        "the union reads a line against its partner"
+        built.verdicts.iter().any(|v| v.predicate == meets),
+        "the union asks how two edges meet"
     );
     assert!(
         built.escalations.is_empty(),

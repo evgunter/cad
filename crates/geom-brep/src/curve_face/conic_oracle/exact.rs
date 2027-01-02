@@ -72,7 +72,7 @@ fn scaled(v: V3, k: Dd) -> V3 {
 /// `⅜MG²` is about `u²` of a frame a rounding off rigid.
 fn polar(frame: &geom::Frame<f64>) -> [V3; 3] {
     let m = frame.motion();
-    let c = [dd3(m.u().get()), dd3(m.v().get()), dd3(m.w().get())];
+    let c = [dd3(m.linear().c0), dd3(m.linear().c1), dd3(m.linear().c2)];
     let g = |a: usize, b: usize| {
         let d = dot(c[a], c[b]);
         if a == b { d - Dd::of(1.0) } else { d }
@@ -418,10 +418,11 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                 },
             )
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (sin, cos) = slope_sin_cos(slope.get());
+        geom::Surface::Cone(cone) => {
+            let frame = cone.held_frame();
+            let (sin, cos) = slope_sin_cos(cone.slope().get());
             (
-                frame.origin(),
+                cone.apex(),
                 Form::Cone {
                     axis: polar(&frame)[2],
                     cos,

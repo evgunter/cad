@@ -178,7 +178,7 @@ const CHART_ROUNDING: f64 = 64.0;
 fn slop_of(carrier: &Surface<f64>) -> Slop {
     let unit = CHART_ROUNDING * f64::EPSILON;
     match *carrier {
-        Surface::Cone { .. } => Slop {
+        Surface::Cone(_) => Slop {
             base: 0.0,
             dir: unit,
         },
@@ -201,12 +201,12 @@ fn slop_of(carrier: &Surface<f64>) -> Slop {
 /// magnitudes.
 fn along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>, slop: Slop) -> ([f64; 3], [f64; 3]) {
     let (w0, n, k, r2) = match *partner {
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             (
                 b - apex,
                 axis.normalize(),
-                own_sin_cos(slope).1.powi(2),
+                own_sin_cos(cone.slope()).1.powi(2),
                 0.0,
             )
         }
@@ -783,8 +783,9 @@ fn traceable(k: &Frame, partner: &Surface<f64>) -> bool {
             let axis = frame.axis();
             (axis.dot(k.a).abs().acos() - k.alpha()).abs() > 0.05
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             if !clear(&k.surface(), apex) {
                 return false;
             }
@@ -884,8 +885,9 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
             let aperture = (d.dot(k.a).abs().acos() - k.alpha()).abs() * lever;
             apex.min(aperture)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let a2 = axis.normalize();
             let apexes =
                 off_cone(k.apex, k.a, k.slope, apex).min(off_cone(apex, a2, slope, k.apex));
@@ -969,12 +971,9 @@ fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
             let (origin, axis) = (frame.origin(), frame.axis());
             cylinder(origin, axis.normalize(), radius.get(), scale)
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => {
-            let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+        Surface::Cone(held_cone) => {
+            let slope = held_cone.slope();
+            let (apex, axis) = (held_cone.apex(), held_cone.axis());
             cone(frame(apex, axis.normalize(), slope, scale))
         }
         _ => unreachable!("the search's partners are cylinders and cones"),
@@ -991,15 +990,11 @@ pub(super) fn traced_mismatches(
     parts: &[Component<f64>],
     single: bool,
 ) -> Vec<String> {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        slope,
-        ..
-    } = cone
-    else {
+    let &Surface::Cone(cone) = cone else {
         unreachable!("the first carrier is a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let slope = cone.slope();
+    let (apex, axis) = (cone.apex(), cone.axis());
     let k = frame(apex, axis.normalize(), slope, scale);
     against_the_trace(&k, &partner_of(partner, scale), parts, single).unwrap_or_else(|| {
         vec!["no grid within the budget resolves the section on both charts".to_owned()]
@@ -1308,8 +1303,9 @@ fn json_vec(v: Vec3<f64>) -> String {
 
 fn json_surface(s: &Surface<f64>) -> String {
     match *s {
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(held_cone) => {
+            let slope = held_cone.slope();
+            let (apex, axis) = (held_cone.apex(), held_cone.axis());
             format!(
                 r#"{{"kind": "cone", "apex": {}, "axis": {}, "slope": {:e}}}"#,
                 json_point(apex),

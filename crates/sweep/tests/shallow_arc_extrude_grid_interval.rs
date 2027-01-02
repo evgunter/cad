@@ -81,7 +81,9 @@ fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
     let want: (usize, usize, usize, usize) = match test_utils::eps_row(eps).as_str() {
         "1e-6" => (51, 9, 0, 0),
         "1e-9" => (54, 6, 0, 0),
-        "least" => (30, 18, 12, 0),
+        // Of the arcs that do not certify, the profile refuses three by
+        // their radius (`ArcPastRoundingReach`) before the extrude can.
+        "least" => (30, 21, 9, 0),
         _ => return,
     };
     let mut got = (0, 0, 0, 0);

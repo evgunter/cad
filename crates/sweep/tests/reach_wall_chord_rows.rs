@@ -372,8 +372,10 @@ fn vf_reading(
 /// from the wall past the band's escalation edge read it stale; a cube
 /// set in by half the band confirms it. A record on a spline face (a
 /// swept elbow's NURBS wall) of a vertex off it reads stale too, its trim
-/// read on its chart (`topo::spline_trim`), and that is the one finding:
-/// a stale record ties the vertex to nothing.
+/// read on its chart (`topo::spline_trim`), and tier 3′ refuses that
+/// record by name. A stale record is no tie for the self-touch reading
+/// (since CENSUSREAD PR 11081), so the gate no longer reads the vertex
+/// against the wall, where it refused undecided.
 #[test]
 fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let tol = Tol::witness();
@@ -483,11 +485,13 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
         .err()
         .unwrap_or_default();
     assert!(
-        matches!(
-            errors[..],
-            [topo::ValidationError::StaleContactDeclaration { .. }]
-        ),
-        "a stale record ties the vertex to nothing, so it is the one finding: {errors:?}"
+        errors.iter().any(|e| matches!(
+            e,
+            topo::ValidationError::StaleContactDeclaration {
+                declaration: topo::StaleDeclaration::VertexOnFace { vertex: v, face: f },
+            } if *v == vertex && *f == face
+        )),
+        "the record of a vertex off the NURBS wall refuses as stale: {errors:?}"
     );
 }
 

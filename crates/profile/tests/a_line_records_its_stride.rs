@@ -16,12 +16,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::sym::with_session_rules;
-use geom_core::{
-    Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
-};
+use geom_core::{Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
-    ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,
-    SketchPlane, Start, Stride, ValidatedProfile, test_support::bulge_loop,
+    ConstructedLoop, ConstructedProfile, ConstructedSegment, Profile, SegmentKind, SketchPlane,
+    Start, Stride, ValidatedProfile, start, test_support::bulge_loop,
 };
 
 type Lane = Sym<Interval>;
@@ -51,7 +49,7 @@ fn lit(x: f64) -> Lane {
     Lane::from_f64(x)
 }
 
-fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")
@@ -88,8 +86,7 @@ fn proved_zero(x: Lane) -> bool {
 fn a_stated_side_holds_the_length_it_was_given() {
     in_session(|| {
         let (first, more) = (param("first", 1.5), param("more", 0.5));
-        let lp = Open
-            .at(Point2::new(param("x0", 0.25), lit(0.0)))
+        let lp = start(Point2::new(param("x0", 0.25), lit(0.0)))
             .toward(lit(3.0), lit(4.0), tol())
             .unwrap()
             .line(first, tol())
@@ -119,7 +116,7 @@ fn a_stated_side_holds_the_length_it_was_given() {
         // stated sides are other canonical sides, their directors
         // negated and their lengths kept.
         let vp = validated(vec![lp]);
-        let sides = vp.loops()[0].segments();
+        let sides = vp.regions()[0].outer().segments();
         for (given, what) in [(first, "the directed leg"), (more, "the continuation")] {
             assert!(
                 sides
@@ -141,7 +138,9 @@ fn a_stated_side_holds_the_length_it_was_given() {
                 "rectangle side {k} records its authored extent"
             );
             assert_eq!(
-                stride(vp.loops()[0].segments()[k].kind).length().node(),
+                stride(vp.regions()[0].outer().segments()[k].kind)
+                    .length()
+                    .node(),
                 given.node(),
                 "rectangle side {k}: validation carries it"
             );
@@ -173,8 +172,7 @@ fn a_stride_reaches_its_end_as_a_form() {
         let rect = profile::rectangle(Point2::new(param("cx", 1.0), z), w, lit(1.0), tol())
             .unwrap()
             .loop_;
-        let sloped = Open
-            .at(Point2::new(param("x0", 0.25), z))
+        let sloped = start(Point2::new(param("x0", 0.25), z))
             .toward(lit(3.0), lit(4.0), tol())
             .unwrap()
             .line(param("len", 1.5), tol())
@@ -191,7 +189,7 @@ fn a_stride_reaches_its_end_as_a_form() {
             ("the rectangle's top side", &rect, 2),
             ("the directed sloped leg", &sloped, 0),
         ] {
-            let side = vp.loops()[0].segments()[k];
+            let side = vp.regions()[0].outer().segments()[k];
             let s = stride(side.kind);
             let reached = s.end_from(side.start);
             for (axis, miss) in [("x", reached.x - side.end.x), ("y", reached.y - side.end.y)] {
@@ -216,8 +214,7 @@ fn a_stride_reaches_its_end_as_a_form() {
 fn a_stride_handed_to_validation_is_kept() {
     in_session(|| {
         let t = param("t", 1.5);
-        let lp = Open
-            .at(Point2::new(lit(0.0), lit(0.0)))
+        let lp = start(Point2::new(lit(0.0), lit(0.0)))
             .toward(lit(1.0), lit(0.0), tol())
             .unwrap()
             .line(lit(2.0), tol())
@@ -229,7 +226,8 @@ fn a_stride_handed_to_validation_is_kept() {
             .loop_;
         let handed: Vec<Stride<Lane>> = lp.segments().iter().map(|&s| recorded(s)).collect();
         let vp = validated(vec![lp]);
-        let kept: Vec<Stride<Lane>> = vp.loops()[0]
+        let kept: Vec<Stride<Lane>> = vp.regions()[0]
+            .outer()
             .segments()
             .iter()
             .map(|s| stride(s.kind))

@@ -30,7 +30,7 @@ from pncad import (
     LoftStrutEnd,
     NamePat,
     Node,
-    Open,
+    start,
     Piece,
     Role,
     SegPat,
@@ -50,7 +50,7 @@ from measuring import pinned
 def square(half):
     h = half * m
     return (
-        Open.at((-h, -h))
+        start((-h, -h))
         .line_to((h, -h))
         .line_to((h, h))
         .line_to((-h, h))
@@ -72,7 +72,7 @@ class TestALoftsPieces(unittest.TestCase):
         discs = [
             doc.insert(
                 Node.profile(
-                    Open.at((r * m, 0 * m))
+                    start((r * m, 0 * m))
                     .arc_to(Bulge((-r * m, 0 * m), 1.0 + k * 1e-14))
                     .line_to(Start)
                 )
@@ -220,9 +220,9 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
     def ring(v):
         """The walls' points at `v`, in order round the loft."""
         steps, points = 50, []
-        for a, b, start, stop in corners:
-            half = math.radians((stop - start) / 2)
-            angles = [math.radians(t) for t in (start, (start + stop) / 2, stop)]
+        for a, b, first, last in corners:
+            half = math.radians((last - first) / 2)
+            angles = [math.radians(t) for t in (first, (first + last) / 2, last)]
             for i in range(steps):
                 u = i / steps
                 basis = ((1 - u) ** 2, 2 * u * (1 - u), u * u)

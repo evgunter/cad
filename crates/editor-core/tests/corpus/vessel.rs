@@ -74,7 +74,7 @@ pub const SEG_MOUTH: u32 = 3;
 /// The meridian as a program (module docs).
 pub fn meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]))),
         ProgramStep::ArcTo(ProgramArcData::Center {
@@ -95,7 +95,7 @@ pub fn document_with_open(open: fn(&ProfileDoc, RecipeNodeId) -> Vec<StableName>
 
     // The meridian's own axis is its +y through the origin.
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![meridian()],
+        loops: vec![meridian().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -109,7 +109,7 @@ pub fn document_with_open(open: fn(&ProfileDoc, RecipeNodeId) -> Vec<StableName>
     let vessel = r.insert(Node::shell(
         editor_core::Operand::output(pot, 0),
         len(WALL),
-        open,
+        crate::fixture::flat(open),
     ));
     // In the world, the radius along +X and the axis along +Z.
     r.in_world_by(vessel, crate::fixture::upright_at([0.0; 3]));
@@ -157,7 +157,7 @@ pub const SEG_CAP: u32 = 2;
 /// The capped vessel's meridian: the foot under a pole-touching cap.
 pub fn capped_meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]))),
         ProgramStep::ArcTo(ProgramArcData::Center {
@@ -176,7 +176,7 @@ pub fn capped_meridian() -> LoopProgram<Formula> {
 pub fn capped_document() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![capped_meridian()],
+        loops: vec![capped_meridian().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -191,7 +191,7 @@ pub fn capped_document() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let shell = r.insert(Node::shell(
         editor_core::Operand::output(pot, 0),
         len(WALL),
-        open,
+        crate::fixture::flat(open),
     ));
     (r.doc, shell, pot)
 }

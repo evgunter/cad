@@ -117,7 +117,9 @@ fn kinds(sites: &[TouchSite]) -> [usize; 5] {
             TouchSite::EdgeCross(..) => 1,
             TouchSite::EdgeEdge(..) => 2,
             TouchSite::EdgeInFace(..) => 3,
-            TouchSite::VertexVertex(..) | TouchSite::VertexOnFace(..) => 4,
+            TouchSite::VertexVertex(..)
+            | TouchSite::VertexOnFace(..)
+            | TouchSite::EdgeAtFace(..) => 4,
         }] += 1;
     }
     n
@@ -205,8 +207,7 @@ fn a_pair_sunk_at_its_recorded_edges_refuses() {
             let (sites, records) = all_on_record(&body);
             assert_eq!(kinds(&sites), want, "{what}, turned {turned}: {sites:?}");
             let geo = snapshot(&body);
-            let mut declared = Declared::index(&geo, &records);
-            declared.touches.clone_from(&sites);
+            let declared = Declared::index(&geo, &records);
             let ties = Ties::of(&declared, &[]);
             for site in sites {
                 let read = site.verdict(&body, &geo, &ties, band);

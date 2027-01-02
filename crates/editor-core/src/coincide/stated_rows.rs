@@ -164,7 +164,7 @@ fn parts(mut doc: ProfileDoc) -> (ProfileDoc, Vec<Part>) {
         let (next, profile) = inserted(
             &doc,
             Node::Profile(crate::ProfileProgram {
-                loops: vec![program],
+                loops: vec![program.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -536,7 +536,7 @@ impl<'a> Placed<'a> {
             other @ Origin::Piece(..) => panic!("no mate reads a profile's piece: {other:?}"),
         };
         while let [rest @ .., Map::World(copy)] = maps {
-            at = at.moved(&self.poses.relative_map(*copy)?);
+            at = at.moved(&self.poses.relative(*copy)?.to_affine());
             maps = rest;
         }
         assert!(maps.is_empty(), "every map here is a copy's: {maps:?}");
@@ -566,7 +566,7 @@ fn look(seed: u64, met: &mut Met) {
     let elsewhere = moved(&scene.doc, !seed, 0.05);
     for (when, doc) in [("today", &scene.doc), ("moved", &elsewhere)] {
         let placed = Placed::of(doc);
-        let stands = |copy: &&RecipeNodeId| placed.poses.relative_map(**copy).is_none();
+        let stands = |copy: &&RecipeNodeId| placed.poses.relative(**copy).is_none();
         met.refused += scene.copies.iter().filter(stands).count();
         for statement in &stated.statements {
             let [a, b] = statement.keys();

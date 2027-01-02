@@ -18,8 +18,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::test_support_end_window::ground;
-use crate::curve_face::{CrossWhy, OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span};
+use crate::curve_face::{CrossWhy, MeetingKind, OnSpan, cross};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
 const ZERO: f64 = 1e-9;
@@ -109,19 +109,40 @@ fn a_carrier_above_the_plane_is_clear() {
     );
 }
 
-/// `z = (1 − 2t)² + 10⁻¹⁰`: above the plane everywhere, but within the
-/// band of it about `t = ½`, inside the span. Not definitely apart there,
-/// so not clear: it refuses rather than read a near pass as a miss.
+/// `z = (1 − 2t)² + lift` turns back from the plane at `t = ½`. Within the
+/// band's zero either way it is one touch; in the band's gap it refuses,
+/// rather than read a near pass as a miss or a dip as two crossings; past
+/// it, it is a miss above and two crossings below.
+///
+/// Red where the turn is read at its sign alone, or by one side.
 #[test]
-fn an_in_band_pass_inside_the_span_refuses() {
-    let lift = 1e-10;
-    let net = spline(
-        2,
-        &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-        &[(0.0, 1.0 + lift), (0.5, -1.0 + lift), (1.0, 1.0 + lift)],
-    );
-    let got = read(&net, &ground());
-    assert!(matches!(got, Err(MeetFault::Touch(_))), "{got:?}");
+fn a_pass_inside_the_span_is_read_against_the_band() {
+    for (lift, want) in [
+        (0.0, Some(1)),
+        (0.3, Some(1)),
+        (-0.3, Some(1)),
+        (3.0, None),
+        (-3.0, None),
+        (30.0, Some(0)),
+        (-30.0, Some(2)),
+        (1e6, Some(0)),
+        (-1e6, Some(2)),
+    ] {
+        let d = lift * ZERO;
+        let net = spline(
+            2,
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            &[(0.0, 1.0 + d), (0.5, -1.0 + d), (1.0, 1.0 + d)],
+        );
+        let got = read(&net, &ground());
+        match want {
+            Some(count) => assert!(
+                matches!(&got, Ok(at) if at.len() == count),
+                "{lift}: {got:?}"
+            ),
+            None => assert!(matches!(got, Err(MeetFault::Touch(_))), "{lift}: {got:?}"),
+        }
+    }
 }
 
 #[test]
@@ -147,16 +168,29 @@ fn three_crossings_come_in_order_two_of_one_sense() {
     assert_eq!(senses(&net, &ground(), &roots), vec![true, false, true]);
 }
 
-/// `z = (1 − 2t)²` touches the plane at `t = ½` without crossing it.
+/// `z = (1 − 2t)²` touches the plane at `t = ½` without crossing it: one
+/// meeting, a touch, whose arc is every parameter within the band's
+/// escalation and no more than a halving past it.
 #[test]
-fn a_tangency_refuses() {
+fn a_tangency_is_one_touch() {
     let net = spline(
         2,
         &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         &[(0.0, 1.0), (0.5, -1.0), (1.0, 1.0)],
     );
-    let got = read(&net, &ground());
-    assert!(matches!(got, Err(MeetFault::Touch(_))), "{got:?}");
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(), band()).unwrap();
+    let [touch] = got.meetings[..] else {
+        panic!("one meeting: {got:?}");
+    };
+    let half = (10.0 * ZERO).sqrt() / 2.0;
+    assert!(
+        matches!(touch.kind, MeetingKind::Touch { arc: (lo, hi) }
+            if (lo - (0.5 - half)).abs() < 1e-3 * half && (hi - (0.5 + half)).abs() < 1e-3 * half)
+            && touch.on_span == OnSpan::Inside
+            && (touch.place.value() - 0.5).abs() < 1e-12,
+        "{touch:?}"
+    );
 }
 
 /// A cubic B-spline whose controls are antisymmetric about its one
@@ -178,6 +212,63 @@ fn a_crossing_on_a_knot_is_the_knots() {
     let roots = read(&net, &ground()).unwrap();
     assert_eq!(roots, vec![0.5]);
     assert_eq!(senses(&net, &ground(), &roots), vec![true]);
+}
+
+/// A span that ends on the plane a hair past a knot, or starts a hair short
+/// of one, meets it at that end alone: the piece between the two has no side
+/// of its own. *Red where* the walk reads that piece as one the carrier may
+/// be tangent on. A carrier that turns back at the knot touches there once.
+#[test]
+fn a_span_that_ends_beside_a_knot_meets_at_its_end() {
+    let knots = [0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+    let x = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let through = |z: [f64; 5]| {
+        let xz: Vec<_> = x.into_iter().zip(z).collect();
+        geom::Curve3::Nurbs(std::sync::Arc::new(spline(3, &knots, &xz)))
+    };
+    let rising = through([-1.0, -1.0, 0.0, 1.0, 1.0]);
+    let level = |z: f64| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    // From a rounding past the knot to well past the band.
+    for by in [
+        f64::EPSILON,
+        1e-3 * ZERO,
+        0.3 * ZERO,
+        ZERO,
+        3.0 * ZERO,
+        30.0 * ZERO,
+    ] {
+        for (span, want) in [
+            ((0.0, 0.5 + by), SpanEnd::Stop),
+            ((0.5 - by, 1.0), SpanEnd::Start),
+        ] {
+            let end = if want == SpanEnd::Start {
+                span.0
+            } else {
+                span.1
+            };
+            let plane = level(geom::Curve3::eval(&rising, end).z);
+            let found = cross(&Span::new(&rising, span), &plane, band())
+                .unwrap_or_else(|e| panic!("{by:e}: {e:?}"));
+            assert!(
+                matches!(&found.meetings[..], [m] if matches!(m.on_span, OnSpan::End(e) if e == want)),
+                "{by:e}: {:?}",
+                found.meetings
+            );
+        }
+    }
+    let turning = through([-1.0, -0.5, 0.0, -0.5, -1.0]);
+    let at_apex = level(geom::Curve3::eval(&turning, 0.5).z);
+    let found = cross(&Span::new(&turning, (0.0, 1.0)), &at_apex, band()).unwrap();
+    assert!(
+        matches!(&found.meetings[..], [m] if matches!(
+            (m.on_span, m.kind),
+            (OnSpan::Inside, MeetingKind::Touch { arc }) if arc.0 < 0.5 && 0.5 < arc.1
+        )),
+        "{:?}",
+        found.meetings
+    );
 }
 
 /// A quadratic with a double interior knot: a crease at `t = ½`, where
@@ -396,6 +487,21 @@ fn a_frame_off_orthonormal_reads_the_surface_it_names() {
     assert_eq!(read(&up, &ball).unwrap(), vec![], "inside the ball");
 }
 
+/// A spheroid's form at the point `(ρ, z)` of a meridian plane, and the
+/// least distance from it to a sampled meridian, so never under the
+/// distance by more than the step's square.
+fn spheroid_form_and_distance((a, c): (f64, f64), rho: f64, z: f64) -> (f64, f64) {
+    const STEPS: u32 = 4000;
+    let distance = (0..=STEPS)
+        .map(|k| {
+            let (sin, cos) =
+                (std::f64::consts::PI * (f64::from(k) / f64::from(STEPS) - 0.5)).sin_cos();
+            (rho - a * cos).hypot(z - c * sin)
+        })
+        .fold(f64::INFINITY, f64::min);
+    (rho * rho + (z * a / c).powi(2) - a * a, distance)
+}
+
 /// **The metering divisor is a factor of the form at each point**, not a
 /// bound along a path to the surface: `|f(p)|` is at most `d(p)` times
 /// the divisor at `p` itself, `d` the distance from the form's zero set. So the net's hull, which holds every point of the span, is
@@ -403,6 +509,13 @@ fn a_frame_off_orthonormal_reads_the_surface_it_names() {
 /// foot that leaves the hull charges nothing. Read on a grid of points
 /// in and well past each surface's band, against the closed-form
 /// distances.
+///
+/// So is the walk's own divisor, read over a box, at least each of its
+/// points' own; and on the convex kinds the distance that a part's form is
+/// read back to (`Meters::over_at`) is at least the point's.
+///
+/// Mutants, on a spheroid: the walk's divisor without the squash, and the
+/// distance read back without the stretch.
 #[test]
 fn the_divisor_is_a_pointwise_factor_of_the_form() {
     use crate::pcurve_cache::projected::Meters;
@@ -411,7 +524,8 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
     // The form `f` and the distance `d` at a point `(ρ, z)` of a meridian
     // plane.
     type Reading<'a> = &'a dyn Fn(f64, f64) -> (f64, f64);
-    let kinds: [(&str, Meters<f64>, Reading); 4] = [
+    let (flat, long) = ((1.5f64, 0.4f64), (0.5f64, 1.6f64));
+    let kinds: [(&str, Meters<f64>, Reading); 7] = [
         ("cylinder", Meters::Cylinder { radius: r_cyl }, &|rho, _| {
             (rho * rho - r_cyl * r_cyl, (rho - r_cyl).abs())
         }),
@@ -420,14 +534,45 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
             (n * n - r_ball * r_ball, (n - r_ball).abs())
         }),
         (
+            "flat spheroid",
+            Meters::Spheroid {
+                equatorial: flat.0,
+                polar: flat.1,
+            },
+            &|rho, z| spheroid_form_and_distance(flat, rho, z),
+        ),
+        (
+            "long spheroid",
+            Meters::Spheroid {
+                equatorial: long.0,
+                polar: long.1,
+            },
+            &|rho, z| spheroid_form_and_distance(long, rho, z),
+        ),
+        (
             "cone",
             Meters::Cone {
+                radius: 0.0,
                 sin,
                 cos,
                 locus: crate::pcurve_cache::projected::Locus::Carrier,
             },
             &|rho, z| {
                 let (one, other) = (rho * cos - z * sin, rho * cos + z * sin);
+                (one * other, one.abs().min(other.abs()))
+            },
+        ),
+        (
+            "cone held at a circle",
+            Meters::Cone {
+                radius: 0.7,
+                sin,
+                cos,
+                locus: crate::pcurve_cache::projected::Locus::Carrier,
+            },
+            &|rho, z| {
+                let w = z * sin + 0.7 * cos;
+                let (one, other) = (rho * cos - w, rho * cos + w);
                 (one * other, one.abs().min(other.abs()))
             },
         ),
@@ -457,6 +602,24 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
                     "{name} at (ρ {rho}, z {z}): |f| {} > d {d} · divisor {divisor}",
                     f.abs()
                 );
+                let corners = [[rho, 0.0, z], [0.5 * rho, 0.0, z - 0.3]];
+                let over = super::walk::divisor(meters, corners.into_iter());
+                assert!(
+                    over >= divisor * (1.0 - 1e-12),
+                    "{name} at (ρ {rho}, z {z}): the box's {over} under {divisor}"
+                );
+                if matches!(
+                    meters,
+                    Meters::Cylinder { .. } | Meters::Sphere { .. } | Meters::Spheroid { .. }
+                ) {
+                    let Ok::<_, core::convert::Infallible>(read) =
+                        meters.over_at(f.abs(), rho, z, Ok);
+                    // The searched distance is over by its steps' half.
+                    assert!(
+                        read >= d * (1.0 - 1e-5) - 1e-5,
+                        "{name} at (ρ {rho}, z {z}): {read} under the distance {d}"
+                    );
+                }
             }
         }
     }
@@ -551,7 +714,7 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.erased())),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == CompositeRead::RootOn.erased()),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);

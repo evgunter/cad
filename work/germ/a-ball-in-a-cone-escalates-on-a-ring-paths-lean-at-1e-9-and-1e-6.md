@@ -37,6 +37,13 @@ can state differently about the shapes cures it.
 **Done when** the ring's path is read at a place that the body gives and not
 ε, and the two poles build at three ε with the volume the other two give.
 
+## A ball and a rod across its poles do it too (2026-12-26)
+
+Found by `importgate/marched-results`, on main at `2fbbdaef7aa`. The unit ball
+poled along z and a rod of radius 0.3 along y, set 0.1 or 0.6 off the centre:
+union, subtraction and intersection refuse `SelfCheck(RingWinding)` at 1e-9 and
+at 1e-6. With the rod along the poles, 0.1 off, all three build.
+
 ## Read 2026-12-26 (nothing run)
 
 Where the path starts is not placed by ε. `read_paths`

@@ -103,16 +103,18 @@ use pncad::document::coincidence::Relation;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
-    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
-    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace,
-    SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
-    evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
-    run_checks, run_checks_on, save, split, stand,
+    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, FreeValue, FreeVar,
+    LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE, Operand,
+    PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace, SolvedPoses,
+    Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin, evaluate, flatten,
+    inline, load, mixed_pins, parse_formula, product_named, product_recorded, run_checks,
+    run_checks_on, save, split, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, NamePat, NameTable, RoleSeg, SegPat, SegTag, Selector};
+use pncad::select::{
+    CapEnd, EntityKind, NamePat, NameTable, PlacedPart, RoleSeg, SegPat, SegTag, Selector,
+};
 use pncad::topo::Body;
 use pncad::topo::EulerCounts;
 use pncad::topo::readback::euler_counts;
@@ -225,12 +227,26 @@ fn pe(src: &str, params: &BTreeMap<VarName, Dimension>) -> Formula {
 /// for a mesh report; this one is a `StableName` whose kind is
 /// `Face`.
 ///
-/// The head is the part's own face, read at the instance whose copy
-/// carries it: a copy carries its source's names as they are.
+/// The head is the part's own face under the instance's mark, read at
+/// the instance.
 fn head(instance: RecipeNodeId, local: &StableName) -> SitedFace {
-    let name = pncad::document::FaceName::new(local.clone())
+    let name = pncad::document::FaceName::new(marked(instance, local))
         .unwrap_or_else(|err| panic!("a mate head names a face: {err}"));
     SitedFace::new(instance, name)
+}
+
+/// `name`, a part's, as `instance`'s copy names it: under the instance's
+/// mark.
+fn marked(instance: RecipeNodeId, name: &StableName) -> StableName {
+    PlacedPart { instance }.marked(name.clone())
+}
+
+/// `name`, as the part spells it, where an instance marked it.
+fn in_the_part(name: &StableName) -> &StableName {
+    match name.path.as_slice() {
+        [RoleSeg::OfPart(of)] => of,
+        other => panic!("an instance marks its copy's names, not {other:?}"),
+    }
 }
 
 /// The plane of the face `local` of `instance`'s part, outward normal
@@ -456,12 +472,15 @@ fn prism_part(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [zero.clone(), zero.clone()],
-                [width.clone(), zero.clone()],
-                [width, height.clone()],
-                [zero.clone(), height],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [zero.clone(), zero.clone()],
+                    [width.clone(), zero.clone()],
+                    [width, height.clone()],
+                    [zero.clone(), height],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -536,7 +555,7 @@ fn cap_of(doc: &ProfileDoc, end: CapEnd, tol: Tol) -> StableName {
     let (_, body) = placed_body(doc);
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let found = pncad::select::select(&ev, body, &sel);
+    let found = pncad::select::select(&ev, body, &sel).expect("a pattern that can match here");
     assert_eq!(
         found.len(),
         1,
@@ -1015,18 +1034,20 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
     // name away — the family's `Member(k = 1)` segment wrapping the
     // part's own cap name (D10 `[repetition]`).
     // The name NESTS rather than concatenating: `Member` carries the
-    // member's own name as its argument, and a copy carries its
-    // source's names as they are, so the member's name is the part's
-    // product name, which is the part's cap in the one copy its
-    // placement puts in the part's world. So the family reads as one
-    // wrapper deep — the index's value, then the part's own cap.
+    // member's own name as its argument, which is the instance's name for
+    // the face: its mark, `OfPart`, over the part's product name, which is
+    // the part's cap in the one copy its placement puts in the part's
+    // world. So the family reads as two wrappers deep — the index's value,
+    // the instance, then the part's own cap.
     let face = || NamePat::of_kind(EntityKind::Face);
     let cap_of_part = face().seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
+    let marked = face().seg(SegPat::tag(SegTag::OfPart).of([cap_of_part]));
     let caps = pncad::select::select(
         &ev,
         pattern,
-        &Selector::of(face().seg(SegPat::tag(SegTag::Member).of([cap_of_part]))),
-    );
+        &Selector::of(face().seg(SegPat::tag(SegTag::Member).of([marked]))),
+    )
+    .expect("a pattern that can match here");
     let indexed: Vec<&StableName> = caps
         .iter()
         .filter(|n| {
@@ -1432,21 +1453,28 @@ fn far_post_solved(doc: &ProfileDoc, stand: &Stand, ev: &Evaluation<f64>, swing:
     ];
     let columns = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
     let close = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
+    let origin = solved.origin().to_array();
+    let turned = solved.linear().to_cols_array();
     assert!(
-        close(&solved.translation, &translation),
+        close(&origin, &translation),
         "the far post's solved translation at a swing of {swing} rad is {:?}, expected \
          {translation:?}",
-        solved.translation
+        origin
     );
     assert!(
-        solved
-            .columns
-            .iter()
-            .zip(&columns)
-            .all(|(a, b)| close(a, b)),
+        turned.iter().zip(&columns).all(|(a, b)| close(a, b)),
         "the far post turns by the swing and no more: {:?}, expected {columns:?}",
-        solved.columns
+        turned
     );
+}
+
+/// Whether two placements turn a part by the same matrix, wherever they
+/// put it.
+fn turned_alike(
+    a: &pncad::geom_core::RigidMotion<f64>,
+    b: &pncad::geom_core::RigidMotion<f64>,
+) -> bool {
+    a.linear().to_cols_array() == b.linear().to_cols_array()
 }
 
 /// The turntable turns the bench about the shelf's centre, which is
@@ -1685,10 +1713,11 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     // sample: kept names verbatim, cut names re-read through the
     // remainder's new instance. The product is a `⊔` of the layout's
     // copies, naming each copy's entities by the read it takes them
-    // through; a copy carries its source's names, so the shelf's are
-    // the shelf part's own on either side of the seam, and what moves
-    // is the read: the shelf instance's copy before, the remainder
-    // instance's after.
+    // through, and each under the marks of the instances it came in by.
+    // So the shelf's are the shelf part's own, read at the shelf
+    // instance and under its mark before; after, at the remainder's new
+    // instance and under its mark, with the shelf instance's inside it,
+    // which went into the part.
     let (was, now) = (
         layout
             .output(shelf_i, 0)
@@ -1702,12 +1731,16 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         let expected = match name.path.as_slice() {
             [RoleSeg::From { read, of }] if *read == was => {
                 crossed += 1;
+                let gone = marked(
+                    out.instance,
+                    &marked(out.node_map[&shelf_i], in_the_part(of)),
+                );
                 StableName {
                     kind: name.kind,
                     node: name.node,
                     path: vec![RoleSeg::From {
                         read: now,
-                        of: of.clone(),
+                        of: gone.into(),
                     }],
                 }
             }
@@ -1801,12 +1834,13 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         let expected = match name.path.as_slice() {
             [RoleSeg::From { read, of }] if *read == was => {
                 returned += 1;
+                let come = marked(restored, in_the_part(of));
                 StableName {
                     kind: name.kind,
                     node: name.node,
                     path: vec![RoleSeg::From {
                         read: again,
-                        of: of.clone(),
+                        of: come.into(),
                     }],
                 }
             }
@@ -1843,14 +1877,15 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         "the part's world is placed into the world by values alone"
     );
     let poses = SolvedPoses::of(&back.doc, &back_ev);
-    assert_eq!(
-        poses.relative(back.placement),
-        Some(Frame::IDENTITY),
+    let stands_at = |node, at: pncad::geom_core::RigidMotion<f64>| {
+        poses.relative(node).is_some_and(|m| m.bit_eq(&at))
+    };
+    assert!(
+        stands_at(back.placement, pncad::geom_core::RigidMotion::identity()),
         "the part's world stands at the world's identity"
     );
-    assert_eq!(
-        poses.relative(restored),
-        Some(stood),
+    assert!(
+        stands_at(restored, stood),
         "the round trip puts the shelf back where it stood, exactly"
     );
     println!(
@@ -2030,13 +2065,13 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let crate_after = after_poses
         .placement(&updated, bench.crate_i)
         .expect("the crate is placed on the thicker shelf");
-    let risen = crate_after.translation[2] - crate_before.translation[2];
+    let risen = crate_after.origin().z - crate_before.origin().z;
     assert!(
         (risen - SHELF_THICKNESS * 0.5).abs() < 1e-12,
         "the crate rides up with the shelf's top by the thickness it gained: {risen} m"
     );
-    assert_eq!(
-        crate_before.columns, crate_after.columns,
+    assert!(
+        turned_alike(&crate_before, &crate_after),
         "the crate's orientation is untouched by a thickness edit"
     );
     // The at-rest check passes the thicker bench, the crate on its top.
@@ -2164,13 +2199,13 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let shelf_after = migrated_poses
         .placement(&migrated, stand.shelf_i)
         .expect("the shelf is solved after the migration");
-    let dropped = shelf_before.translation[2] - shelf_after.translation[2];
+    let dropped = shelf_before.origin().z - shelf_after.origin().z;
     assert!(
         (dropped - 0.04).abs() < 1e-12,
         "the shelf follows the shortened posts by the height change: {dropped} m"
     );
-    assert_eq!(
-        shelf_before.columns, shelf_after.columns,
+    assert!(
+        turned_alike(&shelf_before, &shelf_after),
         "the shelf's orientation is untouched by a height edit"
     );
     // The posts' seats follow their caps, so the stand fits, and the
@@ -2180,7 +2215,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let crate_migrated = migrated_poses
         .placement(&migrated, bench.crate_i)
         .expect("the crate is solved after the migration");
-    let crate_dropped = crate_after.translation[2] - crate_migrated.translation[2];
+    let crate_dropped = crate_after.origin().z - crate_migrated.origin().z;
     assert!(
         (crate_dropped - 0.04).abs() < 1e-12,
         "the crate comes down with the shelf by the height change: {crate_dropped} m"

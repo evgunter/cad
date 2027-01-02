@@ -2,12 +2,11 @@
 id: the-klein-loop-sweep-has-no-document-spelling
 kind: issue
 title: an out-of-plane sweep has no document spelling: a document's path is planar, so projectbox's helix spring is not sayable
-status: parked
+status: open
 opened: 2026-10-02
 priority: P1
 cost: H
 refs: [node-sweep-evaluates-along-its-path, python-authors-a-path-and-a-sweep]
-blocked_on: [a-document-and-python-sweep-along-a-screw]
 ---
 
 Found by SHOW's `klein-scene-should-adopt-the-one-body-loop-sweep`
@@ -103,3 +102,17 @@ planar S, flipped with it (`TestSDuct`). What this row still holds is
   (PR 10708), which writes a square-wire spring in a document and in
   Python. When it lands, `projectbox`'s spring and the audit's row 40 are
   what is left to check here.
+
+- 2026-12-26: open. PR 10708 writes the spring: `Node.sweep(profile,
+  SweepMotion.screw(ScrewStance.beside(axis), climb, turns))`. Left here:
+  `TestProjectbox` building `projectbox`'s spring with it, and the audit's
+  row 40.
+
+- 2026-12-29 (LOFTMATCH, the tour's spring cell): the spring is out of
+  `projectbox`, so the audit's row 40 is YES. The tour has two springs now,
+  in `springs` (`demos/tour/src/springs.rs`, row 59). The one swept along a
+  screw is a document, and `TestSprings` builds it from Python. The other
+  is swept along a helix, on purpose, by the frame that turns about no
+  tangent, so a screw does not write it. That one and the twisted cubic of
+  `twisted_duct` are what this row still holds: a path that leaves its
+  plane.
