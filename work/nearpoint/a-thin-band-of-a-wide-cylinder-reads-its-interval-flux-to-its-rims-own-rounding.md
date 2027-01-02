@@ -19,11 +19,12 @@ with these two widths standing.
 At `Interval`, over records of
 `crates/geom-brep/tests/a_cylinder_face_reads_no_datum_at_a_lever.rs`,
 each enclosure holding its 60-digit reference
-(`scripts/oracles/cylinder_face_mpmath.py`):
+(`scripts/oracles/cylinder_strip_mpmath.py`):
 
 - a seamless band 1 km in radius and a micrometre high, turned and moved
   600 m: flux about the world origin `7.2e-3` of its area wide, and
-  `5.8e-3` about its own vertex. At home, `2e-12`;
+  `5.8e-3` about its own vertex. At home, `2e-12`. With the strip read
+  (2027-01-02) it is `1.5e-2` about the world origin;
 - the needle drum's wall, `r = 10.5e-12` and 1 m high: `1.65e-7` of its
   area wide.
 

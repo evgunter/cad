@@ -254,12 +254,14 @@ const CASES: [Case; 29] = [
 ];
 
 impl Case {
-    /// What a placed strip's `f64` area may miss its record's by: its
-    /// junctions are short of or past their vertices by what its rims' ends
-    /// round at, a coordinate each, over its metre of height
-    /// (`[geom-brep.face-anchored.strip]`).
+    /// What a placed strip's `f64` area and shape term may miss its record's
+    /// by: the turn from each rim's end to its ruling, and the stand of each
+    /// ruling's, are read off those four points
+    /// (`[geom-brep.face-anchored.strip]`), which round at their coordinates
+    /// and at their carriers' own, a ruling's origin lying as far off as the
+    /// axis', over a metre of height.
     fn ends_rounding(&self) -> f64 {
-        2.0 * f64::EPSILON * (600.0 + self.r)
+        4.0 * f64::EPSILON * (600.0 + self.r + self.lift)
     }
 
     fn record(&self) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
@@ -332,7 +334,7 @@ fn a_turned_and_moved_strip_keeps_its_shape_term() {
         let (shape, _, area) = read(&surface, &edges);
         let s = c.shape;
         assert!(
-            (shape - s).abs() <= 1e-13 * c.area,
+            (shape - s).abs() <= 1e-13 * c.area + c.ends_rounding(),
             "{}: shape {shape:e} against {s:e}",
             what(c)
         );
@@ -357,7 +359,7 @@ fn an_axis_origin_far_along_the_axis_moves_no_shape_term() {
         let (shape, _, area) = read(&surface, &edges);
         let s = c.shape;
         assert!(
-            (shape - s).abs() <= 5e-13 * c.area,
+            (shape - s).abs() <= 5e-13 * c.area + c.ends_rounding(),
             "{}: shape {shape:e} against {s:e}",
             what(c)
         );

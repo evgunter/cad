@@ -55,6 +55,9 @@
 //! the carriers, adds it to the chart term ([`ChartTermQ::closed`],
 //! [`EdgeTermQ::holds_its_strip`]).
 //!
+//! An elliptic cylinder's face is the region inside its images alone, its
+//! forms `wall.rs`'s.
+//!
 //! # The sphere
 //!
 //! On the sphere `S(u, v) = o + r·(cos v·(û·cos u + v̂·sin u) + â·sin v)`,
@@ -229,17 +232,17 @@
 //!
 //! - **Map residual**: the chart-area defect between the images' region
 //!   and the true one is at most `Σ (metric edge length)·e`, and the flux
-//!   an image carries is at most `3/2·r` per unit area on the cylinder, `r`
-//!   on the sphere and `R + r` on the torus, so that times it
-//!   in flux. Beside each junction's connector lies the
+//!   an image carries is at most `3/2·r` per unit area on the cylinder, the
+//!   longer semi-axis on an elliptic one, `r` on the sphere and `R + r` on
+//!   the torus, so that times it in flux. Beside each junction's connector lies the
 //!   region between it and the true vertex, `2·g·(e_i + e_j + g)`
 //!   ([`connector_terms`]).
 //! - **Endpoint parameter brackets**: a non-thin `t₀/t₁` bracket of a
 //!   harmonic edge contributes `mag(f)·width` at each end. A projected
 //!   edge's carrier interval is exact.
-//! - **The chart term**, off the cylinder: `A⃗` is the carriers' vector
-//!   area, and the face is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
-//!   the ribbons between them — each carrier to its image,
+//! - **The chart term**, off the round cylinder: `A⃗` is the carriers'
+//!   vector area, and the face is the region its pcurves bound, so `o·A⃗` is
+//!   padded by `|o|` times the ribbons between them — each carrier to its image,
 //!   `½·e·(L_carrier + L_image)`, and each image to the true boundary,
 //!   `e·L_image`, plus the junctions' connectors ([`chart_term_pad`]).
 //!   The map-residual pad's `r` is the flux density about the chart
@@ -2062,7 +2065,7 @@ fn traversal(e: &EdgeTermQ) -> bool {
 /// `|lever|` is read as the sum of its components' magnitudes, which
 /// exceeds the norm.
 ///
-/// A cylinder's is zero: its face holds the strip out to its stored
+/// A round cylinder's is zero: its face holds the strip out to its stored
 /// boundary, so its vector area is the carriers' own.
 fn chart_term_pad(face: &RotationalFaceQ, entries: &[Vec<EdgeEntry>], band: Band) -> f64 {
     if matches!(face.chart, RotationalChartQ::Cylinder { .. }) {
