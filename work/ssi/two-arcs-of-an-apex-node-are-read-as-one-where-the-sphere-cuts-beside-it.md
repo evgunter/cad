@@ -1,9 +1,11 @@
 ---
 id: two-arcs-of-an-apex-node-are-read-as-one-where-the-sphere-cuts-beside-it
 kind: issue
-title: "A cone pair whose apex is a node a little inside the region's ball desyncs in some poses, two of its four arcs read as one"
+title: A cone pair whose apex is a node a little inside the region's ball desyncs in some poses, two of its four arcs read as one
 status: open
 opened: 2027-01-02
+priority: P2
+cost: M
 ---
 
 Found beside PR 12424, which did not cause it and does not cure it: main gives

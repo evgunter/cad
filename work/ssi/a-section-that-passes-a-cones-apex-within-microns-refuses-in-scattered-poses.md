@@ -1,9 +1,11 @@
 ---
 id: a-section-that-passes-a-cones-apex-within-microns-refuses-in-scattered-poses
 kind: issue
-title: "A section that passes a cone's apex within microns, just outside the region's ball, refuses TubeProbeSilent in scattered poses"
+title: A section that passes a cone's apex within microns, just outside the region's ball, refuses TubeProbeSilent in scattered poses
 status: open
 opened: 2027-01-02
+priority: P3
+cost: M
 ---
 
 Found by the review of PR 12424, whose head and main both refuse here and there

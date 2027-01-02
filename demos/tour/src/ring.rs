@@ -73,18 +73,19 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
 use pncad::authoring::{p2, validated};
-use pncad::document::Operand;
+use pncad::document::{Operand, Pose2Def, Recording, SketchAxis};
 use pncad::geom_core::{Tol, Vec2};
 use pncad::prelude::{
-    Dimension, Doc, DocEdit, Formula, LoopProgram, MM, Node, PI as HALF_TURN, ProfileProgram,
-    RecipeNodeId, apply,
+    Dimension, Doc, Formula, LoopProgram, MM, Node, PI as HALF_TURN, ProfileProgram, RecipeNodeId,
 };
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{CavityOrigin, Revolution, RevolveAxis, revolve};
 use pncad::topo::Body;
 
+use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
 
 // **This scene is authored in MILLIMETRES**, and its document says so.
@@ -130,8 +131,8 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 ///
 /// `stops` asserts its body against the plain door's (finding 1).
 fn through_the_document(tol: Tol) -> Body<f64> {
-    let (doc, revolved) = document(tol);
-    crate::world::body_of(&crate::world::evaluated(&doc, tol), revolved, tol)
+    let (doc, revolved) = scene_doc(tol);
+    body_of(&evaluated(&doc, tol), revolved, tol)
 }
 
 /// This scene's recipe, as a document the GUI can open: the revolve,
@@ -140,70 +141,55 @@ fn through_the_document(tol: Tol) -> Body<f64> {
 /// The same document `through_the_document` evaluates — the gallery
 /// hands a reader exactly the recipe this scene's claim rests on.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let (doc, revolved) = document(tol);
-    let placed = crate::world::place_in_world(&doc, Operand::output(revolved, 0), tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    let (doc, revolved) = scene_doc(tol);
+    with_product(&doc, Operand::output(revolved, 0), tol)
 }
 
 /// The ring's recipe and its revolve node.
-fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+fn scene_doc(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    build_doc(tol).unwrap_or_else(|err| panic!("the ring's document is refused: {err}"))
+}
+
+fn build_doc(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Error>> {
     // Written in millimetres: the value crosses in canonical metres,
     // and the literal keeps the notation it was authored in.
     let mm = |v: f64| Formula::length_in(v, MM).expect("a length in millimetres");
-    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-ring", tol);
-    let insert = |doc: &mut Doc<ProfileProgram>, node| -> RecipeNodeId {
-        let applied = apply(
-            doc,
-            &DocEdit::InsertNode {
-                node,
-                fresh: Vec::new(),
-            },
-            tol,
-        )
-        .expect("the edit applies");
-        *doc = applied.doc;
-        applied.record.minted.expect("insert mints an id")
-    };
     let circle = |r_mm: f64| LoopProgram::Circle {
         centre: [mm(R_MM), Formula::zero(Dimension::Length)],
         radius: mm(r_mm),
     };
-    let profile = insert(
-        &mut doc,
-        Box::new(Node::Profile(ProfileProgram {
-            // The second circle stands in the first, so it bounds a hole:
-            // nothing else here mentions one.
-            loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
-            ids: Vec::new(),
-            on: None,
-        })),
-    );
-    let revolved = insert(
-        &mut doc,
-        Box::new(Node::Revolve {
-            profile: profile.into(),
-            // The axis of revolution, written in the sketch it turns:
-            // its own +y through (0, 0), a quarter turn from its x. Two
-            // lengths and an angle in the sketch's coordinates, with no
-            // way to write one that leaves its plane. `SketchAxis::Y`
-            // says it, and would move the viewer's committed copy
-            // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
-            axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
-                [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                Formula::turn_over(4).expect("a quarter turn"),
-            )
-            .into(),
-            // A full turn, written as one: the half-turn row is a
-            // NOTATION carried as a unit, so the recipe says `2 pi rad`
-            // where it would otherwise say `6.283185307179586 rad`.
-            angle: Formula::angle_in(2.0, HALF_TURN).expect("a full turn"),
-        }),
-    );
-    (doc, revolved)
+    let empty = Doc::empty_derived("hollow-ring", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let profile = rec.insert(Node::Profile(ProfileProgram {
+        // The second circle stands in the first, so it bounds a hole:
+        // nothing else here mentions one.
+        loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
+        ids: Vec::new(),
+        on: None,
+    }))?;
+    let revolved = rec.insert(Node::Revolve {
+        profile: profile.into(),
+        // The axis of revolution, written in the sketch it turns:
+        // its own +y through (0, 0), a quarter turn from its x. Two
+        // lengths and an angle in the sketch's coordinates, with no
+        // way to write one that leaves its plane. `SketchAxis::Y`
+        // says it, and would move the viewer's committed copy
+        // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
+        axis: Pose2Def::moved(
+            SketchAxis::X,
+            [
+                Formula::zero(Dimension::Length),
+                Formula::zero(Dimension::Length),
+            ],
+            Formula::turn_over(4)?,
+        )
+        .into(),
+        // A full turn, written as one: the half-turn row is a
+        // NOTATION carried as a unit, so the recipe says `2 pi rad`
+        // where it would otherwise say `6.283185307179586 rad`.
+        angle: Formula::angle_in(2.0, HALF_TURN)?,
+    })?;
+    Ok((rec.finish()?.doc, revolved))
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {

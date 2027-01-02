@@ -6,7 +6,7 @@
 //!
 //! For each body the scope is every face of the body, in the body's own
 //! face order, at `f64`. The band is [`Band::linear`] of the run's
-//! tolerance ([`Tol::witness`]: ε from `CAD_TOLERANCE_EPS`, 1e-9 when
+//! tolerance ([`Tol::try_witness`]: ε from `CAD_TOLERANCE_EPS`, 1e-9 when
 //! unset), and the budgets are [`DEFAULT_MAX_CELL_DEPTH`] per pair and
 //! 65 536 cell pairs per body. The header line prints the ε and both
 //! budgets the run used.
@@ -54,7 +54,10 @@ const BUDGETS: Budgets = Budgets {
 };
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let band = Band::linear(tol).expect("the run's ε admits a linear band");
     // The assembly stop's document store.
     let work = std::env::temp_dir().join("embed-walk-store");

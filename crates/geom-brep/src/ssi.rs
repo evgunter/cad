@@ -4515,6 +4515,17 @@ where
     Ok((branches, tubes))
 }
 
+/// `carrier` cut to `params`, as the edge's own lanes cut it
+/// (`edge_nurbs::edge_piece`).
+fn printed_piece(
+    carrier: &geom::NurbsCurve3<f64>,
+    (lo, hi): (f64, f64),
+) -> Result<geom::NurbsCurve3<f64>, SsiError> {
+    crate::edge_nurbs::edge_piece(carrier, lo, hi).map_err(|_| SsiError::UnsupportedCertificate {
+        what: "the carrier has no piece over the edge's interval",
+    })
+}
+
 /// **The certifying seam.** A carrier may not cross from the untrusted
 /// generator into the certificate unless the tolerance it was generated
 /// at is the run band's own. Returns the receipt on success.

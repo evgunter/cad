@@ -1629,9 +1629,11 @@ BOUND_AS = {
     # the index it follows (`VarDecl.index`'s `within`).
     "IndexSeat": "VarDecl.index",
     # Why a source is refused as declared crosses at the carrier's second
-    # word (`unresolved`, `written_in_place`, `kind`, `index_not_count`,
-    # `fresh`).
+    # word (`unresolved`, `written_in_place`, `kind`, `index_not_count`).
     "SourceFault": "EditError.inner_variant",
+    # Why the identities stated for a text's characters were refused
+    # crosses there too (`count`, `not_this_texts`, `repeated`).
+    "TextIdFault": "EditError.inner_variant",
     # Why a family's members could not be listed: the evaluator turns
     # it into its node refusal (`MemberCountFault::node_error`), so it
     # crosses as the tags `index_count` / `index_count_out_of_range`.
@@ -2026,6 +2028,14 @@ FAMILIES: dict[str, str] = {
         "change and the bound that passes, `.cusp()` for a declared "
         "cusp). Closing it needs a Python shape for the value and one "
         "test row per `FailureLever` arm."
+    ),
+    "B-TEXT": (
+        "a text and a font as Python writes and reads them: "
+        "`VarDecl.text`, `VarDecl.font`, the font that ships, and what a "
+        "held variable of either kind answers. It is the third PR of "
+        "`work/newverbs/"
+        "a-sketch-holds-text-in-a-font-that-the-document-carries.md`, "
+        "with the sketch's entry that draws one."
     ),
 }
 
@@ -2785,6 +2795,13 @@ NOT_BOUND = {
     "load_refusal_said": SHAPE,
     "node_text": SHAPE,
     "var_text": SHAPE,
+    "CharId": f"{GAP}: B-TEXT the identity of one character of a text",
+    "File": f"{GAP}: B-TEXT a font file that a document holds",
+    "FileHash": f"{GAP}: B-TEXT the name of a font file",
+    "Font": f"{GAP}: B-TEXT a font: its file and its reader",
+    "ReaderId": f"{GAP}: B-TEXT the version of the font reader",
+    "Text": f"{GAP}: B-TEXT a string and the identities of its characters",
+    "TextDecl": f"{GAP}: B-TEXT a text as an edit writes it",
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "node_kind_noun": SHAPE,
@@ -4635,6 +4652,8 @@ MEMBERS_NOT_BOUND = {
     # mechanical. It waits on the shape of its address, which is still
     # a slot and is to change:
     # `work/refs/set-expression-is-still-slot-addressed.md`.
+    "VarDecl::Text": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
+    "VarDecl::Font": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitness": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitnessBulk": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",

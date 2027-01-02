@@ -1076,6 +1076,7 @@ test_utils::f6_variants! {
         NameOnMissingVar,
         IndexSeat,
         VarNameTwice,
+        TextIds,
         ReaderOfUnmintedVar,
         SlotVarKind,
         PayloadVarKind,
@@ -1472,6 +1473,23 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 fault: editor_core::persist::IndexSeatFault::YieldIndex,
             },
             vec!["yields #0:0000000000080000, which is an index"],
+        ),
+        (
+            SnapshotError::TextIds {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("part_number")),
+                ),
+                fault: editor_core::TextIdFault::Count {
+                    characters: 3,
+                    given: 2,
+                },
+            },
+            vec![
+                "part_number",
+                "no text that an edit wrote",
+                "3 characters and 2 identities",
+            ],
         ),
         (
             SnapshotError::VarNameTwice {

@@ -40,9 +40,9 @@ reached it.
   tangent moves any way, has to follow `W` past the sphere's real points and
   through the two poles of `1/(1 − s²)` that it cancels. A crude one, by
   Cauchy's estimate in the parameter, loses a factor `κ`.
-- No door puts a bound in a tangent. `Real::left_out` at a dual is the bound's
-  value beside a zero tangent, so every rule in the tree whose remainder moves
-  has the same gap.
+- `Real::left_out` carries a remainder's rate where the caller bounds it in
+  each number that it rests on (`RestsOn`). What is missing here is that
+  bound: the rule's miss is charged nowhere, in a value or in a rate.
 
 Nothing reads such an enclosure as certain today (ERROR-DESIGN E4).
 

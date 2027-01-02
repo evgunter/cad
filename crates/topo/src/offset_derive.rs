@@ -1990,6 +1990,21 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether [`root_along`] solves the root of `surface` along `carrier`.** A
+/// spline surface has no implicit form for its Newton to run on, and a spline
+/// carrier has a lane against a plane alone. It answers
+/// [`CornerVerdict::Unsupported`] of every other pair; a root of one is read by
+/// [`crate::crossing_along`].
+#[must_use]
+pub const fn solves_root(surface: &Surface<f64>, carrier: &Curve3<f64>) -> bool {
+    match (surface, carrier) {
+        (Surface::Nurbs(_), _) => false,
+        (Surface::Plane { .. }, Curve3::Nurbs(_)) => true,
+        (_, Curve3::Nurbs(_) | Curve3::Periodic(_)) => false,
+        _ => true,
+    }
+}
+
 /// **The root of `surface` along `carrier` nearest `seed`**, at `f64`:
 /// the plane's root along a spline carrier through the spline lane
 /// ([`SectionLane::f64`]), and [`analytic_root`] along any other
@@ -2007,8 +2022,9 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
 /// readings of a transverse root (its residual, its bracket's sign, its
 /// slope). None of them is a root the kernel read as the corner's and
 /// admitted, so a reader of a vertex's root takes it as fixing nothing
-/// there. A touch that it proves is [`CornerVerdict::Graze`], which fixes
-/// nothing either. Only the analytic arm's escalation is the outer `Err`.
+/// there. A touch that it proves, no root being nearer the seed, is
+/// [`CornerVerdict::Graze`], which fixes nothing either. Only the analytic
+/// arm's escalation is the outer `Err`.
 ///
 /// # Errors
 ///
@@ -2029,6 +2045,9 @@ pub fn root_along(
                 Err(source) => Err(CornerVerdict::Undecided { source }),
             },
         ),
+        _ if !solves_root(surface, carrier) => Ok(Err(CornerVerdict::Unsupported {
+            what: "a root of a spline surface, or along a spline of a surface that is no plane",
+        })),
         _ => analytic_root(surface, carrier, seed, region, band),
     }
 }
@@ -3158,30 +3177,11 @@ pub(crate) fn common_line_shift<T: Decide>(
 /// or only within the band of one of its ends, where it stops short of
 /// the plane: the corner holds that end to ε (`corner_of_root`).
 ///
-/// The table's windows are read by what they are:
-///
-/// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
-/// - a reading in the band escalates (the outer `Err`);
-/// - a touch the table proved is no root: where it lies in the corner's
-///   way, and no window there between the carrier's ends is unread, it is
-///   [`CornerVerdict::Graze`];
-/// - a carrier the pose reads lying in the plane has no root along it
-///   ([`CornerVerdict::Unsupported`]);
-/// - a window over the whole carrier that the composite reads as
-///   unsettled tangency is a carrier within the band of the plane
-///   everywhere, or one with no least speed that touches it somewhere: no
-///   root is told apart along it ([`CornerVerdict::Unsupported`], in
-///   words that do not say it lies there);
-/// - any other unread stretch away from the ends is
-///   [`CornerVerdict::Unread`];
-/// - a window at an end that the end rule left over one root a search
-///   found and closed carries that root
-///   ([`geom_brep::curve_face::BesideEnd`]), stored through the door
-///   like any found meeting: the end rule asks whether the meeting is
-///   the end's, and the corner asks for the root;
-/// - a window at an end that carries nothing is the end's own reading,
-///   which the corner decides at ε as a short root, or, beside a root
-///   read elsewhere, leaves which root the corner takes unread.
+/// The table's windows are read by what they are
+/// ([`crate::carrier_crossing::Crossings`]). One at an end that carries no
+/// root is the end's own reading, which the corner decides at ε as a short
+/// root, or, beside a root read elsewhere, leaves which root the corner takes
+/// unread.
 ///
 /// **A corner that travels** ([`Travel`]) is read on its walk alone, from the
 /// old corner to the first root that way, or to the carrier's end where
@@ -3201,8 +3201,7 @@ pub(crate) fn plane_spline_root(
     sought: Sought<'_, f64>,
     band: Band,
 ) -> Result<Result<SplineRoot<f64>, CornerVerdict<f64>>, Indeterminate> {
-    use geom_brep::curve_face::{CrossWhy, Pose, Undecided, cross, crossings_alone};
-    use geom_brep::curve_pair::MeetFault;
+    use crate::carrier_crossing::Crossings;
     let Surface::Plane { frame } = plane else {
         return Ok(Err(CornerVerdict::Unsupported {
             what: "a moved surface's root along a spline edge is solved for a plane only",
@@ -3211,61 +3210,10 @@ pub(crate) fn plane_spline_root(
     let carrier = Curve3::Nurbs(std::sync::Arc::clone(spline));
     let domain = spline.knot_values().domain();
     let span = geom_brep::curve_pair::Span::new(&carrier, domain);
-    let in_the_plane = CornerVerdict::Unsupported {
-        what: "the edge lies within the band of the moved plane along its whole carrier",
+    let read = match Crossings::read(&span, plane, band)? {
+        Ok(read) => read,
+        Err(verdict) => return Ok(Err(verdict)),
     };
-    let (found, windows, beside) = match cross(&span, plane, band) {
-        Ok(read) => match read.pose {
-            Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
-            Pose::Lies(_) => return Ok(Err(in_the_plane)),
-            Pose::Tangent(_) | Pose::Through(_) => {
-                return Ok(Err(CornerVerdict::Fault {
-                    what: "a spline carrier's pose was decided ahead of the composite's pieces",
-                }));
-            }
-        },
-        Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
-    };
-    // A touch is no crossing: the moved plane grazes the edge there, and moves
-    // off it or cuts it twice with any motion. It stops a corner that it lies
-    // in the way of, as a stretch not read does, and is read after those
-    // between the ends: it is decided and they are not.
-    let mut windows = windows;
-    let grazed: Vec<_> = (found.iter())
-        .filter_map(|m| Some((m.touch()?, m.place.value())))
-        .collect();
-    let (found, touches) = crossings_alone(found);
-    windows.extend(touches);
-    // A window read by what it is, where nothing reads past it.
-    let by_kind = |w: &Undecided<f64, CrossWhy>| {
-        if let Some(&(_, t)) = grazed.iter().find(|(arc, _)| *arc == w.window) {
-            let sine = sine_between(plane, carrier.eval(t), carrier.deriv(t));
-            return Ok(Err(CornerVerdict::Graze { sine }));
-        }
-        match (w.why.fault(), w.why.diag()) {
-            (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
-            (None, Some(diag)) => Err(diag),
-            (None, None) => Ok(Err(CornerVerdict::Unread { why: w.why })),
-        }
-    };
-    if let Some(fault) = windows.iter().find(|w| w.why.fault().is_some()) {
-        return by_kind(fault);
-    }
-    let at_start = |w: &Undecided<f64, CrossWhy>| w.window.0 <= domain.0;
-    let at_end = |w: &Undecided<f64, CrossWhy>| w.window.1 >= domain.1;
-    if let Some(whole) = windows.iter().find(|w| at_start(w) && at_end(w)) {
-        return match whole.why {
-            CrossWhy::Method {
-                fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
-                ..
-            } if !grazed.iter().any(|(arc, _)| *arc == whole.window) => {
-                Ok(Err(CornerVerdict::Unsupported {
-                    what: "the edge is not told apart from the moved plane along its whole carrier",
-                }))
-            }
-            _ => by_kind(whole),
-        };
-    }
     let seed = match sought {
         Sought::Beside(seed) => seed,
         Sought::Along(travel) => travel.from,
@@ -3279,26 +3227,8 @@ pub(crate) fn plane_spline_root(
             geom::ParamSide::Above => v > travel.from,
         },
     };
-    // Every window left reaches one end. One the end rule left over a
-    // root a search found and closed carries that root: whether the
-    // meeting is the end's is not the corner's question, the root is.
-    let carries = |w: &Undecided<f64, CrossWhy>| {
-        beside.iter().any(|b| {
-            let (lo, hi) = b.window();
-            lo.to_bits() == w.window.0.to_bits() && hi.to_bits() == w.window.1.to_bits()
-        })
-    };
     let off = |v: f64| (seed - v).abs();
-    // The roots read, each with where it lies: the found meetings and the
-    // carried ones.
-    let roots: Vec<(f64, usize)> = found
-        .iter()
-        .map(|m| m.place.value())
-        .chain(beside.iter().map(geom_brep::curve_face::BesideEnd::value))
-        .enumerate()
-        .map(|(k, v)| (v, k))
-        .filter(|&(v, _)| ahead(v))
-        .collect();
+    let roots: Vec<(f64, usize)> = read.roots().filter(|&(v, _)| ahead(v)).collect();
     let nearest = roots
         .iter()
         .min_by(|a, b| off(a.0).total_cmp(&off(b.0)))
@@ -3317,12 +3247,12 @@ pub(crate) fn plane_spline_root(
             Some((travel, (seed.min(stop), seed.max(stop))))
         }
     };
-    let read_past = |w: &Undecided<f64, CrossWhy>| {
-        walk.is_some_and(|(_, (lo, hi))| w.window.1 <= lo || w.window.0 >= hi)
+    let on_the_walk = |window: &(f64, f64)| {
+        walk.is_none_or(|(_, (from, to))| window.1 > from && window.0 < to)
+            && !read.touch_beyond(window, seed, nearest.map(|(v, _)| v))
     };
-    let windows: Vec<_> = windows.into_iter().filter(|w| !read_past(w)).collect();
-    if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
-        return by_kind(inner);
+    if let Some(inner) = read.unread_inside(on_the_walk) {
+        return read.unread(inner);
     }
     let most = geom_core::work::Allowed::fixed(RETURN_PIECES);
     if let Some((travel, over)) = walk
@@ -3331,25 +3261,14 @@ pub(crate) fn plane_spline_root(
     {
         return Ok(Err(verdict));
     }
-    if let Some(end) = windows.iter().find(|w| !carries(w)) {
+    if let Some(end) = read.unread_at_an_end(on_the_walk) {
         // A root read beside an end the reading left open: which the
         // corner takes is not read.
         if !roots.is_empty() {
-            return by_kind(end);
+            return read.unread(end);
         }
     } else if let Some((_, k)) = nearest {
-        let stored = match found.get(k) {
-            Some(m) => m.place.stored(&span, plane, band),
-            None => beside[k - found.len()].stored(&span, plane, band),
-        };
-        return Ok(match stored {
-            Ok(stored) => Ok(SplineRoot::At(stored)),
-            Err(why) => match (why.fault(), why.diag()) {
-                (Some(what), _) => Err(CornerVerdict::Fault { what }),
-                (None, Some(diag)) => return Err(diag),
-                (None, None) => Err(CornerVerdict::Unstored { why }),
-            },
-        });
+        return Ok(read.stored(k, &span, plane, band)?.map(SplineRoot::At));
     }
     let (origin, normal) = (frame.origin(), frame.axis());
     let gap = |t: f64| geom::plane_offset(origin, normal, carrier.eval(t)).abs();

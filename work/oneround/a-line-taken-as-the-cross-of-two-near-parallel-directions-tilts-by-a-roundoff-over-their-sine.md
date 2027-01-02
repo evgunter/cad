@@ -59,6 +59,25 @@ normal within the band of square to it.
 
 That is the reading alone, and says nothing of what a body comes to.
 
+**Both are read posed now** (2026-12-27).
+
+- **`NodeCapLine`** takes its line by `UnitVec3::cross`. Two crossing rods, each
+  cut square to one plane through the node but for 300, 1,000 or 10,000 ε, at
+  1 m and the least ε, were turned 600 ways for each of six bodies: in 385 of
+  the 3,600 poses the plain cross read the line on the other side of the node
+  from the stored normals' own, past the band. **No body is known to be
+  harmed.** Union, intersection and both differences refused in each of the 48
+  such poses asked, 192 in all, and answer the same with the reading mended, so
+  they refuse for other causes (`PierceCurvature`, `Crossing(OnEdge)`,
+  `SectionLoopMixed`).
+- **`plane_plane_section`** still places its line so. The one door that restates
+  an edge on it, the one-face offset, takes the edge between two planes from its
+  corners instead
+  (`a-corner-of-near-parallel-planes-is-read-once-along-each-edge-and-the-readings-disagree`).
+  Its line is still used where a curved wall meets both ends. Measured on main,
+  every body that the door built with it passed tier 3, and posing the line
+  changed no count.
+
 **What the search missed**, found by the review of PR 11767 by reading, and not
 measured. The first is of the shape that was searched for.
 
@@ -74,8 +93,8 @@ measured. The first is of the shape that was searched for.
 - `topo/src/offset_axial.rs`: a sine as `√(1 − cos²)` decides
   `OffsetAxialRead::Azimuth` near tangency.
 - `topo/src/solid_contain.rs`, a planar face's advance along a ray, a quotient by
-  the ray's cosine: two faces' crossings can be ordered by its rounding. It is
-  the lane of `oneround/solid-contain-quotients`'s.
+  the ray's cosine, ordered two faces' crossings by its rounding. PR 11880
+  orders them by where each stands off the other's plane.
 - Places, and no decision on the cross: `topo/src/offset_derive.rs` (a line's
   shift over the squared sine), `topo/src/draft.rs` (the pivot over the squared
   slope), `step-import/src/snap.rs` `two_planes`, `geom::Line::closest_params`.

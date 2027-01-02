@@ -76,7 +76,7 @@
 //! All but the quadrature read the boundary to first order in how far it
 //! stands from a generator, a coaxial rim or a plane section. What that
 //! leaves out is of the second order, and is stated beside each sum as a
-//! bound ([`Real::left_out`]).
+//! bound ([`Real::left_out`]), whose rate is not bounded yet ([`rests`]).
 //!
 //! **At the apex** the foot of a point inside the cone's normals there is the
 //! apex itself. That region is no wider than the stand, so reading its points
@@ -84,7 +84,7 @@
 //! bound holds it.
 
 use geom::Curve3;
-use geom_core::{Decide, Lit, Point3, Real, Vec3, lit};
+use geom_core::{Decide, Lit, Point3, Real, RestsOn, Vec3, lit};
 
 use super::closure::{pick, turn_less_sine};
 use super::{FaceAnchor, LoopEdge, loop_vector_area};
@@ -172,10 +172,70 @@ impl<T: Real> Sums<T> {
         self.with(self, |a, _| a * by)
     }
 
-    /// Each sum with the most its reading leaves out of it.
-    fn leaving(self, out: Self) -> Self {
-        self.with(out, |a, left| a + left.left_out())
+    /// Each sum with the most its reading leaves out of it, and what that
+    /// rests on.
+    fn leaving(self, out: Self, rests: impl Fn() -> RestsOn<T>) -> Self {
+        self.with(out, |a, left| a + left.left_out(&rests))
     }
+}
+
+/// **What an edge's remainders rest on**, none of it bounded, so where any of
+/// it moves an enclosure of a sum's rate is the whole line: `own` names the
+/// edge's own numbers, and a reading takes nothing else but its [`Frame`].
+///
+/// *Not yet* bounded
+/// (`work/nearpoint/a-cones-ellipse-arc-has-no-rate-in-a-duals-enclosure.md`).
+/// A first-order form stands off at once where a number lifts the edge off
+/// its cone, as it is off by nothing, and a quadrature's rate wants the
+/// integrand's own over the disc.
+fn rests<T: Decide>(frame: &Frame<T>, points: &[Vec3<T>], own: &[T]) -> RestsOn<T> {
+    let held = [
+        frame.sin_a,
+        frame.cos_a,
+        frame.rho,
+        frame.height,
+        frame.stand,
+        frame.foot_radius,
+        frame.base_height,
+        frame.base_radius,
+        frame.base_stand,
+        frame.anchor_gap,
+        frame.anchor_slant,
+        frame.level,
+        frame.radius,
+        frame.nothing,
+    ];
+    let from = Point3::origin();
+    let vectors = [
+        frame.apex - from,
+        frame.anchor.lever - from,
+        frame.base - from,
+        frame.anchor.offset,
+        frame.k,
+        frame.e,
+        frame.t,
+        frame.radial,
+    ];
+    let along = |v: &Vec3<T>| RestsOn::unbounded([v.x, v.y, v.z]);
+    let own = own.iter().map(|&x| RestsOn::unbounded([x]));
+    vectors
+        .iter()
+        .chain(points)
+        .map(along)
+        .chain(own)
+        .fold(RestsOn::unbounded(held), RestsOn::and)
+}
+
+/// What an ellipse arc's remainders rest on ([`rests`]): its carrier, its
+/// span and its turn.
+fn arc_rests<T: Decide>(frame: &Frame<T>, edge: &LoopEdge<T>, du: T) -> RestsOn<T> {
+    let carrier = &edge.carrier;
+    let points = [
+        carrier.eval(T::zero()) - Point3::origin(),
+        carrier.deriv(T::zero()),
+        carrier.deriv2(T::zero()),
+    ];
+    rests(frame, &points, &[edge.t0, edge.t1, du])
 }
 
 /// The nappe's frame at the anchor, and the slant every edge is read
@@ -748,6 +808,10 @@ fn rim<T: Decide>(
             lean: square * frame.foot_radius * T::integer(17),
         }
         .times(sigma),
+        || {
+            let centre = centre - Point3::origin();
+            rests(frame, &[centre, axis, from, to], &[radius, du])
+        },
     )
 }
 
@@ -879,15 +943,18 @@ fn segment<T: Decide>(
         lift: T::zero(),
         lean,
     }
-    .leaving(Sums {
-        area: area_left,
-        bend: cos_a * (area_left * T::integer(2) + swung),
-        gain,
-        lift: gain * most,
-        lean: frame.foot_radius
-            * ((sin_a * gain + (stand + s) * swept) * T::integer(2)
-                + s.powi(2) * (T::one() + turn) * T::integer(8)),
-    })
+    .leaving(
+        Sums {
+            area: area_left,
+            bend: cos_a * (area_left * T::integer(2) + swung),
+            gain,
+            lift: gain * most,
+            lean: frame.foot_radius
+                * ((sin_a * gain + (stand + s) * swept) * T::integer(2)
+                    + s.powi(2) * (T::one() + turn) * T::integer(8)),
+        },
+        || rests(frame, &[from, to], &[path]),
+    )
 }
 
 /// An ellipse arc's part of the sums, in its traversal, and how far the
@@ -905,7 +972,7 @@ fn ellipse<T: Decide>(
     let sense = if edge.forward { T::one() } else { -T::one() };
     let near = ellipse_near(frame, face, edge, du * sense);
     let Far { sums, left, proved } = ellipse_far(frame, face, edge);
-    let far = sums.leaving(left);
+    let far = sums.leaving(left, || arc_rests(frame, edge, du));
     let pick = |near: T, far: T| proved.select_le_zero(near, far);
     let read = Sums {
         area: pick(near.area, far.area),
@@ -1087,7 +1154,10 @@ fn ellipse_near<T: Decide>(
     let radius = (most * sin_a + widest) / cos_a;
     let first_flux =
         square * (radius + widest) * T::integer(3) * turn / (sin_a * cos_a) + flux.abs();
-    let held_to = |first: T, second: T| clear.select_le_zero(first, second).left_out();
+    let held_to = |first: T, second: T| {
+        let most = clear.select_le_zero(first, second);
+        most.left_out(|| arc_rests(frame, edge, du))
+    };
 
     // `cos α·∫m`.
     let moment = (swept + held_to(first, second)) * half;
@@ -1106,7 +1176,7 @@ const NEAR_APEX: f64 = 1.490_116_119_384_765_6e-8;
 /// **`ln(to/from)`** of two heights whose ratio is between `2⁻²⁶` and `2²⁶`:
 /// `2⁷·artanh((x − 1)/(x + 1))`, `x` the ratio's 64th root, by the artanh's
 /// first eight terms. `(x − 1)/(x + 1)` is under `0.141`, so what they leave
-/// out is under the ninth over `0.98`.
+/// out is under the ninth over `0.98`, and its rate under twice the ninth's.
 fn log_ratio<T: Real>(to: T, from: T) -> T {
     let root = (0..6).fold(to / from, |x, _| x.sqrt());
     let y = (root - T::one()) / (root + T::one());
@@ -1115,7 +1185,8 @@ fn log_ratio<T: Real>(to: T, from: T) -> T {
         sum * square + T::one() / T::integer(2 * i + 1)
     });
     let left = y * square.powi(8) / T::integer(16u8);
-    (y * sum + left.left_out()) * T::integer(128u8)
+    let rests = || RestsOn::at_most(square.powi(8) * T::integer(2), [y]);
+    (y * sum + left.left_out(rests)) * T::integer(128u8)
 }
 
 /// What the quadrature reads of an ellipse arc, in its stored sense.
@@ -1838,6 +1909,69 @@ mod tests {
                 held.hi() - held.lo() <= 1e-12 * (1.0 + want.abs()),
                 "{held:?}"
             );
+        }
+    }
+
+    /// An arc's sums over its own frame, and which reading they are
+    /// ([`Far::proved`]), at the numbers of its cone and its section: the
+    /// half angle, the anchor's slant and the section's slope, then how far
+    /// the arc is raised, by how much the cone is wider than the one the
+    /// section was cut from, and where the arc starts.
+    fn sums<T: Decide>([alpha, v, slope, up, wider, t0]: [T; 6]) -> (Sums<T>, T) {
+        let ((sin, cos), zero, one) = (alpha.sin_cos(), T::zero(), T::one());
+        let (r, z, tan) = (v * sin, v * cos, sin / cos);
+        let radius = r * (one - tan * slope);
+        let flat = one - (tan * slope).powi(2);
+        let (along, across) = (radius / flat, radius / flat.sqrt());
+        let lean = (one + slope.powi(2)).sqrt();
+        let centre = tan * slope * along;
+        let carrier = Curve3::ellipse(
+            Point3::new(centre, zero, z + slope * (centre - r) + up),
+            Vec3::new(-slope, zero, one) / lean,
+            geom_core::Size::new(along * lean).unwrap(),
+            geom_core::Size::new(across).unwrap(),
+            Vec3::new(one, zero, slope) / lean,
+        )
+        .unwrap();
+        let (p, q) = (carrier.eval(t0), carrier.eval(T::from_f64(0.9)));
+        let du = (p.x * q.y - p.y * q.x).atan2(p.x * q.x + p.y * q.y);
+        let arc = LoopEdge::hand_built(carrier, t0, T::from_f64(0.9), true, 0, 1);
+        let slope = geom::ConeSlope::from_half_angle(alpha + wider).unwrap();
+        let face = face(slope, Vec3::new(r, zero, z), &arc);
+        let frame = Frame::of(&face).unwrap();
+        ellipse(&frame, &face, &arc, du)
+    }
+
+    /// **An arc's rate is not bounded, and its enclosure says so**: the whole
+    /// line, by either reading, where any one number of its cone or of its
+    /// section moves, and nothing where none does.
+    ///
+    /// Mutant: a remainder that rests on nothing, whose rate is the rule's own
+    /// and misses where the arc is raised.
+    #[test]
+    fn a_moving_arcs_rate_is_not_known() {
+        use geom_core::DualInterval;
+        for (steepness, quadrature) in [(0.05, true), (0.6, false)] {
+            let at = [0.4, 1.0, steepness / Real::tan(0.4), 0.0, 0.0, -1.3];
+            for moves in (0..at.len()).map(Some).chain([None]) {
+                let (read, proved) = sums(core::array::from_fn(|i| {
+                    let x = Interval::from_f64(at[i]);
+                    if moves == Some(i) {
+                        DualInterval::variable(x)
+                    } else {
+                        DualInterval::constant(x)
+                    }
+                }));
+                assert_eq!(proved.value.lo() > 0.0, quadrature, "{steepness}");
+                for rate in [read.area, read.gain, read.lift].map(|sum| sum.deriv) {
+                    let bounds = [rate.lo(), rate.hi()];
+                    let want = match moves {
+                        Some(_) => [f64::NEG_INFINITY, f64::INFINITY],
+                        None => [0.0; 2],
+                    };
+                    assert!(bounds == want, "{steepness}, {moves:?}: {bounds:?}");
+                }
+            }
         }
     }
 }
