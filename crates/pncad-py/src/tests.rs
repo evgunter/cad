@@ -184,6 +184,8 @@ fn var_kind_tags_are_stable() {
             VarKind::Faces,
             VarKind::Edges,
             VarKind::Space,
+            VarKind::Text,
+            VarKind::Font,
         ]
         .map(var_kind_tag),
         [
@@ -204,7 +206,9 @@ fn var_kind_tags_are_stable() {
             "vertex",
             "faces",
             "edges",
-            "space"
+            "space",
+            "text",
+            "font"
         ]
     );
 }
@@ -6101,10 +6105,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 18,
+        literals: 20,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the twenty words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
