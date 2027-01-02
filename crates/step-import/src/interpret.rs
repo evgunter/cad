@@ -44,6 +44,9 @@ geom_core::decisions! {
         /// Whether a built spline carrier's end stands at one of its domain's
         /// ends, read at the run's band.
         AtDomainEnd,
+        /// Whether an edge's vertex stands at its own end of the domain of the
+        /// spline the edge is stated on, read at the file's band.
+        AtPrintedDomainEnd,
         /// Whether a seamless band's rim circle is coaxial with its surface (its
         /// tilt at its radius, and its centre's distance off the axis): Zero
         /// takes the band re-mint.
@@ -164,6 +167,10 @@ geom_core::decisions! {
         /// Whether a printed vertex point lies where the build put its vertex,
         /// read at the file's band.
         VertexBuilt,
+        /// Whether an edge's vertex, off both ends of the spline the edge is
+        /// stated on, lies on that spline, read at the file's band: Zero cuts
+        /// the edge's part of it there.
+        VertexOnSpline,
         /// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
         /// point's distance from the sphere must read Zero.
         VertexLoopOnSphere,
@@ -334,6 +341,19 @@ impl FileBand {
     /// The run's ε, which floors the band.
     pub(crate) fn run_eps(self) -> f64 {
         self.run_eps
+    }
+
+    /// **The band what the kernel built is read at**: the run's own. A
+    /// built carrier is true to the run's ε however coarse the file, so
+    /// a simpler form of it stands in for it only where the two are one
+    /// there. (A band read with no run, a unit test's, is as it is.)
+    pub(crate) fn of_the_build(self) -> Self {
+        let run = band_at(self.run_eps, self.run_eps, self.band.k());
+        Self {
+            eps_in: self.run_eps,
+            run_eps: self.run_eps,
+            band: run.unwrap_or(self.band),
+        }
     }
 
     /// Whether healing that moved a surface by at most `by` metres may have

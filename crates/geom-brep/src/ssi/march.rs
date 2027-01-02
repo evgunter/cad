@@ -1169,7 +1169,7 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for HeldExit {
 /// state, never a decision: where a step lands is the stepper's choice,
 /// so the band has nothing there to escalate, and the branch's end is the
 /// crossing [`push_boundary`] finds on the step that leaves.
-pub(crate) struct BallExit(pub(crate) crate::ExtentBall<f64>);
+pub(crate) struct BallExit(pub(crate) crate::SectionDomain<f64>);
 
 impl BallExit {
     /// How far inside the ball `x` stands, in metres.
@@ -3367,7 +3367,7 @@ pub(crate) mod tests {
     /// The unit ball about the origin, the region every row below cuts
     /// its locus by.
     pub(crate) fn unit_ball() -> BallExit {
-        BallExit(crate::ExtentBall::fixture(Point3::origin(), 1.0))
+        BallExit(crate::ExtentBall::fixture(Point3::origin(), 1.0).into())
     }
 
     /// The context every row below marches in.
@@ -3991,7 +3991,7 @@ pub(crate) mod tests {
             let ball = crate::ExtentBall::fixture(Point3::new(0.0, 0.25, 0.0), 0.25 + margin);
             march(
                 &sys,
-                &BallExit(ball),
+                &BallExit(ball.into()),
                 [0.0, 0.5, 0.0],
                 unit_ctx(band),
                 StepperMode::Realized,
@@ -4029,7 +4029,7 @@ pub(crate) mod tests {
             let r = 0.01 + off;
             let t = march(
                 &sys,
-                &BallExit(crate::ExtentBall::fixture(Point3::origin(), r)),
+                &BallExit(crate::ExtentBall::fixture(Point3::origin(), r).into()),
                 [0.0; 3],
                 unit_ctx(band),
                 StepperMode::Idealized,

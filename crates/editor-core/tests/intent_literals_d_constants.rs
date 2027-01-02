@@ -89,7 +89,7 @@ fn definition_reads(doc: &ProfileDoc, blend: RecipeNodeId) -> Vec<VarId> {
         .and_then(|v| v.def().defined())
         .expect("the radius is a formula")
         .var_reads(&mut reads);
-    reads.into_iter().map(|(var, _)| var).collect()
+    reads.into_iter().map(|read| read.var).collect()
 }
 
 fn f64_of(expr: &Expr) -> f64 {

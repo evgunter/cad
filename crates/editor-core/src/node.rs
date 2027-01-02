@@ -579,6 +579,10 @@ pub enum SlotId {
     /// The angle a draft leaves each wall at with the pull (Angle):
     /// positive turns the wall's outward normal toward the pull.
     DraftAngle,
+    /// The least angle a claim asks faces to lean from the pull by
+    /// ([`crate::Claim::LeastDraft`], Angle): the quantity
+    /// [`SlotId::DraftAngle`] sets, so one variable can serve both.
+    LeastDraft,
     /// A revolve's sweep angle (Angle).
     RevolveAngle,
     /// A move of the line a revolve turns about, where that is one of
@@ -809,6 +813,7 @@ impl SlotId {
             Self::Turns => Dimension::Scalar,
             Self::RevolveAngle
             | Self::DraftAngle
+            | Self::LeastDraft
             | Self::Heading
             | Self::TubeWindowStart
             | Self::TubeWindowEnd => Dimension::Angle,
@@ -895,6 +900,7 @@ impl SlotId {
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
             Self::DraftAngle => "draft angle".to_owned(),
+            Self::LeastDraft => "least draft".to_owned(),
             Self::RevolveAngle => "revolve angle".to_owned(),
             Self::AxisLine(moved) => moved.label().to_owned(),
             Self::TubeMajorRadius => "tube major radius".to_owned(),
@@ -1709,7 +1715,11 @@ macro_rules! expr_table {
             | Node::Space
             | Node::InstantiatePart { .. }
             | Node::Measure { .. }
-            | Node::Assertion(crate::measure::Claim::Clearance { .. })) => $other,
+            | Node::Assertion(
+                crate::measure::Claim::Clearance { .. }
+                | crate::measure::Claim::Releases { .. }
+                | crate::measure::Claim::LeastDraft { .. },
+            )) => $other,
         }
     }};
 }
@@ -2725,11 +2735,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// declaration, and `build()` never consults it: an assertion
     /// checks and never places (D10).
     ///
-    /// What it claims: a variable against a bound, or a clearance
-    /// between two seats within its bounds. On the wire the claim's own
-    /// fields are the node's, read in one pass by which keys are present
-    /// (`ClaimWire`): an assertion over a value reads `{value, bound,
-    /// relation}`, a clearance `{a, b, bounds}`.
+    /// What it claims is its [`Claim`](crate::measure::Claim), whose own
+    /// fields are the node's on the wire, read in one pass by which keys
+    /// are present (`ClaimWire`).
     Assertion(crate::measure::Claim<S>),
 }
 
@@ -2962,6 +2970,12 @@ macro_rules! node_rows {
             Node::Assertion(crate::measure::Claim::Clearance { a: _, b: _, bounds }) => {
                 $out.extend(bounds.$rows())
             }
+            Node::Assertion(crate::measure::Claim::Releases { body: _, pull: _ }) => {}
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces: _,
+                pull: _,
+                angle,
+            }) => $out.push((S::LeastDraft, angle)),
             // The value is payload ([`payload_expr`]).
             Node::Assertion(crate::measure::Claim::Value {
                 value: _,
@@ -3140,6 +3154,14 @@ impl<P> Node<P> {
             // A clearance's two seats are operands; its bounds are
             // payload.
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![(O::Cleared(0), *a), (O::Cleared(1), *b)],
+            Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+                vec![(O::Released, *body), (O::Pull, pull.read)]
+            }
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces,
+                pull,
+                angle: _,
+            }) => vec![(O::Leaning, *faces), (O::Pull, pull.read)],
             Node::Profile(p) | Node::Path(p) => {
                 p.read_rows().into_iter().map(|(o, &r)| (o, r)).collect()
             }
@@ -3259,6 +3281,14 @@ impl<P> Node<P> {
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => {
                 vec![(O::Cleared(0), a), (O::Cleared(1), b)]
             }
+            Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+                vec![(O::Released, body), (O::Pull, &mut pull.read)]
+            }
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces,
+                pull,
+                angle: _,
+            }) => vec![(O::Leaning, faces), (O::Pull, &mut pull.read)],
             Node::Profile(p) | Node::Path(p) => p.read_rows_mut(),
             Node::Extrude {
                 profile,
@@ -4256,6 +4286,10 @@ impl<P, S: Slot> Node<P, S> {
             Node::Draft { neutral, pull, .. } => {
                 vec![(O::Neutral, neutral.role), (O::Pull, pull.role)]
             }
+            Node::Assertion(
+                crate::measure::Claim::Releases { pull, .. }
+                | crate::measure::Claim::LeastDraft { pull, .. },
+            ) => vec![(O::Pull, pull.role)],
             node if let Some(constraints) = node.bundle() => constraints
                 .iter()
                 .flat_map(|c| match &c.kind {
@@ -4292,7 +4326,14 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Split { tool, .. }, O::Tool) => Some(&mut tool.role),
             (Node::Mirror { plane, .. }, O::Plane) => Some(&mut plane.role),
             (Node::Draft { neutral, .. }, O::Neutral) => Some(&mut neutral.role),
-            (Node::Draft { pull, .. }, O::Pull) => Some(&mut pull.role),
+            (
+                Node::Draft { pull, .. }
+                | Node::Assertion(
+                    crate::measure::Claim::Releases { pull, .. }
+                    | crate::measure::Claim::LeastDraft { pull, .. },
+                ),
+                O::Pull,
+            ) => Some(&mut pull.role),
             (
                 node,
                 O::Along { constraint } | O::About { constraint } | O::Side { constraint, .. },
@@ -4498,8 +4539,9 @@ fn value_claim_reads<P>(
 /// **The variables an assertion's claim evaluates**, each with the
 /// dimension it is read at: a value claim's value and bound at their
 /// variables' kinds, or, where `doc` no longer holds one, at the
-/// other's; and a clearance's bounds as lengths. The evaluator reads each
-/// with the measured values bound, since only an assertion may read one.
+/// other's; a clearance's bounds as lengths; and a least draft's angle.
+/// The evaluator reads each with the measured values bound, since only an
+/// assertion may read one.
 pub(crate) fn claim_reads<P>(
     doc: &crate::Doc<P>,
     claim: &crate::measure::Claim,
@@ -4513,6 +4555,8 @@ pub(crate) fn claim_reads<P>(
             .into_iter()
             .map(|&var| (var, Dimension::Length))
             .collect(),
+        crate::measure::Claim::Releases { .. } => Vec::new(),
+        crate::measure::Claim::LeastDraft { angle, .. } => vec![(*angle, Dimension::Angle)],
     }
 }
 
@@ -4634,6 +4678,7 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Draft { .. }, O::Walls) => "draft",
             (Node::Measure { .. }, O::Measured(..)) => "measure",
             (Node::Assertion(_), O::Cleared(..)) => "clearance",
+            (Node::Assertion(_), O::Leaning) => "least draft",
             (node, O::Side { .. }) if node.bundle().is_some() => "constraint",
             _ => return None,
         };
@@ -4753,6 +4798,42 @@ impl<P> Node<P, crate::Formula> {
         })
     }
 
+    /// **An assertion that the body `body` reads releases along `pull`**
+    /// ([`crate::Claim::Releases`]).
+    pub fn releases(
+        body: impl Into<crate::BodyRead<crate::Formula>>,
+        pull: impl Into<crate::pose::RoleRead<crate::Operand>>,
+    ) -> Self {
+        Node::Assertion(crate::measure::Claim::Releases {
+            body: whole(body.into()),
+            pull: pull.into(),
+        })
+    }
+
+    /// **An assertion that `faces` of the body `target` reads lean from
+    /// `pull` by at least `angle`** ([`crate::Claim::LeastDraft`]): the
+    /// faces named, each name's first occurrence kept
+    /// ([`crate::var::Select::canonical`]), or `None` for every face the
+    /// body has.
+    pub fn least_draft(
+        target: impl Into<crate::BodyRead<crate::Formula>>,
+        faces: Option<Vec<StableName>>,
+        pull: impl Into<crate::pose::RoleRead<crate::Operand>>,
+        angle: crate::Formula,
+    ) -> Self {
+        Node::Assertion(crate::measure::Claim::LeastDraft {
+            faces: match faces {
+                Some(names) => crate::Operand::select(
+                    target,
+                    crate::var::Select::canonical(crate::VarKind::Faces, names),
+                ),
+                None => whole(target.into()),
+            },
+            pull: pull.into(),
+            angle,
+        })
+    }
+
     /// **The names this authored node's selection seats author**
     /// ([`crate::Operand::Select`]): what the edit door mints selections
     /// of, in seat order, each with the body it is read in.
@@ -4768,6 +4849,7 @@ impl<P> Node<P, crate::Formula> {
             Node::Draft { walls, .. } => vec![walls],
             Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
+            Node::Assertion(crate::measure::Claim::LeastDraft { faces, .. }) => vec![faces],
             // A drawn profile's traced faces.
             Node::Profile(p) | Node::Path(p) => {
                 p.read_rows().into_iter().map(|(_, read)| read).collect()
@@ -4789,7 +4871,9 @@ impl<P> Node<P, crate::Formula> {
             | Node::Place { .. }
             | Node::Datum { .. }
             | Node::InstantiatePart { .. }
-            | Node::Assertion(crate::measure::Claim::Value { .. }) => Vec::new(),
+            | Node::Assertion(
+                crate::measure::Claim::Value { .. } | crate::measure::Claim::Releases { .. },
+            ) => Vec::new(),
         };
         seats
             .into_iter()
@@ -4874,6 +4958,16 @@ impl<P> Node<P, crate::Formula> {
             body: body.into().into(),
             plane: plane.into(),
         }
+    }
+}
+
+/// The body `body` reads, as an operand: itself for a plain read, and a
+/// source for one member of a family.
+fn whole(body: crate::BodyRead<crate::Formula>) -> crate::Operand {
+    if body.is_indexed() {
+        crate::Operand::source(body)
+    } else {
+        body.read
     }
 }
 

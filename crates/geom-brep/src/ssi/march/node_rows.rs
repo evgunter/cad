@@ -164,7 +164,7 @@ fn in_space(middle: Vec3<f64>) -> MarchContext<3> {
 
 /// The ball that holds a metre each way from `middle`.
 fn within(middle: Vec3<f64>) -> BallExit {
-    BallExit(crate::ExtentBall::fixture(ORIGIN + middle, 3.0_f64.sqrt()))
+    BallExit(crate::ExtentBall::fixture(ORIGIN + middle, 3.0_f64.sqrt()).into())
 }
 
 /// The march from `seed` that `wanted` picks of the two ways: the other
