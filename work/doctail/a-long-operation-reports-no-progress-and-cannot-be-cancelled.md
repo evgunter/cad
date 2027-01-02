@@ -16,7 +16,8 @@ Disclosed at `docs/DESIGN.md:2186` and
 `crates/viewer/GUI-DESIGN.md:160`. A `CancelToken`
 (`crates/editor-core/src/eval/mod.rs:3944`) is read between nodes,
 levels and family members, so one slow boolean or fit holds its worker
-to the end, and the viewer can show only that it is busy.
+to the end, and the viewer can show only which feature that is, beside a
+count that stands still (`a-run-says-how-far-it-has-come-between-its-nodes`).
 
 Two cases have rows of their own:
 `a-clearance-sweep-is-not-cancellable-inside-its-node` and

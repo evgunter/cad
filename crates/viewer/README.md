@@ -1012,6 +1012,24 @@ one type that mean different things can be swapped with nothing to show
 it. Names prevent that, here and wherever else (`platform`'s `Zenity`
 and `SessionBus`).
 
+**How far the run has come is read from the newest state of it that was
+seen** (`DocSession::newest_state`), shown or not, and there is no record of it
+beside. The toolbar says it after Cancel, so that the words do not move the
+button: "12 of 20 features done, working out Fillet 3, and 2 more".
+
+- *Nothing is said of a run until it has gone on for a glance*
+  (`drawn::GLANCE`), and no node is named until it has run for one. Each run
+  is a wait of its own, so a drag of quick runs says nothing.
+- *The node named is the one that has run the longest*, which is the one
+  that the person waits for. While the run waits for an older version of a
+  feature to be worked out, nothing runs in it, and only the count is said.
+- *The words keep their room*, so that what comes after them moves only to
+  give them more. A run that follows one that was told of has that room from
+  its start, empty until it is told of too.
+- *What counts as a feature* is `HowFar`'s to say. No time is promised.
+- *In a browser's page* a run ends within the poll that began it, so there is
+  nothing to say.
+
 **Each answer comes from whichever record knows it.** A worker knows
 that it is busy. The code that asked knows whether the result is still
 wanted.

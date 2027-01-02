@@ -154,7 +154,7 @@ pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Halted, Held, KeptResults, LeftOutFault, NaryAt, NodeError, NodeErrorClass,
+    Framed, Halted, Held, HowFar, KeptResults, LeftOutFault, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault,
     PathPlace, PathSweepRefusal, PathValue, Piece, Pieces, PoseValue, PriorRun, ProfilePieces,
     RunOf, RunWatch, ScrewSweepRefusal, Site, SiteEntry, SiteName, SiteOn, SiteOperand,

@@ -2822,8 +2822,10 @@ otherwise.
   own (`Underway`), in which each node is settled or says why it is owed,
   and a family stopped part-way holds no result. The budget counts index
   values as families are listed, before anything is built, and no document
-  caps a family. *Not yet:* progress reporting, and yield points inside one
-  long operation
+  caps a family. A run in progress says how far it has come, as the nodes
+  settled of those that it was asked for (`Underway::how_far`), a family
+  counting as one. *Not yet:* progress and yield points inside one long
+  operation, or progress among a family's members
   (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one
   `StableName` type for recipe references and selections, with

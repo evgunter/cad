@@ -162,9 +162,13 @@ rest completes.
 - The index as a whole refuses only for a fault of its own (a name map
   that is not one-to-one, a body drawn twice, another document's names).
 
-*Not yet:* progress reporting, and a cancel inside one operation
+- **A run that takes long says how far it has come**, beside its Cancel:
+  how many features are done of how many, and which is being worked out.
+
+*Not yet:* progress inside one operation or among a family's members, and a
+cancel inside one operation
 (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
-A busy indicator stands in.
+Until then the count stands still while one feature is worked out.
 
 **GQ3 — A file holds a document's state, not its past**: its id and its
 current snapshot. Undo reaches every state the folder's store holds,

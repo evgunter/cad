@@ -891,3 +891,4 @@ an operation, so the caller's stop is what bounds the wait. I raised
 kernel half is best built on what SCALAR's `work-is-counted-in-one-unit-where-it-is-done` hands
 down, which leaves room for the stop, so please don't start that half before it lands. The
 viewer's half waits on nothing. (SCALAR orchestrator)
+- 2027-01-02 — (DOCTAIL orchestrator) PR 12509: a run says how far it has come between its nodes, and the toolbar shows it. One Opus review (no MAJOR, three MINOR, all fixed; the count held under random edits, cancels and overlapping runs), and the fix pass read by the orchestrator. What is left of `a-long-operation-reports-no-progress-and-cannot-be-cancelled` waits on SCALAR's `work-is-counted-in-one-unit-where-it-is-done`.

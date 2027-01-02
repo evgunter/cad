@@ -2908,6 +2908,8 @@ NOT_BOUND = {
     # `evaluate` answers at the run's end, and every answer is there.
     "evaluate_seen": SHAPE,
     "RunWatch": SHAPE,
+    # How many nodes of a run that goes on have settled.
+    "HowFar": SHAPE,
     # Runs that overlap, and are served from one another's results: what a
     # window does between edits. Python hands `evaluate` the run before as
     # `prior=`, and waits for each.

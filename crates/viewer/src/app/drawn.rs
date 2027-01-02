@@ -53,6 +53,67 @@ impl Wait {
     }
 }
 
+/// **Since when a run and each node that runs in it have gone on**, for the
+/// toolbar to tell of what has for long ([`GLANCE`]).
+#[derive(Debug, Default)]
+pub(super) struct Telling {
+    run: Option<(Generation, f64)>,
+    nodes: BTreeMap<RecipeNodeId, f64>,
+    /// Whether the run was told of, and whether the one before it was.
+    told: bool,
+    told_before: bool,
+}
+
+/// What to tell of a run that goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Told {
+    /// Nothing yet: it may be over at once. Whether the run `before` it was
+    /// told of, as this one may well be then.
+    Nothing { before: bool },
+    /// How far it has come.
+    Count,
+    /// That, and this node of those that run.
+    Naming(RecipeNodeId),
+}
+
+impl Telling {
+    /// What to tell at `now` of the run of `generation`, in which `running`
+    /// run, the first to start ahead. Each run is a wait of its own, so a drag
+    /// of quick runs tells nothing.
+    pub(super) fn tells(
+        &mut self,
+        generation: Generation,
+        running: &[RecipeNodeId],
+        now: f64,
+    ) -> Told {
+        let since = match self.run {
+            Some((of, since)) if of == generation => since,
+            _ => {
+                *self = Self {
+                    run: Some((generation, now)),
+                    told_before: self.told,
+                    ..Self::default()
+                };
+                now
+            }
+        };
+        self.nodes.retain(|node, _| running.contains(node));
+        for &node in running {
+            self.nodes.entry(node).or_insert(now);
+        }
+        let long = |since: f64| now - since >= GLANCE;
+        if !long(since) {
+            return Told::Nothing {
+                before: self.told_before,
+            };
+        }
+        self.told = true;
+        (running.iter())
+            .find(|node| long(self.nodes[node]))
+            .map_or(Told::Count, |&node| Told::Naming(node))
+    }
+}
+
 /// **What the checks of one run said**, in words and in the acts they were
 /// last read with, so nothing in it holds the run.
 #[derive(Debug, Default)]

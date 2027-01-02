@@ -725,6 +725,8 @@ pub struct ViewerApp {
     /// a check that the index in hand is the one drawn —
     /// `pane::viewport::drawn_index` is where that check lives.
     drawn: Drawn,
+    /// Since when the run and its nodes have gone on, for the toolbar.
+    telling: drawn::Telling,
     /// The picture the scene was last built for, or refused for.
     scene_of: Option<PictureKey>,
     /// The display-state revision `scene` was built under — hide and
@@ -1333,6 +1335,10 @@ pub(crate) struct DocumentDerived {
     /// landing's checks were last in: the room they keep while a newer
     /// landing's are not, so that what comes after them stays.
     checks_room: [f32; 2],
+    /// How wide the words on how far the run has come stood: the room that
+    /// they keep until a run ends that was not told of, so that what comes
+    /// after them moves only to give them more.
+    far_room: f32,
 }
 
 impl DocumentDerived {
@@ -1347,6 +1353,7 @@ impl DocumentDerived {
             fit_from: None,
             fit_refused: false,
             checks_room: [0.0; 2],
+            far_room: 0.0,
             budget_delta: None,
             release_focus: true,
         }
@@ -1590,6 +1597,7 @@ impl ViewerApp {
             id_log: IdQueryLog::new(),
             revision: 1,
             drawn: Drawn::default(),
+            telling: drawn::Telling::default(),
             scene_of: None,
             scene_display: None,
             scene_focus: BTreeSet::new(),
@@ -3687,6 +3695,36 @@ impl ViewerApp {
         wide
     }
 
+    /// **How far the run has come**, once it has gone on for long enough, in
+    /// `most` points at most: cut short past that, and whole on hover, with
+    /// what it counts. Until then the room of the run before it stands empty,
+    /// if that one was told of.
+    fn run_far(&mut self, ui: &mut egui::Ui, most: f32) {
+        let now = ui.input(|input| input.time);
+        let run = self.session.newest_state();
+        let running = run.map(|run| run.running()).unwrap_or_default();
+        let told = (self.telling).tells(self.session.generation(), &running, now);
+        let (says, named) = match told {
+            drawn::Told::Nothing { .. } => (false, None),
+            drawn::Told::Count => (true, None),
+            drawn::Told::Naming(node) => (true, Some((node, running.len() - 1))),
+        };
+        let from = ui.cursor().left();
+        if let Some(run) = run.filter(|_| says) {
+            let line = frame::how_far_line(self.session.doc(), run.how_far(), named);
+            ui.scope(|ui| {
+                ui.set_max_width(most);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                let words = egui::RichText::new(line.as_str()).weak();
+                ui.add(egui::Label::new(words).show_tooltip_when_elided(false))
+                    .on_hover_text(format!("{line}\n{}", frame::HOW_FAR_COUNTS));
+            });
+        }
+        let kept = (self.derived.far_room).min(most + ui.spacing().item_spacing.x);
+        let holds = told != drawn::Told::Nothing { before: false };
+        self.derived.far_room = keep_room(ui, from, 0.0, kept, holds);
+    }
+
     /// **The toolbar's second row, before its status line**: the reads
     /// that badge the document's state, the reddest at the left — the
     /// nodes that failed, the product's verdict and its recourse — then
@@ -3768,6 +3806,8 @@ impl ViewerApp {
                 if ui.button(crate::widgets::CANCEL).clicked() {
                     ops.push(SessionOp::CancelEvaluation);
                 }
+                // After the button, which its words would move.
+                self.run_far(ui, shown / 2.0);
                 // A background result is not a user event, so
                 // nothing else would wake the frame loop to
                 // collect it.

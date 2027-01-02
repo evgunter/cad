@@ -4336,6 +4336,34 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
     }
 }
 
+/// **How far a run of `doc` has come, in words**: the features settled of those
+/// it counts ([`pncad::document::HowFar`]) and, where one is `named`, that it is
+/// worked out, by the name that the recipe graph gives it, with how many more
+/// are beside it.
+#[must_use]
+pub fn how_far_line(
+    doc: &Doc<ProfileProgram>,
+    far: pncad::document::HowFar,
+    named: Option<(RecipeNodeId, usize)>,
+) -> String {
+    let pncad::document::HowFar { settled, of } = far;
+    let features = if of == 1 { "feature" } else { "features" };
+    let done = format!("{settled} of {of} {features} done");
+    let Some((node, beside)) = named else {
+        return done;
+    };
+    let name = crate::nodes::name_of(doc, node);
+    match beside {
+        0 => format!("{done}, working out {name}"),
+        more => format!("{done}, working out {name}, and {more} more"),
+    }
+}
+
+/// What [`how_far_line`]'s count counts, said on hover.
+pub const HOW_FAR_COUNTS: &str = "Every feature of the document counts once, a pattern too, \
+     however long it takes, and a space does not count. One that is refused is done, and so is one \
+     that an edit left as it was.";
+
 /// **Whether a folded event stream is a camera event at all**: it
 /// applied a camera operation, refused one, or both — a fold stops at
 /// its first refusal and keeps what it applied before it

@@ -2408,6 +2408,7 @@ fn lib_doors_vocabulary_is_nameable() {
     named::<Option<pncad::document::Stand<'static, f64>>>(None);
     named::<Option<pncad::document::Halted>>(None);
     named::<Option<pncad::document::Owed>>(None);
+    named::<Option<pncad::document::HowFar>>(None);
     named::<Option<pncad::document::NotStanding>>(None);
     named::<Option<pncad::document::Underway<f64>>>(None);
     named::<Option<pncad::document::PersistError>>(None);

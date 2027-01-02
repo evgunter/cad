@@ -1974,7 +1974,7 @@ pub enum Outstanding {
     /// owed and nothing is running.
     Current,
     /// The picture is older than the document and the seam is working
-    /// on it.
+    /// on it ([`DocSession::newest_state`] says how far its run has come).
     Evaluating,
     /// The run was told to stop ([`SessionOp::CancelEvaluation`]) and has
     /// not ended: an operation that it is in cannot be stopped, and what
@@ -3284,6 +3284,20 @@ impl DocSession {
     /// not whole: what is said of a run that stopped on the way.
     pub(crate) fn shows_newest_in_part(&self) -> bool {
         self.busy() && self.landed_generation() == Some(self.generation)
+    }
+
+    /// **The newest state that was seen of the shown document's run**, landed
+    /// or still to land; `None` while nothing of it has been seen, as of one
+    /// that ends within the poll that began it, and once it is whole.
+    pub fn newest_state(&self) -> Option<&pncad::document::Underway<f64>> {
+        let seen = (self.on_its_way.as_ref())
+            .filter(|seen| seen.generation == self.generation)
+            .and_then(|seen| seen.run.as_ref().err());
+        seen.or_else(|| {
+            (self.derived.landed.as_ref())
+                .filter(|run| run.generation == self.generation)
+                .and_then(|run| run.reach.run())
+        })
     }
 
     /// The two reads above as [`Outstanding`] — the one value a

@@ -341,7 +341,8 @@ pub use editor_core::DocParamField;
 // is `Owed` it, and `Halted` says what stopped it. `PriorRun` is what
 // `evaluate` takes results over from: either of the two.
 // `evaluate_seen` keeps the `Underway` in a `RunWatch`, to be looked at
-// from another thread as the run goes.
+// from another thread as the run goes, and `HowFar` is how many of its
+// nodes have settled by then.
 // `Stand`/`NodeValue` complete
 // the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
@@ -410,11 +411,11 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
-    KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PathValue, PoseValue,
-    PriorRefusal, PriorRun, RunOf, RunWatch, ScrewSweepRefusal, SkinSection, SplitSide, Stand,
-    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenUnits, evaluate,
-    evaluate_kept, evaluate_seen, failure_notation,
+    HowFar, KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind,
+    NodeRefusal, NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal,
+    PathValue, PoseValue, PriorRefusal, PriorRun, RunOf, RunWatch, ScrewSweepRefusal, SkinSection,
+    SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenUnits,
+    evaluate, evaluate_kept, evaluate_seen, failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance

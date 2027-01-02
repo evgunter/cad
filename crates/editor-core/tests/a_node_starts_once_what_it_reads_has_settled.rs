@@ -12,6 +12,9 @@
 //!   document's;
 //! - one operation held back: everything beside it settles, and what
 //!   reads it says which node it waits for;
+//! - what a run says of how far it is: a count that only rises, to all it
+//!   was asked for where the run is whole, and the nodes that run, in the
+//!   order they started;
 //! - a run stopped while nodes run: each is settled or stopped, and what
 //!   settled is the serial walk's;
 //! - a wide document of cheap nodes starts a bounded number of
@@ -29,9 +32,9 @@ use std::time::Duration;
 use crate::blocks::block;
 use crate::fixture::{self, on_pool};
 use editor_core::{
-    Bodies, CancelToken, Coord, DocEdit, DocRef, EvalOptions, Evaluation, Formula, Halted, Node,
-    NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal, RunWatch, SlotId, TargetAxis,
-    Underway, evaluate_seen,
+    Bodies, CancelToken, Coord, DocEdit, DocRef, EvalOptions, Evaluation, Formula, Halted, HowFar,
+    Node, NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal, RunWatch, SlotId,
+    TargetAxis, Underway, evaluate_seen,
 };
 use geom_core::Tol;
 use test_utils::fuzz::{self, Rng};
@@ -504,6 +507,178 @@ fn a_held_operation_holds_only_what_reads_it() {
     assert!(*seen_beside.lock().unwrap());
     let serial = evaluated(&doc, None, &EvalOptions::default());
     assert_eq!(said(&ran), said(&serial), "and it is the serial walk's");
+}
+
+/// The states that a run of `doc` over `prior` is seen in, and how it ended.
+fn states(
+    doc: &ProfileDoc,
+    prior: Option<&Evaluation<f64>>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+) -> (Vec<Underway<f64>>, Ran) {
+    let states = Mutex::new(Vec::new());
+    let seen = |run: &Underway<f64>| states.lock().unwrap().push(run.clone());
+    let watch = RunWatch::telling(&seen);
+    let ran = on_pool(2, || {
+        let prior = prior.map(|prior| prior as &dyn PriorRun<f64>);
+        evaluate_seen(doc, prior, cancel, opts, &watch, Tol::witness())
+    });
+    (states.into_inner().unwrap(), ran)
+}
+
+/// The counts of `states`, each of which is one more than the one before it or
+/// the same, of the same number.
+fn counts(states: &[Underway<f64>]) -> Vec<HowFar> {
+    let counts: Vec<HowFar> = states.iter().map(Underway::how_far).collect();
+    for pair in counts.windows(2) {
+        assert_eq!(pair[0].of, pair[1].of);
+        let risen = pair[1].settled.checked_sub(pair[0].settled);
+        assert!(risen.is_some_and(|by| by <= 1), "{pair:?}");
+    }
+    for (run, count) in states.iter().zip(&counts) {
+        let settled = run.stands().count();
+        assert_eq!(count.settled, settled, "what has a result is settled");
+        for id in run.running() {
+            assert_eq!(run.owed(id), Some(Owed::Running));
+        }
+    }
+    counts
+}
+
+/// **A run counts the nodes that have settled, of all it was asked for**: to
+/// the last one where it is whole, a family as one node however many members
+/// it has, and what the run before had made among the settled ones.
+///
+/// Red if a family counts its members, if what a memo held is left out of
+/// either number, or if the count falls or ends short.
+#[test]
+fn a_run_counts_what_has_settled() {
+    let row = |count| {
+        let doc = ProfileDoc::empty_derived("schedule-counted", Tol::witness());
+        let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+        let (doc, _, family) = fixture::row(doc, body, ("k", count), TargetAxis::X, 2.0);
+        let (doc, other) = block(doc, (0.0, 1.0), (3.0, 4.0), 0.5);
+        let (doc, _) = fixture::insert(doc, fixture::stood(other));
+        (doc, family)
+    };
+    let opts = EvalOptions {
+        parallel: true,
+        ..EvalOptions::default()
+    };
+    let (three, _) = row(3);
+    let (seen, whole) = states(&three, None, &CancelToken::new(), &opts);
+    let whole = whole.expect("nothing stops it");
+    let nodes = whole.stands().count();
+    let first = counts(&seen);
+    assert_eq!(
+        first[0],
+        HowFar {
+            settled: 0,
+            of: nodes
+        }
+    );
+    assert_eq!(
+        first.last(),
+        Some(&HowFar {
+            settled: nodes,
+            of: nodes
+        })
+    );
+
+    // Two members more: the one node that runs is the family.
+    let (five, family) = row(5);
+    let (seen, again) = states(&five, Some(&whole), &CancelToken::new(), &opts);
+    again.expect("nothing stops it");
+    let again = counts(&seen);
+    assert_eq!(
+        again.last(),
+        Some(&HowFar {
+            settled: nodes,
+            of: nodes
+        })
+    );
+    let ran: BTreeSet<_> = seen.iter().flat_map(Underway::running).collect();
+    assert_eq!(ran, [family].into());
+    for (run, count) in seen.iter().zip(&again) {
+        let held = count.settled - run.recomputed();
+        assert_eq!(run.reused(), held, "what was held is settled");
+    }
+    let held = seen.last().map(Underway::reused);
+    assert_eq!(held, Some(nodes - 1), "the premise");
+}
+
+/// **A run stopped under way ends short of all it was asked for**, and says so
+/// in the run that comes back as in the last one shown.
+#[test]
+fn a_canceled_run_ends_short() {
+    let doc = ProfileDoc::empty_derived("schedule-short", Tol::witness());
+    let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, _, family) = fixture::row(doc, body, ("k", 5), TargetAxis::X, 2.0);
+    let cancel = CancelToken::new();
+    let stop = cancel.clone();
+    let opts = before(EvalOptions::default(), move |id| {
+        if id == family {
+            stop.cancel();
+        }
+    });
+    let (seen, run) = states(&doc, None, &cancel, &opts);
+    let run = run.expect_err("it is stopped");
+    let nodes = evaluated(&doc, None, &EvalOptions::default())
+        .expect("nothing stops it")
+        .stands()
+        .count();
+    let short = HowFar {
+        settled: nodes - 1,
+        of: nodes,
+    };
+    assert_eq!(counts(&seen).last(), Some(&short), "no member counts");
+    assert_eq!((run.how_far(), run.running()), (short, Vec::new()));
+}
+
+/// **Of the nodes that run at once, the one that started first is first**,
+/// where it is later in the document. Red if they are in the document's
+/// order.
+#[test]
+fn the_nodes_that_run_are_in_the_order_they_started() {
+    let doc = ProfileDoc::empty_derived("schedule-running", Tol::witness());
+    let (doc, first) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, next) = fixture::insert(doc, fixture::stood(first));
+    let (doc, late) = block(doc, (3.0, 4.0), (0.0, 1.0), 0.5);
+    let (let_go, rehearsal) = held(late);
+    let holds = rehearsal.before.expect("it holds");
+    let (begun, began) = channel();
+    let (begun, began) = (Mutex::new(begun), Mutex::new(began));
+    // `first` ends once `late` has begun, and `late` once `next` has.
+    let opts = before(
+        EvalOptions {
+            parallel: true,
+            ..EvalOptions::default()
+        },
+        move |id| {
+            if id == late {
+                begun.lock().unwrap().send(()).unwrap();
+            }
+            if id == first {
+                let began = began.lock().unwrap().recv_timeout(Duration::from_secs(60));
+                began.expect("the later block starts beside it");
+            }
+            holds(id);
+        },
+    );
+    let (let_go, both) = (Mutex::new(let_go), Mutex::new(None));
+    let seen = |run: &Underway<f64>| {
+        if run.owed(next) == Some(Owed::Running) && both.lock().unwrap().is_none() {
+            *both.lock().unwrap() = Some(run.running());
+            let_go.lock().unwrap().send(()).unwrap();
+        }
+    };
+    let (cancel, watch) = (CancelToken::new(), RunWatch::telling(&seen));
+    on_pool(2, || {
+        evaluate_seen(&doc, None, &cancel, &opts, &watch, Tol::witness())
+    })
+    .expect("nothing stops it");
+    assert!(next < late, "the premise");
+    assert_eq!(both.into_inner().unwrap(), Some(vec![late, next]));
 }
 
 /// **A run is copied for each look that keeps it, and not for each node**:

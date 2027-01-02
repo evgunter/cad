@@ -3543,6 +3543,28 @@ fn the_chrome_has_one_progress_state_and_evaluation_outranks_indexing() {
     );
 }
 
+/// **How far a run has come is said in the document's own names**: the
+/// count alone where no node is to be named, and how many
+/// more run beside the one named.
+#[test]
+fn how_far_a_run_has_come_names_the_node_it_is_in() {
+    let (doc, extrude) = scene::plate_with_hole(Tol::witness()).expect("the plate authors");
+    let said = |settled, of, named| {
+        frame::how_far_line(&doc, pncad::document::HowFar { settled, of }, named)
+    };
+    let name = viewer::nodes::name_of(&doc, extrude);
+    assert_eq!(said(1, 4, None), "1 of 4 features done");
+    assert_eq!(said(0, 1, None), "0 of 1 feature done");
+    assert_eq!(
+        said(1, 4, Some((extrude, 0))),
+        format!("1 of 4 features done, working out {name}")
+    );
+    assert_eq!(
+        said(1, 4, Some((extrude, 2))),
+        format!("1 of 4 features done, working out {name}, and 2 more")
+    );
+}
+
 /// **The index seam is building while EITHER record says so**: the
 /// cache's outstanding attempt, or the fit its first build waits on.
 ///

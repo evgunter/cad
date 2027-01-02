@@ -51,6 +51,26 @@ pub enum Owed {
     Stopped,
 }
 
+/// **How far a run has come, counted in nodes** ([`Underway::how_far`]).
+///
+/// - A node is one whatever its work: a family is one however many members
+///   it has, and an instance is one however large its part. So it is no
+///   share of the work, and says nothing of the time left.
+/// - A node is settled once it has its result: worked out, taken from an
+///   earlier run ([`Underway::reused`] says how many), refused, or without
+///   one because something it reads was refused.
+/// - Within a run `settled` never falls and `of` stays. They are equal once
+///   the run has settled everything, and a run that stops short
+///   ([`Underway::halted`]) leaves them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct HowFar {
+    /// The nodes that have settled.
+    pub settled: usize,
+    /// The nodes that the run was asked for: of a whole document every one
+    /// but its spaces, which hold nothing to evaluate.
+    pub of: usize,
+}
+
 /// **Why a run stopped short.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Halted {
@@ -201,7 +221,8 @@ struct Progress<T: topo::AtRestPolicy + Decide> {
     of: Arc<Of<T>>,
     nodes: Settled<T>,
     written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
-    running: BTreeSet<RecipeNodeId>,
+    /// The nodes that run, in the order they started.
+    running: Vec<RecipeNodeId>,
     halted: Option<Halted>,
     recomputed: usize,
     reused: usize,
@@ -399,6 +420,42 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         queued.map_or(Owed::Queued, |on| Owed::Waiting { on })
     }
 
+    /// **How far the run has come**, in nodes settled of those it was asked
+    /// for.
+    ///
+    /// ```
+    /// # use editor_core::{CancelToken, EvalOptions, ProfileDoc, RunWatch, evaluate_seen};
+    /// # fn evaluate(doc: &ProfileDoc, tol: geom_core::Tol) {
+    /// let (watch, cancel) = (RunWatch::<f64>::new(), CancelToken::new());
+    /// std::thread::scope(|threads| {
+    ///     threads.spawn(|| evaluate_seen(doc, None, &cancel, &EvalOptions::default(), &watch, tol));
+    ///     // `None` where the run went no step since the last look.
+    ///     if let Some(run) = watch.look() {
+    ///         let far = run.how_far();
+    ///         println!("{} of {}, in {:?}", far.settled, far.of, run.running());
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn how_far(&self) -> HowFar {
+        let run = &*self.0;
+        let asked = run.of.upstream.keys();
+        HowFar {
+            settled: (asked.clone().filter(|id| run.nodes.contains_key(id))).count(),
+            of: asked.len(),
+        }
+    }
+
+    /// **The nodes that run now** ([`Owed::Running`]), the one that started
+    /// first ahead: several where nodes run at once, or where several
+    /// instantiate the part being built, and none between one node and the
+    /// next.
+    #[must_use]
+    pub fn running(&self) -> Vec<RecipeNodeId> {
+        self.0.running.clone()
+    }
+
     /// The first node that is owed, in the document's order, and why.
     ///
     /// # Panics
@@ -579,7 +636,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             of: Arc::new(of),
             nodes,
             written: BTreeMap::new(),
-            running: BTreeSet::new(),
+            running: Vec::new(),
             halted: None,
             recomputed: 0,
             reused: 0,
@@ -594,7 +651,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     }
 
     pub(super) fn runs(&mut self, ids: impl IntoIterator<Item = RecipeNodeId>) {
-        self.progress().running.extend(ids);
+        self.progress().starts(ids);
     }
 
     /// `ids`' part is built, by the step at `place`: `row` where the next
@@ -607,9 +664,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         row: Option<super::parts::Row<T>>,
     ) {
         let run = self.progress();
-        for id in ids {
-            run.running.remove(id);
-        }
+        run.ceases(ids);
         run.built.insert(place, built);
         if let Some(row) = row {
             Arc::make_mut(&mut run.parts).carry(row);
@@ -625,7 +680,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         written: Option<Arc<WrittenLoops>>,
     ) {
         let run = self.progress();
-        run.running.remove(&id);
+        run.ceases(&[id]);
         if !matches!(*result, NodeResult::Poisoned { .. }) {
             *(if served {
                 &mut run.reused
@@ -643,18 +698,14 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     pub(super) fn waits(&mut self, ids: &[RecipeNodeId], on: super::kept::Working) {
         let run = self.progress();
         match on {
-            super::kept::Working::OnIt => run.running.extend(ids),
-            super::kept::Working::OnOthers => {
-                for id in ids {
-                    run.running.remove(id);
-                }
-            }
+            super::kept::Working::OnIt => run.starts(ids.iter().copied()),
+            super::kept::Working::OnOthers => run.ceases(ids),
         }
     }
 
     /// `id` was stopped inside its step.
     pub(super) fn abandons(&mut self, id: RecipeNodeId) {
-        self.progress().running.remove(&id);
+        self.progress().ceases(&[id]);
     }
 
     pub(super) fn halts(&mut self, why: Halted) {
@@ -699,6 +750,20 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Progress<T> {
+    /// `ids` run from here on; one that runs already keeps its place.
+    fn starts(&mut self, ids: impl IntoIterator<Item = RecipeNodeId>) {
+        for id in ids {
+            if !self.running.contains(&id) {
+                self.running.push(id);
+            }
+        }
+    }
+
+    /// None of `ids` runs any more.
+    fn ceases(&mut self, ids: &[RecipeNodeId]) {
+        self.running.retain(|id| !ids.contains(id));
+    }
+
     /// An evaluation of `nodes`, which hold all they read; no appearance
     /// resolved.
     fn evaluation(
