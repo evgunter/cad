@@ -138,14 +138,25 @@ makes the table again at `CAD_FUZZ_EFFORT=6`):
 **A turned outline of lines is cleared where `seg` clears it, and where `seg` does not.** The
 reader took two parallel sides' distance as the length of a turned vector, each coordinate of
 which holds the place and both sizes, so an L turned and known to ± 0.1 was lost, 94 of 2,821.
-Where the carriers leave two lines open it asks now which side of each the other's ends are on,
-as `seg` does (`pose.rs`, `parted_by_sides`). Of 1,000 each, turned any way:
+It asks two lines first now which side of each the other's ends are on, as `seg` does
+(`pose.rs`, `parted_by_sides`). Of 1,000 each, turned any way:
 
 | | `seg` clears | the reader, before | now |
 |---|---|---|---|
 | L, 1 to 2 m by 0.25 to 0.8 m, ± 0.1 | 932 | 24 of them lost | 1,000 |
 | L, 0.2 to 0.4 m by 0.05 to 0.16 m, ± 0.024 | 862 | not read | 998 |
 | rectangle of the same | 1,000 | not read | 1,000 |
+
+**It is most of what lines cost, too.** Every pair of a star of nine lines, µs, the least of 20,
+optimised with debug assertions; *spans* is the lowering of both segments, done again for each
+pair, which is in the reader's columns:
+
+| | `seg` | the reader, before | now | of it spans |
+|---|---|---|---|---|
+| `f64` | 20 | 370 | 84 | 15 |
+| `Interval` | 60 | 1,370 | 300 | 120 |
+| `Sym<Interval>`, at a point | 135 | 5,700 | 3,900 | 3,100 |
+| `Sym<Interval>`, each coordinate to ± 1e-3 | 150 | 23,300 | 4,200 | 3,300 |
 
 *Not yet*: no row here draws a lens of two arcs over a box, or two segments that cross away
 from their corner. A review drew 5,000 pairs of circles and lines that share no end or both, and

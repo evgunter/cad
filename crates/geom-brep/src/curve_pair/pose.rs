@@ -2766,7 +2766,7 @@ pub(super) fn parted_by_sides<T: Decide>(
     {
         return false;
     }
-    let why = "a side of either line may show the pair apart, and the carriers' refusal stands where none does";
+    let why = "a side of either line may show the pair apart, and the carriers are read whole where none does";
     let off = |(p, q): Ends<T>, other: Ends<T>, held: [bool; 2]| {
         let across = up.cross(q - p);
         let length = (q - p).norm();

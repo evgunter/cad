@@ -94,10 +94,11 @@ use geom_core::{
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
 use super::pose::{
-    Coplanarity, conic_of, one_curve_gap, parted_by_sides, read_first, shown_first,
+    Coplanarity, Root, conic_of, one_curve_gap, parted_by_sides, read_first, shown_first,
     whether_one_left_open,
 };
 use super::span::OwnEnd;
+use super::tangent::meeting;
 use super::{
     Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
     Parting, Span, SpanEnd,
@@ -611,8 +612,12 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// the shared vertices, whether the spans themselves stand apart past those**
     /// (module docs, "A refusal is read again from the spans").
     ///
-    /// Two lines are asked first which side of each the other's ends are on
-    /// ([`parted_by_sides`]). Two circles are asked the other way round first, and two
+    /// **Two lines are asked before that which side of each the other's ends are on**
+    /// ([`parted_by_sides`]). It costs a tenth of the carriers' reading, and most pairs of
+    /// an outline are parted by it. Two lines so parted are one curve at no member, since
+    /// an end of the one is past the band of the other, so nothing is left to ask of them.
+    ///
+    /// Two circles are asked the other way round first, and two
     /// spans either way round, so that which is named first seldom decides whether the two
     /// answer. It still may where one order leaves open a root of theirs beside a shared
     /// vertex: that is a meeting found, and is not asked again. Drawn arcs of some hundred
@@ -633,6 +638,20 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
+        if arm == super::Arm::LineLine
+            && parted_by_sides([a, b], &self.vertices, Vec3::unit_z(), band)
+        {
+            let at = |&(x, y)| (a.end(x).1, Hit::End(x), Hit::End(y));
+            return Ok(Meetings {
+                shared: None,
+                points: (self.vertices.iter())
+                    .map(|pair| meeting((a, b), Root::Own, at(pair), band))
+                    .collect(),
+                beside: Box::default(),
+                undecided: None,
+                took_in: Box::default(),
+            });
+        }
         let read = geom_core::k_stats::sealed(|| {
             super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
         });
@@ -668,12 +687,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                         })
                 })
         };
-        let by_sides = || {
-            arm == super::Arm::LineLine
-                && parted_by_sides([a, b], &self.vertices, Vec3::unit_z(), band)
-        };
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
-        if !(open && read_first(why, true, || by_sides() || other_way() || parted())) {
+        if !(open && read_first(why, true, || other_way() || parted())) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
