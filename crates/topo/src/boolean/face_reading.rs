@@ -1443,13 +1443,13 @@ pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
 
 /// **Whether a cluster of `span` holds no point of `face`**: by its ball
 /// (`foot`, `radius`) where every boundary member of the face is decided
-/// clear of it ([`ball_off_face`]), and otherwise by the stretch reading
+/// clear of it ([`ball_against_face`]), and otherwise by the stretch reading
 /// over the cluster ([`super::carrier_touch::Walk::read_run`]), which
 /// reads the face's side of the run at its meetings with the boundary.
 ///
 /// # Errors
 ///
-/// [`ball_off_face`]'s and the stretch reading's.
+/// [`ball_against_face`]'s and the stretch reading's.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
 // carrying the bound to call Walk and the edge prune
 pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
@@ -1461,7 +1461,8 @@ pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     match ball_clear_of_boundary(y, face, foot, radius, rho, band) {
-        Ok(true) => ball_off_face(y, face, foot, radius, rho, band),
+        Ok(true) => ball_against_face(y, face, foot, radius, rho, band)
+            .map(|held| held == BallHolds::Nothing),
         // An unread or held run may hold a point of the face, and the
         // caller's own why stands.
         Ok(false) => Ok(super::carrier_touch::Walk::read_run(
@@ -1476,31 +1477,43 @@ pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     }
 }
 
-/// Whether the ball of `radius` about `foot`, on the carrier, holds no
-/// point of `face` (module docs).
+/// What a ball about a point of a face's carrier holds of the face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BallHolds {
+    /// No point of it.
+    Nothing,
+    /// Its centre, strictly inside the trim.
+    ItsCentre,
+    /// Not said: the boundary reaches the ball, or the centre is not placed.
+    Unsaid,
+}
+
+/// What the ball of `radius` about `foot`, on the carrier, holds of `face`
+/// (module docs).
 ///
 /// The face's boundary is read against the ball before the foot is
-/// placed, by the plane's door on a plane and the curved one elsewhere. The ball's radius is at least `escalate`, so a vertex or
-/// edge the placement could not tell from the foot lies inside it and
-/// answers `false`; the placement is asked only of a foot every member
-/// stands clear of.
+/// placed, by the plane's door on a plane and the curved one elsewhere. The
+/// ball's radius is at least `escalate`, so a vertex or edge the placement
+/// could not tell from the foot lies inside it and leaves it unsaid; the
+/// placement is asked only of a foot every member stands clear of.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
 // carrying the bound to call Walk and the edge prune
-pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
+pub(super) fn ball_against_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
     foot: Point3<T>,
     radius: T,
     rho: MedialDistance<T>,
     band: Band,
-) -> Result<bool, BooleanError> {
+) -> Result<BallHolds, BooleanError> {
     if !ball_clear_of_boundary(y, face, foot, radius, rho, band)? {
-        return Ok(false);
+        return Ok(BallHolds::Unsaid);
     }
     // OffCarrier → not clear (the foot is on the carrier by construction).
     let foot = crate::held::Held::constructed(foot, "the foot of the ball on the face's carrier");
     match crate::contain::placement_on_carrier(y, face, foot, band).map(|(at, _, _)| at) {
-        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(true),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(BallHolds::Nothing),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(BallHolds::ItsCentre),
         Ok(_)
         | Err(
             ContainError::EmptyLoop(_)
@@ -1508,7 +1521,7 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
             | ContainError::Curved(_)
             | ContainError::RayExhausted(_)
             | ContainError::Uncrossable(_),
-        ) => Ok(false),
+        ) => Ok(BallHolds::Unsaid),
         // The foot is placed only where every boundary edge's whole
         // carrier (a segment, a circle, an ellipse's annulus) stands
         // clear of a ball of at least `escalate` about it, so the

@@ -628,7 +628,11 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     /// The refusal of a read of no family as one; another member than
     /// the one the read picks is no value the view holds, a missing
     /// input.
-    fn holder(&self, at: RecipeNodeId, values: &[i64]) -> Result<&FamilyResult<T>, NodeErrorKind> {
+    pub(super) fn holder(
+        &self,
+        at: RecipeNodeId,
+        values: &[i64],
+    ) -> Result<&FamilyResult<T>, NodeErrorKind> {
         match self.held(at).and_then(|held| held.members.as_ref()) {
             Some((family, None)) => Ok(family),
             Some((family, Some(picked))) if picked == values => Ok(family),
@@ -726,7 +730,7 @@ pub(super) fn member_projected<T: topo::AtRestPolicy + Decide>(
 ) -> Result<(RecipeNodeId, u32, NodeValue<T>), NodeErrorKind> {
     let node = family.node;
     let (index, member) = member_at(node, &family.members, at)?;
-    let place = member_port(node, member, port)?;
+    let place = member_port(family, member, port)?;
     let values: Vec<u32> = family.members.members[index as usize].0.clone();
     let Some(body) = place.body else {
         // An absent member is the empty value, as its one read sees it:
