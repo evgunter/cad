@@ -76,10 +76,11 @@
 //! its walls are asked to move, along the held edge that ends there or by
 //! the planes' one solve. An edge between two planes then runs on the
 //! section of the two where that passes both its corners to ε, and from corner
-//! to corner where it does not (`between_its_corners`). Between near-parallel walls each root along an edge is off by a
-//! rounding, or by a wall's stand-off, over their sine, so the roots part
-//! where the corner is one point. Where the planes give no one point (four
-//! that no longer concur), the roots are read, and refuse.
+//! to corner where it does not (`between_its_corners`). Between near-parallel
+//! walls each root along an edge is off by a rounding, or by a wall's
+//! stand-off, over their sine, so the roots part where the corner is one point.
+//! Where the planes give no one point (four that no longer concur), the roots
+//! are read, and refuse.
 //!
 //! **Along a held spline edge the corner travels.** It goes the way the
 //! height over the old plane changes toward the moved one, to the first
@@ -298,7 +299,7 @@ geom_core::decisions! {
         /// Some gap of several is past ε, asked of them together.
         GapPast,
         /// The corners that two solids have at one point land as one.
-        SolidsTouch,
+        CornersTouch,
         /// An edge has an image under both its sides' moves, and they are
         /// alike.
         CarriedAlike,
@@ -4947,34 +4948,67 @@ pub(crate) enum Touching<T: Real> {
     One(Point3<T>),
     /// Apart: the group parted by solid.
     Apart(Vec<Vec<VertexKey>>),
-    /// Not said: the group is one solid's, or a solid's corner was refused, or
-    /// two stand in the band of each other. The joint solve answers.
+    /// Two corners of one solid, `gap` apart: one solid does not part, so the
+    /// move is refused at `vertex`.
+    Torn {
+        /// The second of the two.
+        vertex: VertexKey,
+        /// How far from the first it lands.
+        gap: T,
+    },
+    /// Two corners of one solid in the band of each other.
+    Undecided(geom_core::Indeterminate),
+    /// Not said: the group is one corner, or a corner was refused alone, or two
+    /// solids' stand in the band of each other. The joint solve answers.
     Unread,
 }
 
-/// **Each solid's corner solved on its own surfaces**, by `solve`, where the
-/// vertices of `group` are several solids'. Two solids touch at a point and
-/// share no surface's motion, so a point near all their surfaces at once is not
-/// a corner of either: between one solid's near-parallel walls such a point can
-/// stand as far along them as the other solid asks.
+/// **Each corner solved on its own surfaces**, by `solve`, where `group` is
+/// several. They touch at a point and share no surface's motion, so a point near
+/// all their surfaces at once is not a corner of any: between one's near-parallel
+/// walls such a point can stand as far along them as another's ask.
+///
+/// The corners may be two solids', which part where theirs do, or one solid's,
+/// which meets itself there and cannot.
 pub(crate) fn touching<T: Decide>(
     body: &Body<T>,
     group: &[VertexKey],
     band: Band,
-    solve: impl FnMut(&[VertexKey]) -> Option<Point3<T>>,
+    mut solve: impl FnMut(&[VertexKey]) -> Option<Point3<T>>,
 ) -> Touching<T> {
-    let parts = split_by_solid(body, group);
-    if parts.len() < 2 {
+    if group.len() < 2 {
         return Touching::Unread;
     }
-    let landed: Option<Vec<Point3<T>>> = (parts.iter().map(Vec::as_slice)).map(solve).collect();
-    let Some([first, others @ ..]) = landed.as_deref() else {
+    let apart = |a: Point3<T>, b: Point3<T>| {
+        decide(
+            ReplaceFaceRead::CornersTouch,
+            Margin::of(a.distance(b)),
+            band,
+        )
+    };
+    let parts = split_by_solid(body, group);
+    let mut landed = Vec::new();
+    for part in &parts {
+        let own: Option<Vec<Point3<T>>> = (part.chunks(1)).map(&mut solve).collect();
+        let Some([first, others @ ..]) = own.as_deref() else {
+            return Touching::Unread;
+        };
+        for (&other, &vertex) in others.iter().zip(&part[1..]) {
+            match apart(*first, other) {
+                Ok(Sign::Zero) => {}
+                Ok(Sign::Positive | Sign::Negative) => {
+                    let gap = first.distance(other);
+                    return Touching::Torn { vertex, gap };
+                }
+                Err(source) => return Touching::Undecided(source.erased()),
+            }
+        }
+        landed.push(*first);
+    }
+    let [first, others @ ..] = landed.as_slice() else {
         return Touching::Unread;
     };
-    let gaps: Vec<_> = (others.iter())
-        .map(|p| Margin::of(p.distance(*first)))
-        .map(|gap| decide(ReplaceFaceRead::SolidsTouch, gap, band))
-        .collect();
+    let gaps: Vec<_> = (others.iter()).map(|&other| apart(*first, other)).collect();
     if gaps.iter().any(|g| matches!(g, Ok(Sign::Positive))) {
         Touching::Apart(parts)
     } else if gaps.iter().all(|g| matches!(g, Ok(Sign::Zero))) {
@@ -5336,9 +5370,7 @@ impl<T: Real> Corners<T> {
             planar: Vec::new(),
         }
     }
-}
 
-impl<T: Real> Corners<T> {
     /// Where each moved vertex lands, by key: the first group naming
     /// it decides, as a `find` over [`Corners::groups`] would.
     fn moved_points(&self) -> BTreeMap<VertexKey, Point3<T>> {
@@ -6410,7 +6442,9 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
         let alone = |part: &[VertexKey]| {
             let mut own = Corners::none();
             solve(part.to_vec(), None, &mut own, &mut holds).ok()?;
-            own.groups.first().map(|&(_, point)| point)
+            // A corner read along its edges is asked of every surface there.
+            let &(_, point) = own.groups.first()?;
+            (!own.planar.is_empty()).then_some(point)
         };
         let given = match touching(body, &group, band, alone) {
             Touching::One(point) => Some(point),
@@ -6418,6 +6452,10 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                 work.extend(parts.into_iter().rev());
                 continue;
             }
+            Touching::Torn { vertex, gap } => {
+                return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
+            }
+            Touching::Undecided(source) => return Err(ReplaceFaceError::Escalated { source }),
             Touching::Unread => None,
         };
         let mark = (
@@ -6453,7 +6491,8 @@ type PlanarCorner<T> = (Point3<T>, Vec<(EdgeKey, bool, T)>);
 /// one nothing.
 ///
 /// So no stand-off is divided by the sine of two walls. Where one held edge ends
-/// here, the corner goes along that edge as far as the walls' moves agree: its
+/// here, the corner goes along that edge as far as the steepest moved wall says
+/// ([`carried_along`](crate::offset_together::carried_along)): its
 /// stored direction, and not the one its walls' rounded normals give. The edge may
 /// lean off a wall by what its two ends stand off it, and the corner gains that
 /// lean over the way that it goes. Anywhere else it is the planes' one solve
@@ -6499,8 +6538,8 @@ fn planar_corner<'a, T: Decide + 'a>(
     let held: Vec<_> = lines.into_iter().filter(|(i, _)| !i.boundary).collect();
     let placed = match (given, held.as_slice(), moving.as_slice()) {
         (Some(given), ..) => Ok(given),
-        (None, &[(_, line)], &[wall, ref others @ ..]) => {
-            carried_along(old, line.dir, wall, &[others, &still].concat(), &arms, band)
+        (None, &[(_, line)], &[_, ..]) => {
+            carried_along(old, line.dir, &moving, &still, &arms, band)
         }
         _ => solve_planar_corner(old, &[moving, still].concat(), &arms, band),
     };
