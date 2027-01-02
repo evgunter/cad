@@ -4,7 +4,7 @@ kind: issue
 title: At a pinned corner whose wall's normal turns with the approach (an apex), the contact reader reads no crossing arm, so the corner's rims are unread
 status: dispatched
 opened: 2026-12-20
-priority: P1
+priority: P0
 cost: M
 ---
 

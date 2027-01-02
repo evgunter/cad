@@ -95,7 +95,7 @@ pub fn loop_vector_area<T: SpanLocate>(
             // `√((R + r cos v)² − d²)` against `sin v` and `cos v` — an
             // elliptic integral, no closed form. A face it bounds is
             // measured by the quadrature lane (`super::spiric`).
-            // A periodic cubic's edge is read on its clamped view, a
+            // A periodic spline's edge is read on its clamped view, a
             // spline: the loop itself reaches no arm here.
             Curve3::Spiric { .. } | Curve3::Periodic(_) => return Err(PropsError::Unimplemented),
         };
@@ -214,7 +214,7 @@ pub(super) struct Rule {
 
 impl Rule {
     /// Each node and its weight, in ascending order of the nodes.
-    fn nodes<T: Real>(self) -> impl Iterator<Item = (T, T)> {
+    pub(super) fn nodes<T: Real>(self) -> impl Iterator<Item = (T, T)> {
         let below = self.pairs.iter().rev();
         below
             .map(|&(x, w)| (-entered::<T>(x), entered(w)))
@@ -222,6 +222,12 @@ impl Rule {
             .chain(self.pairs.iter().map(|&(x, w)| (entered(x), entered(w))))
     }
 }
+
+/// The rule of eight nodes, exact through degree 15.
+pub(super) const OCTET: Rule = match gauss_rule(8) {
+    Some(rule) => rule,
+    None => unreachable!(),
+};
 
 /// The greatest spline degree the exact rules here integrate a face's
 /// boundary sums over: the exportable degrees with headroom. Past it the
@@ -236,7 +242,7 @@ const SPLINE_DEGREE_MAX: usize = 5;
 ///
 /// Each constant is split from its 70-digit value
 /// (`scripts/oracles/gauss_rule_mpmath.py`).
-fn gauss_rule(n: usize) -> Option<Rule> {
+const fn gauss_rule(n: usize) -> Option<Rule> {
     Some(match n {
         1 => Rule {
             centre: Some(split!(2.0, 0.0)),
@@ -708,7 +714,7 @@ pub enum SegmentQ {
 
 impl SegmentQ {
     /// The edge on `carrier` over `(t0, t1)`, traversed `forward` or
-    /// against the parameter, a periodic cubic's on its clamped view over
+    /// against the parameter, a periodic spline's on its clamped view over
     /// the span. `None` for a spline whose enclosure does not build: its
     /// interval's ends or its knots are not exact parameters, its view or
     /// decomposition refuses, or its length bound is not certified.
@@ -756,7 +762,7 @@ impl SegmentQ {
                         .ok()?;
                 Self::Spline(edge, length)
             }
-            // A periodic cubic's span is read on its clamped view, a
+            // A periodic spline's span is read on its clamped view, a
             // spline in the carrier's own parameter.
             Curve3::Periodic(loop_) => {
                 let exact = super::bracket::exact_point;

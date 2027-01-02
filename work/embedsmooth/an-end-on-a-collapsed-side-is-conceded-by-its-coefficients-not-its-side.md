@@ -4,7 +4,7 @@ kind: issue
 title: The contact reader concedes an end on a chart's collapsed side only where its coefficients read exactly zero
 status: parked
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 blocked_on: [a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps]
 ---

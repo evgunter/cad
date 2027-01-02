@@ -18,10 +18,20 @@ once.
 
 | unit (branch `censusread/…`) | row | waits on |
 |---|---|---|
-| `edge-direction-error` | `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` (P0) | |
-| `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | stacked on the P0's branch, whose readings it shares (`rest::lensed`) |
-| `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | |
-| `touch-ends` | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
+| `edge-direction-error` (PR 11070) | `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` (P0) | |
+| `spline-face-direction` (PR 11499) | `two-overlapping-jaws-are-proved-apart-but-for-the-bound-on-pairs`, and the spline face left by the unit above; the two land together (`the-spline-direction-and-the-sheets-proof-land-together`, P0) | stacked on `edge-direction-error` |
+| `thorn-in-the-gap` (PR 11243) | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | stacked on `edge-direction-error`, whose readings it shares (`rest::lensed`); reviewed |
+| `runs-cover-way` (PR 11375) | a spline run's way along an edge (P3) | stacked on `edge-direction-error`; reviewed |
+| `touch-ends` (PR 11102) | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
+| `gate-edge-face-sides` | `the-gate-reads-no-side-where-an-edge-touches-another-solids-face` | |
+| `solid-cells-at-an-edge` | `a-solids-material-about-an-edge-is-read-without-its-other-wall-there` (closed: its scenes are not sound), and the two crossed edges of `a-point-read-from-some-of-its-faces-can-be-called-a-crossing` | |
+
+Then, not dispatched:
+`a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided`,
+of which PR 11081 decided a part.
+
+`tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall`
+(P0) is parked on EMBEDGATE's gate.
 
 The rest is dispatched by cluster: the rows in a cluster read the same
 functions.
@@ -34,13 +44,12 @@ functions.
 2. **Residuals read before the region** (P2): `the-census-confirm-pass-and-confinement-screen-escalate-a-residual-before-the-region`
    (it absorbed the confinement-screen and vertex-cut rows),
    `the-census-pierce-refuses-a-grazing-edge-within-its-placement-span-of-the-boundary`
-   (it absorbed the stored-origin residual row), and
-   `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict`, with
+   (it absorbed the stored-origin residual row), with
    `ef-bound-backing-refinds-a-cuts-vertex-by-distance` on the same
    vertex-cut code. They all touch `pair_holds_point`, `pair_holds_edges`
    and `confirm_edge_face`.
-3. **Material sides**: `the-edge-edge-and-point-record-confirms-read-no-material-sides`
-   needs, for curved edges, the two arcs' wedges read.
+3. **Material sides**: `a-point-read-from-some-of-its-faces-can-be-called-a-crossing`
+   and `a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side`.
    `two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side` is near it.
 4. **The self-touch links**: `a-lens-candidate-dropped-in-band-refuses-unreadable`
    is one unit, on `second_order`'s `pair` and `along_a_line`; it holds

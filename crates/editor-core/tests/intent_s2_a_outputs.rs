@@ -478,9 +478,16 @@ fn every_node_shape_states_its_signature() {
         "HollowTube -> [body:Body, space:Space]",
         "Loft -> [body:Body, space:Space]",
         "Loft -> [body:Body, space:Space]",
+        // Along a path, then a screw in each of its stances and of its
+        // extents.
         "Sweep -> [body:Body, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
+        "Sweep -> [body:Body, axis:Axis, space:Space]",
         "Fillet -> [body:Body]",
         "Chamfer -> [body:Body]",
+        "Shell -> [body:Body]",
         "Shell -> [body:Body]",
         "Draft -> [body:Body]",
         "Split -> [above:Body, below:Body]",

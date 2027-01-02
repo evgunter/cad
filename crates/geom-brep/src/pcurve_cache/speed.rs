@@ -57,7 +57,7 @@ use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
 use geom_core::{Vec2, Vec3};
 
 use super::projected::{
-    FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
+    FramedCarrier, NetEnds, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
 };
 use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 
@@ -354,26 +354,35 @@ pub(super) fn projected_speeds(
     params: (f64, f64),
 ) -> Result<(f64, f64), NoSpeedBound> {
     let read = levers_read(image);
+    let heights = heights_scaled(read);
     let stretches = match image.carrier() {
         FramedCarrier::Conic {
             centre: c, a, b, ..
         } => vec![Stretch {
+            azimuth: None,
             speed: conic_speed(*a, *b)?,
-            levers: conic_levers(*c, *a, *b, params),
+            levers: conic_levers(*c, *a, *b, params, heights),
         }],
         FramedCarrier::Line { point, dir, .. } => vec![Stretch {
+            azimuth: None,
             speed: line_speed(*dir)?,
+            // No line is imaged on a chart that scales its heights
+            // (`projected::lane_of`).
             levers: line_levers(*point, *dir, params),
         }],
         FramedCarrier::Net(net) => net_stretches(image, net, params, read)?,
     };
     let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
     let channel = |lever: Option<Lever>| lever.map_or(Ok(speed), |arm| over(&stretches, arm));
-    let u = if image.pole().is_some() && matches!(image.chart(), ProjectedChart::Sphere) {
+    let u = if image.pole().is_some() && image.chart().has_poles() {
         pole_azimuth_speed(image)?
     } else {
         channel(read[0])?
     };
+    // A part whose planar vector reaches zero ([`turning_speed`]).
+    if u.is_infinite() {
+        return Err(NoSpeedBound::ThroughSingularSet);
+    }
     Ok((u, channel(read[1])?))
 }
 
@@ -387,10 +396,25 @@ fn levers_read(image: &ProjectedImage<f64>) -> [Option<Lever>; 2] {
     match *image.chart() {
         ProjectedChart::Plane => [None, None],
         ProjectedChart::Cylinder | ProjectedChart::Cone { .. } => [Some(Lever::Axis), None],
-        ProjectedChart::Sphere if image.pole().is_some() => [None, Some(Lever::Origin)],
-        ProjectedChart::Sphere => [Some(Lever::Axis), Some(Lever::Origin)],
+        ProjectedChart::Sphere => [
+            image.pole().is_none().then_some(Lever::Axis),
+            Some(Lever::Origin),
+        ],
+        ProjectedChart::Spheroid { unstretch } => [
+            image.pole().is_none().then_some(Lever::Axis),
+            Some(Lever::Latitude { unstretch }),
+        ],
         ProjectedChart::Torus { major } => [Some(Lever::Axis), Some(Lever::Core { major })],
     }
+}
+
+/// The `k` that a chart's latitude scales its heights by, where it does
+/// ([`Lever::Latitude`]), which [`Levers::norm`] is then read with.
+fn heights_scaled(read: [Option<Lever>; 2]) -> Option<f64> {
+    read.into_iter().flatten().find_map(|lever| match lever {
+        Lever::Latitude { unstretch } => Some(unstretch),
+        Lever::Axis | Lever::Origin | Lever::Core { .. } => None,
+    })
 }
 
 /// One stretch of a carrier: a bound on `|C′|` over it, and its levers.
@@ -398,6 +422,10 @@ fn levers_read(image: &ProjectedImage<f64>) -> [Option<Lever>; 2] {
 struct Stretch {
     speed: f64,
     levers: Levers,
+    /// The azimuth's own speed bound, on a net image with an end on the
+    /// singular set ([`end_azimuth`]): it is read in place of `speed` over
+    /// the distance from the axis, which is zero there.
+    azimuth: Option<f64>,
 }
 
 /// Which lever arm a channel's bound divides by: the distance from the
@@ -406,7 +434,15 @@ struct Stretch {
 enum Lever {
     Axis,
     Origin,
-    Core { major: f64 },
+    /// A spheroid's latitude `v = atan2(k·z, ρ)`, `k = a/c`:
+    /// `|∇v| = k·|p|/s²` at `p`, `s = |(ρ, k·z)|`, and `k·|p| ≤ max(1, k)·s`,
+    /// so its arm is `s·min(1, 1/k)`.
+    Latitude {
+        unstretch: f64,
+    },
+    Core {
+        major: f64,
+    },
 }
 
 /// The largest over `stretches` of a stretch's speed over its own lever:
@@ -415,9 +451,15 @@ enum Lever {
 /// ([`NoSpeedBound::ThroughSingularSet`]).
 fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
     stretches.iter().try_fold(0.0_f64, |worst, s| {
+        if let (Lever::Axis, Some(own)) = (lever, s.azimuth) {
+            return Ok(max_bound(worst, own));
+        }
         let arm = match lever {
             Lever::Axis => s.levers.rho,
             Lever::Origin => s.levers.norm,
+            Lever::Latitude { unstretch } => {
+                certified_lo(Interval::point(s.levers.norm) / Interval::point(unstretch.max(1.0)))
+            }
             Lever::Core { major } => s.levers.tube(major),
         };
         if arm > 0.0 {
@@ -492,6 +534,7 @@ fn net_stretches(
         })
         .ok_or(NoSpeedBound::NetUnbounded)?;
     let breaks = image.breaks().knots();
+    let ends = image.net_ends().map(Interval::point);
     let mut stretches = Vec::new();
     for ((a, b), sup) in spans {
         let (lo, hi) = meet(a, b);
@@ -509,7 +552,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(inet, part, sup, read)?);
+            stretches.extend(part_stretches((inet, &ends), part, sup, read)?);
         }
     }
     assert!(
@@ -565,7 +608,7 @@ const PART_RESTRICTIONS: usize = 512;
 /// `speed_net_rows` hold the measured numbers, and the residue is
 /// `work/tesslane/the-projected-speed-bounds-spread-over-chart-turns-is-measured-not-proved.md`.
 fn part_stretches(
-    inet: &geom::NurbsCurve3<Interval>,
+    (inet, ends): (&geom::NurbsCurve3<Interval>, &NetEnds<Interval>),
     part: ParamRange,
     speed: f64,
     arms: [Option<Lever>; 2],
@@ -575,10 +618,27 @@ fn part_stretches(
     let mut read = 0_usize;
     while let Some((part, depth)) = open.pop() {
         read += 1;
-        let levers = hull_levers(&piece_controls(inet, part))?;
+        let controls = piece_controls(inet, part);
+        let mut levers = hull_levers(&controls)?;
+        if let Some(k) = heights_scaled(arms) {
+            let mut scaled = controls.clone();
+            for (p, _) in &mut scaled {
+                p.z = p.z * Interval::point(k);
+            }
+            levers.norm = hull_levers(&scaled)?.norm;
+        }
         let (a, b) = (part.start(), part.end());
         let mid = geom::bracket_mid((a, b));
-        let wide = arms.iter().flatten().any(|&arm| levers.wide_against(arm));
+        // The planar vector the azimuth reads there, whose distance from
+        // zero is its axis lever.
+        let stated = ends.stated.start || ends.stated.end;
+        let end = stated
+            .then(|| end_azimuth(ends, &controls, (a, b), (speed, levers)))
+            .transpose()?;
+        let wide = arms.iter().flatten().any(|&arm| match (arm, &end) {
+            (Lever::Axis, Some((g, _))) => g.wide_against(arm),
+            _ => levers.wide_against(arm),
+        });
         let may_halve = depth < HALVING_DEPTH && read < PART_RESTRICTIONS;
         if wide && may_halve && a < mid && mid < b {
             for (lo, hi) in [(mid, b), (a, mid)] {
@@ -586,10 +646,83 @@ fn part_stretches(
                 open.push((half, depth + 1));
             }
         } else {
-            stretches.push(Stretch { speed, levers });
+            stretches.push(Stretch {
+                speed,
+                levers,
+                azimuth: end.map(|(_, speed)| speed),
+            });
         }
     }
     Ok(stretches)
+}
+
+/// **The azimuth's speed on a part `[a, b]` of a net image with an end on
+/// its chart's singular set**, with the levers of the planar vector whose
+/// direction the azimuth is there: `|V × V′|/|V|²` ([`turning_speed`]).
+///
+/// On an end span `V` is the reduced radial `G` ([`super::projected`]'s
+/// "An end on the apex"), nonzero at that end. On the others it is the
+/// carrier's homogeneous radial `N`, whose azimuth's rate is the same
+/// whatever its weight. There `|C′|/ρ` ([`over`]) bounds it too, but near
+/// that end the carrier runs almost straight out from the axis: the
+/// quotient grows as `1/ρ` while the azimuth hardly turns, and a chord
+/// schedule sized by it has as many steps. The smaller of the two is read.
+///
+/// # Errors
+///
+/// [`NoSpeedBound::NetUnbounded`], as [`hull_levers`].
+fn end_azimuth(
+    ends: &NetEnds<Interval>,
+    controls: &[(Vec3<Interval>, Interval)],
+    (a, b): (f64, f64),
+    (speed, levers): (f64, Levers),
+) -> Result<(Levers, f64), NoSpeedBound> {
+    let over = (Interval::point(a), Interval::point(b));
+    if let Some(end) = ends.holding((a, b)) {
+        let slope = end.derivative().map(|d| d.controls_over(over));
+        return turning_speed(&end.controls_over(over), &slope.unwrap_or_default());
+    }
+    let by_speed = if levers.rho > 0.0 {
+        certified_hi(Interval::point(speed) / Interval::point(levers.rho))
+    } else {
+        f64::INFINITY
+    };
+    if a >= b {
+        return Ok((levers, by_speed));
+    }
+    let n: Vec<_> = controls.iter().map(|&(p, w)| radial_of(p) * w).collect();
+    #[allow(clippy::cast_precision_loss)]
+    let rate = Interval::point((n.len() - 1) as f64) / (over.1 - over.0);
+    let slope: Vec<_> = n.windows(2).map(|w| (w[1] - w[0]) * rate).collect();
+    let (_, turning) = turning_speed(&n, &slope)?;
+    Ok((levers, min_bound(by_speed, turning)))
+}
+
+/// `|V × V′|/|V|²` over a part, from the controls of the planar polynomial
+/// `V` and of `V′` over it, with `V`'s levers. Each lies in the hull of its
+/// controls and the cross product is linear in each, so it is at most the
+/// largest over the pairs; `|V|` is at least its hull's distance from zero
+/// ([`hull_levers`]). Infinite where that distance is not certified
+/// positive: halving may cure it, and where none does [`projected_speeds`]
+/// refuses [`NoSpeedBound::ThroughSingularSet`].
+fn turning_speed(
+    v: &[Vec2<Interval>],
+    slope: &[Vec2<Interval>],
+) -> Result<(Levers, f64), NoSpeedBound> {
+    let i = Interval::point;
+    let flat: Vec<_> = v
+        .iter()
+        .map(|v| (Vec3::new(v.x, v.y, i(0.0)), i(1.0)))
+        .collect();
+    let levers = hull_levers(&flat)?;
+    if levers.rho <= 0.0 || levers.rho.is_nan() {
+        return Ok((levers, f64::INFINITY));
+    }
+    let cross = slope.iter().fold(0.0_f64, |m, d| {
+        v.iter()
+            .fold(m, |m, v| max_bound(m, (v.x * d.y - v.y * d.x).mag()))
+    });
+    Ok((levers, certified_hi(i(cross) / i(levers.rho).sqr())))
 }
 
 /// The levers of a part of a net from its restricted controls: the
@@ -736,7 +869,9 @@ struct Levers {
     /// An upper bound on the distance from the chart axis. Of a net's
     /// part: the box's far corner.
     rho_hi: f64,
-    /// A lower bound on the distance from the chart origin. Of a net's
+    /// A lower bound on the distance from the chart origin, with heights
+    /// scaled first where the chart's latitude scales them
+    /// ([`heights_scaled`]). Of a net's
     /// part: the larger of the box's (on `rho` above) and the hull's in
     /// space.
     norm: f64,
@@ -775,7 +910,7 @@ impl Levers {
         match lever {
             Lever::Axis => self.rho_hi > HALVE_PAST * self.rho,
             Lever::Core { major } => self.tube_far(major) > HALVE_PAST * self.tube(major),
-            Lever::Origin => false,
+            Lever::Origin | Lever::Latitude { .. } => false,
         }
     }
 
@@ -817,24 +952,37 @@ impl Levers {
 /// second is a difference of two near-equal squares, so every term is
 /// read in outward-rounded interval arithmetic, whose lower end holds
 /// where an `f64` difference does not.
-fn conic_levers(c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, params: (f64, f64)) -> Levers {
+fn conic_levers(
+    c: Vec3<f64>,
+    a: Vec3<f64>,
+    b: Vec3<f64>,
+    params: (f64, f64),
+    heights: Option<f64>,
+) -> Levers {
     let i = Interval::point;
-    let quadratic = |c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>| {
+    let quadratic = |c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, heights: Option<f64>| {
+        let dot = |u: Vec3<f64>, v: Vec3<f64>| match heights {
+            None => dot(u, v),
+            Some(k) => dot(in_frame(radial_of(u)), v) + i(k).sqr() * i(u.z) * i(v.z),
+        };
         let (aa, bb, ab) = (dot(a, a), dot(b, b), dot(a, b));
         let k = i(0.5) * (aa + bb) + dot(c, c);
         let swing = i(2.0) * hyp(dot(c, a), dot(c, b)) + hyp(i(0.5) * (aa - bb), ab);
         (k - swing, k + swing)
     };
     let flat = |v: Vec3<f64>| in_frame(radial_of(v));
-    let (p_sq_min, p_sq_max) = quadratic(c, a, b);
-    let (xy_sq_min, xy_sq_max) = quadratic(flat(c), flat(a), flat(b));
+    let (p_sq_min, p_sq_max) = quadratic(c, a, b, None);
+    let (xy_sq_min, xy_sq_max) = quadratic(flat(c), flat(a), flat(b), None);
     let z = harmonic_enclosure(c.z, a.z, b.z, params);
     let z_sq = i(z.0.abs().max(z.1.abs())).sqr();
     let rho_sq = certified_lo(p_sq_min - z_sq).max(certified_lo(xy_sq_min));
     Levers {
         rho: root_down(rho_sq),
         rho_hi: root_up(min_bound(certified_hi(xy_sq_max), certified_hi(p_sq_max))),
-        norm: root_down(certified_lo(p_sq_min)),
+        norm: root_down(certified_lo(match heights {
+            None => p_sq_min,
+            Some(_) => quadratic(c, a, b, heights).0,
+        })),
         z,
     }
 }
@@ -1052,8 +1200,11 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
         Pcurve::Projected(p) => {
             let (u_off, v_off, v_sign) = p.deck();
             let chart = match *p.chart() {
-                ProjectedChart::Cone { sin, cos, .. } => all(&[sin, cos]),
+                ProjectedChart::Cone {
+                    sin, cos, radius, ..
+                } => all(&[sin, cos, radius]),
                 ProjectedChart::Torus { major } => major.is_finite(),
+                ProjectedChart::Spheroid { unstretch } => unstretch.is_finite(),
                 ProjectedChart::Plane | ProjectedChart::Cylinder | ProjectedChart::Sphere => true,
             };
             let v3 = |v: Vec3<f64>| all(&[v.x, v.y, v.z]);

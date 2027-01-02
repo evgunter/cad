@@ -133,7 +133,7 @@ fn at(kind: &str) -> f64 {
 fn pair(doc: ProfileDoc, x: f64) -> (ProfileDoc, [RecipeNodeId; 2], [RecipeNodeId; 2]) {
     let (doc, a, p) = block(doc, [0.0, 0.0], 0.5, 1.0);
     let (doc, b, q) = block(doc, [x + 0.3, 0.1], 0.3, 0.5);
-    let up = editor_core::Frame::translation([0.0, 0.0, 0.25]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 0.25]);
     let doc = fixture::pin(doc, q, &up, &EvalOptions::default());
     (doc, [a, b], [p, q])
 }
@@ -187,7 +187,7 @@ fn instance(doc: ProfileDoc, part: DocRef) -> (ProfileDoc, RecipeNodeId) {
 /// An instance pinned `[x, y]` off.
 fn instance_at(doc: ProfileDoc, part: DocRef, [x, y]: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
     let (doc, i) = instance(doc, part);
-    let at = editor_core::Frame::translation([x, y, 0.0]);
+    let at = editor_core::test_support::shift([x, y, 0.0]);
     let doc = fixture::pin(doc, i, &at, &EvalOptions::default());
     (doc, i)
 }

@@ -629,6 +629,45 @@ fn a_cell_on_an_image_with_no_error_is_undecided() {
     }
 }
 
+/// **A place beside a trim that is off by its own error reads by its sheet as
+/// by its point**: a square whose chart stands half an ε along itself from its
+/// edges. On the image of a side and on the edge itself it is on that edge;
+/// clear of both it has the side the trim has.
+///
+/// Red where a place on the trim is dropped, the trim being read as if it had
+/// no error.
+#[test]
+fn a_place_beside_a_trim_off_by_its_error_reads_as_its_point() {
+    let eps = band().zero();
+    let square = crate::spline_region::rows::sheet(&flat(), &SQUARE);
+    let (body, face) = moved(square, |_| [0.0, 0.5 * eps, 0.0]);
+    let low = SQUARE[0].1;
+    for (off, want) in [
+        (0.0, None),
+        (-0.5, None),
+        (-60.0, Some(false)),
+        (60.0, Some(true)),
+    ] {
+        let at = (0.5, low + off * eps);
+        let read = crate::cell_region::station_on_its_sheet(&body, face, at, band());
+        assert_eq!(read, station_region(&body, face, at, band()), "{off}ε off");
+        match want {
+            None => assert!(
+                matches!(read, Some(FaceContainment::OnEdge(_))),
+                "{off}ε: {read:?}"
+            ),
+            Some(inside) => {
+                let side = if inside {
+                    FaceContainment::In
+                } else {
+                    FaceContainment::Out
+                };
+                assert_eq!(read, Some(side), "{off}ε off");
+            }
+        }
+    }
+}
+
 /// **A station is placed on its own sheet where the carrier crosses itself.**
 /// A ruled chart whose profile comes round and crosses its own first side, its
 /// trim about the crossing on that side alone. The two places that map to one

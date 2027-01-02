@@ -207,7 +207,8 @@ pinned cell (the bore wall `1v11`, turned, `Interval`) the floor arc
 6.283185307179592]`; it is now the seam ruling `37v1`'s held `u`,
 `[6.283185307179585, 6.283185307179588]`, whose copy a turn back ends at
 `few_ulps(0)` exactly, the touch's own bound, so the reach and the touch
-read one value (`injective::corner_reach_rows`). That cell was traced
+read one value (`injective::corner_reach_rows`, gone since ONEROUND's
+corner readings, 2026-12-24: neither reader holds that bound now). That cell was traced
 before `embedchart/grid-on-line` (above) moved the wedge's window; the
 crossing rods' `A ∪ B` and `A ∖ B` mirrored and `a_nodes_corners_hold`'s
 last `Interval` leg hold too, each having refused at a wall's corner

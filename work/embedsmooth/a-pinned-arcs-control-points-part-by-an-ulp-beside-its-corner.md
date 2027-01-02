@@ -4,7 +4,7 @@ kind: issue
 title: A lofted wall whose ruling vanishes to second order, or whose net is flat, is built an ulp off it, so its curvature at the corner is unbounded
 status: dispatched
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 branch: embedsmooth/pinned-neighbours
 ---

@@ -12,8 +12,7 @@ use crate::common;
 
 use common::asm;
 use pncad::document::{
-    Coord, Dimension, Frame, MateRef, Node, Operand, RecipeNodeId, SlotId, TargetAxis, VarKind,
-    VarName,
+    Coord, Dimension, MateRef, Node, Operand, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
 use viewer::placement::{
@@ -319,7 +318,7 @@ fn removing_a_mate_from_a_turned_copy_keeps_it_where_it_stands() {
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let pose = |session: &DocSession| -> Frame {
+    let pose = |session: &DocSession| -> pncad::geom_core::RigidMotion<f64> {
         let (doc, _) = session.landed_pair().expect("landed");
         common::solve(session, doc, tol)
             .placement(doc, bench.post_b)
@@ -365,8 +364,11 @@ fn removing_a_mate_from_a_turned_copy_keeps_it_where_it_stands() {
     let after = pose(&session);
     let close = |a: [f64; 3], b: [f64; 3]| a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-9);
     assert!(
-        close(after.translation, before.translation)
-            && (0..3).all(|c| close(after.columns[c], before.columns[c])),
+        close(after.origin().to_array(), before.origin().to_array())
+            && (0..3).all(|c| close(
+                after.linear().to_cols_array()[c],
+                before.linear().to_cols_array()[c]
+            )),
         "post_b stands where it stood: {after:?} was {before:?}"
     );
     std::fs::remove_dir_all(&bench.dir).expect("removable");
@@ -439,8 +441,8 @@ fn place_lands_where_the_body_stands_with_zero_values() {
         .relative(copy)
         .expect("the copy is solved");
     assert_eq!(
-        at,
-        pncad::document::Frame::IDENTITY,
+        viewer::test_support::held_frame(Some(at)),
+        viewer::test_support::held_frame(Some(pncad::geom_core::RigidMotion::identity())),
         "where the body stands"
     );
     let mut tool = PlacementEditor::new();
@@ -578,7 +580,8 @@ fn turn_of(session: &DocSession, bench: &asm::Bench, tol: Tol) -> [[f64; 3]; 3] 
     common::solve(session, doc, tol)
         .placement(doc, bench.post_b)
         .expect("post_b has a pose")
-        .columns
+        .linear()
+        .to_cols_array()
 }
 
 /// **A carried turn writes the exact quarter turns between the two

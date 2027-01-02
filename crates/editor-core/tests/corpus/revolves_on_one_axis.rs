@@ -42,7 +42,7 @@ fn ring(r: &mut Recorder, [lo, hi]: [[Formula; 2]; 2]) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Chain(vec![
-                ProgramStep::At([len(x(inner)), lo_bore]),
+                ProgramStep::Start([len(x(inner)), lo_bore]),
                 ProgramStep::LineTo(to(outer, lo_wall)),
                 ProgramStep::LineTo(to(outer, hi_wall)),
                 ProgramStep::LineTo(to(inner, hi_bore)),
