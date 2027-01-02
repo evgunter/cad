@@ -977,3 +977,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: **PR 12432 (a thread by its size: the values) is merged**, on a whole green gate. PR 12429 comes second, so the text lane adds the arms of `Threads` and `Size` to `SavedDef`.
 
 - 2027-01-02: **PR 12429 (a document holds texts and fonts) is merged**: the whole gate ran, and its one red is main's bearing plate (`work/boxfinish/`). **PR 12445 (the slow cut)** is read and merges on its gate. **PR 12428 (crest)**: R1's points on the tests are mended at 9e4f5e87497, `INTERVAL_ROUNDINGS` is 16 as a named choice, and R1 rereads that delta.
+
+- 2027-01-02: **PR 12445 (the slow cut) is merged**, on a green gate. Its lane (the screw sweep) is free and holds.
