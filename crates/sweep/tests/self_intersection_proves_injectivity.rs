@@ -3110,7 +3110,7 @@ fn filleted_cube_corner<T: Scalar>() -> Body<T> {
 /// axis, at both scalars. Its window narrows `u` to about the octant's
 /// quarter turn and ends `v` past the pole at its corner, and carries a cap
 /// outset. Every sampled point of the octant lies in the window, to the
-/// rounding of its angles. Every point of the sphere within the outset of
+/// point's own rounding at `f64` and outright at `Interval`. Every point of the sphere within the outset of
 /// the pole, at every azimuth, lies in the enclosure of each cell whose `v`
 /// reaches the pole, from the window's whole to thin wedges; the cell's
 /// image alone holds the pole but misses some of those points, which is the
@@ -3120,7 +3120,7 @@ fn filleted_cube_corner<T: Scalar>() -> Body<T> {
 fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_core::{Affine3, Vec3};
-    fn read<T: Scalar>(what: &str, body: &Body<T>) {
+    fn read<T: Scalar>(what: &str, body: &Body<T>, ulps: f64) {
         let ball = body
             .faces()
             .map(|(k, _)| k)
@@ -3184,11 +3184,19 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
         let [e0, e1, e2] = corners[..] else {
             panic!("{what}: the ball has three corners: {corners:?}");
         };
-        // At `f64` the window holds its face to the rounding of an angle: it
-        // is widened by what the edges' certificates measured, which is
-        // nothing where they stand on the ball. A point is held to it as the
+        // At `f64` the window holds its face to rounding: it is widened by
+        // what the edges' certificates measured, which is nothing where they
+        // stand on the ball. A sampled point is its own coordinates' rounding
+        // off the face, a length of `ulps` of its size, so its azimuth is off
+        // by that over its distance from the axis: by any angle at the pole,
+        // where every azimuth is the point's. At `Interval` the window holds
+        // the face outright, and `ulps` is zero. A point is held as the
         // engine reads a line against a cell: on the turn nearest the cell.
-        let hair = 4.0 * f64::EPSILON;
+        let hair = |p: Point3<f64>| ulps * f64::EPSILON * ((p - Point3::origin()).norm() + r);
+        // The control: a window whose end is moved in by this much is short
+        // of some sampled point, past what the point is allowed.
+        let moved_in = 1e-12;
+        let mut short = [0; 2];
         let mut sampled = 0;
         for i in 0..=8 {
             for j in 0..=8 {
@@ -3208,16 +3216,23 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
                     let v = (d.dot(k) / r).clamp(-1.0, 1.0).asin();
                     let u = d.dot(y).atan2(d.dot(x));
                     let middle = geom::mid_param(wu.0, wu.1);
+                    let (hu, hv) = (hair(p) / (d - k * d.dot(k)).norm(), hair(p) / r);
                     let u = u + ((middle - u) / TAU).round() * TAU;
                     assert!(
-                        u <= wu.1 + hair && wv.0 - hair <= v && v <= wv.1 + hair,
+                        wu.0 - hu <= u && u <= wu.1 + hu && wv.0 - hv <= v && v <= wv.1 + hv,
                         "{what}: the octant's point {p:?} at ({u}, {v}) lies outside {wu:?} × {wv:?}"
                     );
                     sampled += 1;
+                    short[0] += usize::from(u < wu.0 + moved_in - hu);
+                    short[1] += usize::from(u > wu.1 - moved_in + hu);
                 }
             }
         }
         assert!(sampled > 200, "{what}: {sampled} points sampled");
+        assert!(
+            ulps == 0.0 || short.iter().all(|&n| n > 0),
+            "{what}: the control: points past an end moved in: {short:?}"
+        );
         let holds = |e: &Point3<Interval>, p: Point3<f64>| {
             [(e.x, p.x), (e.y, p.y), (e.z, p.z)]
                 .into_iter()
@@ -3272,17 +3287,19 @@ fn a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face() {
     );
     let at_rest = |b: Body<f64>| sweep::test_support::finished("the corner", b, tol());
     let built = filleted_cube_corner::<f64>();
-    read("the corner", &built);
+    read("the corner", &built, 4.0);
     read(
         "the corner, turned",
         &moved(&at_rest(built), &turn).into_body(),
+        4.0,
     );
     let at_rest = |b: Body<Interval>| sweep::test_support::finished("the corner", b, tol());
     let built = filleted_cube_corner::<Interval>();
-    read("the corner at Interval", &built);
+    read("the corner at Interval", &built, 0.0);
     read(
         "the corner at Interval, turned",
         &moved(&at_rest(built), &turn).into_body(),
+        0.0,
     );
 }
 

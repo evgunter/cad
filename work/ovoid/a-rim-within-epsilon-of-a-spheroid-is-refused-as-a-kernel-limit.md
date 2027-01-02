@@ -4,6 +4,8 @@ kind: issue
 title: A rim within ε of a spheroid, flat or tall, is refused as a kernel limit: its distance is read up to the radii's ratio long
 status: open
 opened: 2027-01-02
+priority: P2
+cost: M
 ---
 
 Found by ONEROUND's re-posing of a parallel's image
