@@ -231,9 +231,11 @@ mod tests {
             ];
             NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
         };
-        let cone = || Surface::Cone {
-            frame: geom::Frame::new(O, Z, X),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
+        let cone = || {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(O, Z, X),
+                geom::ConeSlope::fixture_half_angle(0.4),
+            ))
         };
         let torus = || Surface::Torus {
             frame: geom::Frame::new(O, Z, X),

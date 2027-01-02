@@ -793,7 +793,8 @@ fn a_vertex_cites_a_member_edge_whole_and_lies_on_it() {
 /// x = 0.3..0.4 is inside `g`, x = 0.0..0.3 lies within `a`'s rim alone,
 /// and x = 0.4..1.5 runs along `a`'s rim and on along `b`'s. In both
 /// orders the second is named for the set of the two rims, and the
-/// first, the one piece of `a`'s rim outside it, by its ends.
+/// first, the one piece of `a`'s rim outside it, for that rim. Both lie
+/// along `a`'s rim, so each states its ends (N2, "What a name cites bare").
 #[test]
 fn fam010_names_a_rim_the_same_way_in_both_orders() {
     let g = ((0.3, 0.4), (-1.0, 0.5), (0.5, 3.0));
@@ -854,22 +855,21 @@ fn fam010_names_a_rim_the_same_way_in_both_orders() {
             ),
         ];
         set.sort();
-        let joined = StableName {
-            kind: EntityKind::Edge,
-            node: union,
-            path: vec![RoleSeg::Merged(set)],
-        };
         assert_eq!(table.len(), 2, "the edges along a's rim line: {table:?}");
-        assert_eq!(table.get(&x(0.4, 1.5)), Some(&joined), "{table:?}");
-        let piece = &table[&x(0.0, 0.3)];
-        assert_eq!(piece.path[..1], whole.path[..], "{piece:?}");
-        assert!(
-            matches!(
-                piece.path[1..],
-                [RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
-            ),
-            "{piece:?}"
-        );
+        for (at, line) in [
+            (x(0.0, 0.3), whole.path[0].clone()),
+            (x(0.4, 1.5), RoleSeg::Merged(set)),
+        ] {
+            let piece = &table[&at];
+            assert_eq!(piece.path[0], line, "{piece:?}");
+            assert!(
+                matches!(
+                    piece.path[1..],
+                    [RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
+                ),
+                "{piece:?}"
+            );
+        }
     }
 }
 

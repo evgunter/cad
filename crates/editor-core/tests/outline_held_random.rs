@@ -292,7 +292,7 @@ fn base() -> Base {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &read,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let on = DrawnOn {
@@ -479,10 +479,7 @@ fn answers(
         },
         (Owed::Chain(at, short), Some(said)) => {
             let owed = among(&closed);
-            if short.is_unfinished()
-                && !matches!(said.0, ProfileError::MultipleOuterLoops { .. })
-                && owed.as_ref().is_some_and(|owed| same(said.clone(), owed))
-            {
+            if short.is_unfinished() && owed.as_ref().is_some_and(|owed| same(said.clone(), owed)) {
                 return Ok(State::Beside);
             }
             Err(format!(
@@ -506,7 +503,6 @@ fn answers(
             }
             if short.is_unfinished()
                 && let Some((e, _)) = among(&closed)
-                && !matches!(e, ProfileError::MultipleOuterLoops { .. })
             {
                 return Err(format!("it is unfinished only, and its closed loops: {e}"));
             }
@@ -594,7 +590,11 @@ fn shelled(
     let piece = pieces[r.below(pieces.len())].clone();
     let wall = fixture::fname(extrude, editor_core::RoleSeg::Lateral(piece.into()));
     let shell = DocEdit::InsertNode {
-        node: Box::new(Node::shell(extrude, len(0.01), vec![wall])),
+        node: Box::new(Node::shell(
+            extrude,
+            len(0.01),
+            crate::fixture::flat(vec![wall]),
+        )),
         fresh: Vec::new(),
     };
     doc.apply(&shell, Tol::witness())

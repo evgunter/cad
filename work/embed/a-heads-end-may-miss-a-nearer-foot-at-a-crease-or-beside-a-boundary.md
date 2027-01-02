@@ -36,6 +36,17 @@ the triangles themselves:
 At `1e-9` and `3e-9` the fixture does not build. The numbers did not move with
 the mend, nor when a side as long as the head's level was taken for a point.
 
+**A third shape, seen on a body (2026-12-28): the other nappe of a cone, from
+its apex.** Two 45° cones of heights 1 and 2 at one apex, the taller turned 1.1
+rad about it, the taller less the shorter. The taller's wrap seam leaves the
+shorter's face from the apex over the face's interior. At 11.15 ε from the apex
+it stands 9.94 ε off the face and 5.06 ε off the other nappe. The search comes to
+the other nappe's foot, which is placed `Outside`, so the head takes the distance
+to the boundary, 10.94 ε, and ends there as at its leave, inside the band. The
+valid body refuses, at 1e-9, 1e-6 and 1.37e-12
+(`the-seam-of-a-wide-cone-leaving-a-narrow-one-at-their-shared-apex-has-its-rest-refused-in-the-band`,
+"The cause").
+
 **Two shapes that were not ruled out**, neither seen on a body:
 - **a crease of the chart through the shared vertex**: the face has two sheets
   there, each with a foot, and a search stays on the sheet that it starts on.
@@ -57,8 +68,8 @@ whose places are still held to the whole band, one with a side that is a
 point or with an edge that it uses twice, was not tried at a corner. A lead
 along both axes at once would answer it.
 
-**Why P2**: no body is known to refuse by either, and what a user would meet
-is a refusal. The refusal that names a rest starting inside the band stays
+**Why P2**: one body is known to refuse, by the other nappe's foot, and what a
+user would meet is a refusal. The refusal that names a rest starting inside the band stays
 reachable because of them, and so its text stays.
 
 **Done when** a row reads a head beside each shape and it ends at its leave,

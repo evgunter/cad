@@ -1,7 +1,9 @@
 //! **A closed chart's net repeated over the laps a face touches**, for a
-//! reader that reads one net over one knot domain: the volume lane, on a
-//! bracketed net ([`crate::props::quad::trim_in_cover`]), and the mesher, on
-//! the net itself ([`chart_over`]).
+//! reader that reads one net over one knot domain: the volume lane and the
+//! clearance engine, on a bracketed net
+//! ([`crate::props::quad::trim_in_cover`], [`crate::props::quad::face_in_cover`]),
+//! and the mesher, on the net itself ([`chart_over`]). Which laps a face
+//! touches is read once for all three ([`laps_touched`]).
 //!
 //! The repeated net holds each lap's own knots and rows, moved, and at each
 //! seam between two laps one knot of the degree's multiplicity and one row,
@@ -18,7 +20,7 @@ use crate::ssi::ChartAxis;
 /// The most laps one face is read over (D9): a boundary that touches more is
 /// no face's.
 // work-bound: cap — a boundary that touches more has no cover, and the quadrature and the mesh refuse its face
-const COVER_LAPS: i32 = 16;
+pub(crate) const COVER_LAPS: i32 = 16;
 
 /// The laps the coordinates `[lo, hi]` touch, first and last, less one they
 /// only graze: they end on that lap's line, or past it by a run `within`
@@ -37,6 +39,42 @@ pub(crate) fn touched(
         to -= 1;
     }
     (to.saturating_sub(from) < COVER_LAPS).then_some((from, to))
+}
+
+/// A face touches more laps than any has ([`COVER_LAPS`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TooManyLaps;
+
+/// **The laps of `chart`'s channel `axis` that the coordinates `reach`
+/// touch**, first and last, less one they pass into by no more than the
+/// band's zero in metres. `None` where the channel does not close.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the volume lane's, the clearance
+// engine's and the mesher's one reading of a face's laps, never formed at a dual
+pub(crate) fn laps_touched<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    reach: (f64, f64),
+    band: Band,
+) -> Result<Option<(Laps, i32, i32)>, TooManyLaps> {
+    let Some(laps) = laps(chart, axis, band) else {
+        return Ok(None);
+    };
+    let (from, to) = touched(laps, reach, grazes(chart, axis, band)).ok_or(TooManyLaps)?;
+    Ok(Some((laps, from, to)))
+}
+
+/// **Whether a run along `axis` of `chart` is nothing at `band`**: no longer
+/// than the band's zero in metres, at most, or no run at all. A face that
+/// passes an end of the domain by such a run ends on it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the one reading of whether a
+// face touches a seam or passes it, never formed at a dual
+pub(crate) fn grazes<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    band: Band,
+) -> impl Fn(f64) -> bool {
+    let metres = metres_along(chart, axis);
+    move |run| run <= 0.0 || metres(run) <= band.zero()
 }
 
 /// The metres a run along `axis` of `chart` covers, at most.
@@ -171,12 +209,11 @@ pub fn chart_over(
         if domain.0 <= reach.0 && reach.1 <= domain.1 {
             continue;
         }
-        let Some(laps) = laps(chart, axis, band) else {
+        let Some((laps, from, to)) = laps_touched(chart, axis, reach, band)
+            .map_err(|TooManyLaps| "a face over more laps of its closed chart than a face has")?
+        else {
             continue;
         };
-        let metres = metres_along(chart, axis);
-        let (from, to) = touched(laps, reach, |over| metres(over) <= band.zero())
-            .ok_or("a face over more laps of its closed chart than a face has")?;
         if (from, to) == (0, 0) {
             continue;
         }
