@@ -3022,6 +3022,13 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
+    /// A text of the profile ([`crate::LoopEntry::Text`]) draws nothing.
+    Text {
+        /// The written loop the text is.
+        loop_: u32,
+        /// Why.
+        fault: crate::TextFault,
+    },
     /// The extrude op refused. A loop it names is the profile's written
     /// one ([`ProfilePieces::written_loop`]).
     Extrude(ExtrudeError),
@@ -3886,6 +3893,9 @@ impl crate::spoken::Say for NodeErrorKind {
                 say!(f, format_args!("{chain} refused at "), told)
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
+            Self::Text { loop_, fault } => {
+                write!(f, "{}", crate::program::TextRefused(*loop_, fault))
+            }
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
                 f,
@@ -4578,6 +4588,7 @@ impl NodeErrorKind {
             | Self::ProfileReplay { .. }
             | Self::ProfileLaneReplay { .. }
             | Self::Trace(_)
+            | Self::Text { .. }
             | Self::Extrude(_)
             | Self::Revolve(_)
             | Self::Tube(_)
@@ -8432,6 +8443,9 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
             NodeErrorKind::Expr { slot, source }
         }
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
+        crate::program::ProgramResolveFault::Text { loop_, fault } => {
+            NodeErrorKind::Text { loop_, fault }
+        }
         // A block's count, refused as every reader's of its index is.
         crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
         crate::program::ProgramResolveFault::Unlisted { .. } => {
@@ -9236,7 +9250,9 @@ where
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
             let first_pass = T::is_first_pass(op_env.lane.params, op_env.lane.nominal);
             let resolved =
-                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                match program.texts_stand(op_env.lane.nominal).and_then(|()| {
+                    program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc)
+                }) {
                     Ok(r) => r,
                     Err(fault) => {
                         let kind = resolve_refusal(fault);
@@ -9312,7 +9328,9 @@ where
                 band,
             });
             let resolved =
-                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                match program.texts_stand(op_env.lane.nominal).and_then(|()| {
+                    program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc)
+                }) {
                     Ok(r) => r,
                     Err(fault) => {
                         let kind = resolve_refusal(fault);
@@ -10414,6 +10432,18 @@ where
                     h.write_u64(at.steps().len() as u64);
                     for &step in at.steps() {
                         h.write_u64(u64::from(step));
+                    }
+                    // What a letter's outline is named by.
+                    if let Some((letter, segments)) = at.letter_sides() {
+                        h.write_u64(letter.chars.len() as u64);
+                        for id in &letter.chars {
+                            h.write_id(id.0);
+                        }
+                        h.write_u64(u64::from(letter.glyph));
+                        h.write_u64(u64::from(letter.contour));
+                        for &segment in segments {
+                            h.write_u64(u64::from(segment));
+                        }
                     }
                 }
             }
@@ -11914,7 +11944,27 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             feed_member_at(h, at);
         }
     };
+    // An outline of a letter, under a tag that no other locator starts
+    // with.
+    let letter = |h: &mut SegFeed<'a>, step: crate::StepId, l: &crate::LetterRef| {
+        h.write_tag(3);
+        h.write_id(step.0);
+        h.write_u64(l.chars.len() as u64);
+        for id in &l.chars {
+            h.write_id(id.0);
+        }
+        h.write_u64(u64::from(l.glyph));
+        h.write_u64(u64::from(l.contour));
+    };
     let pe = |h: &mut SegFeed<'a>, e: &crate::names::ProfileEdgeRef| match e {
+        crate::names::ProfileEdgeRef::Letter {
+            step,
+            letter: l,
+            segment,
+        } => {
+            letter(h, *step, l);
+            h.write_u64(u64::from(*segment));
+        }
         crate::names::ProfileEdgeRef::Piece {
             step,
             role: r,
@@ -11937,6 +11987,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(1);
             h.write_id(step.0);
         }
+        crate::names::RegionRef::Letter { step, letter: l } => letter(h, *step, l),
         crate::names::RegionRef::Section => h.write_tag(2),
     };
     // A run of pieces: one piece feeds as that piece, so a one-piece
@@ -11953,6 +12004,14 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
     };
     let pv = |h: &mut SegFeed<'a>, v: &crate::names::ProfileVertexRef| match v {
+        crate::names::ProfileVertexRef::Letter {
+            step,
+            letter: l,
+            segment,
+        } => {
+            letter(h, *step, l);
+            h.write_u64(u64::from(*segment));
+        }
         crate::names::ProfileVertexRef::Piece {
             step,
             role: r,

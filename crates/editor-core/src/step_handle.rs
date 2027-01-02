@@ -252,13 +252,15 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
-    /// **The entry's steps, values erased** ([`LoopProgram::shape`]).
+impl<S: crate::expr::Slot> LoopEntry<S> {
+    /// **The entry's steps, values erased** ([`LoopProgram::shape`]): none
+    /// for a text, whose one step draws what its string and its font say.
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
             LoopEntry::Drawn(drawn) => drawn.shape(),
             LoopEntry::Each { body, .. } => body.shape(),
+            LoopEntry::Text(_) => Vec::new(),
         }
     }
 }
@@ -325,7 +327,7 @@ impl AuthoredStep {
     /// Whether this is an address in `entry`: its prefix is that of
     /// `entry`'s own steps.
     #[must_use]
-    pub fn is_in<S>(&self, entry: &LoopEntry<S>) -> bool {
+    pub fn is_in<S: crate::expr::Slot>(&self, entry: &LoopEntry<S>) -> bool {
         entry.shape().starts_with(&self.prefix)
     }
 }
@@ -502,7 +504,7 @@ impl ProfileProgram {
 ///
 /// [`StepHandleRefusal::OffProgram`] for an address that is not a step
 /// of its loop's new program.
-pub fn keep_grid<S>(
+pub fn keep_grid<S: crate::expr::Slot>(
     loops: &[LoopEntry<S>],
     keep: &[Vec<(AuthoredStep, StepId)>],
 ) -> Result<Vec<Vec<Option<StepId>>>, StepHandleRefusal> {

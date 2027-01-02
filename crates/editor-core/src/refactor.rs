@@ -221,6 +221,11 @@ pub type SectionMap = BTreeMap<SectionId, SectionId>;
 /// as [`SectionMap`] is for its sections.
 pub type StrutMap = BTreeMap<StrutId, StrutId>;
 
+/// The old-id → new-id correspondence a refactoring establishes
+/// between the two documents' id spaces for the CHARACTERS of a text, as
+/// [`SectionMap`] is for a loft's sections.
+pub type CharMap = BTreeMap<crate::CharId, crate::CharId>;
+
 /// **The id a name's rewrite could not map** — a node the other
 /// document has no copy of, or a profile step no carried profile holds
 /// (a step a `SetProgram` dropped, which a stranded name still spells).
@@ -234,6 +239,8 @@ pub enum Unmapped {
     Section(SectionId),
     /// The id of a strut of a loft's match.
     Strut(StrutId),
+    /// The id of a character of a text.
+    Char(crate::CharId),
     /// A read ([`crate::RoleSeg::From`]) whose operation the maps do not
     /// carry.
     Read(VarId),
@@ -286,6 +293,11 @@ impl core::fmt::Display for RemapError {
                 "{LACKS} loft strut {strut}. Recourse: carry the loft that holds it, or \
                  drop the name"
             ),
+            Self::Unmapped(Unmapped::Char(character)) => write!(
+                f,
+                "{LACKS} character {character}. Recourse: carry the text that holds it, or drop \
+                 the name"
+            ),
             Self::Unmapped(Unmapped::Read(read)) => write!(
                 f,
                 "{LACKS} {}. Recourse: carry the operation that defines it, or drop the name",
@@ -321,6 +333,7 @@ impl SplitError {
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
             Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
+            Unmapped::Char(character) => Self::NameOnDroppedCharacter { name, character },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -341,6 +354,7 @@ impl SplitError {
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
             Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
+            Unmapped::Char(character) => Self::NameOnDroppedCharacter { name, character },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -363,6 +377,7 @@ impl InlineError {
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
             Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
+            Unmapped::Char(character) => Self::NameOnDroppedCharacter { name, character },
             Unmapped::Read(read) => Self::StrandedPartRead {
                 name,
                 read: part.spoken_var(read),
@@ -460,7 +475,7 @@ fn carry<E>(
     world: VarId,
     edit: impl Fn(EditError) -> E,
     miss: impl Fn(RecipeNodeId, RemapMiss) -> E,
-) -> Result<(NodeMap, StepMap, SectionMap, StrutMap, ReadMap), E> {
+) -> Result<(NodeMap, StepMap, SectionMap, StrutMap, CharMap, ReadMap), E> {
     let mut node_map = NodeMap::new();
     // Each carried operation's outputs, onto the ones its insert
     // minted at the same ports: what a carried read reads.
@@ -470,6 +485,7 @@ fn carry<E>(
     let mut step_map = StepMap::new();
     let mut section_map = SectionMap::new();
     let mut strut_map = StrutMap::new();
+    let mut char_map = CharMap::new();
     let mut bundles: Vec<(RecipeNodeId, RecipeNodeId, Vec<crate::mate::Constraint>)> = Vec::new();
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
@@ -500,6 +516,13 @@ fn carry<E>(
                     .node(*n)
                     .and_then(Node::loft_section_ids)
                     .is_some_and(|ids| ids.contains(&Some(section)))
+            }),
+            RemapError::Unmapped(Unmapped::Char(character)) => later.iter().any(|n| {
+                source.node(*n).is_some_and(|node| {
+                    (node.operand_rows().into_iter())
+                        .filter_map(|(_, var)| source.var(var)?.def().text())
+                        .any(|text| text.ids().contains(&character))
+                })
             }),
             RemapError::Unmapped(Unmapped::Strut(strut)) => later.iter().any(|n| {
                 source
@@ -534,6 +557,7 @@ fn carry<E>(
                 steps: &step_map,
                 sections: &section_map,
                 struts: &strut_map,
+                chars: &char_map,
                 reads: &out_map,
             },
         )
@@ -560,6 +584,19 @@ fn carry<E>(
             .node(new)
             .map(Node::operand_rows)
             .unwrap_or_default();
+        // The characters of each text it reads, and the text and the font
+        // themselves, which the insert minted where no named one stands.
+        for ((_, from), &(_, to)) in bare.operand_rows().into_iter().zip(&minted_reads) {
+            let (Some(was), Some(now)) = (source.var(from), target.doc().var(to)) else {
+                continue;
+            };
+            if let (Some(was), Some(now)) = (was.def().text(), now.def().text()) {
+                char_map.extend(was.ids().iter().copied().zip(now.ids().iter().copied()));
+            }
+            if is_lettering(source, from) {
+                vars.map.insert(from, to);
+            }
+        }
         name_selections(
             source,
             target,
@@ -665,6 +702,7 @@ fn carry<E>(
                     steps: &step_map,
                     sections: &section_map,
                     struts: &strut_map,
+                chars: &char_map,
                     reads: &out_map,
                 },
                 new,
@@ -695,6 +733,7 @@ fn carry<E>(
                 steps: &step_map,
                 sections: &section_map,
                 struts: &strut_map,
+                chars: &char_map,
                 reads: &out_map,
             },
             new,
@@ -716,7 +755,14 @@ fn carry<E>(
             target.report(row);
         }
     }
-    Ok((node_map, step_map, section_map, strut_map, out_map))
+    Ok((
+        node_map,
+        step_map,
+        section_map,
+        strut_map,
+        char_map,
+        out_map,
+    ))
 }
 
 /// **The carried output `minted` yielded by the carried binder
@@ -815,6 +861,7 @@ fn remap_with_selects(
         steps: step_map,
         sections: section_map,
         struts: strut_map,
+        chars: char_map,
         reads: out_map,
     }: NameMaps<'_>,
 ) -> Result<(Node<ProfileProgram>, BTreeMap<VarId, crate::Operand>), RemapMiss> {
@@ -850,6 +897,9 @@ fn remap_with_selects(
     let rd = |slot: crate::OperandSlot, var: VarId| match source.selection(var) {
         Some(select) => rd_output(slot, select.body.read).map(|_| var),
         None if pose(var) || pose2_def(source, var).is_some() => Ok(var),
+        // A text and a font cross as the target's own, or written again
+        // at their seat.
+        None if is_lettering(source, var) => Ok(var),
         None if source.source(var).is_some() => sourced(slot, var),
         None if source.pick(var).is_some() => rd_body(slot, var).map(|_| var),
         None => rd_output(slot, var),
@@ -886,6 +936,7 @@ fn remap_with_selects(
             step_map,
             section_map,
             strut_map,
+            char_map,
             &reads_and_indices,
         )
         .map_err(|missing| RemapMiss::Name {
@@ -968,6 +1019,16 @@ fn remap_with_selects(
         Ok(crate::Operand::Pose2(Box::new(line)))
     };
     for (slot, var) in node.operand_rows() {
+        if let Some(held) = source.var(var).filter(|_| is_lettering(source, var)) {
+            let operand = match (vars.map.get(&var), held.def()) {
+                (Some(&held), _) => crate::Operand::Var(held),
+                (None, VarDef::Text(text)) => crate::Operand::Text(text.as_str().into()),
+                (None, VarDef::Font(font)) => crate::Operand::Font(font.clone()),
+                (None, _) => unreachable!("lettering is a text or a font"),
+            };
+            selects.insert(var, operand);
+            continue;
+        }
         if let Some(line) = pose2_def(source, var) {
             let operand = match vars.map.get(&var) {
                 Some(&held) => crate::Operand::Var(held),
@@ -1341,6 +1402,14 @@ pub enum SplitError {
         name: SpokenName,
         /// The dropped strut it spells.
         strut: StrutId,
+    },
+    /// A name the split carries spells a character that no text of this
+    /// document holds, as [`Self::NameOnDroppedSection`].
+    NameOnDroppedCharacter {
+        /// The name.
+        name: SpokenName,
+        /// The character that it spells.
+        character: crate::CharId,
     },
     /// **A loft the split carries ends a strut on a piece of a dropped
     /// step** ([`crate::Maintenance::StrandedStrut`]): the end names
@@ -1736,6 +1805,17 @@ impl crate::Say for SplitError {
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
             ),
+            Self::NameOnDroppedCharacter { name, character } => say!(
+                f,
+                "split: ",
+                Said(&name, by),
+                format_args!(" spells character {character}"),
+                format_args!(
+                    ", which no text of this \
+                 document holds any more. {}",
+                    Recourse("rebind that name to a live entity (Rebind), then split")
+                )
+            ),
             Self::LoftOnDroppedStep { node, strut, step } => say!(
                 f,
                 format_args!("split: strut {} of ", geom_core::ordinal(*strut)),
@@ -2051,6 +2131,14 @@ pub enum InlineError {
         /// The dropped strut it spells.
         strut: StrutId,
     },
+    /// A name the inline carries spells a character that no text of the
+    /// referenced document holds, as [`Self::NameOnDroppedSection`].
+    NameOnDroppedCharacter {
+        /// The name.
+        name: SpokenName,
+        /// The character that it spells.
+        character: crate::CharId,
+    },
     /// A loft of the referenced document ends a strut on a piece of a step
     /// dropped there, as [`SplitError::LoftOnDroppedStep`].
     LoftOnDroppedStep {
@@ -2270,6 +2358,17 @@ impl crate::Say for InlineError {
                 format_args!(
                     ", which no loft of the \
                  referenced document lists any more. {}",
+                    Recourse(STRANDED_IN_THE_PART)
+                )
+            ),
+            Self::NameOnDroppedCharacter { name, character } => say!(
+                f,
+                "inline: ",
+                Said(&name, by),
+                format_args!(" spells character {character}"),
+                format_args!(
+                    ", which no text of the \
+                 referenced document holds any more. {}",
                     Recourse(STRANDED_IN_THE_PART)
                 )
             ),
@@ -2574,6 +2673,8 @@ pub struct SplitOutcome {
     /// The ids of its matches' struts, as [`Self::section_map`] is of its
     /// sections.
     pub strut_map: StrutMap,
+    /// The ids of the characters of its texts, in the same way.
+    pub char_map: CharMap,
 }
 
 /// What [`inline`] produced: the host with the referenced document's
@@ -2604,6 +2705,8 @@ pub struct InlineOutcome {
     /// The ids of its matches' struts, as [`Self::section_map`] is of its
     /// sections.
     pub strut_map: StrutMap,
+    /// The ids of the characters of its texts, in the same way.
+    pub char_map: CharMap,
     /// The placement the instance became: the spliced copies of the
     /// part's world placements, placed into the instance's target under
     /// its bundle.
@@ -2639,6 +2742,7 @@ pub fn remap_name(
     steps: &StepMap,
     sections: &SectionMap,
     struts: &StrutMap,
+    chars: &CharMap,
     reads: &ReadMap,
 ) -> Result<StableName, RemapError> {
     let mut remapping = Remapping(NameMaps {
@@ -2646,6 +2750,7 @@ pub fn remap_name(
         steps,
         sections,
         struts,
+        chars,
         reads,
     });
     let node = remapping.node(name.node)?;
@@ -2661,6 +2766,7 @@ struct NameMaps<'a> {
     steps: &'a StepMap,
     sections: &'a SectionMap,
     struts: &'a StrutMap,
+    chars: &'a CharMap,
     reads: &'a ReadMap,
 }
 
@@ -2685,6 +2791,13 @@ impl Remapping<'_> {
             .ok_or(Unmapped::Step(step))?)
     }
 
+    fn letter(&self, mut letter: crate::LetterRef) -> Result<crate::LetterRef, RemapError> {
+        for id in &mut letter.chars {
+            *id = (self.0.chars.get(id).copied()).ok_or(Unmapped::Char(*id))?;
+        }
+        Ok(letter)
+    }
+
     fn node(&self, m: RecipeNodeId) -> Result<RecipeNodeId, RemapError> {
         Ok(self.0.nodes.get(&m).copied().ok_or(Unmapped::Node(m))?)
     }
@@ -2700,6 +2813,15 @@ impl SegRewrite for Remapping<'_> {
                 role,
                 member,
             },
+            ProfileEdgeRef::Letter {
+                step,
+                letter,
+                segment,
+            } => ProfileEdgeRef::Letter {
+                step: self.step(step)?,
+                letter: self.letter(letter)?,
+                segment,
+            },
             ProfileEdgeRef::Section { .. } => e,
         })
     }
@@ -2711,6 +2833,15 @@ impl SegRewrite for Remapping<'_> {
                 role,
                 member,
             },
+            ProfileVertexRef::Letter {
+                step,
+                letter,
+                segment,
+            } => ProfileVertexRef::Letter {
+                step: self.step(step)?,
+                letter: self.letter(letter)?,
+                segment,
+            },
             ProfileVertexRef::Section { .. } => v,
         })
     }
@@ -2720,6 +2851,10 @@ impl SegRewrite for Remapping<'_> {
             RegionRef::Drawn { step, member } => RegionRef::Drawn {
                 step: self.step(step)?,
                 member,
+            },
+            RegionRef::Letter { step, letter } => RegionRef::Letter {
+                step: self.step(step)?,
+                letter: self.letter(letter)?,
             },
             RegionRef::Section => r,
         })
@@ -3179,6 +3314,13 @@ fn remap_node(
     })
 }
 
+/// Whether `var` is a text or a font, which a carry re-points as it does a
+/// number, and writes again at the seat where it has no name.
+fn is_lettering(doc: &ProfileDoc, var: VarId) -> bool {
+    doc.var(var)
+        .is_some_and(|held| matches!(held.def(), VarDef::Text(_) | VarDef::Font(_)))
+}
+
 /// The variables a node's slots and payload read. The expressions no
 /// slot addresses count too: an assertion's value reading a variable is
 /// exactly as much a reason to carry that variable into a split part
@@ -3194,7 +3336,7 @@ fn node_var_reads(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> BTreeSet<Var
         node.operand_rows()
             .into_iter()
             .map(|(_, var)| var)
-            .filter(|&var| is_pose(var)),
+            .filter(|&var| is_pose(var) || is_lettering(doc, var)),
     );
     while let Some(var) = frontier.pop() {
         if !through.insert(var) {
@@ -4358,7 +4500,7 @@ pub fn split(
     }
     // The cut nodes in document order, each under the id the part's
     // insert door mints for it (D9 — two runs agree byte for byte).
-    let (node_map, step_map, section_map, strut_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, char_map, read_map) = carry(
         doc,
         &in_order,
         &mut part,
@@ -4509,6 +4651,7 @@ pub fn split(
             &step_map,
             &section_map,
             &strut_map,
+            &char_map,
             &names_map,
         )
         .map_err(|missing| SplitError::straddles(doc, name, missing))
@@ -4904,6 +5047,7 @@ pub fn split(
         step_map,
         section_map,
         strut_map,
+        char_map,
     })
 }
 
@@ -5332,7 +5476,7 @@ pub fn inline(
         .into_iter()
         .filter(|&id| id != RecipeNodeId::WORLD)
         .collect();
-    let (node_map, step_map, section_map, strut_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, char_map, read_map) = carry(
         &part,
         &carried,
         &mut current,
@@ -5381,6 +5525,7 @@ pub fn inline(
             &step_map,
             &section_map,
             &strut_map,
+            &char_map,
             &names_map,
         )
     };
@@ -5743,6 +5888,7 @@ pub fn inline(
         step_map,
         section_map,
         strut_map,
+        char_map,
         placement,
         space,
     })

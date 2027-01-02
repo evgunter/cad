@@ -259,6 +259,9 @@ pub fn stored_reading(
                     .collect();
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
+            crate::Operand::Text(_) | crate::Operand::Font(_) => {
+                panic!("a text is written through the edit door, which mints its characters")
+            }
             crate::Operand::Pose2(def) => {
                 let Ok(lowered) = def.try_map(&mut |_, f| {
                     Ok::<_, core::convert::Infallible>(

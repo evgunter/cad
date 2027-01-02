@@ -513,6 +513,8 @@ fn handed<P: crate::program::ProfilePayload>(
         }
         // A line of a profile reads numbers alone.
         Operand::Pose2(_) => Ok(Some(read.clone())),
+        // A text and a font read nothing.
+        Operand::Text(_) | Operand::Font(_) => Ok(Some(read.clone())),
         Operand::Pose(def) => {
             let mut fault = None;
             let def = def.try_map(

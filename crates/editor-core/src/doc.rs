@@ -1273,6 +1273,8 @@ impl<P> Doc<P> {
                 .find_map(|(_, read, _, _)| self.operand_space(read)),
             // A line of a profile is in the profile's coordinates.
             crate::Operand::Pose2(_) => None,
+            // A text and a font are in none.
+            crate::Operand::Text(_) | crate::Operand::Font(_) => None,
         }
     }
 

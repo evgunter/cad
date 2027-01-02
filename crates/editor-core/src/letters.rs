@@ -1,0 +1,564 @@
+//! **What a string draws in a font** (`docs/DESIGN.md` `[variables.text]`):
+//! the closed outlines of its letters, as a profile's loops need them.
+//!
+//! Everything here is decided exactly, in the font's own units. The reader
+//! gives every number as a count of one power of two
+//! (`font-readers/CALL.md`), so the differences and products below are whole
+//! numbers that fit an `i128`, and no tolerance enters.
+
+use core::fmt;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use text_outlines::{Contour, Refusal, Segment};
+
+use crate::text::{CharId, FileHash, Font, ReaderId, Text};
+
+/// **Which outline of a text** (`names/README.md`, N1, the letters): by the
+/// characters that drew it, and never by where they stand in the string.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub struct LetterRef {
+    /// The characters that the glyph came from: several for one that joins
+    /// letters.
+    pub chars: Vec<CharId>,
+    /// Which glyph of theirs, for characters that draw several, as a letter
+    /// and its accent can.
+    #[serde(default, skip_serializing_if = "is_first")]
+    pub glyph: u32,
+    /// Which contour of the glyph, as the font lists them.
+    #[serde(default, skip_serializing_if = "is_first")]
+    pub contour: u32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's signature
+fn is_first(k: &u32) -> bool {
+    *k == 0
+}
+
+/// **One closed outline**, its sides straight, no two in one line.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Outline {
+    /// Which one it is, its characters by their places in the string.
+    pub(crate) chars: core::ops::Range<usize>,
+    pub(crate) glyph: u32,
+    pub(crate) contour: u32,
+    /// Where each side starts, in the font's units from the line's origin.
+    pub(crate) corners: Vec<[f64; 2]>,
+    /// The number of the font's segment that each side starts with. A run of
+    /// segments in one line is one side.
+    pub(crate) segments: Vec<u32>,
+}
+
+/// **What a string draws**, in the font's units from the line's origin.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Drawing {
+    /// The height of a capital.
+    pub(crate) capitals: f64,
+    /// How far the line runs.
+    pub(crate) advance: f64,
+    pub(crate) outlines: Vec<Outline>,
+}
+
+/// **Characters of a text as a person finds them**: which ones, counted
+/// from 1, and what they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Letters {
+    /// Their places among the characters, counted from 0.
+    pub at: core::ops::Range<usize>,
+    /// What they are.
+    pub chars: String,
+}
+
+impl Letters {
+    fn of(text: &str, at: core::ops::Range<usize>) -> Self {
+        let chars = text.chars().skip(at.start).take(at.len()).collect();
+        Self { at, chars }
+    }
+
+    /// The characters at the bytes `from` of `text`.
+    fn of_bytes(text: &str, from: &core::ops::Range<usize>) -> Self {
+        Self::of(text, places(text, from))
+    }
+}
+
+/// The places among `text`'s characters of those at the bytes `from`.
+fn places(text: &str, from: &core::ops::Range<usize>) -> core::ops::Range<usize> {
+    let before = |byte: usize| text.char_indices().take_while(|&(at, _)| at < byte).count();
+    before(from.start)..before(from.end)
+}
+
+/// `"R" (character 3)`, or `"fi" (characters 3 to 4)`.
+impl fmt::Display for Letters {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (first, last) = (self.at.start + 1, self.at.end.max(self.at.start + 1));
+        write!(f, "{:?} ", self.chars)?;
+        if first == last {
+            write!(f, "(character {first})")
+        } else {
+            write!(f, "(characters {first} to {last})")
+        }
+    }
+}
+
+/// **Why a text draws nothing that a profile can hold.**
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LetterFault {
+    /// It has no character that shows.
+    Blank,
+    /// The font does not say how tall its capitals are.
+    NoCapitals,
+    /// A letter with a curve, which no profile's loop holds yet
+    /// (`work/lettering/a-letter-of-curves-is-drawn-as-its-font-states-it.md`).
+    Curved(Letters),
+    /// The outlines of two letters meet, or two of one letter do.
+    Meet([Letters; 2]),
+    /// An outline of a letter meets itself.
+    MeetsItself(Letters),
+    /// An outline inside another that runs the same way. The font fills it,
+    /// and a profile's loop inside another is a hole.
+    FilledTwice {
+        /// The letter of the inner one.
+        inner: Letters,
+        /// The letter of the one around it.
+        outer: Letters,
+    },
+    /// The font's reader refused, over these letters where it says which.
+    Reader {
+        /// What it says.
+        refusal: Refusal,
+        /// Where in the string.
+        letters: Option<Letters>,
+    },
+}
+
+impl fmt::Display for LetterFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Blank => f.write_str(
+                "the text has no character that shows; write one, or take the text out of the \
+                 profile",
+            ),
+            Self::NoCapitals => f.write_str(
+                "the font does not say how tall its capitals are and has no H to measure, so a \
+                 height for the text has no meaning in it; use another font",
+            ),
+            Self::Curved(letters) => write!(
+                f,
+                "the font draws {letters} with a curve, and only letters of straight lines can \
+                 be drawn yet; use a font of straight lines"
+            ),
+            Self::Meet([a, b]) if a == b => write!(
+                f,
+                "two outlines of {a} meet, and outlines that meet are not joined yet; use \
+                 another font"
+            ),
+            Self::Meet([a, b]) => write!(
+                f,
+                "the outlines of {a} and {b} meet, and outlines that meet are not joined yet; \
+                 use another font, or write them in two texts set apart"
+            ),
+            Self::MeetsItself(letters) => write!(
+                f,
+                "an outline of {letters} crosses or touches itself; use another font"
+            ),
+            Self::FilledTwice { inner, outer } => write!(
+                f,
+                "the font fills an outline of {inner} that stands inside one of {outer}, and a \
+                 profile would read it as a hole; use another font"
+            ),
+            Self::Reader { refusal, letters } => match (refusal, letters) {
+                (Refusal::NoCharacter { .. }, Some(letters)) => write!(
+                    f,
+                    "the font does not have {letters}; write another character, or use a font \
+                     that has it"
+                ),
+                (Refusal::LeavesNothing { .. }, Some(letters)) => {
+                    write!(f, "the font draws nothing for {letters}; use another font")
+                }
+                (Refusal::NoOutline { .. }, Some(letters)) => write!(
+                    f,
+                    "the font has no outline that can be read for {letters}; use another font"
+                ),
+                (Refusal::NumberDoesNotFit { .. }, Some(letters)) => write!(
+                    f,
+                    "a number is out of range in the font's outline of {letters}; use another \
+                     font"
+                ),
+                (Refusal::LineBreak { .. }, Some(letters)) => write!(
+                    f,
+                    "a text is one line, and {letters} breaks it; write each line as a text of \
+                     its own"
+                ),
+                (Refusal::RunsBothWays { .. }, Some(letters)) => write!(
+                    f,
+                    "the text runs from left to right in one part and from right to left in \
+                     another, from {letters} on; write each part as a text of its own"
+                ),
+                _ => write!(f, "{refusal}"),
+            },
+        }
+    }
+}
+
+impl LetterFault {
+    fn of_reader(text: &str, refusal: Refusal) -> Self {
+        let one = |at: usize| Some(Letters::of_bytes(text, &(at..at + 1)));
+        let letters = match &refusal {
+            Refusal::NoCharacter { at, .. }
+            | Refusal::LineBreak { at }
+            | Refusal::RunsBothWays { at } => one(*at),
+            Refusal::NoOutline { from, .. }
+            | Refusal::LeavesNothing { from }
+            | Refusal::NumberDoesNotFit { from, .. } => Some(Letters::of_bytes(text, from)),
+            _ => None,
+        };
+        Self::Reader { refusal, letters }
+    }
+}
+
+/// What [`drawing`] has worked out, by everything that it reads.
+type Drawn = BTreeMap<([u8; 32], FileHash, String), Result<Arc<Drawing>, LetterFault>>;
+
+/// How many strings a process keeps the drawing of. Past it, it starts
+/// again: what is kept is work saved, and never an answer.
+const KEPT: usize = 256;
+
+/// **What `text` draws in `font`**, worked out once in a process for each
+/// string and font.
+///
+/// # Errors
+///
+/// [`LetterFault`].
+pub(crate) fn drawing(font: &Font, text: &str) -> Result<Arc<Drawing>, LetterFault> {
+    static DRAWN: Mutex<Drawn> = Mutex::new(BTreeMap::new());
+    let ReaderId(reader) = font.reader;
+    let key = (reader, font.file.hash(), text.to_owned());
+    // A poisoned lock holds whole entries, since each is put in by one call.
+    if let Some(held) = (DRAWN.lock().unwrap_or_else(PoisonError::into_inner)).get(&key) {
+        return held.clone();
+    }
+    let drawn = read(font, text).map(Arc::new);
+    let mut held = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if held.len() >= KEPT {
+        held.clear();
+    }
+    held.insert(key, drawn.clone());
+    drawn
+}
+
+fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
+    // The reader answers a string that shows nothing with no outline, or
+    // refuses a break in it: either way the string is blank.
+    if text.chars().all(char::is_whitespace) {
+        return Err(LetterFault::Blank);
+    }
+    let line = text_outlines::outlines(font.reader, font.file.bytes(), text)
+        .map_err(|refusal| LetterFault::of_reader(text, refusal))?;
+    let capitals = match line.capital_height {
+        Some(height) if height > 0.0 => height,
+        _ => return Err(LetterFault::NoCapitals),
+    };
+
+    let mut numbers = Numbers::default();
+    let mut shapes = Vec::new();
+    let mut nth: BTreeMap<(usize, usize), u32> = BTreeMap::new();
+    for glyph in &line.glyphs {
+        let chars = places(text, &glyph.from);
+        let count = nth.entry((chars.start, chars.end)).or_default();
+        let number = *count;
+        *count += 1;
+        for (contour, at) in glyph.contours.iter().zip(0..) {
+            let Some(points) = straight(contour) else {
+                return Err(LetterFault::Curved(Letters::of(text, chars)));
+            };
+            numbers.reads(glyph.place);
+            points.iter().for_each(|&p| numbers.reads(p));
+            shapes.push((chars.clone(), number, at, glyph.place, points));
+        }
+    }
+
+    let mut outlines = Vec::new();
+    let mut exact = Vec::new();
+    for (chars, glyph, contour, place, points) in shapes {
+        let place_at = numbers.whole(place);
+        let at: Vec<[i128; 2]> = (points.iter())
+            .map(|&p| {
+                let [x, y] = numbers.whole(p);
+                [x + place_at[0], y + place_at[1]]
+            })
+            .collect();
+        let sides = match sides(&at) {
+            Sides::Nothing => continue,
+            Sides::TurnsBack => {
+                return Err(LetterFault::MeetsItself(Letters::of(text, chars)));
+            }
+            Sides::At(sides) => sides,
+        };
+        let polygon: Vec<[i128; 2]> = sides.iter().map(|&s| at[s as usize]).collect();
+        outlines.push(Outline {
+            chars,
+            glyph,
+            contour,
+            corners: polygon.iter().map(|&p| numbers.float(p)).collect(),
+            segments: sides,
+        });
+        exact.push(polygon);
+    }
+    if outlines.is_empty() {
+        return Err(LetterFault::Blank);
+    }
+    fits_a_profile(text, &outlines, &exact)?;
+    Ok(Drawing {
+        capitals,
+        advance: line.glyphs.iter().map(|glyph| glyph.advance[0]).sum(),
+        outlines,
+    })
+}
+
+/// Where each segment of `contour` starts, or `None` where one is a curve.
+/// A curve whose points are all one point is a segment of no length.
+fn straight(contour: &Contour) -> Option<Vec<[f64; 2]>> {
+    let mut at = contour.start;
+    let mut points = Vec::with_capacity(contour.segments.len());
+    for segment in &contour.segments {
+        points.push(at);
+        at = match *segment {
+            Segment::Line(to) => to,
+            Segment::Quadratic([a, to]) if a == at && to == at => to,
+            Segment::Cubic([a, b, to]) if a == at && b == at && to == at => to,
+            Segment::Quadratic(_) | Segment::Cubic(_) => return None,
+        };
+    }
+    Some(points)
+}
+
+/// **The unit that every number read is a whole count of**: a power of two,
+/// the lowest bit that any of them has.
+#[derive(Default)]
+struct Numbers {
+    /// Its exponent, once a number that is not 0 has been read.
+    unit: Option<i32>,
+}
+
+impl Numbers {
+    fn reads(&mut self, point: [f64; 2]) {
+        for value in point {
+            if let Some((_, exponent)) = odd(value) {
+                self.unit = Some(self.unit.map_or(exponent, |held| held.min(exponent)));
+            }
+        }
+    }
+
+    /// `point` as counts of the unit. Every count is under 2^53
+    /// (`font-readers/CALL.md`), so a difference of two sums of two is under
+    /// 2^55, and a cross product of differences under 2^111.
+    fn whole(&self, point: [f64; 2]) -> [i128; 2] {
+        point.map(|value| match (odd(value), self.unit) {
+            (Some((count, exponent)), Some(unit)) => i128::from(count) << (exponent - unit),
+            _ => 0,
+        })
+    }
+
+    /// A count of the unit as the nearest number.
+    #[allow(clippy::cast_precision_loss)] // the nearest is what is asked
+    fn float(&self, point: [i128; 2]) -> [f64; 2] {
+        let unit = self.unit.map_or(1.0, |unit| 2f64.powi(unit));
+        point.map(|count| count as f64 * unit)
+    }
+}
+
+/// `value` as an odd whole number of a power of two, which every finite
+/// number but 0 is in one way.
+fn odd(value: f64) -> Option<(i64, i32)> {
+    if value == 0.0 || !value.is_finite() {
+        return None;
+    }
+    let bits = value.to_bits();
+    let exponent = i32::try_from(bits >> 52 & 0x7ff).unwrap_or(0);
+    let fraction = i64::try_from(bits & ((1 << 52) - 1)).unwrap_or(0);
+    let (count, exponent) = if exponent == 0 {
+        (fraction, -1074)
+    } else {
+        (fraction | 1 << 52, exponent - 1075)
+    };
+    let low = count.trailing_zeros();
+    let count = count >> low;
+    let signed = if value < 0.0 { -count } else { count };
+    Some((signed, exponent + i32::try_from(low).unwrap_or(0)))
+}
+
+/// Twice the area of the triangle `a b c`, positive where it turns left.
+fn turn(a: [i128; 2], b: [i128; 2], c: [i128; 2]) -> i128 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// Whether the way from `a` to `b` and the way from `b` to `c` point apart
+/// by less than a right angle.
+fn onward(a: [i128; 2], b: [i128; 2], c: [i128; 2]) -> bool {
+    (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0
+}
+
+/// What [`sides`] makes of a contour.
+enum Sides {
+    /// It is one point, or runs back over itself the whole way, and so
+    /// encloses nothing.
+    Nothing,
+    /// It encloses something, and a side of it turns back over the one
+    /// before.
+    TurnsBack,
+    /// The segment that each side starts with.
+    At(Vec<u32>),
+}
+
+/// The sides of the closed contour through `at`, one for each run of
+/// segments in one line.
+fn sides(at: &[[i128; 2]]) -> Sides {
+    // The segments that go somewhere, by where each starts.
+    let n = at.len();
+    let moves: Vec<usize> = (0..n).filter(|&k| at[k] != at[(k + 1) % n]).collect();
+    let m = moves.len();
+    let point = |k: usize| at[moves[k % m]];
+    if m < 3 || (0..m).all(|k| turn(point(k), point(k + 1), point(k + 2)) == 0) {
+        return Sides::Nothing;
+    }
+    let mut sides = Vec::new();
+    for k in 0..m {
+        let (before, here, after) = (point(k + m - 1), point(k), point(k + 1));
+        if turn(before, here, after) != 0 {
+            sides.push(u32::try_from(moves[k]).unwrap_or(u32::MAX));
+        } else if !onward(before, here, after) {
+            return Sides::TurnsBack;
+        }
+    }
+    Sides::At(sides)
+}
+
+/// The smallest box around a polygon.
+fn bounds(polygon: &[[i128; 2]]) -> [[i128; 2]; 2] {
+    polygon.iter().fold([[i128::MAX; 2], [i128::MIN; 2]], |[low, high], p| {
+        [
+            [low[0].min(p[0]), low[1].min(p[1])],
+            [high[0].max(p[0]), high[1].max(p[1])],
+        ]
+    })
+}
+
+fn apart([a_low, a_high]: [[i128; 2]; 2], [b_low, b_high]: [[i128; 2]; 2]) -> bool {
+    (0..2).any(|k| a_high[k] < b_low[k] || b_high[k] < a_low[k])
+}
+
+/// Whether two closed segments have a point in common.
+fn meet([a, b]: [[i128; 2]; 2], [c, d]: [[i128; 2]; 2]) -> bool {
+    if apart(bounds(&[a, b]), bounds(&[c, d])) {
+        return false;
+    }
+    let sides = |p, q, r, s| turn(p, q, r).signum() * turn(p, q, s).signum() <= 0;
+    sides(a, b, c, d) && sides(c, d, a, b)
+}
+
+/// The side of `polygon` from corner `k`.
+fn side(polygon: &[[i128; 2]], k: usize) -> [[i128; 2]; 2] {
+    [polygon[k], polygon[(k + 1) % polygon.len()]]
+}
+
+/// Whether two sides of `polygon` that are not neighbours have a point in
+/// common. Neighbours share their corner and no more, since [`sides`] keeps
+/// no side that turns back.
+fn meets_itself(polygon: &[[i128; 2]]) -> bool {
+    let n = polygon.len();
+    (0..n).any(|i| {
+        (i + 2..n)
+            .filter(|&j| (j + 1) % n != i)
+            .any(|j| meet(side(polygon, i), side(polygon, j)))
+    })
+}
+
+/// Whether `point`, which is not on `polygon`, is inside it.
+fn inside(polygon: &[[i128; 2]], point: [i128; 2]) -> bool {
+    (0..polygon.len())
+        .filter(|&k| {
+            let [a, b] = side(polygon, k);
+            // The ray to the right of the point, each side closed at its
+            // lower end and open at its upper one.
+            let up = a[1] <= point[1] && point[1] < b[1];
+            let down = b[1] <= point[1] && point[1] < a[1];
+            (up && turn(a, b, point) > 0) || (down && turn(a, b, point) < 0)
+        })
+        .count()
+        % 2
+        == 1
+}
+
+/// 1 for a polygon that runs to the left, and -1 for one that runs to the
+/// right.
+fn direction(polygon: &[[i128; 2]]) -> i128 {
+    // Measured from a corner, so that the products stay small.
+    let from = polygon[0];
+    (0..polygon.len())
+        .map(|k| {
+            let [a, b] = side(polygon, k);
+            turn(from, a, b)
+        })
+        .sum::<i128>()
+        .signum()
+}
+
+/// **Whether a profile's loops fill what the font fills**: no outline meets
+/// another or itself, and what stands inside an even number of them is
+/// empty by the font's rule too. The font fills where the turns of the
+/// outlines around a place do not come to 0.
+fn fits_a_profile(
+    text: &str,
+    outlines: &[Outline],
+    exact: &[Vec<[i128; 2]>],
+) -> Result<(), LetterFault> {
+    let letters = |k: usize| Letters::of(text, outlines[k].chars.clone());
+    let boxes: Vec<_> = exact.iter().map(|polygon| bounds(polygon)).collect();
+    for (k, polygon) in exact.iter().enumerate() {
+        if meets_itself(polygon) {
+            return Err(LetterFault::MeetsItself(letters(k)));
+        }
+        for (j, other) in exact.iter().enumerate().take(k) {
+            if !apart(boxes[j], boxes[k])
+                && (0..other.len())
+                    .any(|a| (0..polygon.len()).any(|b| meet(side(other, a), side(polygon, b))))
+            {
+                return Err(LetterFault::Meet([letters(j), letters(k)]));
+            }
+        }
+    }
+    let turns: Vec<i128> = exact.iter().map(|polygon| direction(polygon)).collect();
+    for (k, polygon) in exact.iter().enumerate() {
+        let around: Vec<usize> = (0..exact.len())
+            .filter(|&j| j != k && !apart(boxes[j], boxes[k]) && inside(&exact[j], polygon[0]))
+            .collect();
+        let filled = turns[k] + around.iter().map(|&j| turns[j]).sum::<i128>() != 0;
+        if filled == (around.len() % 2 == 0) {
+            continue;
+        }
+        // The nearest one around it is the one that stands inside all the
+        // others.
+        let nearest = (around.iter().copied())
+            .max_by_key(|&j| around.iter().filter(|&&i| inside(&exact[i], exact[j][0])).count());
+        let outer = letters(nearest.unwrap_or(k));
+        return Err(LetterFault::FilledTwice {
+            inner: letters(k),
+            outer,
+        });
+    }
+    Ok(())
+}
+
+impl Outline {
+    /// Its name in `text`.
+    pub(crate) fn letter(&self, text: &Text) -> LetterRef {
+        LetterRef {
+            chars: text.ids()[self.chars.clone()].to_vec(),
+            glyph: self.glyph,
+            contour: self.contour,
+        }
+    }
+}

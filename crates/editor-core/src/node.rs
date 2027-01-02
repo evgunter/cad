@@ -398,6 +398,8 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
+    /// How tall the capitals of a text are ([`crate::TextEntry::height`]).
+    CapHeight,
     /// A block's index ([`crate::LoopEntry::Each`]): the count of
     /// copies it draws, read as the index it repeats over.
     Index,
@@ -449,6 +451,7 @@ impl StepArg {
             Self::SemiAcross => "semi-axis across",
             Self::Width => "width",
             Self::Height => "height",
+            Self::CapHeight => "height of a capital",
             Self::Index => "index",
         }
     }
@@ -481,7 +484,8 @@ impl StepArg {
             | Self::SemiAlong
             | Self::SemiAcross
             | Self::Width
-            | Self::Height => Dimension::Length,
+            | Self::Height
+            | Self::CapHeight => Dimension::Length,
             Self::AngleVal | Self::TurnVal | Self::Phase | Self::SweepVal | Self::SweepVal2 => {
                 Dimension::Angle
             }
@@ -541,6 +545,7 @@ impl StepArg {
             | Self::SemiAcross
             | Self::Width
             | Self::Height
+            | Self::CapHeight
             | Self::Index => false,
         }
     }

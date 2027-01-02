@@ -1608,6 +1608,8 @@ fn lower_read<P: crate::program::ProfilePayload>(
         crate::Operand::Pose2(def) => mint_pose2(doc, &Lowering::none(), spoken, def)?,
         crate::Operand::Pick { placement, of } => mint_pick(doc, spoken, slot, placement, of)?,
         crate::Operand::Source(body) => mint_source(doc, spoken, slot, body, expected)?,
+        crate::Operand::Text(text) => mint_text(doc, text)?,
+        crate::Operand::Font(font) => mint_font(doc, font),
     };
     // A selection read here is read in a body this seat admits, whoever
     // authored it: a selection of a pattern's copies, authored at a mate
@@ -1654,6 +1656,33 @@ fn lower_read<P: crate::program::ProfilePayload>(
         )?;
     }
     check_read(doc, spoken, slot, var, expected, reader, unresolved)
+}
+
+/// **A string written at a text's seat, minted** as an anonymous text, a
+/// new identity for each character.
+fn mint_text<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    text: &crate::TextDecl,
+) -> Result<VarId, EditError> {
+    let blank = WrittenDef::Text(crate::Text::new(String::new(), Vec::new()));
+    let id = doc.mint.declare_anonymous(&blank);
+    // It is no text that the document held, so it keeps no identity.
+    let kept = text.kept(None).map_err(|fault| EditError::TextIdsRefused {
+        var: doc.spoken_var(id),
+        fault,
+    })?;
+    let ids = doc.mint.write_text(id, &text.chars, &kept);
+    let def = WrittenDef::Text(crate::Text::new(text.chars.clone(), ids));
+    doc.vars_mut().insert(id, Var::written(def));
+    Ok(id)
+}
+
+/// **A font written at a text's seat, minted** as an anonymous font.
+fn mint_font<P: crate::program::ProfilePayload>(doc: &mut Doc<P>, font: &crate::Font) -> VarId {
+    let def = WrittenDef::Font(font.clone());
+    let id = doc.mint.declare_anonymous(&def);
+    doc.vars_mut().insert(id, Var::written(def));
+    id
 }
 
 /// **A line of a profile defined at an axis seat, minted**
@@ -2157,7 +2186,9 @@ fn lower_source_decl<P: crate::program::ProfilePayload>(
         | crate::Operand::Pose(_)
         | crate::Operand::Pose2(_)
         | crate::Operand::Pick { .. }
-        | crate::Operand::Source(_) => return Err(refused(SourceFault::WrittenInPlace)),
+        | crate::Operand::Source(_)
+        | crate::Operand::Text(_)
+        | crate::Operand::Font(_) => return Err(refused(SourceFault::WrittenInPlace)),
     };
     let Some(held) = doc.var(read) else {
         return Err(unresolved());
@@ -2634,7 +2665,7 @@ fn lower_decl<P: crate::program::ProfilePayload>(
 /// at the profile's address of its first argument, in program order,
 /// that does not. An argument no row addresses refuses at the
 /// profile's payload.
-fn lower_loops<P>(
+fn lower_loops<P: crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     lowering: &Lowering,
     node: SpokenNode,
@@ -2656,16 +2687,32 @@ fn lower_loops<P>(
                 (SlotId::Profile { loop_, step, arg }, formula)
             })
             .collect();
-        let lp = lower_value(new, lowering, &rows, |f| lp.try_map_slots(&mut |e| f(e))).map_err(
-            |unlowered| {
-                unlowered.refuse(
-                    new,
-                    || node.clone(),
-                    ExprSite::Slot,
-                    |fault| fault.at(new, node.clone(), ExprSite::Payload),
-                )
-            },
-        )?;
+        // What a text reads is lowered as every operand is, at its seat.
+        let loop_ = crate::program::program_index(li);
+        let mut reads = Vec::new();
+        if let crate::LoopEntry::Text(text) = lp {
+            for (seat, read) in text.reads(loop_) {
+                let slot = SlotId::Operand(seat);
+                reads.push(lower_operand(new, &|| node.clone(), slot, read, seat.kind())?);
+            }
+        }
+        let mut reads = reads.into_iter();
+        let lp = lower_value(new, lowering, &rows, |f| {
+            lp.try_map_slots(loop_, &mut |e| f(e), &mut |seat, _| {
+                let Some(read) = reads.next() else {
+                    unreachable!("the walk of loop {loop_} reads {seat:?}, which was not lowered")
+                };
+                Ok(read)
+            })
+        })
+        .map_err(|unlowered| {
+            unlowered.refuse(
+                new,
+                || node.clone(),
+                ExprSite::Slot,
+                |fault| fault.at(new, node.clone(), ExprSite::Payload),
+            )
+        })?;
         lowered.push(lp);
     }
     Ok(lowered)
