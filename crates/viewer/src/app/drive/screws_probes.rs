@@ -779,3 +779,60 @@ fn probe_hand_turns_over() {
         crate::sketch::slot_number(s.doc(), node, SlotId::Climb)
     );
 }
+
+/// A round wire that refuses at its start: does another climb, count of turns or axis help?
+#[test]
+fn probe_round_wire() {
+    use pncad::document::ScrewExtent;
+    let make = |c: [f64; 3], axis: SketchAxis, climb: f64, turns: f64| {
+        let (mut s, sec) = fresh(Some(vec![circle(c[0], c[1], c[2])]), None);
+        let mm = |x: f64| crate::climb::number(x * MMU, pncad::quantity::MM).unwrap();
+        let out = s.perform(SessionOp::AddScrew {
+            section: sec,
+            about: ScrewAbout::Line(ProfileLine::Axis(axis).def()),
+            climb: mm(climb),
+            extent: ScrewExtent::Turns(Formula::literal(turns, Dimension::Scalar).unwrap()),
+        });
+        s.pump();
+        if verdict(&s, out.made.unwrap()) == "BUILDS" {
+            "ok"
+        } else {
+            "FAIL"
+        }
+    };
+    for (c, climb) in [
+        ([2.25, 2.8, 1.8], 6.0),
+        ([10.0, 10.0, 1.0], 3.0),
+        ([0.0, 10.0, 1.0], 3.0),
+        ([0.0, 5.0, 1.0], 3.0),
+        ([0.0, 20.0, 2.0], 6.0),
+        ([10.0, 0.0, 1.0], 3.0),
+        ([5.0, 0.0, 0.5], 2.0),
+    ] {
+        for axis in [SketchAxis::X, SketchAxis::Y] {
+            if (axis == SketchAxis::X && c[1] < c[2]) || (axis == SketchAxis::Y && c[0] <= c[2]) {
+                continue;
+            }
+            let climbs: Vec<_> = [1.0, 1.1, 1.3, 1.7, 2.0, 3.0]
+                .map(|k| make(c, axis, climb * k, 3.0))
+                .into();
+            let turns: Vec<_> = [0.5, 1.0, 2.0, 5.0, 10.0]
+                .map(|t| make(c, axis, climb, t))
+                .into();
+            println!(
+                "circle {c:?} about {axis:?}, climb {climb} x[1,1.1,1.3,1.7,2,3]: {climbs:?}; turns [.5,1,2,5,10]: {turns:?}"
+            );
+        }
+    }
+}
+
+/// The round wire in the window, from the click.
+#[test]
+fn probe_round_click() {
+    let mut d = started_on(Vec::new(), vec![prof_op(vec![circle(2.25, 2.8, 1.8)])]);
+    click(&mut d, "Screw…");
+    println!("round: prompt {:?}", screens(&d, "Screw: "));
+    println!("round: hover {}", hovering(&mut d, 2.0e-3, 0.0));
+    press(&mut d, 2.0e-3, 0.0);
+    println!("round: {:?}\n{}", refused(&d), d.dump());
+}
