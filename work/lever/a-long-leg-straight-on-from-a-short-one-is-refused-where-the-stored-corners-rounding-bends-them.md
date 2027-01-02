@@ -9,17 +9,16 @@ cost: H
 refs: [two-lines-share-a-carrier-is-read-over-the-leaving-line]
 ---
 
-
 A short leg and then a long one straight on (`.tangent().line(len)`, which
 promises one line) can be refused at validation. Two adjacent lines are one
 carrier where the far end of the second is within ε of the first's line
 (`joint_tangency`, `crates/profile/src/seg.rs`). The pair's own reading,
-`line_sides`, settles on the longer line already. The first's line is drawn through its two stored corners, each
-rounded at the sketch's distance from its origin, and a short chord magnifies
-that by the ratio of the legs. At 900 m a step is 1.1e-13 m, so over 5 mm and
-then 70 m it is about 1.6e-9 m: in the band at ε = 1e-9, and
-`Gate::ChordSide` escalates. Past the band the pair validates, as a corner that
-nobody drew.
+`line_sides`, settles on the longer line already. The first's line is drawn
+through its two stored corners, each rounded at the sketch's distance from its
+origin, and a short chord magnifies that by the ratio of the legs. At 900 m a
+step is 1.1e-13 m, so over 5 mm and then 70 m it is about 1.6e-9 m: in the band
+at ε = 1e-9, and `Gate::ChordSide` escalates. Past the band the pair validates,
+as a corner that nobody drew.
 
 Refused, of 2000 closed outlines a row, each a U of four legs at a random turn:
 

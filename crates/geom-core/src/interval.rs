@@ -539,10 +539,11 @@ pub struct Centred {
 
 impl Centred {
     fn moved(at: f64, left: Interval, term: Interval) -> Option<(f64, Interval)> {
-        let next = at + (0.5 * term.0.lo() + 0.5 * term.0.hi());
+        let next = at + crate::mid_param(term.0.lo(), term.0.hi());
         if !term.is_certified() || !next.is_finite() {
             return None;
         }
+        // from_f64: concrete — a point of the sum is a choice, held as the f64 it is
         let (from, to) = (Interval::from_f64(at), Interval::from_f64(next));
         // `at − next + term`, in the two orders: the one that starts with
         // the nearer pair loses nothing.
@@ -572,6 +573,7 @@ impl crate::real::RunningSum<Interval> for Centred {
 
     fn read(self) -> Interval {
         match self.split {
+            // from_f64: concrete — a point of the sum is a choice, held as the f64 it is
             Some((at, left)) if self.terms > 2 => Interval::from_f64(at) + left,
             _ => self.plain,
         }
