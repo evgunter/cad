@@ -588,24 +588,6 @@ fn a_table_is_checked_as_it_is_written() {
     );
 }
 
-/// A file whose size has lost its name is refused: a formula writes a
-/// size by its name.
-#[test]
-fn a_file_names_its_sizes() {
-    let Three { doc, screw, .. } = three();
-    let text = save(&doc, Tol::witness()).expect("saves");
-    let torn = crate::wire::doctored(&text, |wire| {
-        let names = wire["snapshot"]["var_names"].as_object_mut();
-        let held = names.expect("the names").remove(&screw.0.to_string());
-        assert!(held.is_some(), "the size had a name");
-    });
-    let refused = load(&torn, Tol::witness()).expect_err("a size with no name");
-    let PersistError::Snapshot(SnapshotError::ThreadsUnnamed { var }) = refused else {
-        panic!("{refused:?}")
-    };
-    assert_eq!(var.id(), screw);
-}
-
 /// **Each pitch that ships is the one that `bd-warehouse` 0.4.0 lists for
 /// that diameter**, whose names are a diameter and a pitch: a list that the
 /// table was not typed from.
@@ -676,10 +658,11 @@ fn a_file_names_its_tables_and_its_sizes() {
             let names = wire["snapshot"]["var_names"].as_object_mut();
             names.expect("the names").remove(&var.0.to_string());
         });
-        assert!(matches!(
-            load(&unnamed, Tol::witness()),
-            Err(PersistError::Snapshot(SnapshotError::ThreadsUnnamed { .. }))
-        ));
+        let refused = load(&unnamed, Tol::witness()).expect_err("one with no name");
+        let PersistError::Snapshot(SnapshotError::ThreadsUnnamed { var: said }) = refused else {
+            panic!("{refused:?}")
+        };
+        assert_eq!(said.id(), var);
     }
 }
 

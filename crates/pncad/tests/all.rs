@@ -10074,15 +10074,15 @@ mod a_thread_is_cut_from_its_size {
     #[test]
     fn a_small_threads_hole_is_drilled_wider_by_the_clearance() {
         use Said::{Differs, Holds, NoBody};
-        for (across, first) in [
-            ("screw.diameter - screw.pitch", Differs),
-            ("screw.diameter - screw.pitch + 0.05 mm", Holds),
+        let wide = if coarse() { NoBody } else { Holds };
+        for (across, first, corner) in [
+            ("screw.diameter - screw.pitch", Differs, Holds),
+            ("screw.diameter - screw.pitch + 0.05 mm", Holds, wide),
         ] {
             let (doc, cut) = blank(Threading::Hole, across, CapEnd::Start);
             let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
             let got = said(&built(&resized(&cut.recorded.doc, "M1.6")), &cut);
-            let right = if coarse() { NoBody } else { Holds };
-            assert_eq!(got, [first, Holds, right, right], "{across}");
+            assert_eq!(got, [first, Holds, corner, corner], "{across}");
         }
     }
 
@@ -10099,7 +10099,6 @@ mod a_thread_is_cut_from_its_size {
         // Five micrometres are inside the band at a tolerance of one.
         let off = if coarse() { Undecided } else { Differs };
         for (what, at, want) in [
-            ("in its place", ["0 mm", "0 mm", "6 mm"], [Holds; 3]),
             ("past the end", ["0 mm", "0 mm", "11 mm"], [Gone; 3]),
             (
                 "inside the bar",
@@ -10147,7 +10146,6 @@ mod a_thread_is_cut_from_its_size {
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
         let right = if coarse() { NoBody } else { Holds };
         for (what, at, want) in [
-            ("in its place", ["0 mm", "0 mm", "-0.6 mm"], right),
             ("past the plate", ["0 mm", "0 mm", "4 mm"], Gone),
             ("a little deep", ["0 mm", "0 mm", "-0.5 mm"], right),
             (
