@@ -1461,7 +1461,9 @@ pub struct PairSection<T: Real> {
 /// chart has two sides there and the wall one line, so the section runs
 /// on through the point and an arc's end at it is no end of the section:
 /// the two arc ends that are the one point are listed joined. One arc
-/// may hold both, a section that goes once round.
+/// may hold both: a line along one seam of a wall closed both ways. An arc
+/// marched once round, smooth through the seam, is a loop and has no joint
+/// ([`crate::ssi::BranchEnd::Ring`]).
 #[derive(Clone, Copy, Debug)]
 pub struct SectionJoint<T: Real> {
     /// The point: the end on the low side of the chart, where one stands
