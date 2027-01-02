@@ -494,7 +494,7 @@ mod tests {
                 name: crate::StableName {
                     kind: crate::EntityKind::Face,
                     node: node(n),
-                    path: vec![crate::RoleSeg::Cap(crate::CapEnd::End)],
+                    path: vec![crate::test_support::synthetic_cap(crate::CapEnd::End)],
                 },
             }],
             relation: topo::Relation::SameOpposite,
@@ -786,7 +786,7 @@ mod tests {
             let to = |at: u32| {
                 crate::ProgramTarget::Point([f64::from(at), 0.0].map(crate::test_support::len))
             };
-            let mut chain = vec![crate::ProgramStep::At(
+            let mut chain = vec![crate::ProgramStep::Start(
                 [0.0, 0.0].map(crate::test_support::len),
             )];
             chain.extend((1..steps).map(|at| crate::ProgramStep::LineTo(to(at))));

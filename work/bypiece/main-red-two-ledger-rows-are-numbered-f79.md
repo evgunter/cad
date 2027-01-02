@@ -2,8 +2,9 @@
 id: main-red-two-ledger-rows-are-numbered-f79
 kind: issue
 title: main red: two ledger rows are numbered F79, so the flagged census refuses
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 ---
 
 
@@ -20,3 +21,7 @@ The cure is a free number for the later one, BYPIECE's, in the ledger and at
 its sites: `crates/topo/src/solid_contain.rs:1900`, `:1908` and `:1939`, and
 `crates/topo/src/solid_contain/near_rows.rs:271`. Take the number from the
 highest row on main at that moment.
+
+## Closed (2026-12-27)
+
+BYPIECE's row is F101, in the ledger and at its sites. (BOXFINISH orchestrator)

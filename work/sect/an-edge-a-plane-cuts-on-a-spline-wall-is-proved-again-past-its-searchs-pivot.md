@@ -2,10 +2,12 @@
 id: an-edge-a-plane-cuts-on-a-spline-wall-is-proved-again-past-its-searchs-pivot
 kind: issue
 title: An edge that a plane cuts on a spline wall is proved again, since its section's proof names the plane at its pivot and at the padded band
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+branch: lathe/shifted-foot-proof
 ---
 
 Found by LATHE (2026-12-25), asking why a lofted circle in one wall costs
@@ -97,3 +99,21 @@ stated and the run's band, as above. For the builder:
   `ssi/ends.rs`, and touches neither `locus_certificate.rs` nor
   `spline_implicit.rs`. It changes how many spans these curves hold, so
   figures taken before it lands are retaken after.
+
+## Closed (LATHE, 2026-12-25)
+
+Both steps are in. A search's proof names the plane as it is stated, at the
+run's band (`LocusCertificate::naming`, where the argument is written), and a
+proof on a spline wall covers its plane run back (`LocusCertificate::covers`).
+A loft of three circles of two arcs with a box taken out across its rim,
+locus certificates read and derived:
+
+| | Level | Tilted by 0.13 |
+|---|---|---|
+| before | 40, 24 | 32, 32 |
+| the exact foot and the flip | 52, 12 | 40, 24 |
+| the shifted foot | 56, 8 | 48, 16 |
+
+What is left is between two flat faces, a line each, proved at its edge's own
+door. `a_lofted_wall_less_a_box_proves_no_edge_on_its_walls_again` holds the
+last line.

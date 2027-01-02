@@ -300,7 +300,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
                                     y,
                                     x_is.other(),
                                     ey,
-                                    (pw, None),
+                                    (pw, None, landed.and_then(|on| on.near)),
                                     crate::boolean::Cell::Vertex(w),
                                     band,
                                     tol,
@@ -414,7 +414,7 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
         let plane = geom::Surface::Plane {
             frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
-                geom_core::UnitVec3::held(normal),
+                geom_core::UnitVec3::along(normal),
                 axis - normal * axis.dot(normal),
             )),
         };

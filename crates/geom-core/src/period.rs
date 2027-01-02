@@ -68,7 +68,7 @@
 
 use crate::NonzeroSign;
 use crate::decision::Names;
-use crate::k_stats::{decide, decide_nonzero_reported, decide_reported, straddle};
+use crate::k_stats::{decide_nonzero_reported, decide_reported, straddle};
 use crate::predicate::{
     Band, Decide, Decided, Indeterminate, InfSpeed, Margin, MarginDiag, Sign, SupSpeed,
 };
@@ -171,7 +171,7 @@ enum Stated<T> {
 }
 
 /// Which end of a parameter's domain `[lo, hi]`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DomainEnd {
     /// The domain's low end.
     Low,
@@ -344,7 +344,9 @@ impl<T: Real> Period<T> {
     /// A `t` inside the span reads its own distance from either end on its
     /// own copy, and the copy's reading is never above it. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
-    /// one of its own, and meters the margins itself.
+    /// one of its own, and meters the margins itself. One that has named `t` in
+    /// the turn from the start and wants the two copies that a box so named holds,
+    /// and no margin, reads [`Period::copies_from`].
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {
         let p = self.length();
         ((t - lo).max(hi - (t + p)), (hi - t).max((t - p) - lo))
@@ -459,18 +461,22 @@ impl<T: Decide> Period<T> {
         meter: impl Fn(T) -> Margin<T>,
         band: Band,
     ) -> Result<i32, WalkStop<N::Escalation>> {
+        self.walk(gap, |past| decide_reported(name, meter(past), band))
+    }
+
+    /// The walk of [`Period::decide`], `read` classifying how far the gap is
+    /// past a mark.
+    fn walk<E>(self, gap: T, read: impl Fn(T) -> Result<Decided, E>) -> Result<i32, WalkStop<E>> {
         // A gap that names no branch reads as an unreadable margin, and
         // the funnel records it as it records any. Two paths reach it: a
         // gap that is not finite, which decided no mark, and a gap that
         // clears the mark past `i32::MAX`, whose branch no `i32` names.
         // A stop ON a mark keeps that mark's own miss (`across` below).
         let unnamed = || WalkStop {
-            miss: BranchMiss::Undecided(
-                match decide(name, Margin::of(T::from_f64(f64::NAN)), band) {
-                    Err(cause) => cause,
-                    Ok(sign) => unreachable!("an unreadable margin classified {sign:?}"),
-                },
-            ),
+            miss: BranchMiss::Undecided(match read(T::from_f64(f64::NAN)) {
+                Err(cause) => cause,
+                Ok(decided) => unreachable!("an unreadable margin classified {decided:?}"),
+            }),
             astride: None,
         };
         if !crate::real::is_finite_length(gap) {
@@ -489,7 +495,7 @@ impl<T: Decide> Period<T> {
             } else {
                 T::integer(-i) + (T::zero() - half)
             };
-            let said = decide_reported(name, meter(gap - at * self.length()), band);
+            let said = read(gap - at * self.length());
             let past = if up { Sign::Positive } else { Sign::Negative };
             match said {
                 Ok(at) if at.sign == past => Ok(said),
@@ -499,7 +505,7 @@ impl<T: Decide> Period<T> {
         // The branch across the first mark, from zero, the gap does not
         // clear: `i` periods out where the gap is decided short of it,
         // else the stop on it with the branches astride it.
-        let across = |i: i32, up: bool, sign: Result<Decided, N::Escalation>| {
+        let across = |i: i32, up: bool, sign: Result<Decided, E>| {
             // The branch is `±i`, which an `i32` always names; the pair
             // astride the mark is named only where both of its ends are
             // (not past `i32::MAX`), and the stop keeps the mark's own
@@ -614,12 +620,11 @@ impl<T: Decide> Period<T> {
     )]
     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
         crate::k_stats::unlogged("F31", || {
-            match self.decide(
-                PeriodRow::NearMark,
-                reference - t,
-                Margin::of,
-                Band::least(),
-            ) {
+            // A mark proved and a mark left undecided stop the walk with the
+            // same two copies, so no proof is asked for.
+            match self.walk(reference - t, |past| {
+                crate::k_stats::side_of_a_pick(PeriodRow::NearMark, Margin::of(past))
+            }) {
                 Ok(k) => Some(k),
                 Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
             }
@@ -661,6 +666,21 @@ impl<T: Decide> Period<T> {
     #[must_use]
     pub fn at_or_above(self, t: T, a: T) -> T {
         self.in_window(t, a, Closed::Lower)
+    }
+
+    /// **Every copy in `[a, a + length)` that a `t` named by
+    /// [`Period::at_or_above`] stands for**. A point is its own. A box named so
+    /// may run past `a + length`, and its members there are named a turn back:
+    /// where `t` is not shown at or short of `a + length`, this holds both
+    /// copies. **It holds no copy a turn on**: a box astride `a` has members
+    /// before it, which that window names near its top, and whoever reads a
+    /// place against the top reads it against `a` too. A margin that says how far
+    /// inside a span a place is, on whichever copy it is, is
+    /// [`Period::span_margins`]'s.
+    #[must_use]
+    pub fn copies_from(self, t: T, a: T) -> T {
+        let turn = self.length();
+        (t - (a + turn)).select_le_zero(t, t - turn)
     }
 
     /// **The raw run from `from` to `to`**, forward round the turn, in
@@ -2226,6 +2246,89 @@ mod period_rows {
         }
     }
 
+    /// **A mark proved and a mark left open stop the walk alike**, astride
+    /// the same two branches, so [`Period::near`]'s copy is the same with a
+    /// proof and without. Gaps in periods: on a mark near zero and far out,
+    /// on either side, on the seam, just astride one, and wide enough to
+    /// reach two or more. Red where the two arms of the walk's stop part.
+    #[test]
+    fn a_mark_proved_and_a_mark_left_open_stop_the_walk_alike() {
+        use crate::test_support::RawEnds;
+        let sign =
+            |past: f64| crate::k_stats::decide_reported(PeriodAsked::T, Margin::of(past), band());
+        let [below, on, above] = [-1.0, 0.0, 1.0].map(|past| sign(past).expect("a point's side"));
+        let period = Period::new(Interval::from_f64(1.0));
+        for ((lo, hi), astride) in [
+            ((0.5, 0.5), [0, 1]),
+            ((-0.5, -0.5), [-1, 0]),
+            ((2.5, 2.5), [2, 3]),
+            ((-6.5, -6.5), [-7, -6]),
+            ((40.5, 40.5), [40, 41]),
+            ((0.5 - 1e-12, 0.5 + 1e-12), [0, 1]),
+            ((-0.6, 0.6), [0, 1]),
+            ((0.4, 1.6), [0, 1]),
+            ((0.6, 2.6), [1, 2]),
+            ((-3.6, -1.4), [-2, -1]),
+        ] {
+            let gap = Interval::from_bounds(lo, hi);
+            for proved in [false, true] {
+                let stop = period.walk(gap, |past: Interval| {
+                    if past.lo() > 0.0 {
+                        Ok(above)
+                    } else if past.hi() < 0.0 {
+                        Ok(below)
+                    } else if proved {
+                        Ok(on)
+                    } else {
+                        Err(())
+                    }
+                });
+                let stop = stop.map_err(|stop| stop.astride);
+                assert_eq!(stop, Err(Some(astride)), "[{lo}, {hi}], proved: {proved}");
+            }
+        }
+    }
+
+    /// **Naming a copy asks for no proof**
+    /// ([`Asks::Pick`](crate::sym::Asks::Pick)): `x − τ/2` is on the mark
+    /// about `x` as an expression, which an ordinary walk has proved, and
+    /// `near` names the upper copy with nothing proved. Red with the marks
+    /// asked as decisions are.
+    #[test]
+    fn naming_a_copy_asks_for_no_proof() {
+        use crate::{ParamSymbol, Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let at_the_mark = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("named_copy_x"));
+            let x = Sym::param(symbol, Interval::from_f64(0.7));
+            let period = Period::new(Sym::tau());
+            (period, x - Sym::from_f64(0.5) * period.length(), x)
+        };
+        let (stop, counts) = crate::sym::with_session(budget, || {
+            let (period, t, x) = at_the_mark();
+            period.decide(PeriodAsked::T, x - t, Margin::of, Band::least())
+        });
+        assert!(
+            matches!(
+                stop,
+                Err(WalkStop {
+                    miss: BranchMiss::OnMark(_),
+                    ..
+                })
+            ),
+            "{stop:?}"
+        );
+        assert_eq!(counts.symbolic, 1, "the gap is on the mark by identity");
+        let (turns, counts) = crate::sym::with_session(budget, || {
+            let (period, t, x) = at_the_mark();
+            period.near_turns(t, x)
+        });
+        assert_eq!((turns, counts.symbolic), (Some(1), 0));
+    }
+
     /// The step-by-step walk the gallop stands for: each mark from zero
     /// in turn, out to the first the gap does not clear.
     fn step_walk(gap: f64, asked: &core::cell::RefCell<Vec<f64>>) -> Result<i32, String> {
@@ -2596,7 +2699,7 @@ mod turn_rows {
             assert_eq!(undecided.over_at_sup(), over, "{h:e}");
             assert_eq!(undecided.not_over_at_sup(), !over, "{h:e}");
             let diag = diag.erased();
-            assert_eq!(diag.predicate, Some(TurnAsked::Straddle.erased()), "{h:e}");
+            assert_eq!(diag.predicate, TurnAsked::Straddle.erased(), "{h:e}");
             // The headroom the rule read: `τ − (τ − h)`, rounded.
             let read = f64::tau() - (f64::tau() - h);
             let (lo, hi) = if over {

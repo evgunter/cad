@@ -13,7 +13,7 @@ use std::sync::Arc;
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
-use super::projected::{FramedCarrier, ProjectedChart};
+use super::projected::{FramedCarrier, NetEnds, ProjectedChart};
 use super::speed_rows::{
     conic_arc, dominates, projected, projected_charts, projected_in_pieces, sampled,
     unit_sphere_and_cylinder, unit_torus_and_meridian,
@@ -652,8 +652,21 @@ fn a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are() {
     dominates("across the core's radius", moved, bound);
 }
 
+/// `image` read as leaving its chart's singular set at its start.
+fn leaving_the_set(mut image: Pcurve<f64>, net: &geom::NurbsCurve3<f64>) -> Pcurve<f64> {
+    let Pcurve::Projected(projected) = &mut image else {
+        unreachable!("a projected image")
+    };
+    let stated = SingularEnds {
+        start: true,
+        end: false,
+    };
+    projected.ends = NetEnds::of(net, stated);
+    image
+}
+
 /// **A held image answers what one read afresh does**, to the bit, on every
-/// chart: over the whole domain, over spans that end inside a part, on a
+/// chart, and where its start is read on the singular set: over the whole domain, over spans that end inside a part, on a
 /// knot, on a break and at one point, whichever was asked first.
 #[test]
 fn a_held_image_answers_what_one_read_afresh_does() {
@@ -669,8 +682,10 @@ fn a_held_image_answers_what_one_read_afresh_does() {
         (0.3, 0.3),
         (0.0, 1.0),
     ];
-    for (name, chart, _) in projected_charts() {
-        let image = image(chart, &net);
+    let charts = projected_charts().into_iter();
+    let images = charts.map(|(name, chart, _)| (name, image(chart, &net)));
+    let leaving = leaving_the_set(image(ProjectedChart::Sphere, &net), &net);
+    for (name, image) in images.chain([("leaving the pole", leaving)]) {
         let Pcurve::Projected(projected) = &image else {
             unreachable!("a projected image")
         };
@@ -687,8 +702,8 @@ fn a_held_image_answers_what_one_read_afresh_does() {
 /// **An image is read once for its numbers, and a span of it once**:
 /// another value of the same bits, on this thread or another, answers
 /// from what is held; a span not asked before is worked out off the held
-/// table; and an image that differs in a control, a weight, a knot, a break
-/// or its chart has a table of its own. Red where the table is held on the curve or on
+/// table; and an image that differs in a control, a weight, a knot, a break,
+/// its chart or an end on the singular set has a table of its own. Red where the table is held on the curve or on
 /// the thread, or where the key leaves a number out.
 #[test]
 fn an_image_is_read_once_for_its_numbers() {
@@ -730,16 +745,16 @@ fn an_image_is_read_once_for_its_numbers() {
     ] {
         assert_eq!(formed(&image(sphere, &other), (0.0, 1.0)), (1, 1), "{what}");
     }
-    assert_eq!(
-        formed(&on(x, ProjectedChart::Torus { major: 2.0 }), (0.0, 1.0)),
-        (1, 1),
-        "another chart"
-    );
-    assert_eq!(
-        formed(&on(x, ProjectedChart::Torus { major: 2.5 }), (0.0, 1.0)),
-        (1, 1),
-        "another ring"
-    );
+    for (what, chart) in [
+        ("another chart", ProjectedChart::Torus { major: 2.0 }),
+        ("another ring", ProjectedChart::Torus { major: 2.5 }),
+        ("a spheroid", ProjectedChart::Spheroid { unstretch: 2.0 }),
+        ("another", ProjectedChart::Spheroid { unstretch: 2.5 }),
+    ] {
+        assert_eq!(formed(&on(x, chart), (0.0, 1.0)), (1, 1), "{what}");
+    }
+    let leaving = leaving_the_set(on(x, sphere), &net(x));
+    assert_eq!(formed(&leaving, (0.0, 1.0)), (1, 1), "an end on the pole");
     let halves = projected_in_pieces(sphere, FramedCarrier::Net(net(x)), &[0.0, 0.45, 1.0]);
     assert_eq!(formed(&halves, (0.0, 1.0)), (1, 1), "another break");
 }

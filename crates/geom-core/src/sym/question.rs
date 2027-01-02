@@ -60,8 +60,10 @@ const RULES: SymRules = SymRules {
     ..SymRules::shipped()
 };
 
-/// The drive's shipped ladder, as E12 states the question. At this
-/// budget the shapes the ladder was measured on close on the first
+/// The drive's kept atoms, and not its attempt at a wider ring: that one
+/// runs under a sixteenth of the terms, which of this budget leaves four,
+/// and no construction is known to ask an identity that needs it. At this
+/// budget the shapes the kept atoms were measured on close on the first
 /// attempt (a form the retry would keep as an atom is already frozen
 /// into one), and no identity is known that needs it here
 /// (`sym`'s `the_kept_atom_shapes_close_without_the_ladder_at_the_questions_budget`).

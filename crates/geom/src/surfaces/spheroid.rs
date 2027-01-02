@@ -24,7 +24,8 @@
 use geom_core::decision::Escalation;
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, Real, Sign, Size, SizeRefusal, SizeRole,
+    Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Size, SizeRefusal, SizeRole,
+    Vec3,
 };
 
 /// **A spheroid's two radii, decided** (the module docs). The fields are
@@ -256,6 +257,28 @@ impl<T: Real> SpheroidRadii<T> {
         self.equatorial_radius().min(self.polar_radius())
     }
 
+    /// **The least radius of curvature of any section by a plane that holds
+    /// a normal**, `m²/M` of the lesser and the greater radius: a ball of it
+    /// rolls inside the spheroid.
+    #[must_use]
+    pub fn least_curvature_radius(self) -> T {
+        self.least().powi(2) / self.greatest()
+    }
+
+    /// The lesser radius ([`Self::least`]) as a sphere's: the sphere about
+    /// the centre that the spheroid holds and touches.
+    ///
+    /// # Panics
+    ///
+    /// Never: the lesser of two sizes is a size.
+    #[must_use]
+    pub fn least_radius(self) -> crate::Radius<T> {
+        let Ok(size) = Size::new(self.least()) else {
+            unreachable!("the lesser of two sizes is a size")
+        };
+        crate::Radius::decided(size)
+    }
+
     /// **These radii at another scalar**, through a sealed lift, which
     /// keeps each radius the same number, so the decided convention holds
     /// of the lifted radii ([`Lift`]).
@@ -280,6 +303,138 @@ impl<T: Real> SpheroidRadii<T> {
     }
 }
 
+/// **The map of a spheroid onto the sphere of its lesser radius about its
+/// centre**: lengths across its axis and heights along it are each scaled,
+/// by a factor of at most one.
+///
+/// **It draws any two points together or leaves their distance as it is**,
+/// so what is told apart on the images is as far apart on the body, and how
+/// far an image stands off the sphere is no more than its point stands off
+/// the spheroid. A line's image is a line, run at the line's own parameter,
+/// and a plane section's a circle, run at the section's.
+#[derive(Clone, Copy, Debug)]
+pub struct ToSphere<T: Real> {
+    frame: crate::Frame<T>,
+    radius: crate::Radius<T>,
+    /// The factor of the lengths across the axis.
+    across: T,
+    /// The factor of the heights along it.
+    along: T,
+}
+
+impl<T: Real> ToSphere<T> {
+    /// The map of the spheroid on `frame` of `radii`.
+    #[must_use]
+    pub fn of(frame: crate::Frame<T>, radii: SpheroidRadii<T>) -> Self {
+        let least = radii.least();
+        Self {
+            frame,
+            radius: radii.least_radius(),
+            across: least / radii.equatorial_radius(),
+            along: least / radii.polar_radius(),
+        }
+    }
+
+    /// The sphere, on the spheroid's frame.
+    #[must_use]
+    pub fn sphere(&self) -> crate::Surface<T> {
+        crate::Surface::Sphere {
+            frame: self.frame,
+            radius: self.radius,
+        }
+    }
+
+    /// The centre, which the map keeps.
+    #[must_use]
+    pub fn centre(&self) -> Point3<T> {
+        self.frame.origin()
+    }
+
+    /// The sphere's radius, the spheroid's lesser.
+    #[must_use]
+    pub fn radius(&self) -> T {
+        self.radius.get()
+    }
+
+    /// `v` with its part across the axis and its part along it scaled.
+    fn scaled(&self, v: Vec3<T>, (across, along): (T, T)) -> Vec3<T> {
+        let axis = self.frame.axis();
+        let up = v.dot(axis);
+        (v - axis * up) * across + axis * (up * along)
+    }
+
+    fn inverse(&self) -> (T, T) {
+        (T::one() / self.across, T::one() / self.along)
+    }
+
+    /// The image of a difference of two points.
+    #[must_use]
+    pub fn vector(&self, v: Vec3<T>) -> Vec3<T> {
+        self.scaled(v, (self.across, self.along))
+    }
+
+    /// The image of a point's offset from the centre.
+    #[must_use]
+    pub fn offset(&self, p: Point3<T>) -> Vec3<T> {
+        self.vector(p - self.frame.origin())
+    }
+
+    /// **The image of a line from the centre, in the frame's own
+    /// coordinates**: the offset of its origin, and its direction. There a
+    /// height is scaled apart from what is across the axis, so the rounding
+    /// of the one is not in the other: near a pole of a long spheroid the
+    /// lesser radius over the greater scales the height's, and would not
+    /// scale what leaked into it.
+    #[must_use]
+    pub fn line(&self, line: crate::Line<T>) -> (Vec3<T>, Vec3<T>) {
+        let way = line.dir.get();
+        let frame = self.frame;
+        let (x, y, h) = frame.local(line.origin);
+        let turned = [frame.u_ref(), frame.v_ref(), frame.axis()].map(|e| way.dot(e));
+        let [dx, dy, dh] = turned;
+        (
+            self.scaled_locally(Vec3::new(x, y, h)),
+            self.scaled_locally(Vec3::new(dx, dy, dh)),
+        )
+    }
+
+    /// [`Self::scaled`] of a vector in the frame's own coordinates.
+    fn scaled_locally(&self, v: Vec3<T>) -> Vec3<T> {
+        Vec3::new(v.x * self.across, v.y * self.across, v.z * self.along)
+    }
+
+    /// **What the map leaves of a depth into the spheroid** at the parameter
+    /// `t` of a line's image, as [`Self::line`] gives it: `|M·w|/r`, `w` the
+    /// image's point there from the centre, `M` the map and `r` the sphere's
+    /// radius, and no less than `M`'s lesser factor, which is the least that
+    /// it leaves of any. At the sphere it is exact at first order.
+    #[must_use]
+    pub fn depth_factor(&self, (w0, d): (Vec3<T>, Vec3<T>), t: T) -> T {
+        let w = w0 + d * t;
+        (self.scaled_locally(w).norm() / self.radius()).max(self.across.min(self.along))
+    }
+
+    /// The image of a point.
+    #[must_use]
+    pub fn point(&self, p: Point3<T>) -> Point3<T> {
+        self.frame.origin() + self.offset(p)
+    }
+
+    /// The point whose image is `p`.
+    #[must_use]
+    pub fn point_back(&self, p: Point3<T>) -> Point3<T> {
+        let centre = self.frame.origin();
+        centre + self.scaled(p - centre, self.inverse())
+    }
+
+    /// A vector along the normal of the image of a plane of normal `n`: a
+    /// normal goes by the inverse map.
+    #[must_use]
+    pub fn normal(&self, n: Vec3<T>) -> Vec3<T> {
+        self.scaled(n, self.inverse())
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -291,6 +446,61 @@ mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's band")
+    }
+
+    /// **The map onto the sphere inside draws points together and never
+    /// apart**, each point of the spheroid to the sphere, and undoes itself,
+    /// long and flat.
+    ///
+    /// Mutant: the map onto the sphere of the greater radius.
+    #[test]
+    fn the_map_onto_the_lesser_sphere_draws_points_together() {
+        use geom_core::{Point3, Vec3};
+        let frame = crate::Frame::new(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(0.6, 0.0, 0.8),
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        for (a, c) in [
+            (1.0, 1.0),
+            (1.0, 1.5),
+            (1.5, 1.0),
+            (1.0, 100.0),
+            (100.0, 1.0),
+        ] {
+            let radii = SpheroidRadii::fixture(a, c, Tol::witness());
+            let (body, onto) = (
+                crate::Surface::Spheroid { frame, radii },
+                super::ToSphere::of(frame, radii),
+            );
+            let (most, sphere) = (f64::max(a, c), onto.sphere());
+            assert_eq!(onto.radius(), f64::min(a, c));
+            let at = |i: i32| body.eval(f64::from(i) * 0.9, f64::from(i % 7) * 0.24 - 0.7);
+            for i in 0..14 {
+                let (p, q) = (at(i), onto.point(at(i)));
+                let (u, v) = (f64::from(i) * 0.9, f64::from(i % 7) * 0.24 - 0.7);
+                assert!(
+                    q.distance(sphere.eval(u, v)) < 1e-14 * most,
+                    "({a}, {c}) at {i}"
+                );
+                assert!(
+                    onto.point_back(q).distance(p) < 1e-13 * most,
+                    "({a}, {c}) at {i}"
+                );
+                let square = onto.normal(body.normal(u, v)).cross(sphere.normal(u, v));
+                assert!(
+                    square.norm() < 1e-12 * most,
+                    "({a}, {c}) at {i}: the normal"
+                );
+                for j in 0..i {
+                    let (own, image) = (p.distance(at(j)), q.distance(onto.point(at(j))));
+                    assert!(
+                        image <= own + 1e-14 * most,
+                        "({a}, {c}): {image} past {own}"
+                    );
+                }
+            }
+        }
     }
 
     /// **The mint's table at `f64`, half by half**: numbers that are no

@@ -164,7 +164,7 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                         let (_, minor_radius) = surface.revolved_radii();
                         minor_radius
                     }
-                    geom::Surface::Cone { slope, .. } => slope.get(),
+                    geom::Surface::Cone(cone) => cone.slope().get(),
                     _ => 0.0,
                 },
             }
@@ -431,7 +431,7 @@ fn gaps_rank_along_the_authored_axis_on_either_side() {
                 let cavity = built
                     .cavities
                     .iter()
-                    .find(|c| c.origin == CavityOrigin::Pocket { gap })
+                    .find(|c| c.origin == CavityOrigin::Pocket { loop_index: 0, gap })
                     .unwrap_or_else(|| panic!("{row}: no gap {gap}"));
                 let shell = built.body.get_shell(cavity.shell).unwrap();
                 let ys: Vec<f64> = shell

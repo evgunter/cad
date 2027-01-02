@@ -76,3 +76,11 @@ the rest land with the unit that makes each false.
   untouched by the door.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+
+- 2026-12-23 — `readreach/one-view-of-ends` re-worded what it made false:
+  `real.rs` (`is_poison`, `is_bounded`, `CertifiedEnclosure`),
+  `sym/scalar.rs`' opening, `sym/read.rs`' module page, `drive.rs`' "what
+  the wrapper adds" and leaf-protocol paragraphs, `eval/mod.rs`'
+  `read_leaf`, `stackup.rs`. ERROR-DESIGN E12 already states the final
+  state. The gap the census named (validity over a box) is closed there
+  and in `real.rs`.

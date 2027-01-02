@@ -14,14 +14,14 @@ A memo that threads share is read one way: lock, look, open the lock,
 compute, lock, insert, with a poisoned lock read through because no entry is
 ever half written. Three crates spell it by hand:
 
-- `crates/geom-brep/src/memo.rs:180`, `read_shared` over a `Memo`: process-wide
+- `crates/geom-brep/src/memo.rs:187`, `read_shared` over a `Memo`: process-wide
   statics, a room in bytes (`patch_bound::CHART_SUPS`, 64 MiB), cleared whole
   before an entry that would pass it, and an entry larger than the room is
   held alone;
-- `crates/geom-core/src/spline/compose.rs:646`, `large_weights`: a
+- `crates/geom-core/src/spline/compose.rs:687`, `large_weights`: a
   process-wide static, a room of `LARGE_WEIGHTS_MAX` values (64 MiB), cleared
   whole in the same way, but an entry larger than the room is not held;
-- `crates/geom/src/memo.rs:45`, `Table::get_or`: a table on a spline, with no
+- `crates/geom/src/memo.rs:47`, `Table::get_or`: a table on a spline, with no
   room.
 
 Each is right as it stands, so nothing is wrong today. The cost is that the

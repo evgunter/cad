@@ -23,8 +23,8 @@ use common::{
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
-    ConstructedLoop, ConstructedProfile, End, JointCarriers, Open, PathError, ProfileError,
-    ProfileLoop, SketchPlane, Start, ValidatedProfile,
+    ConstructedLoop, ConstructedProfile, End, JointCarriers, PathError, ProfileError, ProfileLoop,
+    SketchPlane, Start, ValidatedProfile, start,
 };
 
 /// The bracket chain hand-authored as a table: exact line/arc tangency
@@ -49,7 +49,8 @@ fn constructed(loops: Vec<ConstructedLoop<f64>>) -> Result<ValidatedProfile<f64>
 
 /// Loop 0's decided joints, as `(joint, carriers)`.
 fn decided(vp: &ValidatedProfile<f64>) -> Vec<(usize, JointCarriers)> {
-    vp.loops()[0]
+    vp.regions()[0]
+        .outer()
         .decided_joints()
         .iter()
         .map(|d| (d.joint, d.carriers))
@@ -72,12 +73,12 @@ fn a_tangency_no_constructor_made_is_derived_and_recorded() {
         .expect("a value-decided tangency validates");
     // Canonical start is (0, 0) = input vertex 0, outer loop already
     // counterclockwise: canonical indices coincide with input's.
-    assert_eq!(vp.loops()[0].tangent_joints(), &[3, 4]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[3, 4]);
     assert_eq!(
         decided(&vp),
         vec![(3, JointCarriers::Tangent), (4, JointCarriers::Tangent)]
     );
-    for d in vp.loops()[0].decided_joints() {
+    for d in vp.regions()[0].outer().decided_joints() {
         let margin = d.margin.diagnostic_f64_for_error_text().value();
         assert!(
             margin.is_some_and(|m| m.abs() <= tol().eps()),
@@ -106,7 +107,7 @@ fn a_constructed_joint_the_carriers_cross_is_contradicted() {
     let free = profile(vec![common::l_profile()])
         .validate(tol())
         .expect("transversal joints are free geometry");
-    assert!(free.loops()[0].tangent_joints().is_empty());
+    assert!(free.regions()[0].outer().tangent_joints().is_empty());
 }
 
 /// **One carrier continuing is a tangent joint** (every zero-turn
@@ -127,11 +128,11 @@ fn a_collinear_joint_is_a_tangent_joint_decided_or_constructed() {
     let table = profile(vec![redundant()])
         .validate(tol())
         .expect("collinear continuation validates");
-    assert_eq!(table.loops()[0].tangent_joints(), &[1]);
+    assert_eq!(table.regions()[0].outer().tangent_joints(), &[1]);
     assert_eq!(decided(&table), vec![(1, JointCarriers::Same)]);
     let built = constructed(vec![ConstructedLoop::fixture(redundant(), vec![1])])
         .expect("a constructed collinear joint is a tangent joint");
-    assert_eq!(built.loops()[0].tangent_joints(), &[1]);
+    assert_eq!(built.regions()[0].outer().tangent_joints(), &[1]);
     assert!(decided(&built).is_empty(), "a construction is not recorded");
 }
 
@@ -143,7 +144,7 @@ fn a_cocircular_joint_is_a_tangent_joint_decided_or_constructed() {
     let table = profile(vec![circle_h(0.0, 0.0, 1.0)])
         .validate(tol())
         .expect("the two-arc circle validates");
-    assert_eq!(table.loops()[0].tangent_joints(), &[0, 1]);
+    assert_eq!(table.regions()[0].outer().tangent_joints(), &[0, 1]);
     assert_eq!(
         decided(&table),
         vec![(0, JointCarriers::Same), (1, JointCarriers::Same)]
@@ -151,7 +152,7 @@ fn a_cocircular_joint_is_a_tangent_joint_decided_or_constructed() {
     let form = profile::circle(Point2::new(0.0, 0.0), 1.0, tol()).expect("a circle");
     assert_eq!(form.loop_.constructed_joints(), &[0, 1]);
     let built = constructed(vec![form.loop_]).expect("the circle form validates");
-    assert_eq!(built.loops()[0].tangent_joints(), &[0, 1]);
+    assert_eq!(built.regions()[0].outer().tangent_joints(), &[0, 1]);
     assert!(
         decided(&built).is_empty(),
         "the form's joints are constructed"
@@ -204,7 +205,7 @@ fn external_arc_arc_tangency_is_decided_and_recorded() {
     let vp = profile(vec![s_curve()])
         .validate(tol())
         .expect("the S-curve validates");
-    assert_eq!(vp.loops()[0].tangent_joints(), &[0, 3, 4]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[0, 3, 4]);
     assert_eq!(
         decided(&vp),
         vec![
@@ -235,12 +236,13 @@ fn internal_arc_arc_tangency_is_decided_and_recorded() {
     let vp = profile(vec![internal_tangent_loop()])
         .validate(tol())
         .expect("the internal tangency validates");
-    let kiss = vp.loops()[0]
+    let kiss = vp.regions()[0]
+        .outer()
         .vertices()
         .iter()
         .position(|v| v.x == 0.0 && v.y == 2.0)
         .expect("the kiss survives canonicalization");
-    assert!(vp.loops()[0].tangent_joints().contains(&kiss));
+    assert!(vp.regions()[0].outer().tangent_joints().contains(&kiss));
     assert!(decided(&vp).contains(&(kiss, JointCarriers::Tangent)));
 }
 
@@ -266,7 +268,7 @@ fn fillet_computes_exact_tangent_points_and_constructs_its_joints() {
     // Constructs its two joints, and validation verifies them.
     assert_eq!(lp.constructed_joints(), &[3, 4]);
     let vp = constructed(vec![lp]).expect("fillet-authored bracket validates");
-    assert_eq!(vp.loops()[0].tangent_joints(), &[3, 4]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[3, 4]);
     assert!(decided(&vp).is_empty(), "a construction is not recorded");
 }
 
@@ -311,7 +313,7 @@ fn fillet_of_an_acute_corner_validates_at_run_eps() {
     // side runs toward (3, √3) and ends at its own anchor there.
     let sqrt3 = 3.0f64.sqrt();
     let lp = pinned(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .toward(1.0, 0.0, Tol::witness())
             .expect("the incoming ray runs +x")
             .fillet(0.25, Tol::witness())
@@ -340,8 +342,7 @@ fn oversized_fillet_radius_is_refused_typed_both_legs() {
     // (3, 2) is the carriers' intersection; the anchors that pin the
     // two extents are the ray's origin (3, 0) and the arrival's own
     // anchor (0, 2).
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .expect("bottom side")
         .toward(0.0, 1.0, Tol::witness())
@@ -374,8 +375,7 @@ fn oversized_fillet_radius_is_refused_typed_both_legs() {
 fn oversized_fillet_radius_is_refused_for_one_overrun_leg() {
     // Incoming side (3) fits; the arrival side (2) overruns at
     // r = 2.5, so the refusal names the outgoing anchor.
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .expect("the incoming ray runs +x")
         .fillet(2.5, Tol::witness())
@@ -407,7 +407,7 @@ fn largest_fitting_radius_succeeds_with_exact_tangency() {
     // corner), and the strictly-interior outgoing tangent point is
     // constructed and verifies.
     let lp = pinned_constructed(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0, 0.0), Tol::witness())
             .expect("bottom side")
             .toward(0.0, 1.0, Tol::witness())
@@ -425,7 +425,7 @@ fn largest_fitting_radius_succeeds_with_exact_tangency() {
     assert_eq!(lp.vertices().len(), 4);
     assert_eq!(lp.constructed_joints(), &[2]);
     let vp = constructed(vec![lp]).expect("exact-fit fillet validates with verified tangency");
-    assert_eq!(vp.loops()[0].tangent_joints(), &[2]);
+    assert_eq!(vp.regions()[0].outer().tangent_joints(), &[2]);
 }
 
 #[test]
@@ -434,8 +434,7 @@ fn doubled_back_fillet_corner_refuses_with_its_turn_within_tolerance() {
     // traversed backwards. There is no corner to cut, and the turn
     // gate says so structurally — before any closed form is asked to
     // divide by a vanishing turn.
-    match Open
-        .at(Point2::new(0.0, 0.0))
+    match start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .expect("the incoming ray runs +x")
         .fillet(0.5, Tol::witness())
@@ -487,8 +486,7 @@ fn a_real_corner_on_a_short_anchor_separation_names_its_lever() {
     let phi = 64.0_f64.to_radians();
     let (c, s) = (0.3 * eps, 0.3 * eps);
     let anchor = Point2::new(c + s * phi.cos(), s * phi.sin());
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, tol)
         .expect("the incoming ray runs +x")
         .fillet(0.05, tol)
@@ -544,8 +542,7 @@ fn a_real_corner_on_a_short_anchor_separation_names_its_lever() {
     // The recourse followed: the same carriers, with both anchors — the
     // ray's start and the arrival anchor — a metre from the corner, build.
     let far = Point2::new(c + phi.cos(), phi.sin());
-    let closed = Open
-        .at(Point2::new(c - 1.0, 0.0))
+    let closed = start(Point2::new(c - 1.0, 0.0))
         .toward(1.0, 0.0, tol)
         .expect("the incoming ray runs +x")
         .fillet(0.05, tol)
@@ -576,7 +573,7 @@ fn a_real_corner_on_a_short_anchor_separation_names_its_lever() {
 /// is authored by `.cusp()` — `.tangent()`'s mirror, departing along
 /// the negated incoming ray — and every other corner is a right angle.
 fn lune() -> profile::ClosedLoop<f64> {
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol())
         .unwrap()
         .line(2.0, tol())
@@ -613,12 +610,12 @@ fn the_cusp_verb_constructs_a_joint_the_gate_would_otherwise_record() {
         "the kiss, constructed once"
     );
     let vp = constructed(vec![built.clone()]).expect("a constructed cusp joint validates");
-    assert_eq!(vp.loops()[0].cusp_joints(), &[2]);
+    assert_eq!(vp.regions()[0].outer().cusp_joints(), &[2]);
     assert!(decided(&vp).is_empty(), "a construction is not recorded");
     let table = profile(vec![built.into_loop()])
         .validate(tol())
         .expect("the same table validates");
-    assert_eq!(table.loops()[0].cusp_joints(), &[2]);
+    assert_eq!(table.regions()[0].outer().cusp_joints(), &[2]);
     assert_eq!(decided(&table), vec![(2, JointCarriers::Tangent)]);
 }
 
@@ -655,9 +652,8 @@ fn the_cusp_junction_is_exact_and_the_two_carriers_oppose() {
 #[test]
 fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
     // Row 9, the two arc-mode legs, covers verbs rather than a region:
-    // its loop crosses itself. Row 19 has ellipse arcs, whose pairs are
-    // not read yet.
-    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple"), (19, "EllipsePairUnbuilt")];
+    // its loop crosses itself.
+    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple")];
     let mut refused = Vec::new();
     for (i, closed) in common::coverage_corpus().into_iter().enumerate() {
         let vp = match constructed(vec![closed.loop_]) {
@@ -670,9 +666,9 @@ fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
             }
         };
         assert!(
-            vp.loops()[0].decided_joints().is_empty(),
+            vp.regions()[0].outer().decided_joints().is_empty(),
             "corpus row {i}: a joint the lattice built was decided from values: {:?}",
-            vp.loops()[0].decided_joints()
+            vp.regions()[0].outer().decided_joints()
         );
     }
     let refused: Vec<(usize, &str)> = refused.iter().map(|(i, k)| (*i, k.as_str())).collect();
@@ -685,7 +681,7 @@ fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
 /// `Radius { r, Left }` derives its carrier from that tip.
 fn boss(r: f64) -> ConstructedLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(5.05, -1.6))
+    start(Point2::new(5.05, -1.6))
         .toward(2.1_f64, 0.8, t)
         .unwrap()
         .fillet_arc(
