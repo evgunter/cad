@@ -609,9 +609,10 @@ fn a_sphere_face_turned_and_moved_reads_its_record_to_its_own_digits() {
 
 /// **A face whose boundary stands off its sphere reads its strip, whichever
 /// form its size picks** (`[geom-brep.face-anchored.strip]`): its shape term
-/// and its area meet the oracle's one real ([`REFERENCES`]) to `1e-5` of
-/// what the stand-off moves either by. The caps stand either side of the
-/// size that picks the form.
+/// and its area meet the oracle's one real ([`REFERENCES`]) to `1e-6` of
+/// what the stand-off moves either by, and the rounding of the boundary's
+/// points at the radius. The caps stand either side of the size that picks
+/// the form.
 #[test]
 fn a_face_off_its_sphere_reads_its_strip_whichever_form_reads_it() {
     let mut read_off = 0;
@@ -622,8 +623,9 @@ fn a_face_off_its_sphere_reads_its_strip_whichever_form_reads_it() {
         read_off += 1;
         let (got_shape, _, got_area) = read(&Ball::new(r, false).record(outline));
         assert!(
-            (got_shape - shape).abs() <= 1e-5 * OFF * area
-                && (got_area - area).abs() <= 1e-5 * OFF / r * area + 4.0 * f64::EPSILON * area,
+            (got_shape - shape).abs() <= (1e-6 * OFF + f64::EPSILON * r) * area
+                && (got_area - area).abs()
+                    <= 1e-6 * OFF / r * area + 4.0 * f64::EPSILON * (area + r * area.sqrt()),
             "{}: the shape term {got_shape:e} misses {shape:e} by {:e} of δ·A, the area \
              {got_area:e} misses {area:e} by {:e} of δ·A/R",
             what(face),
