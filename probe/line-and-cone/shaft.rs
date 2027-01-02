@@ -1,0 +1,44 @@
+#![allow(warnings, clippy::all)]
+//! `needle <n>`: a tapered shaft (radius ~rho, slope s) and a block whose edge ends `past` inside its wall.
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3}; use sweep::Revolution; use sweep::test_support::{brick, finished, revolved_about_y}; use topo::{BooleanResult, intersect, subtract, union}; use std::collections::BTreeMap;
+struct R(u64); impl R { fn n(&mut self) -> u64 { self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15); let mut z = self.0; z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); z ^ (z >> 31) } fn u(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * (self.n() >> 11) as f64 / (1u64 << 53) as f64 } }
+fn nm(e: &dyn std::fmt::Debug) -> String { let s = format!("{e:?}"); let mut w: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 4 && w.chars().next().unwrap().is_uppercase()).collect(); w.truncate(2); w.join("/") }
+fn main() { std::panic::set_hook(Box::new(|_| {})); let n: usize = std::env::args().nth(1).unwrap().parse().unwrap(); let tol = Tol::witness(); let eps = tol.eps(); let mut tab = BTreeMap::<String, usize>::new(); let mut shown = 0;
+ for (si, s0) in std::env::var("SLOPES").unwrap_or("1e-3,1e-4,1e-5,1e-6".into()).split(',').map(|x| x.parse::<f64>().unwrap()).collect::<Vec<_>>().into_iter().enumerate() { for i in 0..n { let mut r = R((i * 7 + si * 100003) as u64); let s = s0 * r.u(1.0, 3.0); let big = std::env::var_os("BIG").is_some(); let rho = if big { 10f64.powf(r.u(1.0, 2.6)) } else { r.u(0.3, 3.0) }; let h = 1.0; let fam = if std::env::var_os("CHORD").is_some() { 4 } else { i % 4 };
+  let past = eps * 10f64.powf(r.u(1.2, 4.0));
+  // the shaft narrows upward: radius rho at y=0
+  let shaft = std::panic::catch_unwind(|| finished("shaft", revolved_about_y(vec![(Point2::new(0.0, 0.0), 0.0), (Point2::new(rho, 0.0), 0.0), (Point2::new(rho - s * h, h), 0.0), (Point2::new(0.0, h), 0.0)], Revolution::Full, tol), tol));
+  let Ok(shaft) = shaft else { *tab.entry(format!("{s0:e} NOSHAFT")).or_default() += 1; continue };
+  // a corner edge upright at x = c, from y0 to y1: wall's radius at y is rho - s y; the edge is inside below its crossing
+  let (y0, y1) = (0.2, 0.8); let c = match fam { 0 => rho - s * y0 - past, 1 => rho - s * y1 + past, _ => rho - s * 0.5 }; let w = 0.2;
+  // a square prism, corner edge toward the axis
+  let q = finished("b", brick::<f64>((0.0, w), (y0, y1), (0.0, w), tol), tol); let turn = |a: f64, t: Vec3<f64>| geom_core::test_support::rigid(&(Affine3::translation(t) * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), a)), tol);
+  let q = finished("b", topo::transform_rigid(&q, &turn(core::f64::consts::FRAC_PI_4, Vec3::new(c, 0.0, 0.0))).unwrap(), tol); let az = r.u(0.3, 6.0); let q = finished("b", topo::transform_rigid(&q, &turn(az, Vec3::new(0.0, 0.0, 0.0))).unwrap(), tol);
+  let vol = |b: &topo::AtRestBody<f64>| topo::test_support::pinned_volume("v", b, tol).volume;
+  // the corner stands inside over a run of the edge: definitely two bodies overlapping, so a union of one solid, and no empty meet
+  let inside = |y: f64| rho - s * y - c; let (q, deep) = if fam == 4 { let l = 0.3; let b = finished("b", brick::<f64>((0.0, w), (0.0, w), (-l, l), tol), tol); let lean = geom_core::test_support::rigid(&(Affine3::translation(Vec3::new(rho - s * 0.5 - past, 0.5, 0.0)) * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), -core::f64::consts::FRAC_PI_4)), tol); let b = finished("b", topo::transform_rigid(&b, &lean).unwrap(), tol); (finished("b", topo::transform_rigid(&b, &turn(az, Vec3::new(0.0, 0.0, 0.0))).unwrap(), tol), past / eps) } else if fam == 3 { let b = finished("b", brick::<f64>((0.0, w), (0.4, 0.6), (0.0, w), tol), tol); let b = finished("b", topo::transform_rigid(&b, &turn(core::f64::consts::FRAC_PI_4, Vec3::new(rho - s * 0.6 - past, 0.0, 0.0))).unwrap(), tol); (finished("b", topo::transform_rigid(&b, &turn(az, Vec3::new(0.0, 0.0, 0.0))).unwrap(), tol), past / eps) } else { (q, inside(y0) / eps) }; if deep < 11.0 { continue; }
+  // Both turned as one about a drawn axis, so the shaft's own is along no coordinate.
+  let (shaft, q) = if std::env::var_os("TILT").is_some() { let ax = Vec3::new(r.u(-1.0, 1.0), r.u(-1.0, 1.0), r.u(0.1, 1.0)).normalize(); let m = geom_core::test_support::rigid(&(Affine3::translation(Vec3::new(r.u(-3.0, 3.0), r.u(-3.0, 3.0), r.u(-3.0, 3.0))) * Affine3::rotation_about_axis(Point3::origin(), ax, r.u(0.3, 2.8))), tol);
+    let go = |b: &topo::AtRestBody<f64>| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::validate_pseudomanifold(&topo::transform_rigid(b, &m).unwrap(), &topo::ContactRecords::default(), tol).map(|_| ()).map_err(|_| ()).and_then(|_| Ok(finished("t", topo::transform_rigid(b, &m).unwrap(), tol))))).ok().and_then(Result::ok);
+    match (go(&shaft), go(&q)) { (Some(a), Some(b)) => (a, b), _ => { *tab.entry(format!("{s0:e} NOT ONE TURNED")).or_default() += 1; continue } } } else { (shaft, q) };
+  for (op, x, y) in [("U", &shaft, &q), ("U'", &q, &shaft), ("N", &shaft, &q), ("N'", &q, &shaft), ("-", &shaft, &q), ("-'", &q, &shaft)] { let got = std::panic::catch_unwind(|| match op.as_bytes()[0] { b'U' => union(x, y, tol), b'N' => intersect(x, y, tol), _ => subtract(x, y, tol) });
+   let k = match got { Err(_) => "PANIC".into(), Ok(Err(e)) => format!("ERR {}", nm(&e)), Ok(Ok(BooleanResult::Body(m))) => { let n = m.body.solids().count(); let ok = topo::validate_pseudomanifold(&m.body, m.contacts(), tol).is_ok(); let want = { let v = drawn(fam, rho, s, past, w, y0, y1, c); let (vs, vq) = (core::f64::consts::PI / 3.0 * h * (rho * rho + rho * (rho - s * h) + (rho - s * h).powi(2)), vol(&q)); match op { "U" | "U'" => vs + vq - v, "N" | "N'" => v, "-" => vs - v, _ => vq - v } }; let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::test_support::pinned_volume("v", &m.body, tol))); let (got, area) = made.map_or((f64::NAN, 0.0), |p| (p.volume, p.volume_pad)); let v0 = drawn(fam, rho, s, past, w, y0, y1, c); let slack = 1e-3 * v0 + 1e-14 * (1.0 + rho * rho) + area + 4e-15 * want.abs(); if got.is_nan() { *tab.entry(format!("VOL not met by the measure, {s0:e}")).or_default() += 1; } let off = !got.is_nan() && (got - want).abs() > slack; let fine = v0 > 3.0 * slack; if off { println!("BADVOL {op} off {:e} slack {slack:e} s {s:e} rho {rho} fam {fam} deep {deep:.1} got {got:e} want {want:e} overlap {v0:e}", got - want); } *tab.entry(format!("VOL {} {}", if off { "OFF" } else { "agrees" }, if fine { "overlap told" } else { "overlap under the volume's rounding" })).or_default() += 1; let bad = n != 1; if bad && shown < 8 { shown += 1; println!("BAD {op} s {s:e} rho {rho} fam {fam} deep {deep:.1} eps solids {n} v {} of {} {}", 0.0, 0.0, 0.0); } format!("BODY {}{}", if bad { "WRONGCOUNT" } else { "one" }, if ok { "" } else { " INVALID" }) }, Ok(Ok(_)) => { if shown < 8 { shown += 1; println!("BAD-EMPTY {op} s {s:e} rho {rho} fam {fam} deep {deep:.1} eps"); } "EMPTY(wrong)".into() } };
+   *tab.entry(format!("{s0:e} {}{} {k}", if fam == 3 { "tip " } else if fam == 4 { "chord " } else { "" }, &op[..1])).or_default() += 1; } } }
+ for (k, v) in tab { println!("{k:60} {v}"); } }
+
+/// The overlap as drawn: the wall's radius is `rho - s y`; an upright corner edge at `x = c` of a right-angled prism (0, 1, 2, 3), or a level one across at `y = 1/2` (4).
+fn drawn(fam: usize, rho: f64, s: f64, past: f64, w: f64, y0: f64, y1: f64, c: f64) -> f64 {
+    let quad = |f: &dyn Fn(f64) -> f64, a: f64, b: f64, n: usize| { let h = (b - a) / n as f64; (0..n).map(|i| { let (m, d) = (a + h * (i as f64 + 0.5), h * 0.5 / 3f64.sqrt()); (f(m - d) + f(m + d)) * h * 0.5 }).sum::<f64>() };
+    if fam == 4 {
+        // At height t off the edge the bar begins at depth past - |t| - s t inside the wall there: a circular segment.
+        let seg = |t: f64| { let r = rho - s * (0.5 + t); let d = past - t.abs() - s * t; if d <= 0.0 { return 0.0; } let th = 2.0 * (d / (2.0 * r)).sqrt().asin(); let x = 2.0 * th; let g = if x < 1e-2 { x.powi(3) / 6.0 - x.powi(5) / 120.0 } else { x - x.sin() }; r * r * g / 2.0 };
+        quad(&seg, -past / (1.0 - s), 0.0, 4000) + quad(&seg, 0.0, past / (1.0 + s), 4000)
+    } else {
+        let (a, b, at) = if fam == 3 { (0.4, 0.6, rho - s * 0.6 - past) } else { (y0, y1, c) };
+        // The wedge |z| < x - at, inside the disc of radius rho - s y.
+        let area = |y: f64| { let r = rho - s * y; let d = r - at; if d <= 0.0 { return 0.0; } let f = |z: f64| (d - z - z * z / (r + (r * r - z * z).sqrt())).max(0.0); 2.0 * quad(&f, 0.0, d, 60) };
+        let end = ((rho - at) / s).min(b); if end <= a { 0.0 } else { quad(&area, a, end, 400) }
+    }
+}
+
+fn res() -> f64 { std::env::var("RES").ok().and_then(|x| x.parse().ok()).unwrap_or(0.0) }
