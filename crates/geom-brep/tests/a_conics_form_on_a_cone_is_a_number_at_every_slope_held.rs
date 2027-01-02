@@ -42,9 +42,11 @@ fn a_conics_form_on_a_cone_is_a_number_at_every_slope_held() {
 /// across the wall, off to one side, and about the apex, where the floor
 /// is zero) on needles, a right cone and a flat one, each held at its apex
 /// and at two circles. On the level circle, which lies on the wall, the
-/// floor is `1/√2` on every cone. Red under a length that the residual's
-/// other factor passes, and under the reach from the apex for that length,
-/// whose floor on a needle is its slope.
+/// floor is `1/√2` on every cone. The length is no more than `√2` times the
+/// most that the residual's other factor reads, nor than the carrier's reach
+/// from the apex. Red under a length that the factor passes, and under either
+/// of the two lengths alone: the reach's floor on a needle is its slope, and
+/// the other passes the reach of the circle about the apex.
 #[test]
 fn a_conics_form_stands_between_its_floor_and_the_residual() {
     let frame = Frame::new(
@@ -92,8 +94,14 @@ fn a_conics_form_stands_between_its_floor_and_the_residual() {
                 if floor_wanted.is_some_and(|want| (form.floor - want).abs() > 1e-6) {
                     wrong.push(format!("{case}: the floor is {:e}", form.floor));
                 }
+                let (sin, cos) = cone.slope().sin_cos();
+                let (mut factor, mut reach) = (0.0_f64, 0.0_f64);
                 for i in 0..64 {
                     let t = f64::from(i) * core::f64::consts::TAU / 64.0;
+                    let off = geom::Conic::point_at(circle, t) - at;
+                    let (up, far) = (off.dot(axis), off.norm());
+                    factor = factor.max((off - axis * up).norm() * cos + up.abs() * sin);
+                    reach = reach.max(far);
                     let (f, res) = (form.f.value_at(t), conic_cone_residual(circle, cone, t));
                     let slack = f.error + res.error;
                     let (size, truth) = (f.value.abs(), res.value.abs());
@@ -106,6 +114,11 @@ fn a_conics_form_stands_between_its_floor_and_the_residual() {
                             f.value, res.value, form.floor
                         ));
                     }
+                }
+                // The most over 64 points is within a hundredth of the turn's.
+                let most = 1.01 * reach.min(core::f64::consts::SQRT_2 * factor);
+                if form.per > most {
+                    wrong.push(format!("{case}: the length is {:e}, {most:e}", form.per));
                 }
             }
         }

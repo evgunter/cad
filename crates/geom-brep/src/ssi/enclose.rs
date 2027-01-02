@@ -474,7 +474,7 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
 /// width. On a box straddling `z ≈ 1` that is a width of ~0.8 m² where
 /// the true width is zero, which, divided by `2r` for a thin cylinder,
 /// makes the enclosure so wide it can never exclude anything, and the
-/// exhaustiveness subdivision then refines the entire slab to the
+/// exhaustiveness subdivision then refines the entire box to the
 /// floor. Forming `w` first keeps that cancellation out of `|w|²`.
 /// Each component of `w` still subtracts two terms that share `q`, so it
 /// reads wider than its range: along an axis-aligned surface's axis it

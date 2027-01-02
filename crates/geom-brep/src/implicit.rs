@@ -947,14 +947,22 @@ pub fn conic_sphere_form<T: Real>(
 /// of degree two. Its zero set is the DOUBLE cone, the carrier
 /// [`implicit_residual`] states. It is not that residual: `Q = res·g`
 /// with `g = ρ cos α + |a|`, so `|F| = |Q|/L` is at most `|res|` everywhere
-/// and at least `min g / L` of it. `g²` lies between `m = cos²α·ρ² + a²`
-/// and `2m`, and `m` is of degree two as `Q` is, so its range over the
-/// turn ([`geom::ConicPoly::range_over_turn`]) bounds both: `L = √(2·max m)`,
-/// and [`ConicForm::floor`] is `√(min m)/L`. It vanishes where the carrier
+/// and at least `min g / L` of it. Two lengths bound `g`, and `L` is the
+/// lesser of them:
+///
+/// - `√(2·max m)`, `m = cos²α·ρ² + a²`, since `g²` lies between `m` and
+///   `2m`. It follows the conic down a slender cone, whose `g` is a small
+///   part of its distance from the apex;
+/// - the reach from the apex, `max √(ρ² + (h + r/k)²)`, since `g` is
+///   that distance times the sine of an angle. It is the lesser where the
+///   conic runs by the apex.
+///
+/// Each of `m` and that square is of degree two as `Q` is, so its range
+/// over the turn ([`geom::ConicPoly::range_over_turn`]) bounds it.
+/// [`ConicForm::floor`] is `√(min m)/L`. It vanishes where the carrier
 /// may reach the apex, where the cone's gradient does. On a carrier that
-/// lies on the cone `m` is `2cos²α·ρ²`, so the floor is the ratio of its
-/// least and greatest distance from the axis over `√2`, however slender the
-/// cone.
+/// lies on the cone it is at least the ratio of the carrier's least and
+/// greatest distance from the axis over `√2`, however slender the cone.
 #[must_use]
 pub fn conic_cone_form<T: Real>(conic: &dyn Conic<T>, cone: &geom::Cone<T>) -> ConicForm<T> {
     let (slope, held) = (cone.slope(), cone.held_point());
@@ -967,7 +975,11 @@ pub fn conic_cone_form<T: Real>(conic: &dyn Conic<T>, cone: &geom::Cone<T>) -> C
     let cos2 = cos_a.square();
     let q = canonical_form::cone(cos2, &wall, &axial2);
     let (least, greatest) = wall.times(cos2).sum(&axial2).range_over_turn();
-    let per = (T::from_f64(2.0) * greatest.max(T::zero())).sqrt();
+    let above = radius.divided(slope.get()).square();
+    let (_, far) = wall.sum(&above).range_over_turn();
+    let split = (T::from_f64(2.0) * greatest.max(T::zero())).sqrt();
+    let reach = far.max(T::zero()).sqrt();
+    let per = split.min(reach);
     ConicForm {
         f: q.divided(per),
         per,
