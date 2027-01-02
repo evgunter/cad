@@ -1034,7 +1034,10 @@ mod tests {
         let var = m.declare(VarKind::Text);
         let ab = m.write_text(var, "AB", &[None, None]);
         m.write_text(var, "ACB", &[Some(ab[0]), None, Some(ab[1])]);
-        assert_eq!(serde_json::to_string(m.log()).unwrap(), "PINNED");
+        assert_eq!(
+            serde_json::to_string(m.log()).unwrap(),
+            r#"[{"var":"1:df9b1c4b3ba2eb32"},{"char":"2:9e01b41de8fc0816"},{"char":"3:c6ce5c4a3cda0432"},{"char":"4:e1ba2eb773bf7cd1"}]"#
+        );
     }
 
     #[test]
