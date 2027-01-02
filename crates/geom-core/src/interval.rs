@@ -1492,7 +1492,7 @@ impl Real for Interval {
         (Self(self.0.sin()), Self(self.0.cos()))
     }
 
-    fn left_out(self) -> Self {
+    fn left_out(self, _: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
         self * Self::from_bounds(-1.0, 1.0)
     }
 
@@ -2081,6 +2081,18 @@ impl KinkJacobian for Interval {
         } else {
             Self(DInterval::nai())
         }
+    }
+
+    const ENCLOSES: bool = true;
+
+    fn swing(slope: Option<Self>, moves: Self) -> Self {
+        // A point zero is a number that stands still, whatever its slope.
+        if moves.is_certified() && moves.0.lo() == 0.0 && moves.0.hi() == 0.0 {
+            return Self::zero();
+        }
+        // A slope that is no number bounds nothing.
+        let slope = slope.filter(|s| s.is_certified());
+        slope.unwrap_or(Self(DInterval::entire())) * moves * Self::from_bounds(-1.0, 1.0)
     }
 
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
