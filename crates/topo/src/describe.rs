@@ -167,6 +167,10 @@ pub(crate) fn move_screw_statements<T: Decide + crate::props::AtRestPolicy>(
 /// operand, whose wall it is, and say one; where they say two nothing is
 /// restated, so no order of the edges or of the operands picks between them.
 ///
+/// The edge's certificate limits how far the value may move: the row is another
+/// place of the wall under the same curve, and its points slide along the helix
+/// by many times what the height changes, about 19 on an M6 thread.
+///
 /// # Errors
 ///
 /// [`describe_edges`]' of an edge whose statement is refused.
@@ -196,6 +200,8 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
                 .collect();
             let n = rows.len();
             // From an edge that is no row, so that no run is met in its middle.
+            // A loop of rows alone has none and is passed over, and would keep
+            // two values if it stated them.
             let Some(from) = rows.iter().position(|(_, row)| row.is_none()) else {
                 continue;
             };
@@ -218,16 +224,21 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut pass = crate::wedge_reach::Describing::of(body);
     for (edge, kept) in stated {
-        let curve = pass.proven_edge(edge).certified().cloned();
-        let Some(curve) = curve else { continue };
+        // `row_stated` read a row off each of these.
+        let Some(curve) = pass.proven_edge(edge).certified().cloned() else {
+            unreachable!("an edge that states a row has a certified curve")
+        };
         let mut description = curve.restated_description();
-        if let geom_brep::EdgeDescriptionSpec::Chart {
-            image: Some(image), ..
-        } = &mut description
-            && let geom_brep::Pcurve::IsoLine { line, .. } = &mut **image
-        {
-            line.value = kept;
-        }
+        let line = match &mut description {
+            geom_brep::EdgeDescriptionSpec::Chart {
+                image: Some(image), ..
+            } => match &mut **image {
+                geom_brep::Pcurve::IsoLine { line, .. } => line,
+                _ => unreachable!("an edge that states a row has a line for its image"),
+            },
+            _ => unreachable!("an edge that states a row is described on its chart"),
+        };
+        line.value = kept;
         let kind = curve.carrier().kind();
         pass.restate_edge(
             crate::policy_lane::KernelSite::SeamAtRest,
