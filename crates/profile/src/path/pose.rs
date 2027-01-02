@@ -1,10 +1,20 @@
 //! **Where a chain's tip stands, held from what the author wrote**
 //! (PATHS-DESIGN §2, "The state").
 //!
-//! Rounding in an outline does not grow with its length: each coordinate
-//! is the last written value and one sum of what the steps since have
-//! added to it. So a leg's displacement is rounded at its own size and not
-//! at the sketch's distance from its origin.
+//! An outline is rounded at the size of what its steps add, and not at
+//! where it stands: it is a cache of its program, whose written numbers
+//! fix its corners (DESIGN `[intent.stored]`). No step adds a rounding at
+//! the sketch's distance from its origin, or at an arc's radius. The means
+//! today:
+//!
+//! - each coordinate is the last number written there and one sum of the
+//!   displacements since ([`Place`]);
+//! - a swept arc's displacement is its chord, `2r·sin(θ/2)` along the
+//!   heading turned `θ/2`, and does not pass through the centre
+//!   (`verbs::tangent_arc_leg`);
+//! - a heading is turned as a ray at each turn, and never read off a sum
+//!   of the angles. A sum near π is rounded at π's size, and a nearly
+//!   level leg until a height divides that by its slope.
 //!
 //! The chain's vertices are stored rounded once ([`Place::point`]), and
 //! what is built between two vertices (a line's recorded chord, an arc's

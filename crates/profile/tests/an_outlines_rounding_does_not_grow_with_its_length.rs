@@ -1,5 +1,5 @@
-//! **Rounding in an outline does not grow with its length from what its
-//! author wrote** (PATHS-DESIGN §2, "The state"): a corner stands off the
+//! **An outline is rounded at the size of what its steps add, and not at
+//! where it stands** (`profile`'s `path::pose`): a corner stands off the
 //! one its written numbers fix by the rounding of storing it and of the
 //! displacements added since the last written number, and not by a
 //! rounding at the sketch's distance from its origin at every step.

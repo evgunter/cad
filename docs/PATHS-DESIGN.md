@@ -81,27 +81,10 @@ a more precise way to write the direction. A `line_to` may miss its ray
 by up to ε and be accepted (below), and `n` of them in a row all miss
 the one line, so a run cannot drift.
 
-**An outline is rounded at the size of what its steps add, and not at
-where it stands.** A corner stands off the one its written numbers fix by
-the rounding of the pieces drawn since the last written number, and of
-storing the corner once. No step on the way adds a rounding at the
-sketch's distance from its origin, or at an arc's radius. The means today:
-
-- the tip's position is held, per coordinate, as the last number written
-  there and the sum of the displacements since. A point, or a line until
-  a coordinate, writes it. A length or a swept arc adds to the sum. This
-  is a more precise way to write the position, as a run's line is of a
-  direction, and no verb reads which of the two a coordinate came by;
-- a swept arc's displacement is its chord, `2r·sin(θ/2)` along the
-  bearing turned `θ/2`. It does not pass through the centre;
-- the bearing is turned as a ray at each `.turn` and each swept arc, and
-  never read off a sum of the angles. A ray near the x axis keeps its
-  small slope to that slope's own last place, where a sum near π is
-  rounded at π's, and a nearly level leg until a height divides that by
-  the slope.
-
-What is drawn between two stored corners is read from them as stored: a
-line's direction, and an arc's centre and radius from its ends.
+The tip's position is held, per coordinate, as the last number written
+there and the sum of the displacements since. That is a more precise way
+to write the position, and no verb reads which of the two a coordinate
+came by.
 
 ### Directors
 
