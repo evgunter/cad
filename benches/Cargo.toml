@@ -143,12 +143,6 @@ harness = false
 [profile.bench]
 debug-assertions = false
 
-# `editor-core` comes in with the façade and no row calls it, so it is
-# compiled and not optimized: at the profile's opt 3 it was most of this
-# root's build. A row that evaluates a document has to drop this first.
-[profile.bench.package.editor-core]
-opt-level = 0
-
 # The root `clippy.toml` lists the doors that hand out a conic's centre
 # frame; the workspace arms that list for its production code only
 # (`scripts/gates/conic-centre-reads.sh`), and this root, a consumer

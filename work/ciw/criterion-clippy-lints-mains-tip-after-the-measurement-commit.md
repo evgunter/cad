@@ -29,5 +29,6 @@ The fix: put the clippy step before the commit step.
 
 ## Closed (2027-01-02, VIGIL)
 
-The clippy step now comes before the commit step, and a red there does not stop
-the measurement from being committed.
+The clippy step now goes back to the commit that was run before it lints. It stays
+after the commit step, so a job that runs out of time has still committed its
+measurement, as the nightly of that day did.

@@ -77,5 +77,5 @@ on each, and `full suite coverage` is green.
 Nightly 53253741203, the first with it: the builds took 96, 54 and 39 minutes,
 each at least 143 under the limit, and `full suite coverage` read all 36,327
 tests in every row. The suite took 3.2 hours from its first build to that check,
-where the night before took 5.8. The attribution retried its nine reds, each
-from the archive that holds it.
+where the night before took 5.8. The attribution retried nine of its ten reds,
+each from the archive that holds it.
