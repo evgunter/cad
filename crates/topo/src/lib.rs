@@ -340,6 +340,7 @@ pub(crate) mod pieced_arc;
 pub mod pieces;
 #[cfg(test)]
 mod pieces_dual_rows;
+mod plane_offsets;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;

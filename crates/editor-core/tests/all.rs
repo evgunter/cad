@@ -179,6 +179,8 @@ mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_selection_by_offset_reads_every_point.rs"]
+mod a_selection_by_offset_reads_every_point;
 #[path = "a_shell_certifies_over_a_box.rs"]
 mod a_shell_certifies_over_a_box;
 #[path = "a_shell_says_how_its_walls_end.rs"]
@@ -213,6 +215,8 @@ mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 mod aligned_overlap_quiets;
 #[path = "an_evaluation_reports_the_factor_it_needed.rs"]
 mod an_evaluation_reports_the_factor_it_needed;
+#[path = "an_offset_agrees_with_points_of_the_entity.rs"]
+mod an_offset_agrees_with_points_of_the_entity;
 #[path = "an_operation_belongs_to_what_it_reads.rs"]
 mod an_operation_belongs_to_what_it_reads;
 #[path = "asm1_identity_pins.rs"]

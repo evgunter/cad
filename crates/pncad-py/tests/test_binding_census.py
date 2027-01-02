@@ -776,7 +776,7 @@ BOUND_AS = {
     "AuthoredNode": "Node",
     # A name a formula reads that the document does not answer: Python
     # meets it as the `EvalError` the lowering raises (`Doc.eval`,
-    # `Doc.eval_count`, `GeomPred.plane_distance`), `unlowered_name`
+    # `Doc.eval_count`, `GeomPred.offset`), `unlowered_name`
     # or `var_kind_mismatch`.
     "NameFault": "EvalError.variant",
     # The lowering's refusal outside an edit (`Doc::lowered`): a name,
@@ -2478,7 +2478,7 @@ FAMILIES: dict[str, str] = {
 #: unchanged in what it measures: "a profile step whose argument is
 #: an EXPRESSION rather than a literal" — the door still blocking
 #: `plate_param` from scratch, and the one
-#: `GeomPred.plane_distance`'s comparand waits on. What changed is
+#: `GeomPred.offset`'s comparand waits on. What changed is
 #: that THAT residue is now a SIGNATURE rather than a missing name,
 #: so this census cannot see it and does not pretend to;
 #: `tests/test_north_star.py` executes a `Formula` against the arc and
@@ -2938,6 +2938,8 @@ NOT_BOUND = {
     "InterrogateError": SHAPE,
     "LeanSet": SHAPE,
     "LeanUnread": SHAPE,
+    "OffsetIs": SHAPE,
+    "OffsetUnread": SHAPE,
     "LineTarget": SHAPE,
     # The fourth arena key, joining the three above it in the same
     # bullet and for their reason: a validation refusal names a ring
@@ -4315,6 +4317,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::InBand": "SelectRefusal.reason",
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
+    "SelectRefusal::OffsetUnread": "SelectRefusal.reason",
     "SelectRefusal::LeanUnread": "SelectRefusal.reason",
     "SelectRefusal::TurnUnread": "SelectRefusal.reason",
     "SelectRefusal::NoTurnAsked": "SelectRefusal.reason",

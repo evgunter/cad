@@ -1065,6 +1065,11 @@ failure-output = "immediate-final"
 # The same module's marched and scalar rows (a cloud session's box, one at a time, scaled by the row above):
 #    0.9 s  editor-core::all a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar
 #    0.5 s  editor-core::all a_face_leans_against_a_pull::the_bounds_hold_the_marched_run
+# Offsets against points of cut primitives drawn without the kernel (a cloud session's box, beside others; the first two
+# on about four times the points and questions that they ask now):
+#     41 s  editor-core::all an_offset_agrees_with_points_of_the_entity::both_ends_hold_the_entitys_points
+#     25 s  editor-core::all an_offset_agrees_with_points_of_the_entity::the_atom_answers_as_the_points_do
+#   0.29 s  editor-core::all an_offset_agrees_with_points_of_the_entity::each_side_of_the_band_is_read_as_it_is
 # Every edge's turn against an angle measured round it at three stations (a cloud session's box, one at a time):
 #    1.2 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy
 #    1.0 s  editor-core::all an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out
@@ -8342,6 +8347,9 @@ not (
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::a_rounded_cubes_blends_lean_with_their_cap)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::the_bounds_hold_the_marched_run)) |
+  (binary_id(editor-core::all) & test(=an_offset_agrees_with_points_of_the_entity::both_ends_hold_the_entitys_points)) |
+  (binary_id(editor-core::all) & test(=an_offset_agrees_with_points_of_the_entity::the_atom_answers_as_the_points_do)) |
+  (binary_id(editor-core::all) & test(=an_offset_agrees_with_points_of_the_entity::each_side_of_the_band_is_read_as_it_is)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::fillets_and_a_ball)) |

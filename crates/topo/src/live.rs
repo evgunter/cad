@@ -1706,7 +1706,7 @@ mod tests {
     use crate::fixtures::pillow;
     use crate::source_walk::{CodeOnly, crate_sources, src_root, tokens};
     use geom_core::Tol;
-    use test_utils::source::{ItemBody, balanced_end, item_body};
+    use test_utils::source::{ItemBody, balanced_end, holds, item_body};
 
     /// `require_live`'s answer for `he` as an argument: the caller's
     /// stale key, under the role it was passed as.
@@ -2069,8 +2069,9 @@ mod tests {
                 saw_this_file = true;
                 continue;
             }
-            let Some(other) = code_where(&file, |text| needles.iter().any(|n| text.contains(n)))
-            else {
+            // `holds`, since a search written here runs at this harness's opt-level.
+            let may_build = |text: &str| needles.iter().any(|needle| holds(text, needle));
+            let Some(other) = code_where(&file, may_build) else {
                 continue;
             };
             for needle in needles {
