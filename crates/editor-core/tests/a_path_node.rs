@@ -22,7 +22,7 @@ use geom_core::{Interval, Tol};
 /// a line one long tangent out of it: the path ends at (4, 3).
 fn bent_steps() -> Vec<ProgramStep<editor_core::Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,
@@ -60,11 +60,11 @@ fn a_path_evaluates_to_its_chain_at_f64() {
     let Ok(v) = ev.usable(path) else {
         panic!("the path evaluates: {:?}", ev.stand(path));
     };
-    let ValuePayload::Path(chain) = &v.payload else {
+    let ValuePayload::Path(path) = &v.payload else {
         panic!("a path's value is a path, not {}", v.payload.kind_name());
     };
     assert_eq!(v.payload.kind_name(), "path");
-    let legs: Vec<_> = chain.legs().collect();
+    let legs: Vec<_> = path.chain.legs().collect();
     assert_eq!(legs.len(), 3, "a line, an arc and a line");
     let end = legs[2].to;
     assert!(
@@ -93,10 +93,10 @@ fn a_path_evaluates_at_the_interval_lane_holding_the_f64_chain() {
     let Ok(v) = ev.usable(path) else {
         panic!("the path evaluates at the lane: {:?}", ev.stand(path));
     };
-    let ValuePayload::Path(chain) = &v.payload else {
+    let ValuePayload::Path(path) = &v.payload else {
         panic!("a path's value is a path, not {}", v.payload.kind_name());
     };
-    let legs: Vec<_> = chain.legs().collect();
+    let legs: Vec<_> = path.chain.legs().collect();
     assert_eq!(legs.len(), 3, "the lane replays the f64 record");
     let holds = |x: Interval, want: f64| x.lo() <= want + 1e-12 && want - 1e-12 <= x.hi();
     let end = legs[2].to;
@@ -248,11 +248,11 @@ fn a_path_chain_that_closes_is_held_and_refused_when_evaluated() {
 #[test]
 fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
     let director = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     let fillet = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,
@@ -304,7 +304,7 @@ fn a_path_drawn_on_a_frame_refuses() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &block.into(),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let drawn = Node::Path(ProfileProgram {

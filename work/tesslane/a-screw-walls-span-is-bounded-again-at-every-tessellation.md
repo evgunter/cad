@@ -12,7 +12,9 @@ cost: E
 
 `geom_brep::patch_bound::chart_sups` holds a spline wall's cell bounds for the
 process, so an edit pays only for the walls that it changed. A wall that a
-screw sweeps does not go through it: `mesh::nurbs_cert::screw_cell_bounds`
+screw sweeps from a curved section does not go through it (one from a straight
+section is bounded in closed form, by `mesh::nurbs_cert::straight_grid`):
+`mesh::nurbs_cert::screw_cell_bounds`
 bounds the wall's one span with `patch_bound::screw_cells`, which forms whole
 cells, area and balls included, at every tessellation. It is one span and not
 the whole wall, so it costs far less than a held wall did. It was not timed.

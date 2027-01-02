@@ -5,24 +5,21 @@ should a profile that is part straight and part curved.
 
 ## Order
 
-All five are on main (PRs 10667, 10694, 10577 with 10979, 10888 and 11021).
-What is left at P1 is `tier-3-passes-a-fold-once-its-edge-is-cut-there`.
+The match, the walls that come to a point, `wrap`, the mixed seam and the
+Loft tool's row are on main, and so is tier 3's question about a fold that
+is cut (PR 12133). What is left at P1:
 
-1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
-   as a required field, with `in_order` and `struts`.
-2. `open-rim-end-corner-of-a-partial-revolve-does-not-classify` (P0, M).
-   Klein wall 2, in the blend's corner reader. No loft code.
-3. The walls whose rim on one section is a point, and then `wrap`, which
-   needs 1. What it still refuses is
-   `a-wrapped-loft-needs-walls-whose-rim-is-one-point`, now in the tail.
-4. `the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
-   (P1, H, design). Weighed by designers, then an `[ev]` PR. `in_order`
-   and `struts` both make twisted walls, so the answer binds 1's bodies.
-5. `the-loft-tool-has-no-row-for-the-match` (closed). The viewer's row,
-   after 1.
+1. Two turns of one edge closer than a thousandth of it (PR 12204, in
+   review). The reader finds each, or refuses.
+2. `a-loft-cannot-end-at-a-point` (H): Ev approved the design (PR 12194).
+   One lane builds it as two PRs, the kernel on `loftmatch/loft-tip` and
+   then the document, Python and the Loft tool on
+   `loftmatch/loft-tip-document`. EMBEDGATE mends the embedding question for
+   such lofts.
 
-`a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
-waits on NEWVERBS's helix sweep (PR 10203 settled its design).
+Then the track is handed back, and what is left of the tail is moved to the
+programs whose ground it is on, so that no program stays open for a few rows
+at P2 and below (Ev, in chat).
 
 No cut is relayed between sections any more. Whether two sides are
 parallel under the band is `wrap`'s to decide.

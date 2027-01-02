@@ -69,6 +69,9 @@ enum Node {
     /// A search that meets a reading that is no number where the place is within
     /// `thr`, and goes past it to what comes next.
     Poisoned(Place, f64, Box<Node>),
+    /// A reading whose margin is no number where the first place is within `thr`,
+    /// as a division over a box that holds zero, and else the second place read.
+    Lost(Place, f64, Place),
 }
 
 /// What a scalar needs beside `Decide`: a place, and whether a limit stands.
@@ -224,6 +227,16 @@ fn read<T: Lane>(p: T, node: &Node) -> Read {
             }
             read(p, next)
         }
+        Node::Lost(near, thr, at) => {
+            if p.near(*near, *thr) {
+                let none = Margin::of(T::from_f64(f64::NAN));
+                let read = decide_k(StandIn::Reading, none, band());
+                assert!(read.is_err(), "{read:?}");
+                Rung::InBand("no number")
+            } else {
+                decide(p, *at)
+            }
+        }
     }
 }
 
@@ -273,8 +286,10 @@ fn run<T: Lane>(p: T, ladders: &[Vec<Node>]) -> (Said, Recorded, Vec<bool>) {
     (said, bracket.finish(), each)
 }
 
-/// What the driver makes of a leaf (`editor_core::drive::classify_replay`, a
-/// node that built or failed typed).
+/// What the driver makes of a leaf: a copy of
+/// `editor_core::drive::classify_replay` for one node that built or failed
+/// typed, which this crate cannot call. A change of the driver's rule changes it
+/// here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Verdict {
     Certified,
@@ -290,48 +305,13 @@ fn classify(leaf: &(Said, Recorded, Vec<bool>), witness: &(Said, Recorded, Vec<b
             Verdict::Split
         };
     }
-    let same = leaf.1.verdicts == witness.1.verdicts && leaf.1.marks == witness.1.marks;
-    if same && leaf.0 != Said::Refused {
-        return Verdict::Certified;
-    }
-    if leaf.0 == Said::Refused || first_is_unread(&leaf.1, &witness.1) {
+    if leaf.0 == Said::Refused || leaf.1.left_open().any() {
         return Verdict::Split;
     }
+    if leaf.1.verdicts == witness.1.verdicts && leaf.1.marks == witness.1.marks {
+        return Verdict::Certified;
+    }
     Verdict::Refused
-}
-
-/// Whether the records first differ at a candidate the leaf left unread
-/// (`editor_core::resolve::compare`).
-fn first_is_unread(leaf: &Recorded, witness: &Recorded) -> bool {
-    #[derive(Clone, Copy, PartialEq, Debug)]
-    enum Step {
-        V(geom_core::k_stats::Verdict),
-        M(geom_core::k_stats::Site, MarkItem),
-    }
-    let walk = |r: &Recorded| {
-        let mut out = Vec::new();
-        let mut marks = r.marks.iter().peekable();
-        for (k, v) in r.verdicts.iter().enumerate() {
-            while let Some(m) = marks.next_if(|m| m.before <= k) {
-                out.push(Step::M(m.site, m.item));
-            }
-            out.push(Step::V(*v));
-        }
-        out.extend(marks.map(|m| Step::M(m.site, m.item)));
-        out
-    };
-    let (l, w) = (walk(leaf), walk(witness));
-    let at = (0..l.len().max(w.len())).find(|&i| l.get(i) != w.get(i));
-    let named = |s: Option<&Step>| match s {
-        Some(Step::M(_, MarkItem::Named(read, pair))) => Some((*read, *pair)),
-        _ => None,
-    };
-    let Some(at) = at else { return false };
-    match (named(l.get(at)), named(w.get(at))) {
-        (Some((read, q)), Some((_, p))) => q <= p && read == CandidateRead::Unread,
-        (Some((read, _)), None) => read == CandidateRead::Unread,
-        _ => false,
-    }
 }
 
 fn place(d: &mut Draw) -> Place {
@@ -368,6 +348,7 @@ fn node_of(d: &mut Draw, depth: usize, kinds: &[usize]) -> Node {
             let next = Box::new(node_of(d, 0, &[next]));
             Node::Poisoned(place(d), d.pick(&[1.0, 10.0]), next)
         }
+        12 => Node::Lost(place(d), d.pick(&[1.0, 10.0]), place(d)),
         _ => Node::At(place(d)),
     }
 }
@@ -433,10 +414,7 @@ fn fuzz_of(seed: u64, n: usize, depth: usize, rows: &[usize], kinds: &[usize]) -
         if leaf.0 == Said::Refused && witness.0 != Said::Refused {
             count.parted[verdict as usize] += 1;
         }
-        let open = !leaf.1.escalations.is_empty()
-            || leaf.0 == Said::Refused
-            || (leaf.1.marks.iter())
-                .any(|m| matches!(m.item, MarkItem::Named(CandidateRead::Unread, _)));
+        let open = leaf.0 == Said::Refused || leaf.1.left_open().any();
         if verdict != Verdict::Certified && open {
             continue;
         }
@@ -495,6 +473,19 @@ fn poisoned() {
     assert!(split > 1_000, "{c:?}");
 }
 
+/// **A rung that a box reads as no number and some member decides** certifies no
+/// box falsely. Red where a box passes a rung kept on such a reading, which
+/// [`poisoned`] is not: there no answer turns on it.
+#[test]
+fn lost() {
+    let c = fuzz_of(6, 8_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 12, 12, 12]);
+    show("lost", &c);
+    assert_eq!((c.falsely, c.wrong), (0, 0));
+    let [certified, refused, split] = c.parted;
+    assert_eq!((certified, refused), (0, 0), "{c:?}");
+    assert!(split > 1_000, "{c:?}");
+}
+
 /// The same of ladders whose rungs read ladders and questions. The first two
 /// rows below are the shapes that it found: 7 of 1,000,000 draws.
 #[test]
@@ -505,17 +496,15 @@ fn nested() {
     assert!(c.certified > 10_000, "{c:?}");
 }
 
-/// **Two or three ladders in a row certify some boxes falsely**, all of them by
-/// [`a_ladder_open_in_the_box_and_its_witness_is_certified_past`]: no name of one
-/// ladder is ever taken for another's.
-/// `work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`
-/// is to bring the count to none.
+/// **Two or three ladders in a row certify no box falsely**: a ladder left open
+/// on no margin is named, and the name splits the leaf whatever its witness
+/// holds. Red where two records that are open alike certify.
 #[test]
 fn in_a_row() {
     let c = fuzz(3, 30_000, 0, &[2, 3]);
     show("in a row", &c);
-    assert_eq!(c.crossed, 0);
-    assert!(c.falsely > 0, "cured, with its work row: {c:?}");
+    assert_eq!((c.falsely, c.crossed), (0, 0), "{c:?}");
+    assert!(c.certified > 0, "{c:?}");
 }
 
 fn at(c: f64, k: f64) -> Place {
@@ -555,22 +544,18 @@ fn a_rung_whose_question_met_a_limit_is_not_passed() {
     assert!(got.0 != Verdict::Certified || got.1 == got.2, "{got:?}");
 }
 
-/// **A ladder open on one rung in the box and in its witness**, and the next
-/// one answers (`topo::stands::ladder_agreeing`): the two records are equal, so
-/// the leaf certifies, and a member decides the first ladder otherwise. *Not
-/// yet* cured ([`in_a_row`] names the work row).
+/// **A ladder open on one rung in the box and in its witness splits the
+/// leaf**, though the next one answers (`topo::stands::ladder_agreeing`) and
+/// the two records are equal: a member decides the first ladder otherwise.
 #[test]
-fn a_ladder_open_in_the_box_and_its_witness_is_certified_past() {
+fn a_ladder_open_in_the_box_and_its_witness_splits_the_leaf() {
     let first = vec![
         Node::Pass,
         Node::Limit(Kind::Blocked, at(0.5, 1.0), at(12.0, 0.0), 1.0),
     ];
     let next = vec![Node::At(at(-12.0, 0.0)), Node::Pass];
     let got = read_at(&[first, next], 10.0, -10.0);
-    assert!(
-        got.0 == Verdict::Certified && got.1 != got.2,
-        "cured: {got:?}"
-    );
+    assert!(got.0 == Verdict::Split && got.1 != got.2, "{got:?}");
 }
 
 /// **A rung kept in band on nothing at all** (`Refusal::InBand`, a walk no ray

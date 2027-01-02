@@ -40,7 +40,7 @@ use crate::common;
 use std::f64::consts::FRAC_PI_2;
 
 use common::asm;
-use pncad::document::{DocumentId, Frame, ProfileDoc, RecipeNodeId};
+use pncad::document::{DocumentId, ProfileDoc, RecipeNodeId};
 use pncad::geom_core::{Point3, Tol};
 use pncad::select::face_frame;
 use pncad::workspace::Workspace;
@@ -83,7 +83,7 @@ fn r1_the_minted_mate_reads_the_parts_own_faces_under_a_rotated_placement() {
     // or what a mate solves, so a rotated instance can only be arranged
     // from outside. (A finding in its own right; here it is just why this
     // fixture exists.)
-    let rotated = Frame::rotate_then_translate(
+    let rotated = pncad::document::rotate_then_translate(
         [0.0, 0.0, 1.0],
         FRAC_PI_2,
         [-0.05, 0.04, 0.0],
@@ -212,12 +212,13 @@ fn r1_a_rotated_probe_is_drawn_picked_and_reported_in_world() {
     // world x ∈ [0.06, 0.08], y ∈ [0, 0.02] before the probe; the turn
     // sends (x, y) ↦ (−y, x), and the shift moves it to a fresh spot.
     let shift = [0.20, -0.10, 0.0];
-    let probe = Frame::rotate_then_translate([0.0, 0.0, 1.0], FRAC_PI_2, shift, common::band())
-        .expect("a literal axis has a definite direction");
+    let probe =
+        pncad::document::rotate_then_translate([0.0, 0.0, 1.0], FRAC_PI_2, shift, common::band())
+            .expect("a literal axis has a definite direction");
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     let outcome = session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: asm::where_b_stood(probe),
+        frame: asm::where_b_stood(probe).into(),
     });
     assert!(
         outcome.refusal.is_none(),
@@ -234,7 +235,7 @@ fn r1_a_rotated_probe_is_drawn_picked_and_reported_in_world() {
         asm::POST_B_AT[1] + s / 2.0,
         asm::POST_HEIGHT,
     );
-    let drawn = probe.affine().transform_point(unmoved_centre);
+    let drawn = probe.to_affine().transform_point(unmoved_centre);
 
     // The scene draws it there.
     let scene = index.scene_for(&view).expect("a scene builds");
@@ -319,7 +320,7 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: asm::where_b_stood(Frame::translation([0.05, 0.0, 0.0])),
+        frame: asm::where_b_stood(editor_core::test_support::shift([0.05, 0.0, 0.0])).into(),
     });
     session.perform(SessionOp::CommitFreeMove { node: bench.post_b });
     session.perform(SessionOp::SetBodyOn {
@@ -610,7 +611,7 @@ fn r1_the_probe_gestures_order_and_identity_edges() {
     for op in [
         SessionOp::PreviewFreeMove {
             node: bench.post_a,
-            frame: Frame::translation([0.01, 0.0, 0.0]),
+            frame: editor_core::test_support::shift([0.01, 0.0, 0.0]).into(),
         },
         SessionOp::CommitFreeMove { node: bench.post_a },
         SessionOp::CancelFreeMove,
@@ -640,7 +641,7 @@ fn r1_the_probe_gestures_order_and_identity_edges() {
     // where the document draws it" must not leave a marked part.
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_a,
-        frame: Frame::IDENTITY,
+        frame: pncad::geom_core::RigidMotion::identity().into(),
     });
     session.perform(SessionOp::CommitFreeMove { node: bench.post_a });
     assert!(
@@ -669,7 +670,7 @@ fn r1_the_probe_gestures_order_and_identity_edges() {
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: Frame::translation([0.03, 0.0, 0.0]),
+        frame: editor_core::test_support::shift([0.03, 0.0, 0.0]).into(),
     });
     let outcome = common::perform_in_one_change(
         &mut session,

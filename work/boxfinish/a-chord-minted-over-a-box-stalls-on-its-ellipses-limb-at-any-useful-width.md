@@ -2,7 +2,7 @@
 id: a-chord-minted-over-a-box-stalls-on-its-ellipses-limb-at-any-useful-width
 kind: issue
 title: A cut's chord whose ellipse crosses a wall's seam is refused over any box wider than about eps, on SectionLimbRead::HullSup
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P2
 cost: M

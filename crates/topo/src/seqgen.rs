@@ -40,9 +40,9 @@
 //!   **Scoped to the catalog on purpose**, because the crate has other
 //!   shell-minting doors and they are not this walk's: the boolean
 //!   pipeline's combine step inserts a whole operand's shells into the
-//!   destination (`crate::boolean::combine`) and `insert_void`
+//!   destination (`crate::graft`) and `insert_void`
 //!   transplants a cavity's shells into an existing solid
-//!   (`crate::boolean::voids`). Neither is an Euler surgery or a
+//!   (`crate::voids`). Neither is an Euler surgery or a
 //!   structural mutator over one body, which is what this catalog
 //!   enumerates sites for.
 //! - [`apply`] — execute a choice (coordinates for the vertex-minting

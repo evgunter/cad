@@ -42,10 +42,10 @@ use crate::shared::tol::band;
 
 /// The 45° cone about `z`, its apex at the origin.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+    ))
 }
 
 /// The plane `x = 0`, which cuts [`cone`] in two rulings through the apex.

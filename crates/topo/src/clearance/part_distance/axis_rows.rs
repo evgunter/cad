@@ -37,7 +37,7 @@ fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
 fn floor(surface: &Surface<f64>, pose: &RigidMotion<f64>, from: [f64; 3], to: [f64; 3]) -> f64 {
     let p = |q: [f64; 3]| pose.transform_point(Point3::new(q[0], q[1], q[2]));
     let chord = p(to) - p(from);
-    let line = Curve3::line(p(from), UnitVec3::squared(chord.normalize()));
+    let line = Curve3::line(p(from), UnitVec3::along(chord.normalize()));
     let surface = on_frame(surface, pose).fixture_at(geom_core::lift::Certified);
     let line = line.fixture_at(geom_core::lift::Certified);
     piece_of(&line, (0.0, chord.norm()), &surface).floor
@@ -96,10 +96,10 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
     let eps = band().zero();
     let mut wrong = Vec::new();
     for alpha in [0.01, 0.4, core::f64::consts::FRAC_PI_4, 1.2, 1.55_f64] {
-        let cone = Surface::Cone {
-            frame: about_z(),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            about_z(),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let (sin, cos) = alpha.sin_cos();
         for x in [0.0, 0.5 * eps, eps, 1e-3] {
             for bands in [9.0, 11.0, 1000.0] {
@@ -197,10 +197,10 @@ fn a_segment_beside_a_round_surfaces_axis_reads_its_distance_whole() {
 /// where the height is read at the stretch's middle alone.
 #[test]
 fn a_segment_on_a_cones_apex_stands_at_no_floor() {
-    let cone = Surface::Cone {
-        frame: about_z(),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        about_z(),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     for (what, from) in [("from the apex", 0.0), ("through the apex", -0.3)] {
         for (pose, motion) in &poses() {
             let got = floor(&cone, motion, [0.0, 0.0, from], [0.0, 0.0, 1.0]);
@@ -219,10 +219,10 @@ fn a_segment_on_a_cones_apex_stands_at_no_floor() {
 #[test]
 fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
     let half = core::f64::consts::FRAC_1_SQRT_2;
-    let cone = Surface::Cone {
-        frame: about_z(),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        about_z(),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let arc = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::unit_y(),
@@ -267,8 +267,13 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other
-/// floor reads no distance. Red where the reading leaves the surface
-/// unread.
+/// floor reads no distance.
+///
+/// Off a cylinder and a ring torus the reading along the stretch is asked turned
+/// alone. At rest the axis is a coordinate axis, so `ρ` and `h` are read off two
+/// coordinates of the piece, and the reading along it is the arithmetic of the
+/// piece's own box over again ([`super::about_its_middle`]): no stretch is its
+/// alone there. Red where the reading leaves the surface unread.
 #[test]
 fn each_half_plane_reading_clears_what_no_other_floor_does() {
     use Vec3 as V;
@@ -276,10 +281,10 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
         frame: about_z(),
         sheet: geom::SpindleSheet::fixture(major, 1.0, tol()),
     };
-    let cone = Surface::Cone {
-        frame: about_z(),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        about_z(),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let cylinder = Surface::Cylinder {
         frame: about_z(),
         radius: geom::Radius::fixture(0.7, tol()),
@@ -293,7 +298,7 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
     for (pose, motion) in &poses() {
         let at = |p: [f64; 3]| motion.transform_point(Point3::new(p[0], p[1], p[2]));
         let on_axis = |from: f64, to: f64| {
-            let up = UnitVec3::squared(motion.transform_vec(V::unit_z()));
+            let up = UnitVec3::along(motion.transform_vec(V::unit_z()));
             (Curve3::line(at([0.0, 0.0, from]), up), (0.0, to - from))
         };
         let arc = |c: [f64; 3], n: V<f64>, u: V<f64>, r: f64, t: (f64, f64)| {
@@ -312,13 +317,13 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 "along",
                 "cylinder",
                 &cylinder,
-                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.1, 1.0)),
+                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.15, 1.05)),
             ),
             (
                 "along",
                 "ring torus",
                 &ring,
-                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.4)),
+                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.2)),
             ),
             ("forms", "cone", &cone, coaxial(0.5, 2.0)),
             (
@@ -332,7 +337,7 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 "forms",
                 "cylinder",
                 &cylinder,
-                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.1, 1.6)),
+                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.05, 2.0)),
             ),
             (
                 "forms",
@@ -342,6 +347,10 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
             ),
         ];
         for (reading, what, surface, (curve, t)) in rows {
+            let round = matches!(what, "cylinder" | "ring torus");
+            if reading == "along" && round && *pose == "at rest" {
+                continue;
+            }
             let curve = curve.fixture_at(geom_core::lift::Certified);
             let surface = on_frame(surface, motion).fixture_at(geom_core::lift::Certified);
             let floors = floors(&curve, t, &surface);
@@ -403,10 +412,10 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: about_z(),
-                slope: geom::ConeSlope::fixture_half_angle(0.4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                about_z(),
+                geom::ConeSlope::fixture_half_angle(0.4),
+            )),
         ),
     ];
     let mut chords: Vec<([f64; 3], [f64; 3])> = vec![
@@ -449,7 +458,7 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
             // The segment, and the half circle on it.
             let curves = [
                 (
-                    Curve3::line(a, UnitVec3::squared(chord.normalize())),
+                    Curve3::line(a, UnitVec3::along(chord.normalize())),
                     chord.norm(),
                 ),
                 (

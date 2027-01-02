@@ -92,13 +92,13 @@ fn named(
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| is(&name.path[0]));
+        .find(|name| is(&fixture::unmarked(name).path[0]));
     found.expect("the entity is drawn")
 }
 
 fn end_cap(doc: &ProfileDoc, opts: &EvalOptions, at: RecipeNodeId) -> StableName {
     named(doc, opts, at, |seg| {
-        matches!(seg, RoleSeg::Cap(CapEnd::End))
+        matches!(seg, RoleSeg::Cap(CapEnd::End, _))
     })
 }
 
@@ -195,7 +195,7 @@ fn a_copy_rounded_through_a_union_is_deleted(apart: bool) {
     let mut store = PartStore::new();
     let part = store.insert(block(empty("pin", false)).0, Tol::witness());
     let (doc, plate) = block(empty("host", apart));
-    let at = editor_core::Frame::translation([4.0, 0.0, 0.0]);
+    let at = editor_core::test_support::shift([4.0, 0.0, 0.0]);
     let (doc, stood) = fixture::in_world(doc, plate, &at);
     let (doc, copy) = insert(doc, fixture::mated_instance(part));
     let (doc, union) = insert(
@@ -321,8 +321,6 @@ fn a_repoint_says_what_it_strands(apart: bool, onto_the_copy: bool) {
 
 /// A placement of `from` with a fillet on an edge of it, handed `to`:
 /// whether the edit says the fillet's edge strands is whether it fails.
-/// Where the host's name is now read in the copy, only the part can say
-/// whether it has one alike, so the notice is given and says that.
 fn a_repoint_is_said(
     doc: ProfileDoc,
     (from, to): (RecipeNodeId, RecipeNodeId),
@@ -339,7 +337,7 @@ fn a_repoint_is_said(
             &DocEdit::SetParam {
                 node: stood,
                 slot: SlotId::Operand(OperandSlot::Source),
-                value: SlotValue::Read(Operand::source(BodyRead::plain(Operand::output(to, 0)))),
+                value: SlotValue::from(Operand::source(BodyRead::plain(Operand::output(to, 0)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -356,11 +354,8 @@ fn a_repoint_is_said(
     let failed = fixture::run(&applied.doc, opts)
         .node_error(fillet)
         .is_some();
-    let into_a_part = matches!(doc.node(to), Some(Node::InstantiatePart { .. }));
-    match into_a_part {
-        true => assert_eq!(took, [Took::IntoPart], "said, and on what it hangs"),
-        false => assert_eq!(!took.is_empty(), failed, "said stranded, and failed"),
-    }
+    assert!(failed, "no name of one is a name of the other");
+    assert_eq!(took, [Took::Reach], "said stranded, and failed");
     assert_eq!(reopened(&applied.doc).map(drop), Ok(()));
 }
 
@@ -404,7 +399,7 @@ fn a_crossing_onto_a_copy_inlines(apart: bool) {
             &doc,
             &opts,
             at,
-            |seg| matches!(seg, RoleSeg::Cap(cap) if *cap == end),
+            |seg| matches!(seg, RoleSeg::Cap(cap, _) if *cap == end),
         );
         editor_core::SitedFace::new(at, editor_core::FaceName::new(name).unwrap())
     };
@@ -450,7 +445,7 @@ fn a_crossing_onto_a_copy_inlines_ids_apart() {
 fn an_unsited_rebind_leaves_a_copys_paint(apart: bool) {
     let (doc, plate, copy, opts) = host(apart);
     let start = named(&doc, &opts, plate, |seg| {
-        matches!(seg, RoleSeg::Cap(CapEnd::Start))
+        matches!(seg, RoleSeg::Cap(CapEnd::Start, _))
     });
     let (of_plate, of_copy) = (end_cap(&doc, &opts, plate), end_cap(&doc, &opts, copy));
     let doc = painted(painted(doc, plate, of_plate.clone()), copy, of_copy.clone());
@@ -491,7 +486,11 @@ fn a_copys_paint_outlives_a_failed_feature_of_the_hosts() {
     let doc = fixture::assemble_world_copies(doc);
     let opts = with_resolver(store);
     let cap = end_cap(&doc, &opts, copy);
-    assert_eq!(cap.node, plate, "the premise: the ids collide");
+    assert_eq!(
+        fixture::unmarked(&cap).node,
+        plate,
+        "the premise: the ids collide"
+    );
     let doc = painted(doc, copy, cap);
     let flat: Edit = DocEdit::SetParam {
         node: plate,
