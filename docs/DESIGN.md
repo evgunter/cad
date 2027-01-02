@@ -2544,7 +2544,9 @@ content, at what it costs from nothing.
 
 **How long a run may take is its caller's to say**, by stopping it or by
 stating a total of work. Either leaves the run unfinished and refuses
-nothing ([engineering], Cancelation).
+nothing ([engineering], Cancelation). To judge that, the caller has to
+tell a long run from a stuck one, so a run says how far it has come
+after each operation: what is settled, and what is still to do.
 
 *Today's means:* one for an operation on intervals, two for a test of a
 number against the tolerance, and at least one for each round of a search;
@@ -2554,15 +2556,18 @@ on the machine that it was measured on.
 *Not yet:* each cap is still a constant of its own, in its search's own
 steps. A stop is heard only between a document's nodes
 (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`),
-and no caller can state a total. The offset surface's fit is the one
-question whose caps read the factor and whose refusal says that a cap was
-reached. The other caps
-are constants: some refuse by a name of their own, and some leave a
-question undecided for the caller to refuse or to read another way. Some
-of them can still move an answer once spent, or may:
-`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md` ("What the
-reading finds") keeps the list, as far as it is read. Among them is the
-reading of an edge's contact, which the check at rest passes undecided
+and no caller can state a total. A drive over a box and a Monte Carlo
+run say nothing of how far they have come until they end
+(`work/scalar/a-drive-over-a-box-says-nothing-until-it-ends.md`). The
+offset surface's fit is the one question whose caps read the factor and
+whose refusal says that a cap was reached. The other caps are constants:
+some refuse by a name of their own, and some leave a question undecided
+for the caller to refuse or to read another way. Some of them can still
+move an answer once spent, or may:
+`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md` ("What
+the reading finds") keeps the list, as far as it is read. Among them is
+the reading of an edge's contact, which the check at rest passes
+undecided
 (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
 
 **Every public mutation path preserves tier 1, checked at every
