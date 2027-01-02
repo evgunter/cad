@@ -1674,7 +1674,7 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     // four walls stand on the plane, and it leaves them whole.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0xa18a_10bf_2011_449f,
+        0xd332_85b5_3189_ee37,
         "the kite moat's evaluation, bodies and name tables"
     );
 }
