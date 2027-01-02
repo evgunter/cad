@@ -309,3 +309,5 @@ PR 12452 (an ellipse corner over a box is asked of its spans first): letter M, t
 PR 12452: byte 20, 2027-01-02T13:11:23Z, arm OO. Protocol 1a8bbd3642. R1 lane r1, R2 lane h8, local agents.
 
 PR 12453 (a bound left out of a dual carries its rate; P1): letter M, tier single, one Opus reviewer (s6), no draw. Frozen head 651cfbf8bd. 2027-01-02T13:44Z
+
+PR 12459 (a spheroid against a plane wherever a sphere, piece 3): letter H, tier **dual**, as the dispatch said; logged 2027-01-02T14:38:40Z, before any draw. Frozen head d4309f4aaa, base main at dd113ab36e.
