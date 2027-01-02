@@ -60,6 +60,8 @@ mod a_blend_section_is_a_shared_row_of_its_bands;
 mod a_cap_reached;
 #[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
 mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
+#[path = "a_conic_crosses_a_spheroid.rs"]
+mod a_conic_crosses_a_spheroid;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_conics_bound_off_a_plane_holds_over_its_span.rs"]
@@ -100,6 +102,8 @@ mod a_sections_curve_rests_on_its_class;
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
 mod a_sphere_face_reads_no_datum_at_a_lever;
+#[path = "a_spheroid_face_carries_its_rates.rs"]
+mod a_spheroid_face_carries_its_rates;
 #[path = "a_spheroid_face_measures_its_closed_form.rs"]
 mod a_spheroid_face_measures_its_closed_form;
 #[path = "a_spheroid_face_with_an_edge_aslant.rs"]

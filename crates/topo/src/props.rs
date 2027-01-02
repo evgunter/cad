@@ -109,8 +109,9 @@ pub struct MassProperties<T: Real> {
     pub closed: Mass<T>,
     /// The quadrature faces' certified enclosures summed; `None` where
     /// every face took a closed form. Always `None` at a dual, which has no
-    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a face that needs one
-    /// refuses there, and no volume leaves it out.
+    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a spheroid's face is
+    /// in [`Self::closed`] there, by its edges' own rule, and any other that
+    /// needs one refuses, so no volume leaves it out.
     pub quadrature: Option<Mass<Interval>>,
     /// The signed volume as a number to report (m³): each face's value,
     /// or its enclosure's midpoint, summed in the walk's order. `NaN`
