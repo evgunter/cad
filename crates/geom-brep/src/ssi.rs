@@ -2603,6 +2603,13 @@ impl SpaceSearch {
     }
 }
 
+/// The box and the feature extent that a branch marched over `ball` is
+/// certified on.
+pub(crate) fn searched_over(ball: impl Into<crate::SectionDomain<f64>>) -> (Box3, f64) {
+    let search = SpaceSearch::over(ball);
+    (search.cube(), search.scale.extent)
+}
+
 /// `Some(x)` when `x` is not a positive finite number.
 fn positive_finite(x: f64) -> Option<f64> {
     (!(x.is_finite() && x > 0.0)).then_some(x)

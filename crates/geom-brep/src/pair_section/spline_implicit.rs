@@ -141,8 +141,8 @@ use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 use super::cells;
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, JoinedEnds, NodeEnd,
-    NodeSet, PairPose, PairSection, PairSide, SectionComponent, SectionJoint, SectionNode, SpanEnd,
-    SsiLaneOf, Unjoined, node_joined,
+    NodeSet, NodeSides, PairPose, PairSection, PairSide, SectionComponent, SectionJoint,
+    SectionNode, SpanEnd, SsiLaneOf, Unjoined, node_joined,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
@@ -1502,7 +1502,7 @@ fn placed_nodes(
             point: f.point,
             normal: f.normal,
             lines: f.lines,
-            above: Some(if f.wall_above {
+            sides: NodeSides::Alternate(if f.wall_above {
                 pose.wall_side()
             } else {
                 pose.wall_side().other()

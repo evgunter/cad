@@ -1463,7 +1463,9 @@ fn listed<T: Decide>(
             ClassCarrier::General | ClassCarrier::Fitted(_) => {
                 return Err(answer(ValueAnswer::GeneralRung));
             }
-            ClassCarrier::Tangent(_) | ClassCarrier::Unminted(NoCarrier::Tangent) => {
+            ClassCarrier::Tangent(_)
+            | ClassCarrier::Touching { .. }
+            | ClassCarrier::Unminted(NoCarrier::Tangent) => {
                 return Err(SectionVerdict::Tangent);
             }
             &ClassCarrier::Unminted(why) => return Err(answer(ValueAnswer::Unminted(why))),
@@ -1637,6 +1639,11 @@ fn continuing<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
     let components = carried.components();
+    // The surfaces are tangent along an arc of their section, which the
+    // edge moved with them may run along.
+    if (0..components.len()).any(|k| carried.touches(k)) {
+        return Ok(Err(SectionVerdict::Tangent));
+    }
     let quarter = (span.1 - span.0) / T::from_f64(4.0);
     let mut picked: Option<(usize, bool)> = None;
     for k in 1..4 {

@@ -627,6 +627,8 @@ mod an_edge_running_past_a_face_reads_its_crossings;
 mod an_edges_image_on_a_spline_wall_is_made_once;
 #[path = "an_edges_record_follows_a_parted_face.rs"]
 mod an_edges_record_follows_a_parted_face;
+#[path = "an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch.rs"]
+mod an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch;
 #[path = "an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid.rs"]
 mod an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid;
 #[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]

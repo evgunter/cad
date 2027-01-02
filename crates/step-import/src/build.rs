@@ -2114,6 +2114,7 @@ fn served_pair(
     let on_crossing = |carried: &geom_brep::CarriedSection<f64>| match carried
         .site(mid, file.band())
     {
+        Ok(geom_brep::SiteReading::OnArc(foot)) if carried.touches(foot.component) => None,
         Ok(geom_brep::SiteReading::OnArc(foot)) => Some(foot.component),
         // A joint is a spline wall's, whose edges another reader chooses.
         Ok(geom_brep::SiteReading::AtNode(_) | geom_brep::SiteReading::AtJoint(_)) | Err(_) => None,

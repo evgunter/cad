@@ -36,7 +36,10 @@
 //! its components, so its classification is marched
 //! ([`Components::Marched`]): its components are the march's, listed
 //! when it is carried. Over a tangent gap the components are one tangent
-//! component, a point where the pose is a touch. A coaxial sphere's,
+//! component, a point where the pose is a touch. The one tangent gap whose
+//! whole section is listed is a cylinder's and a torus's that share a
+//! meridian ([`super::shared_meridian`]): the meridian and the branch that
+//! crosses it. A coaxial sphere's,
 //! wall's or torus's tangent parallel is listed, and its tangency stands among the
 //! verdicts, only where the region (inside the Boolean the ball of the one
 //! the pair's own faces can share, C3) is not decided clear of it
@@ -54,11 +57,12 @@ use geom_core::{
 
 use super::coaxial::Axes;
 use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
+use super::shared_meridian::SharedMeridian;
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
 use super::{
-    ClassCarrier, Coincident, ComponentShape, Components, PairPose, PairSection, SectionComponent,
-    SectionDecision, ZeroVerdict, line_tilt, square_part,
+    ClassCarrier, Coincident, ComponentShape, Components, PairPose, PairSection, PairSide,
+    SectionComponent, SectionDecision, ZeroVerdict, line_tilt, square_part,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
@@ -361,6 +365,11 @@ impl<T: Real> Ring<T> {
     /// `r`, the ring's tube.
     fn r(self) -> T {
         self.ring.minor_radius()
+    }
+
+    /// `r`, as the ring holds it.
+    pub(super) fn tube_size(self) -> geom_core::Size<T> {
+        self.ring.minor()
     }
 
     /// `[R, r]`.
@@ -998,6 +1007,29 @@ pub enum CtStance<T: Real> {
     General,
 }
 
+/// The one tangency whose whole section is read in closed form
+/// ([`super::shared_meridian`]): the axis on the core circle, the radii
+/// one. The gap has decided the pair tangent already, so the class
+/// undecided is that tangency still, with no more of its section told:
+/// one unminted component, which nothing cuts along.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the class, then the tangency that the gap decided where the class is undecided: nothing read under an undecided class is kept"
+)]
+fn listed_meridian<T: Decide>(
+    ring: Ring<T>,
+    wall: &SquareWall<T>,
+    radius: T,
+    band: Band,
+) -> Option<SharedMeridian<T>> {
+    let class = geom_core::k_stats::sealed(|| SharedMeridian::read(ring, wall, radius, band));
+    if class.look().is_ok() {
+        return class.splice().ok().flatten();
+    }
+    let _undecided = class.superseded();
+    None
+}
+
 /// **The cylinder × torus pose, decided once** (module docs).
 #[derive(Clone, Debug)]
 pub struct CylinderTorusPose<T: Real> {
@@ -1009,6 +1041,7 @@ pub struct CylinderTorusPose<T: Real> {
     radius_size: geom_core::Size<T>,
     stance: CtStance<T>,
     gap: TorusGap<T>,
+    meridian: Option<SharedMeridian<T>>,
 }
 
 impl<T: Decide> CylinderTorusPose<T> {
@@ -1061,14 +1094,19 @@ impl<T: Decide> CylinderTorusPose<T> {
                         (CtStance::Parallel { e, toward, slack }, sweep()?)
                     }
                     AxisPose::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                    AxisPose::Other => {
-                        match torus_arms::square_pose(ring_axis, cylinder_axis, ring.ball(), band) {
-                            Some(wall) => (CtStance::Square(wall), sweep()?),
-                            None => (CtStance::General, sweep()?),
-                        }
-                    }
+                    AxisPose::Other => match torus_arms::square_pose(ring, cylinder_axis, band) {
+                        Some(wall) => (CtStance::Square(wall), sweep()?),
+                        None => (CtStance::General, sweep()?),
+                    },
                 };
+            let meridian = match (&stance, gap) {
+                (CtStance::Square(wall), TorusGap::Tangent { .. }) => {
+                    listed_meridian(ring, wall, radius.get(), band)
+                }
+                _ => None,
+            };
             Ok(Self {
+                meridian,
                 cylinder: cylinder.clone(),
                 torus: torus.clone(),
                 cylinder_first,
@@ -1128,6 +1166,12 @@ impl<T: Decide> CylinderTorusPose<T> {
     /// The tangency the pose decided, if any.
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         self.gap.tangency()
+    }
+
+    /// The meridian the two surfaces share, where the pose decided one
+    /// ([`super::shared_meridian`]).
+    pub fn shared_meridian(&self) -> Option<&SharedMeridian<T>> {
+        self.meridian.as_ref()
     }
 }
 
@@ -1286,6 +1330,7 @@ pub(super) fn cylinder_torus<T: Decide>(
             true,
         )
     };
+    let (mut nodes, mut node_sets) = (Vec::new(), Vec::new());
     // Each arm answers its loops beside whether its tangent parallel,
     // where the pose stands on one, is listed.
     let (components, listed) = match (pose.stance, pose.gap) {
@@ -1353,6 +1398,24 @@ pub(super) fn cylinder_torus<T: Decide>(
                 .map_err(arm_refused)?;
             (Components::Counted(in_order(parts, torus_first)), true)
         }
+        (CtStance::Square(_), TorusGap::Tangent { .. })
+            if let Some(meridian) = pose.shared_meridian() =>
+        {
+            decided.push(ZeroVerdict {
+                decision: SectionDecision::Coincidence(Coincident::SharedMeridian),
+                margin: meridian.margin(),
+            });
+            let arcs = meridian.arcs();
+            nodes = meridian
+                .nodes(if torus_first {
+                    PairSide::First
+                } else {
+                    PairSide::Second
+                })
+                .to_vec();
+            node_sets = super::node_joined(&arcs, nodes.len(), [true, true]);
+            (Components::Counted(arcs), true)
+        }
         (CtStance::Square(_) | CtStance::General, TorusGap::Tangent { .. }) => tangent(None),
         (CtStance::General, TorusGap::Transverse) => (Components::Marched, true),
     };
@@ -1362,8 +1425,8 @@ pub(super) fn cylinder_torus<T: Decide>(
         pose: PairPose::CylinderTorus(pose),
         decided,
         components,
-        nodes: Vec::new(),
-        node_sets: Vec::new(),
+        nodes,
+        node_sets,
         joints: Vec::new(),
     })
 }
