@@ -840,57 +840,18 @@ fn by_the_outer_corner(x: f64, eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3],
     ([1.0 + x * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
 }
 
-/// A ray by the inner corner of a plate 14 ε thick: its place off the corner
-/// and its direction, the plate's stations' half widths, and a member's place
-/// in them, all but the direction in ε.
-type ByTheInnerCorner = ([f64; 3], [f64; 3], Stations<f64>, Stations<f64>);
-
 /// **A box is not read past a corner that stops the ray at a member**: the
 /// corner is in band of the ray there before the count turns, so the box must
-/// not answer with nothing left open. Red where the waiting end leaves out
-/// the crossings of its faces; at the second pose, of the second alone.
+/// not answer with nothing left open.
 #[test]
 fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
     let eps = Tol::witness().eps();
-    let mut poses = Vec::new();
-    let inner: [ByTheInnerCorner; 2] = [
-        (
-            [1.196_832_5, -6.693_567_9, 15.130_964_2],
-            [
-                0.995_563_136_423_730_8,
-                0.024_438_321_567_827_784,
-                0.090_866_989_787_773_84,
-            ],
-            [8.0, 0.0, 1.0, 0.0, 3.0],
-            [-3.933_723_6, 0.0, -1.0, 0.0, 3.0],
-        ),
-        (
-            [8.354_954_9, -5.576_819_4, 14.969_328_7],
-            [
-                0.999_999_938_924_487_4,
-                0.000_104_184_992_882_040_9,
-                0.000_333_611_313_973_741_04,
-            ],
-            [4.0, 1.0, 4.0, 8.0, 0.0],
-            [4.0, -0.400_731_8, -2.106_323_6, 8.0, 0.0],
-        ),
-    ];
-    for ([x, y, z], d, half, off) in inner {
-        let mut middle = MIDDLE;
-        middle[4] = 14.0 * eps;
-        let ray = ([0.4 + x * eps, 0.5 + y * eps, z * eps], d, -8.0);
-        let member = core::array::from_fn(|k| middle[k] + off[k] * eps);
-        poses.push((middle, half.map(|h| h * eps), member, ray));
-    }
     let (middle, ray) = by_the_outer_corner(2.0, eps);
     let (stops, _) = by_the_outer_corner(0.0, eps);
-    poses.push((middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], stops, ray));
-    for (middle, half, member, ray) in poses {
-        let member = at_one(member, ray);
-        assert!(member.is_err(), "{member:?} by {ray:?}");
-        let (read, open) = over_one(middle, half, ray);
-        assert!(read.is_err() || open, "{read:?} by {ray:?}");
-    }
+    let member = at_one(stops, ray);
+    assert!(member.is_err(), "{member:?} by {ray:?}");
+    let (read, open) = over_one(middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], ray);
+    assert!(read.is_err() || open, "{read:?} by {ray:?}");
 }
 
 /// **A box as wide, clear of the same corner, reads as its member does**, with

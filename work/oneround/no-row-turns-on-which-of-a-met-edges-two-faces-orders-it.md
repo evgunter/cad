@@ -13,17 +13,26 @@ both its faces (`along.rs`, `RayHit::on`): an edge that the ray meets, and an ed
 that waits at its end. Of each, one of the two faces can be left out with no row
 red. Run by PR 11880's author and its second reviewer, at the least ε and 1e-9:
 
-| left out | a met edge, and a waiting one |
+| left out | a row red |
 |---|---|
-| the faces of a waiting end, both | red: `a_box_is_not_read_past_a_corner_that_stops_a_member` |
-| the second face of a waiting end | red: the same row |
-| the first face of a waiting end | green |
-| the first face of a met edge and of a waiting one | green on the reviewer's 44 rows |
-| the second face of both | red, in a fast row |
+| the first face of a met edge and of a waiting one | none |
+| the second face of both | a fast one |
+| of a waiting end alone: the first face, the second, or both | none, since an end waits from where the ray comes within the band's zero of the edge's line (PR 11767) |
 
 With either left out, about 71,800 points on ordinary bodies, 12,000 beside rings
 and a blade and 30,000 boxes read as they do with both. So both are kept, as the
 stricter reading, and no answer is known to rest on it.
 
+**A waiting end may not need its faces at all.** Before PR 11767 an end waited at the
+near bound of where the ray passes, and two poses by the inner corner of a thin plate
+answered over a box, with nothing open, where a member was stopped by the corner.
+There the member is no longer stopped: it reads the side, rightly. With the faces
+left out the box still answers with nothing open, and now its members agree. A search
+about those poses and about the outer corner's, and one over drawn thin plates, found
+no box that answers over a member that refuses (1e-9, some 70 minutes of processor
+time each).
+
 **Closes when** a pose turns on each of the two, in a row; or an argument shows that
-one is enough, and the other goes.
+one is enough, and the other goes. For a waiting end, either a pose, or an argument
+that the place it waits at is before every crossing of its faces that a member could
+count, and its faces go.
