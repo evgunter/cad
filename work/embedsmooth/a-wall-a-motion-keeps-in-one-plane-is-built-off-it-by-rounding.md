@@ -4,7 +4,7 @@ kind: issue
 title: A wall that a motion keeps in one plane is held as a spline net that is flat only to rounding, so it is read as an apex
 status: parked
 opened: 2026-12-26
-priority: P0
+priority: P1
 cost: E
 blocked_on: [the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex]
 ---
