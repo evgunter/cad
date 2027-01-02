@@ -1221,13 +1221,17 @@ fn running_alike<T: Decide>(
 /// became. A turned wall can carry a rim past its own half-width, and the
 /// feet of the points where they were then all stand on one side of it.
 ///
-/// An arc of a marched loop is an open spline and holds no centre: its
-/// points are carried onto the stretch of `new` that runs as it does
-/// ([`carried_alike`]), `new` running with it already. Nothing for any other
-/// curve with no centre.
-pub(crate) fn centre_moved<T: Decide>(
+/// An arc of a marched loop is an open spline and holds no centre. Where
+/// `new`, which runs with it already, runs as it does beside its middle, the
+/// arc is on its own side of the loop, and nothing carries it: its feet are
+/// where the move puts it, and a corner that a cut alone made, which no wall
+/// places, is laid by them. Else its points are carried onto the stretch of
+/// `new` that runs as it does ([`carried_alike`]). Nothing for any other curve
+/// with no centre.
+pub(crate) fn centre_moved<T: geom::StoresFoot>(
     (old, span): (&Curve3<T>, (T, T)),
     new: &Curve3<T>,
+    band: Band,
 ) -> Vec3<T> {
     /// How many of a closed curve's points stand for its centre: enough that
     /// where a march starts its loop does not show in it.
@@ -1251,6 +1255,17 @@ pub(crate) fn centre_moved<T: Decide>(
     };
     if let (Curve3::Nurbs(_), Some((from, step))) = (old, around(new)) {
         let whole = (from, from + step * T::integer(ABOUT));
+        let (mid, way) = old.ders1(geom::mid_param(span.0, span.1));
+        let beside = new.deriv(passes_nearest(new, whole, mid, band).0);
+        let alike = geom_core::k_stats::one_sided(
+            OffsetDeriveRead::SectionSense,
+            Margin::of(beside.dot(way) / (beside.norm() * way.norm())),
+            band,
+            "an arc that is not shown on its own side of the loop is carried there",
+        );
+        if alike.prunes(geom_core::SizedPass::Positive).is_some() {
+            return Vec3::zero();
+        }
         return carried_alike((old, span), (new, whole));
     }
     match (centre(old), centre(new)) {
@@ -1942,7 +1957,7 @@ fn feet_of_span<T: geom::StoresFoot>(
         Curve3::Periodic(turn) => turn.base_span_in(),
         _ => (T::zero(), T::zero()),
     };
-    let by = centre_moved((old, (t0, t1)), c);
+    let by = centre_moved((old, (t0, t1)), c, band);
     let foot = |t| passes_nearest(c, whole, old.eval(t) + by, band).0;
     let start = foot(t0);
     let mut last = start;
@@ -5397,9 +5412,9 @@ mod carried_arcs {
 
     /// **An arc with no centre is carried to the side of a loop that runs as
     /// it does**, though the loop slid past its own half-width: the lower
-    /// half of a loop about the origin, which runs along `x`, onto the
-    /// bottom of a wider one about `(0, 3, 0)`, or onto its top where that
-    /// one is run the other way.
+    /// half of a loop about the origin, which runs along `x`, onto the top of
+    /// a wider one about `(0, 3, 0)` that is run the other way. Where the side
+    /// beside it runs as it does, nothing carries it.
     #[test]
     fn an_arc_is_carried_to_the_side_that_runs_as_it_does() {
         let arc = NurbsCurve3::new(
@@ -5413,17 +5428,18 @@ mod carried_arcs {
         )
         .expect("an arc");
         let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
-        for (axis, y) in [(1.0, 1.5), (-1.0, 4.5)] {
+        // The arc's middle is at `y = -1`, and the side nearer it at 1.5.
+        for (axis, up) in [(1.0, 0.0), (-1.0, 5.5)] {
             let ring = Curve3::circle(
                 Point3::new(0.0, 3.0, 0.0),
                 Vec3::unit_z() * axis,
                 geom_core::Size::fixture(1.5),
                 Vec3::unit_x(),
             );
-            let by = super::centre_moved((&arc, (0.0, 1.0)), &ring);
-            // The arc's middle is at `y = -1`.
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+            let by = super::centre_moved((&arc, (0.0, 1.0)), &ring, band);
             assert!(
-                by.x.abs() < 1e-9 && (by.y - 1.0 - y).abs() < 0.2,
+                by.x.abs() < 1e-9 && (by.y - up).abs() < 0.2,
                 "about {axis}: {by:?}"
             );
         }

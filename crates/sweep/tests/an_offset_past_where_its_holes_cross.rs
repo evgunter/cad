@@ -7,12 +7,15 @@
 
 use core::f64::consts::PI;
 
-use geom_core::{Interval, Vec3, WorkAllowance};
-use sweep::test_support::ball_poled_y;
-use topo::{Body, FaceKey, ReplaceFaceError};
+use geom_core::{Band, Interval, Point3, Vec3, WorkAllowance};
+use sweep::test_support::crossed_run::rod_of_arcs;
+use sweep::test_support::keyed_shaft::{Shaft, keyway};
+use sweep::test_support::{ball_poled_y, lofted_cylinder};
+use topo::{Body, ChartMove, FaceKey, ReplaceFaceError};
 
 use super::draft_curved_neighbours::{bar, ends, volume_is};
-use crate::common::draft_scene::{Lane, at_rest, block, facing, less, tol};
+use crate::common::charts::charts_of;
+use crate::common::draft_scene::{Lane, at_rest, block, boxed, facing, less, tol};
 
 /// The part with its `x = 4` wall moved out by `d`.
 fn moved<T: Lane>(part: &Body<T>, d: f64) -> Result<Body<T>, ReplaceFaceError<T>> {
@@ -20,6 +23,21 @@ fn moved<T: Lane>(part: &Body<T>, d: f64) -> Result<Body<T>, ReplaceFaceError<T>
     let [wall, _] = ends(part);
     topo::replace_face_offset(&mut out, wall, T::from_f64(d), tol(), WorkAllowance::ONE)?;
     Ok(out)
+}
+
+/// [`moved`], by the door that moves every chart named at once.
+fn moved_by_charts<T: Lane>(
+    part: &Body<T>,
+    moves: &[ChartMove<T>],
+    door: impl Fn(&mut Body<T>, &[ChartMove<T>]) -> Result<topo::OffsetOutcome, ReplaceFaceError<T>>,
+) -> Result<Body<T>, ReplaceFaceError<T>> {
+    let mut out = part.clone();
+    door(&mut out, moves)?;
+    Ok(out)
+}
+
+fn band() -> Band {
+    Band::linear(tol()).unwrap()
 }
 
 /// The surface kinds of the two faces that a refusal names.
@@ -183,4 +201,197 @@ fn an_end_moved_onto_a_wall_touches_it() {
 #[test]
 fn an_end_moved_onto_a_wall_touches_it_at_interval() {
     an_end_onto_a_wall::<Interval>();
+}
+
+/// A thin hole that leans to a wide one in the wall: its rim passes the wide
+/// one's as the wall moves out, over a seam of it, so the move takes that cut
+/// off and lays it again. `(lean, radius, out)`.
+const OVER_A_SEAM: [(f64, f64, f64); 3] = [
+    (2.0, 0.0125, 0.283),
+    (3.0, 0.025, 0.231),
+    (5.0, 0.0125, 0.13),
+];
+
+fn a_hole_past_a_wide_one<T: Lane>() {
+    let wide = 0.25;
+    for (lean, r, d) in OVER_A_SEAM {
+        let start = wide + 1.2 * r * (1.0_f64 + lean * lean).sqrt();
+        let deep = r / lean + 0.1 * wide;
+        let at = [4.0 - deep, 1.5 + start + deep * lean, 1.0];
+        let past = [at[0] + 1.0, at[1] - lean, 1.0];
+        let part: Body<T> = less(
+            less(block(), bar([-1.0, 1.5, 1.0], [5.0, 1.5, 1.0], wide)),
+            bar(at, past, r),
+        );
+        assert_eq!(crossing(&part, d), ROUND, "by one wall: lean {lean}");
+        let [wall, _] = ends(&part);
+        let solid = part.solid_of_face(wall).unwrap();
+        let moves: Vec<_> = (charts_of(&part, solid).into_iter())
+            .map(|faces| ChartMove {
+                distance: T::from_f64(if faces.contains(&wall) { d } else { 0.0 }),
+                faces,
+            })
+            .collect();
+        let by_every_wall = moved_by_charts(&part, &moves, |body, moves| {
+            topo::offset_surfaces_together(body, moves, band(), tol(), WorkAllowance::ONE)
+        });
+        assert!(
+            matches!(
+                by_every_wall,
+                Err(ReplaceFaceError::MovedFacesMeet { face, other })
+                    if [face, other].map(|f| part.face_surface(f).unwrap().kind()) == ROUND
+            ),
+            "by every wall: lean {lean}"
+        );
+    }
+}
+
+#[test]
+fn a_hole_moved_over_the_seam_of_a_wide_one_refuses() {
+    a_hole_past_a_wide_one::<f64>();
+}
+
+#[test]
+fn a_hole_moved_over_the_seam_of_a_wide_one_refuses_at_interval() {
+    a_hole_past_a_wide_one::<Interval>();
+}
+
+/// A keyed shaft with a round void about its axis, which grows as the shaft
+/// is inset: into the keyway's floor, it refuses. With the seam at 20° the
+/// inset carries it into the keyway, so a cut comes off; at 90° none does.
+#[test]
+fn a_void_grown_through_a_keyways_floor_refuses() {
+    let (wall, r, half) = (0.001, 0.003, 0.01);
+    for seam in [20.0, 90.0] {
+        let slots = [keyway(0.0)];
+        let shaft = Shaft {
+            arcs: 2,
+            seam,
+            slots: &slots,
+        };
+        let whole: &Body<f64> = &shaft.inset(0.0, tol()).unwrap();
+        let void = rod_of_arcs(r, (-half, half), 1, 200.0, tol());
+        let part = less(whole.clone(), void);
+        let solid = part.solids().next().unwrap().0;
+        let is_void = |f: FaceKey| {
+            let round = matches!(
+                part.face_surface(f).unwrap(),
+                geom::Surface::Cylinder { radius, .. } if (radius.get() - r).abs() < 1e-9
+            );
+            let end = topo::face_normal::face_plane(&part, f)
+                .is_some_and(|p| (p.origin.z.abs() - half).abs() < 1e-9 && p.normal.z.abs() > 0.5);
+            (round, end)
+        };
+        let grown = |by: f64| {
+            let moves: Vec<_> = (charts_of(&part, solid).into_iter())
+                .map(|faces| {
+                    let into = match is_void(faces[0]) {
+                        (true, _) => by,
+                        (_, true) => 0.0,
+                        _ => wall,
+                    };
+                    let sense = part.get_face(faces[0]).unwrap().sense;
+                    ChartMove {
+                        faces,
+                        distance: sense.signed(-into),
+                    }
+                })
+                .collect();
+            moved_by_charts(&part, &moves, |body, moves| {
+                topo::offset_charts_together(body, moves, band(), tol())
+            })
+        };
+        // The keyway's floor is 5.5 mm off the axis once it is inset.
+        let want = shaft.volume(wall) - PI * 0.005_f64.powi(2) * 2.0 * half;
+        let made = at_rest(grown(0.002).unwrap());
+        let got = topo::mass_properties(&made, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap()
+            .enclosure
+            .volume;
+        assert!(
+            (got - want).abs() <= 1e-5 * want,
+            "seam {seam}: {got}, {want}"
+        );
+        match grown(0.0035) {
+            Err(ReplaceFaceError::MovedFacesMeet { face, other }) => {
+                // The void's side or its end, and the floor.
+                let of_void = [face, other].map(|f| is_void(f) != (false, false));
+                assert!(of_void[0] != of_void[1], "seam {seam}: {of_void:?}");
+            }
+            other => panic!("seam {seam}: {:?}", other.map(|_| ())),
+        }
+    }
+}
+
+/// A box with a box-shaped void, one side of which moves out through the box's
+/// own, by the door of planes alone.
+fn a_void_through_a_side<T: Lane>() {
+    let part: Body<T> = less(block(), boxed((1.0, 3.0), (1.0, 2.0), (0.5, 1.5)));
+    let side = facing(&part, [0.0, 0.0, -1.0], [1.5, 1.5, 1.5]);
+    let solid = part.solid_of_face(side).unwrap();
+    let sense = part.get_face(side).unwrap().sense;
+    let raised = |by: f64| {
+        let moves: Vec<_> = (charts_of(&part, solid).into_iter())
+            .map(|faces| ChartMove {
+                distance: if faces.contains(&side) {
+                    sense.signed(T::from_f64(-by))
+                } else {
+                    T::zero()
+                },
+                faces,
+            })
+            .collect();
+        moved_by_charts(&part, &moves, |body, moves| {
+            topo::offset_planes_together(body, moves, band(), tol())
+        })
+    };
+    volume_is::<T>(&at_rest(raised(0.3).unwrap()), 24.0 - 2.0 * 1.3);
+    let through = raised(0.7).map(|_| ());
+    assert!(
+        matches!(through, Err(ReplaceFaceError::MovedFacesMeet { .. })),
+        "{through:?}"
+    );
+}
+
+#[test]
+fn a_void_moved_out_through_a_side_refuses() {
+    a_void_through_a_side::<f64>();
+}
+
+#[test]
+fn a_void_moved_out_through_a_side_refuses_at_interval() {
+    a_void_through_a_side::<Interval>();
+}
+
+/// The wide hole's wall is a spline, which the offset does not read against
+/// the thin one: it refuses where the thin one's rim slid past its own middle,
+/// and only there.
+#[test]
+fn a_hole_moved_past_one_of_splines_refuses() {
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::unit_y(),
+        core::f64::consts::FRAC_PI_2,
+    );
+    let wide = lofted_cylinder(6.0, tol());
+    let wide = topo::transform_rigid(&wide, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    let to = geom_core::RigidMotion::translation(Vec3::new(-0.5, 2.0, 2.0)).unwrap();
+    let wide = topo::transform_rigid(&wide, &to).unwrap();
+    let at = [3.8, 4.3, 2.0];
+    let part = less(
+        less(boxed((0.0, 4.0), (-2.0, 6.0), (0.0, 4.0)), wide),
+        bar(at, [at[0] + 3.0, at[1] - 9.0, 2.0], 0.2),
+    );
+    at_rest(moved(&part, 0.01).unwrap());
+    for d in [1.15, 1.4] {
+        match moved(&part, d).map(|_| ()) {
+            Err(ReplaceFaceError::MovedFacesUnread { face, other }) => {
+                let mut kinds = [face, other].map(|f| part.face_surface(f).unwrap().kind());
+                kinds.sort_by_key(|k| *k != geom::SurfaceKind::Cylinder);
+                let want = [geom::SurfaceKind::Cylinder, geom::SurfaceKind::Nurbs];
+                assert_eq!(kinds, want, "{d}");
+            }
+            other => panic!("{d}: {other:?}"),
+        }
+    }
 }

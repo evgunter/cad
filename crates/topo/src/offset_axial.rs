@@ -169,7 +169,9 @@
 //!
 //! **Every other carrier keeps the OLD carrier's kind and conventional
 //! frame with its position re-solved** — a line keeps its direction
-//! and moves perpendicular to itself, a latitude circle (a rim between
+//! and moves perpendicular to itself (between two planes that hold their
+//! line too loosely for that, it runs from corner to corner:
+//! `offset_together::line_of_two_planes`), a latitude circle (a rim between
 //! two charts, or a full tube's equator seam) keeps its normal and
 //! `u_ref` and takes the corner's own station and radius, a sphere
 //! seam's great circle keeps its centre and plane and takes the
@@ -365,7 +367,7 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::offset_restate::{chart_moves, keep_turn, reauthor};
 use crate::offset_together::{ChartMove, unmoved_in_scope, unplaced_in_scope};
-use crate::replace_face::{ReplaceFaceError, Unmoved};
+use crate::replace_face::{ReplaceFaceError, Then, Unmoved};
 use slotmap::SecondaryMap;
 
 geom_core::decisions! {
@@ -697,11 +699,11 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let moved = offset_charts_together_staged(body, moves, band, tol, true)?;
+    let moved = offset_charts_together_staged(body, moves, band, tol, Then::Done)?;
     Ok(crate::replace_face::OffsetOutcome::of(source, moved))
 }
 
-/// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
+/// [`offset_charts_together`], ending as `then` says. Under [`Then::Shell`] the
 /// result is construction state a later step must join: the shell's
 /// cavity, whose naming rows are keyed by the moved body's cells.
 pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPolicy>(
@@ -709,7 +711,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
-    join: bool,
+    then: Then,
 ) -> Result<crate::replace_face::StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = crate::offset_together::well_formed(body, moves)?;
@@ -721,9 +723,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         body,
         ("offset_charts_together", &seen),
         |body, key, line, at| carried(body, moves, key, line, at, band),
-        |body, taken, join| {
+        |body, taken, then| {
             let Some(taken) = taken else {
-                return move_together(body, moves, (band, tol), join);
+                return move_together(body, moves, (band, tol), then);
             };
             let left: Vec<ChartMove<T>> = moves
                 .iter()
@@ -732,10 +734,10 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                     distance: m.distance,
                 })
                 .collect();
-            move_together(body, &left, (band, tol), join)
+            move_together(body, &left, (band, tol), then)
         },
         (band, tol),
-        join,
+        then,
     )?;
     Ok(crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins, moved))
 }
@@ -773,13 +775,13 @@ fn carried<T: Decide>(
 
 /// **The move of the axial solids that `moves` name, on `body` as it
 /// stands**: every chart of them at once, on a clone that is adopted where the
-/// move goes through. The joins it ended with come back, where `join` asks for
+/// move goes through. The joins it ended with come back, where `then` asks for
 /// them.
 fn move_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
     (band, tol): (Band, Tol),
-    join: bool,
+    then: Then,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     let scope = crate::offset_together::scope_of_moves(body, moves)?;
 
@@ -1197,14 +1199,10 @@ fn move_together<T: Decide + crate::props::AtRestPolicy>(
     work.close_gated("offset_charts_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
-    let specs_edges: Vec<EdgeKey> = specs.iter().map(|&(e, _)| e).collect();
-    let joins =
-        crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
-    if join && !crate::review_hooks::mutant("f-axial") {
-        crate::replace_face::moved_faces_apart(body, &staged, specs_edges, band, tol)?;
-    }
-    body.adopt(staged);
-    Ok(joins)
+    let cells = crate::MovedCells::default();
+    crate::replace_face::adopt_moved(body, (staged, &cells), then, tol, &|v| {
+        scope.holds_vertex(v)
+    })
 }
 
 /// **No moved planes' meeting line changes its region against a curved
@@ -2055,9 +2053,11 @@ fn solve_corner<T: Decide>(
     // planar door's own solve answers it — the same arithmetic, so an
     // all-planar corner of a mixed body reads exactly as it would on an
     // all-planar one.
-    if at.len() >= 3 && at.iter().all(|c| plane_of(&c.new).is_some()) {
-        let planes: Vec<(Vec3<T>, Point3<T>)> =
-            at.iter().filter_map(|c| plane_of(&c.new)).collect();
+    if at.len() >= 3 && at.iter().all(|c| plane_normal(&c.new).is_some()) {
+        let planes: Vec<(UnitVec3<T>, T)> = at
+            .iter()
+            .filter_map(|c| Some((plane_normal(&c.new)?, c.distance)))
+            .collect();
         // The planar solve claims a corner only on a definite
         // transversality and refuses where none is: each reach from below.
         let arms: Vec<Lever<T>> = arms.iter().map(|arm| arm.below()).collect();
@@ -3502,6 +3502,26 @@ fn mint_carrier<T: Decide>(
     // solves. The caller reads both endpoints back onto it and meters
     // the result, and meters its midpoint against both moved surfaces.
     match old {
+        // Two planes hold it as the planar door's do. Not every corner here is
+        // placed by its planes (a pole is not), so each is asked.
+        Curve3::Line(line) if [ca, cb].iter().all(|c| plane_normal(&c.new).is_some()) => {
+            Ok(Curve3::Line(crate::offset_together::line_of_two_planes(
+                *line,
+                old.eval(t0_old),
+                (p_start, p_end),
+                || {
+                    [ca, cb].iter().all(|c| {
+                        [p_start, p_end].into_iter().all(|p| {
+                            let off = surface_residual(&c.new, p, frame);
+                            let read =
+                                decide(OffsetAxialRead::EdgeOnSurface, Margin::of(off), band);
+                            matches!(read, Ok(Sign::Zero))
+                        })
+                    })
+                },
+                band,
+            )))
+        }
         Curve3::Line(geom::Line { origin, dir }) => {
             // Two moved surfaces that both contain a straight edge move
             // it perpendicular to itself: the direction survives, and
@@ -4122,13 +4142,10 @@ fn vec_of<T: Real>(p: Point3<T>) -> Vec3<T> {
     Vec3::new(p.x, p.y, p.z)
 }
 
-/// A plane surface's stored normal and origin.
-fn plane_of<T: Real>(s: &Surface<T>) -> Option<(Vec3<T>, Point3<T>)> {
+/// A plane surface's stored normal.
+fn plane_normal<T: Real>(s: &Surface<T>) -> Option<UnitVec3<T>> {
     match s {
-        Surface::Plane { frame, .. } => {
-            let (origin, normal) = (frame.origin(), frame.axis());
-            Some((normal, origin))
-        }
+        Surface::Plane { frame, .. } => Some(frame.axis_unit()),
         _ => None,
     }
 }

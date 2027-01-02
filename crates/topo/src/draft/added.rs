@@ -361,7 +361,7 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
         });
         let adds = |x| solids.adds(x);
         cell.own_round
-            .retain(|&k| mark_outcome(ENTERS, faces.own_round[k].enters(&region, zero)) && !crate::review_hooks::mutant("a-round"));
+            .retain(|&k| mark_outcome(ENTERS, faces.own_round[k].enters(&region, zero)));
         let added = adds(at);
         if cell.own.is_empty() && cell.own_round.is_empty() {
             if whole(added, &adds) == Some(false) {

@@ -987,7 +987,9 @@ pub mod test_support {
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
     #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::{hold_cones_at, restate_geometry, stretched_along};
+    pub use crate::test_support_fixtures::{
+        certified_again, hold_cones_at, restate_geometry, stretched_along,
+    };
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -2484,15 +2486,10 @@ mod stand_rows;
 #[allow(missing_docs, clippy::all, clippy::disallowed_methods)]
 pub mod review_hooks {
     use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
-    /// 3 spline passed, 4 no facts, 5 engine refused, 6 engine asked, 7 not fed, 8 widened.
+    /// 3 spline passed, 4 no facts, 5 engine refused.
     pub static HITS: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
-    pub static AS_MAIN: AtomicBool = AtomicBool::new(false);
     pub static NOCHECK: AtomicBool = AtomicBool::new(false);
     pub fn hit(i: usize) {
         HITS[i].fetch_add(1, Relaxed);
-    }
-    pub fn mutant(name: &str) -> bool {
-        static WHICH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        WHICH.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default()) == name
     }
 }

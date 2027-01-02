@@ -126,12 +126,16 @@ rayon = { workspace = true }
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
 [[test]]
+name = "review_dc"
+path = "tests/review_dc.rs"
+
+[[test]]
 name = "review_dc4"
 path = "tests/review_dc4.rs"
 
 [[test]]
-name = "review_dc"
-path = "tests/review_dc.rs"
+name = "review_dc5"
+path = "tests/review_dc5.rs"
 
 [[test]]
 name = "all"

@@ -109,8 +109,9 @@ pub struct MassProperties<T: Real> {
     pub closed: Mass<T>,
     /// The quadrature faces' certified enclosures summed; `None` where
     /// every face took a closed form. Always `None` at a dual, which has no
-    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a face that needs one
-    /// refuses there, and no volume leaves it out.
+    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a spheroid's face is
+    /// in [`Self::closed`] there, by its edges' own rule, and any other that
+    /// needs one refuses, so no volume leaves it out.
     pub quadrature: Option<Mass<Interval>>,
     /// The signed volume as a number to report (m³): each face's value,
     /// or its enclosure's midpoint, summed in the walk's order. `NaN`
@@ -11417,7 +11418,7 @@ pub trait AtRestPolicy:
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet>;
@@ -11692,11 +11693,11 @@ impl AtRestPolicy for f64 {
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -11880,11 +11881,11 @@ impl AtRestPolicy for geom_core::Probe {
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -12078,11 +12079,11 @@ impl AtRestPolicy for geom_core::interval::Interval {
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -12285,11 +12286,11 @@ where
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
-        crate::faces_moved_apart::offset_faces_apart(before, staged, written, band, tol)
+        crate::faces_moved_apart::offset_faces_apart(before, staged, cells, band, tol)
     }
 }
 
@@ -12546,7 +12547,7 @@ where
     fn offset_faces_apart(
         before: &Body<Self>,
         staged: &Body<Self>,
-        written: &[crate::EdgeKey],
+        cells: &crate::MovedCells,
         band: Band,
         tol: Tol,
     ) -> Result<(), crate::faces_moved_apart::FacesMeet> {
@@ -12554,7 +12555,7 @@ where
             crate::over_base::copied(before, tol),
             crate::over_base::copied(staged, tol),
         ) {
-            (Ok(before), Ok(staged)) => T::offset_faces_apart(&before, &staged, written, band, tol),
+            (Ok(before), Ok(staged)) => T::offset_faces_apart(&before, &staged, cells, band, tol),
             // What the copy refuses, the finish of the offset body refuses.
             _ => Ok(()),
         }

@@ -1,3 +1,55 @@
+# Round 5, at 5f91998e9c30a40c641e4a7a25d37243bed86aa0: NOT MERGEABLE, one MAJOR
+
+Round 4's MAJOR is mended. The spline skip is mended for a round hole that slides past a spline, and not
+for a spline that slides past a round hole.
+
+## MAJOR: a leaning hole of splines that passes another hole is not seen to slide, so the move is served crossed where main refuses
+
+`crates/topo/src/faces_moved_apart.rs:414` (`slid`) asks `offset_derive.rs:1231` (`centre_moved`) how far a
+rim moved. The rim of a spline hole is open spline arcs, before and after. `centre_moved` reads an open
+spline arc only where the new curve is periodic (`:1256`), and else says zero (`:1273`): "no centre" comes
+back as "did not move". So the rim is never in `slid`, `passed_by` holds (`:185`), and the pair is skipped
+at `:191`. The set printed for such a move is `slid {}`, at every distance.
+
+Where the spline hole is the only thing that moves, main serves the same crossed body (96 of 96 moves by
+size, lean and turn), so that alone is no loss. But the head now lays cuts again, so another hole in the
+same wall decides it. Body: a block x 0..4, y -80..80, z -12..12, less
+- a round hole of radius 0.1 along x at y = z = 0,
+- `lofted_cylinder` (radius 1) leaning to it in y by 0.5 per x, its rim clear of the first hole's,
+- a round hole of radius 0.2 at y = 6, z = 0 leaning in y by 0.5 per x, far from both.
+
+The wall x = 4 moves out by `replace_faces_offset` until the spline hole's mouth is past the first hole's.
+Main (34abbac7239) refuses `CornerSection`, on the far hole's seam. The head lays that seam again and serves
+a body that finishes, with the two holes crossed: 111 of 2731 sampled points wrong. The same for
+26 of 26 such bodies whose far hole the head serves: far leans 0.5 to 5, radii 0.2 and 0.8, the spline leaning
+0.5 or 1. The far hole alone: main refuses, the head serves it right.
+Probe: `a_cut_laid_beside_splines_that_pass` in `crates/sweep/tests/review_dc5.rs`.
+
+What would mend it: a changed rim whose slide cannot be read counts as slid. To keep what main serves, that
+can hold only where a cut was laid again.
+
+## Held
+
+- The five leaning bores: `MovedFacesMeet`, at ε 1e-9, 1e-6 and 1.37e-12. All 20 sizes refuse. The round
+  bore past a spline hole refuses `MovedFacesUnread` at the three tolerances.
+- No other way past the check was found by reading. The public offset doors end in `adopt_moved`
+  (`replace_face.rs:2822`), called at `replace_face.rs:3430`, `cuts.rs:1290`, `offset_axial.rs:1203`,
+  `offset_together.rs:553` and `offset_general.rs:130`, with `Then::Done`. `Then::CutsAreLaid` is only the
+  inner move at `cuts.rs:1238`, whose outer one asks. `Then::Shell` is only `shell.rs:2303,2310,2324`.
+  A draft asks `faces_stand_apart` before its finish (`draft.rs:1164`).
+- The spline pocket sunk through a spline hole stays served, as on main.
+- Nothing lost. Beside main: random walls with one to three cuts, two seeds, 171 moves that main serves
+  right are all served right (and 20 that it refuses), and a round post with two radial holes, 20 of 20,
+  where 14 crossed bodies that main serves are now refused.
+  Beside round 4's head: the named, overtaking, facing, conic and splined sweeps answer the same; passing
+  and sliding ran other numbers of cases and show no wrong body.
+- `MovedFacesUnread` came up in the sweeps only where main refuses, or where the move was served raw and no
+  finish took it.
+- The PR's rows (`an_offset_past*`, `draft_*`): 128 passed.
+
+Not run: mutants (the lane's), `sweep --test all`, Interval, and the main comparison at the other two
+tolerances. The MAJOR was run at ε 1e-9 only. Sweeps of the round post stopped at their time limit.
+
 # Review of PR 11527 at 0e1eb527dd4 (merge base b5f270cd568)
 
 **Verdict: NOT-MERGEABLE-AS-IS.** I found no wrong body. But the plainest case the PR is for, a round hole bored straight into a wall, is refused at small angles, up to 2 degrees with the pivot at the hole's own height. 2 degrees is the viewer's default. A lone pocket whose rim slides past its own width is refused too. Both refusals say something false, and both fail at both scalars.

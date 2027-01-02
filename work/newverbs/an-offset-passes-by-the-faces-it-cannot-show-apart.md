@@ -12,7 +12,9 @@ The public offset doors read the faces of what they made against each other
 (`crates/topo/src/faces_moved_apart.rs`), as a draft does. A draft refuses
 unless every pair is shown to meet only where it is joined. An offset
 refuses only a pair that is shown to cross
-(`ReplaceFaceError::MovedFacesMeet`), and passes the others by:
+(`ReplaceFaceError::MovedFacesMeet`), and passes the others by, unless they
+share no edge and a rim of one of the two slid along its wall past its own
+middle (`MovedFacesUnread`):
 
 - a pair with a spline or fitted face, which is not asked. One such pair
   costs the engine up to 17 s, and none of the suite's answered that it
@@ -38,7 +40,16 @@ A review's fuzz of holes, bosses and notches by an edge has no spline: 771 asks,
 its answers was wrong.
 
 So an offset can still answer `Ok` with a body that crosses itself there, and
-tier 3 passes it. No such body is known: it follows from the reading.
+tier 3 passes it. Two such bodies, both served on main before the reading too:
+
+- **A pocket sunk through a hole of splines.** A cube of side 4 with a round
+  hole of radius 1 along `x` through its middle, made of splines
+  (`sweep::test_support::lofted_cylinder`), and a round pocket of radius 0.5 in
+  its top, 0.5 deep over the middle. The pocket's floor moved down by 1.5 to
+  3.2 is served, and the pocket and the hole cross. With a round hole for the
+  one of splines it refuses.
+- **A crossing too small to show.** A ball-shaped void of radius 0.1 that pokes
+  1e-7 through a wall that moved in over it, at ε 1e-9.
 
 Asked as a draft asks, the offset and shell rows of `sweep` lost 14 right
 answers (2026-12-27): fitted rims, a curved loft's walls, a saddle's fit, a
