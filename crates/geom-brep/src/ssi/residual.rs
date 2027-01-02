@@ -699,7 +699,7 @@ impl<'a> ImplicitWall<'a> {
         let speed = charted.speeds().max();
         let floor = super::exhaust::SweepFloor::chart(
             root,
-            domain.floor(band),
+            domain.scale().floor(band),
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
@@ -759,7 +759,7 @@ impl<'a> ImplicitWall<'a> {
             speeds: self.charted.speeds(),
             partner: form,
             tol: self.tol,
-            floor: self.domain.floor(self.band),
+            floor: self.domain.scale().floor(self.band),
             extent: self.domain.extent,
             band: self.band,
         }

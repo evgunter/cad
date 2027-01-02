@@ -1,7 +1,7 @@
 //! **A list of faces on one body**: what the shell tool opens
 //! (`crate::shelltool`) and what the draft tool leans
 //! (`crate::drafttool`), held one way and said by the seat of the body
-//! ([`Seat::ShelledBody`], [`Seat::DraftedBody`]).
+//! ([`Seat::ShelledBody`], [`Seat::DraftedBody`], [`Seat::MouldedBody`]).
 //!
 //! The first face pick fixes the body, and a face picked on another body
 //! is refused as a typed event ([`FaceListEvent::OtherTarget`]) rather
@@ -284,7 +284,10 @@ impl FaceList {
             SeatError::Empty { seat: self.seat }
         } else {
             SeatError::NoFace {
-                role: FaceRole::Drafted,
+                role: match self.seat {
+                    Seat::MouldedBody => FaceRole::Moulded,
+                    _ => FaceRole::Drafted,
+                },
             }
         })
     }
