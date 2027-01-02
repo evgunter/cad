@@ -10,16 +10,14 @@
 //! ([`SplineError::WeightSignUndecided`]).
 //!
 //! Where every weight is a point, the `f64` vector read off them is
-//! beside them ([`Weights::as_points`]). A carrier's door
-//! admits only point weights for now
-//! ([`SplineError::CarrierWeightNotAPoint`]). The knot algebra's plans at a
+//! beside them ([`Weights::as_points`]). The knot algebra's plans at a
 //! projective scalar are made on that vector; the certificates and the
 //! readers take an enclosure as it is held
 //! (`scripts/gates/wide-weight-readers.counts`).
 //!
 //! **Every door that mints weights certifies them or keeps a
-//! certification**: [`Weights::new`] and [`Weights::points`]
-//! check each weight; a selection ([`Weights::selected`]) and the
+//! certification**: [`Weights::new`]
+//! checks each weight; a selection ([`Weights::selected`]) and the
 //! sealed crossings keep one. The crossings are the knots' (the
 //! [`super::Knots`] module docs, which hold the `compile_fail` pins for
 //! both): the record walk, the inclusion, the named reads and a fitted
@@ -73,37 +71,6 @@ impl<T: SpanLocate> Weights<T> {
             }
         }
         Ok(Self { values, point })
-    }
-
-    /// **Weights that are all points**: a carrier's door, or a
-    /// knot-algebra plan's weights at a projective scalar. Each is
-    /// certified as [`Self::new`] certifies it, and the `f64` vector is
-    /// read off the held values ([`SpanLocate::point_value`]), so the
-    /// channel is the held values' value channel by construction.
-    ///
-    /// # Errors
-    ///
-    /// [`SplineError::CarrierWeightNotAPoint`] at the first weight wider
-    /// than a point; otherwise [`check_weight_value`]'s refusal at the
-    /// first point not a positive finite weight.
-    pub fn points(values: Vec<T>) -> Result<Self, SplineError> {
-        let mut channel = Vec::with_capacity(values.len());
-        for (index, &w) in values.iter().enumerate() {
-            let v = w
-                .point_value()
-                .ok_or(SplineError::CarrierWeightNotAPoint { index })?;
-            check_weight_value(index, v)?;
-            channel.push(v);
-        }
-        Ok(Self {
-            values,
-            point: Some(channel),
-        })
-    }
-
-    /// The first weight wider than a point, where there is one.
-    pub fn first_wide(&self) -> Option<usize> {
-        self.values.iter().position(|w| w.point_value().is_none())
     }
 
     /// The one plain constant every weight is ([`constant_weight`] over
@@ -272,53 +239,6 @@ impl<T: Real> Reads<T> for Weights<T> {}
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{Weights, constant_weight};
-
-    /// **The point door certifies what it is handed and reads its own
-    /// channel**: weights taken apart ([`Weights::into_parts`]) and
-    /// re-minted with each held value negated, a dual carrying a tangent,
-    /// refuse as [`Weights::new`] refuses them; a weight wider than a
-    /// point refuses as a carrier's door does; the weights as they were
-    /// re-mint, their channel the held values' own. Red where `points`
-    /// mints a weight `new` refuses, or a channel its values do not hold.
-    #[test]
-    fn the_point_door_refuses_a_weight_new_refuses_and_reads_its_own_channel() {
-        use crate::spline::SplineError;
-        use crate::{Dual64, Interval};
-        let w = Weights::new(vec![Dual64::new(1.0, 1.0), Dual64::new(2.0, 1.0)]).unwrap();
-        let (held, channel) = w.clone().into_parts();
-        let negated: Vec<Dual64> = held
-            .iter()
-            .map(|x| Dual64::new(-x.value, x.deriv))
-            .collect();
-        assert!(
-            matches!(
-                Weights::points(negated),
-                Err(SplineError::NonPositiveWeight { index: 0, .. })
-            ),
-            "a negated held weight"
-        );
-        let wide = vec![
-            Interval::from_bounds(1.0, 1.0),
-            Interval::from_bounds(1.0, 2.0),
-        ];
-        assert!(
-            matches!(
-                Weights::points(wide),
-                Err(SplineError::CarrierWeightNotAPoint { index: 1 })
-            ),
-            "a weight wider than a point"
-        );
-        let again = Weights::points(held).expect("its own values re-mint");
-        let (values, read) = again.into_parts();
-        assert_eq!(read, channel, "the channel read off the held values");
-        assert!(
-            values
-                .iter()
-                .zip(w.values())
-                .all(|(a, b)| (a.value, a.deriv) == (b.value, b.deriv)),
-            "the held values kept"
-        );
-    }
 
     /// **A selection re-indexes the held values and the channel alike,
     /// and refuses an index out of range.**

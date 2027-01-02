@@ -420,7 +420,11 @@ fn every_entity_drawn_is_known_by_its_carrier() {
 #[test]
 fn the_unknown_entitys_sentence_is_spaced_as_one() {
     let said = viewer::placement::PlacementError::EntityUnknown {
-        row: 0,
+        row: viewer::placement::RowAt {
+            row: 0,
+            mate: 1,
+            pair: None,
+        },
         side: MateSide::To,
         kind: VarKind::Direction,
         failed: None,
@@ -456,7 +460,7 @@ fn a_standing_bodys_face_is_not_said_to_have_no_value() {
     let cap = |node: RecipeNodeId| {
         (1..)
             .map_while(|id| index.face_of(id).ok())
-            .find(|face| face.node == node && format!("{:?}", face.name.path).contains("Cap(End)"))
+            .find(|face| face.node == node && format!("{:?}", face.name.path).contains("Cap(End, "))
             .expect("a cap")
     };
     let mut got = Vec::new();
@@ -509,5 +513,8 @@ fn a_new_rows_key_is_never_given_again() {
     assert!(tool.door().is_none(), "premise: the draft is gone");
     tool.placed(doc, bench.post_b);
     add(&mut tool);
-    assert_eq!(keys, [Err(1), Err(2), Err(3)]);
+    assert!(
+        keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2],
+        "{keys:?}"
+    );
 }

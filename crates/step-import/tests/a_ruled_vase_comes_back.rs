@@ -133,3 +133,15 @@ fn a_vase_whose_rings_turn_the_other_way_or_twice_comes_back() {
     );
     assert_eq!(twice, 2 * down, "each ring turns as the one does");
 }
+
+/// **A turned ring whose own sides are arcs**: between two squares, a ring
+/// of six arcs, whose slabs' walls are rational. Red if a turned side's
+/// pieces come back on polynomial walls alone.
+#[test]
+fn a_vase_whose_turned_ring_is_of_arcs_comes_back() {
+    let at = |k: u32| START + core::f64::consts::FRAC_PI_3 * f64::from(k);
+    let corner = |k: u32| (Point2::new(1.1 * at(k).cos(), 1.1 * at(k).sin()), 0.06);
+    let arcs = bulge_loop((0..6).map(corner).collect());
+    let pieces = comes_back("a ring of arcs", vec![square(), arcs, square()]);
+    assert!(pieces > 0, "its sides turn");
+}
