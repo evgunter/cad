@@ -659,7 +659,7 @@ pub struct WallRootFault {
 /// a line has no vertex `−B/A` to stand at where `A` is zero, or a box's holds
 /// zero.
 fn beside<T: Decide>(at: T, (lo, hi): (T, T)) -> T {
-    let middle = (lo + hi) / T::from_f64(2.0);
+    let middle = geom_core::mid_param(lo, hi);
     at.middle()
         .or_else(|| middle.middle())
         .map_or(middle, |place| T::from_place(place).max(lo).min(hi))
@@ -694,7 +694,7 @@ pub(super) fn line_cone_quadratic<T: Decide>(
     slope: geom::ConeSlope<T>,
     (lo, hi): (T, T),
 ) -> Centred<T> {
-    let middle = (lo + hi) / T::from_f64(2.0);
+    let middle = geom_core::mid_param(lo, hi);
     let [a, b, _] = cone_coefficients(line, cone, slope, middle);
     cone_quadratic_from(line, (cone, slope), beside(middle - b / a, (lo, hi)))
 }
