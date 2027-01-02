@@ -315,14 +315,34 @@ curve, as a torus and a cylinder can. Two cases allow a zero:
 
 **In the link** (`rest::lensed`), the other sectors and the horns are
 read first, without `W`. They must bound one material. No other sector
-may cross `W`, and no horn's ray may lie on it. Then the lens lies in
+may cross `W`, and no horn's ray may lie on it (below). Then the lens lies in
 one region. A void has to lie in material and a sliver outside it, so
 that each moves the winding toward the other value. A lens of the wrong
 kind refuses. With nothing else in the link, all lenses have to be of
 one kind.
-*Not yet*: a horn's ray on the `W` of a void is reported as a crossing,
-and not refused
-(`work/censusread/a-thorn-inside-a-voids-gap-is-called-a-crossing.md`).
+
+**A ring of horns on `W`** is refused in band, whether or not it fits
+between the two sheets. A thorn may stand in a void without touching
+either, and a needle in a sliver, and telling that from one that pokes
+through a sheet would take its edges against both sheets one order down,
+which nothing here reads. So one that does poke through, though it is a
+crossing, is refused too. *Not yet*: the reading that tells them apart
+(`work/censusread/a-thorn-that-fits-between-two-walls-is-refused-undecided.md`).
+
+Such a ring is left out before the rest of the link is read, since without
+`W` the rest has the material wrong there: it counts the void as material,
+and a thorn that fits it would be a crossing. What the rest then says is a
+crossing is one of the whole link:
+
+- sheets that cross, or that wind a third value between them, are parts of
+  the link's own sheets, and wind the same off `W` with it as without;
+- a ring kept is read against the sectors alone
+  (`second_order::thorns`), and has its ray decidedly off every closed `W`.
+  Near that ray the rest and the whole link have the same material, and a
+  ring left out has no part in the reading. Its ray lies on a `W`, or in
+  band of one, so it is not the kept ring's.
+
+A ring of which only some horns read on `W` no longer closes, and refuses.
 
 **A mouth on each sheet** (`second_order::overlap`). Each of the two
 sheets runs on past the other's edge, so neither holds the other, and `W`

@@ -747,6 +747,120 @@ fn a_lens_beside_a_thorn_is_read_against_its_region<T: Decide>() {
     }
 }
 
+/// A ring of three horns along the ray at `deg` from `+y` toward `+z`, its
+/// edges bent to within `0.02` of `at` along `x`: a thorn of material, or,
+/// `needle`, of void.
+fn ring_at<T: Decide>(
+    p: Point3<T>,
+    k: [EdgeKey; 3],
+    deg: f64,
+    at: f64,
+    needle: bool,
+) -> Vec<TangentPiece<T>> {
+    let (s, c) = deg.to_radians().sin_cos();
+    let d = v::<T>(0.0, 2.0 * c, 2.0 * s);
+    let r = 0.02;
+    // Counterclockwise about `d`, `(x, across)`.
+    let corners = [[at + r, 0.0], [at - r, r], [at - r, -r]];
+    let on = |[x, w]: [f64; 2]| v::<T>(x, s * w, -c * w);
+    let bent = |i: usize| curve(k[i], on(corners[i]));
+    [(0, 1), (1, 2), (2, 0)]
+        .into_iter()
+        .map(|(i, j)| {
+            let ([x0, w0], [x1, w1]) = (corners[i], corners[j]);
+            let out = on([w1 - w0, x0 - x1]).normalize();
+            let (m, ends) = if needle {
+                (-out, [bent(i), bent(j)])
+            } else {
+                (out, [bent(j), bent(i)])
+            };
+            corner_along(p, (plane(p, m), true), m, (d, d), ends)
+        })
+        .collect()
+}
+
+/// **A ring of horns on a lune's wedge is refused, and no crossing**
+/// ([`lune_at`], turned 10° off a whole plane it lies behind): the sheets
+/// stand at −0.5 and −0.25 along `x` over the ray at 55°. A thorn between
+/// them, in the void, shares no point with the solid; one through either
+/// sheet, or with an edge on one, does, and nothing tells them apart. The same of a needle of
+/// void in a sliver. A thorn in the material off the wedge is a crossing,
+/// alone or beside one on it, and so are two planes that cross beside one,
+/// or a plane through the lune itself.
+/// Red where the ring is read against the link without the lune, is
+/// dropped unread, or takes with it a crossing decided elsewhere.
+fn a_ring_of_horns_on_a_lunes_wedge_is_no_crossing<T: Decide>() {
+    let p = apexes::<T>()[0];
+    let k = edges(9);
+    let (one, on, off) = ([k[0], k[1], k[2]], [k[3], k[4], k[5]], [k[6], k[7], k[8]]);
+    let in_band = TouchVerdict::Unread(TouchUnread::InBand);
+    for void in [true, false] {
+        // The void lies in the plane's material, the sliver outside it.
+        let base = || {
+            let mut link = lune_at(p, [1.0, 2.0], 1.0, void, one, 10f64.to_radians());
+            link.push(whole(p, v::<T>(0.0, 0.0, if void { -1.0 } else { 1.0 })));
+            link
+        };
+        let got = read(p, base());
+        assert!(matches!(got, TouchVerdict::Rest(_)), "void {void}: {got:?}");
+        for (what, at) in [
+            ("between", -0.375),
+            ("an edge on one", -0.27),
+            ("on one", -0.25),
+            ("on the other", -0.5),
+        ] {
+            let mut link = base();
+            link.extend(ring_at(p, on, 55.0, at, !void));
+            assert_eq!(read(p, link), in_band, "void {void}: {what}");
+        }
+        // At 150°, off the wedge, on the lune's side of the plane.
+        let beside = || ring_at(p, off, 150.0, 0.0, !void);
+        let mut link = base();
+        link.extend(beside());
+        assert_eq!(read(p, link), TouchVerdict::Crossing, "void {void}: off it");
+        let mut link = base();
+        link.extend(ring_at(p, on, 55.0, -0.375, !void));
+        link.extend(beside());
+        assert_eq!(
+            read(p, link),
+            TouchVerdict::Crossing,
+            "void {void}: on and off"
+        );
+        // A plane that crosses the whole one along `x` and leaves the lune
+        // to one side.
+        let (s, c) = 150f64.to_radians().sin_cos();
+        let mut link = base();
+        link.extend(ring_at(p, on, 55.0, -0.375, !void));
+        link.push(whole(p, v::<T>(0.0, -s, c)));
+        assert_eq!(
+            read(p, link),
+            TouchVerdict::Crossing,
+            "void {void}: two planes"
+        );
+        // A plane through the lune, which nothing but its wedge shows to
+        // cross it, beside a ring at 60°.
+        let (s, c) = 30f64.to_radians().sin_cos();
+        let mut link = lune(p, [1.0, 2.0], 1.0, void, one);
+        link.extend(ring_at(p, on, 60.0, -0.1875, !void));
+        link.push(whole(p, v::<T>(0.0, -s, c)));
+        assert_eq!(
+            read(p, link),
+            TouchVerdict::Crossing,
+            "void {void}: through"
+        );
+    }
+}
+
+#[test]
+fn a_ring_of_horns_on_a_lunes_wedge_is_no_crossing_f64() {
+    a_ring_of_horns_on_a_lunes_wedge_is_no_crossing::<f64>();
+}
+
+#[test]
+fn a_ring_of_horns_on_a_lunes_wedge_is_no_crossing_interval() {
+    a_ring_of_horns_on_a_lunes_wedge_is_no_crossing::<Interval>();
+}
+
 /// `a·d̂ + b·ê + c·(d̂ × ê)` in the rows' frame ([`v`]), `ê` the part of
 /// `e` square to `d`, both made unit: a thorn's own `x`, `y` and `z`
 /// placed along `d`.
@@ -2578,19 +2692,26 @@ fn a_mouth_on_each_sheet_is_a_lune_interval() {
     a_mouth_on_each_sheet_is_a_lune::<Interval>();
 }
 
-/// **A thorn in a wedge with a mouth on each sheet never rests**
-/// ([`two_corners`]), the wedge the last part of both fans or the first: in
-/// a sliver it refuses in band, since nothing reads whether it fits between
-/// the two sheets. In the open beside the two solids it rests. Red where
-/// the wedge is read the wrong way round.
-fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
+/// **A ring of horns in a wedge with a mouth on each sheet refuses**
+/// ([`two_corners`]), a thorn in a void and in a sliver, a needle in a
+/// sliver, the wedge the last part of both fans or the first, and the ring
+/// between the sheets, at −1 and 0 along `x` over the ray at 90°, or through
+/// one: it refuses in band. In the open beside the two solids a thorn rests.
+/// Red where the wedge is read the wrong way round, or the ring against the
+/// link without the pair.
+fn a_ring_between_a_mouth_on_each_sheet_refuses<T: Decide>() {
     let p = apexes::<T>()[0];
     let k = edges(10);
+    let k = [k[7], k[8], k[9]];
     for (rod, bore) in [
         ([-20.0, 100.0], [60.0, 205.0]),
         ([80.0, 220.0], [0.0, 120.0]),
     ] {
-        for (hollow, swapped) in [(false, false), (false, true), (true, false), (true, true)] {
+        for (hollow, needle, swapped) in [
+            (false, false, false),
+            (true, false, false),
+            (true, true, true),
+        ] {
             let at = Corners {
                 rod,
                 seam: None,
@@ -2599,19 +2720,22 @@ fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
                 swapped,
                 walls: Walls::Cylinders,
             };
-            let with = |along: fn(f64, f64, f64) -> Vec3<T>| {
+            let with = |deg: f64, x: f64| {
                 let mut link = two_corners(p, at);
-                link.extend(thorn(p, [k[7], k[8], k[9]], along));
+                link.extend(ring_at(p, k, deg, x, needle));
                 read(p, link)
             };
-            // Along `+z`, at 90 degrees, inside the wedge.
-            let inside = with(|a, b, c| v::<T>(b, c, a));
-            assert!(!matches!(inside, TouchVerdict::Rest(_)), "{at:?}");
-            if hollow {
-                assert_eq!(inside, TouchVerdict::Unread(TouchUnread::InBand), "{at:?}");
-            } else {
-                // Along `−z`, off both solids.
-                let open = with(|a, b, c| v::<T>(b, -c, -a));
+            // Between the sheets; and, in the void, through one.
+            let through = if hollow { None } else { Some(0.0) };
+            for x in [-0.5].into_iter().chain(through) {
+                assert_eq!(
+                    with(90.0, x),
+                    TouchVerdict::Unread(TouchUnread::InBand),
+                    "{at:?}, needle {needle}, at {x}"
+                );
+            }
+            if !hollow {
+                let open = with(270.0, -0.5);
                 assert!(matches!(open, TouchVerdict::Rest(_)), "{at:?}: {open:?}");
             }
         }
@@ -2619,13 +2743,13 @@ fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
 }
 
 #[test]
-fn a_thorn_between_a_mouth_on_each_sheet_never_rests_f64() {
-    a_thorn_between_a_mouth_on_each_sheet_never_rests::<f64>();
+fn a_ring_between_a_mouth_on_each_sheet_refuses_f64() {
+    a_ring_between_a_mouth_on_each_sheet_refuses::<f64>();
 }
 
 #[test]
-fn a_thorn_between_a_mouth_on_each_sheet_never_rests_interval() {
-    a_thorn_between_a_mouth_on_each_sheet_never_rests::<Interval>();
+fn a_ring_between_a_mouth_on_each_sheet_refuses_interval() {
+    a_ring_between_a_mouth_on_each_sheet_refuses::<Interval>();
 }
 
 /// **Random corners rest only where their solids share no point**
