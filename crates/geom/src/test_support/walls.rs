@@ -115,18 +115,11 @@ pub fn flat_wall_of_cells(cells: u32) -> NurbsSurface<f64> {
         KnotVector::clamped(knots, 3).unwrap()
     };
     // The Greville abscissae of the knots: the net of the identity.
-    let greville = |knots: &KnotVector| -> Vec<f64> {
-        let k = knots.knots();
-        (0..knots.control_count())
-            .map(|i| (k[i + 1] + k[i + 2] + k[i + 3]) / 3.0)
-            .collect()
-    };
     let (ku, kv) = (line(), line());
-    let (xs, ys) = (greville(&ku), greville(&kv));
     let mut control = Vec::new();
-    for x in &xs {
-        for y in &ys {
-            control.push(Point3::new(*x, *y, 0.0));
+    for x in ku.greville_abscissae() {
+        for y in kv.greville_abscissae() {
+            control.push(Point3::new(x, y, 0.0));
         }
     }
     let n = control.len();

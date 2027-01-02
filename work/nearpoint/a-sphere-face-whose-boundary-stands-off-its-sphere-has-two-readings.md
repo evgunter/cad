@@ -62,8 +62,9 @@ reading is unsound there. Both forms read their own real to rounding, at
 whose plane is at 0.3 and whose rim is raised `5e-10` has its area at
 `Interval` in [4.39822971188411, 4.39822971188413], and the sphere's inside the
 rim's feet is 4.39822971216686. Nothing is charged for the strip, where a
-spheroid's face charges it (`Stretch::slack`). Its rates miss too:
-`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`.
+spheroid's face charges it (`Stretch::slack`). Its rates miss too, in
+the radius by 2.8e-10 and in the plane's distance by 1.9e-9: with no bound
+charged there is none whose rate could be.
 
 ## What each side has
 

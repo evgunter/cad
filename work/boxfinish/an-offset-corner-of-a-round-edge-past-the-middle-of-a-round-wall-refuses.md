@@ -2,8 +2,10 @@
 id: an-offset-corner-of-a-round-edge-past-the-middle-of-a-round-wall-refuses
 kind: issue
 title: An offset corner where a circle or an ellipse edge meets a round wall refuses once it slides past the middle
-status: dispatched
+status: closed
 opened: 2026-12-28
+closed: 2027-01-02
+branch: boxfinish/a-round-edges-corner-keeps-its-crossing
 priority: P1
 cost: M
 ---
@@ -38,3 +40,22 @@ ended inside it, is at that crossing: the bracket names which, and the Newton pl
 
 **Done** when a rod with a round groove across its rim shells past the middle of the groove, with the volume of the same rod and tool cut
 afresh, and over a box the place is each member's or stays open.
+
+## How it was done (2027-01-02)
+
+Where the Newton did not end at a crossing of the corner's own sense, the edge is read all the way round against the moved wall
+(`round_edges_crossing`, `crates/topo/src/offset_derive.rs`). The corner's own crossing is the only one of its sense that can be reached either
+way without passing a point of the edge that stood off the wall all through the move: one that is farther from it than the wall was offset and
+the point itself goes. The same is asked of the old edge, read backwards, so that the crossing found is no other old corner's. A reading left
+open refuses. In `solve_corners` a fitted section's root is sought beside the place that the closed forms gave, and not beside the old corner.
+
+A groove across a rod's rim now moves past its own middle and past its whole width, with the volume of the same rod and tool cut afresh.
+
+**Over a box** the corner stays open: the Newton refuses there before the search is asked
+(`work/boxwidth/a-moved-corner-on-a-round-wall-is-never-found-over-a-box.md`). Asked by itself, the search answers as each member does, and one
+verdict of its record differs (`work/leafrecord/a-searched-crossings-bracket-end-reads-zero-at-a-member-and-positive-over-the-box.md`).
+
+**What still refuses**: two crossings of one sense within the move
+(`work/nearcopy/a-moved-corner-on-a-torus-can-land-on-another-part-of-the-wall.md`), and bodies that stop at a later check of the move
+(`MovedEdgeOffRegion`, `MovedCornersPass`, `BranchesPart`), as straight edges' do. A cone across a rim is stopped before its corners are asked,
+by its section (`OpenConic`).

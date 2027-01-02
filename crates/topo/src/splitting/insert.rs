@@ -179,7 +179,6 @@ fn section_chords<T: Decide>(
         let across = normal.cross(t);
         let bends = [section_bend(a, t, across), section_bend(b, t, across)];
         match geom_brep::tied_germ_turn(normal, t, bends, arm, band) {
-            Ok(Sign::Zero) => Err(unordered(SectionGermFault::Coincident)),
             Ok(sign) => Ok(sign),
             Err(geom_brep::TiedGermsError::Singular) => Err(unordered(SectionGermFault::Singular)),
             Err(geom_brep::TiedGermsError::Lever(escalation)) => {
@@ -205,25 +204,28 @@ fn section_chords<T: Decide>(
         .collect();
     let rep = |g: usize| groups[g][0];
     // Counterclockwise about `normal` is clockwise about `−normal`.
+    let fault = |why: crate::star::OrderRefusal| match why.decision() {
+        GermOrderRead::Side | GermOrderRead::Order
+            if why.source().margin.rejected_sign() == Some(Sign::Zero) =>
+        {
+            unordered(SectionGermFault::Coincident)
+        }
+        GermOrderRead::Side | GermOrderRead::Order | GermOrderRead::Sense => {
+            escalated(SectionGermReading::Order, why.erased())
+        }
+    };
     let order = crate::star::germ_order(
         &reps,
         -normal,
         crate::star::Ties {
-            along: |i: usize, j: usize, _| {
-                Ok(curving(rep(j), rep(i), reps[i].1.min(reps[j].1))? == Sign::Positive)
+            along: |i: usize, j: usize, line: &crate::star::OneLine| {
+                let bends = curving(rep(j), rep(i), reps[i].1.min(reps[j].1));
+                let turn = line.ordered_by(bends.map(Some), fault)?;
+                Ok(turn == geom_core::NonzeroSign::Positive)
             },
             pair: |i: usize, j: usize, arm| Ok(Some(curving(rep(i), rep(j), arm)?.flip())),
         },
-        |why| match why.decision() {
-            GermOrderRead::Side | GermOrderRead::Order
-                if why.source().margin.rejected_sign() == Some(Sign::Zero) =>
-            {
-                unordered(SectionGermFault::Coincident)
-            }
-            GermOrderRead::Side | GermOrderRead::Order | GermOrderRead::Sense => {
-                escalated(SectionGermReading::Order, why.erased())
-            }
-        },
+        fault,
         band,
     )?;
     let groups: Vec<&Vec<usize>> = order.iter().map(|&g| &groups[g]).collect();
