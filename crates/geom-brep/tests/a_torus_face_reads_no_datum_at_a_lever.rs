@@ -14,7 +14,7 @@
 //! and faces of an apple and of a lemon: a strip that ends a tenth of a
 //! micrometre short of either apex, and a tip that reaches one. Each is
 //! read at home and turned 1.3 rad about `(1, 2, 3)` and moved 600 m, and
-//! the strips 12 km off too. The references are 60-digit mpmath
+//! the strips 12 km off too. The references are 50-digit mpmath
 //! readings of each stored record. Read about the centre, the 700 m
 //! patch's shape term missed by 5e-11 of its area, the 200 km one's by
 //! 3e-6 and the ribbon's by 5e-5, the ribbon's area by 8e-9
@@ -23,6 +23,7 @@
 
 use crate::shared::point::{p3, v3};
 use crate::shared::topo::edge;
+use crate::shared::torus_dump;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
@@ -344,80 +345,83 @@ fn records() -> Vec<Record> {
     out
 }
 
-/// A record's name; its 60-digit flux about the world origin, area and
-/// shape term about its anchor; and, relative to its area, the miss its
-/// `f64` shape term is held to and the widths of its interval flux about
-/// the world origin, of its interval area and of its interval shape term.
-/// The miss is four units in the last place of how far the record's own
-/// coordinates reach, its radii and how far it is moved (for the placed
-/// ribbon, whose area is a millionth of its length, four times that read);
-/// the widths are four times those read.
-type Reference = (&'static str, [f64; 3], [f64; 4]);
+/// A record's name; its 50-digit flux about the world origin, area and
+/// shape term about its anchor; and, relative to its area, the misses its
+/// `f64` shape term and its area are held to and the widths of its interval
+/// flux about the world origin, of its interval area and of its interval
+/// shape term. The shape's miss is four units in the last place of how far
+/// the record's own coordinates reach, its radii and how far it is moved (for
+/// the placed ribbon, whose area is a millionth of its length, four times that
+/// read). The area's is twice that read, and four units in its own last place
+/// at least: a face ends at the feet of its stored boundary, so its area is as
+/// fine as its edges' coordinates are, as its flux is. The widths are two to
+/// four times those read.
+type Reference = (&'static str, [f64; 3], [f64; 5]);
 
 #[rustfmt::skip]
 const READ: [Reference; 62] = [
-    ("700/50 outer home", [0.00088888206663977, 0.9999988888944171, 0.003555479734131529], [7e-13, 2e-11, 3e-14, 2e-11]),
-    ("700/50 top home", [0.0008333293083969308, 0.9999999999999397, 0.0033332672341826798], [7e-13, 5e-12, 3e-14, 5e-12]),
-    ("700/50 inner home", [0.0007692295136926429, 1.0000012820448176, 0.0030768645278659475], [7e-13, 3e-11, 3e-14, 3e-11]),
-    ("700/50 slant home", [0.0008764951519889058, 0.9999991366445931, 0.0035059318763893447], [7e-13, 3e-11, 3e-14, 3e-11]),
-    ("10000/1000 outer home", [4.545454455478938e-05, 0.9999999962126767, 0.00018181817138544966], [1e-11, 3e-10, 3e-14, 3e-10]),
-    ("10000/1000 top home", [4.166666618062746e-05, 1.0000000000007847, 0.00016666665837357614], [1e-11, 9e-11, 3e-14, 9e-11]),
-    ("10000/1000 inner home", [3.7037036450778395e-05, 1.0000000046295199, 0.00014814814123610353], [1e-11, 3e-10, 3e-14, 3e-10]),
-    ("10000/1000 slant home", [4.462708278056783e-05, 0.9999999970405153, 0.00017850832632546155], [1e-11, 5e-10, 3e-14, 5e-10]),
-    ("200000/50 outer home", [0.0008335374420274691, 0.9999999958413858, 0.0033340997638505792], [2e-10, 4e-9, 3e-14, 4e-9]),
-    ("200000/50 top home", [0.0008333291666629904, 0.9999999999903362, 0.003333266667246905], [2e-10, 2e-11, 2e-14, 5e-12]),
-    ("200000/50 inner home", [0.0008331207854030632, 1.0000000041625718, 0.0033324331510107942], [2e-10, 7e-9, 3e-14, 7e-9]),
-    ("200000/50 slant home", [0.0008334884643301949, 0.9999999967993057, 0.003333903893446033], [2e-10, 7e-9, 3e-14, 7e-9]),
-    ("ribbon home", [4.765871663214734e-11, 1.0335389670900417e-06, 1.9063484178815145e-10], [7e-13, 6e-7, 3e-14, 6e-7]),
-    ("tube half home", [9.529268870726431, 9.42477796076938, 10.171828345031884], [4e-15, 4e-14, 2e-14, 4e-14]),
-    ("ring half home", [38.96881247226266, 11.523481167147743, 30.095531209370314], [4e-15, 3e-13, 3e-14, 3e-13]),
-    ("ring half, tube half home", [46.90977224537958, 29.608813203268074, 44.41321980490211], [4e-15, 5e-14, 8e-15, 5e-14]),
-    ("ring seamed home", [70.01682602433614, 23.046962334295486, 60.19106241874063], [4e-15, 3e-13, 4e-14, 3e-13]),
-    ("tube seamed home", [19.05853774145286, 18.849555921538755, 17.818168254988016], [4e-15, 6e-14, 2e-14, 5e-14]),
-    ("both seamed home", [177.6528792196084, 118.4352528130723, 177.6528792196084], [4e-15, 6e-14, 2e-14, 5e-14]),
-    ("inner half home", [-0.9214728702512218, 14.84955592153876, 0.35672439110491233], [4e-15, 2e-13, 2e-14, 2e-13]),
-    ("throat home", [-2.3357643673566058e-07, 0.00026724050526327, -2.0869011829849383e-07], [2e-15, 2e-13, 2e-13, 2e-13]),
-    ("notched, holed home", [0.020025777905077723, 2.7667385744770767, 0.013985444329983708], [7e-13, 5e-11, 4e-14, 7e-11]),
-    ("no vertices home", [0.00034208044214602544, 0.36904020945962335, 0.0003421066045026026], [7e-13, 4e-11, 3e-14, 5e-11]),
-    ("reversed home", [-0.0003420804421497042, 0.36904020945962335, -0.0003421066045075191], [7e-13, 3e-11, 3e-14, 3e-11]),
-    ("rims 2e-10 out home", [0.0009089347526697037, 1.0335380607984932, 0.003635688404803663], [7e-13, 3e-11, 3e-14, 3e-11]),
-    ("loop 1e-10 out home", [0.0009089347526747107, 1.0335380607984392, 0.003635688508166498], [7e-13, 3e-11, 3e-14, 3e-11]),
-    ("apple home", [1.1230706308694955, 3.2314339589948844, 2.650709510927598], [2e-15, 2e-13, 3e-14, 1e-13]),
-    ("lemon tip home", [0.0007793582145932031, 0.06267162323298336, 0.002997612966283843], [2e-15, 8e-14, 8e-14, 8e-14]),
-    ("700/50 outer placed", [20.68423965706517, 0.9999988888944171, 0.0035554797340854047], [2e-12, 2e-8, 3e-14, 7e-11]),
-    ("700/50 top placed", [403.1989933097112, 0.9999999999999405, 0.003333267234226315], [2e-12, 2e-8, 4e-14, 6e-11]),
-    ("700/50 inner placed", [-20.682630535537726, 1.000001282044839, 0.003076864527926695], [2e-12, 2e-8, 3e-14, 6e-11]),
-    ("700/50 slant placed", [275.56708063830877, 0.9999991366445755, 0.0035059318764058367], [2e-12, 2e-8, 3e-14, 1e-10]),
-    ("10000/1000 outer placed", [20.683764522540063, 0.9999999962128, 0.0001818181712628535], [2e-11, 2e-7, 3e-14, 1e-9]),
-    ("10000/1000 top placed", [403.2048558204748, 1.000000000000785, 0.00016666665877702408], [2e-11, 2e-7, 4e-14, 8e-10]),
-    ("10000/1000 inner placed", [-20.68368219972883, 1.0000000046295916, 0.0001481481417608678], [2e-11, 2e-7, 3e-14, 9e-10]),
-    ("10000/1000 slant placed", [275.5714960788431, 0.9999999970404896, 0.00017850832671548715], [2e-11, 2e-7, 4e-14, 2e-9]),
-    ("200000/50 outer placed", [20.684208737346612, 0.9999999958434693, 0.0033340997440507525], [2e-10, 4e-6, 3e-14, 2e-8]),
-    ("200000/50 top placed", [403.1989442327703, 0.9999999999903081, 0.0033332666700615823], [2e-10, 3e-6, 4e-14, 2e-8]),
-    ("200000/50 inner placed", [-20.682542239430013, 1.0000000041646766, 0.003332433165200972], [2e-10, 3e-6, 3e-14, 2e-8]),
-    ("200000/50 slant placed", [275.5677034144002, 0.9999999967982847, 0.003333903882968801], [2e-10, 4e-6, 3e-14, 3e-8]),
-    ("ribbon placed", [0.00028481391156841014, 1.0335389252931327e-06, 1.9063483412673175e-10], [2e-11, 6e-3, 3e-14, 3e-5]),
-    ("tube half placed", [2260.9643129558904, 9.42477796076938, 10.171828345031857], [6e-13, 3e-11, 1e-14, 8e-12]),
-    ("ring half placed", [1038.1539305149538, 11.523481167147901, 30.095531209371057], [6e-13, 8e-11, 4e-14, 2e-11]),
-    ("ring half, tube half placed", [6293.46701843633, 29.608813203268078, 44.41321980490211], [6e-13, 3e-11, 8e-15, 5e-12]),
-    ("ring seamed placed", [6363.183918426737, 23.046962334295802, 60.19106241874201], [6e-13, 3e-11, 4e-14, 4e-13]),
-    ("tube seamed placed", [-316.5293434645283, 18.84955592153876, 17.818168254988], [6e-13, 2e-11, 2e-14, 2e-12]),
-    ("both seamed placed", [177.65287921960396, 118.4352528130723, 177.65287921960842], [6e-13, 4e-12, 2e-14, 6e-14]),
-    ("inner half placed", [2265.004623367084, 14.84955592153876, 0.35672439110498444], [6e-13, 4e-11, 2e-14, 9e-12]),
-    ("throat placed", [0.074007762594334, 0.0002672405052632822, -2.086901183034161e-07], [6e-13, 4e-9, 2e-12, 9e-12]),
-    ("notched, holed placed", [772.2232207702514, 2.766738574477032, 0.013985444329911315], [2e-12, 3e-8, 4e-14, 3e-10]),
-    ("no vertices placed", [102.17762983235023, 0.3690402094595993, 0.0003421066044983168], [2e-12, 2e-8, 3e-14, 2e-10]),
-    ("reversed placed", [-102.1776298323647, 0.3690402094595993, -0.00034210660449675653], [2e-12, 3e-8, 3e-14, 2e-10]),
-    ("rims 2e-10 out placed", [284.80931499336697, 1.0335380607985227, 0.003635688404767139], [2e-12, 2e-8, 3e-14, 1e-10]),
-    ("loop 1e-10 out placed", [284.8093149927529, 1.0335380607984694, 0.003635688508167973], [2e-12, 2e-8, 3e-14, 1e-10]),
-    ("apple placed", [132.82348455848407, 3.231433958994877, 2.650709510927592], [6e-13, 3e-11, 6e-14, 6e-12]),
-    ("lemon tip placed", [11.450443491299604, 0.06267162323298804, 0.0029976129662838817], [6e-13, 2e-10, 2e-13, 1e-11]),
-    ("upper strip home", [0.0004411969581725483, 0.04737178988112108, 0.0016484047636868278], [2e-15, 5e-14, 6e-14, 5e-14]),
-    ("lower strip home", [0.0004411969581725483, 0.04737178988112108, 0.001648404763686828], [2e-15, 4e-14, 6e-14, 3e-14]),
-    ("upper strip placed", [9.231186490694679, 0.04737178988112333, 0.001648404763686778], [6e-13, 2e-10, 2e-13, 2e-11]),
-    ("lower strip placed", [-19.37110415625294, 0.04737178988112333, 0.0016484047636887117], [6e-13, 1e-10, 2e-13, 9e-12]),
-    ("upper strip 12 km off", [184.61534707168832, 0.04737178988112333, 0.001648404763687215], [2e-11, 3e-9, 2e-13, 2e-10]),
-    ("lower strip 12 km off", [-387.43046586726405, 0.04737178988112333, 0.001648404763702476], [2e-11, 2e-9, 2e-13, 2e-10]),
+    ("700/50 outer home", [0.0008888820666242936, 0.9999988888944514, 0.003555479734116052], [7e-13, 2e-14, 2e-11, 4e-12, 2e-11]),
+    ("700/50 top home", [0.0008333293083979314, 0.9999999999999412, 0.0033332672341836803], [7e-13, 7e-15, 5e-12, 4e-12, 5e-12]),
+    ("700/50 inner home", [0.0007692295136597432, 1.0000012820448339, 0.003076864527833048], [7e-13, 9e-14, 3e-11, 4e-12, 3e-11]),
+    ("700/50 slant home", [0.0008764951519890665, 0.9999991366446177, 0.0035059318763895056], [7e-13, 5e-14, 3e-11, 4e-12, 3e-11]),
+    ("10000/1000 outer home", [4.54545440742191e-05, 0.9999999962125087, 0.00018181817090487937], [1e-11, 7e-13, 3e-10, 6e-11, 3e-10]),
+    ("10000/1000 top home", [4.166666604685939e-05, 1.0000000000010674, 0.00016666665823980808], [1e-11, 5e-13, 9e-11, 6e-11, 9e-11]),
+    ("10000/1000 inner home", [3.7037036351332526e-05, 1.0000000046293007, 0.00014814814113665766], [1e-11, 3e-13, 3e-10, 5e-11, 3e-10]),
+    ("10000/1000 slant home", [4.46270833559346e-05, 0.9999999970409345, 0.0001785083269008283], [1e-11, 2e-12, 5e-10, 6e-11, 5e-10]),
+    ("200000/50 outer home", [0.000833537450584125, 0.9999999958527507, 0.0033340997724092183], [2e-10, 2e-11, 4e-9, 2e-9, 4e-9]),
+    ("200000/50 top home", [0.0008333291667127946, 0.9999999999824396, 0.0033332666672967093], [2e-10, 4e-12, 2e-11, 2e-9, 5e-12]),
+    ("200000/50 inner home", [0.0008331207801742391, 1.000000004167097, 0.00333243314578197], [2e-10, 7e-12, 7e-9, 2e-9, 7e-9]),
+    ("200000/50 slant home", [0.0008334884658007317, 0.9999999967960644, 0.003333903894917714], [2e-10, 6e-12, 7e-9, 2e-9, 7e-9]),
+    ("ribbon home", [4.765871300523097e-11, 1.033538967090063e-06, 1.9063483816123509e-10], [7e-13, 5e-15, 6e-7, 4e-12, 6e-7]),
+    ("tube half home", [9.52926887072643, 9.424777960769378, 10.171828345031884], [4e-15, 9e-16, 4e-14, 2e-14, 4e-14]),
+    ("ring half home", [38.96881247226267, 11.523481167147743, 30.095531209370318], [4e-15, 9e-16, 3e-13, 3e-14, 3e-13]),
+    ("ring half, tube half home", [46.90977224537958, 29.608813203268074, 44.41321980490211], [4e-15, 9e-16, 5e-14, 8e-15, 5e-14]),
+    ("ring seamed home", [70.01682602433614, 23.046962334295486, 60.191062418740636], [4e-15, 9e-16, 3e-13, 4e-14, 3e-13]),
+    ("tube seamed home", [19.05853774145286, 18.849555921538755, 17.818168254988016], [4e-15, 9e-16, 6e-14, 2e-14, 5e-14]),
+    ("both seamed home", [177.65287921960842, 118.4352528130723, 177.65287921960842], [4e-15, 9e-16, 6e-14, 2e-14, 5e-14]),
+    ("inner half home", [-0.9214728702512213, 14.84955592153876, 0.3567243911049129], [4e-15, 9e-16, 2e-13, 2e-14, 2e-13]),
+    ("throat home", [-2.3357643673566124e-07, 0.00026724050526327, -2.0869011829849447e-07], [2e-15, 9e-16, 2e-13, 2e-13, 2e-13]),
+    ("notched, holed home", [0.020025777904931426, 2.76673857447713, 0.01398544432983731], [7e-13, 3e-14, 5e-11, 4e-12, 7e-11]),
+    ("no vertices home", [0.00034208044212611537, 0.36904020945961746, 0.0003421066044790137], [7e-13, 2e-15, 4e-11, 6e-12, 5e-11]),
+    ("reversed home", [-0.00034208044212611537, 0.36904020945961746, -0.0003421066044839302], [7e-13, 2e-15, 3e-11, 6e-12, 3e-11]),
+    ("rims 2e-10 out home", [0.0009089345459369925, 1.0335380607985145, 0.0036356881980709518], [7e-13, 5e-15, 3e-11, 4e-12, 3e-11]),
+    ("loop 1e-10 out home", [0.000908934545957112, 1.0335380607984606, 0.003635688301448899], [7e-13, 5e-15, 3e-11, 4e-12, 3e-11]),
+    ("apple home", [1.1230706308694958, 3.2314339589948844, 2.6507095109275984], [2e-15, 9e-16, 2e-13, 3e-14, 1e-13]),
+    ("lemon tip home", [0.0007793582145932022, 0.06267162323298335, 0.002997612966283842], [2e-15, 9e-16, 8e-14, 8e-14, 8e-14]),
+    ("700/50 outer placed", [20.68423965706521, 0.9999988888944132, 0.0035554797341360426], [2e-12, 5e-14, 2e-8, 8e-12, 7e-11]),
+    ("700/50 top placed", [403.1989933097111, 0.9999999999999861, 0.003333267234271944], [2e-12, 2e-14, 2e-8, 7e-12, 6e-11]),
+    ("700/50 inner placed", [-20.68263053553776, 1.0000012820448778, 0.003076864527835413], [2e-12, 1e-13, 2e-8, 7e-12, 6e-11]),
+    ("700/50 slant placed", [275.56708063830746, 0.9999991366446089, 0.0035059318764685456], [2e-12, 5e-14, 2e-8, 8e-12, 1e-10]),
+    ("10000/1000 outer placed", [20.68376452254107, 0.9999999962126536, 0.00018181817270435718], [2e-11, 2e-12, 2e-7, 2e-10, 1e-9]),
+    ("10000/1000 top placed", [403.20485582040754, 1.0000000000005764, 0.00016666665886013826], [2e-11, 3e-13, 2e-7, 1e-10, 8e-10]),
+    ("10000/1000 inner placed", [-20.68368219977942, 1.0000000046300495, 0.0001481481399384863], [2e-11, 1e-13, 2e-7, 9e-11, 9e-10]),
+    ("10000/1000 slant placed", [275.5714960788446, 0.999999997040103, 0.0001785083282880055], [2e-11, 6e-13, 2e-7, 2e-10, 2e-9]),
+    ("200000/50 outer placed", [20.684208737351174, 0.9999999958545269, 0.0033340997776051496], [2e-10, 7e-12, 4e-6, 2e-9, 2e-8]),
+    ("200000/50 top placed", [403.19894423276713, 0.9999999999801751, 0.003333266665994818], [2e-10, 3e-11, 3e-6, 2e-9, 2e-8]),
+    ("200000/50 inner placed", [-20.682542239444622, 1.0000000041488029, 0.0033324331432565825], [2e-10, 2e-11, 3e-6, 2e-9, 2e-8]),
+    ("200000/50 slant placed", [275.56770341441313, 0.9999999968056849, 0.00333390391136901], [2e-10, 2e-11, 4e-6, 2e-9, 3e-8]),
+    ("ribbon placed", [0.000284813911568397, 1.0335389396595168e-06, 1.906348251193464e-10], [2e-11, 4e-11, 6e-3, 5e-7, 3e-5]),
+    ("tube half placed", [2260.9643129558895, 9.424777960769427, 10.171828345031976], [6e-13, 9e-16, 3e-11, 3e-14, 8e-12]),
+    ("ring half placed", [1038.153930514952, 11.523481167147832, 30.09553120937056], [6e-13, 9e-16, 8e-11, 4e-14, 2e-11]),
+    ("ring half, tube half placed", [6293.467018436327, 29.608813203268078, 44.41321980490211], [6e-13, 9e-16, 3e-11, 8e-15, 5e-12]),
+    ("ring seamed placed", [6363.183918426734, 23.046962334295806, 60.19106241874118], [6e-13, 9e-16, 3e-11, 4e-14, 4e-13]),
+    ("tube seamed placed", [-316.5293434645284, 18.849555921538855, 17.818168254988095], [6e-13, 9e-16, 2e-11, 2e-14, 2e-12]),
+    ("both seamed placed", [177.652879219604, 118.4352528130723, 177.65287921960845], [6e-13, 9e-16, 4e-12, 2e-14, 6e-14]),
+    ("inner half placed", [2265.004623367085, 14.84955592153873, 0.35672439110571835], [6e-13, 9e-16, 4e-11, 2e-14, 9e-12]),
+    ("throat placed", [0.074007762594334, 0.0002672405052632743, -2.0869011830993627e-07], [6e-13, 9e-15, 4e-9, 2e-12, 9e-12]),
+    ("notched, holed placed", [772.2232207702511, 2.766738574476975, 0.013985444329965648], [2e-12, 2e-14, 3e-8, 8e-12, 3e-10]),
+    ("no vertices placed", [102.17762983236538, 0.3690402094595832, 0.0003421066045251309], [2e-12, 6e-14, 2e-8, 2e-11, 2e-10]),
+    ("reversed placed", [-102.17762983236538, 0.3690402094595832, -0.00034210660452893137], [2e-12, 6e-14, 3e-8, 2e-11, 2e-10]),
+    ("rims 2e-10 out placed", [284.8093149931562, 1.0335380607985607, 0.0036356881980840684], [2e-12, 6e-14, 2e-8, 8e-12, 1e-10]),
+    ("loop 1e-10 out placed", [284.80931499254217, 1.0335380607985258, 0.003635688301529124], [2e-12, 6e-14, 2e-8, 8e-12, 1e-10]),
+    ("apple placed", [132.82348455848376, 3.231433958994894, 2.6507095109276086], [6e-13, 9e-16, 3e-11, 6e-14, 6e-12]),
+    ("lemon tip placed", [11.450443491299586, 0.06267162323298721, 0.0029976129662840317], [6e-13, 9e-16, 2e-10, 2e-13, 1e-11]),
+    ("upper strip home", [0.00044119695817254894, 0.04737178988112108, 0.0016484047636868284], [2e-15, 9e-16, 5e-14, 6e-14, 5e-14]),
+    ("lower strip home", [0.00044119695817254894, 0.04737178988112108, 0.0016484047636868286], [2e-15, 9e-16, 4e-14, 6e-14, 3e-14]),
+    ("upper strip placed", [9.231186490694665, 0.04737178988112207, 0.0016484047636868735], [6e-13, 9e-16, 2e-10, 2e-13, 2e-11]),
+    ("lower strip placed", [-19.37110415625295, 0.047371789881120424, 0.0016484047636894207], [6e-13, 9e-16, 1e-10, 2e-13, 9e-12]),
+    ("upper strip 12 km off", [184.615347071688, 0.047371789881096596, 0.0016484047636840871], [2e-11, 9e-16, 3e-9, 2e-13, 2e-10]),
+    ("lower strip 12 km off", [-387.4304658672643, 0.047371789881094944, 0.0016484047637100037], [2e-11, 9e-16, 2e-9, 2e-13, 2e-10]),
 ];
 
 /// The sense of a record's face: a loop walked the other way round bounds
@@ -486,13 +490,14 @@ fn interval_read(
 
 /// **Every record's shape term and area are its own**, wherever it
 /// stands: the shape term to the guards of [`READ`], which are the
-/// record's own rounding, and the area to four ulps, a
-/// ribbon's as a patch's.
+/// record's own rounding, and the area to its own.
 #[test]
 fn a_torus_face_reads_its_shape_term_and_area_as_stored() {
     let records = records();
     assert_eq!(records.len(), READ.len(), "a reference per record");
-    for ((name, surface, loops), (of, [_, area, shape], [miss, ..])) in records.iter().zip(READ) {
+    for ((name, surface, loops), (of, [_, area, shape], [miss, missed, ..])) in
+        records.iter().zip(READ)
+    {
         assert_eq!(name, of, "the references stand in the records' order");
         let (f, got) = read(name, surface, loops);
         assert!(
@@ -500,7 +505,7 @@ fn a_torus_face_reads_its_shape_term_and_area_as_stored() {
             "{name}: shape {got:e} against {shape:e}"
         );
         assert!(
-            (f.area - area).abs() <= 4.0 * f64::EPSILON * area,
+            (f.area - area).abs() <= missed * area,
             "{name}: area {:e} against {area:e}",
             f.area
         );
@@ -514,7 +519,7 @@ fn a_torus_face_reads_its_shape_term_and_area_as_stored() {
 /// lever, a thousandth as wide.
 #[test]
 fn the_interval_lane_encloses_every_torus_face() {
-    for ((name, surface, loops), (_, [flux, area, shape], [_, widths @ ..])) in
+    for ((name, surface, loops), (_, [flux, area, shape], [_, _, widths @ ..])) in
         records().iter().zip(READ)
     {
         let (f, near) = interval_read(name, surface, loops);
@@ -542,57 +547,19 @@ fn the_interval_lane_encloses_every_torus_face() {
 
 /// **The records' stored values, for `scripts/oracles/torus_face_mpmath.py`**:
 /// one `TORDUMP` JSON line per record, with the reading's `f64` and
-/// interval values, which the oracle meets with its 60-digit readings.
+/// interval values, which the oracle meets with its 50-digit readings.
 #[test]
 #[ignore = "an oracle dump: cargo nextest run -p geom-brep --run-ignored only -E 'test(dump_for_the_torus_oracle)' --no-capture"]
-#[allow(clippy::disallowed_methods)]
 fn dump_for_the_torus_oracle() {
-    let v = |x: f64, y: f64, z: f64| format!("[{x:?},{y:?},{z:?}]");
     for (name, surface, loops) in records() {
-        let (frame, (major, minor)) = match &surface {
-            Surface::Torus { frame, ring } => (frame, (ring.major_radius(), ring.minor_radius())),
-            Surface::Spindle { frame, sheet } => (frame, sheet.radii()),
-            _ => unreachable!("a torus or a spindle sheet"),
-        };
-        let edges = |l: &Vec<LoopEdge<f64>>| {
-            let each: Vec<String> = l
-                .iter()
-                .map(|e| {
-                    let Curve3::Circle(c) = e.carrier else {
-                        unreachable!("every edge is a circle")
-                    };
-                    let (o, n, x) = (c.frame().origin(), c.frame().axis(), c.frame().u_ref());
-                    let ends = e.vertex_points().map_or("null".to_owned(), |(a, b)| {
-                        format!("[{},{}]", v(a.x, a.y, a.z), v(b.x, b.y, b.z))
-                    });
-                    format!(
-                        "{{\"ends\":{ends},\"c\":{},\"n\":{},\"x\":{},\"rad\":{:?},\"t0\":{:?},\"t1\":{:?},\"forward\":{}}}",
-                        v(o.x, o.y, o.z),
-                        v(n.x, n.y, n.z),
-                        v(x.x, x.y, x.z),
-                        c.radius(),
-                        e.t0,
-                        e.t1,
-                        e.forward
-                    )
-                })
-                .collect();
-            format!("[{}]", each.join(","))
-        };
         let (f, shape) = read(&name, &surface, &loops);
         let (i, ishape) = interval_read(&name, &surface, &loops);
         let anchor = loops_anchor(&loops).unwrap();
-        let (o, k) = (frame.origin(), frame.axis());
-        let (l, d) = (anchor.lever, anchor.offset);
         println!(
-            "TORDUMP {{\"name\":{name:?},\"c\":{},\"k\":{},\"R\":{:?},\"r\":{:?},\"loops\":[{}],\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"shape\":{shape:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}],\"ishape\":[{:?},{:?}]}}",
-            v(o.x, o.y, o.z),
-            v(k.x, k.y, k.z),
-            major,
-            minor,
-            loops.iter().map(edges).collect::<Vec<_>>().join(","),
-            v(l.x, l.y, l.z),
-            v(d.x, d.y, d.z),
+            "TORDUMP {{{},\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"shape\":{shape:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}],\"ishape\":[{:?},{:?}]}}",
+            torus_dump::torus_record(&name, &surface, &loops, p3(0.0, 0.0, 0.0)),
+            torus_dump::point(anchor.lever),
+            torus_dump::vector(anchor.offset),
             f.flux,
             f.area,
             i.flux.lo(),

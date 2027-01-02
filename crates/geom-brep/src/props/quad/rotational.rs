@@ -70,6 +70,29 @@
 //! Each is a periodic part, read off `(cos v, sin v)`, plus a slope
 //! times `v` itself.
 //!
+//! **The strip.** The face is the region inside its boundary's feet and the
+//! strip from them out to the stored boundary
+//! (`[geom-brep.face-anchored.strip]`). With `(ρ, z)` a boundary point's
+//! distance from the axis and height, a distance `D` from the core circle, the
+//! strip's flux about the centre is, exactly,
+//!
+//! ```text
+//! −∮ R·sin v·(R·(D − r) + ½(D² − r²)·cos v) du,
+//! ```
+//!
+//! and the two together read
+//!
+//! ```text
+//! F = r³·sin v + ½R·z·(ρ + R) + κ_F·v,
+//! ```
+//!
+//! which is the `F` above where the boundary is on the torus. A projected
+//! edge holds its carrier's own `(ρ, z)` and reads this. A harmonic or a
+//! spiric image holds none: it reads `F(v)`, and its strip is enclosed by
+//! how far the carrier may stand off ([`torus_edge_terms`]). The face's
+//! boundary is then the stored one, so `A⃗` is its vector area and nothing
+//! lies between them ([`chart_term_pad`]).
+//!
 //! **The level on a chord.** The frame point gives the periodic part in
 //! the ring operations and one root, `(cos v, sin v) = (ρ − R, z)/|(ρ −
 //! R, z)|`, but `v` is an `atan2`, which certification arithmetic does
@@ -212,8 +235,8 @@
 //! - **Endpoint parameter brackets**: a non-thin `t₀/t₁` bracket of a
 //!   harmonic edge contributes `mag(f)·width` at each end. A projected
 //!   edge's carrier interval is exact.
-//! - **The chart term**: `A⃗` is the carriers' vector area, and the face
-//!   is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
+//! - **The chart term**, off the torus: `A⃗` is the carriers' vector area,
+//!   and the face is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
 //!   the ribbons between them — each carrier to its image,
 //!   `½·e·(L_carrier + L_image)`, and each image to the true boundary,
 //!   `e·L_image`, plus the junctions' connectors ([`chart_term_pad`]).
@@ -744,10 +767,13 @@ fn torus_whole(major: Interval, minor: Interval) -> [Interval; 2] {
 /// B_y²) − R·w′`. Every name of the point shares the cosine and the sine
 /// (the deck map is checked at the image,
 /// [`ProjectedEdgeQ::of_image`]); the rate is every name's.
+///
+/// `from_axis` is `w` times its distance from the axis, `√(B_x² + B_y²)`.
 struct TubeJets<const K: usize = ORDER> {
     cos: Jet<K>,
     sin: Jet<K>,
     rate: Jet<K>,
+    from_axis: Jet<K>,
 }
 
 fn tube_jets<const K: usize>(major: Interval, at: &FrameJets<K>) -> TubeJets<K> {
@@ -766,6 +792,7 @@ fn tube_jets<const K: usize>(major: Interval, at: &FrameJets<K>) -> TubeJets<K> 
         cos: x.mul(inv_m),
         sin: bz.mul(inv_m),
         rate: x.mul(dz).sub(bz.mul(dx_)).mul(m2.recip()),
+        from_axis: s,
     }
 }
 
@@ -1436,9 +1463,9 @@ fn told_turns<const N: usize>(
 }
 
 /// A projected torus edge's `[−∫F du, −∫G du]` in its carrier's
-/// order at `pieces(i)` pieces on span or cut interval `i`. `F` and `G`
-/// are their periodic parts, read off
-/// the tube angle's cosine and sine at the frame point, plus their slopes
+/// order at `pieces(i)` pieces on span or cut interval `i`. `F`, its strip
+/// with it, and `G` are their periodic parts, read off the tube angle's sine
+/// and the distance and height of the frame point, plus their slopes
 /// times the level `v` ([`torus_slopes`]), which no frame point names: it
 /// is the image's own level at the carrier interval's start (its
 /// evaluator's, crossed in by the caller) plus `∫v′`, the rule's running
@@ -1453,10 +1480,13 @@ fn torus_projected(
     let neg = -Interval::one();
     let g = |at: &FrameJets| {
         let tube = tube_jets(major, at);
-        let fp = tube
-            .sin
-            .scale(minor * (major.sqr() + minor.sqr()))
-            .add(tube.sin.mul(tube.cos).scale(pt(0.5) * major * minor.sqr()));
+        // `½R·z·(ρ + R)`, over the weight's square.
+        let over = at.w.recip();
+        let raised = at.p[2]
+            .mul(over)
+            .mul(tube.from_axis.mul(over).add(Jet::cst(major)))
+            .scale(pt(0.5) * major);
+        let fp = tube.sin.scale(minor * minor.sqr()).add(raised);
         let gp = tube.sin.scale(minor.sqr());
         Integrand {
             own: [fp.mul(at.du).scale(neg), gp.mul(at.du).scale(neg)],
@@ -1767,6 +1797,13 @@ fn sphere_edge_area(
 /// `κ·δ·|Δu|`, paid here. The map residual pays the strip beside the
 /// image at `ρ ≤ R + r` per unit length, which on the inner side is less
 /// than the anchor's `R`.
+///
+/// **The strip of a harmonic or a spiric edge** is a ribbon from the
+/// carrier's feet to the carrier, at most `e` wide since the image is within
+/// `e` of it. Every normal of it is square to the tube's own, and the
+/// centre's offset from any point of it, less its part along that one, is at
+/// most `R`. So its flux is at most `R·e·(L + 4e)`: `L` the image's length,
+/// from which the carrier's and its feet's part by no more than `2e` each.
 fn torus_edge_terms(
     e: &EdgeTermQ,
     entry: &EdgeEntry,
@@ -1793,6 +1830,13 @@ fn torus_edge_terms(
         }
     };
     let residual = chart.residual(pt(entry.length) * edge_env(e));
+    let strip = match e {
+        EdgeTermQ::Projected(_) => 0.0,
+        EdgeTermQ::Harmonic(_) | EdgeTermQ::Spiric(_) => {
+            let env = edge_env(e);
+            (major * env * (pt(entry.length) + pt(4.0) * env)).mag()
+        }
+    };
     let anchor = match (e, entry.turn) {
         (EdgeTermQ::Projected(p), Some([du, _])) => {
             let tau = crate::props::bracket::tau_bracket();
@@ -1805,7 +1849,7 @@ fn torus_edge_terms(
     };
     (
         [0, 1].map(|k| {
-            let pad = residual[k] + anchor[k];
+            let pad = residual[k] + anchor[k] + [strip, 0.0][k];
             terms[k] + Interval::from_bounds(-pad, pad)
         }),
         removable,
@@ -1920,7 +1964,10 @@ fn junctions<'a>(
 /// which the pad `2·g·(e_i + e_j + g)` exceeds by `π`. No leg need be
 /// straight, and the other side of the sphere is a whole sphere away,
 /// which the poles' count reads ([`sphere_outside`]). The strips along
-/// the images are the map-residual pad's.
+/// the images are the map-residual pad's. On a torus the boundary through
+/// `V` is joined to its feet too, by a strip at most `g` long and
+/// `e_i + e_j + g` high whose flux density is at most `R`: with the area's
+/// `2g²/π` it stays under the pad.
 fn connector_terms<const K: usize>(
     face: &RotationalFaceQ,
     (entries, counts): (&[Vec<EdgeEntry>], &[Vec<[f64; 2]>]),
@@ -1993,7 +2040,13 @@ fn traversal(e: &EdgeTermQ) -> bool {
 ///
 /// `|lever|` is read as the sum of its components' magnitudes, which
 /// exceeds the norm.
+///
+/// A torus's is zero: its face holds the strip out to its stored boundary,
+/// so its vector area is the carriers' own.
 fn chart_term_pad(face: &RotationalFaceQ, entries: &[Vec<EdgeEntry>], band: Band) -> f64 {
+    if matches!(face.chart, RotationalChartQ::Torus { .. }) {
+        return 0.0;
+    }
     let lever = face
         .chart_term
         .lever

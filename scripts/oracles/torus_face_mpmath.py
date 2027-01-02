@@ -1,49 +1,59 @@
 #!/usr/bin/env python3
-"""The 60-digit oracle behind `geom-brep`'s torus face rows.
+"""The 50-digit oracle behind `geom-brep`'s torus face rows.
 
-Reads the JSON lines `a_torus_face_reads_no_datum_at_a_lever.rs`'s
-`dump_for_the_torus_oracle` writes, one record per line: the stored torus
+Reads the JSON lines that `a_torus_face_reads_no_datum_at_a_lever.rs`'s
+`dump_for_the_torus_oracle` and `a_torus_face_reads_its_strip.rs`'s
+`dump_for_the_torus_strip_oracle` write, one record per line: the stored torus
 (`c` its centre, `k` its axis, `R` and `r` its radii), its loops as edges in
 traversal order (each circle's stored centre, axis, first axis and radius, its
-span `t0..t1` and traversal, and its vertices' stored points), the face's anchor (`lever` and `offset`,
-`a = lever + offset` read exactly), and the code's `f64` and interval readings.
+span `t0..t1` and traversal, its vertices' stored points, and the apex it ends
+at on a spindle sheet), the point `about` that its flux is read about, where it
+has one the face's anchor (`lever` and `offset`, `a = lever + offset` read
+exactly), and the code's `f64` and interval readings.
 
-The reference reads each loop on the torus' chart from its STORED values: a
-rim's level is the tube angle of (its radius less `R`, its centre's height), on
-the turn the meridians before it reach, and its azimuths are its span's from the
-record's first rim's first axis. About a point `p`, with `w = c - p`,
+The reference is the definition (`[geom-brep.face-anchored.strip]`) integrated
+over the stored boundary: each stored circle over its span, joined to its
+vertices' stored points by straight segments, or to the next circle where the
+loop states no vertices. A boundary point `x` at `rho`
+from the axis and `z` along it from the centre, `D` from the core circle, has
+its foot at the tube angle `v = atan2(z, rho - R)` and at its own azimuth `u`.
+With
 
-    (x - p).n = R cos v + r + cos v (w.e(u)) + sin v (w.k),
-    dA = r (R + r cos v) du dv,
+    G(v) = r (R v + r sin v),
+    P(v) = r ((R^2 + r^2) sin v + R r sin v cos v / 2 + 3/2 R r v),
+    Q    = R sin v (R (D - r) + cos v (D^2 - r^2) / 2),
 
-whose integral over the region is minus the loop integral of its primitive in
-`v` along `du`, elementary on a rim. That is the form levered from the centre
-which the kernel must not read at `f64`; at 60 digits it is exact enough. The
-integrand and its primitives share no step with the kernel's. What a record
-means does: the chart levels, turns and lift are parsed as the kernel's are, and
-the vector area is of the same closed loops.
+the torus inside the feet has the area `-oint G du` and the flux `-oint P du`
+about the centre, and the strip from the feet to the boundary the flux
+`-oint Q du` about it, which is exact: the strip's segments run along the
+tube's normal. The flux about a point `p` is that, and `(c - p).A` with `A` the
+boundary's vector area. Every integral is a quadrature over the boundary's own
+parameter. The kernel reads none of this: it sums closed forms about a point of
+the face, to the first order in the stand-off, and no centre.
 
-That integral about the anchor `a` is the shape term `S(a)`. The flux about the
-world origin is `a.A + S(a)`, `A` the vector area of the loops as they are
-closed (`[geom-brep.face-anchored.closed]`): each stored circle over its span,
-joined to its vertices' stored points by straight segments.
+At a sheet's apex `G`, `P` and `Q` are read less their values there, which
+closes the loop along the apex's level whatever azimuth it passes the axis at.
 
 It prints, per record, the references in `repr` form (the rows' constants) and
-the readings' errors and interval widths against them, relative to the area, and
-exits non-zero if an interval misses its reference. Run:
+the readings' errors and interval widths against them, relative to the area,
+and exits non-zero if an interval misses its reference. Run:
 
     cargo nextest run -p geom-brep --run-ignored only \\
-        -E 'test(dump_for_the_torus_oracle)' --no-capture \\
+        -E 'test(dump_for_the_torus)' --no-capture \\
         | sed -n 's/^.*TORDUMP //p' > /tmp/torus.jsonl
     python3 scripts/oracles/torus_face_mpmath.py /tmp/torus.jsonl
 """
 
 import json
 import sys
+from itertools import pairwise
 
 from mpmath import acos, atan2, cos, mp, mpf, nint, pi, sin, sqrt
+from mpmath.calculus.quadrature import GaussLegendre
 
-mp.dps = 60
+mp.dps = 50
+# The 48-point Gauss rule on [-1, 1].
+RULE = GaussLegendre(mp).calc_nodes(5, mp.prec + 20)
 
 
 def vec(a):
@@ -52,6 +62,10 @@ def vec(a):
 
 def dot(a, b):
     return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def add(a, b):
+    return [x + y for x, y in zip(a, b, strict=True)]
 
 
 def sub(a, b):
@@ -74,113 +88,140 @@ def unit(a):
     return scale(a, 1 / sqrt(dot(a, a)))
 
 
-def across(a, k):
-    return sub(a, scale(k, dot(a, k)))
+def arc(e):
+    """An edge's circle from 0 to 1 in its traversal, and its derivative."""
+    c, n, x, rad = vec(e["c"]), vec(e["n"]), vec(e["x"]), mpf(e["rad"])
+    y = cross(n, x)
+    t0, t1 = mpf(e["t0"]), mpf(e["t1"])
+    if not e["forward"]:
+        t0, t1 = t1, t0
+
+    def at(s):
+        t = t0 + (t1 - t0) * s
+        return add(c, scale(add(scale(x, cos(t)), scale(y, sin(t))), rad))
+
+    def rate(s):
+        t = t0 + (t1 - t0) * s
+        along = sub(scale(y, cos(t)), scale(x, sin(t)))
+        return scale(along, rad * (t1 - t0))
+
+    return at, rate, t1 - t0
 
 
-def chart(d):
-    """Each loop's rims as `(v, u0, u1)`, `v` on the loop's lift."""
-    c, k, big = vec(d["c"]), unit(vec(d["k"])), mpf(d["R"])
-    first = next(
-        e for lp in d["loops"] for e in lp if abs(dot(unit(vec(e["n"])), k)) > 0.5
-    )
-    x = unit(across(vec(first["x"]), k))
-    y = cross(k, x)
-    loops = []
+def segment(a, b):
+    """The segment from `a` to `b` from 0 to 1, and its derivative."""
+    d = sub(b, a)
+    return (lambda s: add(a, scale(d, s))), (lambda _: d)
+
+
+def breaks(near_start, near_end):
+    """Where a path's quadrature is cut: in quarters, and ever finer towards
+    an end near the axis, by which its azimuth turns fast."""
+    cuts = [mpf(i) / 4 for i in range(5)]
+    fine = [mpf(4) ** -i for i in range(2, 45)]
+    if near_start:
+        cuts += fine
+    if near_end:
+        cuts += [1 - f for f in fine]
+    return sorted(set(cuts))
+
+
+class Torus:
+    def __init__(self, d):
+        self.c, self.k = vec(d["c"]), unit(vec(d["k"]))
+        self.big, self.r = mpf(d["R"]), mpf(d["r"])
+
+    def forms(self, v, z, rho):
+        """`G`, and `P + Q` at the foot level `v` of the point `(rho, z)`."""
+        big, r, s, q = self.big, self.r, sin(v), cos(v)
+        out = rho - big
+        far = sqrt(out * out + z * z)
+        g = r * (big * v + r * s)
+        p = r * ((big**2 + r**2) * s + big * r * s * q / 2 + 3 * big * r * v / 2)
+        strip = big * s * (big * (far - r) + q * (far**2 - r**2) / 2)
+        return g, p + strip
+
+    def read(self, x):
+        """The height and distance from the axis of a point, and its offset
+        across the axis."""
+        w = sub(x, self.c)
+        z = dot(w, self.k)
+        out = sub(w, scale(self.k, z))
+        return z, sqrt(dot(out, out)), out
+
+
+def integrate(d):
+    """The face's signed area, its flux about the centre and its boundary's
+    vector area."""
+    t = Torus(d)
+    total = [mpf(0)] * 5
     for lp in d["loops"]:
-        steps = []
-        for e in lp:
-            w, n = sub(vec(e["c"]), c), unit(vec(e["n"]))
-            t0, t1 = mpf(e["t0"]), mpf(e["t1"])
-            if not e["forward"]:
-                t0, t1 = t1, t0
-            if abs(dot(n, k)) > 0.5:
-                turn = 1 if dot(n, k) > 0 else -1
-                e_x = vec(e["x"])
-                base = atan2(dot(e_x, y), dot(e_x, x))
-                level = atan2(dot(w, k), mpf(e["rad"]) - big)
-                steps.append(("rim", level, base + turn * t0, base + turn * t1))
+        # The loop's chart walk starts at its first edge's start.
+        apexes = [e["apex"] for e in lp if e.get("apex") is not None]
+        base = (mpf(0), mpf(0))
+        if apexes:
+            top = acos(-t.big / t.r) * (1 if apexes[0] > 0 else -1)
+            base = t.forms(top, t.r * sin(top), mpf(0))
+        level = None
+        for e, after in zip(lp, lp[1:] + lp[:1], strict=True):
+            at, rate, turn = arc(e)
+            # How fast the edge climbs the tube: a meridian's whole span, a
+            # rim's nothing.
+            n = unit(vec(e["n"]))
+            climb = mpf(0)
+            if abs(dot(n, t.k)) < 0.5:
+                _, _, out = t.read(at(mpf(1) / 2))
+                climb = turn if dot(n, cross(out, t.k)) > 0 else -turn
+            paths = [(at, rate, climb)]
+            if e["ends"]:
+                v0, v1 = vec(e["ends"][0]), vec(e["ends"][1])
+                paths = [
+                    (*segment(v0, at(mpf(0))), mpf(0)),
+                    paths[0],
+                    (*segment(at(mpf(1)), v1), mpf(0)),
+                ]
             else:
-                # A lemon's meridian lies across the axis from its centre.
-                out = scale(unit(across(w, k)), 1 if big > 0 else -1)
-                turn = 1 if dot(n, cross(out, k)) > 0 else -1
-                u = atan2(dot(out, y), dot(out, x))
-                steps.append(("meridian", turn * (t1 - t0), u))
-        at = next(i for i, s in enumerate(steps) if s[0] == "rim")
-        steps = steps[at:] + steps[:at]
-        v, rims, came = steps[0][1], [], None
-        for s in steps:
-            if s[0] == "meridian":
-                if came is not None:
-                    # Two meridians meet at an apex, where the loop runs
-                    # along its level as far as closes its rims' turn.
-                    apex = acos(-big / mpf(d["r"])) * (1 if v > 0 else -1)
-                    turned = sum(u1 - u0 for _, u0, u1 in rims)
-                    rims.append((apex, came, came - turned))
-                v, came = v + s[1], s[2]
-            else:
-                v = s[1] + 2 * pi * nint((v - s[1]) / (2 * pi))
-                rims.append((v, s[2], s[3]))
-                came = None
-        loops.append(rims)
-    return loops, x, y, k
-
-
-def add(a, b):
-    return [x + y for x, y in zip(a, b, strict=True)]
-
-
-def vector_area(d):
-    """The closed loops' vector area."""
-    twice = [mpf(0)] * 3
-    for e in (e for lp in d["loops"] for e in lp):
-        c, n, x, rad = vec(e["c"]), vec(e["n"]), vec(e["x"]), mpf(e["rad"])
-        y = cross(n, x)
-        t0, t1 = mpf(e["t0"]), mpf(e["t1"])
-        if not e["forward"]:
-            t0, t1 = t1, t0
-
-        def at(t, c=c, x=x, y=y, rad=rad):
-            return add(c, scale(add(scale(x, cos(t)), scale(y, sin(t))), rad))
-
-        p0, p1 = at(t0), at(t1)
-        arc = scale(cross(x, y), rad * rad * (t1 - t0))
-        twice = add(twice, add(cross(c, sub(p1, p0)), arc))
-        if e["ends"]:
-            v0, v1 = vec(e["ends"][0]), vec(e["ends"][1])
-            twice = add(twice, add(cross(v0, p0), cross(p1, v1)))
-    return scale(twice, mpf(1) / 2)
+                paths.append((*segment(at(mpf(1)), arc(after)[0](mpf(0))), mpf(0)))
+            for x_of, dx_of, rise in paths:
+                ends = [t.read(x_of(s)) for s in (mpf(0), mpf(1))]
+                if level is None:
+                    level = atan2(ends[0][0], ends[0][1] - t.big)
+                far = sqrt(dot(dx_of(mpf(1) / 2), dx_of(mpf(1) / 2)))
+                cuts = breaks(*(rho < far / 10 for _, rho, _ in ends))
+                for lo, hi in pairwise(cuts):
+                    half = (hi - lo) / 2
+                    for node, weight in RULE:
+                        s = (lo + hi) / 2 + half * node
+                        x, dx = x_of(s), dx_of(s)
+                        z, rho, out = t.read(x)
+                        v = atan2(z, rho - t.big)
+                        v += 2 * pi * nint((level + rise * s - v) / (2 * pi))
+                        du = dot(t.k, cross(out, dx)) / rho**2
+                        g, f = t.forms(v, z, rho)
+                        va = scale(cross(sub(x, t.c), dx), mpf(1) / 2)
+                        row = [(base[0] - g) * du, (base[1] - f) * du, *va]
+                        total = [
+                            a + half * weight * b
+                            for a, b in zip(total, row, strict=True)
+                        ]
+                level += rise
+    return total[0], total[1], total[2:]
 
 
 def references(d):
-    """The record's flux about the origin, area and shape term about `a`."""
-    loops, x, y, k = chart(d)
-    c, big, r = vec(d["c"]), mpf(d["R"]), mpf(d["r"])
-    a = [mpf(p) + mpf(q) for p, q in zip(d["lever"], d["offset"], strict=True)]
+    """The record's flux about `about`, its area, and its shape term about its
+    anchor where it has one."""
+    area, flux, va = integrate(d)
+    c = vec(d["c"])
 
     def about(p):
-        w = sub(c, p)
-        wx, wy, wk = dot(w, x), dot(w, y), dot(w, k)
-        total = mpf(0)
-        for rims in loops:
-            for v, u0, u1 in rims:
-                s, q = sin(v), cos(v)
-                # The integrals of (R + r cos v) times 1, cos v and sin v.
-                one = big * v + r * s
-                by_cos = big * s + r * (v + s * q) / 2
-                by_sin = -big * q + r * s * s / 2
-                du = u1 - u0
-                e_w = wx * (sin(u1) - sin(u0)) - wy * (cos(u1) - cos(u0))
-                total -= r * (
-                    du * (big * by_cos + r * one + wk * by_sin) + e_w * by_cos
-                )
-        return total
+        return dot(sub(c, p), va) + flux
 
-    area = -sum(
-        r * (big * v + r * sin(v)) * (u1 - u0) for rims in loops for v, u0, u1 in rims
-    )
-    shape = about(a)
-    return dot(a, vector_area(d)) + shape, abs(area), shape
+    shape = None
+    if "lever" in d:
+        a = [mpf(p) + mpf(q) for p, q in zip(d["lever"], d["offset"], strict=True)]
+        shape = about(a)
+    return about(vec(d["about"])), abs(area), shape
 
 
 def main():
@@ -194,22 +235,23 @@ def main():
                 continue
             d = json.loads(line)
             flux, area, shape = references(d)
-            err = abs(mpf(d["flux"]) - flux) / area
-            shape_err = abs(mpf(d["shape"]) - shape) / area
-            area_err = abs(mpf(d["area"]) - area) / area
-            lo, hi = mpf(d["iflux"][0]), mpf(d["iflux"][1])
-            alo, ahi = mpf(d["iarea"][0]), mpf(d["iarea"][1])
-            slo, shi = mpf(d["ishape"][0]), mpf(d["ishape"][1])
-            held = lo <= flux <= hi and alo <= area <= ahi and slo <= shape <= shi
+            read = [("flux", flux), ("area", area)]
+            if shape is not None:
+                read.append(("shape", shape))
+            held, notes = True, []
+            for what, want in read:
+                lo, hi = (mpf(x) for x in d["i" + what])
+                held = held and lo <= want <= hi
+                miss = float(abs(mpf(d[what]) - want) / area)
+                wide = float((hi - lo) / area)
+                notes.append(f"{what} misses {miss:.1e}, {wide:.1e} wide")
             if not held:
                 missed.append(d["name"])
+            constants = ", ".join(repr(float(want)) for _, want in read)
             print(
-                f"{d['name']}: [{float(flux)!r}, {float(area)!r}, {float(shape)!r}]; "
-                f"miss/A: flux {float(err):.1e}, shape {float(shape_err):.1e}, "
-                f"area {float(area_err):.1e}; width/A: flux "
-                f"{float((hi - lo) / area):.1e}, area {float((ahi - alo) / area):.1e}, "
-                f"shape {float((shi - slo) / area):.1e}; "
-                f"holds {held}"
+                f"{d['name']}: [{constants}]; over the area: {'; '.join(notes)}; "
+                f"holds {held}",
+                flush=True,
             )
     if missed:
         sys.exit(f"intervals that miss their reference: {missed}")

@@ -43,8 +43,9 @@
 //!   sphere's are read at their anchor: the curvature term and the
 //!   anchor's offset term (`curved::cylinder_shape`, `cone_shape`,
 //!   `curved::sphere_face`). A torus's is read loop by loop, each about a
-//!   point of the torus beside one of its own: the curvature term there
-//!   and that point's offset from the anchor (`curved::torus_loop`). A
+//!   point of the torus beside one of its own: the curvature term there,
+//!   its strip's flux, and that point's offset from the anchor
+//!   (`curved::torus_loop`). A
 //!   sphere face as wide as its radius is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
 //!   normal, `radius·Area_f`. A spheroid's is its sphere's, stretched
@@ -147,6 +148,7 @@ mod closure;
 mod cone_shape;
 mod curved;
 mod elliptic;
+mod feet;
 mod loop_area;
 mod planar;
 pub mod quad;
