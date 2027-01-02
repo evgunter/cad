@@ -109,11 +109,10 @@ is charged like any other.
 - **The oracle** has meridian, Villarceau and short touching poses beside the
   parallels, runs by default, and goes red for the bound halved or with any one
   of its three terms dropped.
-- **The table above** builds, all but three of the drill's four answers. The
-  joint certifies there too, and the cut then stops at a spline's place on the
-  wall across the joint
-  (`a-section-curve-that-ends-on-a-tangent-joint-reads-unread-against-the-wall-across-it`,
-  P0).
+- **The table above** builds, and so does the drill, in both ops and orders. At
+  ε 1e-6 and a tenth of the size the drill's common still refuses, at a spline's
+  place on the wall across the joint
+  (`a-section-curve-that-ends-on-a-tangent-joint-reads-unread-against-the-wall-across-it`).
 - **A correction to the table:** the half-space builds, but tier 3′ left its
   result undecided on main and does now, at the flare's far rim and not at the
   joint (`work/cpair/two-splines-tangent-on-one-side-at-a-shared-end-escalate-beside-it.md`).

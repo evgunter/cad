@@ -216,12 +216,9 @@ fn turned() -> Affine3<f64> {
     Affine3::translation(Vec3::new(0.3, -0.7, 1.1)) * turn
 }
 
-const EVERY: [&str; 4] = ["pipe − tool", "tool − pipe", "pipe ∩ tool", "tool ∩ pipe"];
-
-/// The pipe and `at` at `scale`, both moved by `pose`, in the ops and
-/// orders `asked`: each reads `verdict`, a refusal being the edge-in-face
-/// reading's.
-fn cut(at: Tool, scale: f64, pose: &Affine3<f64>, asked: &[&str], verdict: Verdict) {
+/// The pipe and `at` at `scale`, both moved by `pose`, in every op and
+/// order: each builds at its volume and is sound.
+fn cut(at: Tool, scale: f64, pose: &Affine3<f64>) {
     let tol = Tol::witness();
     let run = |op, a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
         boolean_op_with(op, a, b, SweepStrategy::Realized, tol)
@@ -258,15 +255,11 @@ fn cut(at: Tool, scale: f64, pose: &Affine3<f64>, asked: &[&str], verdict: Verdi
         ("pipe ∩ tool", BooleanOp::Intersect, &pipe, &cutter, common),
         ("tool ∩ pipe", BooleanOp::Intersect, &cutter, &pipe, common),
     ] {
-        if !asked.contains(&what) {
-            continue;
-        }
         // The measurement resolves a boundary displacement of 1024 ε.
         let budget = 1e-7_f64.max(2048.0 * tol.eps() * scale * scale);
         let got = judged_within(run(op, a, b), Some(want * scale.powi(3)), tol, budget);
         println!("{what}: {}", got.line);
-        let unread = got.line.contains("EdgeInFace") && got.line.contains("CarrierUnread");
-        if got.verdict != verdict || (verdict == Verdict::Refused && !unread) {
+        if got.verdict != Verdict::Sound {
             wrong.push(format!("{what}: {}", got.line));
         }
     }
@@ -275,58 +268,35 @@ fn cut(at: Tool, scale: f64, pose: &Affine3<f64>, asked: &[&str], verdict: Verdi
 
 #[test]
 fn a_half_space_through_the_joint_builds() {
-    cut(
-        HALF_SPACE,
-        1.0,
-        &Affine3::identity(),
-        &EVERY,
-        Verdict::Sound,
-    );
+    cut(HALF_SPACE, 1.0, &Affine3::identity());
 }
 
 #[test]
 fn a_notch_at_the_joint_builds() {
-    cut(NOTCH, 1.0, &Affine3::identity(), &EVERY, Verdict::Sound);
+    cut(NOTCH, 1.0, &Affine3::identity());
 }
 
 #[test]
 fn a_corner_at_the_joint_builds() {
-    cut(CORNER, 1.0, &Affine3::identity(), &EVERY, Verdict::Sound);
+    cut(CORNER, 1.0, &Affine3::identity());
 }
 
 #[test]
 fn a_corner_at_the_joint_builds_turned_and_smaller() {
-    cut(CORNER, 0.5, &turned(), &EVERY, Verdict::Sound);
+    cut(CORNER, 0.5, &turned());
 }
 
 #[test]
 fn a_drill_through_the_joint_builds() {
-    let asked = ["pipe − tool"];
-    cut(DRILL, 1.0, &Affine3::identity(), &asked, Verdict::Sound);
-}
-
-/// The drill's section curve on one wall touches the other wall at both
-/// its ends, on the joint, and no reading places a spline on a torus it
-/// touches: where the drill's wall is kept there, the cut refuses. The
-/// core in the other order and the drill less the pipe refuse alike.
-#[test]
-fn a_drills_core_at_the_joint_refuses_unread() {
-    let asked = ["pipe ∩ tool"];
-    cut(DRILL, 1.0, &Affine3::identity(), &asked, Verdict::Refused);
+    cut(DRILL, 1.0, &Affine3::identity());
 }
 
 #[test]
 fn the_plane_of_the_joint_builds() {
-    cut(
-        JOINT_PLANE,
-        1.0,
-        &Affine3::identity(),
-        &EVERY,
-        Verdict::Sound,
-    );
+    cut(JOINT_PLANE, 1.0, &Affine3::identity());
 }
 
 #[test]
 fn the_plane_of_the_joint_builds_turned_and_smaller() {
-    cut(JOINT_PLANE, 0.1, &turned(), &EVERY, Verdict::Sound);
+    cut(JOINT_PLANE, 0.1, &turned());
 }
