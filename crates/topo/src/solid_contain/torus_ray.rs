@@ -1,8 +1,8 @@
 //! **A ray's crossings of a torus**, each with the stretch of the ray that
 //! holds it and no other.
 //!
-//! The quartic's ladder ([`line_torus_roots`]) counts the roots and
-//! proposes where they are. Near a touch the residual is shallow along the
+//! [`line_torus_roots`] counts the roots by the quartic's ladder, and places
+//! each on the line's own distance to the tube. Near a touch the residual is shallow along the
 //! ray, and the count is a matter of its rounding. So **the count is read
 //! again on the surface**, by one residual ([`super::torus_elevation`]),
 //! the reading that says whether a point is on the torus at all, at the
@@ -16,10 +16,6 @@
 //! The turns about a crossing are its stretch, and their sides the way the
 //! ray passes the tube there, which is what its order against another
 //! crossing is read by ([`super::along`]).
-//!
-//! *Not yet:* where the root itself stands along the ray is the ladder's
-//! word, which can be off the crossing by more than the band
-//! (`work/oneround/a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing.md`).
 
 use geom_brep::curve_face::line_quadric::{line_torus_roots, line_torus_turns};
 use geom_brep::roots::{RootRefusal, Roots, Unsettled};
