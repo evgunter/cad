@@ -45,3 +45,11 @@ leads:
   the chart first, and nothing does that yet.
 - The window read once and handed down
   (`a-face-cover-is-read-again-for-every-direction`).
+
+## Since the window asks `chart_side` (2027-01-02)
+
+The side of such a face is now read at a point clear of every edge
+(`spline_trim::chart_side`), which reads a net's image, so the face has its
+window. Its images are still boxed in `PIECES`, and the reading costs
+milliseconds where a conic's costs tens of microseconds. What is left is that
+cost, in the first lead or the second.

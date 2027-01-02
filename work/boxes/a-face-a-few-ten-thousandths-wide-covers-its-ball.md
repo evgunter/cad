@@ -38,3 +38,11 @@ gap between them.
 **Done when** a slab and a crescent `1e-5` of the radius wide read their
 windows at a cost near an ordinary cap's, or this is shown not to be worth it
 on the slivers that booleans leave.
+
+## Since the window asks `chart_side` (2027-01-02)
+
+What the area leaves unread is now read at a point clear of every edge
+(`spline_trim::chart_side`), down to about two bands across, so such a face
+reads its window. `STRETCHES` is 64, and its remainder costs one search for that
+point. What is left is the cost against an ordinary cap's, for the slab and
+the crescent `1e-5` wide that *Done when* names.

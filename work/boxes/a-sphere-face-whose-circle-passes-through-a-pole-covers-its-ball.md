@@ -43,3 +43,11 @@ Three places in the code stand between this and a window, not one:
   while `rate_box` is generic and needs a signed range. It gets `A` and `B`
   from `PoleEnd::half_angle_pair`, and refuses where their cross product's
   enclosure holds zero (a meridian), so a signed form would refuse there too.
+
+## Since the window asks `chart_side` (2027-01-02)
+
+The side is now read at a point clear of every edge (`spline_trim::chart_side`),
+which asks no rate of the image, so the first of the three places above no
+longer stands between such a face and a window. A face with one corner at each
+pole reads as what its loops enclose under either bit. What is left is the
+image's rate, for a tighter window and a cheaper reading.
