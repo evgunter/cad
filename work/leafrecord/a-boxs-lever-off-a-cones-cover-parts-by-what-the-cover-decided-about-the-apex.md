@@ -26,7 +26,7 @@ sign at its longer arm where a member is in band at its own, on one record:
 - `boolean/join.rs`, the held-off plane and cone: the arm from the cover's centre, and the
   cone reach's window (`face_cover`, two calls);
 - `chord_join.rs`, the section table's plane and cone (two calls);
-- `face_balls.rs`, the ball that the carrier doors lever their tilts over;
+- `face_reach.rs`, the region that the carrier doors lever their tilts over;
 - `faces_meet.rs`, the region that a face pair's touch is read over;
 - `offset_axial.rs`, the frame's region from above.
 

@@ -1241,15 +1241,10 @@ pub(crate) fn upper_read<T: Decide>(
     reach: crate::ExtentBall<T>,
     band: Band,
 ) -> MarginDiag {
-    let Some((_, upper)) = reading(c1, c2, reach) else {
+    let Some(((name, _), upper)) = reading(c1, c2, reach) else {
         unreachable!("a pair of one kind the data rungs read has a displacement bound")
     };
-    // NO-DECISION: the bound's margin as read, held beside the datum that decided; no sign of it is taken.
-    let read = upper.sign_within(band);
-    match read {
-        Ok(read) => read.margin,
-        Err(read) => read.margin,
-    }
+    geom_core::k_stats::quote(name, Margin::of(upper), band, "F110")
 }
 
 /// [`reading`]'s plane arm: the pair's offset plus the normals' sine

@@ -72,7 +72,9 @@ use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Sit
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, CertifiedBounds, Ends, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{
+    Band, CertifiedBounds, Ends, Lever, Margin, Point3, Real, Vec3, is_finite_length, poison,
+};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -2495,20 +2497,21 @@ impl<T: geom_core::Decide> Reach<T> {
     /// whose gap to the cover is decided past the band or is not a
     /// number.
     ///
-    /// The gap is read off the log (ledger row F68,
+    /// The gap is read off the log (ledger row F109,
     /// `docs/predicate-dimension-audit.md`): decided past the band it
     /// refuses, and otherwise the region hulls, so nothing the pair door
     /// then answers rests on it, and a logged reading in the band would
     /// leave an escalation where the claims over the hull answered.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F68): a face's inside point is read against its cover only for evidence that two readings disagree; otherwise the region hulls, and the claims over it decide under their own names"
+        reason = "reader door, dropped (ledger row F109): a face's inside point is read against its cover only for evidence that two readings disagree; otherwise the region hulls, and the claims over it decide under their own names"
     )]
     pub fn with_inside(
         &self,
         inside: &[InsidePoint<T>],
         band: Band,
     ) -> Result<Self, InsideRefused<T>> {
+        use geom_core::k_stats::{check_unlogged, quote};
         let Self::Region(region) = self else {
             return Ok(self.clone());
         };
@@ -2518,21 +2521,19 @@ impl<T: geom_core::Decide> Reach<T> {
                 return Err(InsideRefused::NotAPoint(at));
             }
             let (gap, _) = region.cover.distance_range(&Site::Point(at));
-            // NO-DECISION: an exact test that the cover already holds the point (its distance bound is nothing), read at no tolerance: no hull is needed and no question asked; any other gap is asked below.
-            let held = gap.sign_within(Band::least());
-            if held.is_ok_and(|d| d.sign != geom_core::Sign::Positive) {
+            // The cover already holds the point where its distance bound is
+            // nothing, and no hull is needed.
+            if crate::claim::at_least(T::zero(), gap) {
                 continue;
             }
             // One test: decided past the band refuses, else hull.
-            match geom_core::k_stats::check_unlogged(RegionRead::InsideOnCover, gap, band, "F68") {
+            match check_unlogged(RegionRead::InsideOnCover, gap, band, "F109") {
                 Ok(geom_core::Sign::Positive) => {
-                    // NO-DECISION: the decided gap's margin, quoted by the refusal; the decision is the check's above.
-                    let read = gap.sign_within(band);
+                    // The check above decided the gap; the refusal quotes it.
+                    let gap = Margin::of(gap);
                     return Err(InsideRefused::OffCover {
                         point: *point,
-                        gap: read
-                            .map(|d| d.margin)
-                            .map_err(|open| open.named(RegionRead::InsideOnCover.erased())),
+                        gap: Ok(quote(RegionRead::InsideOnCover, gap, band, "F110")),
                     });
                 }
                 Err(diag) if diag.source().margin.is_invalid() => {
@@ -3336,7 +3337,7 @@ mod tests {
         let in_band = reach.with_inside(&[point(1.0 + edge)], band).unwrap();
         let aabb = in_band.region().unwrap().held().aabb(0.0);
         assert!(aabb.max_x >= 1.0 + edge, "hulled with the point: {aabb:?}");
-        // The gap is read off the log (ledger row F68), in band and past it.
+        // The gap is read off the log (ledger row F109), in band and past it.
         for x in [1.0 + 0.3 * eps, 1.0 + edge, 5.0] {
             let (_, log) = geom_core::k_stats::detached(|| reach.with_inside(&[point(x)], band));
             let log = log.recorded();

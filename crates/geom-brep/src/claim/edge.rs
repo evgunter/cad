@@ -108,10 +108,12 @@ pub struct FaceAt<'a, T: Real> {
 
 /// The parameters of a run are read at whole numbers of this many equal
 /// shares of its span, counted from the point.
+// work-bound: unspendable — no loop: how finely a place on a run is named
 const SHARES: u64 = 1 << 40;
 
 /// The most times a known point, or the run a wide corner is read over,
 /// is drawn in by half.
+// work-bound: cap — the side is refused, `EdgeSideRefusal`, on what the last run read
 const HALVINGS: u32 = 32;
 
 impl<T: Decide> EdgeRun<T> {
@@ -489,6 +491,7 @@ fn half<T: Real>() -> T {
 
 /// The shares of an edge its length, its end beside another edge, and a
 /// harmonic between two conics are first read at.
+// work-bound: unspendable — every station is read, and how near the bound off a harmonic comes turns on how many
 const STATIONS: u64 = 64;
 
 /// The edge's length, by the chords between its stations: the shorter of
@@ -623,6 +626,7 @@ impl<V: Decide<Value = V>> Normals<V> {
             return Some(Self {
                 normal,
                 along: true,
+                // from_f64: owed(an-edges-side-takes-a-spline-faces-arm-into-t-as-a-constant) — the chart's arm, a bound
                 arm: Some(V::from_f64(arm)),
                 surface,
             });
@@ -717,7 +721,7 @@ struct Turning<V: Real> {
 
 /// How far `q` is from the axis.
 fn off_axis<V: Real>(axis: &geom::Line<V>, q: Point3<V>) -> V {
-    (q - axis.origin).cross(axis.dir.get()).norm()
+    axis.distance(q)
 }
 
 /// **An edge read against the wall of a line or a circle**, on the value

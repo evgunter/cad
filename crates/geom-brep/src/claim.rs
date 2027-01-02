@@ -102,7 +102,7 @@ use std::sync::Arc;
 
 use geom::Surface;
 use geom::cover::Cover;
-use geom_core::k_stats::{decide_across_ends, decide_reported};
+use geom_core::k_stats::{decide_across_ends, decide_reported, prove, unlogged};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Names, NonzeroSign, Point3, Real, Sign,
 };
@@ -116,17 +116,25 @@ geom_core::decisions! {
         /// How far the cover's own range of a stand-off and a tilt's bound
         /// on it miss: zero where they meet ([`all_points_between`]).
         BoundsMeet,
+        /// The exact order of two numbers that a claim holds
+        /// ([`at_least`]).
+        Order,
     }
 }
 
 /// `x` stands at `y` or above, read exactly: [`Band::least`] reads `x − y`
 /// Zero only to the last subnormal at `f64`, and at an enclosure answers
-/// only where the enclosure is certain.
+/// only where the enclosure is certain. Off the log (ledger row F111 in
+/// `docs/predicate-dimension-audit.md`): an order that is not shown leaves
+/// its caller without the bound that it was to give, and what the caller
+/// then decides is on the record under its own name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F111): an order of two bounds; where it is not shown no bound is taken, and the question the bound serves is decided on the log or refused"
+)]
 pub(crate) fn at_least<T: Decide>(x: T, y: T) -> bool {
-    let difference = x - y;
-    // NO-DECISION: an exact order of two numbers the claim holds, read at no tolerance; the gate keeps no marker of its own for an exact order.
-    let read = difference.sign_within(Band::least());
-    read.is_ok_and(|d| d.sign != Sign::Negative)
+    let order = Margin::sign_of(x - y);
+    unlogged("F111", || prove(ClaimRead::Order, order)).is_ok_and(|sign| sign != Sign::Negative)
 }
 
 /// `[lo, hi]` holds `[a, b]`, ends included.

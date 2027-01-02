@@ -259,7 +259,7 @@ retired (`bool_sector_*` / `split_sector_*`, unified to `sector_*` by
 # The `_reported` doors and `check_unlogged` (the F18–F25 door, the
 # one-margin case of `unlogged`, F41's) are the same decisions keeping
 # their verdict or leaving the log.
-grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_apart|decide_past|decide_past_between|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
+grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_apart|decide_past|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
   crates/geom-brep/src crates/topo/src
 # behavioural half — what the committed baseline emitted
 zcat docs/k-report-data/m7-eps-1e-9.csv.gz | tail -n +2 | cut -d, -f2 | sort -u
@@ -719,7 +719,7 @@ which is what actually moves the number.
 | geom-brep curve_face/line_quadric.rs (`line_torus_roots`, the `rows::LINE_TORUS` const, through `geom_brep::quartic::depressed_quartic_roots`) | line_quadric_torus_disc / line_quadric_torus_shape / line_quadric_torus_depth / line_quadric_torus_odd / line_quadric_torus_split / line_quadric_torus_split_lead | the ladder's coefficients in `y = t + b` (a length: `d` is unit), each over the power of `ext = R + r` that makes it a length (`Δ`/ext¹¹, `p`/ext, `D`/ext³, `q̂`/ext², the factors' discriminants over ext or ext³, the resolvent root `z`/ext) | m | OK (the conic-quadric ladder's comparand, at the ray's own lever). `z` is `α²`, a squared length over a length, so `line_quadric_torus_split_lead` under-reads where `α ≪ ext`: decidedness, not correctness, and `work/inside/torus-split-lead-escalates-a-legitimately-small-resolvent-root.md`'s |
 | solid_contain.rs (`clear_of_carrier`, under the `RayRows` consts `SCHEDULE_ROWS` and `side_reader::AIMED_ROWS`) | bool_point_in_solid_clearance / side_at_infinity_clearance | `\|elev\|`: `q`'s signed distance from a plane, or a cylinder wall's `(ρ² − r²)/2r` (`wall_elevation`) | m | OK |
 | solid_contain.rs (`ray_passes_beside`, both `RayRows`) | bool_point_in_solid_beside / side_at_infinity_beside | the larger of the two sides' least signed distances from the plane through the ray spanned by `d` and the face normal, over the loop hull's vertices and its curved edges' balls less their radii (`splitting::containment::loop_hull`) | m | OK |
-| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`), asked over its two ends whether it lies past the band (`k_stats::decide_past_between`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
+| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's distance from a line edge's line where they come closest (`census::RayPass::gap`), asked whether it lies past the band (`k_stats::decide_past`); each end of the edge's distance from the ray's line in the plane of the two directions, signed (`RayPass::inside`) | m | OK |
 | solid_contain.rs (`EdgeMeets::vertex`, both `RayRows`) | bool_point_in_solid_vertex / side_at_infinity_vertex | a vertex's distance from the ray segment, less its rounding charge (`geom_core::rounding_charge`), clamped at zero | m | OK |
 | solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's distance from the met edge's carrier, its lower bound (a spline's walk and the gap at its foot), asked whether it is past the band (`k_stats::one_sided`), and, where it is, its advance off the edge's passage along the ray (`t`, `d` unit; `k_stats::decide_past`) | m | OK |
 | solid_contain.rs (`reaches_root_in_band`, both `RayRows`) | bool_point_in_solid_met_edge_reaches / side_at_infinity_met_edge_reaches | the ray's climb off a curved carrier from a root to the near end of a met edge's span, `\|f(near) − bend\|` (`implicit_residual`, less `implicit_bend` on the way from the root), less the passage's clearance (`implicit_residual`, metres) | m | OK |
@@ -3676,7 +3676,7 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::steer_at(.., "F108", band)`**, the linear band.
 
-- **F68** (added by ONEROUND's face-pair door, PR 9767)
+- **F109** (added by ONEROUND's face-pair door, PR 9767)
   `geom-brep/src/extent.rs` `Reach::with_inside`, under
   `RegionRead::InsideOnCover`: the gap from a face's
   cover to a point the placement door decided inside the face, in
@@ -3694,11 +3694,40 @@ Flagged, NOT fixed here (dispositions):
   - Logged, an in-band reading would leave an escalation where the
     claims later answered, though no answer rests on it.
 
-  **Carried as `k_stats::check_unlogged(.., "F68")`**, read at the
+  **Carried as `k_stats::check_unlogged(.., "F109")`**, read at the
   reach's `T`. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move. Row: `geom-brep`
   `extent::tests::a_point_inside_a_face_is_refused_only_past_the_band_off_its_cover`
   (its gap leaves nothing on the log, in band and past it).
+
+- **F110** (added by LEVER's merge of main) two margins quoted beside what
+  decided:
+  - `geom-brep/src/extent.rs` `Reach::with_inside`, under
+    `RegionRead::InsideOnCover`: the gap that F109's check decided past the
+    band, for the refusal (`InsideRefused::OffCover`) to quote.
+  - `geom-brep/src/carrier_eq.rs` `upper_read`, under the reach's row of its
+    kind (`CarrierEqRead::PlaneReach` and its siblings): the bound from
+    above on how far two carriers part over a reach, in metres, that a
+    verdict of two carriers holds beside the datum that decided it. Zero, in
+    the band or past it, nothing turns on it.
+
+  **Carried as `k_stats::quote(.., "F110")`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
+- **F111** (added by LEVER's merge of main) `geom-brep/src/claim.rs`
+  `at_least`, under `ClaimRead::Order`: which of two bounds of a claim or of
+  an edge's side is the larger, read exactly (`Margin::sign_of` of their
+  difference; the two are of one dimension, whichever it is).
+  - Shown, it holds at every member of a box, and the bound is taken.
+  - Not shown, no bound is taken: the caller halves the run, or reads the
+    question another way, or refuses. What it then answers is decided on the
+    log under its own name.
+  - Logged, an order that a box straddles would leave an escalation at each
+    halving of a question that a later one answers.
+
+  **Carried as `k_stats::unlogged("F111", ..)`** round one
+  `k_stats::prove`. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
@@ -4095,7 +4124,7 @@ Notes (verified honest, kept for the design conversation):
   `a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one`.
 
 - **F92** (added with `k_stats::Sealed`) `geom-core/src/k_stats.rs` `past_by`,
-  under every `decide_past` and `decide_past_between`: the sign of a length
+  under every `decide_past`: the sign of a length
   that was read for its side of the band, where it lies within. The margin is
   the question's own.
 

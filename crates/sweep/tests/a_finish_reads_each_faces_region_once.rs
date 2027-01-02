@@ -15,7 +15,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 test_utils::gated_to![
-    "crates/topo/src/face_balls.rs",
+    "crates/topo/src/face_reach.rs",
+    "crates/topo/src/face_regions.rs",
     "crates/topo/src/face_boxes.rs",
     "crates/topo/src/session_box.rs",
     "crates/topo/src/merge_faces.rs",

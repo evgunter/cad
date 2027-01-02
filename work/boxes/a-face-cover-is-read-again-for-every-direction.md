@@ -59,9 +59,9 @@ a face within an operation takes nearly all of that back.
 Which readers still read afresh, now that some hold what they read:
 
 - `face_boxes` boxes hold each face's cover and box, "both read once with the
-  rest" (`of_face`, `crates/topo/src/face_boxes.rs`), and `FaceBalls`
-  (`crates/topo/src/face_balls.rs`) holds each face's ball for one sweep. The
-  census makes a `FaceBalls` for each of its searches.
+  rest" (`of_face`, `crates/topo/src/face_boxes.rs`), and `FaceRegions`
+  (`crates/topo/src/face_regions.rs`) holds each face's region for one sweep. The
+  census makes a `FaceRegions` for each of its searches.
 - A membership query reads covers afresh only in the `SelectionBoxes::None`
   arm (`crates/topo/src/solid_contain.rs`). A selection made by
   `SolidFaces::near` or `SolidFaces::finishing` takes them from the boxes.
