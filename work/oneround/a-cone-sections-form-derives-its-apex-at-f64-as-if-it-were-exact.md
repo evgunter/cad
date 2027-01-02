@@ -19,8 +19,10 @@ priority: P1
 
 A row draws sections of cones held at circles and at their apexes, and at `f64` the form is within its bound of the exact one for each.
 
-## Closed 2027-01-02 (`oneround/cone-sections-about-the-held-point`)
+## Closed 2027-01-02 (`oneround/cone-conic-form-about-the-held-point`)
 
-`conic_cone_form` is written about the held point and asks for no apex: `Q = cos²α·ρ² − a²`, `a` the axial part. `conic_cone_residual`, `conic_form_sup` and the conic door read the cone as it is held. The length that the form is divided by is a bound on `ρ cos α + |a|` and no longer the reach from the apex, so the floor of a level circle is `1/√2` on every cone, where on a slender one it was the slope.
+`conic_cone_form` is written about the held point and asks for no apex: `Q = cos²α·ρ² − a²`, `a` the axial part. `conic_cone_residual`, `conic_form_sup` and the conic door read the cone as it is held. The length that the form is divided by is the lesser of two bounds on `ρ cos α + |a|`, the reach from the apex (as before, now from the held point) and `√(2·max (cos²α·ρ² + a²))`. So the floor of a level circle is `1/√2` on every cone, where on a slender one it was the slope.
 
-Rows: `pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound` and `ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart` draw each cone at its apex and at a circle. `a_conics_form_stands_between_its_floor_and_the_residual` holds the two bounds on the residual.
+**The form also left its bound at the apex hold**, on flat cones, which the measurement above did not draw: on main, `a_cone_sections_form_stays_within_its_bound` was red on 15 of 24 seeds, by up to 1.6 times its bound. `geom::Position::squared_distance` and `height` took a conic's second direction `axis × û` as exact, and it carries its cross product's rounding. Both now carry it. The two rows below are green on 60 seeds.
+
+Rows: `pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound` and `ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart` draw each cone at its apex and at a circle. `a_conics_form_stands_between_its_floor_and_the_residual` holds the two bounds on the residual, and the length between its own two.
