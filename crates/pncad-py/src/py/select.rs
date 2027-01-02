@@ -688,9 +688,9 @@ impl NamePat {
     /// thing a name is may be left out: `[LoftWall]` matches every piece
     /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
     /// arcs alone. So may which stretch of a seam, or of a set of flush
-    /// edges: `[Seam]` matches each of them. A rim or a loft's seam cut
-    /// where its crease turns is not covered yet
-    /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    /// edges: `[Seam]` matches each of them. And `[LoftSeam]` matches the
+    /// pieces of a seam that ends where its walls turn from convex to
+    /// concave, but no piece that a later cut made.
     /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {
         Self(self.0.clone().path(path.into_iter().map(|p| p.0)))

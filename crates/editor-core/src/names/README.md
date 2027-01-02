@@ -388,10 +388,15 @@ author wrote one thing, the loop, and the body says what is in it.
   - Any choice of what is left out will do. So a pattern of the sub-arc
     pieces finds them between two struts as well.
   - A pattern cannot ask for the walls that nothing divides.
-  - *Not yet:* the pieces of an edge that ends where it turns are not
-    matched, since `Fragment` is also what tells a divided thing from a
-    whole one
-    (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+  - A pattern of an edge finds its pieces where the kernel alone divided it,
+    at its turns. A cut that the author asked for makes another thing of what
+    it reaches: a pattern of the edge finds no piece that ends at one, and a
+    pattern that says `Fragment` after the edge finds them all. So a piece
+    between a turn and a cut is not found, as neither part of a plain edge is
+    once it is cut, and a cut leaves in the selection each piece that it does
+    not reach. The name says which it is by its two ends. Today a piece is the
+    kernel's own where one end is a turn of its edge, and the operation that
+    made the edge made the other too (`StableName::leaves_out`).
 - **Path sweep legs.** Extrude's names, each composed with the leg it is
   on (`Leg(k)`, `LegJoint(k)`). Legs count as the sweep reads the path,
   a sharp corner being a leg of its own, so filleting a corner renumbers

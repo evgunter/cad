@@ -290,10 +290,11 @@ The joint between two pieces is no piece, and is matched by
 A pattern of a seam between two faces likewise finds each stretch of it. A
 name says which stretch it is wherever another edge lies along the same line.
 
-Not yet: a rim or a seam that ends where its two faces turn from a convex
-corner to a concave one is also in pieces, and `SegTag::RimEdge` or
-`SegTag::LoftSeam` alone misses those. They end in `SegTag::Fragment`
-(`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+A loft's seam ends where its two walls turn from a convex corner to a concave
+one, so a seam that turns is in pieces. `SegTag::LoftSeam` alone matches each of
+them, and `[SegTag::LoftSeam, SegTag::Fragment]` the pieces alone. A piece that
+a later cut made is matched by the second and not by the first: that one finds
+the seams, and the pieces of those that turn, which no cut has reached.
 
 ## Alternatives, and names inside names
 

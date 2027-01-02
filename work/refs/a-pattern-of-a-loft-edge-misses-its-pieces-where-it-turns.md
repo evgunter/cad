@@ -2,10 +2,12 @@
 id: a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns
 kind: issue
 title: A pattern of a loft's seam or rim (seg(tag(LoftSeam))) misses the pieces the kernel cuts it into where its crease turns, since a Fragment does not say who asked for the cut
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: reads/loft-edge-that-turns
+closed: 2027-01-02
 ---
 
 Found by the lane that closed
@@ -53,3 +55,23 @@ the segment before, and `fits_in_order` (`names/select.rs`) reads it.
 **Done when** `seg(tag(LoftSeam))` on a loft whose seam turns selects the
 seam's pieces, and the *Not yet* is gone from `names/README.md`,
 `docs/guide/selecting.md` and the Python binding.
+
+## Closed
+
+**A pattern leaves out the ends that the kernel made by itself, and not a cut
+that the author asked for.** The first of the two answers, and no name had to
+change: a turn's vertex is named at the operation that made the edge, after the
+edge, and a later cut's is named at the cut. So a piece is the kernel's own
+where one end is a turn of its edge and the same operation made the other
+(`StableName::leaves_out`, `names/role.rs`). It reads the whole name, since the
+segment alone does not say whose line its ends are on.
+
+- **A piece with an end of each kind** is not matched. Both parts of a plain
+  seam leave the selection once it is cut, and so do both parts of the piece
+  that a cut reaches on a seam that turns. The pieces that it does not reach
+  stay. So a cut takes out the same thing on both, what it cut.
+- **Which edges turn.** A seam, and the edge between two slabs of a loft
+  (`LoftSectionEdge`). A cap meets its wall at less than a half turn
+  everywhere, so a `RimEdge` does not, though this row says so.
+- **A boolean's seam** that ends where it turns needs nothing here. `Seam`
+  already finds every stretch of itself.

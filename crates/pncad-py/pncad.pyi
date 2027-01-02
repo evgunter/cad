@@ -6386,9 +6386,9 @@ class NamePat:
         names, and `[LoftWall, SubArc]` the pieces of the cut arcs alone.
         So may which stretch of a seam, or of a set of flush edges: `[Seam]`
         matches each of them.
-        Not yet: a rim or a loft's seam cut where its crease turns is
-        `[RimEdge, Fragment]`, which `[RimEdge]` misses
-        (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+        And `[LoftSeam]` matches the pieces of a seam that ends where its
+        walls turn from convex to concave, but no piece that a later cut
+        made: `[LoftSeam, Fragment]` matches those too.
         A seam junction's lines, a set, come in any order."""
 
     def seg(self, seg: SegPat) -> NamePat:

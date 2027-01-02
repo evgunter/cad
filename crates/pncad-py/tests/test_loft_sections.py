@@ -96,6 +96,32 @@ class TestALoftsPieces(unittest.TestCase):
         walls = Selector.of(NamePat.of_kind(EntityKind.Face).seg(wall))
         self.assertEqual(len(run.select(loft, walls)), 3, "`seg` is a path of one")
 
+    def test_a_pattern_of_a_seam_selects_its_pieces_where_it_turns(self):
+        # Broken by a binding whose pattern drops the ends of a piece. A house
+        # under one whose roof is a valley: the ridge's seam turns from convex
+        # to concave part way up, so it is in two, and the other four are not.
+        def house(ridge):
+            return (
+                start((0 * m, 3 * m))
+                .line_to((0 * m, 0 * m))
+                .line_to((4 * m, 0 * m))
+                .line_to((4 * m, 3 * m))
+                .line_to((2 * m, ridge * m))
+                .line_to(Start)
+            )
+
+        doc = Doc()
+        foot, head = (doc.insert(Node.profile(house(ridge))) for ridge in (4, 1))
+        loft = doc.insert(Node.loft(foot, [(head, up(4.0))], LoftMatch.in_order(), Formula.count(1)))
+        run = evaluate(doc)
+
+        def count(*path):
+            edges = NamePat.of_kind(EntityKind.Edge).path([SegPat.tag(t) for t in path])
+            return len(run.select(loft, Selector.of(edges)))
+
+        self.assertEqual(count(SegTag.LoftSeam), 6, "four whole, and the ridge's two")
+        self.assertEqual(count(SegTag.LoftSeam, SegTag.Fragment), 2, "the ridge's two")
+
 
 class TestSetLoftSections(unittest.TestCase):
     def setUp(self):

@@ -690,9 +690,9 @@ enum Need<'a> {
     /// segments: a seam junction's run of lines, a set (N0) whose order
     /// is only its name order (`canonical::is_junction`).
     Segments(&'a [SegPat], &'a [RoleSeg]),
-    /// These segment patterns match these segments in order, each segment
+    /// These segment patterns match this name's segments in order, each
     /// taken by one but for the pieces left out ([`fits_in_order`]).
-    InOrder(&'a [SegPat], &'a [RoleSeg]),
+    InOrder(&'a [SegPat], &'a StableName),
 }
 
 impl<'a> Need<'a> {
@@ -704,18 +704,8 @@ impl<'a> Need<'a> {
                 .iter()
                 .flat_map(|pat| members.iter().map(move |&member| (pat, member)))
                 .collect(),
-            Self::Segments(pats, segs) | Self::InOrder(pats, segs) => pats
-                .iter()
-                .flat_map(|pat| segs.iter().map(move |seg| (pat, seg)))
-                .flat_map(|(pat, seg)| {
-                    let mut needs = Vec::new();
-                    if pat.level_matches(seg, &mut needs) {
-                        needs.iter().flat_map(Need::asks).collect()
-                    } else {
-                        Vec::new()
-                    }
-                })
-                .collect(),
+            Self::Segments(pats, segs) => segment_asks(pats, segs),
+            Self::InOrder(pats, name) => segment_asks(pats, &name.path),
         }
     }
 
@@ -738,9 +728,27 @@ impl<'a> Need<'a> {
             Self::Segments(pats, segs) => {
                 each_fits_a_distinct_member(&segment_fits(pats, segs, answer))
             }
-            Self::InOrder(pats, segs) => fits_in_order(&segment_fits(pats, segs, answer), segs),
+            Self::InOrder(pats, name) => {
+                fits_in_order(&segment_fits(pats, &name.path, answer), name)
+            }
         }
     }
+}
+
+/// What decides whether each of these patterns matches each of these
+/// segments: what [`segment_fits`] is given the answers to.
+fn segment_asks<'a>(pats: &'a [SegPat], segs: &'a [RoleSeg]) -> Vec<Ask<'a>> {
+    pats.iter()
+        .flat_map(|pat| segs.iter().map(move |seg| (pat, seg)))
+        .flat_map(|(pat, seg)| {
+            let mut needs = Vec::new();
+            if pat.level_matches(seg, &mut needs) {
+                needs.iter().flat_map(Need::asks).collect()
+            } else {
+                Vec::new()
+            }
+        })
+        .collect()
 }
 
 /// Whether pattern `i` matches segment `j`, at `[i][j]`, given the answers
@@ -759,17 +767,16 @@ fn segment_fits<'a>(
         .collect()
 }
 
-/// Whether the patterns match `segs` in order, `fits[i][j]` saying whether
-/// pattern `i` fits segment `j`: every segment is taken by a pattern of its
-/// own, or is one the pattern leaves out ([`RoleSeg::left_out_after`]). Any
-/// choice of what is left out will do. The head is never left out, since
-/// it says what the pieces are pieces of.
-fn fits_in_order(fits: &[Vec<bool>], segs: &[RoleSeg]) -> bool {
+/// Whether the patterns match `name`'s path in order, `fits[i][j]` saying
+/// whether pattern `i` fits segment `j`: every segment is taken by a pattern
+/// of its own, or is one the pattern leaves out ([`StableName::leaves_out`]).
+/// Any choice of what is left out will do.
+fn fits_in_order(fits: &[Vec<bool>], name: &StableName) -> bool {
     // `taken[i]`: the segments so far can be matched by the first `i`.
     let mut taken = vec![false; fits.len() + 1];
     taken[0] = true;
-    for (j, seg) in segs.iter().enumerate() {
-        let left_out = j > 0 && seg.left_out_after(&segs[j - 1]);
+    for j in 0..name.path.len() {
+        let left_out = name.leaves_out(j);
         for i in (0..taken.len()).rev() {
             taken[i] = (left_out && taken[i]) || (i > 0 && taken[i - 1] && fits[i - 1][j]);
         }
@@ -878,8 +885,10 @@ pub struct NamePat {
     /// `[LoftWall]` matches `[LoftWall, SubArc(q)]`, and both that and
     /// `[LoftWall, SubArc]` match `[LoftWall, Between(..), SubArc(q)]`. Nor
     /// need it say which stretch of a seam, or of a set of flush edges, a name
-    /// is: `[Seam]` matches `[Seam, Fragment(Ends)]`. Nothing else is left out,
-    /// so `[LoftWall]` matches no joint.
+    /// is: `[Seam]` matches `[Seam, Fragment(Ends)]`. Nor which piece of an
+    /// edge that the kernel ended where it turns: `[LoftSeam]` matches
+    /// `[LoftSeam, Fragment(Ends)]` where neither end is a later cut's.
+    /// Nothing else is left out, so `[LoftWall]` matches no joint.
     ///
     /// A seam junction's run of lines is a set, where each segment
     /// pattern matches a distinct line in any order. `None` matches any
@@ -948,7 +957,7 @@ impl NamePat {
                 pats.len() == name.path.len()
             }
             Some(pats) => {
-                needs.push(Need::InOrder(pats, &name.path));
+                needs.push(Need::InOrder(pats, name));
                 pats.len() <= name.path.len()
             }
         }

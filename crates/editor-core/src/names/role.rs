@@ -2461,19 +2461,47 @@ macro_rules! strut_seg {
     };
 }
 
-impl RoleSeg {
-    /// **Whether a name pattern may leave this segment out**, `before` being
-    /// the one that it follows (`names/README.md`, N1): it says which piece a
-    /// name is ([`RoleSeg::is_piece`]), or which stretch of a seam or of a set
-    /// of flush edges. Such an edge states its ends wherever another shares its
-    /// line, divided or not (N2), so what a pattern of the seam finds does not
-    /// turn on what lies beside it.
-    pub(crate) fn left_out_after(&self, before: &Self) -> bool {
-        self.is_piece()
-            || matches!(self, Self::Fragment(Qualifier::Ends(_)))
-                && matches!(before, Self::Seam { .. } | Self::Merged(_))
+impl StableName {
+    /// **Whether a name pattern may leave segment `at` out** (`names/README.md`,
+    /// N1). The one place that says so:
+    ///
+    /// - one that says which piece a name is ([`RoleSeg::is_piece`]);
+    /// - the ends of a seam, or of a set of flush edges. Such an edge states
+    ///   them wherever another shares its line, divided or not (N2), so what a
+    ///   pattern of the seam finds does not turn on what lies beside it;
+    /// - the ends of an edge that only the kernel divided, where it turns
+    ///   ([`RoleSeg::Turn`]).
+    ///
+    /// The head is never left out, since it says what the pieces are pieces of.
+    pub(crate) fn leaves_out(&self, at: usize) -> bool {
+        let (before, seg) = (&self.path[..at], &self.path[at]);
+        match (before.last(), seg) {
+            (None, _) => false,
+            (
+                Some(RoleSeg::Seam { .. } | RoleSeg::Merged(_)),
+                RoleSeg::Fragment(Qualifier::Ends(_)),
+            ) => true,
+            (Some(_), RoleSeg::Fragment(Qualifier::Ends(ends))) => {
+                self.only_turns_divide(before, ends)
+            }
+            (Some(_), seg) => seg.is_piece(),
+        }
     }
 
+    /// Whether the piece between `ends` of this name's edge, `edge` being its
+    /// path whole, ends where the edge turns and at no cut: one end or both is
+    /// a turn of the edge, and the operation that made the edge made them both.
+    /// A cut is a later operation's, and so are the ends that it makes.
+    fn only_turns_divide(&self, edge: &[RoleSeg], ends: &[StableName]) -> bool {
+        let turn = |end: &StableName| {
+            let last = end.path.split_last();
+            last.is_some_and(|(seg, of)| matches!(seg, RoleSeg::Turn(_)) && of == edge)
+        };
+        ends.iter().all(|end| end.node == self.node) && ends.iter().any(turn)
+    }
+}
+
+impl RoleSeg {
     /// **Whether this segment says which PIECE a name is**: a part of the
     /// same thing that the segments before it name, of its kind and in its
     /// role (`names/README.md`, N1). A name pattern may leave it out
@@ -2486,9 +2514,8 @@ impl RoleSeg {
     ///   there is no whole beside it, and a pattern that leaves the leg out
     ///   finds none of them rather than some.
     /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
-    ///   whole one, but after a seam or an edge's set
-    ///   ([`RoleSeg::left_out_after`])
-    ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    ///   whole one, and the segment alone does not say what divided it
+    ///   ([`StableName::leaves_out`] reads that off the name).
     ///
     /// Exhaustive, so that a new variant answers here.
     pub(crate) fn is_piece(&self) -> bool {
