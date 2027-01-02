@@ -70,7 +70,8 @@ traced the fault apart from them and came to the same change, which is dropped f
 theirs. Theirs also answers the edges that this row's version left in band, those
 that rise at a slope over the face.
 
-The scenes are pinned here, since nothing of main's reaches them: in both orders, a
+Two rows pin this row's own scenes, which main's rows do not draw: in both orders, a
 tool flush with the slab that a post stands against
 (`crates/sweep/tests/a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs`), and the
-reading at every slope and bearing (`planar_lane_rows.rs`).
+reading at every slope and bearing (`planar_lane_rows.rs`). Both are red where the dive
+is asked first, and so are three of main's.
