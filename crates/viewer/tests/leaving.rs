@@ -381,7 +381,8 @@ mod driven {
 
     /// **⌘Q on a Mac asks as the close button does**, since the app has no
     /// menu whose Quit would end it unasked; with nothing to lose it
-    /// closes. Elsewhere Ctrl+Q, and ⌘Q in a browser, close nothing.
+    /// closes. ⌃⌘Q and ⌥⌘Q, Ctrl+Q elsewhere, and ⌘Q in a browser close
+    /// nothing.
     ///
     /// Red where ⌘Q closes the window over unsaved work, or closes nothing
     /// with nothing to lose.
@@ -405,6 +406,16 @@ mod driven {
         click(&mut driver, "Close the window");
         driver.settle().expect("settles");
         assert!(driver.closed());
+
+        // ⌃⌘Q, a Mac's Lock Screen, and ⌥⌘Q are not Quit.
+        let mut locked = start(&dir);
+        locked.on_a_mac();
+        draw(&mut locked);
+        for other in [Modifiers::CTRL, Modifiers::ALT] {
+            locked.key(Key::Q, cmd | other).expect("pressed");
+            quiet(&locked);
+            assert!(!locked.closed());
+        }
 
         let mut elsewhere = start(&dir);
         draw(&mut elsewhere);

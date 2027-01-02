@@ -867,6 +867,7 @@ impl Driver {
         root.minimized = Some(true);
         root.events.push(egui::ViewportEvent::Close);
         eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
+        let asked = input.viewport().close_requested();
         let output = self.ctx.run_logic(&input, |ctx| {
             eframe::App::logic(&mut self.app, ctx, &mut self.frame);
         });
@@ -874,7 +875,7 @@ impl Driver {
             let root = output.viewport_commands.get(&egui::ViewportId::ROOT);
             root.is_some_and(|commands| commands.contains(command))
         };
-        self.close.closed |= !told(&egui::ViewportCommand::CancelClose);
+        self.close.closed |= asked && !told(&egui::ViewportCommand::CancelClose);
         let up = told(&egui::ViewportCommand::Minimized(false));
         if up {
             self.settle()?;

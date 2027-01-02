@@ -263,17 +263,24 @@ impl ViewerApp {
         ctx.request_repaint();
     }
 
-    /// **⌘Q on a Mac is a request to close the window**, asked as the
-    /// window's close button is ([`Self::answer_close`]): the native app
-    /// has no menu of its own whose Quit would end it unasked (`run`). A
-    /// browser keeps ⌘Q.
+    /// **⌘Q in the desktop app on a Mac is a request to close the window**,
+    /// asked as the window's close button is ([`Self::answer_close`]): the
+    /// app has no menu of its own whose Quit would end it unasked (`run`).
+    /// A browser keeps ⌘Q. It is no toolbar control, so it is not in the
+    /// keys' table (`keys.rs`). While the question is up, a held or second
+    /// ⌘Q asks nothing more.
     pub(super) fn quit_by_keys(&self, ctx: &egui::Context, input: &mut egui::RawInput) {
-        if self.page.is_some() || !ctx.os().is_mac() {
+        if self.page.is_some() || !ctx.os().is_mac() || input.viewport_id != egui::ViewportId::ROOT
+        {
             return;
         }
         let before = input.events.len();
         input.events.retain(|event| !quits(event));
-        if input.events.len() < before {
+        let asking = matches!(
+            self.leaving,
+            Leaving::Asked(Leave::Close) | Leaving::Closing
+        );
+        if input.events.len() < before && !asking {
             let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
             root.events.push(egui::ViewportEvent::Close);
         }
@@ -376,16 +383,16 @@ fn held_room(ui: &mut egui::Ui, held: Option<f32>, add: impl FnOnce(&mut egui::U
         .y
 }
 
-/// Whether `event` is ⌘Q pressed, a Mac's Quit.
+/// Whether `event` is ⌘Q pressed, a Mac's Quit, and not ⌃⌘Q, its Lock
+/// Screen.
 fn quits(event: &egui::Event) -> bool {
     matches!(
         event,
         egui::Event::Key {
             key: egui::Key::Q,
             pressed: true,
-            repeat: false,
             modifiers,
             ..
-        } if modifiers.matches_exact(egui::Modifiers::COMMAND)
+        } if modifiers.matches_exact(egui::Modifiers::MAC_CMD)
     )
 }

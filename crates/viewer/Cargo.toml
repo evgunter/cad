@@ -129,7 +129,8 @@ eframe = { version = "0.36.1", default-features = false, features = [
 # WSLg fix needs one trait from it: `EventLoopBuilderExtX11`, to
 # PREFER the X11 backend when WSL is detected (see `app::run` — WSLg's
 # Wayland RAIL shell breaks horizontal resize; X11 verified working,
-# issue #1097). Default features off: the x11/wayland backends are
+# issue #1097). On macOS `EventLoopBuilderExtMacOS` turns the default
+# menu off, whose Quit would end the app without asking (`app::run`). Default features off: the x11/wayland backends are
 # already chosen by the eframe stanza above, and this edge must never
 # be the one that widens them.
 winit = { version = "0.30.13", default-features = false, optional = true }

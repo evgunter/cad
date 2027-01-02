@@ -23,6 +23,15 @@ through a menu or a key: macOS sends the app a quit Apple event, which
 (`winit-0.30.13/src/platform_impl/macos/app_state.rs`), so nothing can
 refuse it, and what no file holds is lost unasked.
 
+With no menu, the Dock is also the only Quit left to a mouse or VoiceOver,
+and it is the one that does not ask.
+
+## To try on a Mac first
+
+The closing of the ⌘Q row was tested on Linux with egui told it is on a Mac:
+whether ⌘Q reaches the window as a key once the default menu is off, and what
+the menu bar shows with no menu, have not been seen. Try both with this.
+
 ## Fix, to be tried
 
 Refusing `terminate:` needs `applicationShouldTerminate:` on the app's
@@ -30,7 +39,7 @@ delegate, which winit does not expose: a winit change upstream, or a
 delegate method added through `objc2`, which needs `unsafe` in a crate
 that forbids it. Find which first.
 
-**Done when** Quit from the Dock over unsaved work asks, on a Mac, or the
-row says why it cannot and the README says so.
+**Done when** ⌘Q and Quit from the Dock over unsaved work both ask, on a
+Mac, or the row says why one cannot and the README says so.
 
 **Band.** P2: no report from Ev, and ⌘Q, the usual way to quit, asks.
