@@ -59,9 +59,9 @@ impl Swept {
         self.solid(disc, [0.0, 1.0])
     }
 
-    /// The square of half side `h` swept over the shares `over` of `v`.
-    fn slab(&self, h: f64, over: [f64; 2]) -> AtRestBody<f64> {
-        let corners = [(-h, -h), (h, -h), (h, h), (-h, h)];
+    /// The rectangle of half sides `w` and `h` swept over the shares `over` of `v`.
+    fn slab(&self, [w, h]: [f64; 2], over: [f64; 2]) -> AtRestBody<f64> {
+        let corners = [(-w, -h), (w, -h), (w, h), (-w, h)];
         let square = corners.map(|(x, y)| (Point2::new(x, y), Segment::Line));
         self.solid(RawLoop::new(square), over)
     }
@@ -204,7 +204,7 @@ fn a_rod_less_a_thin_leaned_post_is_two_solids_that_a_boolean_takes() {
         let moved = cut.moved_by(&away, tol()).unwrap();
         is_two_solids(&format!("{what}, turned and moved off"), &moved);
 
-        let slab = rod.slab(2.0 * r, [0.45, 0.55]);
+        let slab = rod.slab([2.0 * r; 2], [0.45, 0.55]);
         let [left, taken] = [topo::subtract, topo::intersect].map(|op| {
             let got = op(cut, &slab, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
             volume(what, &got.body().unwrap().body)
@@ -213,4 +213,30 @@ fn a_rod_less_a_thin_leaned_post_is_two_solids_that_a_boolean_takes() {
         same(what, (left.0 + taken.0, left.1 + taken.1), whole);
         assert!(taken.0 > 0.0 && taken.0 < PI * r * r * rod.height() * 0.1);
     }
+}
+
+/// **A slab cut through by such a post is two solids as well**: flat faces pass
+/// the post's wall on either side. The post is a unit disc seen nearly edge on,
+/// a sixth as thick as it is wide, and ends inside the slab's length.
+#[test]
+fn a_slab_cut_through_by_a_thin_leaned_post_is_two_solids() {
+    let sin = 1.0 / 6.0;
+    let cos = f64::sqrt(1.0 - sin * sin);
+    let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let up = |h| [0.0, 0.0, h];
+    let slab = Swept {
+        o: up(0.0),
+        x,
+        y,
+        v: up(3.0),
+    };
+    let slab = slab.slab([0.3, 1.3 * sin], [0.0, 1.0]);
+    let post = Swept {
+        o: up(0.4),
+        x,
+        y: [0.0, sin, cos],
+        v: up(2.0),
+    };
+    let cut = topo::subtract(&slab, &post.rod(1.0), tol()).unwrap();
+    is_two_solids("a slab", &cut.body().unwrap().body);
 }

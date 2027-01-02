@@ -32,8 +32,10 @@ pub(crate) enum Step {
     Nearer,
     /// Those that bear the nearest point the one just added helps to bear: what
     /// they are where it lies farther against the vector than the vector's own
-    /// length, which `next` sees to. The walk stops where four hold the origin,
-    /// so that the hulls meet and no direction parts them.
+    /// length, which `next` sees to. The walk stops where four hold the origin:
+    /// points of the two hulls then meet, and no direction parts them. Where a
+    /// point is a meet's only to a bound the covers may yet stand apart, and the
+    /// direction that parts them is lost.
     Borne,
 }
 

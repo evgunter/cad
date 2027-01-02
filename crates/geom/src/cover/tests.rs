@@ -170,8 +170,8 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
 }
 
 /// **A part turn read square to its plane answers a point of itself**, where
-/// every point of it stands as high: an arc, and a patch whose latitudes are a
-/// part turn, each either way along its axis. Red where the whole turn's answer,
+/// every point of it stands as high: an arc, and the level rim of a ball's or a
+/// ring's patch whose azimuths are a part turn, each either way along its axis. Red where the whole turn's answer,
 /// the centre, is given for a part.
 #[test]
 fn a_part_turn_read_square_to_its_plane_answers_a_point_of_it() {
@@ -187,6 +187,19 @@ fn a_part_turn_read_square_to_its_plane_answers_a_point_of_it() {
                 let at = from + cover.support_point_from(from, e);
                 let off = cover.nearest_from(&Site::Point(at));
                 assert!(off < 1e-12, "{what} over ({lo}, {hi}): {off} off it");
+            }
+        }
+        for (what, major) in [("a ball's patch", 0.0), ("a ring's", 1.5)] {
+            let patch = Cover::patch(&frame, (major, 0.5), part(lo, hi), part(-0.6, 0.4));
+            for e in [axis, -axis] {
+                let at = from + patch.as_ref().unwrap().support_point_from(from, e);
+                let (x, y) = frame.in_plane(at);
+                // Its azimuth is in the part: the nearest turn of it to the middle.
+                let middle = 0.5 * (lo + hi);
+                let azimuth = y.atan2(x);
+                let turns = ((middle - azimuth) / TAU).round();
+                let inside = (azimuth + turns * TAU - middle).abs() <= 0.5 * (hi - lo) + 1e-12;
+                assert!(inside, "{what} over ({lo}, {hi}): at the azimuth {azimuth}");
             }
         }
     }

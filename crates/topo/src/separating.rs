@@ -502,7 +502,7 @@ pub(crate) fn parted_by<T: Decide>(
 }
 
 /// How many directions [`between`] looks along.
-// work-bound: construction — every step is taken, and which direction is proposed turns on how many
+// work-bound: construction — which direction is proposed turns on how many are taken, where no step ends the walk first
 const STEPS: usize = 24;
 
 /// **Whether a direction read off the two items' own supports parts them**
@@ -770,6 +770,9 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
         Point3::new(sum.x * k, sum.y * k, sum.z * k)
     })
 }
+
+#[cfg(test)]
+mod wall_pairs_fuzz;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -1313,7 +1316,9 @@ mod tests {
     }
 
     /// Whether the direction found between the two parts them ([`parted_between`]).
-    fn found_apart<T: geom_brep::ScalarLanes>([x, y]: &[(Body<T>, FaceKey); 2]) -> Option<bool> {
+    pub(super) fn found_apart<T: geom_brep::ScalarLanes>(
+        [x, y]: &[(Body<T>, FaceKey); 2],
+    ) -> Option<bool> {
         let band = Band::linear(Tol::witness()).unwrap();
         let (x, y) = ((&x.0, Item::Face(x.1)), (&y.0, Item::Face(y.1)));
         let of = |(body, item)| cover(body, item, band).unwrap();
@@ -1368,21 +1373,6 @@ mod tests {
                 });
                 assert_eq!(answer, Some(apart), "{lies:?}, {gap:e} apart");
                 assert!(open.is_empty() || !apart, "{lies:?}, {gap:e}: {open:?}");
-            }
-        }
-    }
-
-    /// **The steps taken are enough for two faces a metre across**, whichever way
-    /// they are turned: a micrometre past the pads and the band they part. Red at
-    /// ten steps, and where the walk stops at a step that reads no nearer.
-    #[test]
-    fn a_direction_is_found_for_two_wide_faces_that_nearly_touch() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let gap = 1e-6 + 2.0 * crate::boxes::sweep_pad(band) + 2.0 * band.escalate();
-        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
-            for turned in 0..24 {
-                let pair = touching::<f64>(lies, gap, 0.26 * f64::from(turned), 0.0);
-                assert_eq!(found_apart(&pair), Some(true), "{lies:?}, turn {turned}");
             }
         }
     }
