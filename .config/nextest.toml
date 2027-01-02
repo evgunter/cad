@@ -5930,7 +5930,7 @@ failure-output = "immediate-final"
 #   15.6 s  geom-brep curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice
 #    3.8 s  geom-brep curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge
 # A union of three blocks run and its rows proven, six times (this box, opt 1, alone):
-#     SLOWS s  editor-core::all a_size_is_followed_as_a_definition::two_sizes_are_flush_by_proof_where_they_name_one_row
+#     2.3 s  editor-core::all a_size_is_followed_as_a_definition::two_sizes_are_flush_by_proof_where_they_name_one_row
 # A document's sweep along a screw (this box, opt 1, alone):
 #    12.8 s  editor-core::all a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls
 #       8 s  editor-core::all a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does
