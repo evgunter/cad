@@ -99,7 +99,7 @@ VR3's list of definitions (line 34) has no table and no size. VR5 (line 68) says
 
 ## Scores
 
-- **Idiom and structure: 4.** `VarRead`, `SizeDef::try_map` and one `ThreadSize` over two payloads fit the crate well. The lists over `VarDef` that do not fail to compile are what let findings 1 and 2 in.
+- **Idiom and structure: 4.** `VarRead`, `SizeDef::try_map` and one `ThreadSize` over two payloads fit the crate well. The lists over `VarDef` that do not fail to compile are what let finding 2 in.
 - **Test quality: 2.** The unit's ten tests are clear and two of them drive real edits, but 26 of 30 mutants survive, two wrong shipped pitches among them.
 - **Honesty of docs and comments: 3.** The PR body is candid about its deviations. The bold rebuild sentence, the stub's `no_thread` and the unrevised `VARIABLES.md` are not true.
 
@@ -120,7 +120,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8 on the `editor-core`, Python and viewer pa
 - `editor-core`, lib and `all`, per-PR profile: 3992 run, 3991 passed. The one failure, `every_suite_file_is_aggregated`, is my own two probe files.
 - `editor-core`, slow set: stopped after 280 of 1653, since the rest would have taken hours here. 275 passed and 4 were cut off by my stop. One failed: `a_boolean_over_a_wide_box_leaves_its_nominals_record`, which an open row already has as red on main (`work/pointlink/main-red-an-edge-face-search-over-a-wide-box-reads-an-edge-enter-where-its-nominal-does-not.md`). I did not run it on the base myself.
 - `editor-core`, 475 tests from both sets picked by name (definitions, variables, refactoring, repetition, snapshots, sensitivities): 471 passed. The other 4 share a process-wide collector and failed only because I ran them in one process; each passes alone.
-- The Python suite: 1237 tests, all passed, 4 skipped as nightly-only.
+- The Python suite: 1237 tests, 1233 passed and 4 skipped as nightly-only.
 - 18 Rust probes and one Python probe. One (`p7_files`) panics on a mistake of mine, and q6 replaces it.
 - 30 mutants, switched at run time in one build, over the unit's ten Rust tests and over my probes. They are reverted; the unit's `src` is unchanged on my branch.
 - The viewer's `all` binary: 957 passed and none failed when I stopped it at 7 minutes, so it was not run to the end (1916 tests). The ones that the unit touches (`named_source`, refusals, recourses, properties, undo) were run to the end apart: 132 passed.
