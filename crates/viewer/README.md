@@ -337,8 +337,8 @@ about, as Revolve… asks for the line that it turns about, and makes the
 screw on the click. What the click makes follows the section:
 
 - **A profile is a spring's wire**, drawn beside its axis. It starts at 3
-  turns, with a climb of half as much again as the wire is high, so the
-  turns stand apart. The keyboard is in the climb.
+  turns, with a climb of at least half as much again as the wire is high,
+  so the turns stand apart. The keyboard is in the climb.
 - **A path is one turn of a rod's outline**, drawn up its axis. The
   outline says its own climb, which is how far it rises along the line,
   and the climb is written as the outline writes it. So a rod whose

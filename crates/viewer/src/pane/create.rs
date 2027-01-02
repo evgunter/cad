@@ -4343,9 +4343,21 @@ impl ViewerBehavior<'_> {
                             "click the line {turned} turns about: a straight side of {whose}, or \
                              its x or y axis"
                         ),
-                        By::Screw => format!(
-                            "click the line {turned} climbs about: the x or y axis of {profile}"
-                        ),
+                        By::Screw => {
+                            let offered = |from_last: usize| match &lines {
+                                Ok(lines) => (lines.iter().rev().nth(from_last))
+                                    .is_some_and(|line| line.refused.is_none()),
+                                Err(_) => true,
+                            };
+                            let axes = match (offered(1), offered(0)) {
+                                (true, false) => "x",
+                                (false, true) => "y",
+                                _ => "x or y",
+                            };
+                            format!(
+                                "click the line {turned} climbs about: the {axes} axis of {profile}"
+                            )
+                        }
                     }
                 }
             };

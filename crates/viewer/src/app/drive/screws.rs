@@ -188,7 +188,10 @@ fn a_wire_clicked_to_its_axis_is_a_spring() {
     let mut driver = wire(4.5e-3);
     click(&mut driver, "Screw…");
     assert!(
-        says(&driver, "Screw: click the line Profile climbs about"),
+        says(
+            &driver,
+            "Screw: click the line Profile climbs about: the y axis of Profile"
+        ),
         "{}",
         driver.dump()
     );

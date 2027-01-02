@@ -21,6 +21,7 @@
 //! | `dclick "label" [n]` | double click on it |
 //! | `rclick "label" [n]` | secondary click on it |
 //! | `hover "label" [n]` | rest the pointer on it past the tooltip delay |
+//! | `hoverat x y` | rest the pointer at window point `(x, y)` past the tooltip delay |
 //! | `clickat x y [left\|right\|middle] [mods]` | click at window point `(x, y)` |
 //! | `vclick fx fy [left\|right\|middle] [mods]` | click at fractions `(fx, fy)` of the viewport |
 //! | `vdrag fx1 fy1 fx2 fy2 [left\|right\|middle] [mods]` | drag across the viewport |
@@ -235,6 +236,10 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
         "hover" => {
             let at = located(driver, label(arg(0))?, index(arg(1))?)?;
             driver.rest_at(at);
+            Ok(())
+        }
+        "hoverat" => {
+            driver.rest_at(at(arg(0), arg(1))?);
             Ok(())
         }
         "clickat" => {
