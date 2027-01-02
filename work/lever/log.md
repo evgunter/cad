@@ -266,3 +266,18 @@ unit, before the shallow legs.
   still leave a run off any one wall.
 - **PR 12470** (flat faces) is with its one reviewer. The author's slow rows found
   a lost sensitivity, fixed on `lever/lengths-1`, to be merged in after the report.
+
+## 2027-01-02, 20:15Z: PR 12470's review
+
+- **REQUEST-CHANGES**, `reviews/PR-12470.md` @ `b151d9ff5db` on `lever/lengths-review`.
+  The rule read right in all 3,520 cases. One MAJOR: `gap` and `distance` have an
+  unknown slope where main answers 0, when the second face has an ellipse edge drawn
+  round, also with the bodies turned apart (a tilt of rounding, not exactly 0).
+- **Ruled:** two planes ruled parallel may be read at any point of the face, so where
+  the point's slope is unknown a plain dual holds the point still in the face, and the
+  code says what that leaves out (at most the tilt times the point's rate). An
+  enclosure does not: its slope's box claims to contain the truth.
+- **Class of defect:** a row that leans a face only in the axes it was drawn in cannot
+  see a missing change of frame. Four planted faults passed every row for that reason
+  and for want of a hole and of a refusal just above ε. The fix pass adds them.
+- The MAJOR calls for a second, fresh reviewer on the head after the fix pass.
