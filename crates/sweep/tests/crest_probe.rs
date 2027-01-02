@@ -735,3 +735,45 @@ fn order() {
         }
     }
 }
+
+/// The ordinary bolt: joined, meshed and written as STEP, and the same bolt with its head and shank first.
+#[test]
+fn bolt() {
+    for (d, p) in [(3.0, 0.5), (6.0, 1.0), (8.0, 1.0), (12.0, 1.75)] {
+        for (pn, pose) in [("up", Pose::upright()), ("lean", Pose::random(&mut Rng(8), 0.1))] {
+            for hand in [1.0, -1.0] {
+                let (c, p) = (0.5e-3 * d, 1e-3 * p);
+                let id = format!("M{d} {pn} h{hand}");
+                guard(&id, || {
+                    let sec = Sec::iso(c, p, 0.1, 1);
+                    let (turns, l) = (3.0, 3.0 * p);
+                    let t = sec.thread(&pose, hand, (0.0, l)).unwrap();
+                    let shank = pose.bar(c, (l, l + c));
+                    let head = pose.bar(1.6 * c, (l + c, l + 1.5 * c));
+                    let want = turns * sec.full() + bar_v(c, c) + bar_v(1.6 * c, 0.5 * c);
+                    match run(|| topo::union(&t, &shank, tol())) {
+                        Ok(Some(b)) => {
+                            let whole = run(|| topo::union(&b, &head, tol()));
+                            if let Ok(Some(w)) = &whole {
+                                let step = step_export::step_string(w, &step_export::StepOptions::default(), tol());
+                                match step {
+                                    Ok(s) => println!("# {id} step {} bytes, cylinders {}, splines {}", s.len(), s.matches("CYLINDRICAL_SURFACE").count(), s.matches("B_SPLINE_SURFACE_WITH_KNOTS").count()),
+                                    Err(e) => println!("@ {id} step | BAD {}", short(e)),
+                                }
+                                let v = mesh_volume(w, 1e-4);
+                                println!("# {id} mesh {v:?} for {want:e}");
+                            }
+                            say(&format!("{id} thread, shank, head"), whole, want, 1, false);
+                        }
+                        Ok(None) => println!("@ {id} | BAD empty"),
+                        Err(e) => println!("@ {id} thread + shank | refused {}", short(e)),
+                    }
+                    if let Ok(Some(b)) = run(|| topo::union(&head, &shank, tol())) {
+                        say(&format!("{id} (head, shank), thread"), run(|| topo::union(&b, &t, tol())), want, 1, false);
+                        say(&format!("{id} thread, (head, shank)"), run(|| topo::union(&t, &b, tol())), want, 1, false);
+                    }
+                });
+            }
+        }
+    }
+}

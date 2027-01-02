@@ -1,0 +1,119 @@
+diff --git a/crates/geom-brep/src/props/quad/helix_edge.rs b/crates/geom-brep/src/props/quad/helix_edge.rs
+index 5a1e06a9d..47c7e8baa 100644
+--- a/crates/geom-brep/src/props/quad/helix_edge.rs
++++ b/crates/geom-brep/src/props/quad/helix_edge.rs
+@@ -76,6 +76,7 @@ impl TrimEdgeQ {
+         let length = |v: Vec3<Interval>| certified_hi(v.norm());
+         let level = max_bound(length(apart(t0)), length(apart(t1)));
+         let strays = pt(level) + pt(length(from - out)) + pt(length(aside - round)) + pt(helix.off);
++        let strays = if geom_core::review_mutant("pad-none") { pt(0.0) } else if geom_core::review_mutant("pad-no-off") { strays - pt(helix.off) } else if geom_core::review_mutant("pad-big") { strays * pt(10.0) } else { strays };
+         let env = env + strays;
+ 
+         // Which turn: the image's own name for the start, less the line's.
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 95fc7cc87..b6484383f 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -134,3 +134,10 @@ pub use tolerance::{
+ };
+ pub use value_view::{OverScalar, ValueView};
+ pub use work::{WorkAllowance, WorkNeed};
++
++#[doc(hidden)]
++#[must_use]
++pub fn review_mutant(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == name
++}
+diff --git a/crates/sweep/src/screw.rs b/crates/sweep/src/screw.rs
+index 6338423ab..41226fc9a 100644
+--- a/crates/sweep/src/screw.rs
++++ b/crates/sweep/src/screw.rs
+@@ -802,7 +802,8 @@ impl<T: Decide> Stood<T> {
+         };
+         let along = |to: T, from: T| Some(exact(to)? - exact(from)?);
+         let off = along(s.b.x, s.a.x)? * exact(axis.y)? - along(s.b.y, s.a.y)? * exact(axis.x)?;
+-        if off.ends()?.point() != Some(0.0) {
++        let near = geom_core::review_mutant("round-band") && off.ends().is_some_and(|e| e.lo().abs().max(e.hi().abs()) < 1.0e-9);
++        if !near && off.ends()?.point() != Some(0.0) {
+             return None;
+         }
+         let radius = about.r(s.a);
+@@ -828,7 +829,7 @@ impl<T: Decide> Stood<T> {
+         (0..n)
+             .map(|j| {
+                 let alone = rounds[(j + 1) % n].is_none() && rounds[(j + n - 1) % n].is_none();
+-                rounds[j].filter(|_| alone)
++                rounds[j].filter(|_| alone || geom_core::review_mutant("round-not-alone"))
+             })
+             .collect()
+     }
+@@ -1582,7 +1583,7 @@ fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
+             .map_or(0.0, |e| geom_core::mid_param(e.lo(), e.hi()))
+     };
+     let (each, top) = (0.5 * mid(pitch) / mid(rise), mid(top));
+-    let cuts = (0..).map(|k| (f64::from(k) + FIRST_CUT) * each);
++    let cuts = (0..).map(|k| (f64::from(k) + if geom_core::review_mutant("cut-half") { 1.0 } else if geom_core::review_mutant("cut-golden") { 0.618_034 } else if geom_core::review_mutant("cut-near") { 0.9 } else { FIRST_CUT }) * each);
+     // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+     // where on its edge a cut stands, chosen at f64
+     cuts.take_while(|at| at + 0.5 * each <= 1.0)
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 9d8b162fb..bbd4fc4bb 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -1188,11 +1188,12 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
+     read: &dyn Fn(Coincide) -> DeclarationRead,
+     band: Band,
+ ) -> Result<(), BooleanError> {
++    if geom_core::review_mutant("vertex-untold") { return Ok(()); }
+     let Some(rise) = rise_of_a_threads_edge(x, w, through.1) else {
+         return Ok(());
+     };
+     let rise = rise.structure_ends().map_or(0.0, |ends| ends.lo());
+-    let near = (band.zero() * rise).max(f64::MIN_POSITIVE);
++    let near = if geom_core::review_mutant("vertex-wide") { 0.9 * band.zero() } else { (band.zero() * rise).max(f64::MIN_POSITIVE) };
+     let band = Band::new(near, band.escalate() * PAST_THE_BAND)?;
+     let off = Margin::of(geom::plane_offset(through.0, through.1, p));
+     geom_core::k_stats::decide(VertexFaceRead::AlongThread, off, band)
+diff --git a/crates/topo/src/props/quad_lane.rs b/crates/topo/src/props/quad_lane.rs
+index 09d10e098..99be8aba7 100644
+--- a/crates/topo/src/props/quad_lane.rs
++++ b/crates/topo/src/props/quad_lane.rs
+@@ -842,7 +842,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
+             if let Some(helix) =
+                 helix_edge((body, *he), (surface, (iv(t0), iv(t1))), le.forward, ends)
+             {
+-                ribbon = ribbon + (helix.env - env) * Interval::point(carrier_length);
++                if !geom_core::review_mutant("ribbon-uncharged") { ribbon = ribbon + (helix.env - env) * Interval::point(carrier_length); }
+                 edges.push(quad::EdgeTermQ::Harmonic(helix));
+                 continue;
+             }
+@@ -2264,11 +2264,11 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
+         Curve3::Nurbs(c) => {
+             let knots = c.knot_values();
+             // Each end is located by itself: a hull of two `f64`s is one.
+-            let met = (knots.locate(t0)).zip(knots.locate(t1));
++            let met = (knots.locate(t0)).zip(knots.locate(t1)).filter(|_| !geom_core::review_mutant("len-whole"));
+             let controls = met.map_or(c.control(), |(a, b)| {
+                 let first = a.0.span().index().min(b.0.span().index());
+-                let last = a.1.span().index().max(b.1.span().index());
+-                &c.control()[first - knots.degree()..=last]
++                let last = if geom_core::review_mutant("len-one-end") { a.1.span().index() } else { a.1.span().index().max(b.1.span().index()) };
++                &c.control()[if geom_core::review_mutant("len-short") { first - knots.degree() + 1 } else { first - knots.degree() }..=last]
+             });
+             let mut l = Interval::zero();
+             for w in controls.windows(2) {
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index c26e1f966..cd2199e83 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -2970,6 +2970,9 @@ impl<T: Decide> Carrier<T> {
+         match decide(SolidPointRead::OnPlane, Margin::of(elev), band) {
+             Ok(Sign::Zero) => Ok(in_face(q)? != Some(false)),
+             Ok(_) => Ok(false),
++            Err(_) if geom_core::review_mutant("held-off") => Ok(false),
++            Err(diag) if geom_core::review_mutant("held-refuse") => Err(PointInSolidError::Escalated { face, diag: diag.erased() }),
++            Err(_) if geom_core::review_mutant("held-on") => Ok(in_face(foot())? != Some(false)),
+             Err(diag) => match in_face(foot()) {
+                 Ok(Some(false)) => Ok(false),
+                 Err(e) if !e.in_band() => Err(e),
