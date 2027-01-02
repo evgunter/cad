@@ -281,8 +281,7 @@ impl Bounds {
         let apart = point(self.off_partner) + point(self.off_wall);
         let pad = certified_hi(point(self.off_wall) + apart / self.sine);
         let certificate = SsiCertificate {
-            samples: 0,
-            on_locus_max: sup,
+            on_locus: None,
             hull_sup: sup,
             tube: SsiTube::WholeChart,
             tube_transversality: certified_lo(across.value()),
@@ -534,7 +533,7 @@ mod tests {
         for (off_partner, off_wall) in [(1e-10, 5e-10), (5e-10, 1e-10)] {
             let (certificate, pad) = ask(off_partner, off_wall).expect("proved");
             assert_eq!(certificate.hull_sup, 5e-10);
-            assert_eq!(certificate.on_locus_max, 5e-10);
+            assert_eq!(certificate.on_locus, None);
             let want = off_wall + (off_partner + off_wall) / 0.5;
             assert!(
                 pad >= want && pad <= want * (1.0 + 1e-12),
