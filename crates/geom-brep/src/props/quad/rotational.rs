@@ -248,7 +248,7 @@ use crate::props::taylor::{
     Integrand, Jet, ORDER, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_where,
     primitive_each, rate_bound_over, trig_jets, trig_of, w_rational,
 };
-use crate::props::trig::{limit, rotate, spread_cos, spread_sin, trig_at, trig_over};
+use crate::props::trig::{limit, spread_cos, spread_sin, trig_at, trig_over};
 
 /// Weight of one harmonic piece of a cylinder edge, in [`KERNEL_QUESTION_WORK`]'s unit.
 // work-bound: unspendable — no loop: what a piece is charged
@@ -1036,6 +1036,21 @@ impl HarmChan {
         }
     }
 
+    /// **The channel stated about the parameter whose `(cos, sin)` is
+    /// `(c, s)`**: its harmonic part `c_a·cos + c_b·sin` turned to be read
+    /// at the offset from there. Read over a spread of offsets, a turned
+    /// channel's hull is as wide as the channel moves: read at the
+    /// parameter's own spread, a channel with both coefficients (a conic
+    /// whose parameter is zero off its vertices) adds the two moves where
+    /// they cancel.
+    fn about(self, (c, s): (Interval, Interval)) -> Self {
+        Self {
+            ca: self.ca * c + self.cb * s,
+            cb: self.cb * c - self.ca * s,
+            ..self
+        }
+    }
+
     /// Enclosure of the channel over trig enclosures `(c, s)` and a
     /// `t` bracket (fixed association order, D9).
     fn eval(self, c: Interval, s: Interval, t: Interval) -> Interval {
@@ -1094,12 +1109,7 @@ fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interva
 fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     let (a, b) = e.limits();
     let span = b - a;
-    let dp = p.deriv();
     let dq = e.u.deriv();
-    // f = p·q'; f'' = p''·q' + 2·p'·q'' + p·q'''.
-    let ddp = dp.deriv();
-    let ddq = dq.deriv();
-    let dddq = ddq.deriv();
     let mut total = Interval::zero();
     let mut removable = 0.0_f64;
     #[allow(clippy::cast_precision_loss)]
@@ -1109,8 +1119,8 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     // passes through exactly ONE rotation per piece, so its width never
     // compounds across pieces
     // (a cursor march would amplify it by ~e^span).
-    // Per-piece spread: midpoint ± h/2 (the interval rotation of
-    // `trig_over`, midpoint-anchored).
+    // Per-piece spread: the offsets ± h/2 from the midpoint, which each
+    // channel is turned to ([`HarmChan::about`]).
     // `h` is finite by the caller's `span`/`pieces` guard, so — as in
     // `trig_over` — the `.max`/`.min` here operate on refusal-free ring
     // arithmetic and are not the `clamped_to` hazard.
@@ -1123,12 +1133,15 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
         // Thin midpoint value.
         let (cm, sm) = trig_at(e.trig0, m - a);
         let fm = p.eval(cm, sm, pt(m)) * dq.eval(cm, sm, pt(m));
-        // f'' hull over the piece (midpoint spread by ± h/2).
-        let (cr, sr) = rotate(cm, sm, spread_c, spread_s);
+        // f'' hull over the piece: f = p·q', so
+        // f'' = p''·q' + 2·p'·q'' + p·q'''.
         let tr = Interval::from_bounds(lo, lo + h);
-        let f2 = ddp.eval(cr, sr, tr) * dq.eval(cr, sr, tr)
-            + pt(2.0) * dp.eval(cr, sr, tr) * ddq.eval(cr, sr, tr)
-            + p.eval(cr, sr, tr) * dddq.eval(cr, sr, tr);
+        let over = |c: HarmChan| c.eval(spread_c, spread_s, tr);
+        let (p, dq) = (p.about((cm, sm)), dq.about((cm, sm)));
+        let (dp, ddq) = (p.deriv(), dq.deriv());
+        let f2 = over(dp.deriv()) * over(dq)
+            + pt(2.0) * over(dp) * over(ddq)
+            + over(p) * over(ddq.deriv());
         let remainder = f2 * h3_24;
         removable += remainder.width();
         total = total + pt(h) * fm + remainder;

@@ -186,7 +186,10 @@ fn assert_on_within(
     let rounding = 8.0 * f64::EPSILON * scale;
     let (mut worst_plane, mut worst, mut read) = (0.0_f64, 0.0_f64, 0);
     // The whole period, or where the reach is finite, stations spread
-    // evenly along the larger semi-axis's span within it, both sides.
+    // evenly along the larger semi-axis's span within it, both sides,
+    // each an eccentric anomaly, the parameter from the anchor's.
+    let (s0, c0) = geom::Conic::principal_anomaly(&conic_k, 0.0);
+    let anchor = s0.atan2(c0);
     let ts: Vec<f64> = if reach.is_finite() {
         let (major, along_u) = (semi_u.max(semi_v), semi_u >= semi_v);
         (0..=4096)
@@ -198,6 +201,7 @@ fn assert_on_within(
                     [x.asin(), PI - x.asin()]
                 }
             })
+            .map(|t| t - anchor)
             .collect()
     } else {
         (0..1 << 14)
@@ -780,6 +784,114 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
         matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == geom_brep::CcDecision::Parallel.erased()),
         "{frame}, r {r:e} in the pose's band: got {got:?}"
     );
+}
+
+/// **Two equal walls almost parallel, read far from where their axes
+/// cross**: the long bisector ellipse's in-reach part stands on the wall
+/// it is cut from at its own coordinates' rounding, in every frame,
+/// however far off its centre is. The axes stand a radius apart at the
+/// origin and close at `φ`, so they cross `r/φ` away, and an ellipse held
+/// there misses by that point's rounding, `u·r/φ`: 1e-10 at `φ = 1e-6`.
+///
+/// On the second wall it stands to `u·r/φ` in any form where the frame
+/// turns: the stored axes' directions round, so they pass that far apart
+/// where they cross, a gap the pose decided zero.
+///
+/// It lies in the stored axes' own bisector plane, read exactly, to the
+/// same rounding: where the crossing's rounded coordinates place the plane
+/// they leave it by `u·r/φ`.
+#[test]
+fn a_long_bisector_ellipse_stands_on_its_wall_where_it_is_read() {
+    for (frame, map) in frames() {
+        for phi in [1e-2_f64, 1e-4, 1e-5, 1e-6, 1e-7] {
+            for (sense, off) in [(1.0, 0.0), (1.0, 3.0), (-1.0, 0.0)] {
+                let what = format!("{frame}, φ {phi:e}, sense {sense}, {off} along");
+                let (r, place) = (1.0, |p: Point3<f64>| map.transform_point(p));
+                let wall_at = |o: Point3<f64>, a: Vec3<f64>| {
+                    let wall = Surface::Cylinder {
+                        frame: geom::Frame::new(o, a, Vec3::unit_y()),
+                        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                    };
+                    moved(&map, &wall)
+                };
+                let a = wall_at(Point3::origin(), Vec3::unit_z());
+                let toward = Vec3::new(phi.sin(), 0.0, phi.cos()) * sense;
+                let b = wall_at(Point3::new(r, 0.0, 0.0), toward);
+                let reach = Reach::fixture(place(Point3::new(0.0, 0.0, off)), 4.0);
+                let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
+                let (e1, e2) = match &got {
+                    Ok(EqualCylinderSection::TwoEllipses { e1, e2, .. }) => (e1, e2),
+                    // At a coarse tolerance the axes read parallel, and at a
+                    // fine one the frame's rounding parts them where they
+                    // cross. At the widest angle neither does.
+                    _ if phi < 1e-2
+                        && (8.0 * phi < 2.0 * band().escalate()
+                            || 8.0 * f64::EPSILON * r / phi > band().zero()) =>
+                    {
+                        continue;
+                    }
+                    _ => panic!("{what}: the bisector ellipses, got {got:?}"),
+                };
+                // The long one's plane has the axes' difference for its normal.
+                let long = if sense > 0.0 { e1 } else { e2 };
+                for (z, side) in [-2.0, -0.5, 0.0, 1.0, 2.5]
+                    .into_iter()
+                    .flat_map(|z| [(z, 1.0), (z, -1.0)])
+                {
+                    // Midway between the axes, on the first wall.
+                    let x = 0.5 * (r + (off + z) * phi);
+                    let y = side * (r * r - x * x).sqrt();
+                    let near = place(Point3::new(x, y, off + z));
+                    let t = long.conic().expect("an ellipse").azimuth(near).near(0.0);
+                    let p = long.eval(t);
+                    assert!(
+                        (p - near).norm() < 0.01,
+                        "{what}: {p:?} is the ellipse's point by {near:?}"
+                    );
+                    let scale = (p - Point3::origin()).norm() + r;
+                    let own = 8.0 * f64::EPSILON * scale;
+                    let (on, across) = (off_surface(p, &a), off_surface(p, &b));
+                    assert!(
+                        on <= own,
+                        "{what}: the ellipse misses the wall it is cut from by {on:e}, past \
+                         {own:e}, at {p:?}"
+                    );
+                    let (off_plane, leaves) = (off_bisector(p, [&a, &b], sense), 2.0 * own);
+                    assert!(
+                        off_plane <= leaves,
+                        "{what}: the ellipse leaves the axes' bisector plane by {off_plane:e}, \
+                         past {leaves:e}, at {p:?}"
+                    );
+                    let gap = 8.0 * f64::EPSILON * scale / phi;
+                    assert!(
+                        across <= own + gap,
+                        "{what}: the ellipse misses the second wall by {across:e} at {p:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// How far `p` stands from the plane that mirrors the axes of `walls` in
+/// each other and has their difference (`sense` positive) or their sum for
+/// its normal, in double-double. The plane halves the step along that
+/// normal from the first axis's foot of `p` to the second axis.
+fn off_bisector(p: Point3<f64>, walls: [&Surface<f64>; 2], sense: f64) -> f64 {
+    let [(o1, a1), (o2, a2)] = walls.map(|s| match *s {
+        Surface::Cylinder { frame, .. } => (frame.origin(), frame.axis()),
+        _ => unreachable!("two cylinders"),
+    });
+    let unit = |x: V| axb(x, Dd::of(1.0) / dot(x, x).sqrt());
+    let (a1, a2) = (unit(v(a1)), axb(unit(v(a2)), Dd::of(sense)));
+    let (n, along) = (unit(minus(a1, a2)), unit(minus(a1, axb(a2, Dd::of(-1.0)))));
+    // From `p` to each axis, met in the plane of `along` through `p`.
+    let to = |o: Point3<f64>, a: V| {
+        let w = between(o, p);
+        minus(w, axb(a, dot(w, along) / dot(a, along)))
+    };
+    let (f1, f2) = (to(o1, a1), to(o2, a2));
+    (dot(f1, n) + dot(f2, n)).hi().abs() / 2.0
 }
 
 /// `r / sin(φ/2)` for the stored axes `a` and `b`, `φ` their angle,

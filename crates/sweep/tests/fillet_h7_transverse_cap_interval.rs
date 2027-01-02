@@ -207,10 +207,10 @@ fn cap_transverse_trio_at_the_certified_scalar() {
     let phi = 0.3f64;
     let oblique = cap_transverse(v, v3(phi.sin(), 0.0, phi.cos()), tau, radius, lever, band)
         .expect("an oblique cap is the ellipse");
-    let EndSection::Ellipse(geom::Curve3::Ellipse(conic_k)) = oblique else {
+    let EndSection::Ellipse(section) = oblique else {
         panic!("a definite departure picks the ellipse, got {oblique:?}");
     };
-    let (semi_u, _) = (conic_k.semi_u(), conic_k.semi_v());
+    let semi_u = section.semi_sizes().0.get();
     let expected = 0.1 / phi.cos();
     assert!(
         semi_u.lo() <= expected && expected <= semi_u.hi() && semi_u.hi() - semi_u.lo() < 1e-15,

@@ -27,8 +27,9 @@ fn wall_of(axis: Vec3<f64>, u_ref: Vec3<f64>, r: f64) -> Surface<f64> {
     }
 }
 
-/// The two walls and the table's two ellipses, `e₁` then `e₂`. On `e₁`
-/// the nodes stand at `t = ±π/2` (`N₊` at `π/2`), on `e₂` at `t = ∓π/2`.
+/// The two walls and the table's two ellipses, `e₁` then `e₂`, each held
+/// at a node, the reach's pivot being the axes' meeting point: on `e₁`
+/// `N₊` stands at `t = 0` and `N₋` at `π`, on `e₂` the other way round.
 pub(crate) fn pair() -> (Surface<f64>, Surface<f64>, Curve3<f64>, Curve3<f64>) {
     pair_of(1.0, FRAC_PI_2)
 }
@@ -120,7 +121,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         wall_of(b, b_ref, r + delta)
     };
     let mut body = Body::new();
-    let (np, nm, p) = (e1.eval(FRAC_PI_2), e1.eval(3.0 * FRAC_PI_2), e1.eval(PI));
+    let (np, nm, p) = (e1.eval(0.0), e1.eval(PI), e1.eval(FRAC_PI_2));
     // The rim stands a radius over the highest point of either ellipse.
     let top = (0..=64)
         .map(|k| f64::from(k) * PI / 32.0)
@@ -152,7 +153,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
                 r#loop: seed.r#loop,
             },
             p,
-            arc(sp, &e1, (FRAC_PI_2, PI)),
+            arc(sp, &e1, (0.0, FRAC_PI_2)),
             tol,
         )
         .unwrap();
@@ -163,7 +164,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
                 he2: to_p.he_minus,
             },
             nm,
-            arc(sp, &e1, (PI, 3.0 * FRAC_PI_2)),
+            arc(sp, &e1, (FRAC_PI_2, PI)),
             tol,
         )
         .unwrap();
@@ -173,7 +174,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
                 he1: to_nm.he_minus,
                 he2: to_p.he_plus,
             },
-            arc(sp, &e2, (FRAC_PI_2, 3.0 * FRAC_PI_2)),
+            arc(sp, &e2, (0.0, PI)),
             on_b(),
             tol,
         )

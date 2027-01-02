@@ -13,8 +13,11 @@ Filed by `conic/anchor` (PR 9159), from both reviews (r1 n5, r2 NOTE-2).
 
 A section held on its arc is anchored where its construction puts it:
 a cylinder's tilted section at its point level with the reach's pivot
-(`geom-brep/src/intersect.rs`, `tilted_section_anchor`), a cone's at
-its near vertex. So one plane and wall read at two reaches store two
+(`TiltedSection::level_with`,
+`crates/geom-brep/src/intersect/tilted_section.rs`), a cone's at its near
+vertex. Since PR 11604 the long ellipse of two equal cylinders is held so too,
+by `cylinder_cylinder_section` and the section value alike; their short one is
+held at a node, which no reach moves but by rounding. So one plane and wall read at two reaches store two
 statements of one locus, one anchor apart, and `Curve3::same_content`
 (never one locus, by its doc) reads them as two conics.
 

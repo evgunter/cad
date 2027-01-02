@@ -4844,7 +4844,7 @@ pub(super) enum ContactCarrier<T: Real> {
     CornerArc { center: Point3<T>, radius: T },
     /// A cylinder band's cut-off at a plane end face: the arc of that
     /// plane's section of the band — the circle or the ellipse the
-    /// plan placed about the spine's crossing, run forward from one
+    /// plan placed, run forward from one
     /// foot to the other (sweep < π) — where the band meets the cap
     /// TRANSVERSALLY, so it is described as the plain intersection
     /// locus, never a tangent one.

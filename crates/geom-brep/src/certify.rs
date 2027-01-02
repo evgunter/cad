@@ -2645,7 +2645,7 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// refusal there.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the revolved-point description is stated about the circle's centre: owed by the four mints (work/curve/a-construction-whose-centre-runs-off-still-stores-a-centre.md)"
+        reason = "the revolved-point description is stated about the circle's centre, which every circle stores (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn arc_of_circle(carrier: StatedCurve<T>, t0: T, t1: T) -> Option<Self>
     where

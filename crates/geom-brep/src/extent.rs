@@ -593,6 +593,7 @@ impl<T: Real> ExtentBall<T> {
             normal,
             sin,
             gap,
+            ..
         } = perpendicular;
         let half = T::from_f64(0.5);
         let across = (r1 + r2) / sin;
@@ -624,6 +625,8 @@ pub(crate) struct GeneratorReach<T: Real> {
 pub(crate) struct CommonPerpendicular<T: Real> {
     /// The perpendicular's foot on the first line.
     pub(crate) foot: Point3<T>,
+    /// The reach's pivot on each line ([`Reach::foot_on`]).
+    pub(crate) pivots: [Point3<T>; 2],
     /// Its unit direction, `a₁ × a₂` normalized.
     pub(crate) normal: Vec3<T>,
     /// The lines' sine, `|a₁ × a₂|`.
@@ -2439,11 +2442,11 @@ impl<T: Real> Reach<T> {
         let cross = l1.dir.cross(l2.dir);
         let (normal, sin) = cross.direction_and_length();
         let gap = (l2.origin - l1.origin).dot(normal);
-        let f1 = self.foot_on(l1);
-        let w = self.foot_on(l2) - f1;
-        let foot = f1 + a1 * (w.cross(a2).dot(cross) / sin.powi(2));
+        let pivots = [l1, l2].map(|line| self.foot_on(line));
+        let w = pivots[1] - pivots[0];
         CommonPerpendicular {
-            foot,
+            foot: pivots[0] + a1 * (w.cross(a2).dot(cross) / sin.powi(2)),
+            pivots,
             normal,
             sin,
             gap,

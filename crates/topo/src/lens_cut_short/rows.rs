@@ -100,7 +100,8 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
         panic!("the table constructs the two ellipses");
     };
     assert!(mid(nodes[0].x) > 0.0, "the first node is N");
-    // Out of `N`, `e1` from `π/2` and `e2` from `−π/2`, up to the cap.
+    // Each ellipse is held at a node, the pivot being the axes' meeting
+    // point: out of `N`, `e1` from `0` and `e2` from `−π`, up to the cap.
     let up = |e: &Curve3<T>, at: f64| {
         let z = |t: f64| mid(e.eval(fixture(t)).z) - h;
         let side = if z(at + 0.1) > z(at - 0.1) { 1.0 } else { -1.0 };
@@ -113,10 +114,10 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
             },
         )
     };
-    let q = core::f64::consts::FRAC_PI_2;
-    let (t1, t2) = (up(&e1, q), up(&e2, -q));
+    let half = core::f64::consts::PI;
+    let (t1, t2) = (up(&e1, 0.0), up(&e2, -half));
     let (n, p1, p2) = (
-        e1.eval(fixture(q)),
+        e1.eval(fixture(0.0)),
         e1.eval(fixture(t1)),
         e2.eval(fixture(t2)),
     );
@@ -146,7 +147,7 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
                 r#loop: seed.r#loop,
             },
             p1,
-            directed(pair, &e1, (q, t1)),
+            directed(pair, &e1, (0.0, t1)),
             tol,
         )
         .unwrap();
@@ -178,7 +179,7 @@ fn cut_lens(r: f64, theta: f64, h: f64, on_pair: bool) -> CutLens {
             he1: b.he_minus,
             he2: a.he_plus,
         },
-        directed(pair, &e2, (t2, -q)),
+        directed(pair, &e2, (t2, -half)),
         FaceSurface::Shared {
             key: kb,
             sense: FaceSense::ALONG,

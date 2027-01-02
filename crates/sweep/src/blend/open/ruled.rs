@@ -9,10 +9,9 @@
 //! the two unrequested edges lie in one plane face — the CAP,
 //! classified a cut-off by the battery's predicate 6 —
 //! and the band is cut off there ([`super::end_face`]) in the cap's
-//! section of it about the spine's crossing: an arc of the band's
-//! radius where the cap is perpendicular to the ruling, of an ellipse
-//! where it is oblique. Exact and
-//! stored; no new surface kind.
+//! section of it: an arc of the band's radius about the spine's crossing
+//! where the cap is perpendicular to the ruling, of an ellipse, held at a
+//! foot, where it is oblique. Exact and stored; no new surface kind.
 //!
 //! # The walk, per link
 //!

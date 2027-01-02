@@ -18,7 +18,7 @@ little more than the wall does, that vertex stands as far off as the
 apex: up to 860 km from a tank of radius 10 m tapering 0.1 mm over 10 m.
 The session-box door asks it, so such a piece is refused for its
 ellipse's anchor. The plane x cylinder arm holds its ellipse level with
-the reach instead (`tilted_section_anchor`).
+the reach instead (`TiltedSection::level_with`).
 
 **It costs no body today.** Over 1,680 splits of ten such tanks (slopes
 1.02 to 10 times the wall's, seven offsets, both leans) main at
@@ -58,14 +58,9 @@ off): each was refused before this door, not compared with main. The other
 cut the tank, the tube and the column thirteen ways each: every outcome is
 the same with the door off.
 
-**Beside it, two equal cylinders' ellipse**
-(`crates/geom-brep/src/pair_section/cylinders.rs`) is held at its centre,
-the axes' crossing, with a larger semi-axis of `r/sin(φ/2)` at a crossing
-angle `φ`. Two rods of radius 1 m pass the least ε's 1,002 m under about
-2 mrad by the semi-axis alone, and 731 km at 1e-9 under about 3 µrad. The
-probe of crossing rods (`analysis/oneround/admission-floor/COUNT.md`) found
-none that main builds and the door refuses, at angles from 1e-6 to 0.5; it
-was not aimed at that angle and radius.
+**Two equal cylinders' ellipse, once beside it here, is done.** PR 11604 holds
+the long one on its arc, level with the reach, so the door asks its anchor and
+not the axes' crossing.
 
 ## What would close it
 

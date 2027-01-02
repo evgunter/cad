@@ -18,7 +18,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI};
+use core::f64::consts::PI;
 
 use crate::Body;
 
@@ -62,7 +62,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
                 r#loop: seed.r#loop,
             },
             nm,
-            arc(sp, &e1, (FRAC_PI_2, 3.0 * FRAC_PI_2)),
+            arc(sp, &e1, (0.0, PI)),
             tol,
         )
         .unwrap();
@@ -74,7 +74,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
                 he1: e1_hi.he_minus,
                 he2: e1_hi.he_plus,
             },
-            arc(sp, &e2, (FRAC_PI_2, 3.0 * FRAC_PI_2)),
+            arc(sp, &e2, (0.0, PI)),
             on_b(),
             tol,
         )
@@ -87,13 +87,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
             .unwrap()
     };
     let host = if flip { lune.face } else { seed.face };
-    let second = split(
-        &mut body,
-        host,
-        vp,
-        vm,
-        arc(sp, &e2, (-FRAC_PI_2, FRAC_PI_2)),
-    );
+    let second = split(&mut body, host, vp, vm, arc(sp, &e2, (-PI, 0.0)));
     // e₁'s lo arc, N₋ → N₊, splitting the face that holds both e₂ arcs.
     let both_e2 = [host, second.face]
         .into_iter()
@@ -103,13 +97,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
                 .all(|(c, _)| format!("{c:?}") == format!("{e2:?}"))
         })
         .expect("a face bounded by e₂'s two arcs");
-    split(
-        &mut body,
-        both_e2,
-        vm,
-        vp,
-        arc(sp, &e1, (-FRAC_PI_2, FRAC_PI_2)),
-    );
+    split(&mut body, both_e2, vm, vp, arc(sp, &e1, (-PI, 0.0)));
     // Each lune takes its wall.
     let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
     for f in faces {

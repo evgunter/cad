@@ -3096,3 +3096,75 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime() {
         );
     }
 }
+
+/// **Two equal rods crossing at ordinary angles build at the certified
+/// scalar wherever their inputs are points**, turned and moved off every
+/// axis plane. The short bisector ellipse, no longer than `r·√2`, is held
+/// at a node, so nothing of its enclosure is the far pivot's. The two
+/// operations' brackets sum to the rods' volumes, and where the rods run
+/// past the crossing the meet's holds `16r³/(3 sin θ)`.
+#[test]
+fn rods_crossing_at_ordinary_angles_build_at_interval_from_point_inputs() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real as _};
+    let tol = Tol::witness();
+    if tol.eps() < 1e-10 {
+        // The enclosures of a turned frame's trim pass a finer band, on
+        // centre-held ellipses too.
+        test_utils::vacuity::stood_down(
+            "rods_crossing_at_ordinary_angles_build_at_interval_from_point_inputs",
+            "the turned rods' enclosures at this tolerance",
+        );
+        return;
+    }
+    let k = Interval::from_f64;
+    let v3 = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+    let o = Point3::new(k(0.0), k(0.0), k(0.0));
+    let about = |axis, angle: f64| {
+        geom_core::RigidMotion::rotation_about_normalized_axis(o, axis, k(angle)).unwrap()
+    };
+    let rod = |h: f64| {
+        let built = sweep::test_support::cylinder_of_arcs_in::<Interval>(
+            2,
+            1.0,
+            geom_core::Point2::new(0.0, 0.0),
+            -h,
+            2.0 * h,
+            tol,
+        );
+        topo::transform_rigid(&built, &about(v3(0.0, 0.0, 1.0), PHI)).unwrap()
+    };
+    let (ha, hb) = (3.0, 4.0);
+    let pose = about(v3(1.0, 2.0, 3.0).normalize(), 0.7)
+        .translated(v3(0.3, -0.45, 0.6))
+        .unwrap();
+    let posed = |b: &Body<Interval>| topo::transform_rigid(b, &pose).unwrap();
+    for theta in [0.05_f64, 0.1, 0.5, 1.5, PI / 2.0] {
+        let a = finished("A", posed(&rod(ha)), tol);
+        let b = topo::transform_rigid(&rod(hb), &about(v3(1.0, 0.0, 0.0), theta)).unwrap();
+        let b = finished("B", posed(&b), tol);
+        let [meet, join] = [
+            ("∩", topo::intersect(&a, &b, tol)),
+            ("∪", topo::union(&a, &b, tol)),
+        ]
+        .map(|(op, r)| {
+            let Ok(BooleanResult::Body(out)) = r else {
+                panic!("{theta} rad, {op}: the rods build, got {r:?}");
+            };
+            let resolution = topo::test_support::pinned_resolution(tol);
+            let m = topo::mass_properties(&out.body, tol, resolution).unwrap();
+            let v = m.enclosure.volume_bracket();
+            (v.lo(), v.hi())
+        });
+        let holds = |(lo, hi): (f64, f64), want: f64| lo <= want && want <= hi;
+        let rods = 2.0 * PI * (ha + hb);
+        assert!(
+            holds((meet.0 + join.0, meet.1 + join.1), rods),
+            "{theta} rad: {meet:?} and {join:?} sum to the rods' {rods}"
+        );
+        if (1.0 + theta.cos()) / theta.sin() < ha {
+            let want = 16.0 / (3.0 * theta.sin());
+            assert!(holds(meet, want), "{theta} rad: {meet:?} holds {want}");
+        }
+    }
+}

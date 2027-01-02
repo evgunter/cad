@@ -10,7 +10,8 @@ cost: M
 
 
 Filed by `conic/anchor` (PR 9159), which mints `plane_cylinder_section`'s
-tilted ellipse held on its arc (`intersect.rs`, `tilted_section_anchor`).
+tilted ellipse held on its arc (`TiltedSection::level_with`,
+`crates/geom-brep/src/intersect/tilted_section.rs`).
 
 At `Interval` the anchor `f + r·(cos θ₀·ŵ + sin θ₀·v̂)` is formed from
 the minted principal frame (`ŵ`, `v̂` from `tilted_section_major`, about
@@ -33,7 +34,7 @@ across-axis offset read from the wall's own frame) narrows it.
 
 ## Where the hold engages, the step divides by the tilt
 
-The frame's enclosure is not the only width. `tilted_section_anchor`
+The frame's enclosure is not the only width. `TiltedSection::level_with`
 reads `ξ` at the pivot's own scale with no division by the tilt, but
 where `ξ` is held to `±(1 − |c|/2)` the anchor steps along its ruling to
 the plane by `r·(ŵ·n)·(ξ − cos θ₀)/c`, which divides by `c`. At

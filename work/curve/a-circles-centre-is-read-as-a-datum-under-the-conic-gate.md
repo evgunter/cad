@@ -2,11 +2,10 @@
 id: a-circles-centre-is-read-as-a-datum-under-the-conic-gate
 kind: issue
 title: A circle's centre is read as a datum in about fifty functions pinned under the conic gate
-status: parked
+status: open
 opened: 2026-11-23
-priority: P2
+priority: P3
 cost: M
-blocked_on: [a-construction-whose-centre-runs-off-still-stores-a-centre]
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510]
 ---
@@ -15,6 +14,8 @@ refs: [7510]
 Cut from `one-stored-form-waits-on-the-readers-of-a-conics-centre` on 2026-11-23, when its census came in at 323 production reads against the row's 90 (PR 7510, the first part: directions, cover, extent and the gate). The functions below are pinned by that PR's gate (`clippy.toml` `disallowed-methods`, an `#[expect]` on each function, `scripts/gates/conic-centre-reads.counts`) as of `bd07a867e7`. **The sorting is the implementer's, from the census line of each read and not from reading each function through**, and a `°` marks a function that reads only `Circle::frame`. **What these readers should ask the conic is a design question in front of three designers** (`analysis/design-fork/conic-reader-interface`); two of the three already say this family is not one family, so the list is where to look, not the unit's shape.
 
 No construction mints an arc-held circle today, so each of these reads a stored centre and converting them is spelling until one does. **Parked on the four-mints unit**, which is the one to find out whether the STEP import's `recognize_curve` brings an arc-held circle back; if it does, the readers that circle can reach come ahead of that mint.
+
+**Answered by PR 11604 (2027-01-02): the arc-held circle does not come back.** The import builds each edge from its description, and the recognised circle is evidence that no built body stores. So every read below reads a stored centre, and converting them stays spelling.
 
 ## The functions (every `°` not placed in another family)
 

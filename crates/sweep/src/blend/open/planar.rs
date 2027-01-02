@@ -886,7 +886,7 @@ pub(in crate::blend) struct CutOffPlan<'a, T: Real> {
 /// Plan the cut-off of `link` at `vertex`: each support's trimline
 /// carried along itself to the end face, and the end curve of the
 /// `section` the battery picked — a chamfer's chord, a fillet's arc of
-/// a circle or an ellipse about the spine's crossing. A band about a
+/// a circle about the spine's crossing or of an ellipse. A band about a
 /// circular rim ends square to it, so its trim circles are carried along
 /// the rim's tangent at the vertex, from their ends there.
 ///

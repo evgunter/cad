@@ -9,7 +9,7 @@ None of these waits on another, except where the table says so.
 
 | row | cost | ground |
 |---|---|---|
-| `a-construction-whose-centre-runs-off-still-stores-a-centre` | H | the four mints |
+| `nothing-keeps-a-conic-as-large-as-the-suspect-readers-fail-on-out-of-a-built-body` | M | every door that puts a conic in a body; *One constraint on every conic unit*, below |
 | `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent` | M | `geom-core/src/dual.rs` and five readers |
 | `greville-linear-precision-hull-has-five-homes` | M | `geom_core::spline` |
 | `a-spline-window-restriction-has-four-spellings` | M | `geom_core::spline`, after the Greville row, which adds to the same module |
@@ -25,7 +25,13 @@ A conic states where it is as one opaque position about the point it stores. One
 
 ### One constraint on every conic unit
 
-**The remaining readers are converted before the edge certificate's size limit is lifted for a conic held on its arc.** That limit (`KernelLimit`, about ε/6e-16 of semi-axis: 1.7e6 m at ε 1e-9) is what keeps every wrong answer measured so far out of any built body: the largest section a door builds is two decades below where the readers go wrong (`analysis/oneround/conic-suspects/task3.md` on `oneround/conic-suspects-probe`). A unit that loosens it, or mints an arc-held conic past it, exposes the readers the sweep marks suspect and nobody could run (`sweep2-readers.md`, `task1.md`, `task2.md`).
+**The remaining readers are converted before the edge certificate's size limit is lifted for a conic held on its arc.** The purpose is the reason given with that order in PR 7523 (Designer C): the suspect readers must not become reachable in a built body before they are converted.
+
+*Not yet*: nothing holds that purpose today (`nothing-keeps-a-conic-as-large-as-the-suspect-readers-fail-on-out-of-a-built-body`). What was measured when the sentence was written, and what is measured now (2026-12-26, ε 1e-9):
+
+- The limit meant (`KernelLimit`, about ε/6e-16 of semi-axis, 1.7e6 m) was taken to keep every such conic out of any built body, and a unit that minted an arc-held conic past it was to be prevented for that reason. **It does not stop an arc-held conic**, on main either: the certificate accepts a plane's own cut of a cylinder, and two equal cylinders' ellipse, to a semi-axis of 4e8 m.
+- The largest sections seen in a built body: 4.0e6 m on main (a split rod), 7.1e6 m with PR 11604 (a filleted roof's end cut).
+- The readers known to go wrong do so from 1e8 m (`analysis/oneround/conic-suspects/task1.md` to `task3.md` and `sweep2-readers.md`, on `oneround/conic-suspects-probe`). A search for a wrong answer in a built body found none.
 
 ### Exit criteria for the conic part
 

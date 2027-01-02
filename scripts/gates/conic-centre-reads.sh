@@ -22,7 +22,8 @@
 # derived where the conic is held on its arc (`geom_brep::Channel::
 # coefficients`, `geom_brep::harmonic_form_of`,
 # `geom_brep::Pcurve::harmonic_form`), and the frame mints that square
-# raw directions with no decision.
+# raw directions with no decision, and the two doors that hold an ellipse
+# at its centre (`Curve3::ellipse`, `Ellipse::new`).
 #
 # THE MARKER IS THE ATTRIBUTE (`scripts/gates/README.md`, "What a census
 # compares the tree against"): the workspace allows the lint, every
@@ -86,8 +87,8 @@ WORKFLOW=.github/workflows/ci.yml
 ARMING='#![cfg_attr(not(test), deny(clippy::disallowed_methods))]'
 FORCE='--force-warn clippy::disallowed_methods'
 DOORS=(geom::Conic::frame geom::Conic::center geom::Conic::plane geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc geom_brep::Channel::coefficients geom_brep::harmonic_form_of geom_brep::Pcurve::harmonic_form geom::Centre::axis_line geom::Centre::coordinates)
-# The frame mints, each production use under an `#[expect]` saying why.
-MINTS=(geom::Frame::new geom::Curve3::circle geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
+# The frame mints, and the two doors that hold an ellipse at its centre, each production use under an `#[expect]` saying why.
+MINTS=(geom::Frame::new geom::Curve3::circle geom::Curve3::ellipse geom::Ellipse::new geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
 
 gate() {
   local f
