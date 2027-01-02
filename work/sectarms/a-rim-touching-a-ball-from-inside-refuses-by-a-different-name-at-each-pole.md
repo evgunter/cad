@@ -18,11 +18,11 @@ less the drum about `y` of radius `√0.91` from `y` = −0.3 to 2, at ε 1e-9:
 | poled on | answer |
 |---|---|
 | `x` | `EdgeInFace { gap: Unrecorded }` |
-| `y` | `EdgeInFace { gap: Shared }` |
+| `y` | `EdgeInFace { gap: PartsTouch }`, and `Shared` until `a-circle-alone-in-its-loop-is-parted-with-one-edge-left-out` (2026-12-28) |
 | `z` | `SectionInvariant` ("no outer-loop point …") |
 | aslant | `EdgeInFace { gap: PartsTouch }` |
 
-`PartsTouch` says why: what is left pinches along the rim. The others name
+`PartsTouch` says why: what is left pinches along the rim. The other two name
 what the reading ran into first. The one at `z` is
 `work/sect/a-path-reading-offers-no-detour-on-a-sphere-a-torus-a-spline-wall-or-to-an-island-chord.md`'s.
 

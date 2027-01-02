@@ -491,8 +491,7 @@ fn net2_rate_box<T: SpanLocate>(
         return Err(NoSpeedBound::OutsideDomain);
     }
     // A point is a span whose bracket's two ends are one number; a span
-    // one ulp wide is a stretch, read by `net_rate` as wide as its
-    // difference quotient makes it.
+    // one ulp wide is a stretch, read by `net_rate`.
     if a == b {
         let [u, v] = point_rate(image.knot_values(), a, side, |t, side| {
             let d = image.ders1_from(t, side).1;
@@ -508,8 +507,8 @@ fn net2_rate_box<T: SpanLocate>(
     let stretches = super::projected::net_stretches_over(image.knot_values(), range, homogeneous)
         .ok_or(NoSpeedBound::NotASpan)?;
     let mut acc: Option<ChartWindow<T>> = None;
-    for (controls, ends) in stretches {
-        let rate = net_rate(&controls, ends)?;
+    for stretch in stretches {
+        let rate = net_rate(&stretch)?;
         let w = window(rate[0], rate[1]);
         acc = Some(acc.map_or(w, |o| o.hull(w)));
     }
@@ -539,22 +538,23 @@ pub(super) fn point_rate<T: SpanLocate, const N: usize>(
     core::array::from_fn(|i| (below[i].min(above[i]), below[i].max(above[i])))
 }
 
-/// **The rate of one Bézier stretch** of a rational net over its
-/// parameter interval `ends`, from its homogeneous controls
-/// `(w·P, w)`: `C = A/w`, so `C′ = (A′ − C·w′)/w`, with `A′` and `w′` in
-/// the hull of the differenced controls `p·(H_{i+1} − H_i)/(b − a)`,
-/// `w` in the hull of the weights and `C` in the hull of the points
-/// (the convex-hull property, each), per coordinate. A polynomial
-/// stretch has `w′ = 0` and reads its differenced net.
+/// **The rate of one Bézier stretch** of a rational net, from its
+/// homogeneous controls `(w·P, w)` and its derivative's: `C = A/w`, so
+/// `C′ = (A′ − C·w′)/w`, with `A′` and `w′` in the hull of the
+/// derivative's controls over the stretch ([`stretch_rates`]), `w` in the
+/// hull of the weights and `C` in the hull of the points (the convex-hull
+/// property, each), per coordinate. A polynomial stretch has `w′ = 0` and
+/// reads its derivative's net.
+///
+/// The controls over the stretch are not differenced for it: divided by the
+/// stretch's length, their rounding has no bound on one an ulp long, which a
+/// span cut within a rounding of a break leaves. That happens where both the
+/// cuts and the breaks halve one length.
 pub(super) fn net_rate<T: SpanLocate, const N: usize>(
-    controls: &[[T; N]],
-    (a, b): (T, T),
+    stretch: &super::projected::Stretch<T, N>,
 ) -> Result<Vec<Range<T>>, NoSpeedBound> {
-    let width = b - a;
-    if controls.len() < 2 || !positive(width) {
-        return Err(NoSpeedBound::NetUnbounded);
-    }
-    let p = T::integer(controls.len() - 1);
+    let controls = &stretch.controls;
+    let rates = stretch_rates(stretch).ok_or(NoSpeedBound::NetUnbounded)?;
     let weight = N - 1;
     let fold = |f: &dyn Fn(usize) -> T, n: usize| {
         (1..n).fold((f(0), f(0)), |(lo, hi), i| (lo.min(f(i)), hi.max(f(i))))
@@ -563,12 +563,7 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
     if !positive(w.0) {
         return Err(NoSpeedBound::NetUnbounded);
     }
-    let diff = |k: usize| {
-        fold(
-            &|i| (controls[i + 1][k] - controls[i][k]) * p / width,
-            controls.len() - 1,
-        )
-    };
+    let diff = |k: usize| fold(&|i| rates[i][k], rates.len());
     let dw = diff(weight);
     Ok((0..weight)
         .map(|k| {
@@ -576,6 +571,45 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
             div_pos(sub(diff(k), mul(point, dw)), w)
         })
         .collect())
+}
+
+/// **The controls of a stretch's derivative over the stretch**: its knot
+/// span's own controls differenced over the span, and that net then cut to
+/// the stretch by its blossom, each step a convex combination. `None` for a
+/// constant net, and for a span with no length.
+fn stretch_rates<T: SpanLocate, const N: usize>(
+    stretch: &super::projected::Stretch<T, N>,
+) -> Option<Vec<[T; N]>> {
+    let whole = stretch.whole.as_ref().unwrap_or(&stretch.controls);
+    let (k0, k1) = stretch.span;
+    let width = k1 - k0;
+    if whole.len() < 2 || !positive(width) {
+        return None;
+    }
+    let p = T::integer(whole.len() - 1);
+    let rates: Vec<[T; N]> = whole
+        .windows(2)
+        .map(|c| core::array::from_fn(|k| (c[1][k] - c[0][k]) * p / width))
+        .collect();
+    if stretch.whole.is_none() {
+        return Some(rates);
+    }
+    let place = |t: T| (t - k0) / width;
+    let (from, to) = (place(stretch.ends.0), place(stretch.ends.1));
+    let degree = rates.len() - 1;
+    // The blossom at `from`, `degree − i` times, and at `to`, `i` times.
+    let cut = |i: usize| {
+        let mut row = rates.clone();
+        for level in 0..degree {
+            let s = if level < degree - i { from } else { to };
+            row = row
+                .windows(2)
+                .map(|c| core::array::from_fn(|k| c[0][k] * (T::one() - s) + c[1][k] * s))
+                .collect();
+        }
+        row[0]
+    };
+    Some((0..=degree).map(cut).collect())
 }
 
 impl<T: Real> Pcurve<T> {

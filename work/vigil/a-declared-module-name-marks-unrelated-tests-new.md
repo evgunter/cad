@@ -46,3 +46,10 @@ to any `README.md` holds every test in `crates/viewer/tests/frame_policy.rs`,
 which spells `"README.md"`, to the 0.25 s bar. In PR 8364 it reded a row
 that the diff never touched. Repair: match a data file by its path, or
 by a literal that resolves to it from the referring file.
+
+- 2026-12-28, from CANAL: two more, and each reds a gate. PRs 10442 and 10488
+  each add one `mod tests {` in `geom-brep`, so every `tests` module there read
+  as new, and `carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier`
+  (0.295 s, in a file neither touches) failed `test (kernel)` at the 0.25 s bar.
+  Any PR that gives `geom-brep` a new `tests` module meets the same red while
+  that row costs more than the bar.
