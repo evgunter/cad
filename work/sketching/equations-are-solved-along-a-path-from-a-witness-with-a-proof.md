@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-26
 priority: P1
 cost: H
-closed: 2026-12-26
+closed: 2027-01-02
 pr: 11573
 branch: sketching/solve-from-a-witness
 ---
