@@ -3467,6 +3467,8 @@ mod axis_pick_review {
 #[cfg(test)]
 mod as_it_settles;
 #[cfg(test)]
+mod climbs;
+#[cfg(test)]
 mod drag_rate;
 #[cfg(test)]
 mod screws;

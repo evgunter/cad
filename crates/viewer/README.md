@@ -340,10 +340,13 @@ screw on the click. What the click makes follows the section:
   turns, with a climb of at least half as much again as the wire is high,
   so the turns stand apart. The keyboard is in the climb.
 - **A path is one turn of a rod's outline**, drawn up its axis. The
-  outline says its own climb, which is how far it rises along the line,
-  and the climb is written as the outline writes it. So a rod whose
-  outline ends at a thread's pitch follows that pitch. It starts at ten
-  climbs long, and the keyboard is in the length.
+  outline says its own climb, which is where it ends less where it starts
+  along the line, and the climb is written from those two as they are
+  written. So a rod whose outline ends at a thread's pitch follows that
+  pitch. An outline that ends by a length or an angle writes no such
+  place, and then the climb is a number and the hover says that it will
+  not follow. It starts at ten climbs long, and the keyboard is in the
+  length.
 - **Twist in place**, a button of the panel, twists a profile about the
   middle of its own plane, square to it. It starts at one turn over five
   times the profile's longer side.
@@ -645,6 +648,7 @@ changes the rule above.
 | `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::drive::drag_rate` | a measurement, run by hand: the pictures that a drag draws, and how long the last one takes |
+| `app::drive::climbs` | what a new screw starts at, over sections that a session holds (tests) |
 | `app::drive::screws` | tests of a screw made, seen and re-picked through the window: a spring, a rod and a twisted bar |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |

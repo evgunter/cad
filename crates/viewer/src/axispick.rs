@@ -584,7 +584,7 @@ impl AxisTool {
                     axis,
                     angle,
                 },
-                Started::Screw(crate::climb::Start { climb, extent }) => SessionOp::AddScrew {
+                Started::Screw(crate::climb::Start { climb, extent, .. }) => SessionOp::AddScrew {
                     section: self.profile(),
                     about: ScrewAbout::Line(axis),
                     climb,
