@@ -18442,12 +18442,17 @@ mod tests {
         use geom_brep::recourse::Classified;
         use geom_core::MarginDiag;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let zero_at = Classified {
+        let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(0.0),
             band,
             predicate: geom_core::test_support::StandIn::Reading.erased(),
-        };
-        let zero = Refused::Zero(zero_at);
+        });
+        let no_width = geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(0.0),
+            band,
+        )
+        .unwrap_err();
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
@@ -18502,7 +18507,7 @@ mod tests {
             ),
             (
                 "march, definite",
-                geom_brep::SsiError::ArmCollapsed { at: zero_at }.to_string(),
+                geom_brep::SsiError::ArmCollapsed { cause: no_width }.to_string(),
             ),
             (
                 "join, a piece of a section",

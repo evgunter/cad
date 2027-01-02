@@ -1790,7 +1790,7 @@ pub(crate) fn decide_transversality<const N: usize>(
     decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band).map_err(|cause| {
         let cause = cause.erased();
         match crate::recourse::Refused::rejected(&cause) {
-            Some(crate::recourse::Refused::Zero(at)) => SsiError::ArmCollapsed { at },
+            Some(crate::recourse::Refused::Zero(_)) => SsiError::ArmCollapsed { cause },
             Some(crate::recourse::Refused::Negative { .. }) | None => {
                 TraceDecision::TransversalityArm.escalated(cause)
             }

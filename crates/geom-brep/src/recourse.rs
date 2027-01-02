@@ -567,20 +567,6 @@ pub struct Classified {
     pub predicate: geom_core::Predicate,
 }
 
-impl Classified {
-    /// The verdict as the reading a gate refused on, for a reader that
-    /// routes a refusal by its margin.
-    #[must_use]
-    pub const fn reading(self) -> Indeterminate {
-        Indeterminate {
-            margin: self.margin,
-            band: self.band,
-            predicate: self.predicate,
-            terminal_sliver: false,
-        }
-    }
-}
-
 /// A decision's decided refusal, carrying the reporting margin it
 /// classified: the verdict of a decision that passes on a positive sign.
 #[derive(Clone, Copy, Debug, PartialEq)]

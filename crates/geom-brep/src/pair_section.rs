@@ -8945,14 +8945,15 @@ mod whole_reading_rows {
     #[test]
     fn a_collapsed_arm_stands_by_its_margin() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let at = crate::recourse::Classified {
-            margin: geom_core::MarginDiag::value(5e-10),
+        let cause = geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
             band,
-            predicate: geom_core::test_support::StandIn::Reading.erased(),
-        };
+        )
+        .unwrap_err();
         assert_eq!(
-            whole_reading_refused(SsiError::ArmCollapsed { at }).refusal(),
-            Ok(geom_core::ladder::Refusal::Margin(at.reading()))
+            whole_reading_refused(SsiError::ArmCollapsed { cause }).refusal(),
+            Ok(geom_core::ladder::Refusal::Margin(cause))
         );
     }
 

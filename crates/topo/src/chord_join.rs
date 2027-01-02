@@ -11240,12 +11240,18 @@ mod apex_section_standing_rows {
             band: diag.band,
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         };
+        let edge = geom_core::Indeterminate {
+            margin: at.margin,
+            band: at.band,
+            predicate: at.predicate,
+            terminal_sliver: false,
+        };
         assert_eq!(
             table(geom_brep::SectionError::ConeAtTheBand {
                 what: geom_brep::SectionPoseRead::PlaneConeSin.key(),
                 at,
             }),
-            Ok(Refusal::Margin(at.reading())),
+            Ok(Refusal::Margin(edge)),
             "a cone on its convention's edge"
         );
         assert_eq!(

@@ -386,8 +386,9 @@ pub enum SsiError {
     /// in the band escalates ([`TraceDecision::TransversalityArm`]); a
     /// reader that takes the two alike asks [`SsiError::trace_gate`].
     ArmCollapsed {
-        /// The width decided `Zero`; a magnitude, so never negative.
-        at: crate::recourse::Classified,
+        /// The gate's own refusal of the width, whose margin it decided
+        /// `Zero` ([`Refused::rejected`]); a magnitude, so never negative.
+        cause: Indeterminate,
     },
     /// An analytic pair is tangent somewhere to tolerance, decided by
     /// the pair's pose before any rung runs (C5's within-pair degeneracy
@@ -977,11 +978,11 @@ impl core::fmt::Display for SsiError {
                 pair.surfaces(),
                 verdict.margin()
             ),
-            Self::ArmCollapsed { at } => write!(
+            Self::ArmCollapsed { cause } => write!(
                 f,
                 "the crossing is not shown {} (margin {} m)",
                 crate::DIHEDRAL_ARM_CLAUSE,
-                at.margin.readable()
+                cause.margin.readable()
             ),
             Self::CoincidentTori => write!(
                 f,
@@ -1503,7 +1504,7 @@ impl SsiError {
     pub fn trace_gate(&self) -> Option<(TraceDecision, Indeterminate)> {
         match self {
             Self::Escalated { decision, cause } => Some((*decision, *cause)),
-            Self::ArmCollapsed { at } => Some((TraceDecision::TransversalityArm, at.reading())),
+            Self::ArmCollapsed { cause } => Some((TraceDecision::TransversalityArm, *cause)),
             _ => None,
         }
     }
@@ -1678,7 +1679,7 @@ impl SsiError {
             Self::TransversalityBand { verdict, .. } => {
                 CertCheck::Transversality.end(verdict.arm())
             }
-            Self::ArmCollapsed { at } => End::Sized(CROSSING_ARM, RefusedArm::Zero(*at)),
+            Self::ArmCollapsed { cause } => End::Sized(CROSSING_ARM, collapsed_arm(cause)),
             Self::PairTangent { pair, verdict } => End::Sized(*pair.sized(), verdict.arm()),
             Self::CoincidentTori => End::Sized(TORI_COINCIDENT, RefusedArm::SignCertain(None)),
             Self::DegenerateCone { at, .. } => End::Sized(CONE_APERTURE, RefusedArm::Zero(*at)),
@@ -2767,6 +2768,21 @@ fn step_cap_words(cap: StepCap) -> &'static str {
     match cap {
         StepCap::Diagonal => "the domain's diagonal",
         StepCap::Idealized => "the idealized step, a thousandth of the feature extent",
+    }
+}
+
+/// **The refused arm of a width its gate decided to have no length**
+/// ([`SsiError::ArmCollapsed`]), read off the gate's refusal. Only
+/// `march::decide_transversality` makes the variant, where that verdict is
+/// `Zero`; of any other cause it is a kernel bug, and a build without debug
+/// assertions ends it as the undecided reading that it is.
+fn collapsed_arm(cause: &Indeterminate) -> RefusedArm<'_> {
+    match Refused::rejected(cause) {
+        Some(zero @ Refused::Zero(_)) => zero.arm(),
+        other => {
+            debug_assert!(false, "a collapsed arm's verdict is {other:?}: {cause:?}");
+            RefusedArm::Undecided(cause)
+        }
     }
 }
 
@@ -5342,6 +5358,29 @@ mod ending_tests {
         }
     }
 
+    /// A positive-passing gate's refusal of a width decided `Zero`.
+    fn collapsed() -> Indeterminate {
+        geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
+            band(),
+        )
+        .unwrap_err()
+    }
+
+    /// **A collapsed arm's cause is a decided zero, or the kernel says so**
+    /// (`collapsed_arm`): an undecided reading in the variant is a bug at
+    /// its maker.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a collapsed arm's verdict is None")]
+    fn an_undecided_collapsed_arm_is_loud() {
+        let _ = SsiError::ArmCollapsed {
+            cause: cause(MarginDiag::value(5e-9)),
+        }
+        .ending(Reading::Build);
+    }
+
     /// **A short branch's lever is its bound's, whatever candidate it
     /// carries.** The wall's lever where the wall bounds the branch, a
     /// closed loop's or the uncertified door's with no Hermite among
@@ -5517,14 +5556,14 @@ mod ending_tests {
             decision,
             cause: in_band,
         };
-        let at = Classified {
+        let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-9),
             band: band(),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
-        };
-        let zero = Refused::Zero(at);
+        });
+        let arm = SsiError::ArmCollapsed { cause: collapsed() }.ending(Reading::Build);
         assert_eq!(
-            SsiError::ArmCollapsed { at }.ending(Reading::Build),
+            arm.replace("5e-11", "5e-10"),
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
             "the arm's decided verdict and its escalation end as one"
         );
@@ -6249,17 +6288,16 @@ mod ending_tests {
                     verdict: zero,
                 },
             ),
-            ("collapsed arm", SsiError::ArmCollapsed { at }),
+            (
+                "collapsed arm",
+                SsiError::ArmCollapsed { cause: collapsed() },
+            ),
             ("coincident tori", SsiError::CoincidentTori),
             (
                 "cone",
                 SsiError::DegenerateCone {
                     what: "the cone's half-angle is a right angle within the tolerance",
-                    at: Classified {
-                        margin: MarginDiag::value(5e-10),
-                        band: band(),
-                        predicate: geom_core::test_support::StandIn::Reading.erased(),
-                    },
+                    at,
                 },
             ),
             (

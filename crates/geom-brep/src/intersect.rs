@@ -4952,6 +4952,12 @@ mod section_error_standing_rows {
             band: Band::new(1e-9, 1e-8).expect("a band"),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         };
+        let edge = geom_core::Indeterminate {
+            margin: at.margin,
+            band: at.band,
+            predicate: at.predicate,
+            terminal_sliver: false,
+        };
         let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
             (
                 "wrong lane",
@@ -4984,7 +4990,7 @@ mod section_error_standing_rows {
             (
                 "a cone at its convention's edge",
                 SectionError::ConeAtTheBand { what: "w", at },
-                Ok(Refusal::Margin(at.reading())),
+                Ok(Refusal::Margin(edge)),
             ),
             (
                 "coincident",

@@ -5368,12 +5368,13 @@ mod tests {
     fn a_collapsed_arm_on_a_section_is_an_escalation() {
         use geom_brep::{CarryError, CarryRefusal, SsiError};
         let file = FileBand::new(1e-7, geom_core::Tol::witness()).unwrap();
-        let at = geom_brep::recourse::Classified {
-            margin: geom_core::MarginDiag::value(5e-10),
-            band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: geom_core::test_support::StandIn::Reading.erased(),
-        };
-        let arm = SsiError::ArmCollapsed { at };
+        let cause = geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
+            geom_core::Band::new(1e-9, 1e-8).unwrap(),
+        )
+        .unwrap_err();
+        let arm = SsiError::ArmCollapsed { cause };
         let marched = march_refused(file, 7, "its section".to_owned(), &arm);
         let carry = CarryError::Refused(CarryRefusal::March(arm));
         for said in [marched, uncarried(file, 7, "its cone and its ball", &carry)] {
@@ -5385,7 +5386,7 @@ mod tests {
                         question: BuildQuestion::Meeting,
                         source,
                         ..
-                    } if source == at.reading()
+                    } if source == cause
                 ),
                 "{said:?}"
             );

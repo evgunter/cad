@@ -3418,31 +3418,29 @@ mod wiring {
 mod march_in_band_rows {
     use super::SectionVerdict;
     use geom_brep::{CarryError, CarryRefusal, SsiError, TraceDecision};
-    use geom_core::{Band, MarginDiag};
+    use geom_core::Band;
 
     /// **A gate on the march refused by a margin it read asks for the next
     /// region**, in the band or decided zero alike; a poisoned one, and a
     /// refusal that is no gate's, do not.
     #[test]
     fn a_collapsed_arm_asks_for_the_next_region() {
-        let at = |margin| geom_brep::recourse::Classified {
-            margin,
-            band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: geom_core::test_support::StandIn::Reading.erased(),
+        let read = |margin| {
+            geom_core::k_stats::decide_positive(
+                geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+                geom_core::Margin::of(margin),
+                Band::new(1e-9, 1e-8).unwrap(),
+            )
+            .unwrap_err()
         };
         let undecided = |margin| SsiError::Escalated {
             decision: TraceDecision::TransversalityArm,
-            cause: at(margin).reading(),
+            cause: read(margin),
         };
         for (march, wants) in [
-            (
-                SsiError::ArmCollapsed {
-                    at: at(MarginDiag::value(5e-10)),
-                },
-                true,
-            ),
-            (undecided(MarginDiag::value(5e-9)), true),
-            (undecided(MarginDiag::INVALID), false),
+            (SsiError::ArmCollapsed { cause: read(5e-10) }, true),
+            (undecided(5e-9), true),
+            (undecided(f64::NAN), false),
             (SsiError::CoincidentTori, false),
         ] {
             let said = format!("{march:?}");
