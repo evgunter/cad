@@ -373,10 +373,13 @@ fn a_respelled_definition_reruns_the_profile_whose_radius_reads_it() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![editor_core::LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
-                    radius,
-                }],
+                loops: vec![
+                    editor_core::LoopProgram::Circle {
+                        centre: [len(0.0), len(0.0)],
+                        radius,
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -448,7 +451,7 @@ fn the_carry_forward_doors_refuse_a_defined_variable() {
     ];
     for (door, edit) in edits {
         match try_step(&doc, edit) {
-            Err(EditError::NotAFreeVar { var, door: at }) => {
+            Err(EditError::NotAFreeVar { var, door: at, .. }) => {
                 assert_eq!((var.id(), at), (h, door));
             }
             other => panic!("{door:?}: a defined variable is not free, got {other:?}"),
@@ -502,7 +505,7 @@ fn a_definition_reads_only_what_the_document_holds() {
             ..
         }) => assert_eq!(
             (read.id(), declared, referenced),
-            (w, editor_core::VarKind::Length, Dimension::Angle)
+            (w, editor_core::VarKind::Length, editor_core::VarKind::Angle)
         ),
         other => panic!("a read at the wrong kind, got {other:?}"),
     }
@@ -844,7 +847,7 @@ fn a_definition_no_door_wrote_refuses_at_load() {
     });
     assert!(
         matches!(&err, PersistError::Snapshot(SnapshotError::DefinitionVarKind { read, declared, referenced, .. })
-            if read.id() == w && *declared == editor_core::VarKind::Length && *referenced == Dimension::Angle),
+            if read.id() == w && *declared == editor_core::VarKind::Length && *referenced == editor_core::VarKind::Angle),
         "{err:?}"
     );
     // A stored kind its definition does not hold is the kind walk's.
@@ -1104,7 +1107,7 @@ fn inline_carries_a_definition_at_the_carried_ids() {
         .expect("h stays defined")
         .var_reads(&mut reads);
     assert_eq!(
-        reads.iter().map(|(read, _)| *read).collect::<Vec<_>>(),
+        reads.iter().map(|read| read.var).collect::<Vec<_>>(),
         vec![w, w],
         "the carried h reads the carried w"
     );
@@ -1117,7 +1120,7 @@ fn inline_carries_a_definition_at_the_carried_ids() {
 /// is `|param − 0|` with no geometry standing between the variable and
 /// the reading. Returns the measure.
 fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
-    use editor_core::{CapEnd, Coord, Dimension, Formula, RoleSeg, TargetAxis};
+    use editor_core::{CapEnd, Coord, Dimension, Formula, TargetAxis};
     let name = editor_core::VarName::new(param).expect("a valid name");
     let profile = r.profile(
         [0.0, 0.0, 0.0],
@@ -1130,10 +1133,12 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
+    let start =
+        editor_core::test_support::cap_role(&r.doc, cube, CapEnd::Start, geom_core::Tol::witness());
     let cap = || {
         crate::fixture::plane(editor_core::Operand::select(
             cube,
-            vec![crate::fixture::fname(cube, RoleSeg::Cap(CapEnd::Start))],
+            vec![crate::fixture::fname(cube, start.clone())],
         ))
     };
     let copy = r.insert(crate::fixture::stood(cube));

@@ -207,7 +207,7 @@ fn local(pose: &Pose, w: Vec3<f64>) -> [f64; 3] {
 }
 
 /// The scenes some of whose cells the result gate refuses
-/// (`BooleanError::LineWedges`), with how many over every pose and op:
+/// (`BooleanError::CoincidentWedges`), with how many over every pose and op:
 /// each such result carries coincident edges whose wedges overlap,
 /// which every tier passed. They return with the re-pairing
 /// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
@@ -222,8 +222,8 @@ const OVERLAPPING: &[(&str, usize)] = &[
 fn refusal_kind(e: &BooleanError) -> String {
     if matches!(
         e,
-        BooleanError::LineWedges {
-            fault: topo::LineWedgeFault::Overlap { .. },
+        BooleanError::CoincidentWedges {
+            fault: topo::WedgeFault::Overlap { .. },
             ..
         }
     ) {
@@ -234,7 +234,7 @@ fn refusal_kind(e: &BooleanError) -> String {
 }
 
 /// The tally key of the result gate's refusal of overlapping wedges.
-const OVERLAP: &str = "LineWedges::Overlap";
+const OVERLAP: &str = "CoincidentWedges::Overlap";
 
 /// One scene's cells, over every pose and op: what refused, and each
 /// edge at `MEET` of a built result's operands, by its rows against the
@@ -632,8 +632,8 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
+                Err(BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
                     ..
                 })
             ),
@@ -1183,6 +1183,24 @@ fn apex_reach(b: [[f64; 3]; 3]) -> f64 {
 /// up; refusals are tallied, never asserted away.
 #[test]
 fn partners_along_the_face_build_sound_against_the_germ() {
+    // Pinned red at every ε: since SPLICE's PR 10816, two scenes read A's
+    // edge at MEET out where the germ has it on
+    // (`work/splice/two-partners-along-the-face-read-an-edge-out-at-meet-where-the-germ-is-on-since-pr-10816.md`).
+    test_utils::pinned_red::row(
+        t().eps(),
+        &test_utils::pinned_red::every_row(),
+        "partners along the face against the germ",
+        &[
+            "lifted φ 250 k -100, scale 0.03 | under the ray, turned, y − x: A's edge EdgeKey(13v5) at MEET reads [Out], the germ On",
+            "lifted φ 250 k -100, scale 1 | under the ray, turned, y − x: A's edge EdgeKey(13v5) at MEET reads [Out], the germ On",
+        ],
+        partners_along_the_face_build_sound_against_the_germ_row,
+    );
+}
+
+/// The row [`partners_along_the_face_build_sound_against_the_germ`] runs,
+/// under its pin.
+fn partners_along_the_face_build_sound_against_the_germ_row() {
     let eps = t().eps();
     let mut germ = Tally::default();
     let mut probe = ProbeTally::default();
@@ -1424,7 +1442,7 @@ fn partners_along_the_face_build_sound_against_the_germ() {
             .refused
             .keys()
             .chain(germ.refused.keys())
-            .all(|k| !k.starts_with("LineWedges") || k == OVERLAP),
+            .all(|k| !k.starts_with("CoincidentWedges") || k == OVERLAP),
         "every refusal of the line's wedges is an overlap: {:?} {:?}",
         probe.refused,
         germ.refused

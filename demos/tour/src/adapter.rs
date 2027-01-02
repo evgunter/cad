@@ -48,7 +48,7 @@ use pncad::geom_brep::offset_meters::MeterError;
 use pncad::geom_core::Tol;
 use pncad::quantity::Length;
 use pncad::select::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
-use pncad::topo::{ReplaceFaceError, Settle, ShellError, mass_properties};
+use pncad::topo::{Opening, OpeningMode, ReplaceFaceError, Settle, ShellError, mass_properties};
 
 use crate::world::{body_of, evaluated};
 use crate::{SceneBody, TourStop, View};
@@ -78,9 +78,9 @@ fn loft(
     square: Vec<LoopProgram<Formula>>,
     round: Vec<LoopProgram<Formula>>,
 ) -> RecipeNodeId {
-    let mut profile = |loops| {
+    let mut profile = |loops: Vec<LoopProgram<Formula>>| {
         let drawn = ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         };
@@ -164,10 +164,15 @@ pub fn wall_probe(tol: Tol) {
     let mut doc = Recording::start(&blank, tol);
     let solid = loft(&mut doc, vec![square(SIDE)], vec![circle(RADIUS)]);
     let ends = Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap)));
-    let ends = select(&evaluated(doc.doc(), tol), solid, &ends);
+    let ends =
+        select(&evaluated(doc.doc(), tol), solid, &ends).expect("a pattern that can match here");
     assert_eq!(ends.len(), 2, "a loft has two caps; got {ends:?}");
     let shelled = doc
-        .insert(Node::shell(solid, len(WALL), ends))
+        .insert(Node::shell(
+            solid,
+            len(WALL),
+            Opening::of_list(ends, OpeningMode::Flat),
+        ))
         .expect("the shell");
     let ev = evaluated(doc.doc(), tol);
     let outcome = match (ev.value(shelled), ev.node_error(shelled)) {
@@ -181,7 +186,7 @@ pub fn wall_probe(tol: Tol) {
         "the solid adapter shelled, both ends open",
         outcome,
         |e| {
-            let NodeErrorKind::Shell(e) = e else {
+            let NodeErrorKind::Shell { error: e, .. } = e else {
                 return false;
             };
             let ShellError::Face { error, .. } = &**e else {
