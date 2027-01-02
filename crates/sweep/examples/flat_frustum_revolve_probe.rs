@@ -9,7 +9,7 @@
 //! - `HUNT=n [SEED=s]`: `n` fresh poses, α ∈ [0.9, 1.565), S ∈ [0.1,
 //!   100), top ∈ [0.05, 0.95), printing each refusal and the count.
 //!
-//! `CAD_TOLERANCE_EPS=1e-12 HUNT=300 cargo run -p sweep --release --example flat_frustum_revolve_probe`
+//! `CAD_TOLERANCE_EPS=1.37e-12 HUNT=300 cargo run -p sweep --release --example flat_frustum_revolve_probe`
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

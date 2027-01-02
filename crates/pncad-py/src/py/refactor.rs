@@ -46,13 +46,13 @@ use std::collections::BTreeSet;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{
     flatten_error_tag, inline_error_tag, interface_crossing_tag, split_error_tag, update_error_tag,
 };
 use pncad::document as d;
-use pncad::tolerance::Tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
 use super::step::{SectionId, StepId, StrutId};
@@ -472,7 +472,7 @@ pub(crate) fn split(
     part_id: &str,
     resolver: Option<&super::store::Workspace>,
 ) -> PyResult<SplitOutcome> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let part_id = document_id(part_id)?;
     let set: BTreeSet<d::RecipeNodeId> = cut.iter().map(|n| n.0).collect();
     // The cut's edits can need a solved frame of another part, so the
@@ -723,7 +723,7 @@ pub(crate) fn inline(
     instance: &NodeId,
     resolver: &super::store::Workspace,
 ) -> PyResult<InlineOutcome> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let store = resolver.resolver();
     let out = d::inline(&doc.inner, instance.0, &store, tol).map_err(|err| inline_err(py, &err))?;
     let node_map = pairs_in_order(&out.node_map, &out.doc);
@@ -839,7 +839,7 @@ impl FlattenOutcome {
 #[pyfunction]
 pub(crate) fn flatten(py: Python<'_>, doc: &Doc, placement: &NodeId) -> PyResult<FlattenOutcome> {
     let out =
-        d::flatten(&doc.inner, placement.0, Tol::witness()).map_err(|err| flatten_err(py, &err))?;
+        d::flatten(&doc.inner, placement.0, run_tol()?).map_err(|err| flatten_err(py, &err))?;
     Ok(FlattenOutcome {
         doc: out.doc,
         edits: out.edits,

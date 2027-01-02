@@ -19,7 +19,10 @@ use pncad::mesh::budget;
 use pncad::prelude::{mass_properties, tessellate, validate_geometric};
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let body = pncad::sweep::test_support::loft_prism(tol);
     println!(
         "faces {} edges {}",

@@ -88,14 +88,14 @@ impl Version {
     ///
     /// [`super::load`]'s; bytes that are not a JSON object refuse as the
     /// body they spell does.
-    pub fn load(&self, id: DocumentId, _tol: Tol) -> Result<ProfileDoc, PersistError> {
+    pub fn load(&self, id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
         let text = String::from_utf8_lossy(&self.bytes);
         // Canonical bytes are a compact object with its keys sorted and the
         // `id` key removed; key order is no part of what a reader takes.
         let fields = text.strip_prefix('{').unwrap_or(&text);
         let body = format!("{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n");
         let doc = parse_body(&body)?.snapshot.into_unchecked(&self.files)?;
-        loaded(id, doc)
+        loaded(id, doc, tol)
     }
 }
 

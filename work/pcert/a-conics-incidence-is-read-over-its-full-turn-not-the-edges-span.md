@@ -109,3 +109,23 @@ keeps the whole turn, so `chart_region` was not changed in E1c; the fix
 rides this item. The disagreement is pinned by
 `chart_incidence::chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_tier_reads_its_span`,
 which this item's fix has to flip.
+
+## 2026-12-28: an edge's follow of an elliptic wall's section is bounded over its span
+
+`section_arc` (`crates/geom-brep/src/pcurve_cache.rs`) shows that a conic edge
+follows the wall's own section over the edge's span, and not only that its
+points are on the wall. It takes the lesser of two bounds: one from the edge's
+start, which a kilometres-long section over a short edge keeps its figures in,
+and check 4's own over the whole conic (`conic_miss`). An elliptic face's volume
+asks it, and measures the form that it shows.
+
+**If the mint goes over to the edge's span, it needs such a bound on every
+chart, and not the incidence read alone.** A circle that touches a wall is
+within the tolerance of it over a short span, and its closed image turns at
+another rate: a volume measured off that image was 0.2 m² for a true 9 cm²
+(the review of PR 11968).
+
+Check 4 does not ask it. The bound is of the section turned from the edge's
+start, and check 4 meters the derived image, whose phase is the conic's. And the
+incidence read before it still takes the whole turn, so a sharper envelope alone
+would let no edge through.
