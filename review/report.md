@@ -234,7 +234,12 @@ Executed, unoptimised, on a shared machine, with a switch in the source for the 
 review only.
 
 - `crates/profile/src/r1_probe.rs`: the soundness, two-orders, guided, member and cost runs above.
-- `crates/editor-core/tests/r1_drive.rs`: DRIVE_TEXT
+- `crates/editor-core/tests/r1_drive.rs`: the driver, 8 leaves allowed, over ±1e-6, ±1e-3 and
+  ±0.1, with the order on and off. Five of its twelve first sketches build at the nominal (leaning
+  walls, a half ellipse on its chord, two spikes under a roof, a turned roof). Each certifies in one
+  leaf both ways, and no `f64` member refuses under a certified leaf. **The other seven do not build at
+  the nominal**, both ways alike, so they say nothing. Six of them have a smooth joint and one a tooth
+  that stands on the roof; I take it that the joint is what refuses, and did not read the refusal whole.
 - The rows named under claim 7, under each mutant. At the head itself, all pass: 76 in `geom-brep`,
   142 in `profile`, and the two slow rows, the new one in 22 s.
 
@@ -242,6 +247,11 @@ Not executed:
 
 - No whole suite of any crate, and no clippy, `fmt` or gate script. CI was not looked at.
 - `topo`, `sweep`: read for callers only.
+- **Cut short: no drive of mine has two ellipse arcs that share both ends**, which is the body's first
+  sketch, nor one that splits, as that one does over ±0.1. Four sketches of that kind with sharp corners
+  are written in `r1_drive.rs` ("lens …"), never compiled: I waited 87 minutes for the build slot and
+  gave up. Such pairs are covered at the level of a pair and of a guided loop, and not by a drive. So
+  the body's "every receipt is the same" is the author's word for those.
 - The author's own drive sketches and the spike's 22 s.
 - `Dual<Interval>`, `Probe`: read only.
 - `Sym` runs are small next to `Interval`'s, since one pair's carriers can take minutes. Two seeds of
