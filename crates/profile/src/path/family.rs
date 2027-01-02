@@ -1171,7 +1171,7 @@ fn derived_leg_side<T: ArcCarrierScalar, S: TangentIncoming<T>>(
 ) -> Result<BoundSide<T>, PathError<T>> {
     let leg = spec.leg(dp, tol)?;
     Ok(BoundSide::Arc(heading_circle(
-        SideStart::passing(dp.at, leg.end),
+        SideStart::passing(dp.at, dp.at + leg.span),
         leg.arc.centre,
         leg.winding,
         leg.arc.radius,
@@ -1578,14 +1578,21 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         self.core.arc_leaves_no_bound_arrival()?;
-        let (at, ang) = self.dep()?;
-        let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
+        let (at, ang) = self.pose()?;
+        let leg = spec.leg(
+            DirectedPoint {
+                at: at.point(),
+                dir: ang,
+            },
+            tol,
+        )?;
+        let end = at.moved_by(leg.span);
         // The centre is the start moved `σ·r` along the departure's left
         // normal and the end is the start turned through the sweep, so
         // each end's radial is its tangent turned
         // ([`crate::radial_from_tangent`]).
         self.core.push(
-            leg.end,
+            end.point(),
             Emitted::ArcLeg(Drawn::Curve(Curve::Arc(
                 crate::BuiltArc::new(
                     leg.arc,
@@ -1599,7 +1606,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             PieceRole::Leg,
         )?;
         let arm = leg.arc.radius.min(leg.chord);
-        Ok(in_state(self.core, leg_end_tip(leg.end, leg.end_dir, arm)))
+        Ok(in_state(self.core, leg_end_tip(end, leg.end_dir, arm)))
     }
 }
 
@@ -1653,7 +1660,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<Plain>, NoAng> {
         let pos = self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
             site: "fused arc incoming on a tip without a position",
         })?;
-        let at = pos.at;
+        let at = pos.at.point();
         let (side, start) = spec.side(at, tol)?;
         // A Plain point carries no incoming tangent, so there is no
         // junction to check here — the directed-point flavor runs it in
@@ -1711,7 +1718,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         let pos = self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
             site: "fused arc incoming on a tip without a position",
         })?;
-        let at = pos.at;
+        let at = pos.at.point();
         let inc = pos.incoming.ok_or(PathError::UnderdeterminedLeg {
             site: "fused arc incoming on a leg end without incoming data",
         })?;

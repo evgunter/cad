@@ -2,8 +2,9 @@
 id: a-shallow-drawn-legs-end-is-fixed-only-as-well-as-its-pen
 kind: issue
 title: Where a drawn leg meets a line at a shallow angle, its end moves by the pen's and the heading's rounding over the sine, and no rule says what the step should do
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2027-01-02
 priority: P1
 cost: H
 design: true
@@ -81,3 +82,17 @@ place, and their union is two solids, with no refusal.
 **Not cured by any of it:** the leg onto the flat side at y = 600. The step is
 exact from the stored numbers. The sketch's frame carries the last place of
 600 m (`a-sketch-frame-slid-back-from-600-m-keeps-its-rounding`).
+
+## Closed (2027-01-02)
+
+Stages 1 and 2 are built, and stage 3 is declined by the orchestrator: at 1e-6
+and 1e-9 it would refuse nothing that was measured. The survey is in
+`analysis/lever-drawn-corners/README.md`. What is left, and is **not** cured:
+
+- at the least ε a long flat outline is still off in silence:
+  `a-long-flat-outlines-corner-stands-past-the-headroom-at-the-least-eps`;
+- the leg onto a flat traced side far from the origin:
+  `a-sketch-frame-slid-back-from-600-m-keeps-its-rounding`;
+- the readers of one rule:
+  `a-quotients-rounding-reach-is-asked-by-hand-in-two-places-and-not-at-all-in-three`;
+- a heading at `Interval`: `a-heading-at-interval-widens-at-every-turn`.

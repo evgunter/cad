@@ -3859,7 +3859,7 @@ pub fn pen<T: ArcCarrierScalar>(
         let bound = p.tip.ang.as_ref().map(|b| b.dir);
         let incoming = pos.incoming.as_ref().map(|i| i.ang);
         Some(Pen {
-            at: pos.at,
+            at: pos.at.point(),
             heading: bound.or(incoming),
             state,
         })

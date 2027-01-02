@@ -101,11 +101,17 @@ impl<T: Real> Stride<T> {
         self.length
     }
 
+    /// **How far this stride goes**, end from start:
+    /// `length·director`.
+    pub(crate) fn displacement(self) -> geom_core::Vec2<T> {
+        self.director.get() * self.length
+    }
+
     /// **The end this stride reaches from `start`**:
     /// `start + length·director`.
     #[must_use]
     pub fn end_from(self, start: Point2<T>) -> Point2<T> {
-        start + self.director.get() * self.length
+        start + self.displacement()
     }
 
     /// The same line traversed the other way: the director negated,

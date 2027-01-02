@@ -81,6 +81,11 @@ a more precise way to write the direction. A `line_to` may miss its ray
 by up to ε and be accepted (below), and `n` of them in a row all miss
 the one line, so a run cannot drift.
 
+The tip's position is held, per coordinate, as the last number written
+there and the sum of the displacements since. That is a more precise way
+to write the position, and no verb reads which of the two a coordinate
+came by.
+
 ### Directors
 
 | Step | From | Binds |
