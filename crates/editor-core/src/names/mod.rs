@@ -111,8 +111,8 @@ pub use select::{
     NamePat, OpGroup, SegPat, SegTag, Selector, Side, TagPat, one_body, select, select_member,
     select_where, select_where_member,
 };
+pub(crate) use successor::recarried;
 pub use successor::successors;
-pub(crate) use successor::{Carries, recarried};
 pub(crate) use table::EdgeDescent;
 pub use table::{
     DuplicateName, EntityKey, EntityNamed, EntityRef, Entry, KindMismatch, NameTable,

@@ -2041,9 +2041,9 @@ fn a_split_of_a_body_only_placements_read_offers_the_re_point() {
 }
 
 /// **A feature on a mirror of the copy survives the re-point and its
-/// delete**: the re-point and the delete's hand-back each rebind down
-/// the `names::verbatim_edge` chains (`take_over::carrying_chains`: a
-/// copy, a mirror, a split of the copy). A mirror of the copy C
+/// delete**: the re-point rebinds down the `names::verbatim_edge` chains
+/// (`take_over::chains`: a copy, a mirror, a split of the copy), and the
+/// delete's hand-back every selection. A mirror of the copy C
 /// (`C ∪ image`), and a fillet G on that union picking an edge the
 /// IMAGE carries; then F = fillet(B), re-point, delete F: every row is
 /// well after the re-point and after the delete, and the delete leaves
