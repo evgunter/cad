@@ -119,9 +119,11 @@ names the tier and gives one line of reason.
   from the difficulty letter that its item or log names beside the tier.
   A hard unit (H or L) always gets both, at the same time, on the same
   frozen head and with the same brief. Neither reviewer sees the other's
-  report until both are in, and the fix pass works from both. An M or S
-  unit gets one review first. Only if that raises a MAJOR does a second,
-  fresh reviewer read the whole unit, after the fix pass and on its head.
+  report until both are in, and the fix pass works from one list that you
+  make from both. An M or S unit gets one review first. Only if that
+  raises a MAJOR does a second, fresh reviewer read the whole unit, after
+  the fix pass and on its head, with the same claims to falsify and the
+  findings whose fixes it is to confirm.
 
 **A finding with no durable home cannot warn anyone.** When you read a
 report, each finding about a *class* of defect gets a log line or an
