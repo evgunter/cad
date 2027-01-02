@@ -14,10 +14,12 @@
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
 //!   to change sign ([`geom_core::k_stats::prove`], `FootRead::Bracket`),
-//!   the narrowest, of widths that double from a unit in the last place,
-//!   that a proof holds for, looked for from the one that the residual at
-//!   that iterate asks for (`first_widening`). The
-//!   candidate is then bisected to the root inside it, on the residual's
+//!   of widths that double from a unit in the last place. It is the
+//!   narrowest that a proof holds for, but where a wider one is proved on
+//!   the way to it and one between is not: the search starts at the width
+//!   that the residual at that iterate asks for (`first_widening`). No foot
+//!   is refused, or called a farthest point, before every width is tried.
+//!   The candidate is then bisected to the root inside it, on the residual's
 //!   `f64` sign, and a bracket proved about it again where that is
 //!   narrower.
 //!   A held end the residual is proved not to point into is the foot's
@@ -160,7 +162,8 @@ const STEP_HALVINGS: usize = 16;
 /// proof starts at the one that the residual asks for ([`first_widening`]).
 ///
 /// A foot that spends them has no proved bracket, and some callers go on
-/// with the parameter they had.
+/// with the parameter they had. They are all spent before a foot is refused,
+/// but at a held end whose own sign is open.
 // work-bound: construction — some callers go on with the parameter they had
 const BRACKET_TRIES: usize = 48;
 
@@ -495,7 +498,7 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// proved not to point into is that end (`FootRead::HeldEnd`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over a widening window: each window that does not prove it is superseded by the next"
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over windows of several widths: each window that does not prove it is superseded by the next, and each that does by a narrower one or by one that holds a foot"
 )]
 fn proved<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
@@ -515,23 +518,23 @@ fn proved<V: Decide<Value = V>>(
     }
     // The bracket of `widening`'s width about `t`, with its proof's record and
     // whether the residual falls through it, where its sign change is proved.
+    // The record is both readings', so a bracket that is left leaves neither.
     let bracket_at = |t: f64, widening: usize| {
         let half = half_width(t, widening);
         let (a, b) = (clamp(t - half), clamp(t + half));
         if a >= b {
             return None;
         }
-        let (r, record) = detached(|| {
-            prove(
-                FootRead::Bracket,
-                Margin::sign_of(residual(a) * residual(b)),
-            )
+        let (falls, record) = detached(|| {
+            let (at_a, at_b) = (residual(a), residual(b));
+            let changes = prove(FootRead::Bracket, Margin::sign_of(at_a * at_b));
+            (changes == Ok(Sign::Negative))
+                .then(|| prove(FootRead::Bracket, Margin::sign_of(at_a)) == Ok(Sign::Positive))
         });
-        if r != Ok(Sign::Negative) {
+        let Some(falls) = falls else {
             splice_superseded(record);
             return None;
-        }
-        let falls = prove(FootRead::Bracket, Margin::sign_of(residual(a))) == Ok(Sign::Positive);
+        };
         Some(((a, b), record, falls))
     };
     // Whether every bracket about `t` ends at `t` itself, a held end, with the
@@ -544,18 +547,40 @@ fn proved<V: Decide<Value = V>>(
             !matches!(r, Ok(Sign::Positive | Sign::Negative))
         }
     };
+    // The first bracket that is proved of `widths` in turn.
+    let in_turn =
+        |t: f64, widths: core::ops::Range<usize>| widths.into_iter().find_map(|w| bracket_at(t, w));
     // The narrowest such bracket. From the first width that the residual at
     // `t` leaves room for, down while it is still proved, or up until it is.
+    // The widths below are passed over on the word of the residual's slope at
+    // `t`, so they are tried too where that slope does not hold as far as the
+    // first width, and before no foot is found.
     let bracket_about = |t: f64| {
-        let first = first_widening(foot_equation(q, (reads.jet)(t)), t);
+        let (along, fall) = foot_equation(q, (reads.jet)(t));
+        let first = first_widening((along, fall), t);
+        let fall_beside = |t: f64| mid(foot_equation(q, (reads.jet)(clamp(t))).1);
+        let half = half_width(t, first);
+        if !holds(mid(fall), [fall_beside(t - half), fall_beside(t + half)]) {
+            return (!end_open(t))
+                .then(|| in_turn(t, 0..BRACKET_TRIES))
+                .flatten();
+        }
         let Some(mut narrowest) = bracket_at(t, first) else {
             if end_open(t) {
                 return None;
             }
-            return (first + 1..BRACKET_TRIES).find_map(|w| bracket_at(t, w));
+            return match in_turn(t, first + 1..BRACKET_TRIES) {
+                Some(found) if found.2 => Some(found),
+                found => in_turn(t, 0..first).or(found),
+            };
         };
         for narrower in (0..first).rev() {
             let Some(proved) = bracket_at(t, narrower) else {
+                if !narrowest.2 {
+                    if let Some(below) = in_turn(t, 0..narrower) {
+                        splice_superseded(core::mem::replace(&mut narrowest, below).1);
+                    }
+                }
                 break;
             };
             splice_superseded(core::mem::replace(&mut narrowest, proved).1);
@@ -566,7 +591,8 @@ fn proved<V: Decide<Value = V>>(
         return FootSearch::Unproved { last: t };
     };
     if !falls {
-        splice_superseded(record);
+        // Its sign change is proved, so what it leaves open is the fall.
+        splice(record);
         return FootSearch::Farthest { last: t };
     }
     let refined = bisected(reads, q, (a, b));
@@ -585,6 +611,15 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
+/// **Whether the residual's slope at a place, `fall`, is its slope about there too**: of
+/// one sign with those at the two ends `beside` it, and within a factor of two of each.
+/// Near a centre of curvature it is not, and says nothing of how far off a root is.
+fn holds(fall: f64, beside: [f64; 2]) -> bool {
+    beside
+        .into_iter()
+        .all(|at| (0.5..=2.0).contains(&(at / fall)))
+}
+
 /// Half the width of the `widening`th bracket about `t` that the search
 /// tries ([`BRACKET_TRIES`]).
 fn half_width(t: f64, widening: usize) -> f64 {
@@ -594,12 +629,14 @@ fn half_width(t: f64, widening: usize) -> f64 {
     (unit.next_up() - unit) * doublings
 }
 
-/// **The first widening about `t` that can hold the root of every member**,
-/// or the last there is: the residual `along` at `t`, at its farthest from
-/// zero, over how fast it falls, `fall`, is how far from `t` a root is. It
-/// says where the search starts and proves nothing. A narrower bracket can be
-/// proved too, where the residual's enclosure is wider at `t` than about it,
-/// or its slope at `t` is less than beside it, as at a centre of curvature.
+/// **Where the search for a bracket about `t` starts**: the first widening past how far
+/// off a root is by the residual's slope at `t`, or the last there is. That is the residual
+/// `along` there, at its farthest from zero, over how fast it falls, `fall`.
+///
+/// It is an estimate and proves nothing. A narrower bracket can be proved too, where the
+/// residual's enclosure is wider at `t` than about it. And where the slope at `t` is not
+/// the slope beside it ([`holds`]), the width may be past the next root, where the sign
+/// change is lost again. So the search owes the widths below it a look before it finds no foot.
 /// The first of all where the number is none.
 fn first_widening<V: Decide>((along, fall): (V, V), t: f64) -> usize {
     let far = along

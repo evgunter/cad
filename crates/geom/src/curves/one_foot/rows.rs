@@ -603,16 +603,22 @@ fn proved_over(
     (found, read.get(), residual)
 }
 
-/// The first bracket about `c` that is proved, of every width in turn from
-/// one unit up: which it is, and its width.
-fn first_proved(residual: &impl Fn(f64) -> Interval, c: f64) -> (usize, f64) {
+/// **The first bracket about `t` whose sign change is proved, every width tried in
+/// turn**, and whether the residual falls through it: what the search has to find, held
+/// to `hold`.
+fn first_proved(
+    residual: &impl Fn(f64) -> Interval,
+    t: f64,
+    hold: Option<(f64, f64)>,
+) -> Option<(usize, (f64, f64), bool)> {
     use geom_core::test_support::RawEnds as _;
-    let proved = (0..super::BRACKET_TRIES).find_map(|w| {
-        let half = super::half_width(c, w);
-        let (a, b) = (c - half, c + half);
-        ((residual(a) * residual(b)).hi() < 0.0).then_some((w, b - a))
-    });
-    proved.unwrap()
+    let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
+    (0..super::BRACKET_TRIES).find_map(|w| {
+        let half = super::half_width(t, w);
+        let (a, b) = (clamp(t - half), clamp(t + half));
+        let at_a = residual(a);
+        (a < b && (at_a * residual(b)).hi() < 0.0).then(|| (w, (a, b), at_a.lo() > 0.0))
+    })
 }
 
 /// **A moving point's bracket is the narrowest that is proved, and is found
@@ -632,16 +638,19 @@ fn a_moving_points_bracket_is_the_narrowest_and_found_at_once() {
             };
             let (found, reads, residual) = proved_over(&case, half, case.exact.0, None);
             let FootSearch::Root(found) = found else {
-                // The widest bracket there is, about a thirtieth either way,
-                // does not hold a wider box's feet, and a point that reaches
-                // the circle's centre has no one foot.
-                let refuses = case.what == "a near-tangent foot" || half > 0.03;
-                assert!(refuses, "{} over {half:e}: {found:?}", case.what);
+                assert!(
+                    first_proved(&residual, case.exact.0, None).is_none_or(|(.., falls)| !falls),
+                    "{} over {half:e}: {found:?}",
+                    case.what
+                );
+                // Nor has a box as narrow as this one no foot.
+                assert!(half > 0.03 || case.what == "a near-tangent foot");
                 continue;
             };
             let (a, b) = found.bracket();
             let c = found.candidate();
-            let (width, narrowest) = first_proved(&residual, c);
+            let (width, (lo, hi), _) = first_proved(&residual, c, None).unwrap();
+            let narrowest = hi - lo;
             widest = widest.max(width);
             assert!(
                 b - a <= narrowest,
@@ -686,7 +695,8 @@ fn a_foot_at_a_centre_of_curvature_has_the_narrowest_bracket() {
             panic!("over {half:e}: {found:?}");
         };
         let (a, b) = found.bracket();
-        let (width, narrowest) = first_proved(&residual, found.candidate());
+        let (width, (lo, hi), _) = first_proved(&residual, found.candidate(), None).unwrap();
+        let narrowest = hi - lo;
         assert!(
             width < super::BRACKET_TRIES - 1,
             "the {width}th is the last"
@@ -710,6 +720,120 @@ fn a_held_end_left_open_is_asked_once() {
             matches!(found, FootSearch::Unproved { last } if last == end),
             "{found:?}"
         );
-        assert!(reads <= 6, "{reads} reads");
+        assert!(reads <= 8, "{reads} reads");
+    }
+}
+
+/// **A foot that some width proves is never refused, or called a farthest point**, and is
+/// the one that the first such width holds: points between an ellipse's vertex and a
+/// little past its centre of curvature there, where the residual's slope at a place says
+/// little of its slope beside it. The place searched from stands about the foot, and the
+/// search is held to nothing, or to end or start at that place.
+///
+/// Red where the slope is taken at its word beside a centre of curvature, and where a held
+/// end is taken to have no root beside it whatever its own sign.
+#[test]
+fn no_foot_that_some_width_proves_is_refused() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    let mut told = [0; 3];
+    for ratio in [0.5, 0.75] {
+        let carrier = Curve3::ellipse(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(ratio),
+            Vec3::unit_x(),
+        );
+        let carrier = carrier.unwrap();
+        // The vertex at π, its radius of curvature `b²/a`, and the one at 3π/2, `a²/b`.
+        for (foot, [x, y], radius) in [
+            (PI, [-1.0, 0.0], ratio * ratio),
+            (3.0 * FRAC_PI_2, [0.0, -ratio], 1.0 / ratio),
+        ] {
+            for share in [0.9, 0.97, 0.999, 1.01] {
+                let inward = 1.0 - share * radius / x.hypot(y);
+                for from in [-0.12, -0.02, 1e-6, 0.027] {
+                    let t = foot + from;
+                    let case = Case {
+                        what: "an ellipse",
+                        carrier: carrier.clone(),
+                        q: Point3::new(x * inward, y * inward, 0.0),
+                        seed: t,
+                        exact: (foot, foot),
+                    };
+                    for (half, hold) in [
+                        (0.0, None),
+                        (1e-9, None),
+                        (0.0, Some((t - 1.0, t))),
+                        (0.0, Some((t, t + 1.0))),
+                    ] {
+                        let (found, _, residual) = proved_over(&case, half, t, hold);
+                        let what =
+                            format!("{ratio}, {share}, {from}, {half:e}, {hold:?}: {found:?}");
+                        match (found, first_proved(&residual, t, hold)) {
+                            (FootSearch::Root(found), Some((_, (a, b), true))) => {
+                                told[0] += 1;
+                                let c = found.candidate();
+                                assert!(a <= c && c <= b, "{what}, and [{a}, {b}] is proved");
+                            }
+                            (FootSearch::Farthest { .. }, Some((.., false))) => told[1] += 1,
+                            (FootSearch::Unproved { .. }, None) | (FootSearch::End(_), _) => {
+                                told[2] += 1;
+                            }
+                            (_, first) => panic!("{what}, and in turn {first:?}"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(told.iter().all(|&n| n > 10), "premise: {told:?}");
+}
+
+/// **Where the residual's slope misleads the search at three places, a foot that a narrower
+/// width proves is still found**: a residual stated as such, with a slope of one wherever
+/// it is asked. It falls through its root a hundred-thousandth past the place searched
+/// from, and rises again at a thousandth. At the place the residual is a hundredth, so the
+/// search starts past both: where it has one sign at the two ends, and where it rises
+/// from the one to the other.
+///
+/// Red where the widths below the start are not tried before a refusal, and where they
+/// are not before a farthest point.
+#[test]
+fn a_foot_below_a_misleading_start_is_found() {
+    use geom_core::Real;
+    let i = Interval::from_f64;
+    for (before, what) in [
+        (0.01, "one sign at both ends"),
+        (-0.01, "rises from end to end"),
+    ] {
+        let residual = |s: f64| match s {
+            s if s < -2e-3 => before,
+            s if s < 1e-5 => 0.01,
+            s if s < 1e-3 => -0.01,
+            _ => 0.01,
+        };
+        let point = |s: f64| Point3::new(i(-residual(s)), i(0.0), i(0.0));
+        let along = Vec3::new(i(1.0), i(0.0), i(0.0));
+        let jet = |s: f64| (point(s), along, Vec3::new(i(0.0), i(0.0), i(0.0)));
+        let reads = super::Reads {
+            jet: &jet,
+            speed_hi: &|_, _| 1.0,
+            far: &|_, _| 1.0,
+            end: None,
+        };
+        let (at, first) = (0.0, super::first_widening((i(0.01), i(1.0)), 0.0));
+        let half = super::half_width(at, first);
+        assert_eq!(
+            (residual(at - half), residual(at + half)),
+            (before, 0.01),
+            "premise: {what}"
+        );
+        let found = super::proved(&reads, Point3::origin().map(i), at, None);
+        let FootSearch::Root(found) = found else {
+            panic!("{what}: {found:?}");
+        };
+        let (a, b) = found.bracket();
+        assert!(a < 1e-5 && 1e-5 <= b && b < 1e-3, "{what}: [{a:e}, {b:e}]");
     }
 }
