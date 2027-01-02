@@ -401,14 +401,6 @@ impl<T: geom_core::Real> Cut<T> {
         let (own, theirs) = (self.far.start?, other.far.end?);
         (own.he == theirs.he && own.side == theirs.side).then_some([own, theirs])
     }
-
-    /// Whether an edge of the other solid lies between the two cuts'
-    /// germs' sectors ([`edge_order`]).
-    fn across_an_edge(self, other: Self) -> bool {
-        self.edge_to(other)
-            .or_else(|| other.edge_to(self))
-            .is_some()
-    }
 }
 
 /// What the mints so far left at shared vertices
@@ -2850,9 +2842,9 @@ pub(super) fn strut_faces_first<T: Decide>(
 /// strut order: it reads each germ's half-turn at the arrival edge's
 /// reach first, and two germs along one direction in band of that
 /// edge's line could read apart there, where the tie's reading orders
-/// them. Only cuts the tie's reading can read ([`Cut::tie_flankers`],
-/// [`Cut::across_an_edge`]) ask it, so every other pair reads the strut
-/// order alone.
+/// them. Only cuts that reading can read ([`Cut::tie_flankers`]) ask it, so
+/// every other pair reads the strut order alone, and a tie there by the other
+/// solid's edge between the two ([`edge_order`]), which reads the one sign.
 fn walk_faces_first<T: Decide>(
     sectors: &[BoolSector<T>],
     first: Cut<T>,
@@ -2862,8 +2854,9 @@ fn walk_faces_first<T: Decide>(
     if first.entry != second.entry {
         return Ok(walks_before(sectors, first, second, band)? == Some(true));
     }
-    if (first.tie_flankers(second).is_some() || first.across_an_edge(second))
-        && let Some(before) = cut_order(sectors, first, second, band)?.before()
+    if first.tie_flankers(second).is_some()
+        && let order @ CutOrder::Tied(..) = cut_order(sectors, first, second, band)?
+        && let Some(before) = order.before()
     {
         return Ok(before);
     }
@@ -2892,7 +2885,10 @@ fn walk_faces_first<T: Decide>(
         s.tangent().vec(),
         (first.line, second.line),
         s.arm,
-        || Ok(None),
+        || {
+            let turn = edge_order(s, first, second, band)?;
+            Ok((turn != Sign::Zero).then_some(turn))
+        },
         band,
     )
 }
