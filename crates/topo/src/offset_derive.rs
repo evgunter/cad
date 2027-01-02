@@ -2152,7 +2152,7 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
 ///
 /// As [`analytic_root`], and a reading of the senses or the crossings that
 /// is left undecided.
-pub(crate) fn kept_root<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
+pub fn kept_root<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
     (seed, was): (T, T),
@@ -2188,6 +2188,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
         }
     }
     let far = reach(start).length();
+    PROBE[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     match turn {
         Some(turn) => {
             let from = (seed, turn.length());
@@ -2220,7 +2221,7 @@ fn old_sense<T: Real>(
 
 /// A root a corner stands on: its parameter along the carrier, and how far
 /// along it another candidate of the root may lie, where a search found it.
-pub(crate) type KeptRoot<T> = (T, Option<geom_core::solved::Reach>);
+pub type KeptRoot<T> = (T, Option<geom_core::solved::Reach>);
 
 /// What the storing door's answer is for a corner: the crossing, a reading
 /// left in the band, or the verdict of a refusal that is neither.
@@ -2396,7 +2397,7 @@ fn own_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
 /// **How the faces at a corner moved**, for the search of its new place on a
 /// round edge: the old wall and how far it was offset; the old edge's carrier
 /// and the old corner's parameter on it; and the edge's two faces.
-pub(crate) struct Moved<'a, T: Real> {
+pub struct Moved<'a, T: Real> {
     pub(crate) wall: &'a Surface<T>,
     /// Metres; `None` for a wall that is held.
     pub(crate) by: Option<T>,
@@ -2407,7 +2408,7 @@ pub(crate) struct Moved<'a, T: Real> {
 
 /// A face of an edge before and after a move, and how far it was offset,
 /// metres: `None` where it is held.
-pub(crate) struct MovedSide<'a, T: Real> {
+pub struct MovedSide<'a, T: Real> {
     pub(crate) old: &'a Surface<T>,
     pub(crate) new: &'a Surface<T>,
     pub(crate) by: Option<T>,
@@ -2454,9 +2455,9 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
             // Its level surfaces fold on its axis.
             (Surface::Cone(_), None) => match face.frame() {
                 Some(frame) => (p - frame.origin()).cross(frame.axis()).norm(),
-                None => return Ok(None),
+                None => { PROBE[3].fetch_add(1, std::sync::atomic::Ordering::Relaxed); return Ok(None) },
             },
-            _ => return Ok(None),
+            _ => { PROBE[3].fetch_add(1, std::sync::atomic::Ordering::Relaxed); return Ok(None) },
         });
     }
     let Some(least) = folds.iter().copied().reduce(T::min) else {
@@ -2473,6 +2474,7 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
             return Ok(Some(of(m) * by / sine));
         }
     }
+    PROBE[3].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     Ok(None)
 }
 
@@ -2608,6 +2610,10 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     moved: &Moved<'_, T>,
     band: Band,
 ) -> Result<Result<KeptRoot<T>, CornerVerdict<T>>, Indeterminate> {
+    PROBE[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if MODE.load(std::sync::atomic::Ordering::Relaxed) == 100 {
+        return Ok(Err(CornerVerdict::Unsupported { what: "OLD" }));
+    }
     let [a, b] = &moved.sides;
     let sides = [(a.new, a.by), (b.new, b.by)];
     let new = match reached(surface, carrier, (seed, turn), way, (moved.by, sides), band)? {
@@ -2630,6 +2636,8 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     // The old corner's own root can stand beside it by a rounding: then the
     // walk from the corner meets it, and none stands at the corner itself.
     let alone = old.0.len() == usize::from(!old.1);
+    if std::env::var_os("DBG").is_some() { let k = |c: String| c.chars().take_while(|c| c.is_alphanumeric()).collect::<String>(); let g = goes_at_most(carrier.eval(seed), [(a.new, a.by), (b.new, b.by)], band);
+        eprintln!("DBG {} x {} seed {seed:?} from {:?} way {:?} by {:?} goes {g:?} new {:?} old {old:?}", k(format!("{carrier:?}")), k(format!("{surface:?}")), moved.from, way.0, moved.by, new); }
     Ok(match (&new[..], alone) {
         ([], _) => Err(CornerVerdict::NoRoot),
         (&[own], true) => Ok(own),
@@ -2685,7 +2693,7 @@ const fn crosses_once_each_way<T: Real>(carrier: &Curve3<T>, surface: &Surface<T
 
 /// The sine between a curve running along `d` at `p` and `surface`: whose
 /// sign says which way the curve crosses it.
-pub(crate) fn sine_between<T: Real>(surface: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> T {
+pub fn sine_between<T: Real>(surface: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> T {
     let g = geom_brep::implicit_gradient(surface, p);
     g.dot(d) / (g.norm() * d.norm())
 }
@@ -6241,3 +6249,8 @@ mod weight_direction_rows {
         }
     }
 }
+
+/// PROBE
+pub static PROBE: [std::sync::atomic::AtomicUsize; 4] = [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
+/// PROBE
+pub static MODE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
