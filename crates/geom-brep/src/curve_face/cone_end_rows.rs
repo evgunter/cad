@@ -16,9 +16,9 @@ use geom_core::{Band, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 use super::conic_oracle::{exact, settled_outside, unit};
-use super::cross::{CrossRefusal, CrossWhy, Crossings, MeetingKind};
+use super::cross::{CrossRefusal, Crossings, MeetingKind};
 use super::{Pose, cross};
-use crate::curve_pair::{Span, SpanEnd};
+use crate::curve_pair::Span;
 
 fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()
@@ -80,10 +80,11 @@ fn judged(
 }
 
 /// **Three arcs of the conic roots' review**, each ending beside a shallow
-/// crossing. The first starts in the band's gap, and is refused on that end.
-/// The other two start and stop on the cone, and each end holds its meeting.
+/// crossing. The first starts in the band's gap and is refused, there or on a
+/// root's own reading, which is in the gap too. The other two start and stop on
+/// the cone, and each end holds its meeting.
 ///
-/// Mutant: a cone's end and run unread, red on all three.
+/// Mutant: a cone's end and run unread, red on the last two.
 #[test]
 fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
     let circle = conic(
@@ -111,18 +112,7 @@ fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
     );
     let arc = (9.22358583036649, 9.22391871775135);
     let read = cross(&Span::new(&circle, arc), &flat, band(1.37e-12));
-    let refused = read.unwrap_err();
-    assert!(
-        matches!(
-            refused.leading().why,
-            CrossWhy::End {
-                end: SpanEnd::Start,
-                ..
-            }
-        ),
-        "{:?}",
-        refused.leading()
-    );
+    assert!(read.is_err(), "{read:?}");
     for (eps, carrier, surface, arc) in [
         (
             1.37e-12,

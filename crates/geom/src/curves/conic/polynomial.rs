@@ -133,6 +133,16 @@ impl<T: Real> Position<T> {
         Turn::of(self.held)
     }
 
+    /// **The second principal direction `axis × û` with the rounding of its
+    /// cross product**, `v`'s bits: the conic that the stored numbers state
+    /// turns by the exact product ([`super::Conic::running_point`]), so a
+    /// reading off the rounded one carries this.
+    fn second(&self) -> [Rounded<T>; 3] {
+        use geom_core::running::{cross, exact_vec};
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+        cross(exact_vec(self.axis), exact_vec(self.u))
+    }
+
     /// **The height along `n`**, `(a·(u·n), b·(v·n))` turned to the
     /// polynomial's form ([`Self::turn`]), read off `n`'s
     /// part across the conic's plane with no cancellation as the conic
@@ -178,18 +188,24 @@ impl<T: Real> Position<T> {
         let origin = [T::zero(); 3];
         // The stated pair `(a·(u·n), b·(v·n))`, each to its own bound,
         // turned to the polynomial's form with the turn's rounding.
-        let stated = |w: Vec3<T>, k: T| {
+        // `v` carries its own cross product's rounding into its height.
+        let of_v = {
+            let [x, y, z] = self.second();
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+            geom_core::running::weighted_bound([(n.x.abs(), x), (n.y.abs(), y), (n.z.abs(), z)])
+        };
+        let stated = |w: Vec3<T>, k: T, formed: T| {
             let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
             let value = k * dot;
             // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
             Rounded {
                 value,
-                error: unit * value.abs() + k.abs() * compensated(dot, products(w, n)),
+                error: unit * value.abs() + k.abs() * (compensated(dot, products(w, n)) + formed),
             }
         };
         let (sp, sq) = self
             .turn()
-            .back_rounded((stated(self.u, a), stated(self.v, b)));
+            .back_rounded((stated(self.u, a, T::zero()), stated(self.v, b, of_v)));
         let off = |plain: T, run: Rounded<T>| {
             let apart = (plain - run.value).abs();
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -222,8 +238,8 @@ impl<T: Real> Position<T> {
         use geom_core::running::{dot, exact_vec};
         type V3<X> = [Rounded<X>; 3];
         // Each coefficient in running arithmetic, the stored numbers, the
-        // stored directions and `o` taken as exact: its bound is its own
-        // operations' rounding.
+        // stored directions and `o` taken as exact, and the second direction
+        // crossed here: its bound is its own operations' rounding.
         let perp = |x: V3<T>| -> V3<T> {
             match axis {
                 Some(w) => {
@@ -242,12 +258,12 @@ impl<T: Real> Position<T> {
             exact(s) - exact(o)
         });
         let e = perp(d);
-        let scaled = |v: Vec3<T>, k: T| -> V3<T> {
-            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            let p = perp(exact_vec(v));
+        let scaled = |v: V3<T>, k: T| -> V3<T> {
+            let p = perp(v);
             core::array::from_fn(|i| p[i] * exact(k))
         };
-        let (up, vp) = (scaled(self.u, a), scaled(self.v, b));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+        let (up, vp) = (scaled(exact_vec(self.u), a), scaled(self.second(), b));
         // Turned to the polynomial's form ([`Self::turn`]), the stored
         // phase exact.
         let turned: [(Rounded<T>, Rounded<T>); 3] =
