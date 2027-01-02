@@ -711,6 +711,84 @@ mod tests {
         }
     }
 
+    /// Two unit vectors a sine apart, log-uniform from one down to 1e-15, the
+    /// second along the first or against it.
+    fn two_near_one_line(rng: &mut test_utils::fuzz::Rng) -> [UnitVec3<f64>; 2] {
+        let mut unit = || {
+            let v = [0; 3].map(|_| rng.range(-1.0, 1.0));
+            UnitVec3::along(Vec3::new(v[0], v[1], v[2]))
+        };
+        let (u, off) = (unit(), unit());
+        let across = u.get().cross(off.get()).normalize();
+        let way = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let lean = across * rng.log_uniform(1e-15, 1.0);
+        [u, UnitVec3::along(u.get() * way + lean)]
+    }
+
+    /// **The cross of two directions is good to four roundoffs of its own
+    /// length at any angle**, near parallel and near antiparallel, against the
+    /// stored numbers' own in exact arithmetic. Red where it is
+    /// [`Vec3::cross`], whose roundoff is of the unit length.
+    #[test]
+    fn a_cross_of_two_directions_keeps_its_digits_near_one_line() {
+        use crate::test_support::exact;
+        let mut rng = test_utils::fuzz::start("cross_near_one_line");
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let [u, v] = two_near_one_line(&mut rng);
+            let read = bits3(u.cross(v)).map(|x| exact(f64::from_bits(x)));
+            let [a, b] = [u, v].map(|w| bits3(w.get()).map(|x| exact(f64::from_bits(x))));
+            let whole =
+                [(1, 2), (2, 0), (0, 1)].map(|(i, j)| a[i].times(&b[j]).minus(&a[j].times(&b[i])));
+            let squared = |w: [crate::exact::Dyadic; 3]| {
+                let [x, y, z] = w.map(|x| x.times(&x));
+                x.plus(&y).plus(&z)
+            };
+            let off = [0, 1, 2].map(|i| read[i].minus(&whole[i]));
+            let allowed = exact(4.0 * crate::UNIT_ROUNDOFF);
+            let allowed = squared(whole).times(&allowed.times(&allowed));
+            assert!(
+                !squared(off).minus(&allowed).sign().is_gt(),
+                "{u:?} × {v:?}: {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+
+    /// **At a dual the cross is `f64`'s, and its derivative the product
+    /// rule's**, `u̇ × v + u × v̇`, as near one line as the value goes: the
+    /// tangents are no short difference there.
+    #[test]
+    fn a_duals_cross_of_two_directions_moves_by_the_product_rule() {
+        use crate::Dual;
+        let mut rng = test_utils::fuzz::start("dual_cross_near_one_line");
+        for _ in 0..test_utils::fuzz::scaled(2_000) {
+            let pair = two_near_one_line(&mut rng);
+            // Each direction turns: its derivative stands square to it.
+            let turns = pair.map(|w| {
+                let by = [0; 3].map(|_| rng.range(-1.0, 1.0));
+                w.get().cross(Vec3::new(by[0], by[1], by[2]))
+            });
+            let dual = |i: usize| {
+                let (w, by) = (pair[i].get(), turns[i]);
+                UnitVec3(Vec3::new(
+                    Dual::<f64>::new(w.x, by.x),
+                    Dual::new(w.y, by.y),
+                    Dual::new(w.z, by.z),
+                ))
+            };
+            let read = dual(0).cross(dual(1));
+            let value = Vec3::new(read.x.value, read.y.value, read.z.value);
+            assert_eq!(bits3(value), bits3(pair[0].cross(pair[1])));
+            let moved = Vec3::new(read.x.deriv, read.y.deriv, read.z.deriv);
+            let want = turns[0].cross(pair[1].get()) + pair[0].get().cross(turns[1]);
+            assert!(
+                (moved - want).norm() < 1e-14,
+                "{moved:?} against {want:?}: {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+
     /// The rule at both ends and at zero: an overflowed or poisoned plain
     /// norm, an underflowed one, an in-format one, and the zero vector,
     /// whose length is the door's own question.

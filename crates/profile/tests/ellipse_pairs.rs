@@ -17,6 +17,10 @@ use profile::{
 
 type Outcome = Result<(), ProfileError>;
 
+/// How deep a lobe beside a corner the reader certifies as the corner's own, in ε
+/// (`run_on_curve` in `geom_brep::curve_face::carrier_distance`).
+const CERTIFIED: f64 = core::f64::consts::FRAC_1_SQRT_2;
+
 /// `lp` with each number stated at `T`. An ellipse whose principal direction
 /// is along x has it exact at every scalar.
 fn stated<T: StoresFoot>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
@@ -815,12 +819,13 @@ fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
 }
 
 /// **A neighbour that folds back, crosses and runs clear is no vertex's
-/// touch**, however little the hollow between the two: on an ellipse's arc
+/// touch, where the hollow between the two is past ε**: on an ellipse's arc
 /// as on a circle's, whichever kind the leg is. A deep one crosses. One in
-/// the band is a touch, or how it meets is not said; but `seg`'s closed forms
-/// name every crossing they read, at any depth.
+/// the band is a touch, or how it meets is not said. One within [`CERTIFIED`] may
+/// be the corner's own; but `seg`'s closed forms name every crossing they read,
+/// at any depth.
 #[test]
-fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
+fn a_neighbour_that_folds_back_across_an_arc_past_the_zero_does_not_validate() {
     let eps = Tol::witness().eps();
     for round in [false, true] {
         for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
@@ -834,6 +839,10 @@ fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
                             | ProfileError::MeetingUnread { .. }
                             | ProfileError::Escalated { .. })
                     );
+                    if got.is_ok() {
+                        assert!(hollow < CERTIFIED && !closed_forms, "{what}");
+                        continue;
+                    }
                     match said(&got) {
                         Some(Say::Crossing) => assert!(hollow > 1.0 || closed_forms, "{what}"),
                         Some(Say::Tangency) => assert!(hollow < 1.0, "{what}"),
@@ -889,10 +898,12 @@ fn from_a_corner_off(round: bool, leg: Leg, off: f64, turn: f64, length: f64) ->
     ])
 }
 
-/// **A crossing past a corner's band is the loop's own, though the corner
-/// stands off the arc.** A stored corner may miss its arc by up to ε. A leg
-/// from 0.9ε outside the arc, turned in, crosses it past the corner's band
-/// and runs hundreds of ε deep, so the two are no touch. From 0.9ε inside it
+/// **A crossing past a corner's band is refused, though the corner stands off
+/// the arc by less than ε, where the lobe is past what the reader certifies**
+/// (`ε/√2`). A stored corner may miss its arc by up to ε. A leg from 0.9ε
+/// outside the arc, turned in, crosses it past the corner's band. *Not yet*
+/// excused, as one from nearer is
+/// (`a_crossing_that_closes_a_lobe_within_the_zero_is_the_corners`). From 0.9ε inside it
 /// does not meet the arc again, and that loop validates, but that a box at
 /// the finest band may leave it undecided. An ellipse's arc and a circle's
 /// answer alike.
@@ -915,13 +926,39 @@ fn a_crossing_past_a_corner_off_its_arc_does_not_validate() {
     }
 }
 
-/// **A corner known to a box hides no crossing that every point of the box
-/// has.** The leg of [`from_a_corner_off`], back over the ellipse's arc from
-/// a corner outside it that is a box a last digit wide. Each point of the box
-/// crosses the arc far past the corner's band, so the loop never validates,
-/// though it may be left undecided.
+/// **A crossing beside a corner is the corner's own where the two part by less
+/// than ε before it**: the corner 0.1 to 0.7ε outside an ellipse's arc, and a
+/// leg back that crosses the arc past the corner's band and runs on inside it. A
+/// leg that parts from its arc by 1.2ε and crosses there does not validate.
+///
+/// *Not yet* of two ellipse arcs: the run between is read along a line or a circle
+/// alone, so that leg may be refused, as is one from 0.9ε off.
 #[test]
-fn a_boxed_corner_hides_no_crossing_past_it() {
+fn a_crossing_that_closes_a_lobe_within_the_zero_is_the_corners() {
+    let eps = Tol::witness().eps();
+    let shallow = 30.0 * eps.sqrt();
+    for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+        let of =
+            |off: f64| validate::<f64>(&[from_a_corner_off(false, leg, off, -shallow, shallow)]);
+        for off in [0.1, 0.5, 0.7] {
+            let got = of(off * eps);
+            let read = !matches!(leg, Leg::Ellipse);
+            assert!(got.is_ok() || !read, "{leg:?}, {off}ε off: {got:?}");
+        }
+        let got = validate::<f64>(&[folded(false, leg, 1.2 * eps)]);
+        assert!(got.is_err(), "{leg:?}, 1.2ε deep");
+    }
+}
+
+/// **A corner known to a box hides no crossing that every point of the box
+/// has, but one that closes a lobe within ε.** The leg of
+/// [`from_a_corner_off`], back over the ellipse's arc from a corner outside it
+/// that is a box a last digit wide. Each point of the box crosses the arc far
+/// past the corner's band. From 0.5ε off the lobe is the corner's own. From
+/// 0.9ε the reader does not certify it so, and the loop never validates, though
+/// it may be left undecided.
+#[test]
+fn a_boxed_corner_hides_no_crossing_but_its_own() {
     let eps = Tol::witness().eps();
     let exact = <Interval as geom_core::Real>::from_f64;
     let host = bow(false);
@@ -957,16 +994,22 @@ fn a_boxed_corner_hides_no_crossing_past_it() {
             }
         }
     }
-    assert!(hidden.is_empty(), "off by, turned by: {hidden:?}");
+    assert!(
+        hidden.iter().all(|&(off, _)| off < CERTIFIED),
+        "off by, turned by: {hidden:?}"
+    );
 }
 
-/// **A crossing past a corner is refused at every scalar.** Eight loops at the
-/// finest tolerance, each an ellipse's arc from `first` to a corner up to ε off
-/// it, a line to `end`, and a line back. The line crosses the arc 12 to 6,276
-/// zeros from the corner. A box of no width leaves the crossing's distance from
-/// the corner undecided, which is no answer that there is none.
+/// **A crossing past a corner is the corner's own from a corner near its arc, and
+/// refused from one past [`CERTIFIED`] of it, at every scalar.** Eight loops at the
+/// finest tolerance, each an ellipse's arc from `first` to a corner up to 0.23 ε off
+/// the arc as it is run, a line to `end`, and a line back; and each again with its
+/// corner 0.85 ε off the same way. Seven of the lines cross the arc past their
+/// corner, and until then the two part by at most what the corner is off. A box of no
+/// width leaves the crossing's distance from the corner undecided, which is no answer
+/// that there is none.
 #[test]
-fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
+fn a_crossing_whose_distance_a_box_leaves_open_is_the_corners_only_from_near_its_arc() {
     // The corners are off by a share of this ε, so at a coarser one they are
     // other loops.
     if Tol::witness().eps() > 1.4e-12 {
@@ -1031,22 +1074,69 @@ fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
             [-0.8927343895460357, 0.8016234903988287],
         ),
     ];
-    for (first, semi_v, sweep, corner, end) in loops {
+    let eps = Tol::witness().eps();
+    let mut past = 0;
+    for ([a, b], semi_v, sweep, corner, end) in loops {
         let point = |[x, y]: [f64; 2]| p(x, y);
-        let arc = Segment::Ellipse(ellipse((0.0, 0.0), (1.0, semi_v), sweep));
-        let table = [
-            (point(first), arc),
-            (point(corner), Segment::Line),
-            (point(end), Segment::Line),
-        ];
-        // The verdict is the same from either end of the arc.
-        for start in [0, 1] {
-            let mut table = table;
-            table.rotate_left(start);
-            for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
-                assert!(got.is_err(), "{lane}, from {start}, {first:?}");
+        let (first, corner) = (p(a, b), point(corner));
+        // The arc is run through its first vertex. The way out of it at the corner, and
+        // how far out the corner is.
+        let (sin, cos) = (b / semi_v).atan2(a).sin_cos();
+        let q = corner - (first - p(cos, semi_v * sin));
+        let steep = Vec2::new(2.0 * q.x, 2.0 * q.y / (semi_v * semi_v));
+        let off = (q.x * q.x + (q.y / semi_v).powi(2) - 1.0) / steep.norm();
+        assert!(off.abs() < 0.3 * eps, "{first:?}: {off:e}");
+        let moved = steep.normalize() * (0.85 * eps * off.signum() - off);
+        // From there the line still crosses the ellipse ahead of it, or it does not.
+        let (q, way) = (q + moved, point(end) - corner - moved);
+        let level = q.x * q.x + (q.y / semi_v).powi(2) - 1.0;
+        let half = q.x * way.x + q.y * way.y / (semi_v * semi_v);
+        let crosses =
+            half < 0.0 && half * half > level * (way.x * way.x + (way.y / semi_v).powi(2));
+        past += usize::from(crosses);
+        for (corner, sound) in [(corner, true), (corner + moved, !crosses)] {
+            let arc = Segment::Ellipse(ellipse((0.0, 0.0), (1.0, semi_v), sweep));
+            let table = [
+                (first, arc),
+                (corner, Segment::Line),
+                (point(end), Segment::Line),
+            ];
+            // The verdict is the same from either end of the arc.
+            for start in [0, 1] {
+                let mut table = table;
+                table.rotate_left(start);
+                for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
+                    let what = format!("{lane}, from {start}, {first:?}: {got:?}");
+                    let open = matches!(got, Err(ProfileError::MeetingUndecided { .. }));
+                    if sound {
+                        assert!(got.is_ok() || (open && lane == "Interval"), "{what}");
+                    } else {
+                        assert!(got.is_err(), "{what}");
+                    }
+                }
             }
         }
+    }
+    assert!(past >= 7, "{past} cross from a corner moved off");
+}
+
+/// **A leg that comes back to its arc within ε of their corner and only touches it is
+/// refused**, as `seg` refuses one from a circle's arc: a circle's arc from a corner
+/// inside the ellipse's, turned out by a share of `√ε`. *Not yet* the corner's own,
+/// though the two part by less than a pair that crosses there does
+/// (`work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md`).
+///
+/// Red where a touch that the corner's stretch took in is passed as a crossing is.
+#[test]
+fn a_touch_beside_a_corner_is_no_crossing_of_the_corners() {
+    let eps = Tol::witness().eps();
+    for (off, turn) in [(-0.4, -0.2), (-0.4, -0.05), (-0.2, -0.3)] {
+        let lp = from_a_corner_off(false, Leg::Circle, off * eps, turn * eps.sqrt(), 0.5);
+        let got = validate::<f64>(&[lp]);
+        assert!(
+            matches!(got, Err(ProfileError::TangentialContact { .. })),
+            "{off} off, turned {turn}: {got:?}"
+        );
     }
 }
 
@@ -1091,48 +1181,179 @@ fn a_crossing_near_the_start_of_a_wide_ellipse_arc_does_not_validate() {
     }
 }
 
-/// **A smooth joint whose two bends agree is undecided, and says what helps.**
-/// A quarter of an ellipse runs into a circle of its own end radius. The two
-/// part too slowly to be told apart at any tolerance, and the corner is on
-/// both, so the refusal offers neither a tolerance nor a move of the corner.
-/// With a circle a tenth smaller the loop validates.
+/// **A smooth joint whose two bends agree is a joint.** A quarter of an ellipse
+/// runs into a circle of its own end radius. The two curves stay in the band of
+/// each other for long at any tolerance, and the two legs are on either side of a
+/// line across the corner, so the loop validates.
+///
+/// **A fold whose two bends agree is undecided, and says what helps.** The circle
+/// turns back along the ellipse instead. The corner is on both, so the refusal
+/// offers neither a tolerance nor a move of the corner. With a circle a tenth
+/// smaller the loop validates.
 #[test]
-fn a_smooth_joint_whose_bends_agree_says_to_change_a_radius() {
-    let run_on = |share: f64| {
-        let r = 0.25 * share;
-        let quarter = -core::f64::consts::FRAC_PI_2;
+fn a_joint_whose_bends_agree_validates_and_a_fold_says_to_change_a_radius() {
+    let quarter = -core::f64::consts::FRAC_PI_2;
+    let ellipse = (
+        p(0.0, 0.5),
+        Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter)),
+    );
+    let circle = |share: f64, sweep| {
+        let radius = 0.25 * share;
+        let centre = p(1.0 - radius, 0.0);
         let arc = Arc2 {
-            centre: p(1.0 - r, 0.0),
-            radius: r,
-            sweep: quarter,
+            centre,
+            radius,
+            sweep,
         };
+        (radius, (p(1.0, 0.0), Segment::Arc(arc)))
+    };
+    let on = |share: f64| {
+        let (r, circle) = circle(share, quarter);
         RawLoop::new([
-            (
-                p(0.0, 0.5),
-                Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter)),
-            ),
-            (p(1.0, 0.0), Segment::Arc(arc)),
+            ellipse,
+            circle,
             (p(1.0 - r, -r), Segment::Line),
             (p(1.0 - r, -1.0), Segment::Line),
             (p(-1.0, -1.0), Segment::Line),
             (p(-1.0, 0.5), Segment::Line),
         ])
     };
-    for (lane, got) in numeric_lanes(&[run_on(1.0)]) {
+    let back = |share: f64| {
+        let (r, circle) = circle(share, -quarter);
+        RawLoop::new([
+            ellipse,
+            circle,
+            (p(1.0 - r, r), Segment::Line),
+            (p(0.0, 0.0), Segment::Line),
+        ])
+    };
+    for lp in [on(1.0), on(0.9), back(0.9)] {
+        for (lane, got) in numeric_lanes(&[lp]) {
+            assert!(got.is_ok(), "{lane}: {got:?}");
+        }
+    }
+    for (lane, got) in numeric_lanes(&[back(1.0)]) {
         let Err(refused @ ProfileError::MeetingUndecided { smooth: true, .. }) = got else {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
         assert!(
-            said.ends_with("or draw the two as one arc") && said.contains("join smoothly"),
+            said.contains("by at least a per cent") && said.contains("share a tangent"),
             "{said}"
         );
         for not in ["tighten", "both"] {
             assert!(!said.contains(not), "{said}");
         }
     }
-    for (lane, got) in numeric_lanes(&[run_on(0.9)]) {
-        assert!(got.is_ok(), "{lane}: {got:?}");
+}
+
+/// **However near the two bends are, and at any size, a smooth joint is a joint**:
+/// the ellipse's quarter 1 by `q` and the circle of a share of its end radius, from
+/// 1 cm to 10 m, and from an end radius of 40 ε, the circle's arc a quarter turn or as
+/// short as an arc may be. A circle that runs round to cross the quarter again is
+/// refused. One that stops 3 ε short of it is left undecided, and the refusal says that
+/// the two come near each other farther along.
+///
+/// Red where the two legs are halved by one share: a short second leg is then refused.
+#[test]
+fn a_smooth_joint_of_any_two_bends_validates_unless_its_arcs_cross_again() {
+    let quarter = -core::f64::consts::FRAC_PI_2;
+    let eps = Tol::witness().eps();
+    let joint = |size: f64, q: f64, radius: f64, sweep: f64| {
+        let far = 2.0 * size.max(1.0);
+        let ellipse = Segment::Ellipse(ellipse((0.0, 0.0), (size, size * q), quarter));
+        let centre = p(size - radius, 0.0);
+        let arc = Segment::Arc(Arc2 {
+            centre,
+            radius,
+            sweep,
+        });
+        let out = Vec2::new(sweep.cos(), sweep.sin());
+        RawLoop::new([
+            (p(0.0, size * q), ellipse),
+            (p(size, 0.0), arc),
+            (centre + out * radius, Segment::Line),
+            (centre + out * (radius + far), Segment::Line),
+            (p(far, -4.0 * far), Segment::Line),
+            (p(-far, -4.0 * far), Segment::Line),
+            (p(-far, size * q), Segment::Line),
+        ])
+    };
+    let sizes = [1e-2, 0.1, 1.0, 10.0].map(|size| (size, true));
+    let ends = [40.0, 150.0, 1_000.0, 1e4].map(|zeros| (zeros * eps, false));
+    let mut read = 0;
+    for (length, whole) in sizes.into_iter().chain(ends) {
+        for q in [0.9, 0.5, 0.1, 1e-3] {
+            // Of a given size, or of a given radius at its end.
+            let size = if whole { length } else { length / (q * q) };
+            if size > 1e3 {
+                continue;
+            }
+            for share in [0.5, 0.99, 1.0, 1.001, 1.1] {
+                let radius = size * q * q * share;
+                for long in [1.0, 0.3, 0.03, 3e-3, 3e-4] {
+                    let sweep = quarter * long;
+                    // One that bows by less is no arc, and refuses as that.
+                    if radius * (1.0 - (0.5 * sweep).cos()) < 10.5 * eps {
+                        continue;
+                    }
+                    read += 1;
+                    for (lane, got) in numeric_lanes(&[joint(size, q, radius, sweep)]) {
+                        let what = format!("{lane}, {size:e} by {q}, {radius:e} over {sweep}");
+                        assert!(got.is_ok(), "{what}: {got:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(read > 200, "{read} read");
+    // A circle's arc from the same corner, and lines round from its end to the start.
+    let round = |sweep: f64| {
+        let arc = Arc2 {
+            centre: p(0.55, 0.0),
+            radius: 0.45,
+            sweep,
+        };
+        let end = p(0.55 + 0.45 * sweep.cos(), 0.45 * sweep.sin());
+        let quarter = Segment::Ellipse(ellipse((0.0, 0.0), (1.0, 0.5), quarter));
+        let loops = RawLoop::new([
+            (p(0.0, 0.5), quarter),
+            (p(1.0, 0.0), Segment::Arc(arc)),
+            (end, Segment::Line),
+            (p(0.6, 1.0), Segment::Line),
+        ]);
+        (loops, end)
+    };
+    for (lane, got) in numeric_lanes(&[round(3.0 * quarter - 0.2).0]) {
+        let crosses = matches!(
+            got,
+            Err(ProfileError::NonSimple {
+                kind: ContactKind::Crossing,
+                ..
+            })
+        );
+        assert!(crosses, "{lane}: {got:?}");
+    }
+    // How far inside the ellipse the circle's arc ends, to first order.
+    let inside = |sweep: f64| {
+        let end = round(sweep).1;
+        (1.0 - end.x * end.x - 4.0 * end.y * end.y) / (2.0 * end.x).hypot(8.0 * end.y)
+    };
+    let (mut short, mut past) = (2.0 * quarter, 3.0 * quarter - 0.2);
+    for _ in 0..80 {
+        let mid = 0.5 * (short + past);
+        if inside(mid) > 3.0 * eps {
+            short = mid;
+        } else {
+            past = mid;
+        }
+    }
+    for (lane, got) in numeric_lanes(&[round(short).0]) {
+        let Err(refused @ ProfileError::MeetingUndecided { smooth: true, .. }) = got else {
+            panic!("{lane}: {got:?}");
+        };
+        let said = refused.to_string();
+        assert!(said.ends_with("keep them from meeting again"), "{said}");
     }
 }
 
@@ -1157,7 +1378,7 @@ fn a_smooth_joint_speaks_for_its_own_pair_alone() {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
-        assert!(!said.contains("join smoothly"), "{said}");
+        assert!(!said.contains("share a tangent"), "{said}");
     }
 }
 

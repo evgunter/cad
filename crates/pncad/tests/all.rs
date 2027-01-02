@@ -94,6 +94,7 @@ fn boolean_refusal_surface_kind(e: &BooleanError) -> Option<&'static str> {
                 SurfaceKind::Plane => "plane",
                 SurfaceKind::Cylinder => "cylinder",
                 SurfaceKind::Sphere => "sphere",
+                SurfaceKind::EllipticCylinder => "elliptic cylinder",
                 SurfaceKind::Spheroid => "spheroid",
                 SurfaceKind::Cone => "cone",
                 SurfaceKind::Torus => "torus",
@@ -387,6 +388,15 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<ClassifiedMargin>(margin);
             "face_closes"
         }
+        UnbuiltEnd::RoundMixedCorner {
+            vertex,
+            odd: OddEdge { edge, convexity },
+        } => {
+            named::<VertexKey>(vertex);
+            named::<EdgeKey>(edge);
+            named::<Convexity>(convexity);
+            "round_mixed_corner"
+        }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
             named::<ClassifiedMargin>(margin);
@@ -476,6 +486,22 @@ fn pair_miss_and_knife_refusal_are_matchable(
     (why, radius)
 }
 
+/// `Ungrown`'s reason: a blend that does not exist, or one the kernel's
+/// reading did not settle.
+fn ungrown_why_is_matchable(why: &UngrownWhy) -> &'static str {
+    match why {
+        UngrownWhy::Stops { stop, .. } => match stop {
+            GrowthEnd::BallDoesNotFit => "ball_does_not_fit",
+            GrowthEnd::ContactsMeet => "contacts_meet",
+            GrowthEnd::Headroom { .. } => "headroom",
+            GrowthEnd::FootRunsOut { .. } => "foot_runs_out",
+        },
+        UngrownWhy::ContactsMeet { .. } => "contacts_meet",
+        UngrownWhy::Folds { .. } => "folds",
+        UngrownWhy::Undecided { .. } => "undecided",
+    }
+}
+
 /// `BlendError::Escalated`'s decision: which question could not be
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
@@ -492,6 +518,11 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeEnd => "knife_end",
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
+        BlendDecision::ChamferRoom => "chamfer_room",
+        BlendDecision::ChamferForm => "chamfer_form",
+        BlendDecision::ContactsApart => "contacts_apart",
+        BlendDecision::SetbackRoom => "setback_room",
+        BlendDecision::SetbackFold => "setback_fold",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
@@ -814,6 +845,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         )
         .0,
         "kinds"
+    );
+
+    assert_eq!(
+        ungrown_why_is_matchable(&UngrownWhy::Folds {
+            margin: ClassifiedMargin {
+                predicate: BlendDecision::SpineRegularity.erased(),
+                reading: MarginDiag::value(-1e-3),
+                band,
+                sign: Sign::Negative,
+            },
+        }),
+        "folds"
     );
 
     // Declarable vs categorically undeclarable, off the same refusal.
@@ -1610,6 +1653,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         origins,
         coincidences,
         passed_over,
+        findings,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1641,6 +1685,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
     );
+    assert!(findings.is_empty(), "one box has no two solids");
 
     // "Not a second computation", as an equality rather than a claim.
     let again = mass_properties(&body, Tol::witness(), pinned_resolution(Tol::witness()))
@@ -3343,6 +3388,14 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     let doc = product_is(doc, &[copy]);
     let text = pncad::document::save(&doc, Tol::witness()).expect("the document saves");
     (doc, text, PartBody { body })
+}
+
+/// `name`, a part's, as `instance`'s copy names it: under its mark.
+fn marked(
+    instance: pncad::document::RecipeNodeId,
+    name: pncad::prelude::StableName,
+) -> pncad::prelude::StableName {
+    pncad::select::PlacedPart { instance }.marked(name)
 }
 
 /// A part's one body, whose one world copy is its product.
@@ -6322,9 +6375,8 @@ fn asm2a_spawn_probe(tag: &str) -> String {
 /// along the chart's x (the part spans 2, so the pair stays disjoint
 /// and the product is a clean two-solid gather).
 ///
-/// An instance's copy carries its part's product's names as they are,
-/// so the instance names the face by the part's own name; `body` is the
-/// part's body. The second's bundle is the mate and its
+/// An instance names the face by the part's own name under its mark;
+/// `body` is the part's body. The second's bundle is the mate and its
 /// values: its pose is solved from the first's, not stored.
 fn asm_r2a_mated_assembly(
     label: &str,
@@ -6350,13 +6402,13 @@ fn asm_r2a_mated_assembly(
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ids = vec![first, second];
-    // The part's face, read at the instance whose copy carries it. The
+    // The part's face, read at the instance that marks it. The
     // fixture's claim that the name it just built is a face is made
     // where the name is built.
     let plane = |at: pncad::document::RecipeNodeId| {
         let face = pncad::document::SitedFace::new(
             at,
-            pncad::document::FaceName::new(body.cap(CapEnd::Start))
+            pncad::document::FaceName::new(marked(at, body.cap(CapEnd::Start)))
                 .expect("the fixture names a face"),
         );
         Operand::Pose(Box::new(PoseDef::Plane { face: face.into() }))
@@ -6513,8 +6565,8 @@ fn asm_r2b_child_crossing_probe() {
     // carrying an authored crossing record (the wire subject).
     let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body);
     // The `outer` is this document's name for a face: the first
-    // instance's end cap, the part's own name, carried by that instance's copy.
-    let outer = FaceName::new((*face(CapEnd::End)).clone())
+    // instance's end cap, the part's own name under that instance's mark.
+    let outer = FaceName::new(marked(ids[0], body.cap(CapEnd::End)))
         .expect("a crossing's references are face names");
     let record = pncad::document::InterfaceRecord {
         crossings: vec![pncad::document::InterfaceCrossing::Mate {
@@ -8610,7 +8662,17 @@ mod the_hollowed_box_through_the_facade {
             node: blank,
             path: vec![RoleSeg::Cap(CapEnd::End)],
         };
-        let (doc, cup) = super::insert(doc, Node::shell(blank, super::len(0.125), vec![top]));
+        let (doc, cup) = super::insert(
+            doc,
+            Node::shell(
+                blank,
+                super::len(0.125),
+                Some(pncad::topo::Opening::of(
+                    [top],
+                    pncad::topo::OpeningMode::Flat,
+                )),
+            ),
+        );
         (doc, cup)
     }
 
@@ -8776,16 +8838,13 @@ fn d_shape(s: f64, tol: Tol) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .and_then(|c| c.line_to(Start, tol))
 }
 
-/// How far out the path door's arc read-back can tell a landing miss
-/// from its own rounding at the run's ε: `K·ε/(16·2⁻⁵²)` m, the scale at
-/// which the read-back's headroom (`profile::seg::resolution_headroom`,
-/// `LANDING_ULPS = 16`) reaches zero. Past it, an f64 landing cannot be
-/// read within the band's zero except by landing bit for bit (at 40 km
-/// one coordinate ulp is already `7.3·10⁻¹²`), and a definite miss is
-/// refused `ArcMissBelowSceneResolution`, the tripwire's honest verdict:
-/// about 2.8 km at ε 1e-12, 2.8·10⁶ m at the default 1e-9.
+/// How far out the path door's arc read-back calls a landing miss its own
+/// defect: the run's rounding reach. Past it, an f64 landing need not be
+/// read within the band's zero (at 40 km one coordinate ulp is already
+/// `7.3·10⁻¹²`), and a definite miss is refused
+/// `ArcMissBelowSceneResolution`.
 fn landing_reach(tol: Tol) -> f64 {
-    tol.k() * tol.eps() / (16.0 * f64::EPSILON)
+    tol.rounding_reach().get()
 }
 
 /// How far the unscaled [`d_shape`]'s start stands from the origin.

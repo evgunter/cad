@@ -2,10 +2,11 @@
 id: a-line-taken-as-the-cross-of-two-near-parallel-directions-tilts-by-a-roundoff-over-their-sine
 kind: issue
 title: A line taken as the cross of two directions tilts by a roundoff over their sine, in readers other than the two-line gap
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
+branch: oneround/near-parallel-lines
 ---
 
 
@@ -53,6 +54,24 @@ normal within the band of square to it.
 That is the reading alone. No body was found that reaches either site there, and
 none was looked for. Both take unit normals, so `UnitVec3::cross` serves them as
 it stands.
+
+**What the search missed**, found by the review of PR 11767 by reading, and not
+measured. The first is of the shape that was searched for.
+
+- `topo/src/shell.rs`, `walls_cross`: the line two moved walls' planes share is
+  the cross of their normals, and its point a quotient by the squared cross.
+  It decides `MovedWallsOverlap` and `MovedWallsBesideJoint`, just past
+  `MovedWallsTransversal`. The next to measure.
+- `topo/src/offset_axial.rs`: a sine as `√(1 − cos²)` decides
+  `OffsetAxialRead::Azimuth` near tangency.
+- `topo/src/solid_contain.rs`, a planar face's advance along a ray, a quotient by
+  the ray's cosine: two faces' crossings can be ordered by its rounding. It is
+  the lane of `oneround/solid-contain-quotients`'s.
+- Places, and no decision on the cross: `topo/src/offset_derive.rs` (a line's
+  shift over the squared sine), `topo/src/draft.rs` (the pivot over the squared
+  slope), `step-import/src/snap.rs` `two_planes`, `geom::Line::closest_params`.
+- `√(1 − c²)` as a sine: `geom-brep/src/extent.rs`, `least_draft.rs`,
+  `curve_pair/polish.rs` (`one_sided`), `pair_section/circle_torus.rs`.
 
 Not listed: a cross of directions that stand square or are read only for the
 cross's length (a tilt, whose rounding is a roundoff and no quotient), and test

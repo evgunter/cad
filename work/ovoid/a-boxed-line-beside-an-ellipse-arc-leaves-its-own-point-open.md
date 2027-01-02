@@ -2,9 +2,13 @@
 id: a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open
 kind: issue
 title: A boxed line's pair with an ellipse arc leaves a reading open at every width of box
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
+cost: H
+branch: ovoid/plane-instance
+closed: 2026-12-27
+pr: 11916
 ---
 
 Found when an ellipse arc's pair was put behind the profile's one question a pair
@@ -13,6 +17,8 @@ Found when an ellipse arc's pair was put behind the profile's one question a pai
 Half of the 2:1 ellipse, and the line from `(x, 0.5)` to `(x, 3)`, read at ε 1e-9
 with `x` in a box about 3, a metre clear of the arc, and about 0.5, where the line
 crosses it:
+
+At `Interval`:
 
 | the box's half width | `x` = 3 | `x` = 0.5 |
 |---|---|---|
@@ -23,9 +29,10 @@ What is open is a distance from 0 to the box's whole width (0.002 at 1e-3), at e
 width from 1e-8 up, so splitting the box does not close it short of about ε. Every
 member answers with nothing open.
 
-**What it costs.** No answer is wrong. But a sketch whose walls move cannot be
-certified over a box where a reading is left open, so one with an ellipse arc is
-refused where the same sketch with a circle's arc may not be. A line that crosses in
+**What it costs.** No answer of this pair is wrong. A reader at plain `Interval` cannot
+certify the box. **The drive could already**: it reads a leaf at `Sym<Interval>`, where an
+end's distance from itself is one expression less itself, and there the review of PR 11769
+read the pair clear with nothing open at 1e-6, 1e-3 and 0.1 before the change. A line that crosses in
 every member is refused as undecided and not as a crossing.
 
 **At `x` = 3, the point is the line's own end, read against the line.** `closed` offers
@@ -52,18 +59,18 @@ named: nothing is left open at `x` = 3 at any width in the table. `geom-brep` an
 - `a_closed_box_of_two_conics_answers_as_its_members` went red only under a cruder
   trial that told an end by its bounds, and passes with this one.
 
-**At `x` = 0.5 it is the root**, and another change. `Found::read_placed` reads the gap
-between the line's point at the root and the ellipse's (`MeetRead::PairGap`). They are
-one point, held as two boxes about it: 5e-8 apart at most for a half width of 1e-8, and
-0.005 for 1e-3. So the crossing refuses at every width above about ε. A root of both
-curves needs its place on each span and not a gap between the two. But that reading is
-also what backs the root where the arm's rounding could have missed, so it cannot only
-be dropped.
+**At `x` = 0.5 it is the root**, which is another change and a row of its own:
+[`a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes`](a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes.md).
 
 `two-ends-that-are-one-vertex-are-read-against-each-other` is the same want of a name,
 between two spans' ends.
 
-**Done when** the pair above leaves nothing open over each of those boxes, and the
-crossing is one over the narrow ones. The row is
-`crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`, which
-says *Not yet* of it.
+**Done when** the pair clear of the arc leaves nothing open over each of those boxes. The
+crossing was in this criterion, and moved to the row above. The row is
+`crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`.
+
+## Closed
+
+PR 11769: a span's end is itself, and is read against no span of its own. The row above
+asserts that the clear pair answers as its members do and leaves nothing open, at each of
+the six half widths.

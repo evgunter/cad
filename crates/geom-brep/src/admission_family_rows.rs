@@ -3,8 +3,8 @@
 //! inputs a diagonal apart, and holds the `f64` value within the
 //! admission floor of both ends of the enclosure (the geom-core README,
 //! "Float rounding"). Two crossing lines' gap is held against exact
-//! arithmetic instead ([`crossing_gap`]). The draws, the measure and the budget are the
-//! shared harness's ([`test_utils::admission`]); a change at a site moves
+//! arithmetic instead ([`crossing_gap`]). The draws, the measure and the
+//! budget are the shared harness's ([`test_utils::admission`]); a change at a site moves
 //! its row.
 //!
 //! Each family is drawn by the session-box door's own predicate
@@ -195,7 +195,8 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
 /// (axis `a`, radii `l0` and `l1`), circle at `q` (axis `b`, radius
 /// `l1`).
 fn circle_torus_meridian<T: geom_core::Decide>(circle: &geom::Circle<T>, d: &Draw) -> Vec<T> {
-    use crate::curve_face::circle_torus::{axes, meridian_deviation};
+    use crate::circle_distance::axes;
+    use crate::curve_face::circle_torus::meridian_deviation;
     // The torus's stored axis, lifted as its frame lifts it.
     let t_axis = UnitVec3::along(Vec3::new(d.a[0], d.a[1], d.a[2])).fixture_at(T::from_f64);
     let (major, minor) = (T::from_f64(d.lengths[0]), T::from_f64(d.lengths[1]));
@@ -264,6 +265,7 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
         cos: T::zero(),
         beta: T::one(),
         lever: geom_core::Lever::<T>::session_box(),
+        lean: None,
     };
     let cell = Cell {
         lo: 0.0,
@@ -431,7 +433,7 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     let kept: Radii = |[one, other, _]| [one, other];
     read("crossing_gap", walls, kept, crossing_gap);
     read("crossing_gap near parallel", walls, kept, |d| {
-        crossing_gap(&nearly_parallel(d, band().escalate() / floor().diagonal))
+        crossing_gap(&d.leaned(band().escalate() / floor().diagonal))
     });
 }
 
@@ -512,6 +514,7 @@ fn each_site_reads_its_exact_pose() {
             cos: at(0.0),
             beta: at(1.0),
             lever: geom_core::Lever::<T>::session_box(),
+            lean: None,
         };
         let cell = Cell {
             lo: 0.0,
@@ -560,11 +563,9 @@ fn each_site_reads_its_exact_pose() {
     );
     let lifted = circle.fixture_at(|f| f.fixture_at(iv), &geom_core::lift::Stated(iv));
     let z = UnitVec3::exact_z();
-    let a = crate::curve_face::circle_torus::axes(&circle, (Point3::origin(), z));
-    let b = crate::curve_face::circle_torus::axes(
-        &lifted,
-        (Point3::origin(), UnitVec3::<Interval>::exact_z()),
-    );
+    let a = crate::circle_distance::axes(&circle, (Point3::origin(), z));
+    let b =
+        crate::circle_distance::axes(&lifted, (Point3::origin(), UnitVec3::<Interval>::exact_z()));
     for (what, got, enclosed, want) in [
         ("axes tilt", a.tilt, b.tilt, 2.0),
         ("axes h0", a.h0, b.h0, 4.0),

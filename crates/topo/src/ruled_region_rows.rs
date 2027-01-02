@@ -95,6 +95,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -271,11 +272,12 @@ fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
 }
 
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
-    let (charted, surface) = on(&geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-    });
+    let (charted, surface) = on(&geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    )));
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -435,7 +437,9 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     // The fixture's loop bounds its window on the sense-false side.
     body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
         .unwrap();
-    let region = ruled_face_region(&body, face).unwrap().expect("a region");
+    let region = ruled_face_region(&body, face, b())
+        .unwrap()
+        .expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(
             region.contains(wall(0.8, z), b()),
@@ -548,10 +552,10 @@ fn foot(region: &RuledFaceRegion<f64>, p: Point3<f64>) -> QueryFoot<f64> {
 #[test]
 fn a_generator_through_the_apex_reaches_both_nappes() {
     let region = cone(vec![segment(1, on_cone(0.0, -1.0), on_cone(0.0, 2.0))], 2.0);
-    assert_eq!(region.reaches_nappe(on_cone(1.0, -0.5), b()), Ok(true));
-    assert_eq!(region.reaches_nappe(on_cone(1.0, 0.5), b()), Ok(true));
+    assert_eq!(region.reaches_nappe(false, b()), Ok(true));
+    assert_eq!(region.reaches_nappe(true, b()), Ok(true));
     let opening = cone(vec![segment(1, on_cone(0.0, 0.5), on_cone(0.0, 2.0))], 2.0);
-    assert_eq!(opening.reaches_nappe(on_cone(1.0, -0.5), b()), Ok(false));
+    assert_eq!(opening.reaches_nappe(false, b()), Ok(false));
 }
 
 /// **A generator meets a conic only on its own nappe.** The meridian
@@ -663,7 +667,7 @@ fn a_generator_from_the_apex_keeps_its_nappe() {
         ],
         2.0,
     );
-    assert_eq!(quarter.reaches_nappe(on_cone(0.7, -1.0), b()), Ok(false));
+    assert_eq!(quarter.reaches_nappe(false, b()), Ok(false));
     assert_eq!(quarter.contains(on_cone(0.7, -1.0), b()), Ok(Some(false)));
     assert_eq!(quarter.contains(on_cone(0.7, 1.0), b()), Ok(Some(true)));
 }
@@ -799,6 +803,7 @@ fn cone_window(
 ) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(surface);
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -814,10 +819,10 @@ fn cone_window(
 
 /// The cone of [`on_cone`], apex at the origin about `+z`.
 fn cone_z() -> geom::Surface<f64> {
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    ))
 }
 
 /// **A ruled face's answer about the band's zero depends on no chart
@@ -842,6 +847,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
         .map(|surface| {
             let (charted, surface) = on(surface);
             RuledFaceRegion {
+                stretched: None,
                 charted,
                 surface,
                 sense: geom_brep::FaceSense::ALONG,
@@ -871,34 +877,73 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
     agree("cone window", &cones, &cone_edge_queries(us, &ZERO_OFFSETS));
 }
 
-/// **Within the band of a cone's apex plane, the query's foot is the
-/// chart's**: a point beside the apex plane is as near one nappe as the
-/// other, and the chart names the nappe there (the opening one, the
-/// axis's), so the boundary pre-pass reads the chart's foot rather than
-/// the closed form's, which takes the nappe by the raw sign of the
-/// height. A point at `ρ = 3` beside the cone window, at heights
-/// `−5e-10`, `−1e-10`, `0` and `1e-10`, reads inside the window on every
-/// frame that charts the cone about `+z`; the closed form had read the
-/// two below the plane on the mirror nappe, outside. On the frame that
-/// flips the axis, the chart names the other nappe, and the same points
-/// read outside: the reading within that band is the chart's, by its
-/// axis.
+/// **A query whose height does not say its nappe is placed on neither**: a
+/// point beside a cone's apex plane is as near one nappe as the other, and
+/// the chart names one there by convention, the one its axis opens. Points at
+/// `ρ = 3` beside the cone window, at heights `−5e-10`, `−1e-10`, `0` and
+/// `1e-10`, are refused on every frame that charts the cone, whichever way its
+/// axis runs, and at `±2e-8` the height says the nappe and every frame answers
+/// alike: over the window inside it, and under the plane outside. Red if
+/// the nappe is read off the chart's foot.
 #[test]
-fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
+fn a_query_beside_a_cones_apex_plane_is_placed_by_its_own_height_alone() {
     let (us, vs) = ((0.4, 2.9), (1.0, 2.0));
     for (k, surface) in charts(&cone_z()).iter().enumerate() {
         let region = cone_window(surface, us, vs);
-        let opening = !geom::test_support::CHART_FRAMES[k].1;
         for u in [0.5f64, 1.65, 2.8] {
+            let read = |h| region.contains(Point3::new(3.0 * u.cos(), 3.0 * u.sin(), h), b());
             for h in [-5e-10, -1e-10, 0.0, 1e-10] {
-                let p = Point3::new(3.0 * u.cos(), 3.0 * u.sin(), h);
+                assert!(
+                    matches!(read(h), Err(RegionRefusal::Escalated(_))),
+                    "frame {k}, azimuth {u}, height {h:e}: {:?}",
+                    read(h)
+                );
+            }
+            for (h, inside) in [(2e-8, true), (-2e-8, false)] {
                 assert_eq!(
-                    region.contains(p, b()),
-                    Ok(Some(opening)),
+                    read(h),
+                    Ok(Some(inside)),
                     "frame {k}, azimuth {u}, height {h:e}"
                 );
             }
         }
+    }
+}
+
+/// **A query under the other nappe's ruling is not on it**: beside the apex of
+/// a square cone, nine tenths of the band's top under the apex plane, so that its
+/// height does not say its nappe, straight under a ruling of a quarter of the
+/// nappe over the plane, and farther than the band's top from that ruling and
+/// from the apex. Refused, whichever nappe the cone stores as its opening one. Red
+/// if the boundary is read at the chart's foot, which is on that ruling.
+#[test]
+fn a_query_under_the_other_nappes_ruling_is_not_on_it() {
+    let up = |u: f64, h: f64| Point3::new(h * u.cos(), h * u.sin(), h);
+    for opening in [true, false] {
+        let axis = z_axis() * if opening { 1.0 } else { -1.0 };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), axis, x_axis()),
+            geom::ConeSlope::fixture_half_angle(PI / 4.0),
+        ));
+        let (charted, surface) = on(&cone);
+        let region = RuledFaceRegion {
+            stretched: None,
+            charted,
+            surface,
+            sense: geom_brep::FaceSense::ALONG,
+            reach: reach_of(&surface, 2.0),
+            edges: vec![
+                segment(1, Point3::origin(), up(PI / 2.0, 1.0)),
+                rim(2, 1.0, 1.0, (0.0, PI / 2.0), false),
+                segment(3, up(0.0, 1.0), Point3::origin()),
+            ],
+        };
+        let h = 0.9 * b().escalate();
+        let got = region.contains(Point3::new(h, 0.0, -h), b());
+        assert!(
+            matches!(got, Err(RegionRefusal::Escalated(_))),
+            "stored on its opening nappe {opening}: {got:?}"
+        );
     }
 }
 
@@ -1673,7 +1718,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         ),
         (
             touching_parabola(7),
-            geom_brep::CompositeRead::PastTheBand.erased(),
+            geom_brep::CompositeRead::Turn.erased(),
         ),
     ] {
         // The curve stands off the wall, where its cover would clear it.
@@ -2367,11 +2412,11 @@ fn a_spline_ending_at_the_apex_keeps_its_nappe_and_one_through_it_does_not() {
             Ok(Some(true)),
             "{band:?}: in the face"
         );
-        for v in [1.0, -0.3] {
+        for opening in [true, false] {
             assert_eq!(
-                through.reaches_nappe(on_cone(0.3, v), band),
+                through.reaches_nappe(opening, band),
                 Ok(true),
-                "{band:?}: the nappe of {v}"
+                "{band:?}: the opening nappe {opening}"
             );
         }
     }
@@ -2880,6 +2925,7 @@ fn lifted(region: &RuledFaceRegion<f64>, scale: f64) -> RuledFaceRegion<geom_cor
         sense: region.sense,
         reach,
         edges,
+        stretched: None,
     }
 }
 
@@ -2957,4 +3003,131 @@ fn a_faces_region_keeps_the_side_of_each_point_it_placed() {
         );
     }
     assert!(joined > 0, "no point is joined to one kept");
+}
+
+/// The patch over `(u0, u1)` of the elliptic cylinder of semi-axes `a` and
+/// `b`, between two leaned rims: the wall and its region.
+fn oval_patch(
+    (a, b): (f64, f64),
+    (u0, u1): (f64, f64),
+    band: Band,
+) -> (geom::Surface<f64>, RuledFaceRegion<f64>) {
+    let wall = geom::Surface::EllipticCylinder {
+        frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+        section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+    };
+    // The rim `v = h + lean·cos u`, whose semi-diameters are its
+    // semi-axes.
+    let rim = |k, h: f64, lean: f64, forward| {
+        let long = Vec3::new(a, 0.0, lean);
+        let (x, y) = (long.normalize(), Vec3::new(0.0, 1.0, 0.0));
+        let ellipse = geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, h), x.cross(y), x),
+            geom_core::Size::fixture(long.norm()),
+            geom_core::Size::fixture(b),
+        );
+        edge(k, geom::Curve3::Ellipse(ellipse), (u0, u1), forward)
+    };
+    let end = |u: f64, v: f64| wall.eval(u, v);
+    let low = |u: f64| 0.5 * u.cos();
+    let mut edges = admitted(vec![
+        rim(1, 0.0, 0.5, true),
+        segment(2, end(u1, low(u1)), end(u1, 3.0 + low(u1))),
+        rim(3, 3.0, 0.5, false),
+        segment(4, end(u0, 3.0 + low(u0)), end(u0, low(u0))),
+    ]);
+    let round = geom_brep::RoundWall::of(&wall).unwrap();
+    let (charted, surface) = on(&round.cylinder());
+    let stretched = Stretched::of(round, &mut edges, band).expect("each edge has an image");
+    let region = RuledFaceRegion {
+        reach: reach_of(&surface, a.max(b)),
+        stretched: Some(stretched),
+        charted,
+        surface,
+        sense: geom_brep::FaceSense::ALONG,
+        edges,
+    };
+    (wall, region)
+}
+
+/// **A point within the band of an elliptic wall's edge is on that edge,
+/// read on the wall**, and one past the band is on its side of it: beside
+/// each ruling and each leaned rim of a quarter patch, whichever semi-axis
+/// is ten times the other. On the round image a step across the end of the
+/// longer axis is ten times its length.
+///
+/// Mutants: the boundary read at the image point, or on the image edge.
+#[test]
+fn an_elliptic_walls_edge_is_read_on_the_wall() {
+    let band = b;
+    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
+        let (wall, region) = oval_patch((a, b), (0.0, 0.5 * PI), band());
+        let end = |u: f64, v: f64| wall.eval(u, v);
+        // Beside the two rulings, by a length along the section, and beside
+        // the upper rim where it runs steepest, by one along the section too.
+        let steep = 0.45 * PI;
+        for (u0, v, into) in [
+            (0.0, 1.5, 1.0),
+            (0.5 * PI, 1.5, -1.0),
+            (steep, 3.0 + 0.5 * steep.cos(), -1.0),
+        ] {
+            let rate = wall.deriv_u(u0, v).norm();
+            let at = |d: f64| end(u0 + into * d / rate, v);
+            for d in [0.0, 0.5e-9, -0.5e-9] {
+                let got = region.contains(at(d), band());
+                assert!(
+                    matches!(got, Ok(None)),
+                    "({a}, {b}) at {u0}, {d:e}: {got:?}"
+                );
+            }
+            for d in [1e-3, -1e-3] {
+                let got = region.contains(at(d), band());
+                assert!(
+                    matches!(got, Ok(Some(side)) if side == (d > 0.0)),
+                    "({a}, {b}) at {u0}, {d:e}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A point beside one already placed on an elliptic wall is joined to it**:
+/// the points placed are the wall's, and the path between two runs on the
+/// round image. A point in a patch and the grid round it are asked beside each
+/// other, whichever semi-axis is ten times the other; the ones above it have a
+/// parallel clear of its edges, which a path runs. It answers its own
+/// side; and beside a point placed on the wrong side it answers that side
+/// where the path is taken, which is how this row sees that one is.
+///
+/// Mutant: a placed point read as one of the image, which is off the image's
+/// leg, so no path is taken.
+#[test]
+fn a_point_is_joined_to_a_placed_one_on_an_oval() {
+    use crate::region::Placed;
+    use crate::stands::Strict;
+    let band = b();
+    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
+        let (wall, region) = oval_patch((a, b), (0.3, 1.2), band);
+        let points = [0.1, 0.7, 1.35].map(|u| [1.5, 4.5].map(|v| wall.eval(u, v)));
+        let sides = points.as_flattened().iter().map(|&at| {
+            let got = region.contains(at, band);
+            assert!(matches!(got, Ok(Some(_))), "({a}, {b}) {at:?}: {got:?}");
+            (at, got == Ok(Some(true)))
+        });
+        let sides: Vec<_> = sides.collect();
+        assert_eq!(sides.iter().filter(|(_, inside)| *inside).count(), 1);
+        let mut joined = 0;
+        for (i, &(p, inside)) in sides.iter().enumerate() {
+            let beside = |at, told| {
+                let side = Strict::of_inside(told);
+                region.contains_beside(p, &[Placed { at, side }], band)
+            };
+            for &(at, placed) in sides[..i].iter().chain(&sides[i + 1..]) {
+                let got = beside(at, placed);
+                assert_eq!(got, Ok(Some(inside)), "({a}, {b}) {p:?} beside {at:?}");
+                joined += usize::from(beside(at, !placed) != got);
+            }
+        }
+        assert!(joined > 0, "({a}, {b}): {joined} joined");
+    }
 }

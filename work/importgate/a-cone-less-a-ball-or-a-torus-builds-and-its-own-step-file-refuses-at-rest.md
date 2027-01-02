@@ -2,8 +2,9 @@
 id: a-cone-less-a-ball-or-a-torus-builds-and-its-own-step-file-refuses-at-rest
 kind: issue
 title: Some cones less a ball or a torus build, and refuse at rest when their own STEP file is read back
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -38,10 +39,30 @@ The digits here are rounded. The exact cases are `draw ball 21 60 26`,
 `draw ball 21 60 54` and `draw torus 21 40 4` of `probes.patch`, on
 `importgate/review-conic-cut-cones`.
 
-Not traced. The native body passes the gate that the imported one fails, so
-what differs is a number that import re-derives, or which corner and rays the
-gate reads first. `a-thin-parabola-slice-builds-at-1e-6-and-its-own-step-file-refuses-at-rest`
-is a neighbour with another verdict, and nothing shows one cause.
+## Cause
+
+Neither a number that import re-derives nor the order of the reading, as this
+row first guessed: the two bodies are alike, and are asked different
+questions. The cut leaves two solids, the cone's tip and its base. Import's
+gate (`topo::finish_assembled`) runs the census between them, and the
+Boolean's own (`topo::finish`) does not
+(`work/reachhold/boolean-door-runs-the-census-over-its-result.md`): asked by
+the census, the native body gets the same finding.
+
+The corner is the tip's, the cone's apex. The base's wall lies on that same
+cone and stops short of its apex, so every ray from there has both its roots
+of the cone at its own start, and the ray's cone arm
+(`crates/topo/src/solid_contain.rs`) set each ray aside for them without
+asking whether the face holds the apex. It asks now. The same held of any
+point query at the apex of a frustum. Two solids whose extents stand apart
+were never asked, so a cone cut by a slab came back.
+
+A cone severed by a slanted slab is still refused on import, by another
+finding: a curved face of one solid is within reach of the other
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+
+`a-thin-parabola-slice-builds-at-1e-6-and-its-own-step-file-refuses-at-rest`
+is the same difference between the gates, with another reading behind it.
 
 ## Done when
 

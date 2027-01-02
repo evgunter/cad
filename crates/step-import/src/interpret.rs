@@ -110,6 +110,18 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
+        /// How far an edge runs round a recognized kind past one whole turn, in
+        /// metres along it: Zero keeps the kind, whose chart has one period to
+        /// image the edge on.
+        RecognizedPeriod,
+        /// Whether an edge's printed points fix a plane: the farthest that any
+        /// stands off the line from its start to the farthest,
+        /// read at the file's band. Only apart fixes one.
+        PrintedPlane,
+        /// Whether an edge's printed plane, put through its built start, holds
+        /// its built end: the end's distance off it, read at the run's band.
+        /// Zero keeps the plane; otherwise it is leaned to hold both.
+        PrintedPlaneAtTheEnd,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
         RecognizedResidual,
@@ -324,6 +336,13 @@ impl FileBand {
         self.run_eps
     }
 
+    /// Whether healing that moved a surface by at most `by` metres may have
+    /// moved it past the run's ε, so that the surface no longer reads at the
+    /// run's band as the file's own numbers do.
+    pub(crate) fn moves(self, by: f64) -> bool {
+        by.is_nan() || by > self.run_eps
+    }
+
     /// The band itself, for a kernel reading that takes one.
     pub(crate) fn band(self) -> Band {
         self.band
@@ -333,7 +352,13 @@ impl FileBand {
     /// decision `name`. A gap the band cannot read (a non-finite gap) is
     /// [`Read::InBand`]: nothing is decided from it.
     pub(crate) fn read(self, name: Reading, gap: f64) -> Read {
-        match k_stats::decide(name, Margin::of(gap.abs()), self.band) {
+        Self::read_at(name, gap, self.band)
+    }
+
+    /// [`Self::read`] at `band`: the run's own, for a reading that chooses
+    /// a form by whether it holds as it will be built.
+    pub(crate) fn read_at(name: Reading, gap: f64, band: Band) -> Read {
+        match k_stats::decide(name, Margin::of(gap.abs()), band) {
             Ok(sign) if sign.is_zero() => Read::Zero,
             Ok(_) => Read::Apart,
             Err(_) => Read::InBand,
@@ -442,6 +467,60 @@ impl FileBand {
                 },
             )
         })
+    }
+
+    /// **The cylinder a conic sweeps**, stated by the file at `id`: minted
+    /// by the kernel's door for a cylinder over a conic on the file's band.
+    ///
+    /// **A circle, written as one or as an ellipse whose semi-axes the file
+    /// states equal**, sweeps a wall that is circular or elliptic as that
+    /// door reads it ([`geom::Surface::swept_from_conic`]): square to its
+    /// plane it is a circular cylinder, and leaned by so little that the
+    /// circle still rises by at most half of ε along it, one that the wall
+    /// leaves by the square of that rise over four radii.
+    ///
+    /// **Any other ellipse's is elliptic**, however nearly round
+    /// ([`geom::Surface::elliptic_from_conic`]). A circular stand-in may
+    /// leave it by up to a quarter of ε, and the edges of the faces on it
+    /// are not read here, so nothing shows that the stand-in holds them.
+    ///
+    /// The file may draw the conic anywhere along the wall, so the point that
+    /// its axis is held at is brought into the session box, as a stated
+    /// cylinder's is ([`geom_core::stored_point`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::LengthUnread`] where the vector runs in the conic's
+    /// plane, as far as the band tells: the swept strip has no width there.
+    pub(crate) fn swept_wall(
+        self,
+        id: u64,
+        conic: &dyn geom::Conic<f64>,
+        along: geom_core::UnitVec3<f64>,
+    ) -> Result<geom::Surface<f64>, crate::StepImportError> {
+        const WHAT: &str = "the narrow half-width of an extruded conic's wall, which must be \
+                            positive: the extrusion runs along the conic's own plane";
+        let (a, b) = conic.semi_axes();
+        // The file's own two numbers, compared as it states them.
+        let door = if a == b {
+            geom::Surface::swept_from_conic
+        } else {
+            geom::Surface::elliptic_from_conic
+        };
+        let swept = door(conic, along, geom_core::SizeRole::Computed, self.band);
+        let mut wall = swept.map_err(|_| {
+            let lean = conic.axis().dot(along.get()).abs();
+            self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
+        })?;
+        if let geom::Surface::Cylinder { frame, .. }
+        | geom::Surface::EllipticCylinder { frame, .. } = &mut wall
+        {
+            *frame = frame.with_origin(geom_core::stored_point::of_line(
+                frame.origin(),
+                frame.axis(),
+            ));
+        }
+        Ok(wall)
     }
 
     /// **A torus's radii**, the file's numbers at `id` in metres, minted as the
@@ -679,6 +758,10 @@ pub enum AgreesAt {
     /// none is known, or the built edge runs out behind the printed one,
     /// which is its shape.
     NotOffered,
+    /// The miss is what is proved of the distance, and no ε_in is offered:
+    /// the printed curve leaves the edge that its two vertices bound, past one
+    /// of them or the other way round a loop.
+    LeavesItsEnds,
 }
 
 /// **What a miss with an ε_in is told in place of**, the edges read after it
@@ -847,7 +930,10 @@ pub enum Refusal {
 fn at_least(agrees_at: AgreesAt) -> &'static str {
     match agrees_at {
         AgreesAt::TheMiss => "",
-        AgreesAt::Found { .. } | AgreesAt::AsLongAsTheEdge | AgreesAt::NotOffered => "at least ",
+        AgreesAt::Found { .. }
+        | AgreesAt::AsLongAsTheEdge
+        | AgreesAt::NotOffered
+        | AgreesAt::LeavesItsEnds => "at least ",
     }
 }
 
@@ -864,6 +950,20 @@ impl Refusal {
                 ..
             }
         )
+    }
+
+    /// The distance of such a miss, and what is said of the ε_in that reads
+    /// it as one.
+    pub(crate) fn printed_miss(&self) -> Option<(f64, AgreesAt)> {
+        match *self {
+            Self::EvidenceMiss {
+                miss, agrees_at, ..
+            }
+            | Self::MissInBand {
+                miss, agrees_at, ..
+            } if self.is_printed_miss() => Some((miss, agrees_at)),
+            _ => None,
+        }
     }
 
     /// The ε_in found for a miss, and what it stands before
@@ -1096,6 +1196,11 @@ impl Refusal {
                          the miss as one would reach the edge's own length"
                     ),
                     AgreesAt::NotOffered => format!("Recourse: {lever}"),
+                    AgreesAt::LeavesItsEnds => format!(
+                        "The printed curve runs past one of the edge's two vertices, or the other \
+                         way round between them. Recourse: {lever} with a curve that stays between \
+                         them"
+                    ),
                 }
             }
             Self::Ambiguous {

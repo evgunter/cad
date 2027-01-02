@@ -1,10 +1,10 @@
 ---
 id: reanchor-does-not-extend-a-spline-carrier-the-wall-would-carry
 kind: issue
-title: replace_face's re-anchor refuses ReanchorPastCarrierEnd where an edge's spline carrier ends at the moved face even though the wall surface extends past it
+title: A chamfered nut's flat cannot be moved outward alone: an edge's spline carrier ends at the moved face, though the wall runs on past it
 status: open
 opened: 2026-10-06
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -43,3 +43,16 @@ shell offsets inward); filed so the refusal is not read as the wall's
 limit.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+- 2026-12-29 (`shell/open-conic-offset`, from a review of PR 12078) — **P1,
+  from P3: ordinary parts meet it.** A plane that cuts a cone in a parabola
+  or a hyperbola makes an edge whose carrier is a spline as long as the edge
+  and no longer. So a move that lengthens such an edge beside the moved face
+  refuses `ReanchorPastCarrierEnd`, where before it refused as an open
+  conic. Two bodies: one flat of a chamfered hex prism moved outward alone
+  by 0.03 or 0.05, whose two neighbours must each grow their hyperbola; and
+  a frustum cut by `x = 0.3` and `z = 0.2`, its `x` face moved by −0.05. The
+  same moves inward build. The arc is the plane × cone section's own, so it
+  can be minted again at any length
+  (`geom_brep::OpenConicSection::arc_beside`), as an edge of the moved face
+  is.

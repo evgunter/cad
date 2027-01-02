@@ -47,8 +47,13 @@ Of 2,100 drawn documents (five to seven wedges, then a slab), **21 that were
 named on 2026-12-26 at 00:42 UTC refuse so at 3dffda8e3f0**: 14, 136, 263, 314,
 359, 480, 514, 763, 775, 803, 899, 940, 1095, 1369, 1404, 1485, 1711, 1845, 1892,
 1971 and 2070. The same 21 do on PR 11263's branch. In the same time 13 that
-refused came to be named. Whether the names that the 21 had before were the right
-ones was not read.
+refused came to be named.
+
+**The refusal replaced a right name in all 21.** Each was cut down to the three or
+four wedges that still refuse, and its table read on the parent of b906677a050
+(f1fd798af82). The finished body has one vertex at the point: the last wedge's corner and both
+of the pinched member's run together there. The name was the `Merged` set of
+those three, each once, which is what N3 asks for.
 
 ## Not the row beside it
 
@@ -56,11 +61,14 @@ ones was not read.
 vertices from two members, brought together by a joined floor, and another
 message. Here the two vertices are of one member, no floor is needed, and it is
 `descended` itself that refuses: the fold's name for the finished vertex cites
-neither of them. Why it does not is not traced.
+neither of them. By reading,
+and not traced: the fold names that vertex from c's corner alone, so `descended`
+is left with none of `a + b`'s two, where the one finished vertex is both.
 
 ## Done when
 
 Both documents are named in all six orders, with one table, and the 21 too.
 
-Driver `names.rs`, its documents and the script `red2.py`:
+Drivers `names.rs` and `pinch.rs`, their documents, and the scripts `red2.py` and
+`rd3.py`:
 `probe/ring-stack/` on `boxfinish/ring-probe-face-names`.

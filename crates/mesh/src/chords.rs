@@ -471,7 +471,7 @@ fn carrier_count(
         // rational-walled body's seam edges read back rational,
         // so this gate is what makes the face bound reachable).
         Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
-        // An edge on a periodic cubic is read on its clamped view
+        // An edge on a periodic spline is read on its clamped view
         // over the edge's span (`EdgeCurve::carrier`), the arm
         // above; the loop itself is no edge's reading.
         Curve3::Periodic(_) => {
@@ -1559,14 +1559,17 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
-                        turn_step(cone_grid_step(
-                            delta,
-                            *slope,
-                            cone_face_rho_max(body, s.face, *slope).unwrap(),
-                        )),
-                        f64::INFINITY,
-                    ),
+                    (Reads::ChartRows { .. }, geom::Surface::Cone(cone)) => {
+                        let slope = cone.slope();
+                        (
+                            turn_step(cone_grid_step(
+                                delta,
+                                slope,
+                                cone_face_rho_max(body, s.face, cone).unwrap(),
+                            )),
+                            f64::INFINITY,
+                        )
+                    }
                     (Reads::ChartRows { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }

@@ -10,9 +10,6 @@
 //! with the edge: [`carried_record`] says which record follows which
 //! move, and [`reauthor`] draws one again between an edge's moved ends.
 
-// census-origin: crates/topo/src/offset_axial.rs (a record drawn again
-// between moved ends, and the turn it keeps)
-
 use geom::Curve3;
 use geom_brep::{EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, MappedCurve};
 use geom_core::k_stats::decide;
@@ -155,6 +152,14 @@ pub(crate) fn restate<T: geom_core::SpanLocate>(
 /// **An intrinsic description's witness follows its edge's range**: pinned
 /// to the middle of `carrier` over `(t0, t1)`, the one rule for a crossing's
 /// selector and a tangent pair's witness. The other forms hold none.
+///
+/// A shared row's images stay as they are, not placed again over the new
+/// range ([`geom_brep::EdgeCurveSpec::placed`]). The planar and draft doors
+/// move lines alone, whose rows have no turn to choose, and the general door
+/// states a moved wall's row as a witness. No body of the axial door holds a
+/// row that turns: its smooth rims are latitudes of coaxial walls, whose
+/// curvatures differ by one amount all the way round, so each is certified as
+/// a tangency and states no row.
 pub(crate) fn repin<T: geom_core::SpanLocate>(
     spec: &mut EdgeDescriptionSpec<T>,
     (carrier, t0, t1): (&geom::Curve3<T>, T, T),
@@ -169,6 +174,30 @@ pub(crate) fn repin<T: geom_core::SpanLocate>(
         EdgeDescriptionSpec::OnPair { .. }
         | EdgeDescriptionSpec::Chart { .. }
         | EdgeDescriptionSpec::Scaffold(_) => {}
+    }
+}
+
+/// **What a reader of an edge on `carrier` over `span` reads**, before the
+/// edge is made: what [`geom_brep::EdgeCurve::carrier`] hands of it after
+/// ([`geom_brep::reading_of`]), a loop's clamped view over the span, and any
+/// other carrier as it is. The edge itself is stated on `carrier`, never on this.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::CarrierLaneUnsupported`] for a loop with no view over
+/// the span.
+pub(crate) fn as_read<T: Decide>(
+    edge: EdgeKey,
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> Result<std::borrow::Cow<'_, Curve3<T>>, ReplaceFaceError<T>> {
+    match geom_brep::reading_of(carrier, span) {
+        Ok(None) => Ok(std::borrow::Cow::Borrowed(carrier)),
+        Ok(Some(view)) => Ok(std::borrow::Cow::Owned(view)),
+        Err(_) => Err(ReplaceFaceError::CarrierLaneUnsupported {
+            edge,
+            what: "its closed spline has no clamped spline over the moved edge",
+        }),
     }
 }
 
@@ -199,7 +228,8 @@ pub(crate) fn re_ask_on_pair<T: Decide>(
     declared: impl FnOnce() -> Result<Option<MappedCurve<T>>, ReplaceFaceError<T>>,
     band: Band,
 ) -> Result<EdgeDescriptionSpec<T>, ReplaceFaceError<T>> {
-    let read = geom_brep::reask_pair(surfaces, carrier, (t0, t1), reach, None, band)
+    let carrier = as_read(edge, carrier, (t0, t1))?;
+    let read = geom_brep::reask_pair(surfaces, &carrier, (t0, t1), reach, None, band)
         .map_err(|refusal| pair_refusal(edge, refusal))?;
     Ok(match read {
         EdgeDescriptionSpec::OnPair { pair, .. } => EdgeDescriptionSpec::OnPair {
@@ -227,7 +257,8 @@ pub(crate) fn re_ask_chart<T: Decide>(
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Option<EdgeDescriptionSpec<T>>, ReplaceFaceError<T>> {
-    geom_brep::reask_chart(surfaces, carrier, (t0, t1), reach, band)
+    let carrier = as_read(edge, carrier, (t0, t1))?;
+    geom_brep::reask_chart(surfaces, &carrier, (t0, t1), reach, band)
         .map_err(|refusal| pair_refusal(edge, refusal))
 }
 

@@ -35,8 +35,10 @@ cusp, on circles that nearly touch from inside, run within ε of each other for
 0.03 to 0.33 m and cross in it. `seg` reads the crossing at its place. The pose
 offers that crossing beside the joint, and the pair refuses, or its meeting names
 the crossing in `took_in`
-(`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found meeting"). A caller
-excuses a shared vertex only where its meeting took in nothing.
+(`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found meeting").
+Validation's pass excuses a shared vertex whose meeting took in a crossing, since the two
+are certified within the zero of each other all the way to it, and refuses one that took
+in an end or a touch (`crates/profile/src/meeting.rs`, `read`).
 
 ## Who is wrong because of what is left
 
@@ -99,7 +101,8 @@ spans first stand clear:
 
 - the same: the cusp validates, as
   `a_tangent_cusp_on_near_concentric_carriers_validates_its_long_stretch` does;
-- different: it is refused as a crossing;
+- different: they cross inside it. Where they part by no more than ε before that it is the
+  corner's own, and validates (`profile::meeting::read`); else it is refused as a crossing;
 - not decided: it says so, and that refuses.
 
 `Parting` (PR 10332) may already hold the second half, its ends and sides. The

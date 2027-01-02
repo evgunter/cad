@@ -184,13 +184,13 @@ re-posed.
 How far along another candidate lies has one type, `solved::Reach`, which
 every such reading takes. It is a bound, so only a margin's term reads its
 number. A place with no other candidate has none, which is not a reach of
-zero: over a bound no margin is proved zero. It may shrink with the box, so
-a refusal under it is final only where the reading alone is undecided. A
-reading over a reach is one decision over both its ends: `Margin::within` and
-`either_way` for a sign, which is undecided alone on either side of the band;
-`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
-against the rest, which is so on that sign's side only. Those two leave the
-answer on the record and not the sign.
+zero: over a bound no margin is proved zero. A
+reading over a reach is one decision over both its ends (`Margin::within`,
+`either_way`), whatever is asked: a sign, or a claim
+(`k_stats::decide_bound_reaching`). A smaller box has a shorter reach and draws
+its place anew, anywhere within this one. So a refusal under a reach is final
+only where every reading within it leaves the question open: in one side of the
+band, and for a claim in the side past its bound.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form
@@ -443,6 +443,76 @@ A gate holds this outside the crate, on bare `f64::EPSILON` and on
 `running`'s charges, in production code. Each site it allows carries a
 marker with its class and reason, and a marker whose site has gone must
 go. A test reads the unit roundoff as its oracle, and is not scanned.
+
+### What an enclosure lets a reader claim
+
+A reader claims only what is true of every value an enclosure holds. An
+enclosure of one value, met with an exact value, is certainly below it,
+certainly above it, or holds it. Where it holds it the reader says
+neither, and takes the claim that stands wherever in the enclosure the
+value is. An enclosure is met as it is: not widened, not replaced by a
+count of roundings, and not flattened to one outward `f64` bound. A hull
+of many values is not an enclosure of one, and is never read as one.
+
+Today's means, in the embedding certificate's walk (`topo::injective`),
+which meets the lines and ends that a body stores with the exact sides of
+the cells it cuts:
+
+- *A boundary line against a cell's side.* The line is on the side where
+  no value of it lies inside the cell and its bound nearest the cell is
+  the side. The cell holds none of the face where every value of the
+  line is at or past the cell's far side, away from the face, an edge
+  of the line certainly runs beside some of the cell, for longer than
+  its joint and that of an edge facing it concede together, and no line
+  that faces it may stand between the two. Where any value may lie
+  inside, it is a line in the cell, read as its enclosure.
+  The walk cuts a cell at a line's near bound, so that all but the
+  enclosure itself is read with the line on its side.
+- *A cell at a vertex.* A joint concedes what lies inside its vertex's
+  enclosure along both axes of the chart, and nothing that runs past it
+  along either. So a cell that lies whole inside a vertex's joint
+  enclosure is read at that vertex, by the joint concession: the two
+  faces meet in it at most where the joint already concedes that they
+  do. Both edges end at the vertex and the partner face holds it, by
+  key; the partner's cell is its part at that vertex; and the enclosure
+  holds one vertex's joint, no wider than the joint concedes. A corner
+  of two lines whose box is a joint's stands for its vertex in a cell of
+  any length: the cell is read out to both lines' far bounds, so nothing
+  of the face goes unread, and what is conceded is a crossing no deeper
+  than ε, as it is of two exact lines.
+- *An edge two faces share, near its end.* The two faces meet at most
+  where the edge possibly runs. A cell names the edge where it certainly
+  runs. Past that, up to the end's far bound, a cell names it only where
+  the cell's run along the edge, and whatever the edge's line cuts off
+  the cell, lie inside the end vertex's joint enclosure, and what is read
+  along the edge holds past any
+  end: where the edge is itself the whole line or circle its chart line
+  is the image of. A meeting inside the joint's enclosure is the joint's
+  own concession; one past it is never excused as the shared edge. An
+  end enclosed wider than a joint concedes puts the face in every cell
+  the end may lie in, and names nothing there.
+- *How deep the walk goes* is counted in the cuts taken to make a cell,
+  whatever share of the face the cell is.
+
+*Not yet* read this way, each with its row:
+
+- on a face that spans a whole turn with no seam, a line in the strip by
+  which the window's end overlaps its start is read at both ends, and
+  whether that is sound is not shown
+  ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
+- the ask of an edge's cover allows a few roundings at each end
+  (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
+- a line in a sphere's re-posed chart is a hull, and is read as one
+  line's enclosure, though part of its edge may run
+  through the cell ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
+- on a sphere, a box that ends a few roundings to either side of a pole's
+  latitude is read as ending at the pole, and boxes of one meridian a few
+  roundings apart as one; on a spindle's sheet, a face a few roundings
+  past an apex's latitude is read as short of it (`chart_slack`;
+  [row](../../work/oneround/on-canonical-sheet-reads-a-pole-slivers-boxes-past-the-pole-through-chart-slack.md));
+- a curve's side that stops a few roundings short of its edge's end is
+  read on to it (`misses_by_a_rounding`;
+  [row](../../work/embedchart/a-curve-sides-end-is-run-on-to-its-edges-by-a-count-of-ulps.md)).
 
 ### Where an iteration stops
 

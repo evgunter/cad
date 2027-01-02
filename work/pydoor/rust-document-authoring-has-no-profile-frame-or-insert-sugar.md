@@ -97,3 +97,11 @@ own name, the binder's first index), in the spelling the scenes have:
   it, but `Recording::tol` is crate-private, so a helper that takes the
   recording and needs the tolerance (`corner_frame`, an evaluation, a
   selection) takes both.
+
+- 2026-12-29 (LOFTMATCH, `springs`): a sweep along a screw is
+  `Node::Sweep { section, motion: SweepMotion::Screw { stance:
+  ScrewStance::Beside { axis }, climb, extent: ScrewExtent::Turns(turns) } }`,
+  and its axis, the sketch's own `y`, is `Pose2Def::moved(SketchAxis::Y,
+  [zero, zero], zero)` with three zeros written out. Python has
+  `Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")),
+  climb, turns))` (`document` in `demos/tour/src/springs.rs`).

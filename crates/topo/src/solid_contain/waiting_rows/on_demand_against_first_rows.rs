@@ -79,34 +79,37 @@ fn cylinder<T: Decide + crate::props::AtRestPolicy>(radius: T, top: T, tol: Tol)
     body
 }
 
-/// What one ray came to: its side, or the fault's kind and its text.
-type Came = Result<Option<Strict>, (&'static str, String)>;
+/// What one ray came to: the side its reader takes from it, or the fault's
+/// kind and its text.
+type Came = Result<Strict, (&'static str, String)>;
 
-/// The ray along `d` from `start` on its line through `q`, every place
-/// read before the count where `first`.
+/// A ray's fault, as its kind and its text.
+fn text(f: RayFault<PointInSolidError>) -> (&'static str, String) {
+    let kind = match f {
+        RayFault::Graze => "graze",
+        RayFault::Unread => "unread",
+        RayFault::Unsettled => "unsettled",
+        RayFault::InBand(_) => "in band",
+        RayFault::Blocked(_) => "blocked",
+        RayFault::Fatal(_) => "fatal",
+    };
+    (kind, format!("{f:?}"))
+}
+
+/// The count of the ray along `d` from `start` on its line through `q`, every
+/// place read before it where `first`.
 fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
     body: &Body<T>,
     (q, d, start): ([f64; 3], [f64; 3], f64),
     rows: RayRows<N>,
     first: bool,
     band: Band,
-) -> Came {
+) -> Result<Option<Strict>, (&'static str, String)> {
     let [x, y, z] = q.map(T::from_f64);
     let q = Point3::new(x, y, z);
     let [x, y, z] = d.map(T::from_f64);
     let d = UnitVec3::along(Vec3::new(x, y, z));
     let sel = SolidFaces::of_body(body).expect("the faces select");
-    let text = |f: RayFault<PointInSolidError>| {
-        let kind = match f {
-            RayFault::Graze => "graze",
-            RayFault::Unread => "unread",
-            RayFault::Unsettled => "unsettled",
-            RayFault::InBand(_) => "in band",
-            RayFault::Blocked(_) => "blocked",
-            RayFault::Fatal(_) => "fatal",
-        };
-        (kind, format!("{f:?}"))
-    };
     let geos: Vec<_> = sel
         .faces()
         .iter()
@@ -131,9 +134,10 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
             .read_every_place(|at, place| place.read(at, rows, band))
             .map_err(text)?;
     }
+    let along = OnSurfaces::new(body, geom::Line { origin: q, dir: d });
     crossings
         .first_count_as(
-            rows.order(),
+            (rows.order(), &along),
             band,
             RayHit::count,
             |at, place| place.read(at, rows, band),
@@ -296,12 +300,22 @@ struct Tally {
 
 fn kind(c: &Came) -> String {
     match c {
-        Ok(side) => format!("{side:?}"),
+        Ok(side) => format!("Ok({side:?})"),
         Err((kind, _)) => (*kind).to_owned(),
     }
 }
 
+/// `body`, or the complement of its material where `without`.
+fn posed<T: Decide>(body: Body<T>, without: bool) -> Body<T> {
+    if without { body.reverted() } else { body }
+}
+
 /// Reads one ray, every place first or on demand.
+///
+/// **A count that sums to nothing says what its reader makes of it.** A
+/// point's ray then joins its start to infinity, and reads the side there
+/// ([`missed_side`]). An aimed one starts beyond the body, so it has said
+/// nothing, and is set aside ([`crate::side_reader::side_at_infinity`]).
 fn one_way<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     ray: ([f64; 3], [f64; 3], f64),
@@ -309,11 +323,17 @@ fn one_way<T: Decide + crate::props::AtRestPolicy>(
     first: bool,
     band: Band,
 ) -> Came {
-    if schedule {
-        came(body, ray, SCHEDULE_ROWS, first, band)
-    } else {
-        came(body, ray, AIMED_ROWS, first, band)
+    if !schedule {
+        let nothing = || ("nothing said", String::new());
+        return came(body, ray, AIMED_ROWS, first, band)?.ok_or_else(nothing);
     }
+    came(body, ray, SCHEDULE_ROWS, first, band)?.map_or_else(
+        || {
+            let sel = SolidFaces::of_body(body).expect("the faces select");
+            missed_side(&sel, band, Tol::witness(), &QueryInfinity::new()).map_err(text)
+        },
+        Ok,
+    )
 }
 
 /// Reads one ray both ways, tallied against the truth.
@@ -374,7 +394,7 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
                 let got = tally(t, body, (q, d, start), schedule, band);
                 if let Ok(side) = got {
                     t.judged += 1;
-                    if (side == Some(Strict::In)) != inside {
+                    if (side == Strict::In) != inside {
                         t.wrong += 1;
                         let places = if truth {
                             format!("{stations:?} {turn:?}")
@@ -455,7 +475,7 @@ fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
             continue;
         }
         match one_way(&body, (q, [ray.x, ray.y, ray.z], 0.0), false, false, band) {
-            Ok(side) if (side == Some(Strict::In)) == inside => answers += 1,
+            Ok(side) if (side == Strict::In) == inside => answers += 1,
             Ok(side) => {
                 wrong += 1;
                 println!("WRONG {side:?} from {q:?} along {ray:?}, {lean:e} off the edge");
@@ -592,6 +612,10 @@ fn read_members<T: Decide + crate::props::AtRestPolicy>(
 /// reading every place first reads, where that reads one.
 /// Members are held to the body's exact side, and beside a box that leaves
 /// nothing open to their own reading by the same ray, a refusal counted.
+///
+/// Every other pair of bodies is read as the complement of its material, whose
+/// side at infinity is `In`. *Breaks if* a count that sums to nothing is taken
+/// for `Out`.
 #[test]
 fn a_side_read_over_a_box_is_every_members() {
     let tol = Tol::witness();
@@ -599,14 +623,15 @@ fn a_side_read_over_a_box_is_every_members() {
     let eps = band.zero();
     let mut rng = fuzz::start("on_demand_boxes");
     let (mut l, mut c) = (Tally::default(), Tally::default());
-    for _ in 0..fuzz::scaled(10) {
+    for round in 0..fuzz::scaled(10) {
+        let without = round % 2 == 1;
         let half = halves::<5>(&mut rng, eps);
         let turn = match rng.below(2) {
             0 => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             _ => any_turn(&mut rng),
         };
         boxes(MIDDLE, half, |stations| {
-            let body = ell(stations, turn, tol);
+            let body = posed(ell(stations, turn, tol), without);
             for k in 0..12 {
                 let schedule = k % 3 != 0;
                 let start = if schedule { 0.0 } else { -8.0 };
@@ -619,13 +644,14 @@ fn a_side_read_over_a_box_is_every_members() {
                 };
                 let members: Vec<_> = (0..4)
                     .map(|_| ell(member(&mut rng, MIDDLE, half), turn, tol))
+                    .map(|one| posed(one, without))
                     .collect();
                 read_members(&mut l, &body, &members, ((q, d, start), schedule), band);
                 for _ in 0..12 {
                     let (inside, off) = in_ell(member(&mut rng, MIDDLE, half), turn, from);
                     if off > 20.0 * eps {
                         l.judged += 1;
-                        l.wrong += usize::from((side == Some(Strict::In)) != inside);
+                        l.wrong += usize::from((side == Strict::In) != (inside != without));
                     }
                 }
             }
@@ -633,7 +659,7 @@ fn a_side_read_over_a_box_is_every_members() {
         let half = halves::<2>(&mut rng, eps);
         let middle = [1.0, 0.9];
         boxes(middle, half, |[r, h]| {
-            let body = cylinder(r, h, tol);
+            let body = posed(cylinder(r, h, tol), without);
             for k in 0..12 {
                 let schedule = k % 3 != 0;
                 let start = if schedule { 0.0 } else { -8.0 };
@@ -646,7 +672,7 @@ fn a_side_read_over_a_box_is_every_members() {
                 };
                 let members: Vec<_> = (0..4)
                     .map(|_| member(&mut rng, middle, half))
-                    .map(|[r, h]| cylinder(r, h, tol))
+                    .map(|[r, h]| posed(cylinder(r, h, tol), without))
                     .collect();
                 read_members(&mut c, &body, &members, ((q, d, start), schedule), band);
                 for _ in 0..12 {
@@ -654,7 +680,7 @@ fn a_side_read_over_a_box_is_every_members() {
                     let (inside, off) = in_drum((mr, mh), from);
                     if off > 20.0 * eps {
                         c.judged += 1;
-                        c.wrong += usize::from((side == Some(Strict::In)) != inside);
+                        c.wrong += usize::from((side == Strict::In) != (inside != without));
                     }
                 }
             }
@@ -673,12 +699,46 @@ fn a_side_read_over_a_box_is_every_members() {
             "{t:?} {}",
             fuzz::replay()
         );
-        let sides = |k: &str| k.matches("Some(").count() + k.matches("None").count();
+        let sides = |k: &str| k.matches("Ok(").count();
         assert!(
             !t.kinds.keys().any(|k| sides(k) == 2),
             "two sides: {t:?} {}",
             fuzz::replay()
         );
+    }
+}
+
+/// **A box orders what its member orders**: a ray that enters a drum a hair
+/// inside its wall and leaves by its top, 20 mm either way. Each count turns
+/// at the first of the two, over the drum and over its complement.
+#[test]
+fn a_box_orders_a_shallow_entry_and_a_wide_exit_as_its_member_does() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let q = [
+        1.000_060_526_166_151,
+        -0.000_174_418_696_686_181_34,
+        -0.060_089_653_059_455_07,
+    ];
+    let d = [
+        -0.000_304_442_154_653_577_9,
+        0.000_877_312_920_544_579_5,
+        0.999_999_568_818_414,
+    ];
+    let ray = (q, d, 0.0);
+    for (without, side) in [(false, Strict::Out), (true, Strict::In)] {
+        let member = posed(cylinder(1.0, 0.9, tol), without);
+        let counted = came(&member, ray, SCHEDULE_ROWS, false, band);
+        assert_eq!(counted, Ok(Some(side)));
+        assert_eq!(one_way(&member, ray, true, false, band), Ok(side));
+        boxes([1.0, 0.9], [0.0, 0.02], |[r, h]| {
+            let over = posed(cylinder(r, h, tol), without);
+            let frame = Bracket::open();
+            let counted = came(&over, ray, SCHEDULE_ROWS, false, band);
+            assert_eq!(counted, Ok(Some(side)));
+            assert_eq!(one_way(&over, ray, true, false, band), Ok(side));
+            assert!(frame.finish().escalations.is_empty());
+        });
     }
 }
 
@@ -712,16 +772,15 @@ fn past_a_corner(rng: &mut Rng, [w, v, e, d, h]: Stations<f64>, eps: f64) -> [[f
     [[at[0], at[1], at[2] + z], [ray.x, ray.y, ray.z]]
 }
 
-/// What `ray`, an aimed one, comes to over the L whose station `moves` lies
-/// within `half` of its place in `at`, with whether it leaves something open.
+/// What `ray`, an aimed one, comes to over the L whose stations lie within
+/// `half` of their places in `at`, with whether it leaves something open.
 fn over_one(
     at: Stations<f64>,
-    (moves, half): (usize, f64),
+    half: Stations<f64>,
     ray: ([f64; 3], [f64; 3], f64),
 ) -> (Came, bool) {
     let tol = Tol::witness();
-    let halves = core::array::from_fn(|k| if k == moves { half } else { 0.0 });
-    boxes(at, halves, |stations| {
+    boxes(at, half, |stations| {
         let over = ell(stations, LEVEL, tol);
         let frame = Bracket::open();
         let read = one_way(&over, ray, false, false, Band::linear(tol).unwrap());
@@ -736,63 +795,84 @@ fn at_one(at: Stations<f64>, ray: ([f64; 3], [f64; 3], f64)) -> Came {
     one_way(&ell(at, LEVEL, tol), ray, false, false, band)
 }
 
-/// A ray by a corner of a plate, the plate's stations and the station that a
-/// box moves, by how much.
-type ByACorner = (Stations<f64>, (usize, f64), ([f64; 3], [f64; 3], f64));
-
-/// A ray out of the notch of a plate 16 ε thick, beside its corner at
-/// `(0.4, 1.2)`: at 17 ε the corner is in band of it, and at 16 ε not.
-fn by_a_rising_corner(eps: f64) -> ByACorner {
-    let d = Vec3::new(1e4, 8.0, -9.0).normalize();
-    let at = [0.4 - 1.67 * eps, 1.2 + 1.53 * eps, 4.5 * eps];
-    (
-        [1.0, 0.4, 0.5, 1.2, 16.0 * eps],
-        (4, eps),
-        (at, [d.x, d.y, d.z], -8.0),
-    )
+/// A ray by the outer corner of a plate 25 ε thick, on whose place in `x` it
+/// turns whether the corner stops it: at `2 ε` it does, and at `8 ε` not.
+fn by_the_outer_corner(x: f64, eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3], f64)) {
+    let at = [
+        1.0 - 4.451_138_1 * eps,
+        0.5 + 0.408_892_1 * eps,
+        23.283_915_28 * eps,
+    ];
+    let d = [
+        0.000_264_242_701_225_100_3,
+        0.999_999_617_635_485_2,
+        -0.000_833_609_428_090_835_6,
+    ];
+    ([1.0 + x * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
 }
 
-/// **A box is not read past a corner that stops the ray at a member**: a ray
-/// beside a corner of a thin plate, over a box of the plate one station wide.
-/// At some member the corner stops the ray before the count turns, so the box
-/// must not answer with nothing left open. Red where the waiting end leaves out
-/// a crossing of its faces: the first one's by the height, the second's by the
-/// notch.
+/// A ray by the inner corner of a plate 14 ε thick: its place off the corner
+/// and its direction, the plate's stations' half widths, and a member's place
+/// in them, all but the direction in ε.
+type ByTheInnerCorner = ([f64; 3], [f64; 3], Stations<f64>, Stations<f64>);
+
+/// **A box is not read past a corner that stops the ray at a member**: the
+/// corner is in band of the ray there before the count turns, so the box must
+/// not answer with nothing left open. Red where the waiting end leaves out
+/// the crossings of its faces; at the second pose, of the second alone.
 #[test]
 fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
     let eps = Tol::witness().eps();
-    let along_y = Vec3::new(8.0, 1e4, 4.0).normalize();
-    let by_the_notch = (
-        [1.0, 0.4, 0.5, 1.2, 14.0 * eps],
-        (1, 2.0 * eps),
+    let mut poses = Vec::new();
+    let inner: [ByTheInnerCorner; 2] = [
         (
-            [0.4 - 11.02 * eps, 1.2 - 0.91 * eps, 2.35 * eps],
-            [along_y.x, along_y.y, along_y.z],
-            -8.0,
+            [1.196_832_5, -6.693_567_9, 15.130_964_2],
+            [
+                0.995_563_136_423_730_8,
+                0.024_438_321_567_827_784,
+                0.090_866_989_787_773_84,
+            ],
+            [8.0, 0.0, 1.0, 0.0, 3.0],
+            [-3.933_723_6, 0.0, -1.0, 0.0, 3.0],
         ),
-    );
-    for (what, (plate, (moves, half), ray), by) in [
-        ("a height", by_a_rising_corner(eps), 1.0),
-        ("the notch's wall", by_the_notch, 0.0),
-    ] {
-        let mut stops = plate;
-        stops[moves] += by * half;
-        let member = at_one(stops, ray);
-        assert!(member.is_err(), "{what}: {member:?}");
-        let (read, open) = over_one(plate, (moves, half), ray);
-        assert!(read.is_err() || open, "{what}: {read:?}");
+        (
+            [8.354_954_9, -5.576_819_4, 14.969_328_7],
+            [
+                0.999_999_938_924_487_4,
+                0.000_104_184_992_882_040_9,
+                0.000_333_611_313_973_741_04,
+            ],
+            [4.0, 1.0, 4.0, 8.0, 0.0],
+            [4.0, -0.400_731_8, -2.106_323_6, 8.0, 0.0],
+        ),
+    ];
+    for ([x, y, z], d, half, off) in inner {
+        let mut middle = MIDDLE;
+        middle[4] = 14.0 * eps;
+        let ray = ([0.4 + x * eps, 0.5 + y * eps, z * eps], d, -8.0);
+        let member = core::array::from_fn(|k| middle[k] + off[k] * eps);
+        poses.push((middle, half.map(|h| h * eps), member, ray));
+    }
+    let (middle, ray) = by_the_outer_corner(2.0, eps);
+    let (stops, _) = by_the_outer_corner(0.0, eps);
+    poses.push((middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], stops, ray));
+    for (middle, half, member, ray) in poses {
+        let member = at_one(member, ray);
+        assert!(member.is_err(), "{member:?} by {ray:?}");
+        let (read, open) = over_one(middle, half, ray);
+        assert!(read.is_err() || open, "{read:?} by {ray:?}");
     }
 }
 
-/// **A narrower box about the same corner answers**, with nothing open: it is
-/// the member that the box above holds, and no caution of the walk's own,
-/// that keeps that box from answering.
+/// **A box as wide, clear of the same corner, reads as its member does**, with
+/// nothing open: it is the member that the last box above holds, and no
+/// caution of the walk's own, that keeps that box from answering.
 #[test]
-fn a_narrower_box_by_the_same_corner_answers() {
+fn a_box_clear_of_the_same_corner_leaves_nothing_open() {
     let eps = Tol::witness().eps();
-    let (plate, (moves, half), ray) = by_a_rising_corner(eps);
-    let read = over_one(plate, (moves, 0.01 * half), ray);
-    assert_eq!(read, (Ok(Some(Strict::Out)), false));
+    let (middle, ray) = by_the_outer_corner(8.0, eps);
+    let read = over_one(middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], ray);
+    assert_eq!(read, (at_one(middle, ray), false));
 }
 
 /// **One ray by a corner of a thin plate, read over a box, is every

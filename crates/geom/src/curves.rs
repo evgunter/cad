@@ -89,7 +89,7 @@ pub use on_carrier::{
     level_clearance,
 };
 pub use periodic_nurbs::{
-    PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
+    PeriodicError, PeriodicNurbs3, PeriodicViewError, interpolate_periodic_columns,
 };
 pub use projection::{Projection2, Projection3, ProjectionRun2, ProjectionRun3};
 
@@ -219,7 +219,7 @@ pub enum Curve3<T: Real> {
     /// see the enum docs on the `Copy` loss).
     Nurbs(Arc<NurbsCurve3<T>>),
 
-    /// **The periodic cubic**: a closed C² cubic spline with no start
+    /// **The periodic spline**: a closed spline with no start
     /// and a period, as a circle has ([`PeriodicNurbs3`]). A closed
     /// fitted section loop is one. It is a kind of its own and not a
     /// [`Curve3::Nurbs`] with a flag: its knots and control points are
@@ -256,9 +256,11 @@ impl<T: SpanLocate> Curve3<T> {
     /// **Whether `other` is this carrier by content**: one kind, and
     /// every value that states it one plain constant
     /// ([`SpanLocate::plain_constant`]) equal to its counterpart. Exact,
-    /// not margined: it answers whether two carriers are one stated
-    /// value, as a restatement verbatim makes them (a split's two
-    /// children), never whether two statements describe one locus. A
+    /// not margined: it answers whether two carriers store one
+    /// value, never whether two statements describe one locus. The rows
+    /// that compare two carriers read it, and no operation does: whether two
+    /// edges are pieces of one curve is asked of their statement
+    /// (`geom_brep::StatedCurve`). A
     /// value carrying anything beyond its constant (an interval wider
     /// than a point, a derivative, a symbol) answers no.
     #[must_use]
@@ -319,6 +321,24 @@ impl<T: Real> Curve3<T> {
                 | Self::Periodic(_),
                 _,
             ) => false,
+        }
+    }
+
+    /// **Whether `other` stores this carrier's numbers, each read by
+    /// `same`**: every number that a reading of it can come from. That is
+    /// [`Self::same_content_by`] with what the content leaves out as stated
+    /// by the rest: a frame's second axis ([`Frame::same_numbers_by`]) and a
+    /// loop's openings ([`PeriodicNurbs3::same_numbers_by`]).
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (Self::Circle(c), Self::Circle(k)) => Conic::same_numbers_by(c, k, &same),
+            (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_numbers_by(e, k, &same),
+            (Self::Spiric { frame: f, .. }, Self::Spiric { frame: g, .. }) => {
+                self.same_content_by(other, &same) && f.same_numbers_by(g, same)
+            }
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_numbers_by(m, same),
+            _ => self.same_content_by(other, same),
         }
     }
 }
@@ -752,7 +772,7 @@ pub enum CurveData<'a, T: Real> {
     Analytic(crate::AnalyticData<T, CurveDatum>),
     /// A spline net, unread.
     Nurbs(&'a Arc<NurbsCurve3<T>>),
-    /// A periodic cubic, unread.
+    /// A periodic spline, unread.
     Periodic(&'a Arc<PeriodicNurbs3<T>>),
 }
 
@@ -1185,7 +1205,7 @@ impl<T: Real> Curve3<T> {
 
     /// **The carrier's period, where its parameter repeats**: a circle's
     /// and an ellipse's ([`Circle::period`], [`Ellipse::period`]) and a
-    /// spiric oval's ([`spiric_period`]) and a periodic cubic's
+    /// spiric oval's ([`spiric_period`]) and a periodic spline's
     /// ([`PeriodicNurbs3::period`]), each kind's own statement; a line
     /// and a clamped spline do not repeat (`None`).
     /// Matched exhaustively over the kinds. A renaming by whole periods,
@@ -1232,7 +1252,7 @@ impl<T: Real> Curve3<T> {
         }
     }
 
-    /// **The carrier read as a periodic cubic**: its own
+    /// **The carrier read as a periodic spline**: its own
     /// [`PeriodicNurbs3`], `None` for every other kind.
     #[must_use]
     pub fn as_periodic(&self) -> Option<&PeriodicNurbs3<T>> {
@@ -1247,7 +1267,7 @@ impl<T: Real> Curve3<T> {
     }
 
     /// **The net that holds a whole spline carrier**: a clamped spline's
-    /// own, and a periodic cubic's base opening
+    /// own, and a periodic spline's base opening
     /// ([`PeriodicNurbs3::whole_loop`]), whose hull holds the whole
     /// loop. `None` for the closed forms. For a reading that depends on
     /// neither a span nor the parameter; a reader of a span asks
@@ -1693,7 +1713,7 @@ impl<T: Real> Curve3<T> {
     /// it); a spiric flips its axis, its `u_ref` and its offset, the
     /// two spellings its docs name as one oval in opposite senses; a
     /// NURBS reverses its net onto its negated knots
-    /// ([`NurbsCurve3::reversed`]); a periodic cubic is the same data
+    /// ([`NurbsCurve3::reversed`]); a periodic spline is the same data
     /// read back ([`PeriodicNurbs3::reversed`]).
     ///
     /// Total, and no arm rounds a number it stores: applied twice it gives
@@ -1987,14 +2007,14 @@ pub fn spiric_radial<T: Real>(major: T, minor: T, offset: T, c: T) -> (T, T) {
 
 impl<T: SpanLocate> Curve3<T> {
     /// **The clamped net a reader of the span `(t0, t1)` reads**: a
-    /// clamped spline's own net, whatever the span; a periodic cubic's
+    /// clamped spline's own net, whatever the span; a periodic spline's
     /// clamped view over the span ([`PeriodicNurbs3::clamped_view`]),
     /// whose interior knots are simple. `None` for the closed forms,
     /// which have no net.
     ///
     /// # Errors
     ///
-    /// [`PeriodicViewError`] where a periodic cubic has no view over the
+    /// [`PeriodicViewError`] where a periodic spline has no view over the
     /// span, an end that is no single point among them.
     pub fn clamped_net(
         &self,
