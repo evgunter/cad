@@ -535,11 +535,9 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// beside it. A plane face's cover is the convex hull of its
     /// boundary's edge covers, each holding its stored ends
     /// ([`crate::cover::face_cover`]: a plane bounds no region whole), so
-    /// it holds every stored vertex by its construction, to rounding. The
-    /// hold is decided on the nearest distance charged that rounding
-    /// ([`crate::cover::holds_points`]), so a vertex it definitely does
-    /// not hold is missed by the exact distance: the cover's own bug, a
-    /// panic, naming the face. Every other kind is met with its surface's cover (a
+    /// it holds every stored vertex by its construction. A vertex it
+    /// definitely does not hold ([`crate::cover::holds_points`]) is the
+    /// cover's own bug, a panic, naming the face. Every other kind is met with its surface's cover (a
     /// cylinder's wall, a cone's frustum, a sphere's, a torus's or a
     /// net's), which a stored vertex off its face's surface is outside:
     /// input a body can carry, which tier 3's check 2 refuses, typed.
@@ -591,7 +589,7 @@ fn built_apart<R>(build: impl FnOnce() -> R) -> R {
 /// **`built`'s cover where it holds `points`**, the stored vertices of `face`
 /// on `surface` ([`WedgeReach`]'s cover read): `None` where it does not,
 /// and a panic where the cover is a plane face's, which holds them by
-/// its construction, to the rounding the hold is charged.
+/// its construction.
 fn held<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     surface: Option<&Surface<T>>,
@@ -606,8 +604,7 @@ fn held<T: geom_brep::ScalarLanes>(
     assert!(
         !matches!(surface, Some(Surface::Plane { .. })),
         "{}: its plane face's cover, the convex hull of its boundary's edge covers each \
-         holding its stored ends, does not hold a stored vertex of the face, past the \
-         rounding its distance is charged",
+         holding its stored ends, does not hold a stored vertex of the face",
         EntityId::Face(face)
     );
     None
@@ -1276,16 +1273,10 @@ mod wedge_reach_rows {
     /// as a suite row): a brick 0.3 × 0.7 × 1.1 at an odd offset from the
     /// origin, 1 to 100 and 800 (a brick at an offset of 1e3 or more stands
     /// past the session box, and its first edge is refused at
-    /// certification, so it cannot be built; the far offsets' witness is
-    /// filed, `work/topo/a-far-bricks-cover-rounding-witness-stands-past-the-session-box.md`),
+    /// certification, so it cannot be built),
     /// every edge's bound from above read through the
-    /// public doors at ε 1e-6, 1e-9 and 1e-12. The hold is decided on
-    /// the nearest distance charged its rounding ([`crate::cover::holds_points`]),
-    /// which grows with the offset. No vertex reads definitely off its
-    /// cover, and every edge has a bound from above. The uncharged miss
-    /// (the plane's cover read as missing a vertex by rounding, and the
-    /// reader's panic) was witnessed at an offset of 1e6 and ε 1e-12, past
-    /// the box; this row no longer reaches it, and the filed row holds it.
+    /// public doors at ε 1e-6, 1e-9 and 1e-12. No vertex reads definitely
+    /// off its cover, and every edge has a bound from above.
     #[test]
     fn a_far_bricks_plane_covers_hold_their_vertices() {
         let tol = Tol::witness();
