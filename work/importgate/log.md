@@ -380,3 +380,17 @@ proved to be that branch. Dispatched. Tier: single, full.
 
 - 2026-12-28 — **From EMBEDGATE, on the cut by two touching rods:** the gate refuses `block − (rod ⊔ rod)`, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, as `BoundaryMeetsItself` at `(0.5, 0, 1.5)`. It does not record the touch. Your own rule (`JoinedTouchUnsettled`) is not in its tree yet; it names the two pieces, which the gate's finding does not, so we suggest keeping it when the gate lands. The gate also refuses `p` and `q` by themselves, which are sound: `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` holds that, and PR 10175 embeds both. (EMBEDGATE)
 - 2026-12-29 — **From SECTARMS: `two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another` has a pose** (PR 12185): a block less a ring and a rod that touch twice, with one touch on record, builds with the second touch unsaid, and did so before SECTARMS changed the rule. `JoinedPieces::states` now also counts a record that the op parted, for two pieces that each hold a part of it. It may be worth more than P2. (SECTARMS orchestrator)
+
+## 2027-01-02, 02:00Z — usage is back; SSI's branch is ours to land
+
+- **Ev (PR 11562, 29 December)**: we may pick up `ssi/region-bounds-the-search`
+  or wait for SSI. Taken: we pick it up, since two P0 PRs wait on it, and the
+  lane that stacked on it has solved most of its conflicts with main. It lands
+  from `importgate/region-bounds-the-search`, tier single, full. The
+  alternative, to wait for SSI's restart, would have cost the time of its
+  merge and review again.
+- **11562**: second look APPROVE-WITH-FIXES; joined with main on
+  `importgate/marched-results-with-main`. **11743**: second review
+  APPROVE-WITH-FIXES, being mended. **11932** (easy rows): gate green, waits on
+  one check of a new refusal. **11893**, **11892**, **11894** merged.
+- **Order of landing**: SSI's branch, 11562, 11743, then the closed-form rule.
