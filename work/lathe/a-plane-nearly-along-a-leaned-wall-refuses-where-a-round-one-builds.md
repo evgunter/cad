@@ -63,6 +63,17 @@ A block with a side along the wall meets the same readings.
   obround refuse a box edge through a seam vertex there too, in all four
   operations, whose twin could not be built to compare.
 
+- At ε 1.37e-12, a disc of radius 1 and depth 2 leaned by a slope of 1e-3 to 4e-3
+  and turned, and a box turned with it: one box of the six at each of 1e-3, 3e-3
+  and 4e-3 refuses all three operations with
+  `ResultInvalid` on `ChartIncidence::EllipticCylinder`, 0 to 1.4e-12 or 1.9e-12.
+  The edge's height on the wall is `h + P·cos u + Q·sin u` with `P` and `Q` as
+  long as the section, 850 m and 1,500 m, whose rounding an enclosure of the edge
+  carries, however short the edge. The round post tilted alike builds at 1e-3 and
+  refuses at the other two (`DescriptionUncertified`, 1.9e-12). To repeat at 3e-3:
+  the lean toward 0.4 radians, the box `(-0.3, 1) × (-0.4, 0.7) × (0.6, 1.5)`, and
+  both turned by 1.1 about `(0.3, -0.7, 0.5)`, then moved by `(0.2, 0.3, 0.1)`.
+
 ## Done when
 
 The poses of the table build where the round post's do, or each that does not

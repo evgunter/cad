@@ -237,3 +237,12 @@ Left, and why the row stays open:
 Asked of three poses whose edge dips past the band beside its recorded
 overlap: no operation there leaves such a record. `union` and `subtract`
 join the two, and a `⊔` reports the pose and holds no record.
+
+**Drawn pairs, with edge–face records among them** (SPLITDOOR, 2027-01-02, on
+main of that day). Two straight bars, one sunk through the other, touching at
+edges alone with no vertex inside, every touch on record: 1,000 drawn at each ε,
+half-widths from 100ε up to a metre. Of the 1,000, 999 and 669 that built at
+1e-6, 1e-9 and 1.37e-12, none passes. Four at 1.37e-12 refuse as undecided, and
+every other as an interference. The drawing test is `probe_drawn` on the branch
+`splitdoor/edge-m-9`. Four such pairs are rows in
+`crates/topo/src/census/edge_records.rs`.
