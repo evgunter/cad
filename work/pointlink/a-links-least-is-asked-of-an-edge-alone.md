@@ -2,10 +2,13 @@
 id: a-links-least-is-asked-of-an-edge-alone
 kind: issue
 title: A link's least along a segment is asked of an edge's link alone, and is built for a vertex's too
-status: dispatched
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2027-01-02
+branch: pointlink/an-edges-least
+pr: 12523
 ---
 
 
@@ -71,3 +74,21 @@ with its halves and whether it is a seam, and the gathering of lost places in a 
 roots and `past_lost_roots`' terms for them. Two planes, one line and their nearest points stay. The risk is the
 derivative at an end where the segment starts on the edge, which the same candidates feed: hold it by a draw of old against
 new at an edge, by values, records and slopes.
+
+## Closed (2027-01-02)
+
+`Link::on_edge` gives an `EdgeLink` (`crates/topo/src/link/edge.rs`), which alone has `lowest_on`; a vertex's link has no
+such door, so both faults above have no place left. The candidates are the ends, each plane's crossing, the line's nearest
+point and the two roots of each pair of planes. `past_lost_roots` answers for the planes and the line.
+
+Old against new, by a draw at edges (turns from 0.05 to 6.0 and beside a quarter and a half turn, segments at, beside and
+across the faces, the edge and the bisectors), 12,000 segments at two seeds: the PR's body has the table.
+
+- **Values**: at `f64` within 2.5e-16. Over boxes no member is missed, and none that was settled stands open.
+- **Records**: 274 of 12,000 `f64` readings, 838 of 6,000 boxes at a boxed edge and 621 of 6,000 at an exact one that
+  stood open are settled.
+- **Slopes**: at `Dual<f64>` 45 of 12,000 differ, at a kink or on the boundary within the band.
+- **What is worse**: 14 boxes of 12,000 stand farther under the least, and 2 refuse where they answered
+  (`an-edges-least-reads-a-root-wider-than-its-segment`). Over `Dual<Interval>` a slope at a segment's end within the band
+  of a face is left out in more boxes than before, 82 where 58 were, by a fault that stood
+  (`a-links-offset-on-its-boundary-is-no-enclosure-of-the-signed-offset`): the readings that went had widened it to cover.

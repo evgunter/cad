@@ -4677,6 +4677,8 @@ impl<T: Decide> Link<T> {
     /// **The link at a point `p` inside the line edge `e` of `body`**:
     /// the edge's two faces, each a half-plane about the edge's line.
     /// `p` is the caller's to place strictly inside the edge.
+    /// It comes with the edge's line, and so can be asked its least along a
+    /// segment ([`EdgeLink::lowest_on`]).
     ///
     /// # Errors
     ///

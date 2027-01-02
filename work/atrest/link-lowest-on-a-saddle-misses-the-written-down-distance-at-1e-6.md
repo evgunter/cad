@@ -2,10 +2,13 @@
 id: link-lowest-on-a-saddle-misses-the-written-down-distance-at-1e-6
 kind: issue
 title: link's lowest_on over a saddle misses the written-down distance by 3e-5 to 3e-4 on three fuzz seeds, one at the default ε
-status: open
+status: closed
 opened: 2026-10-29
 priority: P2
 cost: M
+closed: 2027-01-02
+branch: pointlink/an-edges-least
+pr: 12523
 ---
 
 
@@ -50,3 +53,9 @@ saddle's lowest on `(0.20499, -0.61401, 0.18795)`–`(-0.14204, 0.94118,
 2.8e-4. Pin the seeds as deterministic rows beside the fix, which is
 either in the `lowest_on` reading of a saddle or in the oracle's
 written-down value.
+
+## Closed (2027-01-02)
+
+A saddle has no least to miss: `lowest_on` is a door of an edge's link alone (`EdgeLink`, `crates/topo/src/link/edge.rs`),
+and the row that drew these seeds, `offset_and_lowest_on_meet_the_written_down_distance`, asks it at a ridge and a trough.
+Which of the two was wrong at a saddle was not looked for.
