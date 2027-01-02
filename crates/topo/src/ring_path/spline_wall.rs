@@ -8,8 +8,8 @@
 //! wall's two paths. An iso curve is the de Boor collapse of the wall's
 //! net ([`geom_brep::interior_iso_u`]), exact in ℝ, so a piece lies on
 //! the wall and its meeting with a loop arc that lies on the wall within
-//! the band ([`super::SplineArc`]) is a meeting in space, which the
-//! curve-pair table reads ([`super::spline_crossings`]).
+//! the band ([`super::CertifiedArc`]) is a meeting in space, which the
+//! curve-pair table reads ([`super::certified_crossings`]).
 //!
 //! The parity is the path's own to say where the curve bounds a disc of
 //! the wall, the premise a torus's paths rest on (the module docs): the
@@ -33,7 +33,9 @@ use std::sync::Arc;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
+use super::{
+    CertifiedArc, PathRefusal, PieceSpan, certified_flips, charge, pairs_parity, resolution,
+};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -274,12 +276,12 @@ impl<V: Decide<Value = V>> WallPath<V> {
 
     /// **The parity of the path's crossings of the closed curve `arcs`**:
     /// every piece against every arc ([`pairs_parity`]) through the
-    /// curve-pair table ([`spline_flips`], the reading a quadric's piece
-    /// takes against a spline arc). `None` where the path says nothing at
+    /// curve-pair table ([`certified_flips`], the reading a quadric's piece
+    /// takes against a certified arc). `None` where the path says nothing at
     /// some pair.
     pub(super) fn parity(
         &self,
-        arcs: &[SplineArc<V>],
+        arcs: &[CertifiedArc<V>],
         arrives_on: Option<usize>,
         band: Band,
     ) -> Result<Option<bool>, PathRefusal>
@@ -287,7 +289,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
         V: geom::StoresFoot,
     {
         pairs_parity(&self.pieces, arcs, arrives_on, |piece, arc, arrival| {
-            spline_flips(piece.spanned(), arc, arrival, band)
+            certified_flips(piece.spanned(), arc, arrival, band)
         })
     }
 }
@@ -308,7 +310,7 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
         geom::Curve3::Nurbs(self.curve.clone())
     }
 
-    /// What [`super::spline_crossings`] reads of the piece. Its extent is
+    /// What [`super::certified_crossings`] reads of the piece. Its extent is
     /// not charged a slack, where a quadric's piece charges its own
     /// ([`super::Piece::spanned`]): it is read only to say a piece has no
     /// length, and it is a span of parameters at a speed, with no two

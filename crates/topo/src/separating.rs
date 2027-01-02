@@ -388,20 +388,30 @@ pub(crate) fn every(readings: impl IntoIterator<Item = Option<bool>>) -> Option<
 /// parts them and one refused.
 pub(crate) fn any_parts<P>(
     proofs: impl IntoIterator<Item = P>,
-    mut parts: impl FnMut(P) -> Option<bool>,
+    parts: impl FnMut(P) -> Option<bool>,
+) -> Option<bool> {
+    any_shows(SeparatingRead::Apart, proofs, parts)
+}
+
+/// [`any_parts`]' reading of any `question` that each of `proofs` answers yes
+/// by itself.
+pub(crate) fn any_shows<P>(
+    question: impl geom_core::decision::Names,
+    proofs: impl IntoIterator<Item = P>,
+    mut shows: impl FnMut(P) -> Option<bool>,
 ) -> Option<bool> {
     // An attempt that fails reports whether it was refused. A smaller box may
     // read what was (a cover whose points are no numbers over this one), so
     // beside a refusal nothing is final.
-    let read = read_in_turn(SeparatingRead::Apart, proofs, |proof| {
-        let parts = parts(proof);
+    let read = read_in_turn(question, proofs, |proof| {
+        let shows = shows(proof);
         let ended = |ending, refused| {
             Err(Ended {
                 ending,
                 report: refused,
             })
         };
-        Ok::<_, core::convert::Infallible>(match parts {
+        Ok::<_, core::convert::Infallible>(match shows {
             Some(true) => Ok(Sign::Positive),
             Some(false) => ended(AttemptEnd::Unread, false),
             None => ended(AttemptEnd::Unsettled, true),
@@ -415,11 +425,11 @@ pub(crate) fn any_parts<P>(
         Ok(Ok(_)) => Some(true),
         // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
         Ok(Err(Unanswered::Escalated { attempts, .. })) => left(attempts),
-        // reader_door: door — nothing parts the two: that answer is recorded here, unless a reading refused, which is no answer
+        // reader_door: door — nothing shows it: that answer is recorded here, unless a reading refused, which is no answer
         Ok(Err(Unanswered::Unrecorded { attempts })) => {
             let left = left(attempts);
             if left.is_some() {
-                answered(SeparatingRead::Apart, Sign::Negative);
+                answered(question, Sign::Negative);
             }
             left
         }

@@ -292,6 +292,7 @@ FROM_PLACE_STEPS=(
   crates/geom/src/curves/on_carrier.rs:at_a_point
   crates/geom-brep/src/certify.rs:row_cut
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
+  crates/geom-brep/src/curve_pair/beside.rs:held_still
   crates/geom-brep/src/curve_pair/parted.rs:placed
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/curve_face/line_patch.rs:own_across
@@ -307,8 +308,10 @@ FROM_PLACE_STEPS=(
   crates/topo/src/chart_region.rs:witness_place
   crates/topo/src/cover.rs:whole
   crates/topo/src/cover/cut_net.rs:cut_at
+  crates/topo/src/draft/added.rs:place
   crates/topo/src/pcurves_rings.rs:window_half
   crates/topo/src/separating.rs:aimed_along
+  crates/topo/src/solid_contain/curved_edges/approach.rs:chosen
   crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
 )

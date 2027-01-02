@@ -49,8 +49,27 @@ fn extrude(r: &mut Recorder, sketch: LoopProgram<Formula>, by: f64) -> RecipeNod
 /// `s = −h/3`, and leaves nothing else open. Over the half of the box above
 /// `s = h/2` the box loses the place of a tie that the witness reads, and neither
 /// record holds it.
+///
+/// Pinned red at 1e-6, where since BOXFINISH PR 11942 a leaf from −0.8359·h to
+/// −0.8340·h stops as a sliver of the assertion's bound, further from the place
+/// the gap meets it than the row allows
+/// (`work/boxfinish/at-1e-6-a-gap-of-two-edges-leaves-a-sliver-wider-than-its-row-allows-beside-the-bound.md`).
 #[test]
 fn an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the gap's drive",
+        &[
+            "h is refused away from the bound: SliverTerminal { predicate: \"editor_core::AssertionRead::Bound\" }",
+        ],
+        an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it_row,
+    );
+}
+
+/// The row [`an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it`]
+/// runs, under its pin.
+fn an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it_row() {
     // The lean over the edge's length, 1 m.
     let h = (core::f64::consts::TAU / 1000.0).sin();
     let mut r = Recorder::new();

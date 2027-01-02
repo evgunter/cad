@@ -2,8 +2,9 @@
 id: a-spheroid-face-with-an-edge-aslant-has-no-loop-side
 kind: issue
 title: The side that a spheroid face's loops encode is not read where an edge is aslant
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P1
 cost: M
 ---
@@ -22,3 +23,11 @@ circles. `props/curved/spheroid/aslant.rs` carries an ellipse at
 `Interval` alone, since it bounds what the carry leaves out. The sign
 needs no such bound where it is definite, so the carry can be read at any
 scalar for it.
+
+## Closed
+
+`Stretch::side` reads it at any scalar: an edge that is no parallel and no
+meridian is carried as the circle that the measure reads for it, once the
+bound on its distance over the whole turn reads as nothing. Row:
+`the_side_of_loops_with_an_aslant_edge_is_their_spheres`
+(`crates/geom-brep/tests/a_spheroid_face_with_an_edge_aslant.rs`).

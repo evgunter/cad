@@ -728,7 +728,10 @@ fn a_range_builds_down_to_a_quarter_on_a_hollow_body() {
     let mut t = Tally::default();
     let mut bodies = 0;
     for (tag, open) in [("closed", Vec::new()), ("open", vec![faces[0].clone()])] {
-        let (doc, target) = mint(&base.doc, Node::shell(base.target, mm(3.0), open));
+        let (doc, target) = mint(
+            &base.doc,
+            Node::shell(base.target, mm(3.0), crate::fixture::flat(open)),
+        );
         let ev = eval(&doc);
         if ev.usable(target).is_err() {
             println!("hollow-{tag}: the shell does not build");

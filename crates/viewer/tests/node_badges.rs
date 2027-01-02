@@ -503,9 +503,11 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     let boolean = common::asm::store_union(&bench, &[bench.post_a, bench.shelf_i], tol);
     let mut session = common::asm::open_bench(&bench, tol);
 
-    // A face of post_a, selected and held while it still resolves.
+    // A face of post_a, selected and held while it still resolves: the
+    // post's top under post_a's mark, since PERF PR 11250 has an instance
+    // mark every name of its copy.
     let face = FaceSelection {
-        name: bench.post_top.clone(),
+        name: crate::fixture::marked(bench.post_a, bench.post_top.clone()),
         node: bench.post_a,
         body: 0,
     };
@@ -857,7 +859,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     // A shell of the empty value reads its faces, which ∅ has none of:
     // `EmptyOperand`.
     let shell_of = |doc: &Doc<ProfileProgram>, input: pncad::document::Operand| {
-        common::inserted(doc, Node::shell(input, common::len(0.001), Vec::new()), tol)
+        common::inserted(doc, Node::shell(input, common::len(0.001), None), tol)
     };
     let (doc, moved) = shell_of(&doc, apart.into());
 

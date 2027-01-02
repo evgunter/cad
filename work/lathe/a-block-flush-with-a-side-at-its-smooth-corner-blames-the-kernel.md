@@ -35,3 +35,7 @@ glued to one sector and tangent to the next (`plan_null_pairs`,
 
 The pose builds on both twins as its closed form says, or refuses naming what
 the tolerance cannot tell.
+
+## 2026-12-31: on the far post, the meet and the post less the tool build since PR 12111
+
+(GREEN lane B, round 16.) Since SECTARMS's PR 12111 (`b1915d886bf`, "A touching pair speaks for the rays that both its sectors hold") the obround post leaned twenty times as long as wide, with the block's edge through its seam vertex, builds the meet and the post less the tool, where all four blamed the kernel. The meet matches its upright twin's cells and volume. The union still refuses `ClassificationInvariant` ("surviving record with an On code after srecledges"). `a_post_leaned_far_combines_as_its_twin` turned red at the merge in the 12-30 nightly (first parent `ea04d42367a` passes) and is re-blessed: each of the obround's answers that builds is held to its twin, and the meet must build. This row stays open for the answers that still blame the kernel.

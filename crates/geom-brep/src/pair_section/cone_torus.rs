@@ -526,5 +526,6 @@ pub fn cone_torus<T: Decide>(
         components,
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }

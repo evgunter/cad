@@ -77,8 +77,11 @@ import and at rest. Exempt still:
 - a conic whose slow end passes the point, by the budget: its bound is over
   the whole carrier (`sampled_near`), and `carrier_speed::speed_sup_between`
   is the local one. With it, an ellipse in band of a pole refuses where it is
-  passed over today;
-- a spline wall's collapsed side against a rational spline edge
-  (`CarrierUnread::RationalUnderASide`), by rule and not for want of a
-  bound. It waits on `a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest`,
-  as the egg above says.
+  passed over today.
+
+**A spline wall's collapsed side is never exempt now** (2026-12-29,
+`restfront/collapsed-side`). A rational spline edge under one was, by rule. It
+is read as any other edge is, and one that this reading does not settle is asked
+of the loops on the face's chart (`topo::spline_trim::holds_collapsed_side`),
+which measure each edge in pieces by its own control net. Where they do not
+settle it either, the face refuses.
