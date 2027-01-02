@@ -14,9 +14,6 @@
 //!   no kind is — imports FIRST-CLASS, its cap rims carrying a certified
 //!   plane × NURBS intersection (M7-8 retired the seam-orphan refusal
 //!   class; the planted falsifier is pinned here);
-//! * the ill-conditioned-estimator typed row: D7's
-//!   `RecognitionAmbiguous` fires exactly where promotion was the
-//!   face's only door AND the estimator cannot answer at ε_in;
 //! * promoted PLANES compute exact volume (executed corpus-wide by
 //!   `roundtrip.rs`'s rows, which run these fixtures' volumes against
 //!   the native `KERNEL_*` sidecars).

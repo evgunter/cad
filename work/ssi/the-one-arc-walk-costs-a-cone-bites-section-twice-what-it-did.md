@@ -2,10 +2,11 @@
 id: the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did
 kind: issue
 title: The ℝ³ one-arc walk costs a marched section's tube certificates about twice what it did on 12-14: twelve seconds of a 1e-12 cone bite's forty-four
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-26
 branch: ssi/walk-cost
 ---
 
@@ -89,3 +90,33 @@ the narrowing of each isolated root (`one_arc::narrowed`) is 0.44 and the
 folds' narrowings 0.15, which together are 15 %. The cylinder's form
 (`Radial::over`) is 1.00, or 25 %. The whole op is 35.39 × 10⁹, and
 `one_arc_r3` over all four walks is 6.21 of it.
+
+## 2026-12-26: closed on the figure (`ssi/walk-cost`)
+
+**The "1e-12" figures above were taken at an ε that is not known.** 1e-12
+is below the least ε a run admits (`.config/least-eps`, 1.37e-12), and such
+a run falls back to another ε without stopping.
+
+Both parts named here are cured, stacked on PR 11224:
+
+- **Narrowing.** The count and a link read the enclosures as they were
+  found, and narrow only the crossings that leave their question open.
+- **The reading.** The mean-value form has formed the gradient over a face
+  piece, and the value at its centre, by the time it has the piece's value.
+  The walk threw both away and formed them again: five evaluations of the
+  cylinder's form a piece, and now two, or three where the piece's middle
+  rounds two ways. The enclosures are the same, bit for bit.
+
+All the one-arc walks of an operation, callgrind, `--release`, 10⁹
+instructions, PR 11224's head against this branch. The rows are the
+operations of `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`'s
+last section:
+
+| | 1e-6 | 1e-9 | 1.37e-12 |
+|---|---|---|---|
+| ball ∪ rod | 0.68 → 0.26 | 1.94 → 1.08 | 2.59 → 1.38 |
+| the cone bite | 1.44 → 0.68 | 2.98 → 1.58 | 4.40 → 2.22 |
+| ball ∪ donut | 4.17 → 2.14 | 9.54 → 5.75 | 13.08 → 7.25 |
+
+What is left of the walk is mostly the narrow rung's, and goes by how many
+links that rung reads, which is that row's question.

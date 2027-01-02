@@ -535,6 +535,14 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a section across its face a hole lies on",
     ),
     (
+        crate::ring_path::RingPathRead::RingSide.erased(),
+        "which side of a cut across its curved face a hole lies on",
+    ),
+    (
+        crate::ring_path::RingPathRead::RingTied.erased(),
+        "whether a hole lies clear of two pieces of its face that have no width",
+    ),
+    (
         crate::rows::SplitFinishRead::ShellSide.erased(),
         "which side of the splitting plane a part lies on",
     ),
@@ -7595,6 +7603,7 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> std::borrow::Cow<'sta
         }
         U::Exhausted => "its crossings could not be counted within the walk's budget",
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
+        U::Unparted => "its crossings are too near one another to be told apart",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {

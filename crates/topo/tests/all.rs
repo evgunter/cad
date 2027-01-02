@@ -86,6 +86,8 @@ mod a_conic_torus_whole_and_as_tiles_spend_alike;
 mod a_corner_reads_only_its_own_sectors;
 #[path = "a_corrupted_row_is_never_read_as_its_carrier_off_the_face.rs"]
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
+#[path = "a_cut_through_an_inner_corner_certifies_over_a_box.rs"]
+mod a_cut_through_an_inner_corner_certifies_over_a_box;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
 #[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
@@ -318,6 +320,8 @@ mod offset_a_corner_kiss;
 mod offset_doors_read_charts_not_material;
 #[path = "on_verdict.rs"]
 mod on_verdict;
+#[path = "one_line_of_two_shallow_planes_is_one_edge.rs"]
+mod one_line_of_two_shallow_planes_is_one_edge;
 #[path = "one_record_carry.rs"]
 mod one_record_carry;
 #[path = "pcurve_door_refusals.rs"]

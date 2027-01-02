@@ -12,9 +12,11 @@ prompt to move a NO row to YES.
 """
 
 import inspect
+import itertools
 import math
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -27,7 +29,6 @@ from pncad import (
     AssertionRelation,
     Bulge,
     Center,
-    Cmp,
     CurveKind,
     Doc,
     DocEdit,
@@ -65,7 +66,12 @@ from pncad import (
     Via,
     circle,
     CapEnd,
+    CheckId,
+    DocRef,
     End,
+    Workspace,
+    content_pin,
+    run_checks,
     band,
     band_rim,
     circle_split,
@@ -80,6 +86,7 @@ from pncad import (
     start,
 )
 
+import bench_scene
 from placing import against as joined
 from placing import axes_at, own_frame, placed, plane_on, slid
 from measuring import BUDGET, met, pinned
@@ -2755,7 +2762,7 @@ class TestBudfillet(unittest.TestCase):
     them — BY DESCRIPTION. The Rust scene scans its own arena through
     two back-pointers because a directly revolved body has no
     selector; from Python the description IS the selector,
-    `select_where(adjacent_kinds(...))`, plus a `plane_distance`
+    `select_where(adjacent_kinds(...))`, plus an `offset`
     station where the description is ambiguous: `(Cylinder, Plane)`
     names the bore's base rim and its top rim both.
 
@@ -2844,7 +2851,7 @@ class TestBudfillet(unittest.TestCase):
             edges,
             [
                 GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
-                GeomPred.plane_distance(floor, Cmp.Approx, Formula.length_in(0, m)),
+                GeomPred.offset(floor, Formula.length_in(0, m)),
             ],
         )
         self.assertEqual(len(base), 1)
@@ -3166,6 +3173,91 @@ class TestTeapot(unittest.TestCase):
             ]
             out.append((station, self.SPOUT_R0 * (1 - t) + self.SPOUT_R1 * t))
         return out
+
+    def spout_skin_volume(self):
+        """The canal's volume, off its sections and the loft's rules and
+        no quadrature of the kernel's.
+
+        The sections are circles, so the skin at `v` is the ellipse
+        `C(v) + X(v)*cos + Y(v)*sin`, each of `C`, `X` and `Y` the cubic
+        spline through its sections' own. A disc's first moment about its
+        centre is zero, so the skin holds `pi * integral of (X x Y) . C'`,
+        and the bore, the same skin scaled about `C`, `SPOUT_BORE ** 2`
+        of it. The integrand is a polynomial of degree 8 between knots,
+        and five of Gauss's points read it exactly.
+        """
+        degree, count = 3, self.SPOUT_STATIONS
+        r_spine = self.SPOUT_LEN / self.SPOUT_BEND
+        rows = []
+        for i in range(count):
+            t = i / (count - 1)
+            sa, ca = math.sin(t * self.SPOUT_BEND), math.cos(t * self.SPOUT_BEND)
+            r = self.SPOUT_R0 * (1 - t) + self.SPOUT_R1 * t
+            # The centre, and the two radii along the section's axes.
+            rows.append((0.0, r_spine * (1 - ca), r_spine * sa, r, 0.0, 0.0, 0.0, r * ca, -r * sa))
+
+        # The parameters: each of the outer rim's control points' chord
+        # shares from section to section, averaged. Each half turn holds
+        # five, so the points that the two halves meet at count twice.
+        half = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)]
+        shares = []
+        for p, q in half + [(-p, -q) for p, q in half]:
+            at = [[w[k] + p * w[3 + k] + q * w[6 + k] for k in range(3)] for w in rows]
+            chords = [math.dist(a, b) for a, b in itertools.pairwise(at)]
+            shares.append([math.fsum(chords[:j]) / math.fsum(chords) for j in range(count)])
+        params = [math.fsum(share) / len(shares) for share in zip(*shares, strict=True)]
+        params[-1] = 1.0
+        inner = [math.fsum(params[j : j + degree]) / degree for j in range(1, count - degree)]
+        knots = [0.0] * (degree + 1) + inner + [1.0] * (degree + 1)
+
+        def basis(knots, degree, t):
+            last = len(knots) - degree - 2
+            if t >= 1.0:
+                return [0.0] * last + [1.0]
+            b = [float(lo <= t < hi) for lo, hi in itertools.pairwise(knots)]
+            for d in range(1, degree + 1):
+
+                def up(i, d=d):
+                    width = knots[i + d] - knots[i]
+                    return 0.0 if width == 0.0 else (t - knots[i]) / width
+
+                b = [up(i) * b[i] + (1.0 - up(i + 1)) * b[i + 1] for i in range(len(b) - 1)]
+            return b
+
+        # The control points, by elimination.
+        system = [basis(knots, degree, t) + list(row) for t, row in zip(params, rows, strict=True)]
+        for i in range(count):
+            pivot = max(range(i, count), key=lambda k: abs(system[k][i]))
+            system[i], system[pivot] = system[pivot], system[i]
+            system[i] = [x / system[i][i] for x in system[i]]
+            for k in range(count):
+                if k != i:
+                    f = system[k][i]
+                    system[k] = [x - f * y for x, y in zip(system[k], system[i], strict=True)]
+        control = [row[count:] for row in system]
+        slopes = [
+            [degree * (b - a) / (knots[i + degree + 1] - knots[i + 1]) for a, b in zip(p, q, strict=True)]
+            for i, (p, q) in enumerate(itertools.pairwise(control))
+        ]
+
+        def read(weights, points, channels):
+            return [math.fsum(w * p[k] for w, p in zip(weights, points, strict=True)) for k in channels]
+
+        near, far = (math.sqrt(5 + s * 2 * math.sqrt(10 / 7)) / 3 for s in (-1, 1))
+        rule = [(0.0, 128 / 225)]
+        for x, w in ((near, 322 + 13 * math.sqrt(70)), (far, 322 - 13 * math.sqrt(70))):
+            rule += [(x, w / 900), (-x, w / 900)]
+        terms = []
+        breaks = sorted(set(knots))
+        for lo, hi in itertools.pairwise(breaks):
+            for x, w in rule:
+                t = (lo + hi) / 2 + (hi - lo) / 2 * x
+                at = basis(knots, degree, t)
+                (x0, x1, x2), (y0, y1, y2) = read(at, control, (3, 4, 5)), read(at, control, (6, 7, 8))
+                cross = (x1 * y2 - x2 * y1, x2 * y0 - x0 * y2, x0 * y1 - x1 * y0)
+                along = read(basis(knots[1:-1], degree - 1, t), slopes, (0, 1, 2))
+                terms += [w * (hi - lo) / 2 * a * b for a, b in zip(cross, along, strict=True)]
+        return (1 - self.SPOUT_BORE**2) * math.pi * math.fsum(terms)
 
     def spout_loft(self, doc, stations):
         """The canal: one `Node.loft` through annular sections."""
@@ -3520,17 +3612,14 @@ class TestTeapot(unittest.TestCase):
         turn = math.atan2(-self.SPOUT_DIR[0], self.SPOUT_DIR[1])
         print(f"      spout turn: cos {math.cos(turn)!r}, sin {math.sin(turn)!r}")
 
-        # **The closed form a BENT tube still has.** A fitted skin
-        # through seven annuli has no elementary volume; the tube it
-        # approximates does, and it is the same frustum difference this
-        # scene used before the spout bent — because a bend about a
-        # spine through the sections' own CENTRES is volume-neutral.
-        # The volume element is `(1 - k*x) dA ds` with `x` toward the
-        # curvature centre, and a centred section's first moment is
-        # zero, so the curvature term integrates away and what is left
-        # is the STRAIGHTENED tube. The same cancellation runs over the
-        # lateral area.
-        #
+        # **The closed form a BENT tube still has.** A bend about a
+        # spine through the sections' own CENTRES is volume-neutral: the
+        # volume element is `(1 - k*x) dA ds` with `x` toward the
+        # curvature centre, and a centred section's first moment is zero.
+        # So the tube is as large as the STRAIGHTENED one, and the same
+        # cancellation runs over the lateral area. The fitted skin is not
+        # quite that tube: its volume stands two parts per million off,
+        # and the skin's own is `spout_skin_volume`.
         bore = self.SPOUT_BORE
         v_spout = (1 - bore * bore) * self.frustum_volume(
             self.SPOUT_R0, self.SPOUT_R1, self.SPOUT_LEN
@@ -3549,35 +3638,17 @@ class TestTeapot(unittest.TestCase):
 
         # **These walls are RATIONAL, so they are QUADRATURE faces and
         # the answer is an ENCLOSURE**, where every analytic body on
-        # this page publishes a pad of exactly 0. So what is asserted
-        # is the BRACKET -- the straightened frustum lies inside the
-        # kernel's own certified enclosure -- and that oracle
-        # self-calibrates with eps rather than being a bound measured
-        # at one of them.
-        #
-        # This binding runs at the default eps, where the door opens.
-        # The Rust scene runs the same body at 1e-12 too, where it does
-        # NOT: the enclosure is chased to a reporting target its walls
-        # stop short of, at the budget, so there is no volume
-        # NUMBER to bracket against. Tier 3 still certifies the body
-        # there, on the SIGN of that same enclosure, and the tour's
-        # ribbon prints the bracket instead.
-        # Pinned red: since LATHE PR 11816 reads an uncut lofted wall's
-        # volume along its strips, the canal's pad is 5.4e-18 m³, and the
-        # straightened frustum lies 1.16e-10 m³ (two parts per million) off
-        # the volume, where the pad was 6.1e-9 before. Judged a loose
-        # oracle and not a wrong volume: the reader before that PR,
-        # refined to 1e-9 m, brackets the volume within 1.5e-10 and
-        # centres 6.7e-12 from today's, so the fitted skin is not exactly
-        # the straightened tube. The row needs an oracle for the skin
-        # itself (work/lathe/the-teapots-canal-volume-lies-off-the-straightened-frustum-by-more-than-its-pad.md).
-        gap = abs(props.volume - v_spout)
-        if gap <= props.volume_pad:
-            self.fail(
-                "pinned to read the canal's V off the straightened frustum, and it is "
-                "inside the enclosure: take the pin off and assert the bracket again"
-            )
-        self.assertLess(gap, 2e-10, "the canal's V lies within its pinned gap")
+        # this page publishes a pad of exactly 0. An uncut wall is read
+        # once, to its rounding, so the volume's bracket is as narrow as
+        # that, and what is asserted is that it holds the skin's own
+        # volume, whose sums are themselves rounded.
+        skin = self.spout_skin_volume()
+        self.assertLessEqual(
+            abs(props.volume - skin),
+            props.volume_pad + 64 * math.ulp(skin),
+            "the canal's V is inside the certified enclosure",
+        )
+        self.assertLess(abs(skin - v_spout), 1e-5 * v_spout, "the skin is a bent tube's")
         self.assertLessEqual(
             abs(props.surface_area - a_spout),
             props.area_pad,
@@ -3850,6 +3921,76 @@ class TestTorusvessel(unittest.TestCase):
         self.assertLess(abs(props.volume - want), props.volume_pad + 1e-12 * want)
         self.assertEqual(len(ev.all_faces(hollow)), 2 * 9)
         self.assertEqual(len(ev.all_vertices(hollow)), 2 * 14)
+
+
+class TestBench(unittest.TestCase):
+    """Tour scenes `bench`, `bench60` and `bench90` (rows 44, 53 and 54),
+    demos/tour/src/assembly.rs: a mated bench with a crate on its shelf,
+    turned about a turntable's axis by one document parameter. The
+    documents are `bench_scene.bench`'s; the flat-pack beside the first
+    is `test_assembly_author.TestBenchLayout`'s.
+
+    The oracle is the tour's: every corner is its part's own corner,
+    carried by the translation the model's dimensions state and then
+    turned about the pivot, composed here."""
+
+    def test_the_bench_turns_about_its_pivot(self):
+        scratch = tempfile.TemporaryDirectory(prefix="pncad-bench-")
+        self.addCleanup(scratch.cleanup)
+        store = Workspace(scratch.name)
+        refs = []
+        for part in (bench_scene.post(), bench_scene.shelf(), bench_scene.crate()):
+            store.create(part, missing="refuse")
+            refs.append(DocRef(part.id, content_pin(part)))
+        doc, _, turned = bench_scene.bench(store, *refs)
+
+        section, height = bench_scene.POST_SECTION, bench_scene.POST_HEIGHT
+        length, depth = bench_scene.SHELF_LENGTH, bench_scene.SHELF_DEPTH
+        width, crate_depth = bench_scene.CRATE_WIDTH, bench_scene.CRATE_DEPTH
+        inset = (depth - section) / 2.0
+        top = height + bench_scene.SHELF_THICKNESS
+        # Each part's corner nearest the origin, and its size.
+        parts = [
+            ((0.0, inset, 0.0), (section, section, height)),
+            ((0.0, 0.0, height), (length, depth, bench_scene.SHELF_THICKNESS)),
+            ((length - section, inset, 0.0), (section, section, height)),
+            (
+                ((length - width) / 2.0 + bench_scene.CRATE_SLIDE, (depth - crate_depth) / 2.0, top),
+                (width, crate_depth, bench_scene.CRATE_HEIGHT),
+            ),
+        ]
+        square = [
+            tuple(o + c * s for o, c, s in zip(origin, corner, size, strict=True))
+            for origin, size in parts
+            for corner in itertools.product((0, 1), repeat=3)
+        ]
+        material = 2 * bench_scene.POST_VOLUME + bench_scene.SHELF_VOLUME + bench_scene.CRATE_VOLUME
+
+        prior = evaluate(doc, resolver=store)
+        for degrees in bench_scene.SWINGS:
+            with self.subTest(swing=degrees):
+                swing = math.radians(degrees)
+                doc.apply(DocEdit.set_var_value(VarName("swing"), FreeValue.angle(swing * rad)))
+                ev = evaluate(doc, resolver=store, prior=prior)
+                self.assertEqual(ev.recomputed, 1, "a swing re-runs the copy on the turntable alone")
+                self.assertAlmostEqual(pinned(ev.value(turned).body()).volume, material, delta=1e-12)
+
+                px, py, _ = bench_scene.PIVOT
+                cos, sin = math.cos(swing), math.sin(swing)
+                left = [
+                    (px + cos * (x - px) - sin * (y - py), py + sin * (x - px) + cos * (y - py), z)
+                    for x, y, z in square
+                ]
+                for name in ev.all_vertices(turned):
+                    at = [c.meters for c in ev.vertex_position(turned, name)]
+                    met = [q for q in left if math.dist(at, q) < 1e-12]
+                    self.assertEqual(len(met), 1, f"{name} at {at}")
+                    left.remove(met[0])
+                self.assertEqual(left, [], "every corner is met")
+
+                overlaps = [f for f in run_checks(doc, ev).findings if f.check == CheckId.AtRest]
+                self.assertEqual(overlaps, [], "the seats touch and nothing overlaps")
+                prior = ev
 
 
 class TestTwopeg(unittest.TestCase):

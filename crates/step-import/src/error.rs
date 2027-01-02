@@ -413,17 +413,11 @@ pub enum StepImportError {
         /// counts along the extracted COLUMN, not through the net.
         source: geom_core::spline::Built<geom_core::spline::SplineError>,
     },
-    /// D7's typed ambiguity at ε_in (stage-1 surface recognition,
-    /// ruling #256): a face that cannot import WITHOUT promotion (a
-    /// multi-bound curved face — the trim-ring class) sits on a NURBS
-    /// surface whose recognition estimator is ill-conditioned by its
-    /// own margin trilean (e.g. a cylinder axis from a patch whose
-    /// azimuth samples are collinear within ε_in). No answer exists at
-    /// the interpretation budget, so the refusal names the condition
-    /// rather than guessing a kind or falling back to the bare
-    /// topology refusal. An IMPORTABLE face with the same marginal
-    /// recognition stays NURBS instead — this variant fires only where
-    /// promotion was the face's only door.
+    /// A face that cannot import without promoting its NURBS surface, whose
+    /// recognition estimator is ill-conditioned at ε_in. The import refuses
+    /// no face with it: a surface that no estimator answers for stays NURBS,
+    /// and the face's bounds are read on the spline's own chart
+    /// (`work/importgate/no-import-refuses-recognition-ambiguous.md`).
     RecognitionAmbiguous {
         /// The `ADVANCED_FACE` entity instance that needed promotion.
         id: u64,
@@ -581,12 +575,12 @@ pub enum StepImportError {
     /// construct** (`[import]`, D7 step 3): the description the file's
     /// statements are evidence of has no construction in this kernel, so
     /// no cache can be built from it, and no value the file printed stands
-    /// in.
+    /// in. Or a face whose measure has none, known before it is built.
     NotYetSupported {
         /// Which kind of entity `id` is.
         entity: BuiltEntity,
         /// The `EDGE_CURVE` entity instance, or the `VERTEX_POINT` the
-        /// build does not construct.
+        /// build does not construct, or the `ADVANCED_FACE`.
         id: u64,
         /// What has no construction: the pair or kind and why.
         what: String,

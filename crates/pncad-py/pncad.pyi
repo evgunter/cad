@@ -183,7 +183,7 @@ class EditError(PncadError):
     (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
     program that is no path's: `inner_variant` is `not_a_path`, and
     `path_fault` says why (`loop_count`, `complete_loop`, `drawn_on`,
-    `block`).
+    `block`, `of_face`).
     """
 
     variant: str
@@ -539,8 +539,8 @@ class EvalError(PncadError):
     holds at the dimension it is read at (the lowering's own refusal,
     which no evaluation step speaks), and `var_kind_mismatch` where a
     variable holds it at another kind (the same word the evaluator
-    gives a stored reader of the wrong kind). `GeomPred.plane_distance`
-    raises them too, lowering its comparand with no document in scope.
+    gives a stored reader of the wrong kind). `GeomPred.offset` and its
+    two companions raise them too, lowering the comparand with no document in scope.
 
     Numeric domain is deliberately NOT here. Division by zero and
     out-of-domain trig are not refusals in the expression layer — the
@@ -559,9 +559,12 @@ class PersistError(PncadError):
 
     `variant` is the refusing arm's tag — `non_finite`,
     `profile_program`, `distribution`, `display_unit`, `serialize`,
-    `header_id`, `id_mismatch`, `parse`, `unreadable`, `dimension`,
+    `header_id`, `id_mismatch`, `file_missing`, `file_mismatched`,
+    `file_unnamed`, `parse`, `unreadable`, `dimension`,
     `index_before_binders`, `snapshot`, `tolerance_conflict` or
-    `tolerance_invalid`.
+    `tolerance_invalid`. `file_missing` is a font that the document names
+    and the file does not carry, `file_unnamed` the other way round, and
+    `file_mismatched` one whose bytes are not its own.
 
     Four arms wrap a refusal of their own, and its word rides beside
     the carrier's on `inner_variant`: a profile-program fault, a
@@ -747,8 +750,9 @@ class SelectRefusal(PncadError):
     """`Evaluation.select_where` could not answer — the Rust door's
     own typed refusal, crossing under its own name.
 
-    `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
-    (a face whose lean nothing bounds), `turn_unread` (an edge whose turn
+    `reason` is `in_band`, `tied_disagrees`, `unreadable`,
+    `offset_unread` (an entity whose offsets nothing bounds),
+    `lean_unread` (a face whose lean nothing bounds), `turn_unread` (an edge whose turn
     its body keeps no answer to), `no_turn_asked` (`GeomPred.edge_turn`
     given an empty list), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
@@ -867,7 +871,13 @@ class InlineError(PncadError):
     Inline crosses the same document seam evaluation does, so a
     reference that will not resolve refuses under the SEAM's tags —
     `part_not_held`, `part_epsilon_seam`, `part_unresolved`. A pin
-    the store does not hold is refused, never silently retargeted."""
+    the store does not hold is refused, never silently retargeted.
+
+    A named selection or pose that no node reads crosses all the same,
+    but for a direction, a pivot, a flag and a sketch's line, which cross
+    only with a node that reads them: `unread_in_part` for one of the
+    referenced document, `unread_uncarried` for one of this document that
+    reads the instance's copy. `param` is the variable in both."""
 
     variant: str
     node: Optional[NodeId]
@@ -891,7 +901,18 @@ class FlattenError(PncadError):
     `read_uncarried` (`by` a read of the copy naming no one shape it
     copies), `selection_spans_members` (`by` a read of the copy whose
     entities lie in two members of the family a `⊔` member of it is),
+    `unread_uncarried` (`param` a named direction, pivot or flag of the
+    copy, or a named selection that lies in two members of a family, that
+    no node reads),
     `both_named` (`name` the copy's, `param` the shape's),
+    `product_of_member` (`node` copies one member of a family, and the
+    product reads the copy), `pick_of_member` (`node` copies one member
+    of a family, and a pick reaches into the copy), `pick_of_no_piece`
+    (`param` a pick into the copy that names no one piece of it),
+    `member_name_uncarried` (`node` places a family, and `name` says an
+    entity as a member of it), `appearance_uncarried` (`node`'s copy has
+    appearance and is of a pick or of one member of a family, which hold
+    none),
     `unknown_node`, or `flatten_edit`."""
 
     variant: str
@@ -1369,6 +1390,20 @@ class StepHandleError(PncadError):
     loop_: Optional[int]
     index: Optional[int]
     role: Optional[Role]
+
+class ToleranceError(PncadError):
+    """The environment sets a tolerance the kernel refuses, so this
+    process has none to decide at. Every door that decides geometry
+    raises it.
+
+    `variant` is `unparsable`, `invalid` or `below_floor`;
+    `variable` is the environment variable (`CAD_TOLERANCE_EPS` or
+    `CAD_AMBIGUITY_K`) and `raw` the text it holds. Unset the variable to
+    run at the default."""
+
+    variant: str
+    variable: str
+    raw: str
 
 # --- quantities -------------------------------------------------------
 # Canonical metres and radians underneath. The arithmetic is
@@ -3665,7 +3700,8 @@ class Var:
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "pivot",
         "flag", "frame"), a profile's line ("axis_line"), a shape's
-        ("body", "bodies", "profile", "path"), or a space's ("space").
+        ("body", "bodies", "profile", "path"), a space's ("space"), or
+        "text" and "font".
         None for a handle read where the document held no such
         variable."""
     def __eq__(self, other: object) -> bool: ...
@@ -5588,9 +5624,11 @@ class Doc:
         its name (`Doc.var`). A snapshot, not a view."""
     @property
     def vars(self) -> dict[Var, FreeVar]:
-        """The document's free variables, by identity, in declaration
-        order — the named ones and the anonymous ones. A snapshot, not
-        a view. A defined variable's definition is `Doc.definition`."""
+        """The document's free variables that hold a number, by identity,
+        in declaration order — the named ones and the anonymous ones. A
+        text and a font are free too, and are not among them. A snapshot,
+        not a view. A defined variable's definition is
+        `Doc.definition`."""
     def definition(self, var: Var) -> Expr | None:
         """The expression `var` is defined by, reading variables by id,
         or None for a free variable or one the document does not
@@ -6277,8 +6315,8 @@ class SurfaceKind:
     Approx: Final[SurfaceKind]
 
 class Cmp:
-    """The comparison `GeomPred.plane_distance` makes: the sign
-    trilean, never a bare float equality. A candidate whose margin
+    """The comparison `GeomPred.min_offset` and `GeomPred.max_offset`
+    make: the sign trilean, never a bare float equality. A candidate whose margin
     lands INSIDE the ε-band answers neither strict arm and refuses
     (`SelectRefusal`, `reason="in_band"`)."""
 
@@ -6386,7 +6424,7 @@ class GeomPred:
 
     The atoms split EXACT/DECIDED and the split is typed, not
     flattened: the three kind atoms read the carrier's enum tag —
-    total, cannot refuse — while `plane_distance` and `face_lean` are
+    total, cannot refuse — while the offsets and `face_lean` are
     real length comparisons through the margin funnel, whose in-band
     candidates refuse as `SelectRefusal` rather than being silently included or
     dropped. `edge_turn` is neither: see it."""
@@ -6411,21 +6449,45 @@ class GeomPred:
         whichever side carries which."""
 
     @staticmethod
-    def plane_distance(face: str, cmp: Cmp, value: Formula) -> GeomPred:
-        """DECIDED: the entity's signed distance from the plane of one of
-        the selected body's own planar faces, along its outward normal,
-        against a stated length `Formula`. `face` is opaque name text
-        (`Evaluation.all_faces` / `select`) naming a face of the body
-        selected from, which keeps the rule equivariant: the face moves
-        with the body. A face that is not planar refuses
-        `not_a_plane` at `select_where`, one the body does not hold
-        `face_unresolved`.
+    def offset(face: str, value: Formula) -> GeomPred:
+        """DECIDED: every point of the entity is offset by `value` from
+        the plane of one of the selected body's own planar faces, along
+        its outward normal, so the material behind the face is at
+        negative offsets. A face is read as its edges end it. A wall that
+        runs past the length does not match: ask of its ends with
+        `min_offset` and `max_offset`. "Offset above 5" has no spelling,
+        since it does not say which end is meant.
+
+        `face` is opaque name text (`Evaluation.all_faces` / `select`)
+        naming a face of the body selected from, which keeps the rule
+        equivariant: the face moves with the body. A face that is not
+        planar refuses `not_a_plane` at `select_where`, one the body does
+        not hold `face_unresolved`.
+
+        `select_where` refuses `in_band` where an end that decides the
+        answer is between ε and K·ε off the length, or is bounded too
+        loosely to say (a spline's may be), and `offset_unread` where
+        nothing bounds the entity.
 
         The value is not a node slot, so its dimension is checked
         where the predicate is prepared: anything but a length is
         `SelectRefusal` (`not_a_length`) at `select_where`. Nor is
         there a document to read a name against, so a formula that
         writes one refuses here: `EvalError`, `unlowered_name`."""
+
+    @staticmethod
+    def min_offset(face: str, cmp: Cmp, value: Formula) -> GeomPred:
+        """DECIDED: the least offset of the entity's points, measured as
+        `offset` does, compares so against `value`. `Cmp.Greater` says
+        that all of it is past there, and `Cmp.Less` that some of it is
+        short of there."""
+
+    @staticmethod
+    def max_offset(face: str, cmp: Cmp, value: Formula) -> GeomPred:
+        """DECIDED: the greatest offset of the entity's points, measured
+        as `offset` does, compares so against `value`. `Cmp.Less` says
+        that all of it is short of there, and `Cmp.Greater` that some of
+        it reaches past."""
 
     @staticmethod
     def face_lean(pull: str, leans: Lean | list[Lean]) -> GeomPred:
@@ -6439,7 +6501,7 @@ class GeomPred:
 
         The pull is the way the planar face `pull` faces: its outward
         normal, so the rule moves with the body. `pull` is named as
-        `plane_distance`'s `face` is, and refuses as it does. The
+        `offset`'s `face` is, and refuses as it does. The
         opposite pull is asked for by the opposite `Lean`s.
 
         A face leans one way where one of its steepest lines moves more
@@ -7697,7 +7759,7 @@ class Evaluation:
         NURBS carrier has no canonical frame and refuses there, and
         its kind is still readable here — and it is how a caller
         checks a face before reading a plane off it (`PoseDef.plane`,
-        `GeomPred.plane_distance`).
+        `GeomPred.offset`).
 
         Raises `ReadbackError` as `face_frame` does, with
         `wrong_kind` for an edge or vertex name."""

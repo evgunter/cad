@@ -473,6 +473,7 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         SelectRefusal::InBand { .. }
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
+        | SelectRefusal::OffsetUnread { .. }
         | SelectRefusal::LeanUnread { .. }
         | SelectRefusal::TurnUnread { .. }
         | SelectRefusal::NoTurnAsked
@@ -500,6 +501,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "InBand",
             "TiedDisagrees",
             "Unreadable",
+            "OffsetUnread",
             "LeanUnread",
             "TurnUnread",
             "NoTurnAsked",
@@ -533,8 +535,8 @@ fn select_refusal_display_names_its_content_not_its_struct() {
         (
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
-                read: editor_core::SelectionRead::PlaneDistance,
-                source: in_band(editor_core::SelectionRead::PlaneDistance.erased()),
+                read: editor_core::SelectionRead::Offset,
+                source: in_band(editor_core::SelectionRead::Offset.erased()),
             },
             vec![
                 "the end cap",
@@ -563,6 +565,13 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: InterrogateError::WholeBody,
             },
             vec!["the end cap", "node 000000000007", "whole body"],
+        ),
+        (
+            SelectRefusal::OffsetUnread {
+                name: Box::new(face_name()),
+                error: editor_core::OffsetUnread::Unresolved,
+            },
+            vec!["the end cap", "node 000000000007", "could not be measured"],
         ),
         (
             SelectRefusal::LeanUnread {
@@ -1076,6 +1085,7 @@ test_utils::f6_variants! {
         NameOnMissingVar,
         IndexSeat,
         VarNameTwice,
+        TextIds,
         ReaderOfUnmintedVar,
         SlotVarKind,
         PayloadVarKind,
@@ -1472,6 +1482,23 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 fault: editor_core::persist::IndexSeatFault::YieldIndex,
             },
             vec!["yields #0:0000000000080000, which is an index"],
+        ),
+        (
+            SnapshotError::TextIds {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("part_number")),
+                ),
+                fault: editor_core::TextIdFault::Count {
+                    characters: 3,
+                    given: 2,
+                },
+            },
+            vec![
+                "part_number",
+                "no text that an edit wrote",
+                "3 characters and 2 identities",
+            ],
         ),
         (
             SnapshotError::VarNameTwice {
@@ -3252,10 +3279,10 @@ fn maintenance_display_says_what_the_edit_did() {
 
 test_utils::f6_variants! {
     /// `RecordedProgramError`'s census — see [`NODE_PICK_ERROR`].
-    /// Five arms: three are about the RECORDING the lift was handed,
-    /// two about the notation written beside it, and a consumer
-    /// telling those apart is the point of them being five arms
-    /// rather than one. One of the five — `NotationBeforeAnyStep` —
+    /// Four arms are about the RECORDING the lift was handed, two about
+    /// the notation written beside it, and a consumer telling those
+    /// apart is the point of them being arms of their own rather than
+    /// one. One of them, `NotationBeforeAnyStep`,
     /// is raised at the WRITING door rather than at the lift, so this
     /// census covers a sentence a caller can read without ever
     /// lifting anything.
@@ -3263,6 +3290,7 @@ test_utils::f6_variants! {
         Literal,
         SubdivisionCount,
         CarrierInChain,
+        NoStepForVerb,
         NotationOffProgram,
         NotationBeforeAnyStep,
     ];
@@ -3286,6 +3314,10 @@ fn a_recorded_program_refusal_says_what_the_lift_could_not_take() {
                 literal: Dimension::Length,
             }),
             vec!["recorded literal was refused", "measures angle"],
+        ),
+        (
+            RecordedProgramError::NoStepForVerb(profile::Verb::FilletOne),
+            vec!["document has no step", "`fillet_one`"],
         ),
         (
             RecordedProgramError::SubdivisionCount(1 << 40),

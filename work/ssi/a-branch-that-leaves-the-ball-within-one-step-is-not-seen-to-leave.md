@@ -1,9 +1,11 @@
 ---
 id: a-branch-that-leaves-the-ball-within-one-step-is-not-seen-to-leave
 kind: issue
-title: "A march reads only where each step ends, so a branch that leaves the region's ball and comes back within one step is not seen to leave"
+title: A march reads only where each step ends, so a branch that leaves the region's ball and comes back within one step is not seen to leave
 status: open
 opened: 2027-01-02
+priority: P3
+cost: M
 ---
 
 Found by the review of PR 12424. Two of its random cut pairs reach it, each grazing

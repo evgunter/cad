@@ -58,7 +58,7 @@ P1, from P2: it is no longer rare. The build of `a-joined-runs-boundary-meeting-
 
 ## Spec (2026-12-25)
 
-**Letter M, dual** (sequential, by `docs/OPUS-FIRST-PROTOCOL.md`): it changes what `pose` answers to every reader of a span, and a reader that takes a stretch for a point gives a wrong body without a refusal. Stacked on PR 10816, whose code is settled but for one reading in the census.
+**Letter M, dual** (sequential, by `memories/orchestration-model.md`): it changes what `pose` answers to every reader of a span, and a reader that takes a stretch for a point gives a wrong body without a refusal. Stacked on PR 10816, whose code is settled but for one reading in the census.
 
 *What the build answers* is *Weighed*, above. It is done when:
 

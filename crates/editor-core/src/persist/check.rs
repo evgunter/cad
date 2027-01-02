@@ -43,6 +43,7 @@ use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
 use crate::var::{Var, VarId, VarKind, VarRef};
+use geom_core::Tol;
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]
@@ -295,7 +296,7 @@ impl Walk {
     /// missing from [`Walk::ORDER`] never executes — which
     /// `tests::every_snapshot_error_arm_names_the_walk_that_produces_it`
     /// reds on.
-    fn run(self, snapshot: &ProfileDoc) -> Option<super::PersistError> {
+    fn run(self, snapshot: &ProfileDoc, tol: Tol) -> Option<super::PersistError> {
         match self {
             Walk::NonFinite => {
                 first_non_finite(snapshot).map(|site| super::PersistError::NonFinite { site })
@@ -352,7 +353,7 @@ impl Walk {
                 }
             }),
             Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
-            Walk::Snapshot => validate_snapshot(snapshot)
+            Walk::Snapshot => validate_snapshot(snapshot, tol)
                 .err()
                 .map(super::PersistError::Snapshot),
         }
@@ -404,9 +405,12 @@ impl Walk {
 /// of them is a file this door refuses either way. Reordering those
 /// three changes which sentence such a file gets and breaks no stated
 /// contract.
-pub(crate) fn validate_document(snapshot: &ProfileDoc) -> Result<(), super::PersistError> {
+pub(crate) fn validate_document(
+    snapshot: &ProfileDoc,
+    tol: Tol,
+) -> Result<(), super::PersistError> {
     for walk in Walk::ORDER {
-        if let Some(refusal) = walk.run(snapshot) {
+        if let Some(refusal) = walk.run(snapshot, tol) {
             return Err(refusal);
         }
     }
@@ -877,6 +881,20 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             });
         }
         held.insert(name, id);
+    }
+    let mut characters = std::collections::BTreeSet::new();
+    for (&id, var) in snapshot.vars.iter() {
+        let known = |id| snapshot.mint.has_char(id);
+        if let Some(fault) = var
+            .def()
+            .text()
+            .and_then(|text| text.fault(known, &mut characters))
+        {
+            return Some(SnapshotError::TextIds {
+                var: snapshot.spoken_var(id),
+                fault,
+            });
+        }
     }
     index_seat_fault(snapshot)
 }
@@ -1625,6 +1643,15 @@ pub enum SnapshotError {
         /// The higher id holding it.
         b: VarId,
     },
+    /// The identities of a text's characters are not ones that an edit
+    /// writes ([`crate::EditError::TextIdsRefused`]): one for each
+    /// character, each minted, and none standing twice in the document.
+    TextIds {
+        /// The text's variable.
+        var: SpokenVar,
+        /// What is wrong with them.
+        fault: crate::TextIdFault,
+    },
     /// The product slot reads a variable the mint log never held, or a
     /// variable that is no `Body`: no edit leaves the slot so
     /// ([`crate::EditError::ProductRead`]).
@@ -1648,8 +1675,7 @@ pub enum SnapshotError {
     EpsilonInvalid {
         /// The recorded value.
         value: f64,
-        /// The K it was asked at (`geom_core::tolerance::k_admitted`),
-        /// captured when refused.
+        /// The run's K, which it was asked at.
         k: f64,
     },
     /// A placement's constraint whose id the mint log does not hold
@@ -2293,6 +2319,14 @@ impl crate::Say for SnapshotError {
                     ", which reads none of its indices, and a binder yields what repeats in it"
                 ),
             },
+            Self::TextIds { var, fault } => say!(
+                f,
+                by.var(var),
+                format_args!(
+                    " is no text that an edit wrote: {fault}. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
             Self::VarNameTwice { name, a, b } => say!(
                 f,
                 format_args!("the name {name} is held by two variables"),
@@ -2452,13 +2486,13 @@ impl core::fmt::Display for SnapshotError {
 
 /// Re-checks the document invariants `apply` maintains — on a parsed
 /// snapshot (load) and on the in-memory snapshot (save) alike.
-fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
+fn validate_snapshot(doc: &ProfileDoc, tol: Tol) -> Result<(), SnapshotError> {
     // The recorded ε, by the same `doc::epsilon_admissible` the edit
     // door asks before it records one.
-    if !crate::doc::epsilon_admissible(doc.epsilon) {
+    if !crate::doc::epsilon_admissible(doc.epsilon, tol) {
         return Err(SnapshotError::EpsilonInvalid {
             value: doc.epsilon,
-            k: geom_core::tolerance::k_admitted(doc.epsilon),
+            k: tol.get().k,
         });
     }
     // Every id in the document is one the document has minted — an
@@ -2761,7 +2795,8 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// (module docs): what no edit can be on the way to, read off the
 /// program alone
 /// ([`ProfileProgram::door_fault`](crate::ProfileProgram::door_fault)),
-/// then a profile's blocks' faults in the document (`Doc::block_fault`);
+/// then a profile's blocks' faults in the document (`Doc::block_fault`),
+/// and those of the loops it holds of a face (`Doc::face_loop_fault`);
 /// and a path's program that is not one chain drawn on no frame
 /// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
@@ -2770,7 +2805,8 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
         let checked = match node {
             Node::Profile(program) => program
                 .door_fault()
-                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
+                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err))
+                .and_then(|()| snapshot.face_loop_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
         };
@@ -2874,6 +2910,7 @@ mod tests {
             NameOnMissingVar,
             IndexSeat,
             VarNameTwice,
+            TextIds,
             ReaderOfUnmintedVar,
             SlotVarKind,
             PayloadVarKind,
@@ -2911,7 +2948,8 @@ mod tests {
             | SnapshotError::VarNotMinted { .. }
             | SnapshotError::NameOnMissingVar { .. }
             | SnapshotError::IndexSeat { .. }
-            | SnapshotError::VarNameTwice { .. } => Walk::Vars,
+            | SnapshotError::VarNameTwice { .. }
+            | SnapshotError::TextIds { .. } => Walk::Vars,
             SnapshotError::OutputSignature { .. } => Walk::OutputSignature,
             SnapshotError::SelectionShape { .. } | SnapshotError::SelectionBody { .. } => {
                 Walk::Selection
@@ -3104,6 +3142,13 @@ mod tests {
                 var: crate::VarId::new(0, 7),
                 other: crate::VarId::new(0, 8),
                 fault: super::IndexSeatFault::AfterNoIndex,
+            },
+            SnapshotError::TextIds {
+                var: crate::spoken::SpokenVar::new(crate::VarId::new(1, 1), None),
+                fault: crate::TextIdFault::Count {
+                    characters: 2,
+                    given: 1,
+                },
             },
             SnapshotError::VarNameTwice {
                 name: VarName::from_static("w"),

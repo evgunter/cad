@@ -2,20 +2,22 @@
 id: a-click-on-an-edge-of-the-sketched-face-writes-its-loop
 kind: unit
 title: Sketching on a face, a click on one of its edges writes that face's loop (FACELOOP U3, the viewer's half)
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
-blocked_on: [a-profile-on-a-face-holds-that-faces-outline-or-a-hole]
 ---
 
 
 The viewer's half of the face-loop build (FACELOOP,
 `work/faceloop/plan.md`), filed on VSEAM because it is a gesture the
-viewer holds on behalf of the document, on VSEAM's ground. It waits on
-FACELOOP's U2, `a-profile-on-a-face-holds-that-faces-outline-or-a-hole`,
-which lands the document form this click writes.
+viewer holds on behalf of the document, on VSEAM's ground. The document
+form that this click writes is FACELOOP's U2,
+`a-profile-on-a-face-holds-that-faces-outline-or-a-hole`:
+`LoopEntry::OfFace(FaceLoop)` in `crates/editor-core/src/face_loop.rs`,
+`Outline` or `Hole { edge }`. The editor shows such an entry as one row
+already, with no handles on its sides.
 
 ## The ruled text
 
@@ -23,8 +25,8 @@ which lands the document form this click writes.
 gesture, from the parent row
 (`work/faceloop/a-faces-loop-or-closed-trace-cannot-become-a-profile-loop.md`,
 "Weighed"): sketching on a face, a click on one of its edges writes
-that face's loop. A click on an edge of the outer loop writes `Outer`;
-a click on an edge of a ring writes `Through(that edge)`. A rim click
+that face's loop. A click on an edge of the outer loop writes `Outline`;
+a click on an edge of a ring writes `Hole` with that edge. A rim click
 never offers both a face loop and a trace (B's final text). Latching
 another face to trace, today's gesture, is unchanged.
 

@@ -501,7 +501,8 @@ const CORNER_SITE: Door = Door::Site(
 /// What the march's tube escalation says where its transversality
 /// enclosure is left undecided across the band
 /// ([`geom_brep::SsiError::tube_enclosure_undecided`]).
-const TUBE_UNDECIDED: &str = "limb 3 (uniqueness tube) is undecided";
+const TUBE_UNDECIDED: &str = "the uniqueness tube's lower bound on the crossing angle is \
+                              clear of zero is undecided";
 const TRANSVERSE_FRAME_SITE: Door = Door::Site(
     "the cylinder and sphere pose's far reach is read at the section door on the two \
      surfaces, set directly: a ball whose wall reaches the cylinder's far side within the band \

@@ -416,7 +416,9 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         | VarDef::Source(_)
         | VarDef::Threads(_)
         | VarDef::Size(_)
-        | VarDef::Index(_) => {
+        | VarDef::Index(_)
+        | VarDef::Text(_)
+        | VarDef::Font(_) => {
             return Err(NodeErrorKind::UnresolvedRead { slot, var });
         }
     };
@@ -1093,7 +1095,7 @@ fn pivot_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 
 /// **Whether two selections read one body**: through any sources, one
 /// variable at one member's index values.
-fn one_body<T: topo::AtRestPolicy + Decide>(
+pub(super) fn one_body<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     params: &VarEnv<T>,
     slot: OperandSlot,
@@ -1652,7 +1654,9 @@ fn walk<T: Decide>(
             | VarDef::Source(_)
             | VarDef::Threads(_)
             | VarDef::Size(_)
-            | VarDef::Index(_),
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_),
         )
         | None => {
             out.push(PoseWord::Tag(w::OUTPUT));

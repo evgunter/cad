@@ -319,6 +319,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 | ProgramRefusal::Unminted
                 | ProgramRefusal::StepIds(_)
                 | ProgramRefusal::Trace(_)
+                | ProgramRefusal::FaceLoop(_)
                 | ProgramRefusal::Unlisted { .. }
                 | ProgramRefusal::NotAnIndex { .. }
                 | ProgramRefusal::StrayIndexRead { .. } => None,
@@ -582,7 +583,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 pncad::document::SourceFault::Unresolved { .. }
                 | pncad::document::SourceFault::IndexRank { .. }
                 | pncad::document::SourceFault::WrittenInPlace
-                | pncad::document::SourceFault::Fresh => None,
+                 => None,
             },
             ..none
         },
@@ -675,6 +676,15 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         },
         EditError::VarNameTaken { name, holder: _ } => EditPayload {
             param: Some(name),
+            ..none
+        },
+        EditError::FreshUnreadable { var, kind } => EditPayload {
+            param: var.name(),
+            found: Some(var_kind_tag(*kind)),
+            ..none
+        },
+        EditError::TextIdsRefused { var, fault: _ } => EditPayload {
+            param: var.name(),
             ..none
         },
         EditError::FreshUnheld { .. } | EditError::FreshKind { .. } | EditError::FreshUnread { .. } => {

@@ -372,15 +372,15 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
         } if !cause.margin.is_invalid() => BandVerdict::Undecided(*cause),
         _ => return march,
     };
-    if matches!(
-        hermite,
-        SsiError::TransversalityBand { .. }
-            | SsiError::Escalated {
-                decision: super::TraceDecision::Transversality
-                    | super::TraceDecision::TransversalityArm,
-                ..
-            }
-    ) {
+    if matches!(hermite, SsiError::TransversalityBand { .. })
+        || matches!(
+            hermite.trace_gate(),
+            Some((
+                super::TraceDecision::Transversality | super::TraceDecision::TransversalityArm,
+                _
+            ))
+        )
+    {
         return hermite;
     }
     let step = Margin::of(length / SHORT_BRANCH_STEPS as f64);
@@ -1224,6 +1224,20 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             .images(&carrier, self.band)
             .map_err(|located| located.error)?;
         self.certified_with(carrier, images, end, march_tol)
+    }
+
+    /// **The certificate on a carrier that was read, and not fitted here**: a
+    /// stretch of a branch, which ends where the carrier does.
+    ///
+    /// # Errors
+    ///
+    /// The march tolerance's refusal, the images' and the certificate's.
+    pub(crate) fn certified_as_printed(
+        &self,
+        carrier: NurbsCurve3<f64>,
+    ) -> Result<SsiBranch, SsiError> {
+        let march_tol = seam_tol(self.ctx.tol, self.band)?;
+        self.certified(carrier, BranchEnd::Cut, march_tol)
     }
 
     /// **The certificate on a row known in advance**, and the branch:

@@ -295,6 +295,7 @@ pub(crate) fn note_cut_ins(made: [usize; 2]) {
     CUT_INS.with(|c| c.borrow_mut().push(made));
 }
 
+mod carrier_crossing;
 #[cfg(test)]
 pub(crate) mod cert_m3r1_probes;
 pub(crate) mod held;
@@ -339,6 +340,7 @@ pub(crate) mod pieced_arc;
 pub mod pieces;
 #[cfg(test)]
 mod pieces_dual_rows;
+mod plane_offsets;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
@@ -2123,6 +2125,7 @@ pub use edge_wedge::{edge_faces_run_on, edge_wedge, edge_wedge_description, edge
 mod loop_joints;
 pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+    one_loop_joints,
 };
 mod rest_facts;
 pub use rest_facts::{
@@ -2219,6 +2222,7 @@ pub use sweep_trace::SweepPairs;
 // The types that appear in this crate's own operator signatures, so a
 // consumer of the ops needs no direct geom-* imports for the common
 // path (the full geometry vocabulary still lives in those crates).
+pub use carrier_crossing::{Crossing, crossing_along};
 pub use chart::{Chart, ChartKind};
 pub use chart_iso::{TravKind, iso_side_starts, mid_azimuth, traversal_kind};
 pub use chart_region::{
@@ -2253,7 +2257,7 @@ pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
     CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionOver, SectionVerdict, ValueAnswer,
-    plane_wall_level_row, root_along, section_near,
+    plane_wall_level_row, root_along, section_near, solves_root,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
@@ -2354,8 +2358,8 @@ pub use draft::{
 };
 pub use edge_join::EdgeJoinRead;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    join_covers, joinable_vertices, joined_cell, joined_edge,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, PLANES_JOIN_LEVER,
+    SplineFaceUnread, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
