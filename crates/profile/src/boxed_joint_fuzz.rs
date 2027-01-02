@@ -224,8 +224,23 @@ impl Leg {
 /// **The farthest crossing of `other` with `arc`, of these sizes, past a lobe deeper
 /// than `most`**, in metres from the vertex, and zero where there is none. Read by
 /// walking `other` out from the vertex.
+///
+/// An arc that lands off its vertex is two curves, each within the zero of it: the one
+/// stored, and that one moved to pass through its start vertex, which is the one that is
+/// run. A crossing that the one has and not the other is made by what its ends are off by,
+/// and is none here: the nearer of the two's is told.
 fn farthest(arc: Leg, other: Leg, sizes: [f64; 2], stops: bool, (zero, most): (f64, f64)) -> f64 {
-    let from = [arc.run(stops, zero), other.run(!stops, zero)];
+    // The arcs as they are run, each from its stored start; and as they are stored.
+    let run = [arc.run(stops, zero), other.run(!stops, zero)];
+    let stored = [arc.own(stops, zero), other.own(!stops, zero)];
+    [run, stored]
+        .map(|from| farthest_from(arc, other, sizes, from, most))
+        .into_iter()
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// [`farthest`] of the two carriers whose own ends stand at `from` of the vertex.
+fn farthest_from(arc: Leg, other: Leg, sizes: [f64; 2], from: [V2; 2], most: f64) -> f64 {
     let off = |t: f64| {
         let q = other.at(t, sizes[1], from[1]);
         let (gap, beside) = arc.off(q, sizes[0], from[0]);
@@ -258,7 +273,7 @@ fn farthest(arc: Leg, other: Leg, sizes: [f64; 2], stops: bool, (zero, most): (f
 /// lobe deeper than the zero closes just past the escalation. Three kinds of turn:
 ///
 /// - **all but smooth**, the line cutting the arc again from a zero to a third of a metre
-///   from the vertex;
+///   from the vertex, half of them with each end stored where it is;
 /// - **sharp**, down to a thousandth of a radian between the two, where ends that stand
 ///   past each other cross far down the legs;
 /// - any.
@@ -330,9 +345,10 @@ fn joined<T: geom::StoresFoot>(
 /// **A joint that a box clears is clear at each member, in truth and as `f64` reads it**:
 /// two legs of the sizes, known to `wide` as their vertex is, read as [`joined`] has them
 /// and at the box's corners, its middle and `more`. Two that are no ellipse arc's are
-/// cleared alike whichever is named first. Whether it is cleared, and whether it
-/// crosses; `None` where a segment's own checks refuse it at
-/// one of them.
+/// cleared alike whichever is named first; of an arc or a line shorter than ten thousand
+/// zeros, the one order may leave open what the other clears, and never finds a meeting.
+/// Whether it is cleared, and whether it crosses; `None` where a segment's own checks
+/// refuse it at one of them.
 fn held(
     ([arc, other], [size, long], wide, (stops, swapped)): Joint,
     more: &[(f64, f64)],
@@ -349,19 +365,12 @@ fn held(
             let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
             let sizes = [param("size", size, wide), param("long", long, wide)];
             let met = joined((arc, other), v, sizes, (stops, swapped), ends, by, band)?;
-            Some(matches!(met, Ok(Meeting::Clear)))
+            Some(met)
         })
     };
     // A member is read as a table's: its segments' own checks are asked.
-    let corners = [
-        (0.0, 0.0),
-        (1.0, 1.0),
-        (1.0, -1.0),
-        (-1.0, 1.0),
-        (-1.0, -1.0),
-    ];
     let mut read = Vec::new();
-    for &(x, y) in corners.iter().chain(more) {
+    for &(x, y) in MEMBERS.iter().chain(more) {
         let v = Point2::new(0.3 + y * wide, -0.2 + x * wide);
         let sizes = [size + x * wide, long + y * wide];
         let way = (stops, swapped);
@@ -373,17 +382,20 @@ fn held(
     let (clear, by) = [Consistency::Decide, Consistency::ByConstruction]
         .into_iter()
         .find_map(|by| Some((over_the_box(swapped, ends, by)?, by)))?;
+    let cleared = |met: &_| matches!(met, Ok(Meeting::Clear));
+    let (clear, met) = (cleared(&clear), clear);
     let ellipse = |leg: Leg| matches!(leg, Leg::Arc { ratio, .. } if ratio != 1.0);
     if !(ellipse(arc) || ellipse(other)) {
         let back = match ends {
             SharedEnds::StartToEnd => SharedEnds::EndToStart,
             _ => SharedEnds::StartToEnd,
         };
-        assert_eq!(
-            over_the_box(!swapped, back, by),
-            Some(clear),
-            "named the other way round: {arc:?} of {size:e} and {other:?} of {long:e} to \
-             ±{wide:e}, stops {stops}, swapped {swapped} — {}",
+        let other_way = over_the_box(!swapped, back, by).expect("the same two segments");
+        let short = size.min(long) < 1e4 * zero;
+        assert!(
+            cleared(&other_way) == clear || (short && (met.is_err() || other_way.is_err())),
+            "{met:?}, and {other_way:?} named the other way round: {arc:?} of {size:e} and \
+             {other:?} of {long:e} to ±{wide:e}, stops {stops}, swapped {swapped} — {}",
             fuzz::replay()
         );
     }
@@ -413,6 +425,15 @@ fn held(
     }
     Some((clear, crosses))
 }
+
+/// A box's middle and its corners, in its half widths.
+const MEMBERS: [(f64, f64); 5] = [
+    (0.0, 0.0),
+    (1.0, 1.0),
+    (1.0, -1.0),
+    (-1.0, 1.0),
+    (-1.0, -1.0),
+];
 
 /// Two legs, their sizes, how far each size and their vertex is known, and whether the
 /// first stops there and is the second of the two read.
@@ -462,9 +483,28 @@ fn a_joint_at_the_start_of_an_arc_off_its_circle_is_not_cleared() {
             [0.7171673556130668, 2.484613901279176],
         ),
     ] {
+        let wide = 1e-3;
+        for (x, y) in MEMBERS {
+            let v = Point2::new(0.3 + y * wide, -0.2 + x * wide);
+            let of = [sizes[0] + x * wide, sizes[1] + y * wide];
+            let (way, ends) = ((false, false), SharedEnds::StartToEnd);
+            let met = joined(
+                (legs[0], legs[1]),
+                v,
+                of,
+                way,
+                ends,
+                Consistency::Decide,
+                band(),
+            );
+            assert!(
+                matches!(met, Some(Ok(Meeting::Crossing))),
+                "premise: the member at ({x}, {y}) crosses: {met:?}"
+            );
+        }
         // Read in both orders by `held`.
-        let read = held((legs, sizes, 1e-3, (false, false)), &[], band());
-        assert!(read.is_some(), "premise: two segments");
+        let read = held((legs, sizes, wide, (false, false)), &[], band());
+        assert!(matches!(read, Some((false, _))), "{read:?}");
     }
 }
 
@@ -482,6 +522,9 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
     while left > 0 {
         // In turn, so that no seed leaves one out.
         let kind = left % 3;
+        // Half of the smooth joints are stored where they are: their roots are the joint's
+        // by the numbers alone.
+        let exact = kind == 0 && left % 2 == 0;
         let any_arc = |rng: &mut fuzz::Rng, at: f64| {
             let mut miss = || {
                 let off = [0.0, 0.5, 0.95][rng.below(3)];
@@ -500,10 +543,8 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
             } else {
                 rng.range(0.4, 2.0)
             };
-            // A smooth joint's roots are the joint's by the numbers alone, so there the
-            // arc is stored where it is.
             let none = (0.0, 0.0);
-            let (far, near) = if kind == 0 { (none, none) } else { (far, near) };
+            let (far, near) = if exact { (none, none) } else { (far, near) };
             let arc = Leg::Arc {
                 ratio,
                 at,
@@ -749,8 +790,8 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
 ///
 /// Red where no segment's checks are told to the reader (every outline but a slot),
 /// where a line's roots at a smooth joint are read apart (the slot turned, at ±0.1),
-/// where a direction along an axis is read as a vector over its length (the plate at ±0.1),
-/// and where two spans' nets are stated from the origin (the D of the small radius).
+/// and where a direction along an axis is read as a vector over its length, or two spans'
+/// nets are stated from the origin (the D of the small radius, each).
 #[test]
 fn an_outline_known_to_a_box_is_its_joints_alone() {
     let band = band();

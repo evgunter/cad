@@ -687,7 +687,8 @@ it, and answers where they meet.
   it (`Span::ending_at_cut`), and a sketch's segment passes on what its own checks showed
   (`SketchSpan::landing_within`; `crates/profile/src/seg.rs`, `Landed`). Nothing behind
   those doors reads it again, so a figure that is too small is a pair wrongly found clear,
-  and whoever states one decides it first.
+  and whoever states one decides it first. A span read off a surface's chart carries none
+  of it (`SketchSpan::charted`), and is read from the numbers.
 - **Two edges on one curve are one run, whatever nets they are stored
   on**, decided once by a bound that holds all along the run and by no
   search. The run's ends are the edges' own ends, each with its foot on the
