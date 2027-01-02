@@ -981,3 +981,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: **PR 12445 (the slow cut) is merged**, on a green gate. Its lane (the screw sweep) is free and holds.
 
 - 2027-01-02: **Two units dispatched** to the lanes that came free: `two-threads-on-one-axis-say-how-far-apart-they-are` (dual, H: tricky certified reading that assemblies will rest on; plan first, on the readers of EMBEDGATE's PR 12202) and `the-viewer-authors-a-screw-and-re-picks-its-axis` (single; the sweep tool that it waited on has been there since PR 10516), with the diameter in the assertion form beside it. Left for when part 2 of the threads is in: `the-viewer-authors-a-table-of-threads-and-a-size`, and the measure against plain cylinders for `a-thread-may-be-written-without-its-geometry`, which goes back to Ev.
+
+- 2027-01-02: LEVER reports that the account's limit on sessions refused a start at 15:44Z. We bundle: no new session from here, and reviews run as agents of a session that is up. Five finished sessions archived, among them the reviewer of PR 11600 (its report and probes are on `newverbs/review-draft-cone-probes`; unarchive it for the reread).
