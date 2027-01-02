@@ -69,37 +69,23 @@ fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, wall: &Edges, plane: &Edges) -
     plane.contains(edge) && !wall.contains(edge)
 }
 
-/// **A spline wall that sways through a plane holds with it at their cut's
-/// corners**: the loft united with a block whose face lies in `x = 1`, and
-/// each of the two walls across `x` asked against that face, as built and
-/// turned. The cut is a straight line across the wall, and at its ends,
-/// where the loft's corner edges cross the plane, the plane face's part is a
-/// corner of two spline edges, which is not presented. So nothing but the
-/// plane itself is left to sign the wall there, and it has to be read as
-/// holding the cut. Red, refused `Departure` at the cut, if it is not.
-///
-/// **The least ε.** The cells of every ask clear there too, in as many splits.
-/// What is asked beside what the two faces share may still refuse, naming the
-/// rest of an edge of the plane that leaves their cut at a corner
-/// ([`by_an_edges_rest`]), as all four asks did on 2026-12-24.
-///
-/// The two walls along `x` are not asked: they refuse where the cut reaches
-/// the loft's end.
-#[test]
-fn a_plane_cutting_a_swaying_wall_holds_with_it() {
+/// The loft united with a block whose face lies in `x = 1`, as built and
+/// turned, and each of the loft's walls that face `across` (0 for `x`, 1 for
+/// `y`) with the plane face it shares an edge with.
+fn united(across: usize) -> ([AtRestBody<f64>; 2], Vec<(FaceKey, FaceKey)>) {
     let tol = Tol::witness();
     let block = sweep::test_support::brick::<f64>((1.0, 3.0), (-3.0, 3.0), (-0.5, 3.5), tol);
     let block = topo::finish(topo::Built::of(block), tol).expect("the block finishes");
     let union = topo::union(&swaying_loft(tol), &block, tol).expect("the union builds");
     let body = union.body().expect("a body").body.clone();
-    // The faces across `x`: every wall's middle, and the plane `x = 1`.
     let faces = |spline: bool| -> Vec<FaceKey> {
         body.faces()
             .map(|(k, _)| k)
             .filter(|&f| match body.face_surface(f) {
                 Ok(surface @ geom::Surface::Nurbs(_)) => {
                     let jet = surface.jet(0.5, 0.5);
-                    spline && jet.du.cross(jet.dv).x.abs() > 1.0
+                    let n = jet.du.cross(jet.dv);
+                    spline && [n.x, n.y][across].abs() > 1.0
                 }
                 Ok(geom::Surface::Plane { frame }) => {
                     !spline && frame.axis().x.abs() > 0.5 && frame.origin().x == 1.0
@@ -113,21 +99,28 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
         .flat_map(|wall| faces(false).into_iter().map(move |plane| (wall, plane)))
         .filter(|&(wall, plane)| !edges_of(&body, wall).is_disjoint(&edges_of(&body, plane)))
         .collect();
-    assert_eq!(pairs.len(), 2, "two walls across x meet the plane");
+    assert_eq!(pairs.len(), 2, "two walls meet the plane");
     let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
     let turned = Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
     let turned = body
         .moved(&geom_core::test_support::rigid(&turned, tol), tol)
         .expect("turns");
+    ([body, turned], pairs)
+}
+
+/// Every pair of [`united`]'s asked alone, each in both poses, holds, its cells in
+/// fewer than `most` splits.
+fn holds_with_the_plane(across: usize, most: usize) {
+    let (bodies, pairs) = united(across);
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
-        band: Band::linear(tol).expect("a band"),
+        band: Band::linear(Tol::witness()).expect("a band"),
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 4_096,
         },
     };
-    for (pose, body) in [("as built", &body), ("turned", &turned)] {
+    for (pose, body) in ["as built", "turned"].into_iter().zip(&bodies) {
         let geometric = body.geometric();
         let window = |f, which| Side::windows_of(&geometric, vec![f], which).expect("a window");
         for &(wall, plane) in &pairs {
@@ -138,8 +131,8 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
                 |_| Err::<(), _>("no witness confirmed".to_owned()),
             );
             let asked = format!("{pose}: {wall:?} and {plane:?}");
-            // This row's own reading: every cell clears, in 55 to 157 splits.
-            // Refused `Departure`, a cell does not.
+            // This row's own reading: every cell clears. Refused `Departure`, a
+            // cell does not.
             let cells = &r.receipt;
             assert_eq!(
                 (cells.violated, cells.refused),
@@ -147,8 +140,13 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
                 "{asked}: {cells:?}"
             );
             assert_eq!(cells.discharged, cells.splits + 1, "{asked}: {cells:?}");
-            assert!(cells.splits < 200, "{asked}: {cells:?}");
-            let least = test_utils::kernel_limit::at_row(tol.eps(), &[test_utils::least_eps()]);
+            assert!(cells.splits < most, "{asked}: {cells:?}");
+            // Only of the walls across `x`: the others hold at every ε.
+            let least = across == 0
+                && test_utils::kernel_limit::at_row(
+                    Tol::witness().eps(),
+                    &[test_utils::least_eps()],
+                );
             assert!(
                 matches!(r.verdict, BoundVerdict::Holds)
                     || (least
@@ -162,4 +160,37 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
             );
         }
     }
+}
+
+/// **A spline wall that sways through a plane holds with it at their cut's
+/// corners**: the two walls across `x`. The cut is a straight line across the
+/// wall, and at its ends, where the loft's corner edges cross the plane, the
+/// plane face's part is a corner of two spline edges, which no reading may
+/// present. Then nothing but the plane itself is left to sign the wall there, and
+/// it has to be read as holding the cut. Red, refused `Departure` at the cut, if it
+/// is not. The cells clear in 55 to 145 splits.
+///
+/// **The least ε.** The cells of every ask clear there too, in as many splits.
+/// What is asked beside what the two faces share may still refuse, naming the
+/// rest of an edge of the plane that leaves their cut at a corner
+/// ([`by_an_edges_rest`]), as all four asks did on 2026-12-24.
+#[test]
+fn a_plane_cutting_a_swaying_wall_holds_with_it() {
+    holds_with_the_plane(0, 200);
+}
+
+/// **A spline wall that a plane cuts lengthwise holds with it up to the
+/// wall's end**: the two walls along `x`. Where the cut reaches the loft's
+/// end, the plane face's corner is of the cut and the end's line, square to
+/// each other and each along an axis of the plane's chart, and the face lies
+/// round the outside of it. Red, refused `Departure` at the cut, if the
+/// corner is read over the chart's own axes alone. The cells clear in 127 to 337
+/// splits.
+///
+/// At the least ε the cut is a spline of some 1,650 control points, and the
+/// plane's image of it is read off those points: its samples' points do not
+/// decide it (`geom-brep`'s `plane_net_reach`).
+#[test]
+fn a_plane_cutting_a_wall_to_its_end_holds_with_it() {
+    holds_with_the_plane(1, 1_000);
 }

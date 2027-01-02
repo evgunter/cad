@@ -214,7 +214,8 @@ fn a_next_edge_bowed_past_the_column_beyond_the_band_is_not_folded_back() {
 /// **A reflex square corner of two splines is not folded back.** The next
 /// edge comes to the vertex from `(2, 0)` along `v = 0`, so it leaves the
 /// vertex away from the face, which is the three quarters about it. No
-/// reading holds at any depth.
+/// reading over the chart's own axes holds at any depth; a turned one does
+/// ([`turned_corner_rows::a_reflex_square_corner_of_two_splines_is_read_whole`]).
 ///
 /// Red if the fold-back drops its "onto the face's side" test: it would
 /// present `R` stopped at the vertex's column, where the face runs on.
@@ -229,8 +230,11 @@ fn a_reflex_square_corner_of_two_splines_is_not_folded_back() {
         ),
         Vec::new(),
     );
-    let got = read(&b);
-    assert!(got.is_err(), "the corner is not presented: {got:?}");
+    let got = on_floor_by_its_chart(&b, CELL.0, CELL.1);
+    assert!(
+        matches!(got, Read::Local | Read::Structural),
+        "the corner is not presented: {got:?}"
+    );
 }
 
 /// A degree-1 next edge on [`SQUARE`]'s corner from `(0, 0)` to the vertex

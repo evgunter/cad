@@ -1,7 +1,7 @@
 ---
 id: a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell
 kind: issue
-title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and nothing decides that: four truly stuck reflex corners walk
+title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and the cell answers Local, so a corner that no axis reads is split to the depth floor
 status: open
 opened: 2026-12-01
 priority: P3
@@ -9,6 +9,22 @@ cost: M
 design: true
 ---
 
+
+**Narrowed 2026-12-24 (EMBEDGATE, `embedgate/a-planes-corner-over-a-turned-axis`):**
+a plane's corner is read over a turned axis (`injective/turned.rs`), so the four
+fixtures below are read. Two kinds are left:
+- a plane's corner that a turned axis does not read either
+  (`a-planes-spike-narrower-than-its-edges-bend-over-a-piece-is-read-at-no-depth`),
+  where one of its edges is tangent to the stored chart's columns;
+- a curved face's corner, whose chart has no such turn. No fixture shows one.
+
+**The fact can be had without an ε** (2026-12-28). A run is cut into pieces that
+come no finer than `RATE_SPAN` of one of the edge's own (`Pieces::cut_to`, PR
+12036). So where that finest piece at the vertex has no one sign of advance along
+an axis, no cell holding the vertex graphs the edge over it. `turned.rs` asks the
+like of the turned axis, of the edge's own piece (`Turned::leaves`). The same
+question of the stored axes is what "What it would take" below looks for, and needs
+no band.
 
 ## Finding
 
@@ -32,8 +48,8 @@ sizes 0.5 to 1e-6, four reflex lines). With the other axis out at any
 depth the corner is stuck at every depth, and the code says `Local`,
 "maybe smaller", forever. The four unit fixtures:
 
-- `a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`
-- `a_reflex_corner_whose_curve_falls_along_its_column_is_read_by_no_cell_and_not_typed_stuck`
+- `a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`
+- `a_reflex_corner_whose_curve_falls_along_its_column_is_read_over_a_turned_axis_alone`
 - `a_line_that_runs_back_over_the_columns_is_not_a_run` (its hairpin leg)
 - `a_planes_line_edge_is_read_through_its_corner_with_an_arc` (its reflex leg)
 
