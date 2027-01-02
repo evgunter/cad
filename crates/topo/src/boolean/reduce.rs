@@ -343,6 +343,9 @@ pub(super) struct ContactAcc {
     /// recorded at one stands at ([`super::node::NodeTag`]): the node
     /// pass claims those vertices.
     nodes: NodeTags,
+    /// The pairs of each operand's own edges its records say touch
+    /// ([`ContactAcc::holding_touches`]).
+    touching_edges: [Vec<[EdgeKey; 2]>; 2],
 }
 
 /// A crossing's node, as the sweep tags it: on the wall face of the edge
@@ -478,6 +481,78 @@ impl PendingRow {
 }
 
 impl ContactAcc {
+    /// An empty set over operands that carry `records`, A's then B's.
+    pub(super) fn holding_touches(records: [&super::OperandRecords; 2]) -> Self {
+        let edges = |records: &super::OperandRecords| {
+            records
+                .rows()
+                .iter()
+                .filter_map(|row| match row.contact.kind() {
+                    crate::ContactKind::EdgeEdge(e, f) => Some([e, f]),
+                    _ => None,
+                })
+                .collect()
+        };
+        Self {
+            touching_edges: records.map(edges),
+            ..Self::default()
+        }
+    }
+
+    /// **The vertex a line edge's crossing of a planar face lands on,
+    /// where a touching edge was split there first**: `edge`, a piece of
+    /// `x_is`'s clone `x`, and an edge the operand's own record says it
+    /// touches, which `face` split at a vertex whose point lies inside
+    /// `edge`.
+    ///
+    /// That point stands on the face and on `edge`, and a line meets a
+    /// plane once, so it is `edge`'s crossing too. Each edge's own solve
+    /// stands off it by its rounding over the sine of its slope to the
+    /// face, which at a small slope is past the band: split apart there,
+    /// the two would leave the record's touch between two points with no
+    /// record. The plane split's crossings land the same way
+    /// (`splitting::classify::insert_crossings`).
+    ///
+    /// # Errors
+    ///
+    /// Where the band does not say whether that point lies inside `edge`.
+    fn landed_beside<T: Decide + crate::props::AtRestPolicy>(
+        &self,
+        x: &Body<T>,
+        (x_is, edge): (Operand, EdgeKey),
+        face: FaceKey,
+        band: Band,
+    ) -> Result<Option<VertexKey>, BooleanError> {
+        let touching = &self.touching_edges[x_is.index()];
+        if touching.is_empty() || !crate::census::edge_is_line(x, edge) {
+            return Ok(None);
+        }
+        let root = self.splits.root(x_is, edge);
+        let beside = touching.iter().filter_map(|&[e, f]| match root {
+            r if r == e => Some(f),
+            r if r == f => Some(e),
+            _ => None,
+        });
+        for other in beside {
+            for w in self.splits.split_by(x_is, other, super::Cell::Face(face)) {
+                let at = x.resolve_vertex_point(w, crate::live::Proven);
+                match crate::census::on_edge_interior_margin(x, edge, at, band) {
+                    Ok(Some(_)) => return Ok(Some(w)),
+                    Ok(None) => {}
+                    Err(crate::census::EdgeUnread::Undecided(diag)) => {
+                        return Err(AskedReading::on_edge(diag).raise());
+                    }
+                    Err(crate::census::EdgeUnread::Refused(..)) => {
+                        return Err(BooleanError::ClassificationInvariant {
+                            what: "a line edge's interior is not read",
+                        });
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// The citation of `row`: the row already pending for the same
     /// question, or `row` as the next.
     fn decide(&mut self, row: PendingRow) -> Cites {
@@ -2319,8 +2394,11 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(VertexKey, EdgeKey), BooleanError> {
     let (w, child) = match at {
         StandsOn::In(by) => {
-            let (w, child) =
-                split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
+            let by_face = super::Cell::Face(face);
+            let (w, child) = match contacts.landed_beside(x, (x_is, edge_key), face, band)? {
+                Some(onto) => split_onto(x, x_is, edge_key, onto, by_face, tol, contacts)?,
+                None => split_at(x, x_is, edge_key, t, by_face, tol, contacts)?,
+            };
             push_minted_in(contacts, x_is, w, face, by);
             (w, child)
         }
@@ -9388,8 +9466,20 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
     let created = match at {
         None => x.split_edge(edge, t, tol),
         Some(p) => x.split_edge_at(edge, t, p, tol),
-    }
-    .map_err(|source| BooleanError::CrossingInsertion {
+    };
+    log_split(x_is, edge, by, created, contacts)
+}
+
+/// Logs the split `created` of `x_is`'s `edge` where it crossed `by`, or
+/// refuses as it did. Returns the new vertex and the piece past it.
+fn log_split(
+    x_is: Operand,
+    edge: EdgeKey,
+    by: super::Cell,
+    created: Result<crate::split::SplitEdgeCreated, crate::EulerOpError>,
+    contacts: &mut ContactAcc,
+) -> Result<(VertexKey, EdgeKey), BooleanError> {
+    let created = created.map_err(|source| BooleanError::CrossingInsertion {
         operand: x_is,
         edge,
         source: source.from_driver(),
@@ -9402,6 +9492,27 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
         by,
     })?;
     Ok((created.vertex, created.new_edge))
+}
+
+/// [`split_at`], the new vertex on `onto`'s point key
+/// ([`Body::split_edge_onto`]): `x`'s own vertex, its point read inside
+/// the line edge `edge` ([`ContactAcc::landed_beside`]).
+fn split_onto<T: Decide + crate::props::AtRestPolicy>(
+    x: &mut Body<T>,
+    x_is: Operand,
+    edge: EdgeKey,
+    onto: VertexKey,
+    by: super::Cell,
+    tol: Tol,
+    contacts: &mut ContactAcc,
+) -> Result<(VertexKey, EdgeKey), BooleanError> {
+    let curve = certified(x.edge(edge).ok_or(BooleanError::ClassificationInvariant {
+        what: "an operand edge of a finished body does not resolve",
+    })?)?;
+    let at = x.resolve_vertex_point(onto, crate::live::Proven);
+    let t = point_param(x, x_is, edge, curve, at)?;
+    let created = x.split_edge_onto(edge, t, onto, tol);
+    log_split(x_is, edge, by, created, contacts)
 }
 
 /// Splits the OTHER solid's boundary edge at the (already-computed)

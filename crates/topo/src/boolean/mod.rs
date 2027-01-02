@@ -1969,6 +1969,21 @@ impl Mints {
         self.splits[operand.index()].from(edge)
     }
 
+    /// The vertices `by`'s crossings minted on `operand`'s input edge
+    /// `edge`, in the order made.
+    pub(in crate::boolean) fn split_by(
+        &self,
+        operand: Operand,
+        edge: crate::entity::EdgeKey,
+        by: Cell,
+    ) -> impl Iterator<Item = VertexKey> + '_ {
+        self.of(operand)
+            .filter(move |&(parent, v, _)| {
+                self.minted_by(operand, v) == Some(by) && self.root(operand, parent) == edge
+            })
+            .map(|(_, v, _)| v)
+    }
+
     /// Records `v`, minted inside face `face` of `operand`'s clone.
     pub(in crate::boolean) fn push_in_face(
         &mut self,
@@ -9612,7 +9627,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
 
     // Reduction sweep, both directions (A's edges first — D9 order),
     // then the touches deferred for both directions' splits.
-    let mut acc = reduce::ContactAcc::default();
+    let mut acc = reduce::ContactAcc::holding_touches([&decls.records_a, &decls.records_b]);
     // Each direction sweeps one operand's edges over the other's faces.
     let over_b = reduce::SweepKnobs::over(b_indexed, strategy);
     let over_a = reduce::SweepKnobs::over(a_indexed, strategy);

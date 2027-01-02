@@ -1389,7 +1389,8 @@ impl AskedReading {
         Self { decision, diag }
     }
 
-    const fn on_edge(diag: Indeterminate) -> Self {
+    /// Whether a point lies on an edge.
+    pub(super) const fn on_edge(diag: Indeterminate) -> Self {
         Self::new(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
     }
 
