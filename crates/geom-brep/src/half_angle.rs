@@ -621,7 +621,7 @@ pub fn certified_subdivision<N: geom_core::decision::Names, T: Decide>(
     slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, false, band)
+    subdivision(terms, residual, frame, rows, slack, None, Past::None, band)
         .map(|walk| walk.held().roots)
 }
 
@@ -647,7 +647,7 @@ pub fn certified_subdivision_past<N: geom_core::decision::Names, T: Decide>(
     slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
+    subdivision(terms, residual, frame, rows, slack, None, Past::All, band).map(|walk| ReadPast {
         roots: walk.roots,
         brackets: walk.brackets,
         touched: walk.touched,
@@ -1127,12 +1127,6 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     touch: &TouchRows<N>,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    let read = subdivision(terms, residual, frame, rows, None, Some(touch), true, band)?;
-    // The pieces are walked left to right, so the first is the one that a walk
-    // stopping at its first refusal stops on.
-    let Some(first) = read.refused.first().cloned() else {
-        return Ok(read.held());
-    };
     let (t0, t1) = (frame.t0, frame.t1);
     let past = |by: T| {
         geom_core::k_stats::proved(
@@ -1145,6 +1139,12 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // past an end there and on the arc a turn round would have its middle past
     // that half turn, so the one place is asked.
     let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
+    let past = Past::Where(&off_arc);
+    let read = subdivision(terms, residual, frame, rows, None, Some(touch), past, band)?;
+    let Some(first) = read.refused.first().cloned() else {
+        return Ok(read.held());
+    };
+    // Asked again, in the walk's order, since an answer rests on it.
     if !read.refused.iter().all(|piece| off_arc(piece.window)) {
         let why = first.why;
         first.left.rests();
@@ -1155,6 +1155,20 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
         touches: read.touches,
         whole: false,
     })
+}
+
+/// **Which refused pieces a walk is read past** ([`subdivision`]): one that it
+/// is not ends the walk.
+#[derive(Clone, Copy)]
+enum Past<'a, T> {
+    /// None: the first one refused is the walk's refusal.
+    None,
+    /// All of them, each kept with its window.
+    All,
+    /// Each whose window this says is no part of the question. One that may be
+    /// ends the walk, as the last of those kept: nothing read after it could
+    /// answer.
+    Where(&'a dyn Fn((T, T)) -> bool),
 }
 
 /// Why a walk's own readings are off the record ([`subdivision`]).
@@ -1193,7 +1207,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
     rows: &SubdivisionRows<N>,
     slack: Option<&RootSlack<'_, N, T>>,
     touch: Option<&TouchRows<N>>,
-    past: bool,
+    past: Past<'_, T>,
     band: Band,
 ) -> Result<Walk<T>, RootRefusal> {
     // What a refusal rests on is taken in the walk's own frames.
@@ -1216,7 +1230,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     rows: &SubdivisionRows<N>,
     slack: Option<&RootSlack<'_, N, T>>,
     touch: Option<&TouchRows<N>>,
-    past: bool,
+    past: Past<'_, T>,
     band: Band,
 ) -> Result<Walk<T>, Box<(RootRefusal, Left)>> {
     let SubdivisionFrame {
@@ -1624,7 +1638,8 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         // says how good the bound is, not how near the carrier passes.
         cut_piece(l, sl, r, sr)
     };
-    // Read past: a refused piece is recorded and the walk goes on. Each
+    // Read past: a refused piece is recorded and the walk goes on, or ends
+    // there ([`Past`]), which stops it on no refusal of its own. Each
     // window is the piece, or a root's slack, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
@@ -1639,8 +1654,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             (Step::Halve(halves) | Step::HalveWanting(halves, _), _) => {
                 Step::Halve(halves.map(|half| (half, open)))
             }
-            (Step::Stop((_, why)), false) => Step::Stop(Box::new((why, Left::open(open)))),
-            (Step::Stop((located, why)), true) => {
+            (Step::Stop((_, why)), Past::None) => {
+                Step::Stop(Some(Box::new((why, Left::open(open)))))
+            }
+            (Step::Stop((located, why)), Past::All | Past::Where(_)) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
                 // A root's slack is about a crossing, and keeps to no side. A side
@@ -1651,19 +1668,23 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     Some(_) => (None, Wanting::default()),
                     None => Wanting::reading(ROUTE, || one_side(ends)),
                 };
+                let window = located.map_or((l - moved, r - moved), |w| w.ends());
                 refused.push(UnsettledPiece {
-                    window: located.map_or((l - moved, r - moved), |w| w.ends()),
+                    window,
                     why,
                     located,
                     left: Left { open, side },
                 });
-                Step::Settled
+                match past {
+                    Past::Where(passed) if !passed(window) => Step::Stop(None),
+                    _ => Step::Settled,
+                }
             }
         }
     });
     match walk {
-        Ok(None) => {}
-        Ok(Some(why)) => return Err(why),
+        Ok(None | Some(None)) => {}
+        Ok(Some(Some(why))) => return Err(why),
         Err(_) => return Err(Box::new((Unsettled::Exhausted.into(), Left::open(all)))),
     }
     let touched = touched.get();
