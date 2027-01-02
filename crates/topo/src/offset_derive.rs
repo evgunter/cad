@@ -33,7 +33,9 @@ use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
-use geom_core::k_stats::{Answered, AttemptEnd, Wanting, decide, decide_reported};
+use geom_core::k_stats::{
+    Answered, AttemptEnd, Ended, Unanswered, Wanting, decide, decide_reported, read_in_turn,
+};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
 };
@@ -108,6 +110,9 @@ geom_core::decisions! {
         /// Whether a point of a round edge is farther from the third face
         /// than anything at the corner moved, so that no corner has passed it.
         CornerBarrier,
+        /// Whether some point between two places of a round edge is such a
+        /// one: the answer, whichever of the points looked at gave it.
+        CornerBarred,
         /// Whether the two faces of a round edge keep half their angle about a
         /// point of it, over a move.
         CornerFollowed,
@@ -2475,6 +2480,7 @@ fn own_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     };
     let mut ways = Vec::with_capacity(looked_at.len());
     for meeting in &looked_at {
+        // question-mark: not-a-search — the sense of every one of them is the answer's.
         match way_at(meeting, (&stretch, surface), sense, band)? {
             Ok(way) => ways.push(way),
             Err(refused) => return Ok(Err(refused)),
@@ -2552,15 +2558,14 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
     let Some(least) = folds.iter().copied().reduce(T::min) else {
         return Ok(Some(by / sine));
     };
-    let of = T::from_f64;
-    let each = if folds.len() == 1 { 1.0 } else { 0.5 };
-    for m in [1.125, 2.0] {
+    for (m, lost) in [(geom_core::lit!(1.125), 9), (geom_core::lit!(2.0), 2)] {
         // `t/(R - t) < s·turn`, times `s(R - t)`: it also has `t < R` and `s > 0`.
-        let turn = of(each * (1.0 - 1.0 / m));
-        let kept = least * sine.powi(2) * turn - of(m) * by * (T::one() + sine * turn);
+        let m = T::lit(m);
+        let turn = T::share(geom_core::Share::of(1_usize, lost * folds.len()));
+        let kept = least * sine.powi(2) * turn - m * by * (T::one() + sine * turn);
         let kept = decide(OffsetDeriveRead::CornerFollowed, Margin::of(kept), band);
         if kept.map_err(Escalation::erased)? == Sign::Positive {
-            return Ok(Some(of(m) * by / sine));
+            return Ok(Some(m * by / sine));
         }
     }
     Ok(None)
@@ -2598,35 +2603,38 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     band: Band,
 ) -> Result<Result<Vec<KeptRoot<T>>, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::{OnSpan, carrier_distance::distance};
-    // Whether a point between two places of the edge is such a one.
+    // Whether a point between two places of the edge is such a one. One that is
+    // shown to be settles it, whatever was left open at another.
     let barred = |a: T, b: T| -> Result<bool, Indeterminate> {
-        let mut open = None;
-        for share in [0.5, 0.25, 0.75] {
-            let p = carrier.eval(a + (b - a) * T::from_f64(share));
+        let undecided = |left| (AttemptEnd::Undecided(left), ());
+        let at = |quarter: u32| -> Result<Sign, (AttemptEnd, ())> {
+            let shown_none = (AttemptEnd::Decided, ());
+            let p = carrier.eval(T::station(a, b, quarter, 4_u32));
             let off = match surface {
                 // In metres on a cone as it is.
                 Surface::Cone(_) => geom_brep::implicit_residual(surface, p),
-                _ => match distance(surface, p) {
-                    Some((off, ..)) => off,
-                    None => return Ok(false),
-                },
+                _ => distance(surface, p).ok_or(shown_none)?.0,
             };
-            let goes = match goes_at_most(p, sides, band) {
-                Ok(Some(goes)) => goes,
-                Ok(None) => continue,
-                Err(left) => {
-                    open = open.or(Some(left));
-                    continue;
-                }
-            };
+            let goes = goes_at_most(p, sides, band).map_err(undecided)?;
+            let goes = goes.ok_or(shown_none)?;
             let past = Margin::of(off.abs() - by.map_or(goes, |by| by.abs() + goes));
             match decide(OffsetDeriveRead::CornerBarrier, past, band) {
-                Ok(Sign::Positive) => return Ok(true),
-                Ok(_) => {}
-                Err(left) => open = open.or(Some(left.erased())),
+                Ok(Sign::Positive) => Ok(Sign::Positive),
+                Ok(_) => Err(shown_none),
+                Err(left) => Err(undecided(left.erased())),
             }
+        };
+        let read: Result<_, core::convert::Infallible> =
+            read_in_turn(OffsetDeriveRead::CornerBarred, [2, 1, 3], |quarter| {
+                Ok(at(quarter).map_err(|(ending, report)| Ended { ending, report }))
+            });
+        let Ok(read) = read;
+        match read {
+            Ok(_) => Ok(true),
+            Err(Unanswered::Escalated { escalation, .. }) => Err(escalation),
+            // reader_door: door — each point decided to bar nothing, so the walk goes on
+            Err(Unanswered::Unrecorded { .. }) => Ok(false),
         }
-        open.map_or(Ok(false), Err)
     };
     // Each way round: the crossings met, by how many were met before them.
     let mut met: [Vec<(usize, KeptRoot<T>)>; 2] = [Vec::new(), Vec::new()];
@@ -2651,19 +2659,22 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
             crossings.reverse();
         }
         *in_all = crossings.len();
-        let mut last = from;
+        let mut passed: Vec<T> = Vec::with_capacity(crossings.len());
         for (k, meeting) in crossings.iter().enumerate() {
+            // question-mark: not-a-search — a walk: where each crossing stands is the next
+            // stretch's start.
             let (kept, sign) = match way_at(meeting, (&stretch, surface), sense, band)? {
                 Ok(read) => read,
                 Err(refused) => return Ok(Err(refused)),
             };
+            let last = passed.last().copied().unwrap_or(from);
             if barred(last, kept.0)? {
                 break;
             }
             if sign == was {
                 met.push((k, kept));
             }
-            last = kept.0;
+            passed.push(kept.0);
         }
     }
     // One met both ways round is one: the k-th ahead of n is the
