@@ -182,13 +182,23 @@ fn a_rod_turned_by_a_typed_quarter_keeps_no_proof_and_spends_its_pairs() {
     }
 }
 
-/// Each face's edges held on it by the proof, as `facts` keeps them.
-fn held<T: Real>(body: &Body<T>, facts: &topo::Tier3Facts<T>) -> Vec<BTreeSet<topo::EdgeKey>> {
+/// Each face's edges held on it by the proof, as `facts` keeps them: at no
+/// distance. One that is held at a bound is another reading's.
+fn held<T: geom_core::CertifiedEnclosure>(
+    body: &Body<T>,
+    facts: &topo::Tier3Facts<T>,
+) -> Vec<BTreeSet<topo::EdgeKey>> {
     let faces = body.faces().map(|(face, _)| face);
-    faces.map(|f| facts.on_surface(f).collect()).collect()
+    let proved = |f| {
+        let held = facts.on_surface(f);
+        held.filter(|(_, off)| T::held(off).metres() == 0.0)
+            .map(|(e, _)| e)
+            .collect()
+    };
+    faces.map(proved).collect()
 }
 
-fn fresh<T: Decide + geom_core::Bounds + AtRestPolicy>(
+fn fresh<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
     body: &Body<T>,
 ) -> Vec<BTreeSet<topo::EdgeKey>> {
     let geometric = topo::geometric(body, tol()).expect("tier 3's local battery passes");

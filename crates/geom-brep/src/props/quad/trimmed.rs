@@ -276,6 +276,15 @@ pub(super) fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
     (3 * p_v).checked_sub(1).and_then(newton_cotes_weights)
 }
 
+/// **Whether the trimmed lane has a rule for `wall` at all**, whatever trims
+/// it: a polynomial wall's inner rule is exact or none ([`TRIM_NC_WINDOW`]),
+/// and a rational one has the composite. Known of the wall alone, so a caller
+/// that will need the face measured can ask before it builds the face.
+#[must_use]
+pub fn trimmed_lane_reads(wall: &geom::NurbsSurface<f64>) -> bool {
+    wall.constant_weight().is_none() || exact_inner(wall.knot_values_v().degree()).is_some()
+}
+
 /// Pieces per `General` image at round 0, doubling per round — the
 /// lever of the lune pad, which is `O(h²)` in the piece length.
 // work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
@@ -710,10 +719,14 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
         }
         repeats
     };
-    let piece = |cu: &[Interval], cv: &[Interval]| {
+    // The piece of the net's first points up to the cut `end`, `held` the
+    // net's knots.
+    let piece = |cu: &[Interval], cv: &[Interval], held: &[f64], end: f64| {
         let points: Vec<RPt2> = cu.iter().copied().zip(cv.iter().copied()).collect();
+        let mut knots = held.get(..points.len()).unwrap_or_default().to_vec();
+        knots.extend(core::iter::repeat_n(end, p + 1));
         (points.len() > p)
-            .then_some(ImagePiece(points))
+            .then(|| ImagePiece::on(points, &knots, p))
             .ok_or(PieceRefusal::Malformed)
     };
     let mut pieces = Vec::with_capacity(cuts.len() + 1);
@@ -740,14 +753,14 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
             .checked_sub(1)
             .filter(|at| *at < cu.len())
             .ok_or(PieceRefusal::Malformed)?;
-        pieces.push(piece(&cu[..=at], &cv[..=at])?);
+        pieces.push(piece(&cu[..=at], &cv[..=at], net.knots(), *cut)?);
         cu.drain(..at);
         cv.drain(..at);
         knots.drain(..knots.partition_point(|k| k <= cut));
         knots.splice(..0, core::iter::repeat_n(*cut, p + 1));
     }
     join(&mut knots, &mut cu, &mut cv, stored.len());
-    pieces.push(piece(&cu, &cv)?);
+    pieces.push(piece(&cu, &cv, &knots, stored[stored.len() - 1])?);
     Ok(pieces)
 }
 
@@ -758,17 +771,96 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
 /// polygon's hull and crosses no line more often than the polygon does,
 /// which is what [`ImagePiece::lune_winding`] reads.
 #[derive(Debug)]
-struct ImagePiece(Vec<RPt2>);
+struct ImagePiece {
+    points: Vec<RPt2>,
+    /// How far each point's basis function reaches along the arc's
+    /// parameter: `degree + 1` spans.
+    reach: Vec<Interval>,
+    /// How far the `degree` spans that each leg of the polygon is the
+    /// slope over reach, one fewer than the points.
+    legs: Vec<Interval>,
+    degree: usize,
+}
 
 impl core::ops::Deref for ImagePiece {
     type Target = [RPt2];
 
     fn deref(&self) -> &[RPt2] {
-        &self.0
+        &self.points
     }
 }
 
 impl ImagePiece {
+    /// The arc of `points` on `knots`, clamped, `degree + 1` more of them
+    /// than points.
+    fn on(points: Vec<RPt2>, knots: &[f64], degree: usize) -> Self {
+        let over = |by: usize, from: usize, n: usize| {
+            (0..n)
+                .map(|i| pt(knots[i + from + by]) - pt(knots[i + from]))
+                .collect()
+        };
+        Self {
+            reach: over(degree + 1, 0, points.len()),
+            legs: over(degree, 1, points.len().saturating_sub(1)),
+            points,
+            degree,
+        }
+    }
+
+    /// The same arc walked the other way.
+    fn reverse(&mut self) {
+        self.points.reverse();
+        self.reach.reverse();
+        self.legs.reverse();
+    }
+
+    /// **The chart area the lune between the arc and the chord from `a` to
+    /// `b` winds, each point as often as it is wound**, bounded from above
+    /// by `∮ |y| |dx|` round it, `x` along the chord and `y` across.
+    ///
+    /// On the line square to the chord at `x`, the lune winds a point on
+    /// either side of the chord at most as often as it crosses the line
+    /// beyond it, so what it winds there comes to at most the sum of `|y|`
+    /// over its crossings. Along the arc `|y|` is at most `Σ |yᵢ| Bᵢ`, whose
+    /// integral is the mean of the `|yᵢ|` by their knots' reach, and `|x′|`
+    /// at most its own control points' greatest: an arc a parabola's shape
+    /// reads its own area, where its polygon's box reads `3/2` of it over
+    /// many knots and more over few. The steps from the chord's ends to the
+    /// arc's own, inside their brackets, are walked too.
+    ///
+    /// `∞` where the chord has no length or a point is not certified.
+    #[allow(clippy::cast_precision_loss)]
+    fn lune_swept(&self, a: (f64, f64), b: (f64, f64)) -> f64 {
+        let (cu, cv) = (b.0 - a.0, b.1 - a.1);
+        let len = (cu.powi(2) + cv.powi(2)).sqrt();
+        let certified = |q: &RPt2| q.0.is_certified() && q.1.is_certified();
+        if len <= 0.0 || !len.is_finite() || !self.iter().all(certified) {
+            return f64::INFINITY;
+        }
+        let (du, dv) = (pt(cu / len), pt(cv / len));
+        let off = |q: RPt2| {
+            let (u, v) = (q.0 - pt(a.0), q.1 - pt(a.1));
+            (u * du + v * dv, pt((v * du - u * dv).mag()))
+        };
+        let (x, y): (Vec<Interval>, Vec<Interval>) = self.iter().map(|&q| off(q)).unzip();
+        let p = self.degree;
+        let rate = (x.windows(2).zip(&self.legs))
+            .map(|(w, &leg)| ((w[1] - w[0]) * pt(p as f64) / leg).mag())
+            .fold(0.0, geom_core::interval::max_bound);
+        let across = (y.iter().zip(&self.reach))
+            .fold(Interval::zero(), |sum, (&y, &reach)| sum + y * reach)
+            / pt((p + 1) as f64);
+        let end = off((pt(b.0), pt(b.1)));
+        let last = x.len() - 1;
+        let steps = y[0] * x[0].abs_enclosure()
+            + (y[last] + end.1) * (x[last] - end.0).abs_enclosure()
+            + end.1 * end.0.abs_enclosure();
+        // `(du, dv)` is a direction to rounding, so areas read about it
+        // are its square times the chart's.
+        let area = certified_hi((pt(rate) * across + steps) / (du.sqr() + dv.sqr()));
+        if area.is_nan() { f64::INFINITY } else { area }
+    }
+
     /// **The most times the lune between the arc and its chord winds a
     /// point**: `⌈R/2⌉`, `R` a bound on the runs in which the control
     /// points move one way along the chord ([`one_way_runs`]).
@@ -1066,8 +1158,9 @@ const TRIM_NC_WINDOW: &str = "trimmed lane's inner Newton–Cotes window — the
 
 /// The round's chord polygon: one exact chord per iso edge, and per
 /// `General` edge the `m` pieces of its image ([`image_pieces`]), each
-/// piece's lune padded by the most it can wind a point
-/// ([`ImagePiece::lune_winding`]).
+/// piece's lune padded by the lesser of two bounds on what it winds: its
+/// box by the most it can wind a point ([`ImagePiece::lune_winding`]), and
+/// what its arc sweeps ([`ImagePiece::lune_swept`]).
 fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsError> {
     let mut out: Vec<TrimCell> = Vec::new();
     for (edge, c) in chords.iter().enumerate() {
@@ -1093,7 +1186,7 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         if !c.forward {
             pieces.reverse();
             for piece in &mut pieces {
-                piece.0.reverse();
+                piece.reverse();
             }
         }
         // The polygon's SHARED vertices are the caller's `a`/`b`, not
@@ -1105,16 +1198,17 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         let hull2 =
             |x: RPt2, y: RPt2| -> RPt2 { (Interval::hull(x.0, y.0), Interval::hull(x.1, y.1)) };
         if let Some(first) = pieces.first_mut() {
-            first.0[0] = hull2(first.0[0], c.a);
+            first.points[0] = hull2(first.points[0], c.a);
         }
         if let Some(last) = pieces.last_mut() {
-            let n = last.0.len() - 1;
-            last.0[n] = hull2(last.0[n], c.b);
+            let n = last.points.len() - 1;
+            last.points[n] = hull2(last.points[n], c.b);
         }
         for piece in &pieces {
             let points = &**piece;
             let (a, b) = (vertex(points[0]), vertex(points[points.len() - 1]));
-            let pad = lune_area(points, a, b) * piece.lune_winding();
+            let boxed = lune_area(points, a, b) * piece.lune_winding();
+            let pad = geom_core::interval::min_bound(boxed, piece.lune_swept(a, b));
             out.push(TrimCell {
                 edge,
                 a,
@@ -4205,7 +4299,7 @@ mod lune_winding_fuzz;
 mod tests {
     use super::super::patch::nurbs_patch_face_rounds;
     use super::super::run::LaneEnd;
-    use super::lune_winding_fuzz::winds;
+    use super::lune_winding_fuzz::{point_at, winds};
     use super::*;
     use crate::props::quad::test_target::{
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
@@ -4834,16 +4928,21 @@ mod tests {
     /// one's, so the triangle, square and hexagon of curved arcs on it
     /// (PR 5589's second reviewer's witnesses, which a single
     /// biquadratic weight stopped at rounds 5, 5 and 4) certify at
-    /// round 6, where the round caps certified them, holding their
-    /// closed forms.
+    /// round 5, holding their closed forms, and at round 6 bulged five
+    /// times as far. Red against a lune padded by its polygon's box, three
+    /// times what one quadratic's arc sweeps: the first three certify at
+    /// round 6.
     #[test]
     fn n_gons_of_arcs_on_a_flat_chart_certify_at_their_round() {
-        for n in [3, 4, 6] {
-            let (chords, truth) = n_gon_of_arcs(n, 0.016);
+        for (n, (b, round)) in [3, 4, 6]
+            .into_iter()
+            .flat_map(|n| [(0.016, 5), (0.08, 6)].map(|at| (n, at)))
+        {
+            let (chords, truth) = n_gon_of_arcs(n, b);
             let run = n_gon_run(&chords);
             assert!(
-                matches!(run.end, LaneEnd::Accepted(_)) && run.round == 6,
-                "the {n}-gon certifies at round 6: {run:?}"
+                matches!(run.end, LaneEnd::Accepted(_)) && run.round == round,
+                "the {n}-gon bulged {b} certifies at round {round}: {run:?}"
             );
             encloses(run.bounds.flux, truth, &format!("{n}-gon flux"));
         }
@@ -4852,11 +4951,11 @@ mod tests {
     /// **A budget bounds work, not rounds**: a face costlier per round gets
     /// fewer rounds for the same budget (here [`CALIBRATING_FACE_WORK`]),
     /// and stops at the wall with a sound bracket. Thirty-two curved arcs
-    /// at `b = 0.03` spend round 6's work by round 5, and the bracket
+    /// at `b = 0.09` spend round 6's work by round 5, and the bracket
     /// round 5 hands back holds the closed form.
     #[test]
     fn a_32_gon_of_arcs_stops_at_the_wall_holding_its_closed_form() {
-        let (chords, truth) = n_gon_of_arcs(32, 0.03);
+        let (chords, truth) = n_gon_of_arcs(32, 0.09);
         let run = n_gon_run(&chords);
         assert_eq!((run.end, run.rounds), (LaneEnd::Wall, 6), "{run:?}");
         encloses(run.bounds.flux, truth, "32-gon flux");
@@ -5294,6 +5393,23 @@ mod tests {
             }
             other => panic!("Q6: degree (1, 5) is past the inner rule, got {other:?}"),
         }
+        // The wall says so without a trim, at the same degree, and a rational
+        // one has the composite rule.
+        let wall = |degree: usize, heavy: f64| {
+            let clamped =
+                |p: usize| KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p);
+            let control = (0..2 * (degree + 1)).map(|i| {
+                let j = i % (degree + 1);
+                geom_core::Point3::new(f64::from(u8::from(i > degree)), j as f64, 0.0)
+            });
+            let mut weights = vec![1.0; 2 * (degree + 1)];
+            weights[0] = heavy;
+            let (ku, kv) = (clamped(1).unwrap(), clamped(degree).unwrap());
+            geom::NurbsSurface::new(ku, kv, control.collect(), weights).unwrap()
+        };
+        assert!(trimmed_lane_reads(&wall(4, 1.0)));
+        assert!(!trimmed_lane_reads(&wall(5, 1.0)));
+        assert!(trimmed_lane_reads(&wall(5, 2.0)));
     }
 
     /// **Q7 — interior knots the chord crosses.**
@@ -6206,7 +6322,9 @@ mod tests {
         let ku = clamped(pu, &[0.25, 0.5, 0.75]);
         let kv = clamped(pv, &[0.125, 0.375, 0.5, 0.875]);
         let (nu, nv) = (ku.len() - pu - 1, kv.len() - pv - 1);
-        // The blossom of `t` and of `t²` at a control point's knots.
+        // The blossom of `t` and of `t²` at a control point's knots, both
+        // written out: this chart is a reference, and shares no code with
+        // the kernel.
         #[allow(clippy::cast_precision_loss)]
         let linear =
             |k: &[f64], p: usize, i: usize| k[i + 1..=i + p].iter().sum::<f64>() / p as f64;
@@ -6878,9 +6996,22 @@ mod tests {
         assert!(a.lo() <= b.hi() && b.lo() <= a.hi(), "{b:?} and {a:?}");
     }
 
-    /// The piece whose control polygon is `points`, each an exact point.
+    /// The even clamped knots of `n` points at degree `p`.
+    #[allow(clippy::cast_precision_loss)]
+    fn even_knots(n: usize, p: usize) -> Vec<f64> {
+        (0..=n + p).map(|k| k.clamp(p, n) as f64).collect()
+    }
+
+    /// The piece of degree `p` on `points`, over even knots.
+    fn clamped_piece(points: Vec<RPt2>, p: usize) -> ImagePiece {
+        let knots = even_knots(points.len(), p);
+        ImagePiece::on(points, &knots, p)
+    }
+
+    /// The piece of degree one whose control polygon is `points`, each an
+    /// exact point.
     fn piece_of(points: &[(f64, f64)]) -> ImagePiece {
-        ImagePiece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect())
+        clamped_piece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect(), 1)
     }
 
     /// **The winding factor is attained**: polylines (a degree-1 piece
@@ -6933,7 +7064,7 @@ mod tests {
             );
         }
         let mut fat = piece_of(&once);
-        fat.0[0].0 = widen(pt(0.4), 1e-9);
+        fat.points[0].0 = widen(pt(0.4), 1e-9);
         assert_eq!(fat.lune_winding(), 2.0, "ends not shown to be one point");
 
         let steep = [
@@ -6945,7 +7076,7 @@ mod tests {
         ];
         assert_eq!(winds(&steep, at).abs(), 2, "the steep legs' witness");
         let mut fat = piece_of(&steep);
-        for point in &mut fat.0[1..4] {
+        for point in &mut fat.points[1..4] {
             point.0 = widen(point.0, 0.02);
         }
         assert_eq!(fat.lune_winding(), 2.0, "legs of no certified sign");
@@ -7096,15 +7227,13 @@ mod tests {
             let mut knots = vec![0.0; 4];
             knots.extend(interior);
             knots.extend([1.0; 4]);
-            let kv = KnotVector::clamped(knots.clone(), 3).unwrap();
+            let kv = KnotVector::clamped(knots, 3).unwrap();
             let (a, b) = ((1.0, 0.6), (0.0, 0.4));
             // Control points at the Greville abscissae: linear precision,
             // so the image is the straight chord at uniform speed.
-            let control: Vec<RPt2> = (0..kv.control_count())
-                .map(|j| {
-                    let t = (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0;
-                    (pt(a.0 + (b.0 - a.0) * t), pt(a.1 + (b.1 - a.1) * t))
-                })
+            let control: Vec<RPt2> = kv
+                .greville_abscissae()
+                .map(|t| (pt(a.0 + (b.0 - a.0) * t), pt(a.1 + (b.1 - a.1) * t)))
                 .collect();
             let n = control.len();
             TrimChord {
@@ -7158,11 +7287,6 @@ mod tests {
     fn a_straight_image_certifies_whatever_its_parametrisation_or_size() {
         let band = Band::linear(Tol::witness()).unwrap();
         let eps = Tol::witness().get().eps;
-        let greville = |knots: &[f64]| -> Vec<f64> {
-            (0..knots.len() - 4)
-                .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
-                .collect()
-        };
         let clamped = |interior: &[f64]| -> Vec<f64> {
             let mut knots = vec![0.0; 4];
             knots.extend_from_slice(interior);
@@ -7171,34 +7295,34 @@ mod tests {
         };
         // Area over boundary of the unit row's trapezoid.
         let mean_width = 0.5 / (2.0 + 1.04f64.sqrt());
-        let rows: [(&str, f64, Vec<f64>, Vec<f64>); 5] = [
-            ("from rest", 0.027, clamped(&[]), vec![0.0, 0.0, 0.5, 1.0]),
+        // Where each control point stands along the chord: at its Greville
+        // abscissa where the row states none.
+        type Row = (&'static str, f64, Vec<f64>, Option<Vec<f64>>);
+        let rows: [Row; 5] = [
+            (
+                "from rest",
+                0.027,
+                clamped(&[]),
+                Some(vec![0.0, 0.0, 0.5, 1.0]),
+            ),
             (
                 "knots 4e-16 apart",
                 0.027,
                 clamped(&[0.5, 0.5 + 4e-16]),
-                greville(&clamped(&[0.5, 0.5 + 4e-16])),
+                None,
             ),
-            (
-                "a 1e-7 span",
-                0.027,
-                clamped(&[0.3, 0.3 + 1e-7]),
-                greville(&clamped(&[0.3, 0.3 + 1e-7])),
-            ),
+            ("a 1e-7 span", 0.027, clamped(&[0.3, 0.3 + 1e-7]), None),
             (
                 "a face twice the band wide",
                 2.0 * band.escalate() / mean_width,
                 clamped(&[0.25, 0.5, 0.75]),
-                greville(&clamped(&[0.25, 0.5, 0.75])),
+                None,
             ),
-            (
-                "a 10 µm face",
-                1e-5,
-                clamped(&[0.25, 0.5, 0.75]),
-                greville(&clamped(&[0.25, 0.5, 0.75])),
-            ),
+            ("a 10 µm face", 1e-5, clamped(&[0.25, 0.5, 0.75]), None),
         ];
         for (label, s, knots, along) in rows {
+            let knots = KnotVector::clamped(knots, 3).unwrap();
+            let along = along.unwrap_or_else(|| knots.greville_abscissae().collect());
             let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let control: Vec<RVec3> = (0..2)
                 .flat_map(|i| {
@@ -7215,10 +7339,7 @@ mod tests {
             let line = TrimChord {
                 a: (pt(a.0), pt(a.1)),
                 b: (pt(b.0), pt(b.1)),
-                piece: Some(
-                    TrimPiece::new(KnotVector::clamped(knots, 3).unwrap(), image, vec![1.0; n])
-                        .unwrap(),
-                ),
+                piece: Some(TrimPiece::new(knots, image, vec![1.0; n]).unwrap()),
                 forward: true,
                 env: pt(0.0),
             };
@@ -8256,6 +8377,126 @@ mod tests {
         (chord, 0.5 * (twice + p.0 * q.1 - q.0 * p.1))
     }
 
+    /// **What an arc sweeps against its chord is read off the arc, and not
+    /// off its polygon's box**: a parabola `y = 4hx(1 − x)`, its chord
+    /// drawn out to `2`, its area `4h/3`, at degrees 2 to 7, whole and over
+    /// sixteen spans. Each reads that area to rounding, whichever way it is
+    /// walked, where its box reads `2h` at sixteen spans and up to `4h`
+    /// whole. Then arcs that turn back over their chord, cross it, wind
+    /// twice, or whose end points are brackets off the chord's own: each
+    /// holds the area it winds, read point by point off a grid. Red where
+    /// the `|yᵢ|` are averaged evenly instead of by their knots' reach, where
+    /// `|x′|` is left out, and, on the arc far off its chord, where the steps
+    /// to the chord's ends are.
+    #[test]
+    fn a_lune_is_padded_by_what_its_arc_sweeps() {
+        let h = 0.25;
+        for p in 2..=7_usize {
+            for spans in [1_usize, 16] {
+                let knots: Vec<f64> = (0..=spans + 2 * p)
+                    .map(|k| k.clamp(p, spans + p) as f64 - p as f64)
+                    .map(|k| k / spans as f64)
+                    .collect();
+                // The parabola's blossom at the `p` knots of each point.
+                let points: Vec<RPt2> = (0..spans + p)
+                    .map(|i| {
+                        let at = &knots[i + 1..=i + p];
+                        let (sum, square) = (
+                            at.iter().sum::<f64>(),
+                            at.iter().map(|k| k * k).sum::<f64>(),
+                        );
+                        let n = p as f64;
+                        let x = sum / n;
+                        let xx = (sum * sum - square) / (n * (n - 1.0));
+                        (pt(2.0 * x), pt(4.0 * h * (x - xx)))
+                    })
+                    .collect();
+                let mut piece = ImagePiece::on(points, &knots, p);
+                let (a, b) = ((0.0, 0.0), (2.0, 0.0));
+                let area = 4.0 * h / 3.0;
+                for (a, b) in [(a, b), (b, a)] {
+                    let swept = piece.lune_swept(a, b);
+                    assert!(
+                        area <= swept && swept <= area * (1.0 + 1e-9),
+                        "degree {p}, {spans} spans: {swept} for {area}"
+                    );
+                    piece.reverse();
+                }
+                let boxed = lune_area(&piece, a, b);
+                assert!(boxed >= 2.0 * h * (1.0 - 1e-9), "its box: {boxed}");
+            }
+        }
+        // The area an arc and its chord wind, each point as often as it is
+        // wound, off the winding of a fine polygon at a grid's cells.
+        let wound = |piece: &ImagePiece, a: (f64, f64), b: (f64, f64)| -> f64 {
+            let points: Vec<_> = piece.iter().map(|q| vertex(*q)).collect();
+            let knots = even_knots(points.len(), piece.degree);
+            let (t0, t1) = (knots[0], knots[knots.len() - 1]);
+            let mut walk = vec![a];
+            walk.extend((0..=600).map(|i| {
+                let t = t0 + (t1 - t0) * f64::from(i) / 600.0;
+                point_at(&knots, piece.degree, &points, t)
+            }));
+            walk.push(b);
+            let (n, side) = (300, 6.0);
+            let cell = side / f64::from(n);
+            let mut total = 0.0;
+            for i in 0..n {
+                for j in 0..n {
+                    let q = (
+                        -side / 2.0 + cell * (f64::from(i) + 0.501),
+                        -side / 2.0 + cell * (f64::from(j) + 0.503),
+                    );
+                    total += f64::from(winds(&walk, q).abs()) * cell * cell;
+                }
+            }
+            total
+        };
+        type Arc = (&'static str, usize, Vec<(f64, f64)>);
+        let arcs: [Arc; 5] = [
+            (
+                "turns back",
+                3,
+                vec![(0.0, 0.0), (2.5, 1.0), (-1.5, 1.0), (1.0, 0.0)],
+            ),
+            (
+                "crosses",
+                2,
+                vec![(0.0, 0.0), (0.3, 1.0), (0.6, -1.0), (1.0, 0.0)],
+            ),
+            (
+                "winds twice",
+                2,
+                (0..=16)
+                    .map(|k| {
+                        let (sin, cos) = (0.75 * f64::from(k)).sin_cos();
+                        (cos, sin)
+                    })
+                    .collect(),
+            ),
+            (
+                "ends off its chord",
+                2,
+                vec![(-0.4, 0.5), (0.3, 1.0), (0.6, 1.0), (1.5, 0.6)],
+            ),
+            (
+                "far off its chord",
+                2,
+                vec![(1.5, 1.0), (1.55, 1.0), (1.6, 1.0)],
+            ),
+        ];
+        for (what, p, points) in arcs {
+            let piece = clamped_piece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect(), p);
+            let (a, b) = if what.ends_with("off its chord") {
+                ((0.0, 0.0), (1.0, 0.0))
+            } else {
+                (points[0], points[points.len() - 1])
+            };
+            let (swept, area) = (piece.lune_swept(a, b), wound(&piece, a, b));
+            assert!(swept >= 0.99 * area, "{what}: {swept} for {area}");
+        }
+    }
+
     /// **The lune's pad pays for every turn.** An arc that winds about a
     /// disc twice encloses more signed area against its chord than the
     /// box around it holds, so the box alone is no bound on what the
@@ -8361,12 +8602,15 @@ mod tests {
     #[test]
     fn a_trv_piece_is_not_certified_one_way() {
         let piece = |end: Interval| {
-            ImagePiece(vec![
-                (pt(0.0), pt(0.5)),
-                (pt(1.0 / 3.0), pt(0.5)),
-                (pt(2.0 / 3.0), pt(0.5)),
-                (pt(1.0), end),
-            ])
+            clamped_piece(
+                vec![
+                    (pt(0.0), pt(0.5)),
+                    (pt(1.0 / 3.0), pt(0.5)),
+                    (pt(2.0 / 3.0), pt(0.5)),
+                    (pt(1.0), end),
+                ],
+                3,
+            )
         };
         assert_eq!(
             piece(pt(0.5)).lune_winding(),
@@ -8377,6 +8621,16 @@ mod tests {
             piece(trv_zero() + pt(0.5)).lune_winding(),
             2.0,
             "a Trv piece certified one-way"
+        );
+        let chord = ((0.0, 0.5), (1.0, 0.5));
+        assert!(
+            piece(pt(0.5)).lune_swept(chord.0, chord.1) < 1e-12,
+            "CONTROL: a straight piece sweeps nothing"
+        );
+        assert_eq!(
+            piece(trv_zero() + pt(0.5)).lune_swept(chord.0, chord.1),
+            f64::INFINITY,
+            "a Trv piece's sweep certified"
         );
     }
 

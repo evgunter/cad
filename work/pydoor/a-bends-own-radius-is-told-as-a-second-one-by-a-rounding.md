@@ -4,7 +4,7 @@ kind: issue
 title: An arc's own radius is told as a second one when the two differ by a rounding, so a bend too tight reads as one that starts off the path
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -27,6 +27,8 @@ closed, says how it was found and which merge brought it).
 **Done when** an arc whose two radii are spelled alike is told by its one
 radius, and the pin in that row goes red and comes out.
 
-**Band.** P2: the refusal still refuses, and only its words mislead; an
-author who follows its recourse is left where they started, which is a GUI
-defect nobody has reported yet.
+**Band.** P1, from P2 on 2026-12-29: Ev met the misleading sentence in ordinary
+use of the viewer, with both radii told as 0.00625 m, and could not tell what
+was wrong (`work/ux/a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path.md`).
+The refusal still refuses, and only its words mislead; an author who follows its
+recourse is left where they started.

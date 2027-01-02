@@ -117,13 +117,23 @@ impl ProjectedEdgeQ {
             cuts
         };
         let carrier = match image.carrier() {
-            FramedCarrier::Net(net) => FramedQ::Net(rational_edge_q_split(
-                &geom_core::scalar_map::Reads::read_brackets(&**net),
-                (t0, t1),
-                true,
-                geom_core::Point3::origin(),
-                breaks,
-            )?),
+            FramedCarrier::Net(net) => {
+                let edge = rational_edge_q_split(
+                    &geom_core::scalar_map::Reads::read_brackets(&**net),
+                    (t0, t1),
+                    true,
+                    geom_core::Point3::origin(),
+                    breaks,
+                )?;
+                let edge = edge.with_radials(image.reduced_radials(&iv));
+                // Where the halves go is a schedule, which no bound rests on;
+                // a cone's edges keep their own spans.
+                FramedQ::Net(if sphere {
+                    edge.graded_off_the_axis()
+                } else {
+                    edge
+                })
+            }
             &FramedCarrier::Conic {
                 centre,
                 a,

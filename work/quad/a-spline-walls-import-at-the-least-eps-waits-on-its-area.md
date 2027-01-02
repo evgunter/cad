@@ -2,8 +2,11 @@
 id: a-spline-walls-import-at-the-least-eps-waits-on-its-area
 kind: issue
 title: A spline body's import at the least ε spends its time measuring wall areas for the inside-out check
-status: open
+status: parked
 opened: 2026-12-27
+priority: P2
+cost: M
+blocked_on: [a-claim-on-a-volume-stays-open-on-an-area-that-no-round-narrows]
 ---
 
 `topo::validate::plus_v_by_sign` (`crates/topo/src/validate.rs:8609`) asks

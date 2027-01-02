@@ -1,6 +1,6 @@
 # POINTLINK: the plan
 
-No orchestrator holds the track. Live state is the tail of `work/pointlink/log.md` and the item files beside this plan.
+An orchestrator holds the track. Live state is the tail of `work/pointlink/log.md` and the item files beside this plan.
 
 The branch prefix is **`pointlink/`**. The away-channel tag is `(POINTLINK orchestrator)`.
 
@@ -39,10 +39,31 @@ is.**
    - Its count of readers: 46 rows cross planes, 12 read a side, 33 are
      tangent or riding. A corner's record has to carry the ray and the two
      sides at it (`find_on_record`, `twins` and `recl_edges` key by them).
-2. `a-links-least-is-asked-of-an-edge-alone`. Nothing is begun.
+   - **From the lane that did the split's half** (2026-12-28):
+     - No row has its reading by run yet. What stands is by class: with the
+       pierce's order turned down, which reading each red row asked for. The
+       lists are `probe/pierce/{crossing,tangent-side-read,tangent-riding}.reds`
+       at `08f78639c9c` (branch `boxfinish/probe-whole-corners-body`), counted
+       on 28a61885dc5 over `topo`, `sweep` and `editor-core`. Of the 12 that
+       read a side, 6 are unit rows.
+     - How two bent walls part was built for PR 11970 and taken out of it. When
+       it comes back, take the plain difference of the two forms, since
+       `product / farther` rounds at the square of the bends. Rods of one
+       radius with axes 3e-9 to 1e-8 apart must read as crossing.
+     - An edge is in the plane over its own length alone. Its bearing at a
+       longer reach says too much where the edge is short, and refuses where
+       it runs along the plane's line. Ask first whether its end is on that
+       line, in the face, and ask a curved wall at every such edge.
+     - `arc::line_on` reads side and sweep at one reach, so by reading it can
+       only refuse too much. No pose shows it.
+2. `a-links-least-is-asked-of-an-edge-alone`, and
+   `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`. Neither waits
+   for the P0.
 3. Behind the P0: the tilted cut, the edge-face red, and the two boxes.
 4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, opens when
-   11904 lands. Its form must also answer two vertices at one point in two
+   11904 lands. Measure first whether any pose still reaches its limit: a
+   boolean divides such a face at its output now (`boolean/cut_apart.rs`), and
+   seed 1 builds. Its form must also answer two vertices at one point in two
    solids of one operand
    (`a-block-met-with-one-that-a-ring-parted-refuses-in-one-order`, which PR
    11982 files).

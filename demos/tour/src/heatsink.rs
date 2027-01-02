@@ -97,7 +97,7 @@ fn deg(degrees: f64) -> Formula {
     pe(&format!("{degrees} deg"))
 }
 
-use crate::world::{prism, seat, slides, with_product};
+use crate::world::{body_of, prism, seat, slides, with_product};
 use crate::{SceneBody, TourStop, View};
 use pncad::geom_core::Tol;
 
@@ -182,7 +182,7 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
     let top = NamePat::of_kind(EntityKind::Face)
         .node(extrude)
         .seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
-    let mut found = select(ev, body, &Selector::of(top));
+    let mut found = select(ev, body, &Selector::of(top)).expect("a pattern that can match here");
     assert_eq!(found.len(), 1, "an extrude has one top: {found:?}");
     found.remove(0)
 }
@@ -299,7 +299,8 @@ fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
             NamePat::of_kind(EntityKind::Edge)
                 .seg(SegPat::tag(SegTag::From).of([NamePat::any().node(base)])),
         ),
-    );
+    )
+    .expect("a pattern that can match here");
     assert_eq!(edges.len(), 12, "the plate's edges: {edges:#?}");
     let solid = rec.insert(Node::fillet(union, mm(R), edges))?;
     let pieces = rec.measure(&[MeasurePrimitive::Solids {
@@ -381,14 +382,10 @@ pub fn solidify<S: Scalar>(
     n: usize,
     tol: Tol,
 ) -> pncad::topo::Body<S> {
-    let value = ev.value(r.solid).expect("the fillet node evaluated");
-    let Some(Some(body)) = value.payload.one_body() else {
-        panic!("fillet payload: {:?}", value.payload);
-    };
-    let body = &pncad::topo::Body::clone(&crate::world::in_its_space(body, tol));
+    let body = body_of(ev, r.solid, tol);
     let want = volume(n);
     let got =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(body, tol), tol, crate::printed())
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
             .expect("mass properties")
             .enclosure
             .volume
@@ -397,9 +394,9 @@ pub fn solidify<S: Scalar>(
         (got - want).abs() <= 1e-9,
         "the {n}-fin solid measures {got}, and the rounded base + {n} fins is {want}"
     );
-    pncad::topo::validate_geometric(body, tol)
+    pncad::topo::validate_geometric(&body, tol)
         .unwrap_or_else(|e| panic!("the {n}-fin solid is tier-3 valid, got {e:?}"));
-    body.clone()
+    body
 }
 
 /// The rounded plate's closed form plus `n` fins.

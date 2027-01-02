@@ -1106,6 +1106,23 @@ pub(crate) fn read_held(
     }
 }
 
+/// The member faces that the region discard row `row` lost held.
+///
+/// # Errors
+///
+/// As [`read_held`].
+pub(crate) fn lost_held(
+    holdings: &topo::Holdings,
+    row: usize,
+) -> Result<&BTreeSet<topo::MemberFace>, NamingError> {
+    Ok(read_held(holdings.lost(row), None)?.unwrap_or_else(|| {
+        unreachable!(
+            "discard row {row} has no holdings: a boolean's door reads one for every row of its \
+             naming's discards (`topo::BooleanBody::holdings`, `topo::NaryStep::holdings`)"
+        )
+    }))
+}
+
 /// The kernel's reason a face's holdings went unread, in words.
 pub(crate) fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
     match refusal {
@@ -1382,25 +1399,24 @@ fn member_rows(
     Ok(())
 }
 
-/// **A copy, named** (D10 `[placement.placement]`): a placement's or
-/// an instance's copy keeps every name of its source, so a placement
-/// adds no name segment. The copy's own body row is minted here, at the
-/// copying node, since the copy is that node's output; a family's rows,
-/// body rows included, pass through whole.
+/// **A copy, named** (D10 `[placement.placement]`): a placement's copy
+/// keeps every name of its source, so a placement adds no name segment,
+/// and an instance's keeps every name of its part with the instance's mark
+/// on it, which `source` has already ([`super::marked_through`]). The
+/// copy's own body row is minted here, at the copying node, since the copy
+/// is that node's output; a family's rows, body rows included, pass through
+/// whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame. `bare` is whose names they are, where they are a placed part's.
+/// frame.
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,
-    bare: Option<super::Bare>,
     placed: &[&Body<T>],
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
     let one = placed.len() == 1;
-    let mut t = NameTable::made_from(source, bare, super::role::NameRef::clone, |e| {
-        Fate::Here(*e)
-    });
+    let mut t = NameTable::made_from(source, super::role::NameRef::clone, |e| Fate::Here(*e));
     if one {
         t.insert(
             name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
@@ -1963,12 +1979,7 @@ fn renamed_table(
     table: &NameTable,
     renamed: &BTreeMap<EntityRef, StableName>,
 ) -> Result<NameTable, NamingError> {
-    let mut out = NameTable::made_from(
-        table,
-        table.bare().cloned(),
-        super::role::NameRef::clone,
-        |e| Fate::Here(*e),
-    );
+    let mut out = NameTable::made_from(table, super::role::NameRef::clone, |e| Fate::Here(*e));
     let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
     for (e, name) in renamed {
         by_name.entry(name.clone()).or_default().push(*e);
@@ -2201,7 +2212,10 @@ mod display_tests {
         let name = StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
-            path: vec![RoleSeg::Cap(super::super::role::CapEnd::End)],
+            path: vec![RoleSeg::Cap(
+                super::super::role::CapEnd::End,
+                crate::RegionRef::Section,
+            )],
         };
         // Locators the rows below sample by value, so a refusal that
         // renders a constant where its subject belongs fails here.
@@ -2440,7 +2454,10 @@ mod display_tests {
                 NamingError::EntityNamed {
                     name: Box::new(name.clone()),
                     held: Box::new(StableName {
-                        path: vec![RoleSeg::Cap(super::super::role::CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(
+                            super::super::role::CapEnd::Start,
+                            crate::RegionRef::Section,
+                        )],
                         ..name.clone()
                     }),
                 },
@@ -2745,7 +2762,7 @@ mod display_tests {
         let cube = super::walk_tests::cube();
 
         let wall = cube.side_faces()[0][0];
-        let Rim::One(rim) = rim_between(&cube.body, cube.top, wall) else {
+        let Rim::One(rim) = rim_between(&cube.body, cube.regions[0].top, wall) else {
             panic!("a cap and a wall of a box share exactly one rim");
         };
         assert!(
@@ -2754,7 +2771,7 @@ mod display_tests {
              because the walk finds nothing at all"
         );
 
-        match rim_between(&cube.body, cube.top, cube.bottom) {
+        match rim_between(&cube.body, cube.regions[0].top, cube.regions[0].bottom) {
             Rim::NotOne(RimShare::NotAdjacent) => {}
             Rim::One(_) => panic!("opposite caps of a box share no rim"),
             Rim::NotOne(other) => panic!("wanted NotAdjacent, got {other:?}"),
@@ -2871,7 +2888,7 @@ mod walk_tests {
 
     fn rim1() -> Rim1 {
         let cube = cube();
-        let (top, wall) = (cube.top, cube.side_faces()[0][0]);
+        let (top, wall) = (cube.regions[0].top, cube.side_faces()[0][0]);
         let body = &cube.body;
         let (he, mate) = face_half_edges(body, top)
             .into_iter()
