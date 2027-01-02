@@ -125,6 +125,7 @@ all_classes! {
     MeasureRefUnreadable,
     MeasureNonFinite,
     MeasureNotParallel,
+    MeasurePassesTooFar,
     MeasureUnsupported,
     PayloadExpr,
     AssertionDimension,
@@ -575,6 +576,10 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::MeasureNonFinite => K::MeasureNonFinite {
             source: EvalError::NonFiniteResult,
+        },
+        C::MeasurePassesTooFar => K::MeasurePassesTooFar {
+            away: 4e6,
+            reach: 2.5e6,
         },
         C::MeasureNotParallel => K::MeasureNotParallel {
             verb: "distance",

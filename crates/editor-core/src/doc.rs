@@ -4848,7 +4848,7 @@ impl Reader {
     /// observe, every other constructs.
     pub(crate) fn of(kind: crate::SlotKind) -> Self {
         match kind {
-            crate::SlotKind::Measured(_) | crate::SlotKind::Cleared => Self::Observes,
+            crate::SlotKind::Measured(..) | crate::SlotKind::Cleared => Self::Observes,
             _ => Self::Constructs,
         }
     }

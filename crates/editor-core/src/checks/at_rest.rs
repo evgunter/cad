@@ -440,16 +440,14 @@ geom_core::decisions! {
 /// torus, a centre off a sphere); it reads a split's tool where it is
 /// the tool's read, whatever pose that is.
 ///
-/// **Two axes one.** `Distance(axis, axis)` is the distance between two
-/// lines, zero where they coincide or meet. A coaxial row is said by it
-/// only where the reading takes the parallel arm: the rule decides the
-/// two cells' axes parallel at the measure's own site
-/// (`geom_brep::CarrierEqRead::CylAxisParallel`, levered by the faces' reach), so a
-/// `Distance = 0` over two axes that only meet quiets no coaxial row.
-/// The kernel records a coaxial row only over axes it decided one, so
-/// this costs a document nothing; after an edit that tilts the axes
-/// until they only meet, the kernel records the meeting instead, which
-/// the same assertion says.
+/// **Two axes one.** A coaxial row is said by the offset of one cell,
+/// projected onto its own axis, from the other's axis, which two axes that
+/// only meet do not have, so their `min distance = 0` quiets no coaxial row.
+/// Either cell may be the one projected. The kernel decides the axes one
+/// over the operation's parts, and a lean it reads as none there can be one
+/// over a longer cell: then the other cell's offset reads, and says the row.
+/// After an edit that tilts the axes until they only meet, the kernel
+/// records the meeting instead, which their `min distance` says.
 ///
 /// **Families.** An assertion whose reads reach an index is one
 /// assertion per member (D10 `[assertions]`, "Families"), each by its
@@ -472,11 +470,12 @@ where
 {
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
-    let kinds = if said.poses {
-        let whole = crate::eval::View::of_evaluation(evaluation);
-        said.pose_kinds(&said.read(doc, evaluation, &whole)?, band)?
-    } else {
-        [None, None]
+    let forms = match said.by {
+        SaidBy::Gap | SaidBy::OnTool => said.forms::<T>(None)?,
+        SaidBy::PosesOne | SaidBy::AxesMeet => {
+            let whole = crate::eval::View::of_evaluation(evaluation);
+            said.forms(Some(&said.read(doc, evaluation, &whole)?))?
+        }
     };
     holding_measures(doc, evaluation).find_map(|held| {
         if held.relation != Quieting::RELATION
@@ -485,13 +484,16 @@ where
         {
             return None;
         }
-        let reads = |var: VarId, i: usize| {
+        let reads = |(&var, &read): (&VarId, &CellRead)| {
             reference(doc, var)
                 .iter()
-                .any(|r| said.reads_cell(doc, r, &held.at, i, kinds[i]))
+                .any(|r| said.reads_cell(doc, r, &held.at, read))
         };
-        said.orders()
-            .any(|(verb, [i, j])| verb == held.verb && reads(held.a, i) && reads(held.b, j))
+        (forms.iter())
+            .any(|form| {
+                form.kind() == held.primitive.kind()
+                    && held.primitive.refs().into_iter().zip(form.refs()).all(reads)
+            })
             .then_some(held.id)
     })
 }
@@ -499,7 +501,7 @@ where
 /// **The assertion that would quiet `row`** (D10 `[assertions.quiet]`),
 /// in `evaluation`, minted so that [`quiet_row`] takes it: of the
 /// measures that say what the row decided ([`saying`]), over the row's
-/// two cells in each order ([`Saying::orders`]), the first decided zero
+/// two cells in each order ([`Saying::forms`]), the first decided zero
 /// at the site the rule decides a bound at ([`Saying::zeros`]), written
 /// as an author writes it ([`Saying::minted`]): each cell a selection of
 /// its name in its read, a family member's by the name its member wraps.
@@ -530,14 +532,14 @@ where
     // A tool that repeats has no plane at the document's own values:
     // each order that says the row is put to every member instead.
     let tool = said.cells.iter().any(|c| matches!(c, RowCell::Tool(_)));
-    let (kinds, zeros) = match said.zeros(doc, evaluation, &evaluation.env, band, tol) {
+    let forms = match said.zeros(doc, evaluation, &evaluation.env, band, tol) {
         Some(read) => read,
-        None if tool => ([None, None], said.orders().collect()),
+        None if tool => said.forms::<T>(None)?,
         None => return None,
     };
-    zeros
-        .into_iter()
-        .find_map(|(verb, order)| said.minted(doc, evaluation, verb, order, kinds, band, tol))
+    forms
+        .iter()
+        .find_map(|form| said.minted(doc, evaluation, form, band, tol))
 }
 
 /// **An assertion's reference, as the rule can read it**: the variable
@@ -570,17 +572,38 @@ fn reference<P: crate::program::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec
         .collect()
 }
 
-/// **What says a row** ([`saying`]): the measures that say it and the
-/// row's two cells; whether each cell is read as the pose its carrier
-/// has, and whether the row decided two axes one.
+/// **What says a row** ([`saying`]), its two cells, and the role a split's
+/// tool is read through.
 struct Saying {
-    verbs: &'static [crate::measure::PairMeasure],
+    by: SaidBy,
     cells: [RowCell; 2],
-    poses: bool,
-    coaxial: bool,
-    /// The role a split's tool is read through.
     tool_role: Option<crate::pose::PoseRole>,
 }
+
+/// **The language a row is said in** ([`saying`]): which measures over its
+/// two cells, held to zero, say what it decided ([`Saying::forms`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SaidBy {
+    /// The cells meet: their `gap`.
+    Gap,
+    /// The cell lies on the split's tool: their `gap` or their `distance`.
+    OnTool,
+    /// The cells' poses are one: a centre on an axis, or two axes one line.
+    PosesOne,
+    /// The cells' axes meet, each the endless line.
+    AxesMeet,
+}
+
+/// **One reference of a measure that says a row**: which of the row's two
+/// cells it reads, and the pose it reads off it, `None` for the cell itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct CellRead {
+    cell: usize,
+    pose: Option<crate::VarKind>,
+}
+
+/// A measure over the row's cells.
+type Form = MeasurePrimitive<CellRead>;
 
 /// **A cell of a row, or a reference of an assertion**: an entity's
 /// read and its name there, or the read of the tool a split cuts with.
@@ -640,7 +663,10 @@ impl Saying {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
-            let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
+            let slot = crate::OperandSlot::Measured(
+                crate::MeasureVerb::Gap,
+                u8::try_from(i).ok()?,
+            );
             let at = crate::eval::resolve_name(doc, whole, slot, *read, name, |error| {
                 crate::eval::NodeErrorKind::SelectResolve {
                     slot,
@@ -662,40 +688,80 @@ impl Saying {
     }
 
     /// **The measures that say the row, each over the row's two cells in
-    /// each order**: the measure, and which cell each of its two
-    /// references reads. What [`quiet_row`] matches a holding assertion
-    /// against and [`quieting`] mints from.
-    fn orders(&self) -> impl Iterator<Item = (crate::measure::PairMeasure, [usize; 2])> + '_ {
-        self.verbs
-            .iter()
-            .flat_map(|&verb| [[0, 1], [1, 0]].map(|order| (verb, order)))
-    }
-
-    /// **The pose each cell of a row of poses is read as**
-    /// ([`pose_kind`]); `None` where a cell's carrier has none, or the
-    /// row decided two axes one and the reading does not take them
-    /// parallel ([`axes_parallel`]).
-    fn pose_kinds<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
+    /// each order.** What [`quiet_row`] matches a holding assertion against
+    /// and [`quieting`] mints the first of that reads zero.
+    ///
+    /// Two axes that are one line are said by the offset of the stretch of
+    /// one beside its own cell from the other, so a pair that only meet, or
+    /// lean apart along the cell, do not say it. A centre on an axis is said
+    /// by its offset, which is also the two's `min distance`. `read` is the
+    /// cells read, and is asked only for the poses their carriers have
+    /// ([`pose_kind`]); `None` where a pose the row needs is not there.
+    fn forms<T: Decide + topo::AtRestPolicy>(
         &self,
-        read: &ReadCells<'_, T>,
-        band: Band,
-    ) -> Option<[Option<crate::VarKind>; 2]> {
-        let kinds = [
-            pose_kind::<T>(read.cells.first()?)?,
-            pose_kind::<T>(read.cells.get(1)?)?,
-        ];
-        if self.coaxial && kinds == [crate::VarKind::Axis; 2] && !axes_parallel(read, band)? {
-            return None;
-        }
-        Some(kinds.map(Some))
+        read: Option<&ReadCells<'_, T>>,
+    ) -> Option<Vec<Form>> {
+        use crate::VarKind as K;
+        use crate::measure::{OffsetOf, PairMeasure as M};
+        let whole = |cell| CellRead { cell, pose: None };
+        let orders = [[0, 1], [1, 0]];
+        let over = |verbs: &[M]| {
+            (verbs.iter())
+                .flat_map(|&verb| orders.map(|[i, j]| verb.over(whole(i), whole(j))))
+                .collect()
+        };
+        let posed = || {
+            let cells = &read?.cells;
+            let kinds = [pose_kind::<T>(cells.first()?)?, pose_kind::<T>(cells.get(1)?)?];
+            Some([0, 1].map(|cell| CellRead {
+                cell,
+                pose: Some(kinds[cell]),
+            }))
+        };
+        Some(match self.by {
+            SaidBy::Gap => over(&[M::Gap]),
+            SaidBy::OnTool => over(&[M::Gap, M::Distance]),
+            SaidBy::AxesMeet => {
+                let poses = posed()?;
+                if poses.iter().any(|p| p.pose != Some(K::Axis)) {
+                    return None;
+                }
+                orders
+                    .map(|[i, j]| M::MinDistance.over(poses[i], poses[j]))
+                    .to_vec()
+            }
+            SaidBy::PosesOne => {
+                let poses = posed()?;
+                let mut forms = Vec::new();
+                for [i, j] in orders {
+                    let (a, b) = (poses[i], poses[j]);
+                    match (a.pose, b.pose) {
+                        (Some(K::Axis), Some(K::Axis)) => forms.push(MeasurePrimitive::Offset {
+                            of: OffsetOf::Project {
+                                of: whole(i),
+                                onto: a,
+                            },
+                            from: b,
+                        }),
+                        (Some(K::Point), Some(K::Axis)) => {
+                            forms.insert(0, M::Offset.over(a, b));
+                            forms.push(M::MinDistance.over(a, b));
+                        }
+                        (Some(K::Axis), Some(K::Point)) => forms.push(M::MinDistance.over(a, b)),
+                        _ => forms.push(M::Distance.over(a, b)),
+                    }
+                }
+                forms
+            }
+        })
     }
 
     /// **The one test both halves of the rule read**: whether the
     /// reference `r`, as the member at `at` of its assertion's family
-    /// reads it, reads the row's cell `i`, read as a pose of `kind`
-    /// where the row is one of poses. A variable reads the row's tool
+    /// reads it, reads the row's cell as `form` does: the cell, or the pose
+    /// of it that the form reads. A variable reads the row's tool
     /// where it is the tool's read, whatever pose that is; an entity
-    /// reads a cell where its pose is `kind` and the selection, named as
+    /// reads a cell where its pose is the form's and the selection, named as
     /// that member names it ([`member_name`]), reads the cell
     /// ([`RowCell::reads`]). [`quiet_row`] asks it of a holding
     /// assertion's references, [`Self::minted`] of the references it
@@ -705,26 +771,22 @@ impl Saying {
         doc: &Doc<P>,
         r: &QuietingRef,
         at: &crate::names::MemberAt,
-        i: usize,
-        kind: Option<crate::VarKind>,
+        form: CellRead,
     ) -> bool {
         let posed = match &r.0 {
             Reference::Read(_) | Reference::Body(_) => true,
-            Reference::Entity { pose, .. } => *pose == kind,
+            Reference::Entity { pose, .. } => *pose == form.pose,
         };
-        posed && cell_of(doc, r, at).reads(doc, &self.cells[i])
+        posed && cell_of(doc, r, at).reads(doc, &self.cells[form.cell])
     }
 
-    /// **The poses the row's cells are read as, and the measures over
-    /// them, in each order, that read zero** at the site the rule
-    /// decides a bound at, the cells resolved and read as the measure
-    /// resolves and reads them ([`crate::eval::resolve_name`]): each as
-    /// the pose its carrier has where the row is one of poses, a split's
-    /// tool as its plane against the row's other cell (a vertex as its
+    /// **The measures that say the row ([`Self::forms`]) and read zero** at
+    /// the site the rule decides a bound at, the cells resolved and read as
+    /// the measure resolves and reads them ([`crate::eval::resolve_name`]):
+    /// each as the form reads it, a split's tool as its plane against the row's other cell (a vertex as its
     /// point, a line edge by its two ends, each carried into the space
     /// the plane is read in), read in `env` (the member's, for a tool
     /// that repeats). `None` where a cell does not read.
-    #[allow(clippy::type_complexity)] // the two halves of one reading
     fn zeros<P, T>(
         &self,
         doc: &Doc<P>,
@@ -732,10 +794,7 @@ impl Saying {
         env: &crate::expr::VarEnv<T>,
         band: Band,
         tol: Tol,
-    ) -> Option<(
-        [Option<crate::VarKind>; 2],
-        Vec<(crate::measure::PairMeasure, [usize; 2])>,
-    )>
+    ) -> Option<Vec<Form>>
     where
         P: crate::program::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
@@ -747,7 +806,9 @@ impl Saying {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
         });
-        let (kinds, carriers): (_, [Carrier<'_, T>; 2]) = if let Some((t, tool)) = tool {
+        let forms = self.forms(Some(&read))?;
+        // A split's row: its cell, and its tool's plane.
+        let on_tool: Option<[Carrier<'_, T>; 2]> = if let Some((t, tool)) = tool {
             let [(seat, ent)] = read.cells.as_slice() else {
                 return None;
             };
@@ -779,36 +840,44 @@ impl Saying {
                 pose: Pose::of(&plane)?,
                 reach: None,
             };
-            (
-                [None, None],
-                if t == 0 { [plane, cell] } else { [cell, plane] },
-            )
-        } else if self.poses {
-            let kinds = self.pose_kinds(&read, band)?;
-            let carrier = |i: usize| {
-                let (seat, ent) = &read.cells[i];
-                crate::eval::read_off_cell(*seat, *ent, kinds[i]?, band).ok()
-            };
-            (kinds, [carrier(0)?, carrier(1)?])
+            Some(if t == 0 { [plane, cell] } else { [cell, plane] })
         } else {
-            let carrier = |i: usize| {
-                let (seat, ent) = &read.cells[i];
-                crate::eval::measure::carrier_of(*seat, *ent, band)
-            };
-            ([None, None], [carrier(0), carrier(1)])
+            None
         };
-        let zeros = self
-            .orders()
-            .filter(|&(verb, order)| {
-                let [a, b] = order.map(|i| &carriers[i]);
-                measure_sign_as(verb, a, b, AtRestRead::QuietContactBound, band) == Some(Sign::Zero)
-            })
-            .collect();
-        Some((kinds, zeros))
+        let carrier = |form: &CellRead| {
+            if let Some(carriers) = &on_tool {
+                return Some(carriers[form.cell].clone());
+            }
+            let (seat, ent) = read.cells.get(form.cell)?;
+            match form.pose {
+                Some(pose) => crate::eval::read_off_cell(*seat, *ent, pose, band).ok(),
+                None => Some(crate::eval::measure::carrier_of(*seat, *ent, band)),
+            }
+        };
+        let value = |form: &Form| match form.reads() {
+            crate::measure::MeasureReads::Pair {
+                measure,
+                refs: [a, b],
+            } => crate::eval::measure::value_of(measure, &carrier(a)?, &carrier(b)?, band).ok(),
+            crate::measure::MeasureReads::Stretch { of, onto, from } => {
+                let (seat, ent) = read.cells.get(of.cell)?;
+                let part = [(*seat, vec![EntityKey::face(ent.key)?])];
+                let (onto, from) = (carrier(onto)?, carrier(from)?);
+                crate::eval::measure::offset_of_projection(&part, &onto, &from, band).ok()
+            }
+            crate::measure::MeasureReads::Solids { .. }
+            | crate::measure::MeasureReads::Diameter { .. } => None,
+        };
+        let zero = |form: &Form| {
+            value(form).and_then(|value| {
+                decide(AtRestRead::QuietContactBound, Margin::of(value), band).ok()
+            }) == Some(Sign::Zero)
+        };
+        Some(forms.into_iter().filter(zero).collect())
     }
 
-    /// **The assertion `verb` over the cells in `order`, as an author
-    /// writes it**, where the rule takes it ([`quieting`]): each cell a
+    /// **The assertion that holds `form` to zero, as an author writes
+    /// it**, where the rule takes it ([`quieting`]): each cell a
     /// selection of its name in its read, or the tool's read; a cell
     /// whose name is a member's of its read's family, by the name the
     /// member wraps, which a selection of the family read plainly holds
@@ -817,14 +886,11 @@ impl Saying {
     /// assertion reads the row's two cells by [`Self::reads_cell`], and
     /// every other member's two cells read zero by the same measure, as
     /// the same poses.
-    #[allow(clippy::too_many_arguments)] // one reading, carried through
     fn minted<P, T>(
         &self,
         doc: &Doc<P>,
         evaluation: &Evaluation<T>,
-        verb: crate::measure::PairMeasure,
-        order: [usize; 2],
-        kinds: [Option<crate::VarKind>; 2],
+        form: &Form,
         band: Band,
         tol: Tol,
     ) -> Option<Quieting>
@@ -832,16 +898,17 @@ impl Saying {
         P: crate::program::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
-        let written = |i: usize| match &self.cells[i] {
+        let written = |read: &CellRead| match &self.cells[read.cell] {
             RowCell::Tool(var) => QuietingRef::variable(*var),
-            RowCell::Entity(read, name) => {
-                QuietingRef::entity(*read, written_name(doc, *read, name), kinds[i])
+            RowCell::Entity(body, name) => {
+                QuietingRef::entity(*body, written_name(doc, *body, name), read.pose)
             }
         };
-        let references = order.map(written);
-        let members = members_of::<P, T>(doc, &references)?;
+        let claimed = form.map(written);
+        let members = members_of::<P, T>(doc, &claimed.refs())?;
+        let reads = || claimed.refs().into_iter().zip(form.refs());
         let reads_row = |at: &crate::names::MemberAt| {
-            (0..2).all(|k| self.reads_cell(doc, &references[k], at, order[k], kinds[order[k]]))
+            reads().all(|(reference, &read)| self.reads_cell(doc, reference, at, read))
         };
         if !members.iter().any(|(at, _)| reads_row(at)) {
             return None;
@@ -850,17 +917,19 @@ impl Saying {
         // plane: the row's reading stands for none of them.
         for (at, env) in members.iter().filter(|(_, env)| env.is_some()) {
             let mut cells = self.cells.clone();
-            for k in 0..2 {
-                cells[order[k]] = cell_of(doc, &references[k], at);
+            for (reference, read) in reads() {
+                cells[read.cell] = cell_of(doc, reference, at);
             }
             let member = Saying { cells, ..*self };
             let env = env.as_ref().unwrap_or(&evaluation.env);
-            let (held, zeros) = member.zeros(doc, evaluation, env, band, tol)?;
-            if held != kinds || !zeros.contains(&(verb, order)) {
+            if !member
+                .zeros(doc, evaluation, env, band, tol)?
+                .contains(form)
+            {
                 return None;
             }
         }
-        Some(Quieting::minted(verb, references))
+        Some(Quieting::minted(claimed))
     }
 }
 
@@ -902,7 +971,7 @@ fn cell_of<P: crate::program::ProfilePayload>(
     }
 }
 
-/// **The members of the assertion two references make**: one per
+/// **The members of the assertion these references make**: one per
 /// member of the indices their reads reach together (D10
 /// `[repetition]`, a selection by its body read, a variable read as it
 /// is by itself), each as its values for those indices and the
@@ -912,7 +981,7 @@ fn cell_of<P: crate::program::ProfilePayload>(
 #[allow(clippy::type_complexity)] // a member and its environment
 fn members_of<P: crate::program::ProfilePayload, T: Decide>(
     doc: &Doc<P>,
-    references: &[QuietingRef; 2],
+    references: &[&QuietingRef],
 ) -> Option<Vec<(crate::names::MemberAt, Option<crate::expr::VarEnv<T>>)>> {
     let mut reached = BTreeSet::new();
     for r in references {
@@ -959,22 +1028,6 @@ fn pose_kind<T: Decide + topo::AtRestPolicy>(
     }
 }
 
-/// **Whether two cells' axes read parallel**, at the site and lever the
-/// measure's own two-axes arm decides them (`geom_brep::CarrierEqRead::CylAxisParallel`):
-/// the reading a coaxial row is said by. `None` where an axis does not
-/// read or the decision escalates.
-fn axes_parallel<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    read: &ReadCells<'_, T>,
-    band: Band,
-) -> Option<bool> {
-    let axis = |i: usize| {
-        let (seat, ent) = &read.cells[i];
-        crate::eval::read_off_cell(*seat, *ent, crate::VarKind::Axis, band).ok()
-    };
-    let (a, b) = (axis(0)?, axis(1)?);
-    crate::eval::measure::axes_parallel(&a, &b, band)
-}
-
 /// **The sign a `Gap` assertion's measure reads over two carriers**,
 /// decided as `read`: the value the measure reports
 /// ([`crate::eval::measure::gap_value`]), `None` where it refuses or
@@ -986,32 +1039,21 @@ fn gap_sign_as<T: geom_brep::ScalarLanes>(
     read: AtRestRead,
     band: Band,
 ) -> Option<Sign> {
-    measure_sign_as(crate::measure::PairMeasure::Gap, outer, inner, read, band)
-}
-
-/// [`gap_sign_as`] for a `Gap` or a `Distance`
-/// ([`crate::eval::measure::value_of`]).
-fn measure_sign_as<T: geom_brep::ScalarLanes>(
-    verb: crate::measure::PairMeasure,
-    a: &crate::eval::measure::Carrier<'_, T>,
-    b: &crate::eval::measure::Carrier<'_, T>,
-    read: AtRestRead,
-    band: Band,
-) -> Option<Sign> {
-    let value = crate::eval::measure::value_of(verb, a, b, band).ok()?;
+    let value = crate::eval::measure::gap_value(outer, inner, band).ok()?;
     decide(read, Margin::of(value), band).ok()
 }
 
 /// **What says what a row decided** (D10 `[assertions.quiet]`): the
-/// measure an assertion relates to zero, and how it reads the row's two
-/// cells; `None` for a row no assertion says.
+/// measures an assertion relates to zero, over the row's two cells; `None` for a row no assertion says.
 ///
 /// A `Gap = 0` over two faces read on their sides says they touch,
 /// opposed, or lie one on the other, aligned, so it says what a row
 /// decided where that is that its two cells meet, rest flush or touch
-/// tangent. A `Distance = 0` between the poses read off the two cells
-/// (an axis off a cylinder, a cone or a torus, a centre off a sphere)
-/// says a coincidence of poses, and a `Gap = 0` or a `Distance = 0`
+/// tangent. A coincidence of the poses read off the two cells (an axis off
+/// a cylinder, a cone or a torus, a centre off a sphere) is said by how far
+/// one stands from the other: a centre's `offset` from the axis, or the
+/// `offset` from one axis of the other projected onto beside its own cell.
+/// That two axes meet is said by their `min distance`. A `Gap = 0` or a `Distance = 0`
 /// between a split's tool and a vertex or a line edge says the cell
 /// lies on it. By
 /// the kinds of row the kernel decides:
@@ -1024,9 +1066,9 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `MintedEdgesMeet` | `Meet` of two cells | `Gap` over the two cells: the record's two faces, which meet where the edges minted on them meet |
 /// | `TangentWitness` | `SurfaceTangent` | `Gap` over the two faces: an opposed tangency is a contact, an aligned one a continuation |
 /// | `RimJunction` | `RimJunction` | `Gap` over the two faces: they meet on the rim both end on, and nowhere near it |
-/// | `CoaxialSphere`, `SphereOnTorusAxis` | `OnCarrier` | `Distance` between the poses read off the two cells |
-/// | `CoaxialCylinderTorus`, `CoaxialTori`, `BatterySupportAxis` | `Coaxial` | `Distance` between the poses, two axes read parallel (a sphere's support its centre) |
-/// | `CrossingCylinders` | `AxesMeet` | `Distance` between the two axes |
+/// | `CoaxialSphere`, `SphereOnTorusAxis` | `OnCarrier` | the centre's `offset` from the axis, or the two's `min distance` |
+/// | `CoaxialCylinderTorus`, `CoaxialTori`, `BatterySupportAxis` | `Coaxial` | the `offset` of either cell projected onto its own axis, from the other's (a sphere's support its centre) |
+/// | `CrossingCylinders` | `AxesMeet` | the `min distance` of the two axes |
 /// | `CrossingCylinders` | `SameRadius` | nothing: two radii written apart |
 /// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex, or the line edge lying on it |
 /// | `BatteryTurn` | `CommonFoot` | nothing: two feet only the blend computes |
@@ -1037,21 +1079,24 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// through a role other than a frame's xy plane are no pair an
 /// assertion is written over.
 fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
-    use crate::measure::PairMeasure as M;
     use topo::{DecisionSite as Site, Relation as R};
-    let (verbs, poses, coaxial): (&'static [M], _, _) = match (row.site, row.relation) {
+    let by = match (row.site, row.relation) {
         (Site::PlaneLadder | Site::CarrierLadder, R::SameOpposite | R::SameOriented)
         | (Site::CensusAtRest, R::SameOpposite | R::SameOriented | R::OnCarrier)
         | (Site::VertexFusion, R::OnCarrier | R::Meet)
         | (Site::MintedEdgesMeet, R::Meet)
         | (Site::TangentWitness, _)
-        | (Site::RimJunction, R::RimJunction) => (&[M::Gap], false, false),
-        (Site::SplitOn, _) => (&[M::Gap, M::Distance], false, false),
-        (Site::CoaxialSphere | Site::SphereOnTorusAxis, _)
-        | (Site::CrossingCylinders, R::AxesMeet) => (&[M::Distance], true, false),
-        (Site::CoaxialCylinderTorus | Site::CoaxialTori | Site::BatterySupportAxis, _) => {
-            (&[M::Distance], true, true)
-        }
+        | (Site::RimJunction, R::RimJunction) => SaidBy::Gap,
+        (Site::SplitOn, _) => SaidBy::OnTool,
+        (Site::CrossingCylinders, R::AxesMeet) => SaidBy::AxesMeet,
+        (
+            Site::CoaxialSphere
+            | Site::SphereOnTorusAxis
+            | Site::CoaxialCylinderTorus
+            | Site::CoaxialTori
+            | Site::BatterySupportAxis,
+            _,
+        ) => SaidBy::PosesOne,
         _ => return None,
     };
     let mut tool_role = None;
@@ -1081,10 +1126,8 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
         .filter(|c| matches!(c, RowCell::Tool(_)))
         .count();
     (tools == usize::from(row.site == Site::SplitOn)).then_some(Saying {
-        verbs,
+        by,
         cells,
-        poses,
-        coaxial,
         tool_role,
     })
 }
@@ -1155,9 +1198,9 @@ pub(super) fn related<P>(doc: &Doc<P>) -> impl Iterator<Item = Related<'_>> {
     })
 }
 
-/// **A holding assertion that reads a `Gap`'s or a `Distance`'s output
-/// directly**, the preamble both halves of the quieting rule share: the
-/// assertion, its relation, the measure's verb and two references, and
+/// **A holding assertion that reads a length's output directly** (a gap,
+/// a distance, an offset or a least distance), the preamble both halves of
+/// the quieting rule share: the assertion, its relation, the measure, and
 /// the bound it holds at.
 struct HoldingMeasure<'a, T> {
     id: RecipeNodeId,
@@ -1166,11 +1209,7 @@ struct HoldingMeasure<'a, T> {
     /// empty for any other.
     at: crate::names::MemberAt,
     relation: AssertionRelation,
-    verb: crate::measure::PairMeasure,
-    /// A `Gap`'s outer, or a `Distance`'s first.
-    a: VarId,
-    /// A `Gap`'s inner, or a `Distance`'s second.
-    b: VarId,
+    primitive: &'a MeasurePrimitive<VarId>,
     bound: &'a T,
 }
 
@@ -1182,7 +1221,6 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
     doc: &'a Doc<P>,
     evaluation: &'a Evaluation<T>,
 ) -> impl Iterator<Item = HoldingMeasure<'a, T>> + 'a {
-    use crate::measure::PairMeasure as M;
     related(doc)
         .flat_map(move |related| {
             let Related {
@@ -1192,11 +1230,15 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
                 turned,
                 ..
             } = related;
-            let (verb, a, b) = match primitive {
-                MeasurePrimitive::Gap { outer, inner } => (M::Gap, *outer, *inner),
-                MeasurePrimitive::Distance { a, b } => (M::Distance, *a, *b),
-                _ => return None,
-            };
+            match primitive {
+                MeasurePrimitive::Gap { .. }
+                | MeasurePrimitive::Distance { .. }
+                | MeasurePrimitive::Offset { .. }
+                | MeasurePrimitive::MinDistance { .. } => {}
+                MeasurePrimitive::Angle { .. }
+                | MeasurePrimitive::Solids { .. }
+                | MeasurePrimitive::Diameter { .. } => return None,
+            }
             // A per-member assertion holds at each member, its family no
             // one value (D10 `[repetition]`).
             let members = super::pieces::members(evaluation.stand(id).ok()?);
@@ -1211,9 +1253,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
                     id,
                     at,
                     relation,
-                    verb,
-                    a,
-                    b,
+                    primitive,
                     bound,
                 })
             }))
@@ -1234,7 +1274,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
     let says = |held: &Related<'_>| {
         let primitive = held.primitive;
         let bounded = match primitive.reads() {
-            MeasureReads::Pair { .. } => doc.var(held.bound).is_some_and(
+            MeasureReads::Pair { .. } | MeasureReads::Stretch { .. } => doc.var(held.bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
             ),
             // A claim is over a pair or a count, and never a diameter.
@@ -1245,7 +1285,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
             }
         };
         let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
-            MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Pair { .. } | MeasureReads::Stretch { .. } => reference(doc, var).contains(r),
             MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
                 .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
@@ -1721,8 +1761,10 @@ pub(crate) fn gap_assertions<P: crate::program::ProfilePayload, T: Decide + topo
     };
     let mut out = Vec::new();
     for gap in holding_measures(doc, evaluation) {
-        if gap.verb != crate::measure::PairMeasure::Gap
-            || !matches!(
+        let MeasurePrimitive::Gap { outer, inner } = gap.primitive else {
+            continue;
+        };
+        if !matches!(
                 gap.relation,
                 AssertionRelation::AtMost | AssertionRelation::Equal
             )
@@ -1730,7 +1772,7 @@ pub(crate) fn gap_assertions<P: crate::program::ProfilePayload, T: Decide + topo
         {
             continue;
         }
-        let (Some(outer), Some(inner)) = (face_of(gap.a, &gap.at), face_of(gap.b, &gap.at)) else {
+        let (Some(outer), Some(inner)) = (face_of(*outer, &gap.at), face_of(*inner, &gap.at)) else {
             continue;
         };
         if !pair_takes(aggregate, outer, inner, band) {

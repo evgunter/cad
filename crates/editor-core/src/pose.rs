@@ -1646,7 +1646,7 @@ pub fn role_kind(
         crate::SlotKind::Is(is) => is == kind,
         crate::SlotKind::Pose(set) => set.kinds().contains(&kind),
         crate::SlotKind::Placeable
-        | crate::SlotKind::Measured(_)
+        | crate::SlotKind::Measured(..)
         | crate::SlotKind::Cleared
         | crate::SlotKind::Leaning
         | crate::SlotKind::Number => false,

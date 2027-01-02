@@ -2368,20 +2368,30 @@ impl crate::Say for SnapshotError {
                         referenced.article()
                     )
                 ),
-                _ => say!(
-                    f,
-                    by.mention(node),
-                    format_args!(
-                        "'s {} {} ",
-                        by.slot(node.id(), *slot),
-                        slot.agree("reads", "read")
-                    ),
-                    by.var(var),
-                    format_args!(
-                        ", which is {} {found}, where it takes {expected}",
-                        crate::sentence::article(&found.to_string())
-                    )
-                ),
+                _ => {
+                    say!(
+                        f,
+                        by.mention(node),
+                        format_args!(
+                            "'s {} {} ",
+                            by.slot(node.id(), *slot),
+                            slot.agree("reads", "read")
+                        ),
+                        by.var(var),
+                        format_args!(
+                            ", which is {} {found}, where it takes {expected}",
+                            crate::sentence::article(&found.to_string())
+                        )
+                    )?;
+                    match slot {
+                        SlotId::Operand(crate::OperandSlot::Measured(verb, seat))
+                            if let Some(instead) = verb.instead(*seat, *found) =>
+                        {
+                            write!(f, ". {}", crate::sentence::Recourse(instead))
+                        }
+                        _ => Ok(()),
+                    }
+                }
             },
             Self::PayloadVarKind {
                 node,

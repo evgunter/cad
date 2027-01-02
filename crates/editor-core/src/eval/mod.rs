@@ -3665,6 +3665,15 @@ pub enum NodeErrorKind {
         /// The funnel predicate that decided them non-parallel.
         predicate: geom_core::Predicate,
     },
+    /// Two axes whose `min distance` is asked pass closest farther from
+    /// their parts than the run's rounding reach, so how near they pass is
+    /// lost to rounding.
+    MeasurePassesTooFar {
+        /// How far from the parts, in metres.
+        away: f64,
+        /// The run's rounding reach, in metres.
+        reach: f64,
+    },
     /// The measured expression has no closed form for the carrier pair
     /// it was asked about (E3's honest v1 scope).
     MeasureUnsupported(measure::MeasureUnsupported),
@@ -4514,6 +4523,15 @@ impl crate::spoken::Say for NodeErrorKind {
                     crate::sentence::Recourse(pick)
                 )
             }
+            Self::MeasurePassesTooFar { away, reach } => write!(
+                f,
+                "the two axes are so nearly parallel that they pass closest about {away:.3e} m \
+                 from the parts, past the {reach:.3e} m within which this run can say how near. {}",
+                crate::sentence::Recourse(
+                    "to say how far apart they are beside a part, write `offset(project(part, \
+                     onto its axis), from the other axis)`"
+                )
+            ),
             Self::MeasureNonFinite { source } => say!(
                 f,
                 "the measured expression did not evaluate to a finite value: ",
@@ -4650,6 +4668,7 @@ impl NodeErrorKind {
             | Self::MeasureRefUnreadable { .. }
             | Self::MeasureNonFinite { .. }
             | Self::MeasureNotParallel { .. }
+            | Self::MeasurePassesTooFar { .. }
             | Self::MeasureUnsupported(_)
             | Self::PayloadExpr { .. }
             | Self::AssertionDimension { .. }

@@ -147,7 +147,7 @@ pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
     match kind {
         K::Is(kind) => var_kind_tag(kind),
         K::Placeable => "placeable",
-        K::Measured(_) => "measured",
+        K::Measured(..) => "measured",
         K::Cleared => "cleared",
         K::Leaning => "leaning",
         K::Number => "number",

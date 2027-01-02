@@ -2,7 +2,8 @@
 //!
 //! A [`Measure`](crate::Node::Measure) node is an operation holding ONE
 //! [`MeasurePrimitive`]: a closed-form measurement of two sited
-//! references, the diameter of one, or the count of a body's solids. It
+//! references (three where a part is projected), the diameter of one, or
+//! the count of a body's solids. It
 //! defines one scalar output of the primitive's
 //! dimension, and that output is **observed** (D10): a function of the
 //! built geometry rather than of what was written, read only by an
@@ -20,7 +21,8 @@ use crate::expr::Dimension;
 use crate::node::SitedRef;
 
 /// Which closed-form measurement a measure computes, over which
-/// references `R`: two, or one for a diameter or a count.
+/// references `R`: two, three for the offset of a projection
+/// ([`OffsetOf::Project`]), or one for a diameter or a count.
 ///
 /// A [`crate::Node::Measure`] holds one over its reads (a stored
 /// node's [`crate::VarId`]s, authored as [`SitedRef`]s); another
@@ -40,10 +42,11 @@ use crate::node::SitedRef;
 #[serde(bound(deserialize = "R: serde::Deserialize<'de>"))]
 pub enum MeasurePrimitive<R = SitedRef> {
     /// The distance between two referenced entities → [`Dimension::Length`]:
-    /// a face, an edge or a vertex, or a pose (a point, an axis, a plane,
-    /// a frame as its xy plane) read off a cell or a split's tool. Two
-    /// axes read as one scalar, zero where they are one line or meet. Two
-    /// flat faces read as their [`Self::Gap`], without its sign.
+    /// a face, an edge or a vertex, or a pose (a point, a plane, a frame as
+    /// its xy plane) read off a cell or a split's tool. Two flat faces read
+    /// as their [`Self::Gap`], without its sign. An axis is endless, so
+    /// nothing has one distance from it: it is read by [`Self::Offset`] and
+    /// [`Self::MinDistance`].
     Distance {
         /// The first entity.
         a: R,
@@ -84,6 +87,31 @@ pub enum MeasurePrimitive<R = SitedRef> {
         /// The contained carrier.
         inner: R,
     },
+    /// **How far `of` stands from the whole of `from`** →
+    /// [`Dimension::Length`] (ERROR-DESIGN E3): the one distance that the
+    /// points of `of` have from it, never negative since an axis has no
+    /// side. `from` is an axis, the endless line.
+    ///
+    /// It goes one way: what is measured has to end, so an axis stands in
+    /// `of` only projected, as the stretch of it beside a part. A stretch
+    /// along which the distance is not one number, to within the band,
+    /// refuses at evaluation.
+    Offset {
+        /// What is measured.
+        of: OffsetOf<R>,
+        /// What it is measured from, carried on past any part: an axis.
+        from: R,
+    },
+    /// **How near two things pass** → [`Dimension::Length`] (ERROR-DESIGN
+    /// E3): the least distance between two axes, each the endless line, or
+    /// between a point and an axis. Two axes that meet are at 0, however
+    /// far from their parts.
+    MinDistance {
+        /// The first axis or point.
+        a: R,
+        /// The second.
+        b: R,
+    },
     /// **The number of solids in a body** → [`Dimension::Count`]: `0` for
     /// ∅, the body of no solids (`docs/DESIGN.md`
     /// `[topology.conventions]`). An assertion over it states that a body
@@ -103,6 +131,38 @@ pub enum MeasurePrimitive<R = SitedRef> {
     },
 }
 
+/// **What an offset is taken of** ([`MeasurePrimitive::Offset`]).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub enum OffsetOf<R> {
+    /// A point: a vertex, or a point pose.
+    Cell(R),
+    /// **`project(of, onto)`: the points of the axis `onto` nearest to the
+    /// points of `of`**, the stretch of the line beside it. `of` is a face,
+    /// several faces of one body, or a body, all of its faces.
+    Project {
+        /// The part beside the line.
+        of: R,
+        /// The axis, the endless line.
+        onto: R,
+    },
+}
+
+impl<R> OffsetOf<R> {
+    /// The same over other references, in argument order.
+    fn try_map<R2, E>(&self, f: &mut impl FnMut(&R) -> Result<R2, E>) -> Result<OffsetOf<R2>, E> {
+        Ok(match self {
+            Self::Cell(of) => OffsetOf::Cell(f(of)?),
+            Self::Project { of, onto } => OffsetOf::Project {
+                of: f(of)?,
+                onto: f(onto)?,
+            },
+        })
+    }
+}
+
 /// **The measure primitive as a file holds it**: the live primitives,
 /// and the one a file saved before the clearance assertion may still
 /// carry. One pass, no backtracking: the variant tag picks the arm.
@@ -120,6 +180,14 @@ enum MeasurePrimitiveWire<R> {
     Gap {
         outer: R,
         inner: R,
+    },
+    Offset {
+        of: OffsetOf<R>,
+        from: R,
+    },
+    MinDistance {
+        a: R,
+        b: R,
     },
     Solids {
         of: R,
@@ -164,6 +232,8 @@ impl<R> TryFrom<MeasurePrimitiveWire<R>> for MeasurePrimitive<R> {
             MeasurePrimitiveWire::Distance { a, b } => Ok(Self::Distance { a, b }),
             MeasurePrimitiveWire::Angle { a, b } => Ok(Self::Angle { a, b }),
             MeasurePrimitiveWire::Gap { outer, inner } => Ok(Self::Gap { outer, inner }),
+            MeasurePrimitiveWire::Offset { of, from } => Ok(Self::Offset { of, from }),
+            MeasurePrimitiveWire::MinDistance { a, b } => Ok(Self::MinDistance { a, b }),
             MeasurePrimitiveWire::Solids { of } => Ok(Self::Solids { of }),
             MeasurePrimitiveWire::Diameter { of } => Ok(Self::Diameter { of }),
             MeasurePrimitiveWire::MinClearance { .. } => Err(RetiredMinClearance),
@@ -175,18 +245,34 @@ impl<R> MeasurePrimitive<R> {
     /// The F1 dimension this primitive yields, fixed per primitive.
     pub fn dim(&self) -> Dimension {
         match self {
-            Self::Distance { .. } | Self::Gap { .. } | Self::Diameter { .. } => Dimension::Length,
+            Self::Distance { .. }
+            | Self::Gap { .. }
+            | Self::Offset { .. }
+            | Self::MinDistance { .. }
+            | Self::Diameter { .. } => Dimension::Length,
             Self::Angle { .. } => Dimension::Angle,
             Self::Solids { .. } => Dimension::Count,
         }
     }
 
     /// The references, in argument order: two for a pair's closed form,
-    /// one for a diameter or a count.
+    /// three for the offset of a projection (the part, the axis it is
+    /// projected onto, the axis it is measured from), one for a diameter or
+    /// a count.
     pub fn refs(&self) -> Vec<&R> {
         match self {
-            Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
+            Self::Distance { a, b } | Self::Angle { a, b } | Self::MinDistance { a, b } => {
+                vec![a, b]
+            }
             Self::Gap { outer, inner } => vec![outer, inner],
+            Self::Offset {
+                of: OffsetOf::Cell(of),
+                from,
+            } => vec![of, from],
+            Self::Offset {
+                of: OffsetOf::Project { of, onto },
+                from,
+            } => vec![of, onto, from],
             Self::Solids { of } | Self::Diameter { of } => vec![of],
         }
     }
@@ -194,8 +280,18 @@ impl<R> MeasurePrimitive<R> {
     /// The references, in argument order, exclusive.
     pub fn refs_mut(&mut self) -> Vec<&mut R> {
         match self {
-            Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
+            Self::Distance { a, b } | Self::Angle { a, b } | Self::MinDistance { a, b } => {
+                vec![a, b]
+            }
             Self::Gap { outer, inner } => vec![outer, inner],
+            Self::Offset {
+                of: OffsetOf::Cell(of),
+                from,
+            } => vec![of, from],
+            Self::Offset {
+                of: OffsetOf::Project { of, onto },
+                from,
+            } => vec![of, onto, from],
             Self::Solids { of } | Self::Diameter { of } => vec![of],
         }
     }
@@ -217,6 +313,11 @@ impl<R> MeasurePrimitive<R> {
                 outer: f(outer)?,
                 inner: f(inner)?,
             },
+            Self::Offset { of, from } => MeasurePrimitive::Offset {
+                of: of.try_map(&mut f)?,
+                from: f(from)?,
+            },
+            Self::MinDistance { a, b } => MeasurePrimitive::MinDistance { a: f(a)?, b: f(b)? },
             Self::Solids { of } => MeasurePrimitive::Solids { of: f(of)? },
             Self::Diameter { of } => MeasurePrimitive::Diameter { of: f(of)? },
         })
@@ -240,14 +341,16 @@ impl<R> MeasurePrimitive<R> {
     pub fn kind(&self) -> MeasureVerb {
         match self.reads() {
             MeasureReads::Pair { measure, .. } => measure.into(),
+            MeasureReads::Stretch { .. } => MeasureVerb::OffsetOfProjection,
             MeasureReads::Solids { .. } => MeasureVerb::Solids,
             MeasureReads::Diameter { .. } => MeasureVerb::Diameter,
         }
     }
 
     /// **What this primitive reads**: a measure between two references,
-    /// in argument order, the one body a count of solids reads, or the
-    /// one face or edge a diameter does. The one split a reader of any
+    /// in argument order, the part and the two axes the offset of a
+    /// projection does, the one body a count of solids reads, or the one
+    /// face or edge a diameter does. The one split a reader of any
     /// shape makes, so a reader of two carriers holds a [`PairMeasure`]
     /// and needs no arm for the others.
     pub fn reads(&self) -> MeasureReads<'_, R> {
@@ -264,6 +367,21 @@ impl<R> MeasurePrimitive<R> {
                 measure: PairMeasure::Gap,
                 refs: [outer, inner],
             },
+            Self::MinDistance { a, b } => MeasureReads::Pair {
+                measure: PairMeasure::MinDistance,
+                refs: [a, b],
+            },
+            Self::Offset {
+                of: OffsetOf::Cell(of),
+                from,
+            } => MeasureReads::Pair {
+                measure: PairMeasure::Offset,
+                refs: [of, from],
+            },
+            Self::Offset {
+                of: OffsetOf::Project { of, onto },
+                from,
+            } => MeasureReads::Stretch { of, onto, from },
             Self::Solids { of } => MeasureReads::Solids { of },
             Self::Diameter { of } => MeasureReads::Diameter { of },
         }
@@ -281,6 +399,15 @@ pub enum MeasureReads<'a, R> {
         /// Its two references.
         refs: [&'a R; 2],
     },
+    /// The offset of a projection ([`OffsetOf::Project`]).
+    Stretch {
+        /// The part whose stretch of `onto` is measured.
+        of: &'a R,
+        /// The axis it is projected onto.
+        onto: &'a R,
+        /// The axis it is measured from.
+        from: &'a R,
+    },
     /// A count of the solids of one body.
     Solids {
         /// The body counted.
@@ -294,7 +421,8 @@ pub enum MeasureReads<'a, R> {
 }
 
 /// **A measure between two references**: every [`MeasureVerb`] but the
-/// count of solids and the diameter, which read one. A reader that
+/// count of solids and the diameter, which read one, and the offset of a
+/// projection, which reads three. A reader that
 /// compares two carriers (the closed forms, the quieting rule, a
 /// two-seat assertion) holds one of these, so neither reaches it.
 #[derive(
@@ -307,6 +435,10 @@ pub enum PairMeasure {
     Angle,
     /// [`MeasurePrimitive::Gap`].
     Gap,
+    /// [`MeasurePrimitive::Offset`] of a point.
+    Offset,
+    /// [`MeasurePrimitive::MinDistance`].
+    MinDistance,
 }
 
 impl PairMeasure {
@@ -323,27 +455,35 @@ impl PairMeasure {
             Self::Distance => MeasureVerb::Distance,
             Self::Angle => MeasureVerb::Angle,
             Self::Gap => MeasureVerb::Gap,
+            Self::Offset => MeasureVerb::Offset,
+            Self::MinDistance => MeasureVerb::MinDistance,
         }
     }
 
-    /// The F1 dimension it yields: an angle's is `Angle`, a distance's
-    /// and a gap's `Length`.
+    /// The F1 dimension it yields: an angle's is `Angle`, every other's
+    /// `Length`.
     #[must_use]
     pub const fn dim(self) -> Dimension {
         match self {
             Self::Angle => Dimension::Angle,
-            Self::Distance | Self::Gap => Dimension::Length,
+            Self::Distance | Self::Gap | Self::Offset | Self::MinDistance => Dimension::Length,
         }
     }
 
     /// **The primitive this measure names over `a` and `b`**, in
-    /// argument order (a gap's outer, then its inner).
+    /// argument order (a gap's outer, then its inner; an offset's point,
+    /// then what it is measured from).
     #[must_use]
     pub fn over<R>(self, a: R, b: R) -> MeasurePrimitive<R> {
         match self {
             Self::Distance => MeasurePrimitive::Distance { a, b },
             Self::Angle => MeasurePrimitive::Angle { a, b },
             Self::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
+            Self::Offset => MeasurePrimitive::Offset {
+                of: OffsetOf::Cell(a),
+                from: b,
+            },
+            Self::MinDistance => MeasurePrimitive::MinDistance { a, b },
         }
     }
 }
@@ -362,9 +502,12 @@ impl From<PairMeasure> for MeasureVerb {
 ///
 /// | primitive | a reference reads |
 /// | --- | --- |
-/// | `distance` | a `Face`, an `Edge` or a `Vertex` |
+/// | `distance` | a `Face`, an `Edge` or a `Vertex`, or a `Point`, `Plane` or `Frame` pose |
 /// | `angle` | a `Face` or an `Edge` |
-/// | `gap` | a `Face`, an `Edge` or a `Vertex` |
+/// | `gap` | a `Face`, an `Edge` or a `Vertex`, or a `Plane` or `Frame` pose |
+/// | `offset` of a point | a `Vertex` or a `Point`, then an `Axis` |
+/// | `offset` of a projection | a `Face`, a `Faces` or a `Body`, then an `Axis`, then an `Axis` |
+/// | `min distance` | an `Axis`, a `Vertex` or a `Point` |
 /// | `solids` | a `Body` |
 /// | `diameter` | a `Face` or an `Edge` |
 ///
@@ -381,6 +524,13 @@ pub enum MeasureVerb {
     Angle,
     /// [`MeasurePrimitive::Gap`].
     Gap,
+    /// [`MeasurePrimitive::Offset`] of a point.
+    Offset,
+    /// [`MeasurePrimitive::Offset`] of a projection
+    /// ([`OffsetOf::Project`]).
+    OffsetOfProjection,
+    /// [`MeasurePrimitive::MinDistance`].
+    MinDistance,
     /// [`MeasurePrimitive::Solids`].
     Solids,
     /// [`MeasurePrimitive::Diameter`].
@@ -395,35 +545,61 @@ impl MeasureVerb {
             Self::Distance => "distance",
             Self::Angle => "angle",
             Self::Gap => "gap",
+            Self::Offset | Self::OffsetOfProjection => "offset",
+            Self::MinDistance => "min distance",
             Self::Solids => "solids",
             Self::Diameter => "diameter",
         }
     }
 
-    /// Whether a reference of this primitive may read a variable of
+    /// Whether the reference of this primitive at `seat`, its place in
+    /// argument order ([`MeasurePrimitive::refs`]), may read a variable of
     /// `kind`.
     #[must_use]
-    pub const fn admits(self, kind: crate::VarKind) -> bool {
+    pub const fn admits(self, seat: u8, kind: crate::VarKind) -> bool {
         use crate::VarKind as K;
         match self {
             Self::Distance => matches!(
                 kind,
-                K::Face | K::Edge | K::Vertex | K::Point | K::Axis | K::Plane | K::Frame
+                K::Face | K::Edge | K::Vertex | K::Point | K::Plane | K::Frame
             ),
             Self::Angle | Self::Diameter => matches!(kind, K::Face | K::Edge),
             Self::Gap => matches!(kind, K::Face | K::Edge | K::Vertex | K::Plane | K::Frame),
+            Self::Offset if seat == 0 => matches!(kind, K::Vertex | K::Point),
+            Self::OffsetOfProjection if seat == 0 => {
+                matches!(kind, K::Face | K::Faces | K::Body)
+            }
+            Self::Offset | Self::OffsetOfProjection => matches!(kind, K::Axis),
+            Self::MinDistance => matches!(kind, K::Axis | K::Vertex | K::Point),
             Self::Solids => matches!(kind, K::Body),
+        }
+    }
+
+    /// **What to write instead where `kind` is not admitted at `seat`**: the
+    /// measure that reads an axis, where one stands in a seat that reads
+    /// none. `None` where the admitted kinds already say it.
+    #[must_use]
+    pub const fn instead(self, seat: u8, kind: crate::VarKind) -> Option<&'static str> {
+        use crate::VarKind as K;
+        match (self, kind) {
+            (Self::Distance, K::Axis) => Some(READ_AN_AXIS_BY),
+            (Self::Offset, K::Axis) if seat == 0 => Some(
+                "measure the stretch of the axis beside a part, since the axis itself is \
+                 endless: `offset(project(part, onto axis), from the other axis)`",
+            ),
+            _ => None,
         }
     }
 
     /// The admitted kinds as a reader says them, read off
     /// [`Self::admits`]: "a face, an edge or a vertex".
     #[must_use]
-    pub fn admitted(self) -> String {
+    pub fn admitted(self, seat: u8) -> String {
         use crate::VarKind as K;
         let said: Vec<String> = [
             K::Body,
             K::Face,
+            K::Faces,
             K::Edge,
             K::Vertex,
             K::Point,
@@ -432,7 +608,7 @@ impl MeasureVerb {
             K::Frame,
         ]
         .into_iter()
-        .filter(|&kind| self.admits(kind))
+        .filter(|&kind| self.admits(seat, kind))
         .map(|kind| {
             let word = kind.to_string();
             format!("{} {word}", crate::sentence::article(&word))
@@ -445,6 +621,13 @@ impl MeasureVerb {
         }
     }
 }
+
+/// What a `distance` offers for an axis, which is endless, where one is
+/// written and where a round face brings one: the measures that read it.
+pub(crate) const READ_AN_AXIS_BY: &str = "for a point, write `offset(point, from axis)` or \
+     `min distance(point, axis)`; for two axes, `offset(project(part, onto its axis), from the \
+     other axis)` says how far apart they are beside the part, and `min distance(axis, other \
+     axis)` how near the two endless lines pass";
 
 /// One seat of a clearance assertion ([`Claim::Clearance`]), resolved:
 /// the body the reference landed in, where it was read, and the faces

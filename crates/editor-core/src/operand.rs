@@ -413,7 +413,7 @@ impl OperandSlot {
             Self::Side { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Any),
             Self::Along { .. } | Self::Pull => SlotKind::Pose(crate::pose::PoseAdmits::Heading),
             Self::About { .. } => SlotKind::Is(VarKind::Axis),
-            Self::Measured(verb, _) => SlotKind::Measured(verb),
+            Self::Measured(verb, seat) => SlotKind::Measured(verb, seat),
             Self::Cleared(_) => SlotKind::Cleared,
             Self::Leaning => SlotKind::Leaning,
             // A placement copies one body (D10 `[repetition]`): a family
@@ -451,7 +451,7 @@ impl core::fmt::Display for OperandSlot {
 /// [`SlotKind::Is`]. One operand seat admits a set of kinds:
 /// [`SlotKind::Placeable`] is exactly `{Body, Bodies}` (a placer places
 /// one body or a list of them), and [`SlotKind::Measured`] the kinds
-/// its primitive admits ([`crate::MeasureVerb::admits`]: one entity),
+/// its primitive admits there ([`crate::MeasureVerb::admits`]),
 /// [`SlotKind::Cleared`] a body or a face, and [`SlotKind::Leaning`] a
 /// body or a selection of faces. One scalar slot admits
 /// every scalar kind by its address, [`SlotKind::Number`].
@@ -461,9 +461,9 @@ pub enum SlotKind {
     Is(VarKind),
     /// `Body` or `Bodies`.
     Placeable,
-    /// What a reference of this primitive admits
-    /// ([`crate::MeasureVerb::admits`]).
-    Measured(crate::MeasureVerb),
+    /// What the reference of this primitive at this place in argument
+    /// order admits ([`crate::MeasureVerb::admits`]).
+    Measured(crate::MeasureVerb, u8),
     /// A clearance seat's: a `Body` (all of its faces) or a `Face`.
     Cleared,
     /// A least draft's faces: a `Body` (all of its faces) or a `Faces`.
@@ -484,7 +484,7 @@ impl SlotKind {
         match self {
             Self::Is(is) => kind == is,
             Self::Placeable => matches!(kind, VarKind::Body | VarKind::Bodies),
-            Self::Measured(verb) => verb.admits(kind),
+            Self::Measured(verb, seat) => verb.admits(seat, kind),
             Self::Cleared => matches!(kind, VarKind::Body | VarKind::Face),
             Self::Leaning => matches!(kind, VarKind::Body | VarKind::Faces),
             Self::Number => kind.dimension().is_some(),
@@ -505,10 +505,14 @@ impl SlotKind {
                 .selection()
                 .is_some_and(|(held, _)| held == entity)
                 .then_some(kind),
+            // The part a projection reads may be several faces.
+            Self::Measured(verb, seat) if verb.admits(seat, VarKind::Faces) => {
+                (entity == E::Face).then_some(VarKind::Faces)
+            }
             // The singleton of the names' entity kind, whether or not
             // the primitive admits it: the door mints it and the read's
             // kind check refuses it as any seat's would.
-            Self::Measured(_) | Self::Cleared => match entity {
+            Self::Measured(..) | Self::Cleared => match entity {
                 E::Face => Some(VarKind::Face),
                 E::Edge => Some(VarKind::Edge),
                 E::Vertex => Some(VarKind::Vertex),
@@ -534,7 +538,7 @@ impl core::fmt::Display for SlotKind {
         match self {
             Self::Is(kind) => write!(f, "{} {kind}", crate::sentence::article(&kind.to_string())),
             Self::Placeable => f.write_str("a body or a list of bodies"),
-            Self::Measured(verb) => f.write_str(&verb.admitted()),
+            Self::Measured(verb, seat) => f.write_str(&verb.admitted(seat)),
             Self::Cleared => f.write_str("a body or a face"),
             Self::Leaning => f.write_str("a body or faces"),
             Self::Number => f.write_str("a number"),

@@ -2397,6 +2397,7 @@ fn node_error_tags_are_the_published_words() {
         MeasureRefUnreadable => "measure_ref_unreadable",
         MeasureNonFinite => "measure_non_finite",
         MeasureNotParallel => "measure_not_parallel",
+        MeasurePassesTooFar => "measure_passes_too_far",
         MeasureUnsupported => "measure_unsupported",
         PayloadExpr => "payload_expr",
         AssertionDimension => "assertion_dimension",

@@ -14,7 +14,7 @@
 use crate::Formula;
 use crate::doc::Doc;
 use crate::edit::{DocEdit, EditError, Recorded, Recording};
-use crate::measure::{AssertionRelation, Claim, MeasurePrimitive, MeasureVerb, PairMeasure};
+use crate::measure::{AssertionRelation, Claim, MeasurePrimitive, MeasureReads, MeasureVerb};
 use crate::names::StableName;
 use crate::node::Node;
 use crate::operand::{BodyRead, Operand};
@@ -242,13 +242,9 @@ pub struct Quieting {
 }
 
 impl Quieting {
-    /// The assertion `measure(references) = 0`, as the mint writes it.
-    pub(crate) fn minted(measure: PairMeasure, references: [QuietingRef; 2]) -> Self {
-        let [a, b] = references;
-        Self {
-            measured: measure.over(a, b),
-            bound: 0,
-        }
+    /// The assertion `measured = 0`, as the mint writes it.
+    pub(crate) fn minted(measured: MeasurePrimitive<QuietingRef>) -> Self {
+        Self { measured, bound: 0 }
     }
 
     /// The assertion that the body `of` is `pieces` solids.
@@ -262,14 +258,15 @@ impl Quieting {
     }
 
     /// The measure related to its bound: a `Gap`, its references outer
-    /// then inner, a `Distance`, or a count of solids.
+    /// then inner, a `Distance`, an offset, a least distance, or a count of
+    /// solids.
     #[must_use]
     pub fn measure(&self) -> MeasureVerb {
         self.measured.kind()
     }
 
-    /// Its references, in the measure's order: two for a `Gap` or a
-    /// `Distance`, the one body for a count.
+    /// Its references, in the measure's order
+    /// ([`MeasurePrimitive::refs`]): the one body for a count.
     #[must_use]
     pub fn references(&self) -> Vec<&QuietingRef> {
         self.measured.refs()
@@ -318,6 +315,9 @@ impl Quieting {
                 MeasureVerb::Solids => Formula::count(i64::from(self.bound)),
                 MeasureVerb::Gap
                 | MeasureVerb::Distance
+                | MeasureVerb::Offset
+                | MeasureVerb::OffsetOfProjection
+                | MeasureVerb::MinDistance
                 | MeasureVerb::Angle
                 | MeasureVerb::Diameter => Formula::zero(dimension),
             },
@@ -415,21 +415,31 @@ impl Quieting {
                 crate::sentence!(pose, by.through(*read).name(name))
             }
         };
-        // The measure as a claim spells it: a pair's verb, capitalized.
+        // The measure as a claim spells it: a gap's and a distance's verb
+        // capitalized.
         let measure = match self.measure() {
             MeasureVerb::Gap => "Gap",
             MeasureVerb::Distance => "Distance",
             MeasureVerb::Angle => "Angle",
-            MeasureVerb::Solids => "solids",
-            MeasureVerb::Diameter => "diameter",
+            verb => verb.verb(),
         };
-        let references = self.references().into_iter().map(reference);
-        crate::sentence!(
-            measure,
-            "(",
-            crate::Sentence::joined(references, ", "),
-            format_args!(") = {}", self.bound)
-        )
+        let over = match self.measured.reads() {
+            MeasureReads::Stretch { of, onto, from } => crate::sentence!(
+                "project(",
+                reference(of),
+                ", onto ",
+                reference(onto),
+                "), from ",
+                reference(from)
+            ),
+            MeasureReads::Pair {
+                refs: [of, from], ..
+            } if self.measure() == MeasureVerb::Offset => {
+                crate::sentence!(reference(of), ", from ", reference(from))
+            }
+            _ => crate::Sentence::joined(self.references().into_iter().map(reference), ", "),
+        };
+        crate::sentence!(measure, "(", over, format_args!(") = {}", self.bound))
     }
 }
 

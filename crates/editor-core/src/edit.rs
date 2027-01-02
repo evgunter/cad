@@ -1994,7 +1994,7 @@ fn mint_selection<P: crate::program::ProfilePayload>(
     // A whole body named at a measure or clearance seat is a read of that
     // body: the name must be the body read's, its operation's or upstream
     // of it.
-    if let ([name], crate::SlotKind::Measured(_) | crate::SlotKind::Cleared) = (names, expected)
+    if let ([name], crate::SlotKind::Measured(..) | crate::SlotKind::Cleared) = (names, expected)
         && name.kind == EntityKind::Body
     {
         if !doc.nodes.contains_key(&name.node) {
@@ -5354,6 +5354,11 @@ impl EditError {
                                 f,
                                 sentence!("write it as one member, `[", by.var(var), "]`"),
                             ),
+                        (_, SlotId::Operand(crate::OperandSlot::Measured(verb, seat)))
+                            if let Some(instead) = verb.instead(*seat, *found) =>
+                        {
+                            tail.recourse(f, format_args!("{instead}"))
+                        }
                         _ => tail.recourse(f, format_args!("read {expected} there")),
                     }
                 }

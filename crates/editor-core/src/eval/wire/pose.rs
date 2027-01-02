@@ -1144,9 +1144,8 @@ pub(crate) fn read_directly_off<P>(
 /// **The pose `kind` read off the entity `ent` of the seat's body**, as
 /// a measure's reference: [`read_off_body`]'s table, read in the body's
 /// own coordinates and carried into its reader's frame
-/// ([`crate::eval::Seat`]), with the reach of the face it is read off as
-/// the lever a tilt between two axes is priced over (`None` off an edge
-/// or a vertex).
+/// ([`crate::eval::Seat`]), an axis with the ends of the stretch of it
+/// beside the entity (`None` where a face has no cover).
 ///
 /// # Errors
 ///
@@ -1164,16 +1163,41 @@ pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes
         crate::eval::measure::Pose::of(value)
             .unwrap_or_else(|| unreachable!("a cell reads a point, an axis or a plane off it"))
     };
-    // The reach is a distance, read about the pose's own point.
-    let reach = names::EntityKey::face(ent.key)
-        .and_then(|face| crate::eval::measure::reach_of(body, face, at(&own).at(), band));
+    let beside = match &own {
+        PoseValue::Axis(line) => beside_the_cell(body, ent.key, *line, band)?,
+        _ => None,
+    };
+    let beside = beside.map(|ends| ends.map(|end| seat.point(end)));
     let value = match seat.motion() {
         None => own,
         Some(motion) => carried(own, motion, band)?,
     };
     Ok(crate::eval::measure::Carrier::Pose {
         pose: at(&value),
-        reach,
+        beside,
+    })
+}
+
+/// The ends of the stretch of `line` beside the cell `key` of `body`, in
+/// the body's own coordinates: a face's extremes along it, or an edge's two
+/// ends, which are an edge's extremes along its own line and along a
+/// circle's axis.
+fn beside_the_cell<T: geom_brep::ScalarLanes>(
+    body: &topo::Body<T>,
+    key: names::EntityKey,
+    line: crate::pose::AxisLine<T>,
+    band: geom_core::Band,
+) -> Result<Option<[geom_core::Point3<T>; 2]>, NodeErrorKind> {
+    Ok(match key {
+        names::EntityKey::Face(face) => {
+            let part = [(crate::eval::Seat::own(body), vec![face])];
+            crate::eval::measure::beside(&part, line, band).map_err(super::unmeasured)?
+        }
+        names::EntityKey::Edge(edge) => body.get_edge(edge).and_then(|edge| {
+            let end = |he| body.half_edge_start_point(he).map(|p| line.foot_of(p));
+            end(edge.he_plus).zip(end(edge.he_minus)).map(|(a, b)| [a, b])
+        }),
+        names::EntityKey::Vertex(_) | names::EntityKey::Body => None,
     })
 }
 

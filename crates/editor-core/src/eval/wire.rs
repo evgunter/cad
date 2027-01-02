@@ -4208,6 +4208,9 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     tol: Tol,
 ) -> OpResult<T> {
     let dim = primitive.dim();
+    // What is measured over two carriers, or the part a projection reads
+    // and its two axes.
+    let mut part: Vec<(RecipeNodeId, &super::Framed<T>, Vec<topo::entity::FaceKey>)> = Vec::new();
     let (measure, refs) = match primitive.reads() {
         crate::measure::MeasureReads::Solids { of } => {
             return solids_of(doc, results_at(0), *of).map(|count| {
@@ -4224,17 +4227,23 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             return diameter_of(doc, results_at(0), *of, params, tol)
                 .map(|value| OpOut::plain(ValuePayload::Measure { value, dim }, names::empty()));
         }
-        crate::measure::MeasureReads::Pair { measure, refs } => (measure, refs),
+        crate::measure::MeasureReads::Pair { measure, refs } => {
+            (Some(measure), refs.into_iter().enumerate().collect::<Vec<_>>())
+        }
+        crate::measure::MeasureReads::Stretch { of, onto, from } => {
+            part = part_of(doc, results_at(0), *of, params)?;
+            (None, vec![(1, onto), (2, from)])
+        }
     };
     let mut cells = Vec::with_capacity(2);
     let mut poses = Vec::with_capacity(2);
-    for (index, &var) in refs.into_iter().enumerate() {
+    for (index, &var) in refs {
         // Each reference reads its own body: two ports of one split are
         // two bodies (`reads_projected`).
         let results = results_at(index);
         let slot = crate::OperandSlot::Measured(
             primitive.kind(),
-            u8::try_from(index).unwrap_or_else(|_| unreachable!("a primitive reads two")),
+            u8::try_from(index).unwrap_or_else(|_| unreachable!("a primitive reads three at most")),
         );
         // A pose reference (D10 `[assertions.quiet]`): one read directly
         // off a cell is read off that cell ([`pose::read_off_cell`]); any
@@ -4278,13 +4287,15 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         let body = reference_body(doc, results, slot, read, (at, ent))?;
         cells.push((index, at, ent, kind, body));
     }
-    // Its two references are in one space (D′1): it measures in the
+    // Its references are in one space (D′1): it measures in the
     // first cell's frame, or the second's where only that one is in its
     // space's coordinates ([`super::Framed::computing_among`]). Each cell
     // is read off its own body, the other's carrier taken through their
     // relative motion ([`super::Seat`]), a pose through its own relative
     // map. Two poses measure in their space's coordinates.
-    let computing = super::Framed::computing_among(cells.iter().map(|(.., framed)| *framed));
+    let computing = super::Framed::computing_among(
+        (part.iter().map(|(_, framed, _)| *framed)).chain(cells.iter().map(|(.., framed)| *framed)),
+    );
     let bodies = cells
         .iter()
         .map(|(index, at, ent, kind, framed)| {
@@ -4309,7 +4320,9 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let cell_stands = cells
         .iter()
-        .map(|&(index, at, ..)| Ok((read_stand(results_at(index), at)?, at)))
+        .map(|&(index, at, ..)| (index, at))
+        .chain(part.iter().map(|&(at, ..)| (0, at)))
+        .map(|(index, at)| Ok((read_stand(results_at(index), at)?, at)))
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let reach = |about| {
         let (points, extents): (Vec<_>, Vec<_>) = at_rest
@@ -4361,17 +4374,60 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     carriers.extend(
         posed
             .into_iter()
-            .map(|(index, pose)| (index, super::measure::Carrier::Pose { pose, reach: None })),
+            .map(|(index, pose)| (index, super::measure::Carrier::Pose { pose, beside: None })),
     );
     carriers.sort_by_key(|(index, _)| *index);
     let [(_, ca), (_, cb)] = carriers.as_slice() else {
         unreachable!("a primitive reads two references")
     };
-    let value = measured(measure, ca, cb, b)?;
+    let value = match (measure, computing) {
+        (Some(measure), _) => measured(measure, ca, cb, b)?,
+        (None, Some(computing)) => {
+            let part = part
+                .into_iter()
+                .map(|(_, framed, faces)| Ok((computing.seat(framed)?, faces)))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(NodeErrorKind::Motion)?;
+            super::measure::offset_of_projection(&part, ca, cb, b).map_err(unmeasured)?
+        }
+        (None, None) => unreachable!("a part gives the computing frame"),
+    };
     Ok(OpOut::plain(
         ValuePayload::Measure { value, dim },
         names::empty(),
     ))
+}
+
+/// **The part a projection reads, as its faces by body**: a body, all of
+/// its faces, or the faces a selection names, each with the operation the
+/// part is read at.
+#[allow(clippy::type_complexity)] // each body's faces, and where it is read
+fn part_of<'r, T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    results: &'r View<'_, T>,
+    of: crate::VarId,
+    params: &crate::expr::VarEnv<T>,
+) -> Result<Vec<(RecipeNodeId, &'r super::Framed<T>, Vec<topo::entity::FaceKey>)>, NodeErrorKind> {
+    let slot = crate::OperandSlot::Measured(crate::MeasureVerb::OffsetOfProjection, 0);
+    let body = |at, body| {
+        let key = names::EntityKey::Body;
+        reference_body(doc, results, slot, of, (at, names::EntityRef { body, key }))
+    };
+    if doc.selection(of).is_none() {
+        let at = super::read_at(doc, slot, of)?;
+        let framed = body(at, 0)?;
+        let faces = framed.body().faces().map(|(face, _)| face).collect();
+        return Ok(vec![(at, framed, faces)]);
+    }
+    let selected = select::<T, topo::entity::FaceKey>(doc, results, slot, of, params)?;
+    let mut by_body = std::collections::BTreeMap::<u32, Vec<_>>::new();
+    for (index, face) in selected.ents {
+        by_body.entry(index).or_default().push(face);
+    }
+    by_body
+        .into_iter()
+        .map(|(index, faces)| Ok((selected.at, body(selected.at, index)?, faces)))
+        .collect()
 }
 
 /// **The number `measure` reads over two carriers**, finite, or the
@@ -4399,6 +4455,9 @@ fn unmeasured(refusal: super::measure::PrimitiveRefusal) -> NodeErrorKind {
         super::measure::PrimitiveRefusal::Motion(e) => NodeErrorKind::Motion(e),
         super::measure::PrimitiveRefusal::NonFinite(source) => {
             NodeErrorKind::MeasureNonFinite { source }
+        }
+        super::measure::PrimitiveRefusal::PassesTooFar { away, reach } => {
+            NodeErrorKind::MeasurePassesTooFar { away, reach }
         }
         super::measure::PrimitiveRefusal::NotParallel {
             verb,

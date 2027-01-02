@@ -15,9 +15,11 @@
 //! | `distance` | vertex x vertex | `‖p_b − p_a‖` | none — an exact norm |
 //! | `distance` | vertex x plane face | `\|(p − o)·n̂\|` | none — a metre projection on a unit normal |
 //! | `distance` | plane face x plane face | `gap`'s, without its sign | `gap`'s |
-//! | `distance` | cylinder face x cylinder face | axis-line distance minus nothing: `‖Δo − (Δo·â)â‖`, PARALLEL required | `geom_brep::PoseRead::AxesParallel` at the axis separation |
-//! | `distance` | point (a vertex or a point pose) x point, axis or plane pose | `‖q − p‖`, the point's offset from the line, `\|(p − o)·n̂\|` | none |
-//! | `distance` | axis pose x axis pose | their separation where parallel, else their common perpendicular's length | `geom_brep::PoseRead::AxesParallel` levered over the faces they were read off |
+//! | `distance` | point (a vertex or a point pose) x point or plane pose | `‖q − p‖`, `\|(p − o)·n̂\|` | none |
+//! | `offset` | point (a vertex or a point pose), from an axis pose | the point's distance from the line | none |
+//! | `offset` | the stretch of an axis beside a part, from an axis pose | the distance of the stretch's middle from the line ([`offset_of_projection`]) | how far the two ends of the stretch can run apart off the line |
+//! | `min distance` | axis pose x axis pose | their separation where parallel, else their common perpendicular's length ([`lines_pass`]) | `geom_brep::PoseRead::AxesParallel` at the session box, and how far off the lines pass closest |
+//! | `min distance` | point x axis pose, either seat | the point's distance from the line | none |
 //! | `angle` | plane face x plane face | `atan2(‖n̂_a × n̂_b‖, n̂_a·n̂_b)` | none — a ratio of unit quantities |
 //! | `angle` | line edge x line edge | `atan2(‖d̂_a × d̂_b‖, d̂_a·d̂_b)` | none |
 //! | `gap` | plane face x plane face | the mean height of the inner face's points off the outer's plane (SIGNED), along the outer face's OUTWARD normal (S10 sense folded, not the chart normal) ([`face_gap`]) | `geom_brep::PoseRead::PlanesParallel`, the spread of those heights |
@@ -84,8 +86,8 @@
 //! plane is stored, on how the inner face's boundary is cut into edges, or
 //! on how large the outer face is.
 //!
-//! **The axes' arm is an UPPER BOUND ON THE EXTENT of the two operands
-//! together, with no floor**: the faces'
+//! **The arm of a round face's axis is an UPPER BOUND ON THE EXTENT of
+//! the two operands together, with no floor**: the faces'
 //! own reaches plus the separation of their reference points, which
 //! contains their union. A parallelism verdict is consumed as "the
 //! separation is constant ACROSS THESE FACES", and that is the length
@@ -164,13 +166,27 @@ impl core::fmt::Display for MeasureUnsupported {
 
 impl MeasureUnsupported {
     /// What to do instead, by the measure asked: what a `diameter` reads,
-    /// the pairs an `angle` reads, the `gap` that reads a pair a
+    /// the measures that read an axis, which a `distance` does not, the
+    /// pairs an `angle` reads, the `gap` that reads a pair a
     /// `distance` does not, or a clearance, which reads any two faces.
     fn recourse(&self) -> &'static str {
         use crate::measure::PairMeasure as P;
         match *self {
             Self::Diameter { .. } => {
                 "pick a round face, of a cylinder or a sphere, or a circular edge"
+            }
+            Self::Pair {
+                verb,
+                a: CYLINDER_FACE | AXIS,
+                b: CYLINDER_FACE | AXIS | VERTEX | POINT,
+            }
+            | Self::Pair {
+                verb,
+                a: VERTEX | POINT,
+                b: AXIS,
+            } if verb == P::Distance.verb() => crate::measure::READ_AN_AXIS_BY,
+            Self::Pair { verb, .. } if verb == P::MinDistance.verb() => {
+                "ask for a distance, or pick an axis and a point, or two axes"
             }
             Self::Pair { verb, .. } if verb == P::Angle.verb() => {
                 "pick two flat faces, or two straight edges"
@@ -191,6 +207,12 @@ const CYLINDER_FACE: &str = "a cylinder face";
 const SPHERE_FACE: &str = "a sphere face";
 /// The class of a vertex's position.
 const VERTEX: &str = "a vertex";
+/// The class of a point pose.
+const POINT: &str = "a point";
+/// The class of an axis pose.
+const AXIS: &str = "an axis";
+/// The class of a part's stretch of an axis, in a refusal's sentence.
+const STRETCH: &str = "the stretch of an axis beside a part";
 /// The class of a straight edge's carrier.
 const LINE_EDGE: &str = "a line edge";
 
@@ -219,6 +241,11 @@ pub(super) fn needs_parallel(a: &str, b: &str) -> [&'static str; 3] {
             "a round face whose axis runs along the flat one",
             AT_AN_ANGLE,
             "pick two that run along each other",
+        ],
+        (STRETCH, _) => [
+            "two axes that are parallel along the whole part",
+            AT_AN_ANGLE,
+            "project a shorter part, or ask for the `min distance` of the two axes",
         ],
         (LINE_EDGE, _) | (_, LINE_EDGE) => [
             "a straight edge that runs along the plane",
@@ -317,16 +344,14 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         cell: CellOf<'b, T>,
     },
     /// **A pose a reference reads** (D10 `[assertions.quiet]`): a point,
-    /// an axis or a plane, read off a cell or a split's tool, and the
-    /// reach of the face it was read off, the lever a tilt between two
-    /// axes is priced over.
+    /// an axis or a plane, read off a cell or a split's tool.
     Pose {
         /// The pose.
         pose: Pose<T>,
-        /// An UPPER bound on the distance from the pose's reference point
-        /// to any point of the face it was read off ([`reach_of`]);
-        /// `None` for a pose read off no face.
-        reach: Option<T>,
+        /// The ends of the stretch of an axis beside the cell it was read
+        /// off; `None` for any other pose, and for an axis read off no
+        /// cell.
+        beside: Option<[Point3<T>; 2]>,
     },
     /// A carrier outside the v1 table, kept as its CLASS so a refusal
     /// can name it.
@@ -447,11 +472,11 @@ impl<T: geom_core::Real> Carrier<'_, T> {
             Self::Pose {
                 pose: Pose::Point(_),
                 ..
-            } => "a point",
+            } => POINT,
             Self::Pose {
                 pose: Pose::Axis { .. },
                 ..
-            } => "an axis",
+            } => AXIS,
             Self::Pose {
                 pose: Pose::Plane { .. },
                 ..
@@ -697,6 +722,14 @@ pub(crate) enum PrimitiveRefusal {
     /// The relative motion a cell is read through did not invert, so
     /// another operand's point could not be asked of the cell's own body.
     Motion(geom_core::RigidMotionError),
+    /// Two axes pass closest farther from their parts than the run's
+    /// rounding reach ([`lines_pass`]).
+    PassesTooFar {
+        /// How far, in metres, for the report.
+        away: f64,
+        /// The reach, in metres.
+        reach: f64,
+    },
 }
 
 /// **The v1 primitive evaluator.** One closed form per row of the
@@ -711,6 +744,8 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
         crate::measure::PairMeasure::Distance => distance(a, b, band),
         crate::measure::PairMeasure::Angle => angle(a, b),
         crate::measure::PairMeasure::Gap => gap(a, b, band),
+        crate::measure::PairMeasure::Offset => offset(a, b),
+        crate::measure::PairMeasure::MinDistance => min_distance(a, b, band),
     }
 }
 
@@ -838,8 +873,7 @@ fn parallel<T: Decide>(
 ///
 /// **Which carriers reach it, stated rather than assumed.** Only the
 /// call sites below reach `arm`, and each one has already matched its
-/// operands to a shape with extent: two cylinder faces, two axes read off
-/// faces, and a face pair's pose ([`face_pose`]), where it is the lever of a
+/// operands to a shape with extent: a face pair's pose ([`face_pose`]), where it is the lever of a
 /// cylinder's axis against another or a plane, and of which way two parallel
 /// planes face.
 /// A [`Carrier::Plane`] or
@@ -874,7 +908,7 @@ fn reference<T: Decide>(c: &Carrier<'_, T>) -> (Point3<T>, T) {
         Carrier::Point { at, .. } => (*at, T::zero()),
         Carrier::Plane { origin, reach, .. } => (*origin, *reach),
         Carrier::Cylinder { axis, reach, .. } => (axis.origin, *reach),
-        Carrier::Pose { pose, reach } => (pose.at(), reach.unwrap_or_else(T::zero)),
+        Carrier::Pose { pose, .. } => (pose.at(), T::zero()),
         Carrier::Sphere { center, reach, .. } => (*center, *reach),
         // A segment's length bounds its reach from either end.
         Carrier::Line {
@@ -954,19 +988,6 @@ fn distance<T: Decide>(
                 .unwrap_or_else(|| unreachable!("two planes have a pose"));
             face_gap(&pose?, b).map(magnitude)
         }
-        // Cylinder x cylinder: the distance between the two AXIS LINES
-        // — the worked example's web is this minus the two radii, and
-        // the subtraction is the author's arithmetic, not a hidden
-        // convention. Parallel axes only: skew axes have a distance
-        // this formula computes but a common perpendicular no wall
-        // pair shares, which is `gap`'s refusal for the same reason.
-        (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
-            let axes = geom_brep::Directions::Axes;
-            if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
-                return not_parallel("distance", axes.name().erased(), a, b);
-            }
-            Ok(la.distance(lb.origin))
-        }
         // A plane pose (a split's tool) and a line edge: `gap`'s, unsigned
         // ([`line_off_plane`]).
         (
@@ -988,7 +1009,7 @@ fn distance<T: Decide>(
             },
         ) => line_off_plane("distance", (*through, *normal), *ends, (a, b), band)
             .map(|()| magnitude(line_offset((*through, *normal), *ends))),
-        _ => pose_distance(a, b, band),
+        _ => pose_distance(a, b),
     }
 }
 
@@ -997,6 +1018,12 @@ geom_core::decisions! {
     pub enum MeasureRead {
         /// Whether a line edge runs parallel to a plane.
         LineParallelToPlane,
+        /// Whether the stretch of an axis beside a part stands at one
+        /// distance from another axis.
+        StretchAlongAxis,
+        /// Whether two axes pass closest within the run's rounding reach
+        /// of the parts they were read off.
+        AxesPassWithinReach,
     }
 }
 
@@ -1037,92 +1064,226 @@ fn line_offset<T: Decide>(
     (normal.dot(start - through) + normal.dot(end - through)) * half
 }
 
-/// **`distance` over a pose** (D10 `[assertions.quiet]`): a point (a
-/// vertex's, or a point pose) from a point, an axis or a plane, and an
-/// axis from an axis as one scalar: their separation where the pose's
-/// axis verdict (`geom_brep::PoseRead::AxesParallel`, levered over the faces
-/// they were read off) reads them parallel, else the length of their
-/// common perpendicular. It is zero exactly where the axes are one line
-/// or meet. Two axes read off no face have no lever, and refuse.
-fn pose_distance<T: Decide>(
-    a: &Carrier<'_, T>,
-    b: &Carrier<'_, T>,
-    band: Band,
-) -> Result<T, PrimitiveRefusal> {
-    let point = |c: &Carrier<'_, T>| match c {
+/// The position of a vertex or a point pose.
+fn point_of<T: Decide>(c: &Carrier<'_, T>) -> Option<Point3<T>> {
+    match c {
         Carrier::Point { at, .. }
         | Carrier::Pose {
             pose: Pose::Point(at),
             ..
         } => Some(*at),
         _ => None,
-    };
-    let pose = |c: &Carrier<'_, T>| match c {
-        Carrier::Pose { pose, reach } => Some((*pose, *reach)),
+    }
+}
+
+/// An axis pose's line, and the ends of the stretch of it beside the cell
+/// it was read off.
+fn axis_of<T: Decide>(
+    c: &Carrier<'_, T>,
+) -> Option<(crate::pose::AxisLine<T>, Option<[Point3<T>; 2]>)> {
+    match c {
+        Carrier::Pose {
+            pose: Pose::Axis(line),
+            beside,
+        } => Some((*line, *beside)),
         _ => None,
-    };
-    if let (Some(p), Some(q)) = (point(a), point(b)) {
+    }
+}
+
+/// **`distance` over a pose** (D10 `[assertions.quiet]`): a point (a
+/// vertex's, or a point pose) from a point or a plane. An axis is endless
+/// and has no one distance from anything (ERROR-DESIGN E3).
+fn pose_distance<T: Decide>(
+    a: &Carrier<'_, T>,
+    b: &Carrier<'_, T>,
+) -> Result<T, PrimitiveRefusal> {
+    if let (Some(p), Some(q)) = (point_of(a), point_of(b)) {
         return Ok((q - p).norm());
     }
     for (x, other) in [(a, b), (b, a)] {
-        let Some(p) = point(x) else { continue };
-        match pose(other) {
-            Some((Pose::Axis(line), _)) => return Ok(line.line().distance(p)),
-            Some((Pose::Plane { through, normal }, _)) => {
-                return Ok(magnitude((p - through).dot(normal.get())));
-            }
-            _ => {}
+        if let (
+            Some(p),
+            Carrier::Pose {
+                pose: Pose::Plane { through, normal },
+                ..
+            },
+        ) = (point_of(x), other)
+        {
+            return Ok(magnitude((p - *through).dot(normal.get())));
         }
     }
-    let (Some((Pose::Axis(la), ra)), Some((Pose::Axis(lb), rb))) = (pose(a), pose(b)) else {
-        return unsupported("distance", a, b);
-    };
-    let (oa, da, ob, db) = (la.foot(), la.dir(), lb.foot(), lb.dir());
-    if ra.is_none() || rb.is_none() {
-        return unsupported_as("distance", NO_LEVER, b.class());
-    }
-    if parallel(geom_brep::Directions::Axes, da, db, arm(a, b), band)? {
-        return Ok(la.line().distance(ob));
-    }
-    let across = da.get().cross(db.get());
-    Ok(magnitude((ob - oa).dot(across)) / across.norm())
+    unsupported("distance", a, b)
 }
 
-/// **Whether two axis poses read parallel** at the two-axes arm's own
-/// site and lever ([`pose_distance`]): the reading a coaxial row is said
-/// by (`checks::at_rest::quiet_row`). `None` for a pair that is not two
-/// axes read off faces, or a decision that escalates.
-pub(crate) fn axes_parallel<T: Decide>(
+/// **`offset` of a point** (ERROR-DESIGN E3): how far `of` stands from the
+/// endless line `from`.
+fn offset<T: Decide>(
+    of: &Carrier<'_, T>,
+    from: &Carrier<'_, T>,
+) -> Result<T, PrimitiveRefusal> {
+    match (point_of(of), axis_of(from)) {
+        (Some(p), Some((line, _))) => Ok(line.line().distance(p)),
+        _ => unsupported("offset", of, from),
+    }
+}
+
+/// **The stretch of `line` beside `parts`**: the points of the line nearest
+/// to the faces' points, by the two ends of them all. `parts` is each body's
+/// faces, in the frame its seat reads in, as `line` is. Each end is the
+/// faces' extreme along the line, read off their covers: exact on lines and
+/// conics, and past a spline's own, which makes the stretch longer and so
+/// refuses more. `None` for no faces, or a face with no cover.
+pub(crate) fn beside<T: geom_brep::ScalarLanes>(
+    parts: &[(Seat<'_, T>, Vec<topo::entity::FaceKey>)],
+    line: crate::pose::AxisLine<T>,
+    band: Band,
+) -> Result<Option<[Point3<T>; 2]>, PrimitiveRefusal> {
+    let (foot, dir) = (line.foot(), line.dir().get());
+    let mut ends: Option<(T, T)> = None;
+    for (seat, faces) in parts {
+        let (from, along) = match seat.motion() {
+            None => (foot, dir),
+            Some(motion) => {
+                let own = motion.inverse().map_err(PrimitiveRefusal::Motion)?;
+                (own.transform_point(foot), own.transform_vec(dir))
+            }
+        };
+        for &face in faces {
+            // cover-reader: refuses — the stretch of an axis beside a face is how far a tilt is followed, decided zero over it, so a bigger cover refuses a tilt that the face does not run along, and a smaller one reads a tilted stretch as one distance.
+            let Ok(cover) = topo::face_cover(seat.body(), face, band) else {
+                return Ok(None);
+            };
+            let (lo, hi) = cover.range_along(from, along);
+            ends = Some(match ends {
+                None => (lo, hi),
+                Some((least, greatest)) => (least.min(lo), greatest.max(hi)),
+            });
+        }
+    }
+    Ok(ends.map(|(lo, hi)| [foot + dir * lo, foot + dir * hi]))
+}
+
+/// **`offset` of a projection** (ERROR-DESIGN E3): how far the stretch of
+/// the axis `onto` beside `parts` stands from the endless line `from`, read
+/// at the middle of the stretch.
+///
+/// It is one number only where the stretch runs along `from`: the offset of
+/// one end of it from the other, taken across `from`, is decided zero
+/// ([`MeasureRead::StretchAlongAxis`]). No two points of the stretch have
+/// distances from `from` that differ by more than that length, and the gaps
+/// between separate pieces of a part change neither it nor the number, to
+/// within the band. Where it is not zero the measure refuses.
+pub(crate) fn offset_of_projection<T: geom_brep::ScalarLanes>(
+    parts: &[(Seat<'_, T>, Vec<topo::entity::FaceKey>)],
+    onto: &Carrier<'_, T>,
+    from: &Carrier<'_, T>,
+    band: Band,
+) -> Result<T, PrimitiveRefusal> {
+    let (Some((along, _)), Some((line, _))) = (axis_of(onto), axis_of(from)) else {
+        return unsupported("offset", onto, from);
+    };
+    let Some([start, end]) = beside(parts, along, band)? else {
+        return unsupported_as("offset", "a face with no cover", from.class());
+    };
+    let read = MeasureRead::StretchAlongAxis;
+    match geom_core::k_stats::decide(
+        read,
+        geom_core::Margin::of((end - start).cross(line.dir().get()).norm()),
+        band,
+    ) {
+        Ok(geom_core::Sign::Zero) => finite(line.line().distance(start.mid(end))),
+        Ok(_) => Err(PrimitiveRefusal::NotParallel {
+            verb: "offset",
+            a: STRETCH,
+            b: AXIS,
+            predicate: read.erased(),
+        }),
+        Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
+    }
+}
+
+/// **`min distance`** (ERROR-DESIGN E3): of two axes, each the endless line
+/// ([`lines_pass`]), or of a point and an axis.
+fn min_distance<T: Decide>(
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
-) -> Option<bool> {
-    let (
-        Carrier::Pose {
-            pose: Pose::Axis(la),
-            reach: Some(_),
-        },
-        Carrier::Pose {
-            pose: Pose::Axis(lb),
-            reach: Some(_),
-        },
-    ) = (a, b)
-    else {
-        return None;
-    };
-    parallel(
-        geom_brep::Directions::Axes,
-        la.dir(),
-        lb.dir(),
-        arm(a, b),
-        band,
-    )
-    .ok()
+) -> Result<T, PrimitiveRefusal> {
+    match (axis_of(a), axis_of(b), point_of(a), point_of(b)) {
+        (Some(a), Some(b), ..) => lines_pass(a, b, band),
+        (Some((line, _)), None, _, Some(p)) | (None, Some((line, _)), Some(p), _) => {
+            Ok(line.line().distance(p))
+        }
+        _ => unsupported("min distance", a, b),
+    }
 }
 
-/// The class a refusal names for two axes with no face to lever their
-/// tilt over.
-const NO_LEVER: &str = "an axis read off no face, which no tilt can be levered over";
+/// **How near two endless lines pass**, each with the stretch of it beside
+/// the cell it was read off: their separation where they are parallel over
+/// the session box, which holds every part, and else the length of their
+/// common perpendicular. It is zero where they are one line, and where they
+/// meet.
+///
+/// **Two lines that are nearly parallel pass closest a long way off, and
+/// there the number is rounding**: the perpendicular's direction is known
+/// only to the unit roundoff over the sine between them, so the number is
+/// off by the unit roundoff times how far off that place is. So the lines
+/// are read only where both reach it within the run's rounding reach
+/// (`geom_core::tolerance::rounding_reach`) of the middle of their own
+/// stretch ([`MeasureRead::AxesPassWithinReach`]), and else refuse
+/// ([`PrimitiveRefusal::PassesTooFar`]). The margin is that reach less the
+/// greater of the two lengths, scaled by the sine, which makes it a length
+/// read off the parts and not a quotient.
+fn lines_pass<T: Decide>(
+    (a, beside_a): (crate::pose::AxisLine<T>, Option<[Point3<T>; 2]>),
+    (b, beside_b): (crate::pose::AxisLine<T>, Option<[Point3<T>; 2]>),
+    band: Band,
+) -> Result<T, PrimitiveRefusal> {
+    let middle = |ends: [Point3<T>; 2]| ends[0].mid(ends[1]);
+    // A line read off no cell is read beside the other's.
+    let (at_a, at_b) = match (beside_a.map(middle), beside_b.map(middle)) {
+        (Some(p), Some(q)) => (p, q),
+        (Some(p), None) => (p, b.foot_of(p)),
+        (None, Some(q)) => (a.foot_of(q), q),
+        (None, None) => (a.foot(), b.foot_of(a.foot())),
+    };
+    let (da, db) = (a.dir(), b.dir());
+    if geom_brep::directions_parallel(
+        geom_brep::Directions::Axes.name(),
+        da.get(),
+        db.get(),
+        geom_core::Lever::session_box(),
+        band,
+    )
+    .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))?
+    {
+        return Ok(a.line().distance(at_b));
+    }
+    let across = da.get().cross(db.get());
+    // Decided apart from zero just above.
+    let sin = across.norm();
+    let normal = across / sin;
+    let apart = at_b - at_a;
+    let off = |along: UnitVec3<T>| magnitude(apart.cross(along.get()).dot(normal));
+    let farther = off(da).max(off(db));
+    let reach = band.rounding_reach();
+    match geom_core::k_stats::decide(
+        MeasureRead::AxesPassWithinReach,
+        geom_core::Margin::of(reach.at::<T>() * sin - farther),
+        band,
+    ) {
+        // Taken straight across `a`, so that how far apart the two parts
+        // stand along it does not enter.
+        Ok(geom_core::Sign::Positive) => {
+            Ok(magnitude((at_b - a.foot_of(at_b)).dot(normal)))
+        }
+        Ok(_) => Err(PrimitiveRefusal::PassesTooFar {
+            away: (farther / sin).quoted(),
+            reach: reach.get(),
+        }),
+        Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
+    }
+}
 
 /// **|d|, as a bracket that cannot contain a negative.**
 ///
@@ -1451,7 +1612,7 @@ pub(crate) fn gap_value<T: geom_brep::ScalarLanes>(
     gap(outer, inner, band).and_then(finite)
 }
 
-/// **The `Gap` or the `Distance` of `a` and `b`, as the measure reports
+/// **The length `verb` reads of `a` and `b`, as the measure reports
 /// it** (finite, or refused): what the quieting rule asks whether a
 /// holding `= 0` over a row could exist over.
 pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
@@ -1463,8 +1624,10 @@ pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
     match verb {
         crate::measure::PairMeasure::Gap => gap_value(a, b, band),
         crate::measure::PairMeasure::Distance => distance(a, b, band).and_then(finite),
+        crate::measure::PairMeasure::Offset => offset(a, b).and_then(finite),
+        crate::measure::PairMeasure::MinDistance => min_distance(a, b, band).and_then(finite),
         crate::measure::PairMeasure::Angle => {
-            unreachable!("the quieting rule asks a Gap or a Distance")
+            unreachable!("the quieting rule asks for a length")
         }
     }
 }

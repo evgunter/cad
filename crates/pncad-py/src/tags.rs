@@ -1078,6 +1078,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::MeasureRefUnreadable => "measure_ref_unreadable",
         C::MeasureUnsupported => "measure_unsupported",
         C::MeasureNotParallel => "measure_not_parallel",
+        C::MeasurePassesTooFar => "measure_passes_too_far",
         C::MeasureNonFinite => "measure_non_finite",
         C::PayloadExpr => "payload_expr",
         C::AssertionDimension => "assertion_dimension",
@@ -1327,6 +1328,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::MeasureRefUnreadable { error, .. } => Some(interrogate_error_tag(error)),
         NodeErrorKind::MeasureNonFinite { source } => Some(eval_error_tag(source)),
         NodeErrorKind::MeasureNotParallel { .. } => None,
+        NodeErrorKind::MeasurePassesTooFar { .. } => None,
         // The unsupported pair names two carrier CLASSES as text the
         // kernel mints; neither is an arm of an enum this file can
         // match, so the pair stays in the prose it is already in.

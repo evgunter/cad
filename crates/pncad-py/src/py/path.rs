@@ -504,6 +504,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::MeasureRefUnreadable { .. }
         | K::MeasureNonFinite { .. }
         | K::MeasureNotParallel { .. }
+        | K::MeasurePassesTooFar { .. }
         | K::MeasureUnsupported(_)
         | K::PayloadExpr { .. }
         | K::AssertionDimension { .. } => None,

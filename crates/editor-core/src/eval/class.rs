@@ -237,6 +237,8 @@ pub enum NodeErrorClass {
     MeasureNonFinite,
     /// [`NodeErrorKind::MeasureNotParallel`].
     MeasureNotParallel,
+    /// [`NodeErrorKind::MeasurePassesTooFar`].
+    MeasurePassesTooFar,
     /// [`NodeErrorKind::MeasureUnsupported`].
     MeasureUnsupported,
     /// [`NodeErrorKind::PayloadExpr`].
@@ -348,6 +350,7 @@ impl NodeErrorKind {
             Self::MeasureRefUnreadable { .. } => C::MeasureRefUnreadable,
             Self::MeasureNonFinite { .. } => C::MeasureNonFinite,
             Self::MeasureNotParallel { .. } => C::MeasureNotParallel,
+            Self::MeasurePassesTooFar { .. } => C::MeasurePassesTooFar,
             Self::MeasureUnsupported(_) => C::MeasureUnsupported,
             Self::PayloadExpr { .. } => C::PayloadExpr,
             Self::AssertionDimension { .. } => C::AssertionDimension,

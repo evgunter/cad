@@ -887,6 +887,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::MeasureRefUnreadable { .. }
         | K::MeasureNonFinite { .. }
         | K::MeasureNotParallel { .. }
+        | K::MeasurePassesTooFar { .. }
         | K::MeasureUnsupported { .. }
         | K::PayloadExpr { .. }
         | K::AssertionDimension { .. } => NodeAct::None,
