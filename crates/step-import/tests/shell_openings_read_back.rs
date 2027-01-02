@@ -185,15 +185,14 @@ fn an_opening_where_a_seam_slides_past_a_corner_survives_a_step_file() {
             made.body
         };
         let native = open(&body);
-        let mut made = vec![("opened", native.clone())];
-        // A round crossing a round is a marched edge, which the import cannot
-        // always end at a coarse ε.
         let back = |which: &str, body| common::read_back(&format!("{what}, {which}"), body);
         let first = back("read back, then opened", &body);
-        made.extend(first.map(|body| ("read back, then opened", open(&body))));
         let last = back("opened, then read back", &native);
-        made.extend(last.map(|body| ("opened, then read back", body)));
-        for (which, got) in made {
+        for (which, got) in [
+            ("opened", native.clone()),
+            ("read back, then opened", open(&first)),
+            ("opened, then read back", last),
+        ] {
             assert_eq!(
                 topo::validate_geometric(&got, tol),
                 Ok(()),

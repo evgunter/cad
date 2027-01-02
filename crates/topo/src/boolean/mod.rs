@@ -977,7 +977,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             R::RayConeIncidence
-            | R::RayTorusIncidence
+            | R::RayTorusTurn
             | R::RootOffFace
             | R::Advance
             | R::Denom

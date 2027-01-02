@@ -4338,6 +4338,47 @@ class Recognised:
         """A ring's turn per member; None for a row."""
     def __repr__(self) -> str: ...
 
+class ThreadTable:
+    """A table of threads: what its numbers were taken from, and its rows,
+    each a thread's name, its nominal diameter and its pitch. Raises
+    `EditError` for no source (`thread_table_no_source`), a name that is
+    empty or has a space around it (`thread_table_name`), two rows of one
+    name (`thread_table_twice`), or a length that is not positive
+    (`thread_table_not_positive`)."""
+
+    def __init__(
+        self, source: str, rows: Sequence[tuple[str, WrittenLength, WrittenLength]]
+    ) -> None: ...
+    @staticmethod
+    def iso_metric_coarse() -> ThreadTable:
+        """The ISO metric coarse threads, M1.6 to M24 (60 degrees)."""
+    @property
+    def source(self) -> str: ...
+    @property
+    def rows(self) -> list[tuple[str, WrittenLength, WrittenLength]]:
+        """Its rows, in the order written: name, diameter, pitch."""
+    def __eq__(self, other: object) -> bool: ...
+    def __repr__(self) -> str: ...
+
+class ThreadSize:
+    """A thread's size as a document holds it (`Doc.thread_size`): a row
+    of its table by `name`, or a `diameter` and a `pitch` written out."""
+
+    @property
+    def table(self) -> Var:
+        """The table that it is a size of."""
+    @property
+    def name(self) -> str | None:
+        """The row's name, or None for a size written out."""
+    @property
+    def diameter(self) -> Expr | None:
+        """The written diameter, or None for a row, whose diameter the
+        table holds."""
+    @property
+    def pitch(self) -> Expr | None:
+        """The written pitch, or None for a row."""
+    def __repr__(self) -> str: ...
+
 class VarDecl:
     """A variable's definition as an edit carries it: a free value, a
     `Formula` over other variables, which the edit door lowers (its
@@ -4372,10 +4413,36 @@ class VarDecl:
         Declared under a name, several placements share it
         (`Doc.place(bracket, …)`); redefining it re-points every placement
         reading it."""
+    @staticmethod
+    def threads(table: ThreadTable) -> VarDecl:
+        """A TABLE OF THREADS (`[variables.threads]`), whose rows the
+        sizes that `thread_size` writes refer to."""
+    @overload
+    @staticmethod
+    def thread_size(
+        table: Var | VarName, name: str, *, diameter: None = None, pitch: None = None
+    ) -> VarDecl:
+        """A THREAD'S SIZE: the row `name` of the table `table`, or a
+        `diameter` and a `pitch` written out. A formula reads its lengths
+        as `screw.diameter` and `screw.pitch`, so M6 becomes M8 by one
+        `define_var`. A name that the table does not have refuses where
+        the size is read (`EvalError`, `no_thread`), and so does a
+        diameter or a pitch of zero or less
+        (`thread_length_not_positive`). One that is no length refuses
+        here in the edit."""
+    @overload
+    @staticmethod
+    def thread_size(
+        table: Var | VarName,
+        name: None = None,
+        *,
+        diameter: _LengthArg,
+        pitch: _LengthArg,
+    ) -> VarDecl: ...
     @property
     def expr(self) -> Formula | None:
-        """The defining expression, or None for a free variable, an
-        index or a source."""
+        """The defining expression, or None for any other declaration
+        than `defined`."""
     @property
     def value(self) -> FreeVar | None:
         """The free value, or None for a defined variable or an index."""
@@ -5517,7 +5584,8 @@ class Doc:
         """The document's named defined variables, by name, in
         declaration order: each one's definition, reading variables by
         id (`Doc.unparse` writes it by name). With `Doc.params` it
-        lists every named variable once. A snapshot, not a view."""
+        lists every named number once; any other variable is found by
+        its name (`Doc.var`). A snapshot, not a view."""
     @property
     def vars(self) -> dict[Var, FreeVar]:
         """The document's free variables, by identity, in declaration
@@ -5527,6 +5595,12 @@ class Doc:
         """The expression `var` is defined by, reading variables by id,
         or None for a free variable or one the document does not
         hold."""
+    def thread_table(self, var: Var) -> ThreadTable | None:
+        """The table of threads `var` holds, or None for any other
+        variable."""
+    def thread_size(self, var: Var) -> ThreadSize | None:
+        """The thread's size `var` is, or None for any other variable. Its
+        lengths are a formula's to read (`Doc.eval` of `screw.pitch`)."""
     def var(self, name: VarName) -> Var | None:
         """The variable this document names `name`, or None."""
     def output(self, node: NodeId, port: Optional[int] = None) -> Var | None:
@@ -5576,7 +5650,9 @@ class Doc:
         identifier references a parameter this document declares and
         carries that parameter's dimension. `"width / 2.0"` parses
         where `width` is declared and refuses `unknown_param` where it
-        is not. Note the `2.0`: a bare integer is an exact `count`,
+        is not, and `no_number` where it names a variable that is no
+        number: a thread's size is read by its lengths, as
+        `"screw.pitch"`. Note the `2.0`: a bare integer is an exact `count`,
         and dividing a length by one needs an explicit promotion, so
         the decimal is what makes the divisor dimensionless.
 

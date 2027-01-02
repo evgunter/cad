@@ -22,14 +22,10 @@ reported before it lands.
 `scripts/gates/bare-rounding-allowlist.sh` finds the sites by their
 `bare-rounding:` marks. Read on 2026-12-27 at `dbec2bbc876`: 140 marks, 3 of
 them documentation, so **137 sites**, each read with its callers (found by
-grep). The gate cannot see a bound that is carried through `Rounded`
-arithmetic, or a count of float spacings, so a unit reads its family's code
+grep). PR 11880 has since taken out `topo::solid_contain`'s 4,
+and PR 11767 `topo::census`'s 2. The gate cannot see a bound that is carried
+through `Rounded` arithmetic, or a count of float spacings, so a unit reads its family's code
 and not only its marks.
-
-## In hand (6 sites)
-
-- `topo::solid_contain`, 4: PR 11880.
-- `topo::census` (`gap_from_ends`, `reach_from_end`), 2: PR 11767.
 
 ## The units
 
