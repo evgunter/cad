@@ -2,11 +2,12 @@
 id: a-body-whose-two-solids-touch-along-a-circle-refuses-its-next-cut-unread
 kind: issue
 title: A body whose two solids touch along a circle between two cones refuses its next cut SolidsOverlap, unread
-status: parked
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: H
-blocked_on: [a-line-parallel-to-a-cone-generator-has-no-root-lane]
+closed: 2026-12-27
+branch: boxfinish/a-line-parallel-to-a-cones-generator-has-its-root
 ---
 
 **Found** by the review of PR 11920. `f64`, default ε.
@@ -67,3 +68,11 @@ does the same. A line, two wedges tip to tip, builds, symmetric or not.
 **Left for this row** once the root is there: how many of the review's 128 + 342 turns remain,
 and the pose 0.5 ε short of the circle with slopes that differ, which refuses
 `CurvedPierceUnsupported` too.
+
+## Closed 2026-12-27
+
+**The cause above was wrong.** The ruling's end on the circle is settled: with a V that is steeper on one side
+all four operations built before this. In a symmetric V the disc's ruling runs parallel to a generator of the
+plate's cone, and `a-line-parallel-to-a-cone-generator-has-no-root-lane` was why it had no root. With the root,
+rung 4 reads the pair as touching, and nothing in `solid_pairs.rs` changed. The four build, with and without the
+hole (`a_disc_that_a_symmetric_ring_cut_free_is_cut_again`).

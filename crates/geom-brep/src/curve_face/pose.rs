@@ -81,6 +81,8 @@ geom_core::decisions! {
         GrazeSide,
         /// A line crosses the face, touches it, or misses it.
         Disc,
+        /// A line meets the cone over its span only by crossing it.
+        ConeAcross,
         /// A line climbs steeper or shallower than the cone.
         ConeLead,
         /// A line lies on the cone over its span; or a conic on the cone or
@@ -167,7 +169,7 @@ pub enum Pose<T: Real> {
 
 impl<T: Decide> Pose<T> {
     /// **Whether no member can be read clear where the pose is this**
-    /// ([`Answers::Meets`]). A conic's `Tangent` says so: where its bound is the
+    /// ([`Answers::Moot`]). A conic's `Tangent` says so: where its bound is the
     /// whole turn's, the touch is on that turn; and its touch over a plane is on
     /// the run, or joined to an end of it by a stretch read off the plane
     /// ([`reaches`]), where the run, which climbs on from there, was read clear
@@ -232,9 +234,8 @@ pub(super) enum Formed<T: Real> {
     /// A line across a wall or a sphere: its two roots and a bound on
     /// either's rounding in the line's parameter.
     LineQuadratic { roots: [T; 2] },
-    /// A line against a cone, off the apex: crossing it, or, `parallel`,
-    /// parallel to a generator, which the method cannot read.
-    LineCone { parallel: bool },
+    /// A line against a cone, off the apex.
+    LineCone(LineConeForm<T>),
     /// A line against a torus, which it never lies on.
     LineTorus,
     /// A spline span against an analytic face: the method reads the ring
@@ -268,6 +269,19 @@ pub(super) enum Formed<T: Real> {
         across: geom_core::Vec3<T>,
         sine: T,
     },
+}
+
+/// **How a line crosses a cone off the apex** ([`Formed::LineCone`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum LineConeForm<T: Real> {
+    /// One way over the run, so at one point of it at most
+    /// ([`ConeRead::OneWay`]).
+    OneWay(super::line_quadric::Across<T>),
+    /// Twice, on its whole line, by this discriminant ([`ConeRead::Two`]).
+    Twice { disc: T },
+    /// Parallel to a generator, and not shown to go one way: the method
+    /// cannot read it.
+    Parallel,
 }
 
 /// **Which pose rung read in the band** ([`PoseRefusal`]).
@@ -458,6 +472,7 @@ pub fn pose<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
+    readable(span, surface, band)?;
     clear_first(
         span,
         surface,
@@ -465,8 +480,8 @@ pub fn pose<T: ScalarLanes>(
         || Ok(Pose::Apart),
         || arm(span, surface, band),
         |read| match read {
-            Ok(Pose::Apart) => Answers::Nowhere,
-            Ok(pose) if pose.meets(span) => Answers::Meets,
+            Ok(Pose::Apart) => Answers::Shown,
+            Ok(pose) if pose.meets(span) => Answers::Moot,
             _ => Answers::Unsaid,
         },
     )
@@ -478,14 +493,16 @@ pub fn pose<T: ScalarLanes>(
 /// ([`off_the_plane`], [`arc_off_the_plane`]); the whole turn, for a conic
 /// against a curved surface ([`culled`]).
 pub(super) enum Answers {
-    /// No point of the run is on the surface, at any member, and each finds so
-    /// where the box does. So a closed form's empty answer, and an `Apart`; not
-    /// a conic's empty answer, whose roots are searched: another member's
-    /// search may refuse where this one found none.
-    Nowhere,
-    /// No member can be read clear: the pose says so ([`Pose::meets`]), or each
-    /// has a meeting on the run.
-    Meets,
+    /// What the bound shows holds of every member, and each finds so where the
+    /// box does. Of a clearance: no point of the run is on the surface. So a
+    /// closed form's empty answer, and an `Apart`; not a conic's empty answer,
+    /// whose roots are searched: another member's search may refuse where this
+    /// one found none.
+    Shown,
+    /// Nothing rests on the bound. No member can be shown it (of a clearance: the
+    /// pose says so, [`Pose::meets`], or each has a meeting on the run), or the
+    /// reader answers alike whichever its member was shown.
+    Moot,
     /// Neither.
     Unsaid,
 }
@@ -503,7 +520,7 @@ pub(super) enum Answers {
 ///
 /// **Whether anything rests on a clearance that did not show.** Where every
 /// member has a point on the surface of what the clearance bounds
-/// ([`Answers::Meets`]), nothing rests on the reading and it leaves nothing.
+/// ([`Answers::Moot`]), nothing rests on the reading and it leaves nothing.
 /// Anywhere else a member may have been shown clear, and an undecided reading
 /// goes on the record, the box's cue to split. Decided not clear, it holds of
 /// every member and leaves nothing: the answer is what `read` reads.
@@ -522,33 +539,46 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
 }
 
 /// [`clear_first`]'s one body, on a clearance already read.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: the reading behind the clearance, whose record gives way to the one answer where it meets the surface nowhere with nothing left open, and is spliced whole anywhere else"
-)]
 pub(super) fn past_a_clearance<R>(
     clearance: geom_core::k_stats::OneSided,
     clear: impl FnOnce() -> R,
     read: impl FnOnce() -> R,
     says: impl FnOnce(&R) -> Answers,
 ) -> R {
-    if clearance.prunes(SizedPass::Positive).is_some() {
+    past_a_bound((EdgeFacePose::Clearance, clearance), clear, read, says)
+}
+
+/// **An answer that a bound shows ahead of the rungs, said once on the record
+/// whichever finds it**: `row`'s, positive. `shown` where the bound shows it,
+/// else what `read` reads, whose answer `says` whether it is the same one
+/// ([`Answers`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the reading behind the bound, whose record gives way to the one answer where it finds the same with nothing left open, and is spliced whole anywhere else"
+)]
+fn past_a_bound<R>(
+    (row, bound): (EdgeFacePose, geom_core::k_stats::OneSided),
+    shown: impl FnOnce() -> R,
+    read: impl FnOnce() -> R,
+    says: impl FnOnce(&R) -> Answers,
+) -> R {
+    if bound.prunes(SizedPass::Positive).is_some() {
         // The reading just shown: its one verdict goes on the record.
-        let _ = clearance.rests();
-        return clear();
+        let _ = bound.rests();
+        return shown();
     }
     let read = geom_core::k_stats::sealed(read);
     let says = says(read.look());
-    if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
-        let read = read.stepped("the run meets the surface nowhere, which the record says once");
-        geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
+    if matches!(says, Answers::Shown) && read.recorded().escalations.is_empty() {
+        let read = read.stepped("the rungs find what the bound shows, which the record says once");
+        geom_core::k_stats::answered(row, Sign::Positive);
         return read;
     }
     // Ahead of the reading behind it, as it was asked: a leaf is split or refused
     // by the first question that it leaves open (`editor_core::drive`), and a
-    // split may show the run clear where that reading is a sliver at every width.
-    if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
-        let _ = clearance.rests();
+    // split may show the bound where that reading is a sliver at every width.
+    if !matches!(says, Answers::Moot) && bound.undecided().is_some() {
+        let _ = bound.rests();
     }
     read.splice()
 }
@@ -589,6 +619,18 @@ fn off_the_surface<T: Decide>(
                 Some(off_the_elliptic_wall(
                     line,
                     (&frame, section),
+                    span.params(),
+                    band,
+                ))
+            }
+            (&geom::Curve3::Line(line), &geom::Surface::Cone(cone)) => {
+                let axis = geom::Line {
+                    origin: cone.apex(),
+                    dir: cone.axis_unit(),
+                };
+                Some(off_the_cone(
+                    line,
+                    (axis, cone.slope()),
                     span.params(),
                     band,
                 ))
@@ -691,6 +733,64 @@ pub(super) fn off_the_elliptic_wall<T: Decide>(
     band: Band,
 ) -> geom_core::k_stats::OneSided {
     WallOffset::of_elliptic(line, wall, run).stands_off(band)
+}
+
+/// **Whether `span` may be read against `surface` at all**, asked ahead of the
+/// clearance and the rungs: a line against a cone, whose apex
+/// [`beside_the_apex`] asks. Every other pair may.
+///
+/// # Errors
+///
+/// The whole span, unread, with [`beside_the_apex`]'s refusal.
+pub(super) fn readable<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<(), Undecided<T, PoseRefusal>> {
+    let (&geom::Curve3::Line(line), Some(cone)) = (span.carrier(), surface.cone()) else {
+        return Ok(());
+    };
+    beside_the_apex(line, cone, span.params(), band).map_err(|why| Undecided {
+        window: super::ascending(span.params()),
+        why,
+    })
+}
+
+/// **Whether a line may be read against a cone over its run**: the cone's apex
+/// stands within the rounding reach of the run
+/// ([`crate::implicit::apex_within_reach`]). It is asked ahead of the
+/// clearance and the rungs, each of which reads the residual across that
+/// distance.
+///
+/// # Errors
+///
+/// [`PoseRefusal::KernelLimit`] where it is not shown to.
+pub(super) fn beside_the_apex<T: Decide>(
+    line: geom::Line<T>,
+    cone: &geom::Cone<T>,
+    run: (T, T),
+    band: Band,
+) -> Result<(), PoseRefusal> {
+    let nearest = line.at(line.param_within(cone.apex(), super::ascending(run)));
+    crate::implicit::apex_within_reach(cone, nearest, band).map_err(|past| {
+        PoseRefusal::KernelLimit(crate::AnalyticRung3Refusal::PastReach {
+            operand: geom::SurfaceKind::Cone,
+            reach: past.reach,
+        })
+    })
+}
+
+/// **Whether a line's run stands clear of a cone** ([`off_the_surface`]): by
+/// the least its residual is over the run (`super::line_quadric`'s
+/// `cone_stand_off`), whichever way it leans, along a generator's direction
+/// too.
+pub(super) fn off_the_cone<T: Decide>(
+    line: geom::Line<T>,
+    cone: (geom::Line<T>, geom::ConeSlope<T>),
+    run: (T, T),
+    band: Band,
+) -> geom_core::k_stats::OneSided {
+    stands_off(super::line_quadric::cone_stand_off(line, cone, run), band)
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -1054,7 +1154,9 @@ pub(super) fn within<T: ScalarLanes>(
 /// surface by more than the band, so a reading on or off it reads that
 /// rounding. The session box's diagonal: the farthest two points of the box
 /// stand apart, and the least rounding reach of an admitted run
-/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A
+/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A cone's
+/// apex is asked against the run's own reach instead, where a line is read
+/// beside it ([`crate::implicit::apex_within_reach`]). A
 /// lever is read from above, off the span's cover, so a conic or a spiric
 /// whose cover stands past its points can be refused short of the reach. A
 /// surface stored farther off than that is admitted at a larger ε and is
@@ -2376,8 +2478,13 @@ pub(super) enum ConeRead<T: Real> {
     /// the band, at this margin, whether the rungs read a generator first
     /// or not.
     Lies(MarginDiag),
-    /// Off the apex, parallel to a generator: the method's own
-    /// degenerate form.
+    /// Off the apex, one way across the cone over the whole run: the
+    /// quadratic is monotone there, with one root on the run at most, the
+    /// one nearer the point the quadratic is read from, and which way it goes.
+    /// The line may be parallel to a generator, or not told from one that is.
+    OneWay(super::line_quadric::Across<T>),
+    /// Off the apex, parallel to a generator, and shown neither to go one way
+    /// nor to stand clear: the method's own degenerate form.
     Parallel,
     /// Through the apex at `at`, the line's roots within `reach` of it
     /// along the line's parameter.
@@ -2402,31 +2509,30 @@ pub(super) enum ConeRead<T: Real> {
         /// The rung in band.
         why: PoseRefusal,
     },
-    /// A definitely negative depth.
+    /// Off the cone: clear of it by a bound, or a definitely negative depth.
     Apart,
     /// A definitely positive depth: two roots, the method's.
-    Two,
-    /// A depth in the zero band: the vertex, a lower bound on the
-    /// residual's magnitude there, and on its second derivative.
+    Two {
+        /// The quadratic's discriminant, which the depth was decided on.
+        disc: T,
+    },
+    /// A depth in the zero band: the run's line touches the cone at its
+    /// vertex. Where the run holds the vertex each length is the residual's.
     Graze {
         /// The vertex's parameter.
         at: T,
-        /// The residual there.
+        /// How deep it stands in the cone.
         value: T,
-        /// `|F″|` in the line's parameter.
+        /// The residual's second derivative there in the line's parameter,
+        /// in magnitude.
         bend: T,
         /// The vertex's distance from the apex.
         scale: T,
-        /// The vertex's residual read through the cone's floor in the
-        /// zero band, or the depth's zero reading rejected
-        /// (`EdgeFacePose::ConeGraze`).
-        confirm: Result<(), PoseRefusal>,
     },
 }
 
-/// **A line against a cone**: its quadratic read about its closest
-/// approach to the apex held to the run (`super::line_quadric`'s
-/// `line_cone_quadratic`), on its rungs, each a length:
+/// **A line against a cone**: its quadratic read beside the run
+/// (`super::line_quadric`'s `line_cone_quadratic`), on its rungs, each a length:
 ///
 /// - **the apex** (`EdgeFacePose::ConeApex`), the run's distance from
 ///   it: not definitely positive, the run reaches the apex, at the end
@@ -2437,22 +2543,26 @@ pub(super) enum ConeRead<T: Real> {
 ///   passes through the apex, its roots
 ///   within the spread (`EdgeFacePose::ConeApexSpread`, which must be
 ///   in the zero band: past it, a meter that refused);
+/// - **across it** off the apex (`EdgeFacePose::ConeAcross`): the run meets the
+///   cone only by crossing it. Shown by `super::line_quadric`'s `one_way`, the
+///   least slope that the residual has at a root on the run, over the run, less
+///   what the slope changes by: the run then crosses once at most, whichever way
+///   the lead's sign falls, so a line parallel to a generator that crosses the
+///   cone is read like any other. Not shown, the lead and the depth read the run.
+///   Two roots, or a miss, are the same answer, and the record says it once: over
+///   a box some members may be shown it and others not. Anything else the rungs
+///   find leaves the test open ahead of what they leave;
 /// - **the lead** off the apex, `A/|d|²` levered by the run's reach
-///   from the apex's foot, where the quadratic is centred: Zero, a
+///   from the apex's foot: Zero, a
 ///   generator's segment off the apex lies on the cone (its reach through
 ///   the floor in the zero band), and otherwise, `Lies` excluded by
 ///   `lies`, the line runs parallel to a generator, the method's
 ///   degenerate form;
-/// - **the depth** (`EdgeFacePose::ConeDepth`), `disc/(|A|·R)`, `R`
-///   at least the residual's factor over the run, `disc` held to its
-///   rounding from the apex's distance (`line_quadric::ConeCharge`):
-///   positive, two roots; negative, apart; Zero, a
-///   graze at the vertex once the vertex's residual read through the
-///   floor is in the zero band too (`EdgeFacePose::ConeGraze`).
-///
-/// No class is decided on a zero reading of `F` alone: `|F| ≤ |res|`, so
-/// a definite sign of `F` is the residual's, but `F` in the zero band
-/// bounds the residual only through the floor `m = min(sin α, cos α)`.
+/// - **the depth** (`EdgeFacePose::ConeDepth`), `disc/(|A|·f)`, `f` the
+///   quadratic's factor over the residual at the run's nearest point to the
+///   line's vertex: how deep the vertex stands in the cone, a distance where
+///   the run holds it. Positive, two roots; negative, apart; Zero, a graze at
+///   the vertex.
 ///
 /// `lies` is the within-band reader on the run, its margin within the
 /// band ([`within`]).
@@ -2460,10 +2570,8 @@ pub(super) enum ConeRead<T: Real> {
 /// # Errors
 ///
 /// [`PoseRung::Apex`], [`PoseRung::ApexSpread`], [`PoseRung::ConeLead`]
-/// or [`PoseRung::Discriminant`] in band (a depth in the zero band whose
-/// residual through the floor is past it, the depth's zero reading
-/// rejected); [`PoseRefusal::Meter`] for a spread definitely past the
-/// band; `lies`' refusal.
+/// or [`PoseRung::Discriminant`] in band; [`PoseRefusal::Meter`] for a
+/// spread definitely past the band; `lies`' refusal.
 pub(super) fn line_cone_read<T: Decide>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
@@ -2482,12 +2590,12 @@ pub(super) fn line_cone_read<T: Decide>(
     let at = |t: T| w0 + dir.get() * t;
     let (lo, hi) = super::ascending((t0, t1));
     let foot = line.param_within(apex, (lo, hi));
-    let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
-    let [a2, b2, c2] = centred.coeffs;
-    // The lead is the quadratic's centred at the foot, so what it moves
-    // the run by is levered at the run's reach from there; a line's
-    // cover is its own, so that reach is exact, as both of the lead's
-    // signs, acted on, need.
+    let centred = line_cone_quadratic(line, cone, slope, (lo, hi));
+    let [a2, b2, _] = centred.coeffs;
+    // The lead is the quadratic's wherever it is read from, so what it moves
+    // the run by is levered at the run's reach from where the line passes
+    // nearest to the apex; a line's cover is its own, so that reach is exact,
+    // as both of the lead's signs, acted on, need.
     // cover-reader: two-sided — the line run's reach from the apex's foot levers the cone lead, both of whose signs are acted on: a line's cover is exact, so the one reading is both bounds
     let crate::LeverBounds::Exact(run) =
         crate::span_reach_bounds(&geom::Curve3::Line(line), (lo, hi), line.at(foot))
@@ -2591,61 +2699,63 @@ pub(super) fn line_cone_read<T: Decide>(
             }),
         };
     }
-    if lead()? == Sign::Zero {
-        // A segment of a generator off the apex lies on the cone too.
-        if on_surface()? {
-            return confirmed(lies()?);
-        }
-        return Ok(lies()?.map_or(ConeRead::Parallel, ConeRead::Lies));
-    }
-    let disc = centred.disc();
-    let vertex = centred.shift - b2 / a2;
-    let reach = at(lo).norm().max(at(hi).norm()).max(at(vertex).norm());
-    let depth = geom_core::k_stats::decide_reported(
-        EdgeFacePose::ConeDepth,
-        Margin::of(charge.charged(&centred, disc) / (a2.abs() * reach)),
+    let factor = super::line_quadric::cone_factor(line, (cone, slope), (lo, hi));
+    let one_way = super::line_quadric::one_way(&centred, (lo, hi), factor);
+    let across = geom_core::k_stats::one_sided(
+        EdgeFacePose::ConeAcross,
+        Margin::of(one_way.clear),
         band,
-    )
-    .map_err(|e| PoseRefusal::in_band(PoseRung::Discriminant)(e.erased()))?;
-    match depth.sign {
-        Sign::Positive => Ok(ConeRead::Two),
-        Sign::Negative => Ok(ConeRead::Apart),
-        // `|res| ≥ |G|/R`, `G` the quadratic, so the depth in the zero
-        // band bounds the residual only from below: its graze is read
-        // through the floor (`EdgeFacePose::ConeGraze`), `|res| ≤
-        // |G|/(m·|q|)` at the vertex (`on_surface` above), past which the
-        // vertex's residual is undecided, a crossing or a miss, and the
-        // depth's zero reading is rejected. Read in the band, its value
-        // and curvature are `G`'s over `R`.
-        Sign::Zero => {
-            // `|res(v)| ≤ |G(v)|/(m·|q(v)|)`, and `≤ |q(v)|` (the residual
-            // is 1-Lipschitz and zero at the apex), which holds at the
-            // apex itself.
-            let (sin, cos) = slope.sin_cos();
-            let qv = at(vertex).norm();
-            let above = qv.min(charge.disc_bound(&centred, disc) / (a2.abs() * sin.min(cos) * qv));
-            let confirm = match decide(EdgeFacePose::ConeGraze, Margin::of(above), band) {
-                Ok(Sign::Zero) => Ok(()),
-                Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
-                    PoseRung::Discriminant,
-                    EdgeFacePose::ConeDepth,
-                    depth,
-                    band,
-                )),
-                Err(diag) => Err(PoseRefusal::InBand {
-                    rung: PoseRung::Discriminant,
-                    diag: PoseMargin::of(diag.erased()),
-                }),
-            };
-            Ok(ConeRead::Graze {
-                at: vertex,
-                value: (c2 - b2.powi(2) / a2) / reach,
-                bend: a2.abs() / reach,
-                scale: qv,
-                confirm,
-            })
+        "a proof: a run shown to go one way meets the cone only by crossing it, once at most, \
+         and the rungs find the same where they find two roots or none",
+    );
+    let past = || {
+        if lead()? == Sign::Zero {
+            // A segment of a generator off the apex lies on the cone too.
+            if on_surface()? {
+                return confirmed(lies()?);
+            }
+            return Ok(lies()?.map_or(ConeRead::Parallel, ConeRead::Lies));
         }
-    }
+        // How deep the vertex stands in the cone, `−G` there, over the
+        // factor between `G` and the residual: the residual itself where the
+        // run holds the vertex. Past the run the factor is its nearest
+        // point's, which the apex's rung holds off zero, where a vertex at
+        // the apex has none.
+        let vertex = centred.shift - b2 / a2;
+        let held = vertex.max(lo).min(hi);
+        let factor = super::line_quadric::factor_at(line, (cone, slope), held);
+        let (size, disc) = (a2.abs(), centred.disc());
+        let deep = disc / (size * factor);
+        match decide(EdgeFacePose::ConeDepth, Margin::of(deep), band)
+            .map_err(|e| PoseRefusal::in_band(PoseRung::Discriminant)(e.erased()))?
+        {
+            Sign::Positive => Ok(ConeRead::Two { disc }),
+            Sign::Negative => Ok(ConeRead::Apart),
+            Sign::Zero => Ok(ConeRead::Graze {
+                at: vertex,
+                value: deep,
+                bend: T::from_f64(2.0) * size / factor,
+                scale: at(vertex).norm(),
+            }),
+        }
+    };
+    past_a_bound(
+        (EdgeFacePose::ConeAcross, across),
+        || {
+            one_way
+                .across()
+                .map(ConeRead::OneWay)
+                .ok_or(PoseRefusal::Fault(
+                    "a run shown to go one way across a cone, whose slope has no sign",
+                ))
+        },
+        past,
+        |read| match read {
+            Ok(ConeRead::Two { .. } | ConeRead::Apart) => Answers::Shown,
+            Ok(ConeRead::Lies(_)) => Answers::Moot,
+            _ => Answers::Unsaid,
+        },
+    )
 }
 
 /// **A line against a cone** ([`line_cone_read`]), a graze's curvature
@@ -2665,7 +2775,10 @@ fn line_cone<T: ScalarLanes>(
     let read = line_cone_read(line, cone, span.params(), &lies, band)?;
     Ok(match read {
         ConeRead::Lies(margin) => Pose::Lies(margin),
-        ConeRead::Parallel => Pose::Isolated(Form(Formed::LineCone { parallel: true })),
+        ConeRead::OneWay(across) => {
+            Pose::Isolated(Form(Formed::LineCone(LineConeForm::OneWay(across))))
+        }
+        ConeRead::Parallel => Pose::Isolated(Form(Formed::LineCone(LineConeForm::Parallel))),
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
             point: cone.0.origin,
@@ -2686,13 +2799,14 @@ fn line_cone<T: ScalarLanes>(
             return Err(Refused { why, window });
         }
         ConeRead::Apart => Pose::Apart,
-        ConeRead::Two => Pose::Isolated(Form(Formed::LineCone { parallel: false })),
+        ConeRead::Two { disc } => {
+            Pose::Isolated(Form(Formed::LineCone(LineConeForm::Twice { disc })))
+        }
         ConeRead::Graze {
             at,
             value,
             bend,
             scale,
-            confirm,
         } => {
             let graze = Graze {
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -2704,7 +2818,7 @@ fn line_cone<T: ScalarLanes>(
                 scale,
                 harmonic: false,
                 turn: false,
-                confirm,
+                confirm: Ok(()),
             };
             return kappa(span, on, graze, band);
         }

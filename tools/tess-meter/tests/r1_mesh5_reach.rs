@@ -109,8 +109,9 @@ fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
 /// slant-extent-to-radius aspect, `vspan/(ρ_max·hu)`.
 ///
 /// That `1e-7` wall stores its apex `1e7` m out, past the run's rounding
-/// reach, and the doors now refuse it by its apex
-/// (`geom_brep::session_box::stored_past_reach`). The `1..1.001` wall,
+/// reach. No door asks that of a body (`geom_brep::session_box`), and a
+/// line is not read against such a wall where one has to be
+/// (`geom_brep::implicit`'s `apex_within_reach`). The `1..1.001` wall,
 /// a half-angle of `1e-3`, stores its apex `1e3` m out, within the reach
 /// at every admitted ε, and is the in-box cone the row mints.
 #[test]

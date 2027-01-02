@@ -3,10 +3,10 @@
 //! PR body makes, by execution through public doors only.
 //!
 //! Attack map:
-//! - generator-parallel schedule rays (the `geom_brep::EdgeFacePose::ConeLead` Zero
-//!   site): a cone whose half-angle equals the angle between the first
-//!   TWO schedule members and its axis, so both graze and the third
-//!   answers — the retry recovers rather than answering wrong;
+//! - generator-parallel schedule rays: a cone whose half-angle equals the
+//!   angle between the first TWO schedule members and its axis, so each
+//!   crosses the cone once (`geom_brep::EdgeFacePose::ConeAcross`) or runs
+//!   along it, and the verdicts are right either way;
 //! - lines through the apex (every such ray has an exactly zero
 //!   discriminant, since `G` restricted to the line is `A(t − t₀)²`);
 //! - rim-grazing rays (trim-boundary Zero on the slant window);
@@ -99,8 +99,8 @@ fn quarter_cone() -> Body<f64> {
 /// and the y-axis are generators, so schedule members [1,0,0] and
 /// [0,1,0] are both generator-PARALLEL — `A = (d·â)² − cos²α` is zero
 /// to f64 rounding, five-plus orders inside the band — and the arm must
-/// graze both and answer with the third member, never guess a parity
-/// from a degenerate quadratic.
+/// answer with the one root that each has, or graze where it runs along the
+/// wall, never guess a parity from a degenerate quadratic.
 fn tilted_cone() -> Body<f64> {
     // Profile in the XY sketch plane: apex (0,0) on the axis, (1,0) a
     // base-rim point (on the x-axis generator), (0.5,0.5) on the axis.
@@ -121,20 +121,31 @@ fn tilted_cone() -> Body<f64> {
         .into_body()
 }
 
-/// Generator-parallel leading coefficient: the first two schedule rays
-/// graze on the tilted cone, and the door still answers — through the
-/// third — on all three verdicts. This is the `geom_brep::EdgeFacePose::ConeLead`
-/// Zero site's reachability row: red if the degenerate quadratic is
-/// ANSWERED (a linear root would count one crossing where the arm
-/// cannot certify a pair) rather than retried.
+/// Generator-parallel leading coefficient: the first schedule ray has one
+/// root on the tilted cone, the double cone's other being at no finite place,
+/// and it answers every point off the wall itself, in and out. Red where such a
+/// ray is answered wrong, which is the point's verdict, and where it grazes,
+/// which a later ray would answer past.
 #[test]
-fn probe_generator_parallel_schedule_rays_graze_and_the_door_recovers() {
+fn probe_generator_parallel_schedule_rays_are_answered() {
     let body = tilted_cone();
     assert_all_tiers(&body);
+    let by_the_first_ray = |q: Point3<f64>| {
+        let watch = geom_core::k_stats::door_watch::watch();
+        let got = pis(&body, q);
+        let read = topo::SolidPointRead::Read.erased();
+        let seen = watch.finish();
+        let rays: Vec<_> = seen.iter().filter(|a| a.name == read).collect();
+        assert!(
+            matches!(rays[..], [ray] if ray.at == 0),
+            "{q:?} is answered by the first ray: {rays:?}"
+        );
+        got
+    };
 
     // Interior: strictly inside the half-angle and short of the cap.
     for q in [Point3::new(0.5, 0.3, 0.05), Point3::new(0.3, 0.25, -0.02)] {
-        assert_eq!(pis(&body, q), SolidContainment::In, "interior {q:?}");
+        assert_eq!(by_the_first_ray(q), SolidContainment::In, "interior {q:?}");
     }
     // Exterior: outside the half-angle, and beyond the cap plane.
     for q in [
@@ -142,7 +153,7 @@ fn probe_generator_parallel_schedule_rays_graze_and_the_door_recovers() {
         Point3::new(0.8, 0.8, 0.0),
         Point3::new(-0.2, -0.2, 0.1),
     ] {
-        assert_eq!(pis(&body, q), SolidContainment::Out, "exterior {q:?}");
+        assert_eq!(by_the_first_ray(q), SolidContainment::Out, "exterior {q:?}");
     }
     // ON the wall: a base-rim generator point (0.5, 0, 0) is on the
     // x-axis generator, and (0, 0.5, 0) on the y-axis one.

@@ -31,6 +31,10 @@ enum Kind {
     Elliptic,
     Cone,
     Torus,
+    /// A cone one of whose generators the ray runs parallel to, or within a
+    /// rounding of it, so that it crosses the double cone once. Not one of
+    /// [`KINDS`]: its rows name it.
+    Generator,
 }
 
 const KINDS: [Kind; 7] = [
@@ -102,7 +106,9 @@ impl Carrier {
                 frame,
                 section: SectionAxes::new(r(radius), r(other)),
             },
-            Kind::Cone => Surface::Cone(Cone::at_apex(frame, ConeSlope::fixture(self.slope))),
+            Kind::Cone | Kind::Generator => {
+                Surface::Cone(Cone::at_apex(frame, ConeSlope::fixture(self.slope)))
+            }
             Kind::Torus => Surface::Torus {
                 frame,
                 ring: RingTorus::fixture(other, radius, tol),
@@ -138,7 +144,7 @@ impl Carrier {
                 .minus(&r.times(&other)),
             Kind::Cylinder => across.minus(&r),
             Kind::Elliptic => (x.times(&other)).plus(&y.times(&r)).minus(&r.times(&other)),
-            Kind::Cone => across.minus(&z.times(&square(&of(self.slope)))),
+            Kind::Cone | Kind::Generator => across.minus(&z.times(&square(&of(self.slope)))),
             Kind::Torus => {
                 let sum = across.plus(&z).plus(&other).minus(&r);
                 square(&sum).minus(&other.times(&across).times(&Dyadic::int(4)))
@@ -187,12 +193,12 @@ impl Carrier {
             Surface::Cone(cone) => {
                 let cone = (axis(origin), cone.slope());
                 let run = (T::zero() - reach, reach);
-                let ConeRoots::Two(ts) = line_cone_roots(line, cone, run, band()).ok()?.ok()?
-                else {
-                    return None;
+                let found: Vec<_> = match line_cone_roots(line, cone, run, band()).ok()?.ok()? {
+                    ConeRoots::Two(ts) => ts.into_iter().zip(Stretch::halves(ts)).collect(),
+                    ConeRoots::One(t, _) => vec![(t, Stretch::over(run))],
+                    _ => return None,
                 };
-                let ts = ts.map(|(t, _)| t);
-                (ts.into_iter().zip(Stretch::halves(ts)))
+                (found.into_iter())
                     .map(|(t, stretch)| {
                         let climbs = self.climbs(line, t)?;
                         Some(Crossing { t, climbs, stretch })
@@ -268,6 +274,10 @@ fn carrier(
         normal: Vec3::unit_z(),
     };
     let [axis, u, v] = it.axes();
+    if kind == Kind::Generator {
+        let rise = d.dot(axis);
+        it.slope = (1.0 - rise * rise).sqrt() / rise.abs();
+    }
     // The unit direction square to the axis whose cosine with the ray is
     // `cosine`.
     let round = |rng: &mut Rng, cosine: f64| {
@@ -302,7 +312,7 @@ fn carrier(
             let (x, y) = (n.dot(u), n.dot(v));
             (u * (a * a * x) + v * (b * b * y)) / (a * x).hypot(b * y) + axis * along
         }
-        Kind::Cone => {
+        Kind::Cone | Kind::Generator => {
             let (cos, nappe) = (1.0 / it.slope.hypot(1.0), side(rng));
             let sin = it.slope * cos;
             let out = round(rng, (sine + nappe * sin * d.dot(axis)) / cos)?;
@@ -447,6 +457,15 @@ struct Tally {
 
 /// `draws` pairs, every order that is shown held to the exact one.
 fn orders<T: ScalarLanes<Value = T> + AtRestPolicy>(seed: u64, draws: usize) -> Tally {
+    orders_of::<T>(seed, draws, kinds)
+}
+
+/// [`orders`] of the pairs of kinds that `kinds` names.
+fn orders_of<T: ScalarLanes<Value = T> + AtRestPolicy>(
+    seed: u64,
+    draws: usize,
+    kinds: fn(usize) -> [Kind; 2],
+) -> Tally {
     let mut rng = Rng::from_seed(seed);
     let (mut body, mut tally) = (two_faces::<T>(), Tally::default());
     for i in 0..draws {
@@ -498,8 +517,9 @@ fn orders<T: ScalarLanes<Value = T> + AtRestPolicy>(seed: u64, draws: usize) -> 
 #[test]
 fn every_root_is_placed_on_its_own_carrier() {
     let mut rng = Rng::from_seed(0xa113);
-    let mut held = [0; KINDS.len()];
-    for (k, &kind) in KINDS.iter().enumerate() {
+    let kinds = || KINDS.into_iter().chain([Kind::Generator]);
+    let mut held = [0; KINDS.len() + 1];
+    for (k, kind) in kinds().enumerate() {
         for _ in 0..600 {
             let mut place = || rng.range(-1.0, 1.0);
             let q = Point3::new(place(), place(), place());
@@ -523,7 +543,7 @@ fn every_root_is_placed_on_its_own_carrier() {
             }
         }
     }
-    println!("{held:?} roots of {KINDS:?}");
+    println!("{held:?} roots of {KINDS:?} and {:?}", Kind::Generator);
     assert!(held.iter().all(|n| *n > 50), "{held:?}");
 }
 
@@ -554,6 +574,24 @@ fn a_few_pairs_of_each_two_kinds_are_ordered_exactly() {
     let few = orders::<f64>(0xa112, 49 * 20);
     println!("{few:?}");
     assert!(few.shown > 30, "{few:?}");
+}
+
+/// **A cone that the ray crosses once is ordered exactly too**: a ray along
+/// a generator's direction, against a carrier of each kind, each way round. Its
+/// stretch is the run that the cone was read over. *Breaks if* the one
+/// crossing is offered with no run, which shows no order, or its climb turned
+/// over.
+#[test]
+fn a_cone_crossed_once_is_ordered_exactly() {
+    let pairs = |i: usize| {
+        let mut pair = [Kind::Generator, KINDS[i / 2 % 7]];
+        pair.rotate_left(i % 2);
+        pair
+    };
+    let all = orders_of::<f64>(0xa114, 14 * 60, pairs);
+    println!("{all:?}");
+    // The wider the band, the fewer stand a band off.
+    assert!(all.shown > 10, "{all:?}");
 }
 
 /// **An order shown over a box is the exact one at each of its members**:

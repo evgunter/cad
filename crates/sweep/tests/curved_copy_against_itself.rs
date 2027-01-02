@@ -10,7 +10,7 @@
 
 use crate::common::revert_ops::subtract_both_orders_and_intersect;
 use core::f64::consts::{FRAC_1_SQRT_2, PI};
-use geom_core::{Affine3, Tol, Vec3};
+use geom_core::{Affine3, Point3, Tol, Vec3};
 use sweep::test_support::{
     ball_poled_z, corners, dome, finished, lantern, revolved_about_y, waisted,
 };
@@ -148,41 +148,26 @@ fn a_dome_and_a_lantern_against_their_copies_are_one_body() {
     }
 }
 
-/// **The waisted body against its copy refuses at the line × cone
-/// lane.** Its cones are settled one carrier with their copies, so the
-/// sweep reads each edge against each face: a ruling of the upper cone
-/// runs parallel to a generator of the lower cone's other nappe, and
-/// meets it only at the waist. The quadratic degenerates there, which
-/// the lane does not answer
-/// (`work/germ/a-line-parallel-to-a-cone-generator-has-no-root-lane.md`).
+/// **The waisted body against its copy is the body**: a ruling of the upper cone
+/// runs parallel to a generator of the lower cone's other nappe, and meets that
+/// cone only at the waist, where it ends. As it stands, and against a copy
+/// turned about its axis.
 #[test]
-fn the_waisted_body_against_its_copy_refuses_at_the_line_cone_lane() {
+fn the_waisted_body_against_its_copy_is_one_body() {
     let body = waisted(tol());
-    for (op, r) in every_op(&body, &body) {
-        let label = format!("the waisted body against its copy, {op}");
-        let Err(BooleanError::CurvedPierceUnsupported { face, edge, .. }) = r else {
-            panic!("{label}: {r:?}");
-        };
-        // Both operands are the one body, so either's keys read it.
-        let surface = body.face_surface(face).cloned();
-        let carrier = body
-            .get_edge(edge)
-            .and_then(|e| body.get_curve_geom(e.curve))
-            .and_then(|g| g.certified())
-            .map(|c| c.carrier().clone());
-        let (Ok(geom::Surface::Cone(cone)), Some(geom::Curve3::Line(geom::Line { dir, .. }))) =
-            (surface, carrier)
-        else {
-            panic!("{label}: a line edge against a cone face");
-        };
-        let axis = cone.axis();
-        // The line × cone quadratic's lead coefficient is
-        // `(d̂·a)² − cos²α`: zero, the lane's degenerate pose.
-        let lead = (dir.get().normalize().dot(axis)).powi(2) - cone.slope().cos().powi(2);
-        assert!(
-            lead.abs() < 1e-12,
-            "{label}: the refused edge runs parallel to a generator of the face's cone: {lead}"
-        );
+    // Either cone is the frustum from radius 1 to 1/2 over 1/2.
+    let want = 2.0 * PI * 0.5 / 3.0 * (1.0 + 0.5 + 0.25);
+    against_its_copy("the waisted body", &body, want);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 0.7);
+    let turn = geom_core::test_support::rigid(&turn, tol());
+    let turned = topo::transform_rigid(&body, &turn).unwrap();
+    for (op, r) in every_op(&body, &turned) {
+        let label = format!("the waisted body against its turned copy, {op}");
+        if op.contains('∖') {
+            assert!(matches!(r, Ok(BooleanResult::Empty)), "{label}: {r:?}");
+        } else {
+            one_body(&label, r, want);
+        }
     }
 }
 

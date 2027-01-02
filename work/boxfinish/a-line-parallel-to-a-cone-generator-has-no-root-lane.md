@@ -2,11 +2,13 @@
 id: a-line-parallel-to-a-cone-generator-has-no-root-lane
 kind: issue
 title: A line edge parallel to a cone's generator, a generator lying on the cone included, is not answered by the line x cone lane: its quadratic degenerates and the lead rung keeps the frontier
-status: dispatched
+status: closed
 opened: 2026-10-06
 priority: P0
 cost: M
 refs: [4135]
+closed: 2026-12-27
+branch: boxfinish/a-line-parallel-to-a-cones-generator-has-its-root
 ---
 
 
@@ -156,3 +158,17 @@ operation that reaches both refuses: a seam ruling of the disc's cone runs paral
 generator of the plate's, on its far side. With the two slopes different (0.15 and 0.2 of a
 radius over 1.5 of height, say) all four of the next cuts tried build, over the same circle.
 Run at main 19e6194f885, `f64`, ε 1e-9.
+
+## Closed 2026-12-27
+
+A run that goes one way across the cone has one root on it at most, and that root is read without dividing by the
+lead (`line_quadric::one_way`), so a parallel line is one case of it. The record says that the run meets the cone only
+by crossing it (`EdgeFacePose::ConeAcross`), once, whether that test, two roots or a miss showed it. The funnel of one
+thickness, the tapered tube at every tilt above, the sections stacked and the waisted body against its copy build
+at their volumes (`crates/sweep/tests/a_line_parallel_to_a_cones_generator_crosses_it_once.rs`,
+`curved_copy_against_itself.rs`).
+
+**The second pose builds too.** What refused the prism whose edge lies on the frustum's ruling was not that edge,
+which is read as lying on the cone. With the parallel lines answered every op of it builds but the frustum less the
+prism, which refuses the ring as the cylinder's does
+(`a_prism_edge_along_a_cones_ruling_builds_every_op_but_the_ring`).

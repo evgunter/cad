@@ -50,3 +50,6 @@ That arm meters no root's place, so it makes no slack window: a root past
 a span end is placed and read by the end rule
 (`gap_end_rows::an_end_beside_a_shallow_root_past_it_holds_the_root`, which
 was the row above's refusal). The line × cone arm is what is left.
+
+**2027-01-02:** the line's arm has gone: a line's roots on a cone carry no slack
+and are placed as they are read. The conic's arm is what is left.

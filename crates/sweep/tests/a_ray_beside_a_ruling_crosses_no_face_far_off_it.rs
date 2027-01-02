@@ -205,6 +205,66 @@ fn a_point_far_from_a_cone_is_outside_it() {
     assert!(matches!(got, Ok(SolidContainment::Out)), "{got:?}");
 }
 
+/// **Two faces of one cone pair their crossings by which way the ray makes them**,
+/// where the run of the lower face meets the double cone once and the upper
+/// face's twice. A groove parts the two. The ray comes in through the upper face,
+/// crosses the groove and passes the lower face's rim. Red where the lower
+/// face's one root, a way out, is paired with the upper's first, its way in:
+/// the rim then stands for both, and a point outside reads inside.
+#[test]
+fn a_ray_by_the_rim_under_a_cones_groove_came_in_above_it() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (low, high) = (0.1, 1.5);
+    let about = |profile: &[(f64, f64)]| {
+        let profile = profile.iter().map(|&(r, y)| (Point2::new(r, y), 0.0));
+        revolved_about_y_at(profile.collect(), sweep::Revolution::Full, tol)
+    };
+    let whole = about(&[(0.0, 0.0), (0.5 * high, high), (0.0, high)]);
+    let ring = about(&[(0.03, low), (0.5, low), (0.5, 2.0 * low), (0.03, 2.0 * low)]);
+    let cut = topo::subtract(
+        &finished("the cone", whole, tol),
+        &finished("the ring", ring, tol),
+        tol,
+    )
+    .expect("the groove");
+    let cone = topo::FinishedBody::into_body(cut.body().expect("a body").body.clone());
+    let walls: Vec<_> = (cone.faces())
+        .filter(|(_, f)| matches!(cone.get_surface(f.surface), Ok(geom::Surface::Cone(_))))
+        .map(|(_, f)| f.surface)
+        .collect();
+    assert!(
+        matches!(walls[..], [a, b] if a == b),
+        "two faces of one cone: {walls:?}"
+    );
+    for k in 0..8_u32 {
+        let (sin, cos) = (TAU * f64::from(k) / 8.0).sin_cos();
+        for lean in [0.58, 0.6, 0.65] {
+            // Through the rim, up across the cone, and out of it again at
+            // `top`, a little past which the ray starts.
+            let top = low * (0.5 + lean) / (lean - 0.5);
+            let at = |y: f64| {
+                let out = lean * (y - low) - 0.5 * low;
+                Point3::new(out * cos, y, out * sin)
+            };
+            let q = at(top + 0.05);
+            let d = (at(low) - q).normalize();
+            // Turned so that it runs along the first ray of the schedule.
+            let axis = d.cross(Vec3::unit_x());
+            let m = Affine3::rotation_about_axis(
+                Point3::origin(),
+                axis.normalize(),
+                axis.norm().atan2(d.dot(Vec3::unit_x())),
+            );
+            let got = topo::point_in_solid(&moved(&cone, m, tol), m.transform_point(q), band, tol);
+            assert!(
+                matches!(got, Ok(SolidContainment::Out)),
+                "{k} {lean}: {got:?}"
+            );
+        }
+    }
+}
+
 /// **A ray from far off crosses a thin disc through both sides of its rim.** In
 /// the disc's middle plane its far side is the farthest point of what holds the wall, to
 /// the last place of a number of the ray's length, so a wall's root is not left

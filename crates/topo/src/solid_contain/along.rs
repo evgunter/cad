@@ -40,7 +40,9 @@ use crate::ray_walk::OnRay;
 ///
 /// What bounds it: nothing on a plane, crossed once; the place half way
 /// between the two on a wall (round or elliptic), a sphere, a spheroid and a
-/// cone, whose residual keeps one sign between them; and on a torus the
+/// cone, whose residual keeps one sign between them; on a cone that a ray
+/// crosses once on the run it was read over, that run's ends, since the other
+/// crossing may stand anywhere past them; and on a torus the
 /// turns that its count was read at ([`super::torus_ray`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Stretch<T> {
@@ -54,6 +56,14 @@ impl<T> Stretch<T> {
         Self {
             from: None,
             to: None,
+        }
+    }
+
+    /// The stretch `from` to `to`.
+    pub(super) fn over((from, to): (T, T)) -> Self {
+        Self {
+            from: Some(from),
+            to: Some(to),
         }
     }
 

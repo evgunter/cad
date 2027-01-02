@@ -2,8 +2,9 @@
 id: the-line-cone-depth-rung-is-levered-by-the-carriers-reach
 kind: issue
 title: The line × cone depth rung divides by the carrier's reach R, so near the apex a clean transversal pair refuses inside δ ≈ √(2εR)
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2027-01-02
 priority: P3
 cost: M
 refs: [4135]
@@ -56,3 +57,11 @@ where they read the line's start. The wall's and the sphere's charges
 are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
+
+## Closed (2027-01-02)
+
+The depth is read through the factor at the vertex itself, `ρ cos α + |h| sin α`
+(`line_quadric::factor_at`), so at a vertex on the run it is the distance of the
+line from the cone there. Against an oracle at 70 digits, 19,584 near-touching
+lines read as an edge and as a ray gave no wrong answer with the apex inside the
+rounding reach, at 1e-6, 1e-9 and 1.37e-12.

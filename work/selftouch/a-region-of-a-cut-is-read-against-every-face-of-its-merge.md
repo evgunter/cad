@@ -21,7 +21,8 @@ The CPU of one cut of a row of posts by a row of boxes that touch, as the review
 | 8 | 1.14 s | 1.73 s |
 | 30 | 7.9 s | 15.3 s |
 
-The price with each region read once is not measured yet. The review's own trial of that took 13.0 s at 30 posts.
+With each region read once, measured on another box (libraries at opt 1, CPU of one cut): 17.2 ms on main at cec9c41a54
+and 19.3 ms at 19e6194f88 with 2 posts, 107.8 and 159.3 ms with 8, 0.85 and 1.22 s with 30.
 
 Two parts of it are for nothing:
 

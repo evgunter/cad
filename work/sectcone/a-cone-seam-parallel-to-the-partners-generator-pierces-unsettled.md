@@ -2,11 +2,13 @@
 id: a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled
 kind: issue
 title: A cone's seam parallel to a generator of the partner cone pierces it unsettled: two cones of one aperture on parallel axes refuse CurvedPierceUnsupported
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
 refs: [the-cone-poses-read-elsewhere-have-no-germ-frame, three-cone-poses-have-no-section]
+closed: 2026-12-27
+branch: boxfinish/a-line-parallel-to-a-cones-generator-has-its-root
 ---
 
 
@@ -47,3 +49,11 @@ A seam parallel to a generator of the partner cone pierces its wall at
 the linear root, and the facing cones of the row above build every op in
 either order, held to an oracle; the countersinks then stop at their
 hyperbola (`two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing`).
+
+## Closed 2026-12-27
+
+A line that goes one way across a cone has its root there, parallel to a generator or not
+(`a-line-parallel-to-a-cone-generator-has-no-root-lane`). The two facing cones build every op in both orders, in
+place and moved (`two_facing_cones_on_parallel_axes_build_every_op_in_either_order`). The two countersinks get past
+the pierce and refuse `GermSectionOpenConic` at their hyperbola, which is
+`two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing`.

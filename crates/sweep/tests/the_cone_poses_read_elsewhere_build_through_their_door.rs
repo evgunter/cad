@@ -5,10 +5,9 @@
 //! the pair's door lists on the value (`geom_brep::ClosedDoor::on_the_value`)
 //! and the section table holds, so the join orders their germs by foot on
 //! the carried circles. Before the door listed them, every run refused
-//! `GermFrameUnsupported`. Two cones of one aperture on parallel axes
-//! refuse at a seam's pierce, typed: each cone's seam is parallel to a
-//! generator of the other, where the line × cone quadratic degenerates
-//! (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
+//! `GermFrameUnsupported`. Two cones of one aperture on parallel axes build
+//! where their walls meet in an ellipse, and refuse where they meet in a
+//! hyperbola, which no curve kind holds.
 //!
 //! **The oracle reads no kernel code.** Every pair is about one axis, so
 //! each operand's cross-section at a station along it is a disc or an
@@ -511,67 +510,105 @@ fn a_torus_coaxial_with_a_cone_builds_every_op_in_either_order() {
     }
 }
 
-/// **Two cones of one aperture on parallel axes refuse at a seam's
-/// pierce, typed, in every op and order**: two 45° cones facing each
-/// other, one's apex inside the other (their walls meet in an ellipse,
-/// which the door lists on the value), and two countersinks of one tool
-/// side by side (their walls meet in a hyperbola, which no curve kind
-/// holds, listed with no carrier). Each cone's seam is a generator, so it
-/// is parallel to a generator of the other cone, where the line × cone
-/// quadratic degenerates and the pierce does not answer
-/// (`geom_brep::curve_face::line_cone_roots`'s `Unsettled::Degenerate`):
-/// every run refuses `CurvedPierceUnsupported` before the join reads the
-/// section, in place and moved
-/// (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
-/// A desync, a broken invariant or a body is red.
+/// **Two facing cones of one aperture on parallel axes build every op in either
+/// order**, one's apex inside the other: their walls meet in an ellipse, which
+/// the door lists on the value, and each one's seam runs parallel to a generator
+/// of the other and crosses it once. In place and moved.
 #[test]
-fn two_cones_of_one_aperture_on_parallel_axes_refuse_at_a_seams_pierce() {
+fn two_facing_cones_on_parallel_axes_build_every_op_in_either_order() {
     let tol = Tol::witness();
+    let (top, by, apart) = (2.5, 0.3, 2.0);
     let facing = revolved_about_y(
         vec![
-            (Point2::new(0.0, -0.5), 0.0),
-            (Point2::new(2.5, -0.5), 0.0),
-            (Point2::new(0.0, 2.0), 0.0),
+            (Point2::new(0.0, apart - top), 0.0),
+            (Point2::new(top, apart - top), 0.0),
+            (Point2::new(0.0, apart), 0.0),
         ],
         sweep::Revolution::Full,
         tol,
     );
-    let facing = topo::transform_rigid(
-        &facing,
-        &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.3, 0.0, 0.0)), tol),
-    )
-    .unwrap();
+    let across =
+        geom_core::test_support::rigid(&Affine3::translation(Vec3::new(by, 0.0, 0.0)), tol);
+    let facing = topo::transform_rigid(&facing, &across).unwrap();
+    let up = cone_depth((0.0, top));
+    let down = |p: Point3<f64>| up(Point3::new(p.x - by, apart - p.y, p.z));
+    // The discs' common area at a station: the lesser disc where it is inside
+    // the other, off the middle by half the axes' distance or more, and a lens
+    // between, read in the angle that smooths its ends.
+    let lens = |y: f64| {
+        let (r, s) = (y, apart - y);
+        let part = |r: f64, s: f64| {
+            let x = (by * by + r * r - s * s) / (2.0 * by);
+            r * r * (x / r).acos() - x * (r * r - x * x).max(0.0).sqrt()
+        };
+        part(r, s) + part(s, r)
+    };
+    let middle: f64 = gauss(64)
+        .into_iter()
+        .map(|(x, w)| {
+            let turn = 0.5 * PI * (x + 1.0);
+            lens(1.0 - 0.5 * by * turn.cos()) * 0.5 * by * turn.sin() * 0.5 * PI * w
+        })
+        .sum();
+    let whole = PI * top.powi(3) / 3.0;
+    let both = 2.0 * PI * (1.0 - 0.5 * by).powi(3) / 3.0 + middle;
+    let truths: [Truth<'_>; 4] = [
+        ("∪", 2.0 * whole - both, Box::new(|p| up(p).max(down(p)))),
+        ("∩", both, Box::new(|p| up(p).min(down(p)))),
+        ("a ∖ b", whole - both, Box::new(|p| up(p).min(-down(p)))),
+        ("b ∖ a", whole - both, Box::new(|p| down(p).min(-up(p)))),
+    ];
+    let named = [
+        Point3::new(0.15, 1.0, 0.0),
+        Point3::new(0.0, 2.3, 0.0),
+        Point3::new(by, -0.3, 0.0),
+        Point3::new(0.0, 3.0, 0.0),
+    ];
+    for (where_, pose) in placements() {
+        every_op(
+            &format!("two facing cones, {where_}"),
+            (
+                &placed("the cone", &tool(0.0, top, 0.0, tol), pose, tol),
+                &placed("the facing cone", &facing, pose, tol),
+            ),
+            &truths,
+            (
+                &named,
+                (Point3::new(-2.6, -0.7, -2.6), Point3::new(2.9, 2.7, 2.7)),
+            ),
+            pose,
+            tol,
+        );
+    }
+}
+
+/// **Two countersinks of one tool side by side refuse, typed, in every op and
+/// order**: their walls meet in a hyperbola, which no curve kind holds, so the
+/// door lists it with no carrier and the join refuses `GermSectionOpenConic`
+/// (`work/sectcone/two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing.md`).
+/// In place and moved. A desync, a broken invariant or a body is red.
+#[test]
+fn two_countersinks_side_by_side_refuse_at_their_hyperbola() {
+    let tol = Tol::witness();
     let sunk = countersunk(PLATE[1].0, tol);
     for (where_, pose) in placements() {
-        for (what, a, b) in [
-            (
-                "two facing cones, an ellipse",
-                placed("the cone", &tool(0.0, 2.5, 0.0, tol), pose, tol),
-                placed("the facing cone", &facing, pose, tol),
-            ),
-            (
-                "two countersinks of one tool, a hyperbola",
-                placed("the countersunk plate", &sunk, pose, tol),
-                placed(
-                    "the second tool",
-                    &tool(SINK.0, SINK.1, 1.2, tol),
-                    pose,
-                    tol,
-                ),
-            ),
-        ] {
-            for (order, x, y) in [("first", &a, &b), ("second", &b, &a)] {
-                for (op, run) in [
-                    ("∪", topo::union(x, y, tol)),
-                    ("∩", topo::intersect(x, y, tol)),
-                    ("∖", topo::subtract(x, y, tol)),
-                ] {
-                    let label = format!("{what}, {where_}, {order}, {op}");
-                    assert!(
-                        matches!(run, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
-                        "{label}: the seam's pierce refuses typed, got {run:?}"
-                    );
-                }
+        let a = placed("the countersunk plate", &sunk, pose, tol);
+        let b = placed(
+            "the second tool",
+            &tool(SINK.0, SINK.1, 1.2, tol),
+            pose,
+            tol,
+        );
+        for (order, x, y) in [("first", &a, &b), ("second", &b, &a)] {
+            for (op, run) in [
+                ("∪", topo::union(x, y, tol)),
+                ("∩", topo::intersect(x, y, tol)),
+                ("∖", topo::subtract(x, y, tol)),
+            ] {
+                assert!(
+                    matches!(run, Err(topo::BooleanError::GermSectionOpenConic { .. })),
+                    "{where_}, {order}, {op}: {run:?}"
+                );
             }
         }
     }

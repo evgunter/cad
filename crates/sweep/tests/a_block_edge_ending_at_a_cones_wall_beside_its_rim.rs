@@ -208,9 +208,10 @@ fn a_block_whose_edge_ends_on_the_rim_builds_in_every_operation() {
 }
 
 /// **An edge that runs past the rim before its line crosses the wall, clear
-/// of the frustum**: at ε 1e-9 the four operations build. At any other ε
-/// the pose's own readings differ (the run is ε over the sine), and the
-/// four refuse at the crossing, typed.
+/// of the frustum**: the four operations build and hold what they owe. At ε
+/// 1e-6 the wall's depth over the run lands between the band's edges (the
+/// run is ε over the sine, a millimetre), and the four refuse at the
+/// crossing, typed.
 #[test]
 fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
     let tol = Tol::witness();
@@ -222,7 +223,7 @@ fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
         over: -0.5,
         turn: 3,
     };
-    if test_utils::eps_row(Band::linear(tol).unwrap().zero()) == "1e-9" {
+    if test_utils::eps_row(Band::linear(tol).unwrap().zero()) != "1e-6" {
         assert_all_four_build(at, tol);
         return;
     }

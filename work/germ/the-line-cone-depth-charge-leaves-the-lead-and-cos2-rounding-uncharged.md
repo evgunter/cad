@@ -2,8 +2,9 @@
 id: the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged
 kind: issue
 title: The line × cone depth rung's charge holds the shift's rounding only: the rounding of A itself and of cos²α is charged nowhere
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2027-01-02
 priority: P3
 cost: M
 rides_with: a-line-against-a-cone-forms-its-quadratic-from-the-apex
@@ -57,3 +58,16 @@ PR 8299 the remedy is not a further charge but the cone's re-posing,
 `work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md`,
 whose form decides whether `cos²α` is read at all: this row closes with
 it, measured on these 45 readings.
+
+## Closed: the quadratic is formed beside the run
+
+`line_cone_quadratic` forms the quadratic about a point of the line beside
+the run, and reads each of two roots again at its own place. There is no
+charge: what the form rounds to is a few spacings of the apex's distance.
+
+**Measured on the same battery** (8,736 lines at each ε, seven half-angles,
+judged at 70 digits): none of the 45 readings is wrong. At 1e-6 no reading
+is. At 1e-9 none is with the apex up to 100 km from the run, and 14 are with
+it at 10,000 km. At 1.37e-12 none is with it up to 1 km, and 773 are with it
+at 100 km and 10,000 km. Those are further off than stored lengths resolve
+at that ε.

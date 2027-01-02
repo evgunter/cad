@@ -56,3 +56,10 @@ rounding charge.
 
 - 2026-12-24 — P3, cost M, where it had no band: latent, about a nanometre at a grazing root, and no wrong answer is known. DESIGN `[simple.conditioned]` rules out adding a charge, so the fix is to re-pose each reading, not to carry the slack further.
 - 2026-12-27 — **PR 11880**: which of two crossings comes first is read off the carriers (`solid_contain/along.rs`), and the reach of a met edge's root reads its climb with no slope at the root, so both leave this row. Where a torus's root stands is `a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing`.
+
+## 2027-01-02: a cone's slack is gone too
+
+A line's roots against a cone are read beside the run and again at their own
+place, and carry no slack (`a-line-against-a-cone-forms-its-quadratic-from-the-apex`).
+An apex past the rounding reach is refused. So the readers this row names take
+a cone root as exact for the reason they take a wall's.

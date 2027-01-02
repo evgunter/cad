@@ -772,6 +772,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::StoredReach => {
                 "whether a carrier's stored extent lies in the box the rounding reach reads"
             }
+            R::ApexReach => "whether a cone's apex lies within the rounding reach",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -792,6 +793,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::BellyGraze
             | R::GrazeSide
             | R::Disc
+            | R::ConeAcross
             | R::ConeLead
             | R::ConeOnSurface
             | R::ConeApex

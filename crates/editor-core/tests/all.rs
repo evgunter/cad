@@ -1359,6 +1359,8 @@ mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
 mod two_equal_rods_that_cross_square_name_where_they_touch;
 #[path = "two_faces_share_area_once_one_is_moved.rs"]
 mod two_faces_share_area_once_one_is_moved;
+#[path = "two_facing_cones_certify_over_a_caps_height_interval.rs"]
+mod two_facing_cones_certify_over_a_caps_height_interval;
 #[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
 #[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]

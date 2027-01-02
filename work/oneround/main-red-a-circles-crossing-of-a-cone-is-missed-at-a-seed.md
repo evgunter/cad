@@ -47,6 +47,9 @@ the row moves to ONEROUND, whose PR 11711 owns both, at the band its filer
 gave it. Not from nearpoint: no nearpoint PR touches `cone_end_rows` or the
 conic roots it reads.
 
+**2026-12-28, one more seed**: `CAD_FUZZ_SEED=0xd414a0c1c403312b`, effort 1, at ε 1e-6, on main at 19e6194f885 too. The
+root at 3.141629644610026 is not met on the arc (-1.756475245639571, 3.1451261115587963). Met in a hosted fast set,
+run 52195124578.
 **Traced (ONEROUND, 2027-01-02): the answer is right, and the test misreads it.** The reader answers one `Touch` at 3.1416346. Two true roots stand beside it, 3.1408426 and 3.1424267, and between them the circle dips 0.48 ε past the cone, which at the zero band is a touch. The test's judge, `conic_oracle::settled_outside`, lets an inside meeting account for one true root only, so the second reads as not met. The judge is mended, the seed becomes a row that asserts the touch, and a search of near-coaxial conics looks for a real miss. P3.
 
 ## Closed (2027-01-02)
