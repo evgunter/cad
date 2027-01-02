@@ -2381,8 +2381,9 @@ fn own_piece(
 }
 
 /// Whether [`geom_brep::analytic_tube_radius`] refused a curve for its
-/// distance from the walls, past the band, in it or not bounded inside it, and
-/// not for the arcs beside it.
+/// distance from the walls, past the band, in it, or not bounded inside it or
+/// at all, and not for the arcs beside it: nothing is proved near both walls
+/// there, and the curve's own miss is what there is to say.
 const fn tube_off_the_walls(e: &geom_brep::AnalyticRung3Refusal) -> bool {
     use geom_brep::AnalyticRung3Refusal as A;
     matches!(
@@ -2390,6 +2391,9 @@ const fn tube_off_the_walls(e: &geom_brep::AnalyticRung3Refusal) -> bool {
         A::Limb { .. }
             | A::KernelLimit { .. }
             | A::Stalled { .. }
+            | A::NoOffsetBound { .. }
+            | A::CarrierEnclosure(_)
+            | A::PastReach { .. }
             | A::Escalated {
                 operand: Some(_),
                 ..
@@ -5567,8 +5571,8 @@ mod tests {
     ///
     /// The lines are the section itself, and a hyperbola is built as a fit.
     ///
-    /// Mutant: a curve near both walls taken for the one built with its tube not
-    /// asked.
+    /// Mutants: a curve near both walls taken for the one built with its tube not
+    /// asked; the band answered let past the tube.
     #[test]
     fn a_curve_on_one_branch_of_a_conic_is_not_the_other() {
         let tol = Tol::witness();
@@ -5623,6 +5627,13 @@ mod tests {
             let (off, _) = read(far, cone, 1.0).unwrap().expect("its own branch");
             assert!((0.89 * eps..1.1 * eps).contains(&off), "{off:e}");
             assert!(read(far, cone, -1.0).unwrap().is_none(), "the other branch");
+        }
+        // The lines 18 ε apart leave a tube of 9 ε, short of the escalation at
+        // 10, and the band answered ends with the tube.
+        for (half, ends) in [(9.0, 9.0), (12.0, 10.0)] {
+            let (_, band) = read(half * eps, false, 1.0).unwrap().expect("its own line");
+            let reached = band.escalate() / eps;
+            assert!((reached - ends).abs() < 0.1, "{half}: {reached}");
         }
     }
 
