@@ -2525,18 +2525,18 @@ impl Arcs {
                 Some((arc, over))
             })
             .collect();
-        let Some(all) = (arcs.iter().flatten().map(|(_, over)| *over))
+        let sups = (arcs.iter().flatten().map(|(_, over)| *over))
             .reduce(|a, b| (Interval::hull(a.0, b.0), Interval::hull(a.1, b.1)))
-        else {
-            return out;
-        };
-        let [_, (v0, v1)] = chart.domain();
-        let (_, f) = column_sups(chart, all);
-        let reach = certified_hi(pt(f) * (pt(v1) - pt(v0)));
+            .map(|all| {
+                let [_, (v0, v1)] = chart.domain();
+                let (_, f) = column_sups(chart, all);
+                let reach = certified_hi(pt(f) * (pt(v1) - pt(v0)));
+                Sups { reach, f }
+            });
         for (c, arc) in cells.iter().zip(arcs) {
             let mut spent = 0;
-            let read = arc.and_then(|(arc, over)| {
-                let (read, work) = columns.along(&arc, Sups { reach, f });
+            let read = arc.zip(sups).and_then(|((arc, over), sups)| {
+                let (read, work) = columns.along(&arc, sups);
                 spent = work;
                 let read = read?;
                 let over = certified_box(over.0, over.1)?;
