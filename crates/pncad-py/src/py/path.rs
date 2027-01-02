@@ -44,11 +44,11 @@ use pncad::profile::path::{HasAng, HasPos, NoAng, NoPos, Plain, WithIncoming};
 
 use super::expr::SlotArg;
 use super::quantity::{Angle, Length};
+use super::run_tol;
 use super::step::{AuthoredStep, last_step};
 use super::typed_err;
 use crate::errors::ErrorClass;
 use crate::tags::{corner_reason_tag, path_error_tag, recorded_program_error_tag};
-use pncad::tolerance::Tol;
 
 /// The lattice's runtime value, at one state.
 type Path<P, A> = pf::PartialPath<f64, P, A>;
@@ -922,7 +922,7 @@ impl PathRadiusArrival {
 
     /// Bind the arrival direction as exact components.
     fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathRadiusArrivalDir> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .toward(dx, dy, tol)
@@ -942,7 +942,7 @@ impl PathRadiusArrivalAt {
 
     /// Bind the remaining director; the centre follows from it.
     fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .angle(theta.0.radians(), tol)
@@ -952,7 +952,7 @@ impl PathRadiusArrivalAt {
 
     /// Bind the remaining director as exact components.
     fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .toward(dx, dy, tol)
@@ -972,7 +972,7 @@ impl PathRadiusArrivalDir {
 
     /// Bind the remaining anchor.
     fn at(&self, py: Python<'_>, p: (Length, Length)) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .at(pt(p), tol)
@@ -992,7 +992,7 @@ impl PathViaArrival {
 
     /// Bind the arrival direction at the spec's anchor.
     fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .angle(theta.0.radians(), tol)
@@ -1002,7 +1002,7 @@ impl PathViaArrival {
 
     /// Bind the arrival direction as exact components.
     fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .toward(dx, dy, tol)
@@ -1022,7 +1022,7 @@ impl PathViaArrivalStart {
 
     /// Bind the seam direction, closing the loop.
     fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<ClosedLoop> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .angle(theta.0.radians(), tol)
@@ -1032,7 +1032,7 @@ impl PathViaArrivalStart {
 
     /// Bind the seam direction as exact components.
     fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<ClosedLoop> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .toward(dx, dy, tol)
@@ -1221,7 +1221,7 @@ macro_rules! leg_ending {
 /// in any of its rows.
 macro_rules! self_aiming_leg {
     ($py:expr, $path:expr, $spec:expr) => {{
-        let (path, tol) = ($path, Tol::witness());
+        let (path, tol) = ($path, run_tol()?);
         match $spec {
             PointSpec::Bulge(Bulge { p, b }) => {
                 leg_ending!($py, p, |p| path.arc_to(pf::Bulge { p, b }, tol))
@@ -1240,7 +1240,7 @@ macro_rules! self_aiming_leg {
 /// `arc_to` from the directed tip `$path`, in either of its rows.
 macro_rules! directed_leg {
     ($py:expr, $path:expr, $spec:expr) => {{
-        let (path, tol) = ($path, Tol::witness());
+        let (path, tol) = ($path, run_tol()?);
         match $spec {
             DirectedSpec::Bulge(spec) => self_aiming_leg!($py, path, PointSpec::Bulge(spec)),
             DirectedSpec::Via(spec) => self_aiming_leg!($py, path, PointSpec::Via(spec)),
@@ -1263,7 +1263,7 @@ macro_rules! directed_leg {
 /// `ellipse_to` from the tip `$path`, in either of its rows.
 macro_rules! ellipse_leg {
     ($py:expr, $path:expr, $spec:expr) => {{
-        let (path, spec, tol) = ($path, $spec, Tol::witness());
+        let (path, spec, tol) = ($path, $spec, run_tol()?);
         leg_ending!($py, spec.p, |p| path.ellipse_to(spec.ending(p), tol))
     }};
 }
@@ -1271,7 +1271,7 @@ macro_rules! ellipse_leg {
 /// `arc_onto` `$target`, from the tip `$path` in any of its rows.
 macro_rules! onto_leg {
     ($py:expr, $path:expr, $target:expr) => {{
-        let (path, tol) = ($path, Tol::witness());
+        let (path, tol) = ($path, run_tol()?);
         match $target {
             OntoTarget::Point(p, dir) => out_point($py, path.arc_onto((pt(p), dir.0), tol)),
             OntoTarget::Start(StartArrives(dir)) => {
@@ -1287,7 +1287,7 @@ macro_rules! onto_leg {
 /// The straight leg to `$target`, off one position-holding state.
 macro_rules! line_leg {
     ($py:expr, $path:expr, $target:expr) => {{
-        let (path, tol) = ($path, Tol::witness());
+        let (path, tol) = ($path, run_tol()?);
         match $target {
             PyTarget::Point(p) => out_point($py, path.line_to(pt(p), tol)),
             PyTarget::Start(_) => out_closed($py, path.line_to(pf::Start, tol)),
@@ -1324,7 +1324,7 @@ macro_rules! point_state {
 
             /// Bind the outgoing direction (`Point -> Directed`).
             fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<PathDirected> {
-                let tol = Tol::witness();
+                let tol = run_tol()?;
                 self.0
                     .clone()
                     .angle(theta.0.radians(), tol)
@@ -1334,7 +1334,7 @@ macro_rules! point_state {
 
             /// Bind the outgoing direction as exact components.
             fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathDirected> {
-                let tol = Tol::witness();
+                let tol = run_tol()?;
                 self.0
                     .clone()
                     .toward(dx, dy, tol)
@@ -1383,7 +1383,7 @@ macro_rules! point_state {
             radius: Length,
         ) -> PyResult<PathOpen> {
             let spec = spec.aimed(pf::Verb::ArcFillet, pf::TipState::$state)?;
-            let tol = Tol::witness();
+            let tol = run_tol()?;
             let path = self.0.clone();
             let r = radius.0.meters();
             let out = point_incoming!(py, spec, |s| path.arc_fillet(s, r, tol));
@@ -1402,7 +1402,7 @@ macro_rules! point_state {
             spec2: ArrivalSpec,
         ) -> PyResult<Py<PyAny>> {
             let spec = spec.aimed(pf::Verb::ArcFilletArc, pf::TipState::$state)?;
-            let tol = Tol::witness();
+            let tol = run_tol()?;
             let path = self.0.clone();
             let r = radius.0.meters();
             point_incoming!(py, spec, |si| arrival!(py, spec2, |s2| path
@@ -1456,7 +1456,7 @@ point_state!(
         /// turn lands in the tangent band and refuses (use
         /// `tangent()`); a half turn refuses as a cusp (use `cusp()`).
         fn turn(&self, py: Python<'_>, delta: Angle) -> PyResult<PathDirected> {
-            let tol = Tol::witness();
+            let tol = run_tol()?;
             self.0
                 .clone()
                 .turn(delta.0.radians(), tol)
@@ -1470,7 +1470,7 @@ point_state!(
         fn end(&self, py: Python<'_>) -> PyResult<OpenPath> {
             self.0
                 .clone()
-                .end(Tol::witness())
+                .end(run_tol()?)
                 .map(OpenPath)
                 .map_err(|err| path_err(py, &err))
         }
@@ -1505,7 +1505,7 @@ impl Open {
     /// open a fillet of `radius` off it. Line arrival.
     #[staticmethod]
     fn arc_fillet(py: Python<'_>, spec: Center, radius: Length) -> PyResult<PathOpen> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let Tgt::Point(p) = spec.p else {
             return Err(incoming_needs_anchor(py));
         };
@@ -1531,7 +1531,7 @@ impl Open {
         radius: Length,
         spec2: ArrivalSpec,
     ) -> PyResult<Py<PyAny>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let Tgt::Point(p) = spec.p else {
             return Err(incoming_needs_anchor(py));
         };
@@ -1565,7 +1565,7 @@ impl PathOpen {
 
     /// Bind the arrival side's anchor — a real on-path point.
     fn at(&self, py: Python<'_>, p: (Length, Length)) -> PyResult<PathPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .at(pt(p), tol)
@@ -1575,7 +1575,7 @@ impl PathOpen {
 
     /// Bind the arrival direction (angle-first order).
     fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<PathAngle> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .angle(theta.0.radians(), tol)
@@ -1585,7 +1585,7 @@ impl PathOpen {
 
     /// Bind the arrival direction as exact components.
     fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathAngle> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .toward(dx, dy, tol)
@@ -1597,7 +1597,7 @@ impl PathOpen {
     /// segment and the entry vertex is retrimmed. Both carriers are
     /// bound, nothing is pending, the loop is closed.
     fn to(&self, py: Python<'_>, target: StartToken) -> PyResult<ClosedLoop> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let _ = target;
         self.0
             .clone()
@@ -1630,7 +1630,7 @@ impl PathAngle {
     /// On a fillet arrival this completes both carriers, so the
     /// corner construction and the anchor-fit gates run HERE.
     fn at(&self, py: Python<'_>, p: (Length, Length)) -> PyResult<PathDirected> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .at(pt(p), tol)
@@ -1641,7 +1641,7 @@ impl PathAngle {
     /// The FAR-END anchor: bind the arrival side's position and END
     /// the side there, at the authored far vertex.
     fn to(&self, py: Python<'_>, anchor: (Length, Length)) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.0
             .clone()
             .to(pt(anchor), tol)
@@ -1685,7 +1685,7 @@ impl PathDirected {
 
     /// A straight leg of the given length along the bound direction.
     fn line(&self, py: Python<'_>, len: Length) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let out = match &self.0 {
             Directed::Plain(p) => p.clone().line(len.0.meters(), tol),
             Directed::WithIncoming(p) => p.clone().line(len.0.meters(), tol),
@@ -1709,7 +1709,7 @@ impl PathDirected {
     /// intersection, and the arc is fitted there and trims both sides
     /// once the arrival is Directed too.
     fn fillet(&self, py: Python<'_>, radius: Length) -> PyResult<PathOpen> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let out = match &self.0 {
             Directed::Plain(p) => p.clone().fillet(radius.0.meters(), tol),
             Directed::WithIncoming(p) => p.clone().fillet(radius.0.meters(), tol),
@@ -1720,7 +1720,7 @@ impl PathDirected {
     /// Open a fillet with an ARC arrival: line incoming (this side's
     /// departure ray), the arrival carrier authored by `spec`.
     fn fillet_arc(&self, py: Python<'_>, radius: Length, spec: ArrivalSpec) -> PyResult<Py<PyAny>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let r = radius.0.meters();
         match &self.0 {
             Directed::Plain(p) => {
@@ -1756,7 +1756,7 @@ impl PathDirected {
         spec: DirectedIncomingSpec,
         radius: Length,
     ) -> PyResult<PathOpen> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let r = radius.0.meters();
         let out = match &self.0 {
             Directed::Plain(p) => {
@@ -1779,7 +1779,7 @@ impl PathDirected {
         radius: Length,
         spec2: ArrivalSpec,
     ) -> PyResult<Py<PyAny>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let r = radius.0.meters();
         match &self.0 {
             Directed::Plain(p) => {
@@ -1840,7 +1840,7 @@ fn circle(py: Python<'_>, centre: (SlotArg, SlotArg), radius: SlotArg) -> PyResu
     if let (SlotArg::Length(x), SlotArg::Length(y), SlotArg::Length(r)) =
         (&centre.0, &centre.1, &radius)
     {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         return pf::circle(pt((*x, *y)), r.0.meters(), tol)
             .map(ClosedLoop::drawn)
             .map_err(|err| path_err(py, &err));
@@ -1870,7 +1870,7 @@ fn circle_split(
     if let (SlotArg::Length(x), SlotArg::Length(y), SlotArg::Length(r), SlotArg::Angle(a)) =
         (&centre.0, &centre.1, &radius, &phase)
     {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         return pf::circle_split(pt((*x, *y)), r.0.meters(), n as usize, a.0.radians(), tol)
             .map(ClosedLoop::drawn)
             .map_err(|err| path_err(py, &err));
@@ -1918,7 +1918,7 @@ fn ellipse(
         SlotArg::Length(b),
     ) = (&centre.0, &centre.1, ratio, &a, &b)
     {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let (centre, along) = (pt((*x, *y)), Vec2::new(dx, dy));
         return pf::ellipse(centre, along, a.0.meters(), b.0.meters(), tol)
             .map(ClosedLoop::drawn)
@@ -1951,7 +1951,7 @@ fn rectangle(
     if let (SlotArg::Length(x), SlotArg::Length(y), SlotArg::Length(w), SlotArg::Length(h)) =
         (&centre.0, &centre.1, &width, &height)
     {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         return pf::rectangle(pt((*x, *y)), w.0.meters(), h.0.meters(), tol)
             .map(ClosedLoop::drawn)
             .map_err(|err| path_err(py, &err));

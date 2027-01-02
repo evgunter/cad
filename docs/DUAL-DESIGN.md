@@ -24,11 +24,13 @@ asks it to prove anything, so `CertifiedEnclosure` has no `Dual` impl.
 What is certified in a dual build is the base body each finish copies
 out (DL3), by the base scalar's own gate.
 
-*Not yet:* an enclosure of a derivative leaves out the rate of a bound that a
-rule charges, as for an edge that stands off its surface
-(`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`), and what
-the rule over a spheroid face's edges misses
-(`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
+*Not yet:* an enclosure of a derivative leaves out what the rule over a
+spheroid face's edges misses
+(`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`),
+what an edge off its sphere moves a sphere face's rates by
+(`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`),
+and what corners that part move either's by
+(`work/nearpoint/a-loop-whose-corners-part-has-a-rate-that-its-enclosure-misses.md`).
 
 ## DL2 — A content key feeds both channels
 

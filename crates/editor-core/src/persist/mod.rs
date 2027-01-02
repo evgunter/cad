@@ -136,13 +136,11 @@
 //!
 //! # ε wiring (spec D4)
 //!
-//! The document records its ε. On load, [`load`] commits the recorded
-//! ε as the process tolerance if the process has not committed one
-//! (the document wins over an unread environment; K still resolves
-//! from the environment — [`Tolerance::init_document_eps`]); if the
-//! process HAS committed (bootstrap `get()` or an earlier document),
-//! a bit-different recorded ε refuses loudly
-//! ([`PersistError::ToleranceConflict`]) — one process, one ε.
+//! The document records its ε, and one process has one ε. Whoever calls
+//! [`load`] holds the run's [`Tol`], so the run has committed its ε
+//! already, and a bit-different recorded ε refuses loudly
+//! ([`PersistError::ToleranceConflict`]). A program that means to run at
+//! a document's ε commits it first ([`Tolerance::init_document_eps`]).
 //! [`crate::eval::evaluate`] enforces the same invariant per run.
 
 pub mod base64;
@@ -165,7 +163,7 @@ use crate::Said;
 use crate::say;
 use std::collections::BTreeMap;
 
-use geom_core::tolerance::{Tolerance, ToleranceError};
+use geom_core::tolerance::{EpsFloor, Tolerance, ToleranceError};
 
 use crate::ident::DocumentId;
 use crate::node::{Node, RecipeNodeId};
@@ -505,7 +503,7 @@ pub enum PersistError {
     ToleranceInvalid {
         /// The recorded value.
         value: f64,
-        /// The K it was asked at, captured when refused.
+        /// The run's K, which it was asked at.
         k: f64,
     },
 }
@@ -641,11 +639,8 @@ impl PersistError {
                  (one process, one ε)"
             ),
             Self::ToleranceInvalid { value, k } => {
-                write!(
-                    f,
-                    "recorded ε {value:e} is not admissible: {}",
-                    geom_core::tolerance::EpsFloor { k: *k }
-                )
+                let floor = EpsFloor { k: *k };
+                write!(f, "recorded ε {value:e} is not admissible: {floor}")
             }
         }
     }
@@ -665,8 +660,8 @@ impl core::error::Error for PersistError {}
 /// exists). Plus [`PersistError::FileMismatched`] for a file whose bytes
 /// are not its own, and [`PersistError::Serialize`] if the JSON writer
 /// itself fails.
-pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
-    check::validate_document(doc)?;
+pub fn save(doc: &ProfileDoc, tol: Tol) -> Result<String, PersistError> {
+    check::validate_document(doc, tol)?;
     let body = SerBody {
         snapshot: doc,
         files: whole_files(doc.files())?,
@@ -713,18 +708,18 @@ struct SerBody<'a> {
 /// Every arm of [`PersistError`] except `Serialize` (`NonFinite` is
 /// guarded by the shared validator but unreachable post-parse — JSON
 /// carries no non-finite tokens, so those bytes refuse as `Parse`).
-pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
+pub fn load(text: &str, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The header carries the document's id (ASM-1 D-6); it is parsed
     // before the body so a malformed header refuses in header terms,
     // then verified against the snapshot below.
     let (header_id, body_text) = parse_id_line(text)?;
     let doc = parse_body(body_text)?.into_unchecked()?;
-    loaded(header_id, doc)
+    loaded(header_id, doc, tol)
 }
 
 /// The checks of [`load`] after the parse, of the document `doc` in a file
 /// or a store that names it `header_id`.
-fn loaded(header_id: DocumentId, doc: ProfileDoc) -> Result<ProfileDoc, PersistError> {
+fn loaded(header_id: DocumentId, doc: ProfileDoc, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // Header/snapshot id agreement (ASM-1 D-6): the save door writes
     // the snapshot's own id, so disagreement is tampering, refused.
     if header_id != doc.id() {
@@ -736,8 +731,8 @@ fn loaded(header_id: DocumentId, doc: ProfileDoc) -> Result<ProfileDoc, PersistE
     // The ONE shared validator — the same call the save door makes
     // (convention 2): a parsed document passes exactly the checks an
     // in-memory document must pass to be saved.
-    check::validate_document(&doc)?;
-    reconcile_epsilon(doc.epsilon())?;
+    check::validate_document(&doc, tol)?;
+    reconcile_epsilon(doc.epsilon(), tol)?;
     Ok(doc)
 }
 
@@ -750,9 +745,9 @@ pub(crate) fn snapshot_unchecked(text: &str) -> Result<ProfileDoc, PersistError>
     parse_body(body_text)?.into_unchecked()
 }
 
-/// D4's ε wiring: commit the document's recorded ε as the process
-/// tolerance, or verify it matches the one already committed.
-fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
+/// D4's ε wiring: the document's recorded ε is the one the run has
+/// committed.
+fn reconcile_epsilon(eps: f64, tol: Tol) -> Result<(), PersistError> {
     match Tolerance::init_document_eps(eps) {
         Ok(()) => Ok(()),
         Err(ToleranceError::AlreadyInitialized { current, .. }) => {
@@ -770,7 +765,7 @@ fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
         // inadmissible ε as `SnapshotError::EpsilonInvalid` first.
         Err(_) => Err(PersistError::ToleranceInvalid {
             value: eps,
-            k: geom_core::tolerance::k_admitted(eps),
+            k: tol.get().k,
         }),
     }
 }
