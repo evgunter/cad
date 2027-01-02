@@ -5139,6 +5139,10 @@ fn no_flat_end<T: crate::props::AtRestPolicy>(
             return false;
         };
         let (old, span) = (curve.carrier(), curve.params());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "known-point: the edge's own certified carrier over its own span"
+        )]
         let Ok(region) = geom_brep::Reach::of_span(old, span) else {
             return false;
         };

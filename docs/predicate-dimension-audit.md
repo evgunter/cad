@@ -3676,7 +3676,7 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::steer_at(.., "F108", band)`**, the linear band.
 
-- **F68** (added by ONEROUND's face-pair door, PR 9767)
+- **F109** (added by ONEROUND's face-pair door, PR 9767)
   `geom-brep/src/extent.rs` `Reach::with_inside`, under
   `RegionRead::InsideOnCover`: the gap from a face's
   cover to a point the placement door decided inside the face, in
@@ -3694,11 +3694,40 @@ Flagged, NOT fixed here (dispositions):
   - Logged, an in-band reading would leave an escalation where the
     claims later answered, though no answer rests on it.
 
-  **Carried as `k_stats::check_unlogged(.., "F68")`**, read at the
+  **Carried as `k_stats::check_unlogged(.., "F109")`**, read at the
   reach's `T`. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move. Row: `geom-brep`
   `extent::tests::a_point_inside_a_face_is_refused_only_past_the_band_off_its_cover`
   (its gap leaves nothing on the log, in band and past it).
+
+- **F110** (added by LEVER's merge of main) two margins quoted beside what
+  decided:
+  - `geom-brep/src/extent.rs` `Reach::with_inside`, under
+    `RegionRead::InsideOnCover`: the gap that F109's check decided past the
+    band, for the refusal (`InsideRefused::OffCover`) to quote.
+  - `geom-brep/src/carrier_eq.rs` `upper_read`, under the reach's row of its
+    kind (`CarrierEqRead::PlaneReach` and its siblings): the bound from
+    above on how far two carriers part over a reach, in metres, that a
+    verdict of two carriers holds beside the datum that decided it. Zero, in
+    the band or past it, nothing turns on it.
+
+  **Carried as `k_stats::quote(.., "F110")`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
+- **F111** (added by LEVER's merge of main) `geom-brep/src/claim.rs`
+  `at_least`, under `ClaimRead::Order`: which of two bounds of a claim or of
+  an edge's side is the larger, read exactly (`Margin::sign_of` of their
+  difference; the two are of one dimension, whichever it is).
+  - Shown, it holds at every member of a box, and the bound is taken.
+  - Not shown, no bound is taken: the caller halves the run, or reads the
+    question another way, or refuses. What it then answers is decided on the
+    log under its own name.
+  - Logged, an order that a box straddles would leave an escalation at each
+    halving of a question that a later one answers.
+
+  **Carried as `k_stats::unlogged("F111", ..)`** round one
+  `k_stats::prove`. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

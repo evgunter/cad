@@ -731,6 +731,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             geom_brep::claim::ClaimRead::BoundsMeet => {
                 "whether two bounds on how far a face stands from another face's carrier agree"
             }
+            // Read off the log, and raised by nothing.
+            geom_brep::claim::ClaimRead::Order => "which of two bounds is the larger",
         });
     }
     // Which side of one edge another leaves their common point on
