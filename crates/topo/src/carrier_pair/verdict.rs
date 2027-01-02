@@ -342,7 +342,6 @@ pub enum PairVerdict<T: ScalarLanes> {
     /// reading. A definite sign, not shown of the two faces (module
     /// docs).
     // The Boolean has another `Apart`, which this is not.
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     Apart(Decided),
     /// Two carriers of two kinds, which no reading compares.
     TwoKinds,

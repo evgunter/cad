@@ -1463,9 +1463,21 @@ fn traced_on_a_rod(
     use editor_core::{NamedCell, NamedCoincidence};
     let pose = |def| Operand::Pose(Box::new(def));
     let pick = |name: StableName| Operand::select(Operand::output(screwed, 0), vec![name]);
-    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(s, 1).into()));
+    // Read through an instance, the screw's names carry the instance's mark
+    // (PERF PR 11250).
+    let seen = |name: StableName| {
+        if screwed == s.screw {
+            name
+        } else {
+            fixture::marked(screwed, name)
+        }
+    };
+    let wall = seen(fixture::fname(
+        s.screw,
+        RoleSeg::Lateral(piece(s, 1).into()),
+    ));
     let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
-    let corner = fixture::vname(s.screw, corner);
+    let corner = seen(fixture::vname(s.screw, corner));
     let axis = pose(PoseDef::Axis {
         of: pick(wall.clone()),
     });

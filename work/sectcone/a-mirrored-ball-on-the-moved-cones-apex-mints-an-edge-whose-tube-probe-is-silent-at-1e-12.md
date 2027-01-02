@@ -24,3 +24,7 @@ Measured on main's reading (PR 9745's review, 2026-12-22, probe branch `sectcone
 ## Done when
 
 The pose's six runs build at ε 1e-12, or refuse past the join with a different named refusal; `apex_pins` loses its case.
+
+## The row's time at the least ε (GREEN lane B, round 13)
+
+`a_ball_through_the_moved_cones_apex_builds_in_every_order` passed at the least ε in the 12-27 nightly and ran out of the nightly's 1800 s in the 12-28 one (run 52231440220, at `2d867c8eb8`). Run locally at the least ε, it took 2456 s at `654cfd53fa` (12-27), 2646 s at `2d867c8eb8`, 1524 s at LATHE's PR 10976 (`97ff94cf10c`) and 761 s on main `97d835719df`, and passed each time. So it sat near the nightly's limit and no merge slowed it; it is held here, as a timeout is, until a nightly shows it inside the limit.

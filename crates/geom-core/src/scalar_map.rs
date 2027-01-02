@@ -235,7 +235,7 @@ impl Included for crate::RigidMotion<f64> {}
 /// one out (a record that derives the map over a proof type and names
 /// itself here) is only that none exists today. The bound that would
 /// close it is filed
-/// (`work/boxfinish/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`).
+/// (`work/readreach/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`).
 /// The `f64` shadows ([`Reads::point_values`],
 /// [`Reads::bracket_middles`], [`Reads::lower_ends`],
 /// [`Reads::certified_points`]) ask the record to be

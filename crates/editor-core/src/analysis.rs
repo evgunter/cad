@@ -705,7 +705,7 @@ where
 /// over that box (DUAL-DESIGN DL3, [`crate::eval::BoundToRecord`]),
 /// which `Interval` cannot represent. What a derivative over a box is
 /// read at is open
-/// (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+/// (`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 impl<T: AxisScalar, D: geom_core::Tangent<T>> AxisScalar for geom_core::Dual<T, D>
 where
     geom_core::Dual<T, D>: geom_core::Real,

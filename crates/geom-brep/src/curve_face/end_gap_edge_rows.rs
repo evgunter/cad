@@ -1,6 +1,6 @@
 //! **An end whose `f64` distance reads in the band's gap, though the
 //! exact oracle stands it within the zero, keeps the end's meeting**
-//! (`carrier_distance::run_within_reading`). 140 arcs on 63 poses,
+//! (`carrier_distance::ends_then`). 140 arcs on 63 poses,
 //! carriers grazing or winding beside a torus at ε 1e-8 to 1e-12, each
 //! arc starting or stopping a little past a crossing: the end stands
 //! within 0.31 % of ε inside the zero by the exact distance, and its

@@ -2,8 +2,9 @@
 id: replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier
 kind: issue
 title: replace_face re-attaches an untouched loop edge on its reading, so the edge stores a clamped net and its arcs no longer rejoin
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-28
 priority: P3
 cost: M
 ---
@@ -36,3 +37,7 @@ inward move stores the net, as said above, and an outward one refuses
 `ReanchorPastCarrierEnd`. The table, the other sites that do this, and the band
 that a refused edit takes are in SHELL's
 [a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward](../shell/a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward.md), whose fix closes this row.
+
+**2026-12-28, closed by PR 12060**: the plan keeps the loop and the edge's
+interval, and its readers read a view of it, or one turn about the corner that
+they seek.

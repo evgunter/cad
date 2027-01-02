@@ -232,6 +232,12 @@ impl Found {
         );
     }
 
+    /// Whether at least `clean` boxes answer with nothing open, and `open`
+    /// beside something open.
+    fn has(&self, clean: usize, open: usize) -> bool {
+        self.tally.answered >= clean && self.beside_open >= open
+    }
+
     /// **Beside at least `clean` boxes that leave nothing open, no member
     /// answers otherwise and none refuses**; none answers otherwise beside
     /// at least `open` boxes that answer with something open; and a box that
@@ -246,7 +252,7 @@ impl Found {
             t.answered, t.parted, self.beside_open
         );
         assert!(
-            t.answered >= clean && self.beside_open >= open,
+            self.has(clean, open),
             "{} open, {t:?} ({})",
             self.beside_open,
             fuzz::replay()
@@ -288,7 +294,13 @@ fn a_box_of_spans_that_start_on_the_plane_answers_as_every_member() {
     let mut rng = fuzz::start("ring composite members, from the plane");
     let mut found = Found::default();
     let cases = fuzz::scaled(9);
-    for case in 0..cases {
+    let (clean, open) = (2 * cases, 1);
+    // How many boxes of a case answer clean is the draw's: a hard draw goes
+    // on past its cases until it has the boxes that `hold` asks for.
+    for case in 0..4 * cases {
+        if case >= cases && found.has(clean, open) {
+            break;
+        }
         let p = 2 + rng.below(2);
         let n = p + 1 + rng.below(3);
         let scale = [1.0, 0.125, 0.007_812_5, 64.0 * eps, 16.0 * eps][rng.below(5)];
@@ -325,7 +337,7 @@ fn a_box_of_spans_that_start_on_the_plane_answers_as_every_member() {
         let far = [2.0 * scale, 40.0 * eps][rng.below(2)];
         found.about_the_turns(&family, tol, far, 16);
     }
-    found.hold(2 * cases, 1);
+    found.hold(clean, open);
 }
 
 /// **A box of slides answers as each of its slides does**: a spline slid
@@ -523,4 +535,121 @@ fn a_span_past_the_band_leaves_its_side_on_the_record() {
         bracket.finish().verdicts
     });
     assert_ne!(inside, outside, "the two sides leave one record");
+}
+
+/// **An edge that turns well clear of the plane reads clear over a box, and
+/// leaves nothing open**: where it turns is looked for, and nothing rests on
+/// it. The first turns at the middle of its span, where no halving shows
+/// which half holds the turn.
+///
+/// Red where the search for the turn goes on the record, and where a turn not
+/// found refuses instead of cutting the piece.
+#[test]
+fn a_turn_clear_of_the_plane_leaves_nothing_open_over_a_box() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    for h in [
+        vec![1.25, -0.75, 1.25],
+        vec![1.1, -0.39, 0.7],
+        vec![0.6, -0.1, 0.9],
+        vec![-0.5, 0.39, -0.5],
+        vec![-1.3, 0.2, -0.45],
+        vec![0.9, -0.1, -0.1, 0.9],
+        vec![0.4, 0.1, -0.15, 0.8],
+    ] {
+        let n = h.len();
+        let family = Family {
+            net: along_x(n - 1, &h, vec![1.0; n]),
+            moves: vec![1.0; n],
+            span: (0.0, 1.0),
+            form: 0,
+        };
+        for half in [0.0, 1e-12, 1e-9, 1e-6] {
+            let bracket = Bracket::open();
+            let met = family.over(Interval::from_bounds(-half, half), band);
+            let open = bracket.finish().escalations;
+            assert!(
+                met.as_ref().is_some_and(Vec::is_empty) && open.is_empty(),
+                "{h:?} ± {half:e}: {met:?}, open {open:?}"
+            );
+        }
+    }
+}
+
+/// **A span that ends at its low point, over a box of nothing, where no halving
+/// shows which half holds the turn**: at `f64` it touches the plane there. The
+/// box refuses, and leaves open the sign that it could not read.
+///
+/// Red where the search's signs stay off the record though the end's piece is
+/// not cut: the box refuses with nothing open.
+#[test]
+fn an_end_whose_turn_is_not_found_leaves_it_open() {
+    // The pose's own band: at a wider one the halving finds the turn.
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let low = [
+        0.552_022_644_385_472_8,
+        -0.328_977_355_614_527_2,
+        0.461_022_644_385_472_8,
+        0.331_022_644_385_472_8,
+        0.198_022_644_385_472_8,
+        0.507_022_644_385_472_8,
+        0.396_022_644_385_472_86,
+    ];
+    let family = Family {
+        net: along_x(3, &low.map(|z| z + 0.8 * band.zero()), vec![1.0; 7]),
+        moves: vec![1.0; 7],
+        span: (0.0, 0.120_117_927_740_017_95),
+        form: 0,
+    };
+    let touch = family.member(0.0, band);
+    assert!(
+        touch.as_ref().is_some_and(|met| met.len() == 1),
+        "at f64: {touch:?}"
+    );
+    let bracket = Bracket::open();
+    let met = family.over(Interval::from_bounds(0.0, 0.0), band);
+    let open = bracket.finish().escalations;
+    assert!(
+        met.is_none() && !open.is_empty(),
+        "over a box: {met:?}, open {open:?}"
+    );
+}
+
+/// **Four hundred edges that turn, each well clear of the plane, over a box of
+/// nothing**: every one reads clear and leaves nothing open. Their heights are
+/// a tenth or more from the plane, on a side of it, and they turn once or more.
+#[test]
+fn seeded_turns_clear_of_the_plane_leave_nothing_open() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut unit = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for case in 0..400 {
+        let n = 3 + case % 4;
+        let side = if unit() < 0.5 { -1.0 } else { 1.0 };
+        let mut h: Vec<f64> = (0..n).map(|_| side * (0.1 + unit())).collect();
+        // One in four is symmetric: it turns at the middle of its span, where
+        // no halving shows which half holds the turn.
+        if case % 16 < 4 {
+            for k in 0..n / 2 {
+                h[n - 1 - k] = h[k];
+            }
+        }
+        let family = Family {
+            net: along_x(n - 1, &h, vec![1.0; n]),
+            moves: vec![1.0; n],
+            span: (0.0, 1.0),
+            form: 0,
+        };
+        let bracket = Bracket::open();
+        let met = family.over(Interval::from_bounds(0.0, 0.0), band);
+        let open = bracket.finish().escalations;
+        assert!(
+            met.as_ref().is_some_and(Vec::is_empty) && open.is_empty(),
+            "case {case}, {h:?}: {met:?}, open {open:?}"
+        );
+    }
 }
