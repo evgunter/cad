@@ -24,6 +24,12 @@ clearance on the diameter:
 | 0.1 | `ScrewStand` |
 | 0.15 | nothing, but the hole is then narrower than the thread leaves it |
 
+**What a person is told** names the cut and the tolerance, and not the hole,
+and its way out falls short. An M6 at 1e-6 is told to tighten the tolerance
+below 2.918e-7, and is refused again at 1e-7. An M8 at 1e-6 is told to move
+the parts, and nothing of a tolerance. `docs/GUIDE.md` 3.4 names the tolerance
+that works.
+
 The distance from the tap's deepest flat to the drilled wall is not the whole
 of it. `PierceCurvature` reads a lower margin of 2.94 to 2.97 micrometres on
 the M6 however large the clearance is from 0 to 0.04 mm, inside a band that

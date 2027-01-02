@@ -167,7 +167,7 @@ pub(crate) struct Threaded {
 #[pymethods]
 impl Threaded {
     fn __repr__(&self) -> String {
-        format!("Threaded(body=NodeId({}))", self.body.0)
+        format!("Threaded(body=NodeId({}))", self.body.0.full())
     }
 }
 

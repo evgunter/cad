@@ -11,7 +11,6 @@ from pncad import (
     DocEdit,
     EditError,
     EntityKind,
-    EvaluationError,
     GeomPred,
     NamePat,
     Node,
