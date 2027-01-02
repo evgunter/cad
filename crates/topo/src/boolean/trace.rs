@@ -239,7 +239,8 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     match found.pose {
         Pose::Lies(_) => return Err(TraceFault::OnCarrier),
         Pose::Through(_) => return Err(TraceFault::Apex),
-        Pose::Tangent(_) if grazes => return Err(TraceFault::Grazing),
+        // A spline's touch is one of its isolated meetings.
+        Pose::Tangent(_) | Pose::Isolated(_) if grazes => return Err(TraceFault::Grazing),
         // A `Tangent` holds its one touch and no other meeting (C5's
         // curve × face pose, `curve_face::cross::Crossings`): a touch at an
         // end the read skips, which the filter below drops, and anything

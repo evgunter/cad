@@ -9,7 +9,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3};
 use test_utils::fuzz;
 
-use super::{Hit, Meetings, Sense, Span, meet};
+use super::{Hit, Meetings, Sense, Span, meet, meet_by_route};
 
 fn bands() -> [Band; 3] {
     [1e-6, 1e-9, 1.37e-12].map(|z| Band::new(z, 10.0 * z).unwrap())
@@ -222,7 +222,7 @@ fn an_overlap_at_the_escalation_refuses() {
     }
 }
 
-/// What `meet` says in either order: whether they run and how many points,
+/// What a pair's route says in either order: whether they run and how many points,
 /// the length's own verdicts, and how much is left open.
 type Told = [(Option<(bool, usize)>, Vec<geom_core::Sign>, usize); 2];
 
@@ -245,7 +245,7 @@ fn edges_told<T: StoresFoot>(angle: f64, ends: [(T, T); 2], band: Band) -> Told 
     let (a, b) = (Span::new(&c.0, (zero, c.1)), Span::new(&d.0, (zero, d.1)));
     [(&a, &b), (&b, &a)].map(|(p, q)| {
         let bracket = geom_core::k_stats::Bracket::open();
-        let met = meet(p, q, band);
+        let met = meet_by_route(p, q, band);
         let log = bracket.finish();
         let length = super::EdgePairPose::RunsAlong.erased();
         let signs = log.verdicts.iter().filter(|v| v.predicate == length);

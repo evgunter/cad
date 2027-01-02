@@ -9,7 +9,7 @@
 
 use geom_core::{Band, BandWidth};
 
-use super::{depth_gap, in_plane};
+use super::{depth_gap, elliptic_gap, in_plane};
 use crate::body::Body;
 use crate::entity::FaceKey;
 
@@ -41,6 +41,9 @@ use crate::entity::FaceKey;
 /// - a gap in depth about an axis, a centre or a circle, or off a cone's
 ///   line, either face proposes ([`depth_gap::apart_in_depth`]), which clears a nested
 ///   pair no direction separates;
+/// - where one of the two lies on an elliptic cylinder, a gap about its
+///   wall ([`elliptic_gap::apart_from_a_wall`]): the wall goes round the
+///   other face, or stands off it, whole or in slabs along a rim;
 /// - for two planar faces, a gap where one meets the other's plane
 ///   ([`in_plane::apart_in_plane`]).
 ///
@@ -272,6 +275,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         Plain,
         Aimed,
         Depth,
+        Wall,
         Plane,
     }
     let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
@@ -314,7 +318,13 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         };
         step(why, || undecided_in(read), |_| true)
     });
-    let tests = [Test::Plain, Test::Aimed, Test::Depth, Test::Plane];
+    let tests = [
+        Test::Plain,
+        Test::Aimed,
+        Test::Depth,
+        Test::Wall,
+        Test::Plane,
+    ];
     any_parts(tests, |test| {
         let (parts, lacked): (Option<bool>, Option<&Undecided>) = match test {
             Test::Plain => {
@@ -338,6 +348,18 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
                     depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band)
                 });
                 (parts, None)
+            }
+            // A face with no cover is the depth's to name here too.
+            Test::Wall => {
+                let ((reads, _), _) = &*aims;
+                let surfaces = (x.proven_face(fa).surface(), y.proven_face(fb).surface());
+                let parts = match (reads, surfaces) {
+                    (Some((rx, ry)), (Ok(sx), Ok(sy))) => {
+                        elliptic_gap::apart_from_a_wall((sx, rx), (sy, ry), band)
+                    }
+                    _ => false,
+                };
+                (Some(parts), None)
             }
             Test::Plane => {
                 let ((reads, aims), _) = &*aims;

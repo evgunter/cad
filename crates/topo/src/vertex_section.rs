@@ -42,12 +42,12 @@ use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
 
 use crate::PlaneSide;
+use crate::SplitReduceError;
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
 use crate::plane_side::{EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::SplitReduceError;
 use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
@@ -411,11 +411,11 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
             Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
         ),
         geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Torus { .. } => true,
         geom::Surface::Plane { .. }
-        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => false,

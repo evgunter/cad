@@ -35,5 +35,5 @@ and the two are one piece of work. The rate needs the integral at the
 parameter's value alone, times the tilt's rate, and `|G| ≤ |κ − 1|` encloses
 it with no quadrature.
 
-**True when done.** The rate is read, or the face refuses at a dual whose
-meridian's tilt or offset has one.
+**True when done.** The rate is read, by a rule that decides nothing: a dual
+over `f64` owes no certificate for it.

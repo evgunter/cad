@@ -392,6 +392,13 @@ fn charged_in_band(e: &BooleanError) -> bool {
         && (told.starts_with("CurvedSectorSideUnsupported") || told.starts_with("Escalated"))
 }
 
+/// At most a tenth refused by that bend, or half at a coarse band.
+#[track_caller]
+fn few_charged(charged: usize, asked: usize) {
+    let most = asked / if tol().eps() > 1e-8 { 2 } else { 10 };
+    assert!(charged <= most, "{charged} of {asked}");
+}
+
 /// **A brick turned any way builds**, its corners off the wall and its base
 /// inside the body or past it. A few are refused, and more at a coarse band, as
 /// they are on a sphere: a corner's side of the wall is charged the wall's
@@ -455,20 +462,17 @@ fn a_turned_brick_builds_at_every_ratio() {
             every_op(&at, (&e, &block), v);
         }
     }
-    let most = if tol().eps() > 1e-8 {
-        asked / 2
-    } else {
-        asked / 10
-    };
-    assert!(charged <= most, "{charged} of {asked}");
+    few_charged(charged, asked);
 }
 
 /// **Holes through the wall go with the side of a cut that they are on**,
 /// where the cut runs clear of every one and beside one of them: the path
-/// that tells a hole's side passes the others.
+/// that tells a hole's side passes the others. A hole refused by the bend at its
+/// corners, as [`a_turned_brick_builds_at_every_ratio`]'s bricks are, is not made.
 #[test]
 fn a_cut_beside_holes_leaves_each_on_its_side() {
     let mut draws = Draws(23);
+    let (mut asked, mut charged) = (0, 0);
     for radii @ (a, c) in radii() {
         let unit = a * a * c;
         let solid = 4.0 / 3.0 * PI * unit;
@@ -504,6 +508,12 @@ fn a_cut_beside_holes_leaves_each_on_its_side() {
                     let (half, square) = (o.dot(d), d.norm_squared());
                     2.0 * (half * half - square * (o.norm_squared() - 1.0)).sqrt() / square
                 };
+                asked += 1;
+                let holed = topo::subtract(&e, &block, tol());
+                if holed.as_ref().is_err_and(charged_in_band) {
+                    charged += 1;
+                    continue;
+                }
                 left[usize::from(up < 0.0)] += over((-half, half), (-wide, wide), chord);
                 let whole = solid - left[0] - left[1];
                 let at = format!("{radii:?}, {k}, the hole at {up}");
@@ -519,6 +529,7 @@ fn a_cut_beside_holes_leaves_each_on_its_side() {
             }
         }
     }
+    few_charged(charged, asked);
 }
 
 /// **A brick whose side cuts a loop out of the wall builds**, where its

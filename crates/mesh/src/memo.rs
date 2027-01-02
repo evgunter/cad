@@ -1392,10 +1392,16 @@ impl KeyWriter {
                 match *image.chart() {
                     ProjectedChart::Plane => self.u8(0),
                     ProjectedChart::Cylinder => self.u8(1),
-                    ProjectedChart::Cone { sin, cos, nappe } => {
+                    ProjectedChart::Cone {
+                        sin,
+                        cos,
+                        radius,
+                        nappe,
+                    } => {
                         self.u8(2);
                         self.f64(sin);
                         self.f64(cos);
+                        self.f64(radius);
                         self.u8(match nappe {
                             geom_brep::Nappe::Opening => 0,
                             geom_brep::Nappe::Mirror => 1,
@@ -1466,10 +1472,10 @@ impl KeyWriter {
                         self.f64(pole.at());
                     }
                 }
-                // The ends a net on a cone reads on the apex: its azimuth
-                // there is the end span's reduced radial's.
-                let apex = image.apex();
-                self.u8(u8::from(apex.start) | (u8::from(apex.end) << 1));
+                // The ends a net reads on a cone's apex or a sphere's pole:
+                // its azimuth there is the end span's reduced radial's.
+                let ends = image.net_singular_ends();
+                self.u8(u8::from(ends.start) | (u8::from(ends.end) << 1));
             }
         }
     }
@@ -2033,7 +2039,7 @@ mod tests {
             geom_brep::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &cone, band).unwrap()
         };
         let (leaving, both) = (image(false), image(true));
-        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.apex());
+        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.net_singular_ends());
         assert_eq!(
             stated(&leaving),
             Some(geom_brep::SingularEnds {

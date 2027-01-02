@@ -48,7 +48,7 @@ use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
 
 mod spheroid;
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any};
 pub(super) use spheroid::{
     mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
 };
@@ -123,6 +123,9 @@ geom_core::decisions! {
         /// winding together: Positive on its right, Negative on its left,
         /// Zero on it.
         PoleSide,
+        /// Some arc of a seam region's members holds a pole, asked of the
+        /// arcs together.
+        PoleHeld,
         /// A pole's turning about a loop is past a half turn.
         PoleTurning,
         /// An arc is a whole circle.
@@ -3829,7 +3832,7 @@ fn cone_generator_miss<T: Decide>(apex: Point3<T>, dir: UnitVec3<T>, e: &LoopEdg
             &geom::Line { origin: near, dir },
             (T::zero(), T::zero()),
             Ruling::Generator {
-                apex,
+                through: apex,
                 g: far.normalize(),
             },
         )
@@ -5495,7 +5498,9 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
         let delta = arc.third();
         let (d, fit) = arc.plane(center);
         // `1 − d`, accurate for either sign of `d`, and in two forms that
-        // are each smooth through zero.
+        // are each smooth through zero. No row would show a wrong slope
+        // there: `segment` takes this times `g`, and `f` times `d`, and
+        // each of those is nothing where `d` is.
         let one_less = |d: T| d.select_le_zero(fit + d.powi(2) - d, fit / (T::one() + d));
         // The side the stored axis points into is left of the stored
         // direction; the region's side of a traversed arc is that one
@@ -6351,30 +6356,19 @@ pub fn sphere_region_material_sign<T: Decide>(
     };
     agreed_side(axis, |pole| {
         let p = center + pole * radius;
-        // A pole on any member's arc ([`climb`], [`Answering::Any`]: a
-        // theorem, the boundary holds that pole whichever arc it lies on),
-        // so an arc read in band is kept and refuses only where no other
-        // arc holds the pole.
+        // A pole on any member's arc, whichever: one question, and an arc read
+        // in band refuses only where no other arc holds the pole.
         // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
-        let held = climb(
-            Answering::Any,
+        let held = climb_any(
+            SphereFaceRead::PoleHeld,
             region.members.iter().flat_map(|m| &m.arcs),
-            |arc| {
-                Rung::holds(
-                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
-                    (),
-                    PropsError::refusal,
-                )
-            },
-        );
-        match held {
-            Climb::Answered { answer, .. } => {
-                answer?;
-                Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
-            }
-            Climb::Passed => Ok(None),
-            Climb::Undecided(e) => Err(e),
+            |arc| pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
+            PropsError::refusal,
+        )?;
+        if !held {
+            return Ok(None);
         }
+        Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
     })
 }
 
