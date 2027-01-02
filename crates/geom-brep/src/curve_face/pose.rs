@@ -2910,30 +2910,35 @@ fn lies_past_the_gap<T: ScalarLanes>(
     band: Band,
     turn: impl FnOnce() -> Result<Pose<T>, Refused<T>>,
 ) -> Result<Pose<T>, Refused<T>> {
-    let turn = k_stats::sealed(turn);
-    let in_gap = matches!(
-        turn.look(),
-        Err(Refused {
-            why: PoseRefusal::InBand {
-                rung: PoseRung::Coaxial | PoseRung::Extreme,
+    let in_gap = |read: &Result<Pose<T>, Refused<T>>| {
+        matches!(
+            read,
+            Err(Refused {
+                why: PoseRefusal::InBand {
+                    rung: PoseRung::Coaxial | PoseRung::Extreme,
+                    ..
+                },
                 ..
-            },
-            ..
-        })
+            })
+        )
+    };
+    let mut on_the_span = None;
+    let read = k_stats::step(
+        "the reader holds the span within the band, whatever the rest of the turn does",
+        turn,
+        |read| {
+            if in_gap(read) {
+                on_the_span = k_stats::step(
+                    "the refusal rests on the turn's reading, in the gap",
+                    || unless_lies(span, surface, band),
+                    |asked| !matches!(asked, Ok(Some(_))),
+                )
+                .unwrap_or(None);
+            }
+            on_the_span.is_some()
+        },
     );
-    if !in_gap {
-        return turn.splice();
-    }
-    let on_the_span = k_stats::sealed(|| unless_lies(span, surface, band));
-    if let &Ok(Some(Pose::Lies(margin))) = on_the_span.look() {
-        let _read = on_the_span.splice();
-        let _in_gap = turn.stepped(
-            "the reader holds the span within the band, whatever the rest of the turn does",
-        );
-        return Ok(Pose::Lies(margin));
-    }
-    let _not_shown = on_the_span.stepped("the refusal rests on the turn's reading, in the gap");
-    turn.splice()
+    on_the_span.map_or(read, Ok)
 }
 
 /// **The lane choice's reading** ([`lane`]), `A₂` decided as
