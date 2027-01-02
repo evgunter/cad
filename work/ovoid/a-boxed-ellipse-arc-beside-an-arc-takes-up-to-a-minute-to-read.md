@@ -33,16 +33,18 @@ symbolic session a joint.
 `a-moving-foots-bracket-is-found-by-trying-every-width-from-one-unit-up` (SCALAR, P1), which has the
 cause and a cure. It is nearly all of what a sketch pays here. In a slot whose ends are half
 ellipses, 1.4 m by 0.6 m, each size known to a millimetre and the whole turned by 0.4 rad, a pair is
-in it for 88 to 93% of its instructions. A line and a half ellipse take 96 tries of 8 ms, and two of
-them prove a bracket. The two half ellipses take 376.
+in it for 88 to 93% of its instructions. A line and a half ellipse that share a corner take 96 tries
+of 8 ms, and two of them prove a bracket.
 
 It is the memory too. Each try leaves the forms of its own two places in the session, which holds
-them until it ends. With the tries bisected instead of walked, one pass over that slot's pairs:
+them until it ends. With the tries bisected instead of walked, one pass over the pairs of that slot
+that `validate` reads, its four corners and its two sides (the two half ellipses are passed over by
+their boxes), each in a process of its own:
 
 | | today | bisected |
 |---|---|---|
-| turned | 7.1 s, 0.9 GB | 1.8 s, 0.2 GB |
-| along the axes | 1.6 s, 0.12 GB | 0.34 s, 0.01 GB |
+| turned | 4.2 s, 0.54 GB | 1.0 s, 0.14 GB |
+| along the axes | 0.8 s, 0.09 GB | 0.2 s, 0.02 GB |
 
 **2. A sign change's bracket** (`sign_change`, `crates/geom-brep/src/piece.rs`). It is what the
 drawn joints pay most for. Where a middle has no proved side, each end is moved towards it until it
