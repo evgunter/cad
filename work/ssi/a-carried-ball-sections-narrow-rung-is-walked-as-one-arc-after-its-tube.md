@@ -1,7 +1,7 @@
 ---
 id: a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube
 kind: issue
-title: A carried section's narrow rung is a seventh to three fifths of a curved boolean, and the length of its links, which sets that, has no stated reason
+title: A carried section's narrow rung is a ninth to a third of a curved boolean, and the length of its links, which sets that, has no stated reason
 status: open
 opened: 2026-12-23
 priority: P1
@@ -177,6 +177,10 @@ cures:
 | ball ∪ donut | 1e-6 | 13.31 → 9.90 | 4.31 → 2.11 | 21 % | 681 |
 | | 1e-9 | 21.11 → 15.89 | 9.36 → 5.71 | 36 % | 734 |
 | | 1.37e-12 | 36.81 → 29.04 | 11.93 → 7.19 | 25 % | 1,081 |
+
+**On main of 2027-01-02** (`841e33cdc5`) the operations cost more outside this
+proof, so its share is less: `narrow_rung` is 11 to 31 % of an operation with
+the cures merged, and 18 to 40 % without them.
 
 (The bite is one operation, and refuses at its cap plane, so its section is
 nearly all of it. The donut is `germ_sphere_torus_placements`' ring.)

@@ -515,13 +515,18 @@ on it. Since 2026-11-02 a run at 1e-12 is below the least ε admitted
 | 1e-9 | 5.90 | 3.80 | 1.93 | 1.21 |
 | 1.37e-12 | 12.61 | 9.92 | 3.49 | 1.40 |
 
+On main of 2027-01-02 (`841e33cdc5`), the same operation is 4.68, 8.66 and
+15.40, and with `ssi/walk-cost` merged 2.99, 6.42 and 12.66. So main gained
+about a half again in a week, in the march and outside it, and why was not
+looked for.
+
 Of what this row named, `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`
 is closed. `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`
 stays open on one question, how long that rung's links should be, which is
 worth at most 0.6 × 10⁹ here.
 
 **What is left.** By the 12-24 section's rate, 0.5 s is about 4.6 × 10⁹ on
-one thread, so ball ∪ rod at the default ε is under this row's target **by
-instructions**. It has not been timed on a quiet machine, and only this one
-of the row's four operations was counted: the four are to be timed again with
-both PRs in. (SSI walk-cost lane)
+one thread, so ball ∪ rod at the default ε is still past this row's target
+by instructions, by two fifths. At the merged head the march is 2.30 of its
+6.42. It has not been timed on a quiet machine, and only this one of the
+row's four operations was counted. (SSI walk-cost lane)

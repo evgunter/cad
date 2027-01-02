@@ -1,7 +1,7 @@
 ---
 id: a-limb-3-covers-halving-rows-are-built-for-every-span-before-any-is-halved
 kind: issue
-title: A marched branch's box chain is built three times over one carrier, 4 to 14 % of a curved boolean
+title: A marched branch's box chain is built three times over one carrier, 2 to 8 % of a curved boolean
 status: open
 opened: 2026-12-24
 priority: P3
@@ -30,7 +30,9 @@ once or twice more in the carry. It was five for a loop before
 
 Callgrind, `--release`, share of the whole operation at ε 1e-6, 1e-9 and
 1.37e-12, the three builds together: ball ∪ rod 3.8, 3.8 and 5.8 %; the
-cone bite 7.4, 8.3 and 13.8 %; ball ∪ donut 4.5, 5.4 and 7.9 %. Over nine
+cone bite 7.4, 8.3 and 13.8 %; ball ∪ donut 4.5, 5.4 and 7.9 %. On main of 2027-01-02 (`841e33cdc5`)
+with the cures merged they are 2 to 8 %, the operations costing more
+elsewhere. Over nine
 tenths of a build is the restriction of the four channels to each span.
 
 ## Fix
