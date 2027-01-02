@@ -930,3 +930,155 @@ fn a_point_two_profiles_read_crosses_a_split_with_both() {
         other => panic!("{:?}", other.map(|_| ())),
     }
 }
+
+/// **A path shares its points with no other node**: its own steps may
+/// read one point, and a second path's may not.
+#[test]
+fn a_path_shares_its_points_with_nothing_else() {
+    let (doc, _) = step(
+        empty(),
+        DocEdit::DeclareVar {
+            name: name("c"),
+            def: VarDecl::Point2(len2(AT)),
+        },
+    );
+    let c = doc.var_named("c").unwrap();
+    let to = |at: Operand| ProgramStep::LineTo(ProgramTarget::Point(at));
+    let path = || {
+        Node::Path(ProfileProgram {
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(Operand::Var(c)),
+                    to(len2([4.0, 0.0]).into()),
+                    to(len2([4.0, 4.0]).into()),
+                    to(Operand::Var(c)),
+                ])
+                .into(),
+            ],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    let (doc, first) = insert(doc, path());
+    match refused(&doc, &insertion(path())) {
+        EditError::PointElsewhere { var, of, .. } => {
+            assert_eq!((var.id(), of.id()), (c, first));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// **A coordinate that reads a named length, written over at a reader's
+/// address, leaves the name alone**: the point reads another number, and
+/// every step that reads the point moves.
+#[test]
+fn a_named_length_outlives_the_coordinate_that_read_it() {
+    let doc = empty();
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name("w"),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, AT[0])),
+        },
+    );
+    let w = doc.var_named("w").unwrap();
+    let at_w = [Formula::var(w, Dimension::Length), len(AT[1])];
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name("c"),
+            def: VarDecl::Point2(at_w),
+        },
+    );
+    let both = [2.0, 1.0].map(|r| circle(Operand::Name(name("c")), r));
+    let (doc, p) = insert(doc, profile(both.to_vec(), None));
+    let (doc, tube) = insert(doc, extrude(p));
+    let x = PointArg::Center.x();
+    assert_eq!(doc.slot(p, coordinate(1, x)), Some(w));
+
+    let (moved, _) = step(doc.clone(), set(p, coordinate(1, x), len(3.0)));
+    assert_eq!(moved.var_named("w"), Some(w));
+    assert_ne!(moved.slot(p, coordinate(0, x)), Some(w));
+    let there = [3.0, AT[1]];
+    assert_eq!(walls(&moved, tube), vec![(there, 2.0), (there, 1.0)]);
+
+    // Deleted, the length is missed at each coordinate that read it.
+    let (gone, _) = step(doc, DocEdit::DeleteVar { var: w.into() });
+    let ev = fixture::run(&gone, &EvalOptions::default());
+    let error = fixture::own_failure(&ev, p).expect("the profile refuses");
+    let said = format!("{error:?}");
+    assert!(
+        said.contains("along: X") && said.contains("Center"),
+        "{said}"
+    );
+}
+
+/// **A redefinition keeps the kind that its readers read**: a point that
+/// steps read is redefined as no length, and a length that a slot reads
+/// as no point.
+#[test]
+fn a_point_and_a_length_are_not_redefined_as_each_other() {
+    let Bore { doc, tube, c, .. } = bore();
+    let distance = doc.slot(tube, SlotId::Distance).expect("the distance");
+    let doc = named(doc, distance, "d");
+    let length = VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0));
+    for (var, def) in [(c, length), (distance, VarDecl::Point2(len2(AT)))] {
+        let edit = DocEdit::DefineVar {
+            var: var.into(),
+            def,
+            fresh: Vec::new(),
+        };
+        let error = refused(&doc, &edit);
+        assert!(matches!(error, EditError::VarKindFixed { .. }), "{error:?}");
+    }
+}
+
+/// **A file whose point is malformed does not load**: a seat that holds
+/// another kind, an id never minted or a pair of numbers, and a point
+/// whose coordinate is an angle, an id never minted, the point itself or
+/// one of three.
+#[test]
+fn a_file_with_a_malformed_point_does_not_load() {
+    let Bore {
+        doc, profile: p, c, ..
+    } = bore();
+    let doc = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name("tilt"),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Angle, 1.0)),
+        },
+    )
+    .0;
+    let tilt = doc.var_named("tilt").unwrap();
+    let x = doc.definition_reads(c)[0];
+    let text = save(&doc, Tol::witness()).unwrap();
+    let id = |var: VarId| serde_json::Value::from(var.0.to_string());
+    let unminted = || serde_json::Value::from("99999:00000000000abcde");
+    let seat = |to: serde_json::Value| {
+        crate::wire::doctored(&text, |v| {
+            let loops = &mut v["snapshot"]["nodes"][p.0.to_string()]["Profile"]["loops"];
+            for held in [0, 1] {
+                loops[held]["Drawn"]["Circle"]["centre"] = to.clone();
+            }
+        })
+    };
+    let written = |at: Vec<serde_json::Value>| {
+        crate::wire::doctored(&text, |v| {
+            v["snapshot"]["vars"][c.0.to_string()]["def"]["Pose2"]["Written"]["at"] = at.into();
+        })
+    };
+    let y = doc.definition_reads(c)[1];
+    assert!(load(&written(vec![id(x), id(y)]), Tol::witness()).is_ok());
+    for (what, text) in [
+        ("a length at the seat", seat(id(x))),
+        ("an unminted seat", seat(unminted())),
+        ("a pair at the seat", seat(vec![id(x), id(y)].into())),
+        ("an angle", written(vec![id(x), id(tilt)])),
+        ("an unminted number", written(vec![unminted(), id(y)])),
+        ("itself", written(vec![id(c), id(y)])),
+        ("three numbers", written(vec![id(x), id(y), id(x)])),
+    ] {
+        assert!(load(&text, Tol::witness()).is_err(), "{what} loads");
+    }
+}
