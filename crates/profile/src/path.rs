@@ -7133,15 +7133,10 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
 // ------------------------------------------------------------------
 
 impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
-    /// The bound tip pose, as the chain stores it: where a construction
-    /// between two stored vertices starts.
-    fn dep(&self) -> Result<(Point2<T>, UnitVec2<T>), PathError<T>> {
-        self.pose().map(|(at, dir)| (at.point(), dir))
-    }
-
-    /// **The bound tip pose, held from what was written**: what a step
-    /// that adds to it reads (backstopped: unreachable-missing data is a
-    /// typed error, never a panic).
+    /// **The bound tip pose** (backstopped: unreachable-missing data is a
+    /// typed error, never a panic). A step that adds to the place adds to
+    /// it as it is. A construction between two stored vertices starts at
+    /// its [`Place::point`].
     fn pose(&self) -> Result<(Place<T>, UnitVec2<T>), PathError<T>> {
         let pos = self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
             site: "directed tip without a position",
@@ -7285,9 +7280,9 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         radius: T,
         tol: Tol,
     ) -> Result<PartialPath<T, NoPos, NoAng>, PathError<T>> {
-        let (at, ang) = self.dep()?;
+        let (at, ang) = self.pose()?;
         let side = verbs::RaySide {
-            start: verbs::SideStart::at_tip(at),
+            start: verbs::SideStart::at_tip(at.point()),
             dir: ang,
         };
         family::open_ray(&mut self.core, side, radius, tol)?;
@@ -7303,8 +7298,8 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     /// [`tangent_arc_geom`] from the bound tip.
     fn tangent_arc_geom(&self, p: Point2<T>, tol: Tol) -> Result<TangentArcGeom<T>, PathError<T>> {
         self.core.arc_leaves_no_bound_arrival()?;
-        let (at, ang) = self.dep()?;
-        tangent_arc_geom(at, ang, p, tol)
+        let (at, ang) = self.pose()?;
+        tangent_arc_geom(at.point(), ang, p, tol)
     }
 
     fn arc_end_at_point(

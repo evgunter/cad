@@ -129,6 +129,68 @@ fn a_leg_back_toward_the_origin_leaves_the_next_its_digits() {
     }
 }
 
+/// **Small legs far from the last written number keep their digits.**
+/// From up to 950 m down to near zero, and then `n` legs of 50 mm straight
+/// on and one until a height: the corner is where the written numbers fix
+/// it. One sum of the steps would round each small leg at the size of the
+/// way down.
+#[test]
+fn small_legs_far_from_the_written_number_keep_their_digits() {
+    for (far, down) in [(600.807, 600.763), (950.065, 950.015)] {
+        for slope in [1e-3, 1e-4, 1e-5] {
+            for n in [1, 20, 100, 300] {
+                let to = far - down + slope * (0.05 * f64::from(n) + 7.0);
+                let mut path = start(Point2::new(0.0, far))
+                    .toward(0.0, -1.0, tol())
+                    .and_then(|p| p.line(down, tol()))
+                    .and_then(|p| p.toward(1.0, slope, tol()))
+                    .and_then(|p| p.line(0.05, tol()))
+                    .unwrap();
+                for _ in 1..n {
+                    path = path.tangent().line(0.05, tol()).unwrap();
+                }
+                let path = path.tangent().line_to(AtY(to), tol()).unwrap();
+                // Both heights are near zero, so their difference is exact.
+                let x = (to - (far - down)) / slope;
+                let off = (tip(&path).0.x - x).abs();
+                // The legs' own rounding, 300 of 50 mm at most, over the slope.
+                let owed = 1e-15 / slope + 4.0 * ulp(x);
+                assert!(
+                    off <= owed,
+                    "from {far}, {n} legs at {slope}: {off:e} along from its corner"
+                );
+            }
+        }
+    }
+}
+
+/// **A straight run drawn far from the last written number stays
+/// straight**: two legs of 50 mm and one of 5 m, after the way from a far
+/// corner to the origin, validate at every ε.
+#[test]
+fn a_straight_run_far_from_the_written_number_validates() {
+    for k in 0..40 {
+        let far = 600.037 - 0.513 * f64::from(k);
+        for slope in [1e-2, 0.7] {
+            let what = format!("from {far} along {slope}");
+            let closed = start(Point2::new(-far, -far))
+                .toward(1.0, 1.0, tol())
+                .and_then(|p| p.line(far * std::f64::consts::SQRT_2, tol()))
+                .and_then(|p| p.toward(1.0, slope, tol()))
+                .and_then(|p| p.line(0.05, tol()))
+                .and_then(|p| p.tangent().line(0.05, tol()))
+                .and_then(|p| p.tangent().line(5.0, tol()))
+                .and_then(|p| p.toward(0.0, -1.0, tol()))
+                .and_then(|p| p.line_to(AtY(-3.0), tol()))
+                .and_then(|p| p.line_to(Start, tol()))
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
+                .validate(tol())
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        }
+    }
+}
+
 /// **A corner is where its steps put it whatever they pass through.**
 /// Legs along the axes, which round nothing of their own, up and down
 /// through zero by centimetres and by hundreds of metres in turn, and then
@@ -309,7 +371,8 @@ fn many_arcs_far_out_do_not_round_where_they_stand() {
 /// **A swept arc's reach is its chord**, which is what a turn after it
 /// displaces ([`PathError`]'s joint arms), and not its length: after
 /// nearly a whole turn a turn too small to show over the chord is refused,
-/// though over the arc's length or its radius it would show.
+/// though over the arc's length or its radius it would show, and one just
+/// past it is drawn.
 #[test]
 fn a_turn_after_a_nearly_whole_arc_is_read_over_its_chord() {
     let (r, chord) = (100.0, 0.3);
@@ -328,17 +391,23 @@ fn a_turn_after_a_nearly_whole_arc_is_read_over_its_chord() {
             })
             .unwrap()
     };
-    let turn = 0.5 * tol().eps() / chord;
-    let after = |angle: f64| {
+    let after = |angle: f64, over_chord: f64| {
         arc(angle)
-            .turn(turn, tol())
+            .turn(over_chord * tol().k() * tol().eps() / chord, tol())
             .and_then(|p| p.line(200.0, tol()))
     };
-    assert!(after(3.0).is_ok(), "a chord of 200 m shows the turn");
+    let nearly_whole = std::f64::consts::TAU - chord / r;
     assert!(
-        after(std::f64::consts::TAU - chord / r).is_err(),
-        "a chord of 0.3 m does not"
+        after(3.0, 0.05).is_ok(),
+        "a chord of 200 m shows the smallest turn"
     );
+    for (shift, shows) in [(0.05, false), (0.7, false), (1.5, true)] {
+        assert_eq!(
+            after(nearly_whole, shift).is_ok(),
+            shows,
+            "a turn that moves the chord's end {shift} of the band"
+        );
+    }
 }
 
 /// An arc of `angle` radians on radius `r` from `(x, 600)` along `+x`,

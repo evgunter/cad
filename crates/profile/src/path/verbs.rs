@@ -463,8 +463,8 @@ pub(crate) fn via_carrier<T: Decide>(
 
 /// The endpoint-free legs' shared derivation ([`Sweep`] / [`ArcLen`]):
 /// carrier centre from the directed start (as [`radius_carrier`]), the
-/// endpoint by rotating the start about it through the swept angle θ in
-/// the side's travel sense, and the leg's arc — the authored radius,
+/// endpoint from the start by the difference of the two ends' radials, the
+/// swept angle θ apart in the side's travel sense, and the leg's arc — the authored radius,
 /// gated positive, and Δθ = 4·atan(X) with X = tan(θ/4) of the
 /// signed angle, the authored angle's own quarter-tangent. The swept
 /// angle is gated definitely positive (`Gate::PathArcSweep`, on the arc

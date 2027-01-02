@@ -1506,12 +1506,12 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         spec: S,
         tol: Tol,
     ) -> S::Out {
-        let (at, ang) = match self.dep() {
+        let (at, ang) = match self.pose() {
             Ok(v) => v,
             Err(e) => return S::fail(e),
         };
         let side = RaySide {
-            start: SideStart::at_tip(at),
+            start: SideStart::at_tip(at.point()),
             dir: ang,
         };
         if let Err(e) = open_ray(&mut self.core, side, radius, tol) {
@@ -1565,8 +1565,12 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<(), PathError<T>> {
         self.core.arc_leaves_no_bound_arrival()?;
-        let (at, ang) = self.dep()?;
-        let side = spec.side(DirectedPoint { at, dir: ang }, tol)?;
+        let (at, ang) = self.pose()?;
+        let from = DirectedPoint {
+            at: at.point(),
+            dir: ang,
+        };
+        let side = spec.side(from, tol)?;
         open_bound_side(&mut self.core, side, radius, tol)
     }
 
