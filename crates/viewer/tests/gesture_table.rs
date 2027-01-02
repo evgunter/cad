@@ -697,7 +697,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddInstance { .. } => (40, false),
         SessionOp::EditSteps { .. } => (41, false),
         // The same document edit, formed from a click.
-        SessionOp::TakeFaceLoop { .. } => (92, false),
+        SessionOp::TakeFaceLoop { .. } => (94, false),
         // The variable row's other two doors, both document edits
         // and both fenced for `SetVariable`'s reason.
         SessionOp::SetVariableUnit { .. } => (42, false),

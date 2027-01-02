@@ -609,7 +609,10 @@ fn a_block_before_a_faces_loop_leaves_it_undrawn_where_the_run_refused() {
     let mut session = DocSession::inline(drawn.doc, tol);
     session.pump();
     let ran = session.landed_pair().expect("landed");
-    assert!(ran.1.value(drawn.profile).is_none(), "the last circle crosses");
+    assert!(
+        ran.1.value(drawn.profile).is_none(),
+        "the last circle crosses"
+    );
     assert!(ran.1.written(drawn.profile).is_some(), "read all the same");
     let step = program(&session, drawn.profile).ids[1][0];
     let outline = viewer::sketch::face_loop_drawing(ran, (drawn.profile, step), 1.0e-5);
