@@ -2,10 +2,12 @@
 id: four-drawn-booleans-leaves-part-from-their-nominals-with-nothing-open
 kind: issue
 title: Four drawn Booleans' leaves part from their nominal with nothing open, by three readings
-status: dispatched
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2027-01-02
+pr: 12000
 ---
 
 ERROR-DESIGN E6 calls a record that differs with nothing decided the other way a kernel defect, and the drive refuses
@@ -48,9 +50,11 @@ four still parted there, at the nominal and at both ends of the box, and on PR 1
   `a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do` (`crates/sweep/tests/`) holds both scenes. 1860 and 6605
   record as their members do with it too (7,255 and 7,806 verdicts), and have no row of their own.
   PR 11980, reviewed as a single FULL: every curved corner on a plane is read here.
-- **1555, open.** Where an arc's root stands to its own ends (`Span::place_root`, by `curve_face/cross.rs`
-  `place_by_runs`): the member's chord to the end is zero, and the box goes on to the sides and the runs and leaves 233
-  verdicts more. Not shown to be the cause that the die's pip has: its chord stays open.
+- **1555 is cured.** Which side of a run a ring is on (`chord_join::path_ring_side`) is climbed over paths. A member
+  decides by the first. The box leaves that one in band, decides the same side by a later one, and kept the readings of
+  those it passed over. The record holds the side alone now (`RingPathRead::RingSide`), and
+  `a_rings_side_of_a_run_is_one_answer_over_a_box` (`crates/sweep/tests/`) holds it. The end's chord named in the table
+  is only the first reading that differed. Not shown to be the cause that the die's pip has: its chord stays open.
 
 **The class, drawn.** 2,698 further seeds (0 to 8, 2500 to 3783, 5000 to 6404), 1,209 boxes with nothing open, whole
 records against three members each: 2 part, 2843 and 5583, both
