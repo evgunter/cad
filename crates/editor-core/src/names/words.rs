@@ -43,9 +43,9 @@
 //!   as more of it.
 //!
 //! **The full form says two names alike only where they differ in a
-//! node it never says**: a split's, a copy's, a band cut's or a part's
-//! carry, which the wrap's words leave unsaid. Every other difference between two names
-//! is in their words.
+//! node it never says** (a split's, a copy's, a band cut's or a part's
+//! carry, which the wrap's words leave unsaid). Every other difference
+//! between two names is in their words.
 //!
 //! **Which node's output holds the entity is not the name's to say**:
 //! two copies of one body hold names alike, and the sentence that says
@@ -85,8 +85,8 @@ use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
     CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
-    StableName, fragment_tail_start,
+    ProfileEdgeRef, ProfileVertexRef, Qualifier, RegionRef, RimSupport, RoleSeg, SectionCircle,
+    Sense, StableName, fragment_tail_start,
 };
 use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
@@ -988,6 +988,52 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
     }
 }
 
+/// Which region of `feature`'s profile a cap is, after the cap's own
+/// words: ` over loop 1`, the loop that bounds it as the profile pane
+/// numbers it, with the profile as [`piece`] says it, or by the step's
+/// tag where the speaker's document does not hold the step. Nothing
+/// where the profile can have one region only, so that the cap's own
+/// words are enough.
+fn over_region(r: &RegionRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    let one_region = || Sentence::from("");
+    let RegionRef::Drawn { step, member } = r else {
+        // A tube's section, which the kernel builds as one region.
+        return one_region();
+    };
+    let at = by.step(*step);
+    if member.is_empty() && at.is_some_and(crate::spoken::StepAt::in_the_sole_loop) {
+        // The profile writes one loop, and draws it once.
+        return one_region();
+    }
+    let lp = match at {
+        Some(at) => {
+            let own = feature == at.profile() || by.sole_profile(feature) == Some(at.profile());
+            let lp = Sentence::from(match at.loop_() {
+                Some(l) => format!("loop {l}"),
+                None => "the path".to_owned(),
+            });
+            if own {
+                lp
+            } else {
+                sentence!(lp, " in ", by.node(at.profile()))
+            }
+        }
+        None => sentence!(
+            "the loop ",
+            Sentence::from(crate::ByTag::Step(*step)),
+            " opens"
+        ),
+    };
+    if member.is_empty() {
+        sentence!(" over ", lp)
+    } else {
+        sentence!(
+            format_args!(" over member {}'s ", member_values(member)),
+            lp
+        )
+    }
+}
+
 fn run(r: &PieceRun, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
     pieces(r.pieces().iter().map(|e| piece(e, feature, by)))
 }
@@ -1177,7 +1223,10 @@ fn role<'n, 's>(
     let one = |s: Sentence| vec![text(s)];
     match seg {
         RoleSeg::OutputBody => one(Sentence::from("the output body")),
-        RoleSeg::Cap(e) => one(Sentence::from(format!("the {} cap", cap(*e)))),
+        RoleSeg::Cap(e, r) => one(sentence!(
+            format_args!("the {} cap", cap(*e)),
+            over_region(r, f, by)
+        )),
         RoleSeg::Lateral(r) => one(sentence!("the side wall over ", run(r, f, by))),
         RoleSeg::RimEdge(c, r) => one(sentence!(
             format_args!("the {} rim edge over ", cap(*c)),
@@ -1261,7 +1310,10 @@ fn role<'n, 's>(
             format_args!("the {} meridian vertex over ", meridian(*m)),
             vertex(v, f, by)
         )),
-        RoleSeg::RevolveCap(m) => one(Sentence::from(format!("the {} wedge cap", meridian(*m)))),
+        RoleSeg::RevolveCap(m, r) => one(sentence!(
+            format_args!("the {} wedge cap", meridian(*m)),
+            over_region(r, f, by)
+        )),
         RoleSeg::Pole(v) => one(sentence!("the pole over ", vertex(v, f, by))),
         RoleSeg::AxisEdge(r) => one(sentence!("the axis edge over ", run(r, f, by))),
         RoleSeg::Seam { a, b } => vec![
@@ -1471,7 +1523,11 @@ mod tests {
     }
 
     fn cap(end: CapEnd) -> StableName {
-        name(EntityKind::Face, EXTRUDE, vec![RoleSeg::Cap(end)])
+        name(
+            EntityKind::Face,
+            EXTRUDE,
+            vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+        )
     }
 
     fn wall(step: u64) -> StableName {
@@ -1992,7 +2048,10 @@ mod tests {
             name(
                 EntityKind::Face,
                 OP,
-                vec![RoleSeg::Fragment(q), RoleSeg::Cap(CapEnd::End)],
+                vec![
+                    RoleSeg::Fragment(q),
+                    RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
+                ],
             )
         };
         let (first, second) = (

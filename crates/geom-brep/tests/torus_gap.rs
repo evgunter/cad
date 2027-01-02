@@ -485,18 +485,11 @@ fn no_in_band_gap_reads_transverse_on_a_grid_angle() {
 /// `3ε` from a tangency along a whole tube circle.
 #[test]
 fn a_sphere_on_the_core_in_band_escalates_at_the_ssi_door() {
-    use geom_brep::SsiDomain;
     use geom_brep::ssi::{SsiError, TraceDecision};
     let t = torus(p(0.0, 0.0, 0.0), Vec3::unit_z(), 2.0, 0.5);
-    let dom = SsiDomain {
-        center: Point3::origin(),
-        half_extent: 3.0,
-        extent: 5.0,
-        floor_scale: 1.0,
-    };
     let al = core::f64::consts::FRAC_PI_8;
     let s = sphere(p(2.0 * al.cos(), 2.0 * al.sin(), 0.0), 0.5 + 3.0 * eps());
-    let got = geom_brep::ssi::sphere_torus_ssi(&s, &t, dom, band());
+    let got = geom_brep::ssi::sphere_torus_ssi(&s, &t, band());
     assert!(
         matches!(
             got,

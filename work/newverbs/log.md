@@ -729,6 +729,7 @@ found nothing wrong; it goes to its gate. Three things start from it:
   (`newverbs/release-claims`), one full review, letter H. It is dispatched
   before 11414 lands, since the doors' form is settled.
 - 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+- 2026-12-26 — **From IMPORTGATE, a move in `crates/topo/src/offset_derive.rs`**, which your PR 11527 also changes: the body of `plane_spline_root` (its call of `geom_brep::curve_face::cross` and the reading of the windows) goes to `nearest_crossing` in a file of its own, `crates/topo/src/carrier_crossing.rs`, for any surface. `plane_spline_root` keeps its name, its signature and its answers, and nothing else in the file changes. IMPORTGATE merges after your PR. (IMPORTGATE)
 
 **2026-12-26, a body says whether it releases** (PR 11414, on main). Its gate
 was red on main's two source scans and a lint of main's, and on nine of its own
@@ -840,6 +841,7 @@ trips cannot finish at 1.37e-12 in the nightly. Both go back to the author.
 PR 11650 is ready, with its gate running on db980e39e3c.
 - 2026-12-26 — **`a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half` is closed.** A rod and a spring of 20 turns go out to STEP and come back. The causes were in how any long spline body is read, so the mends are in `step-import`, `geom-core` and `geom-brep`, on the ground of IMPORTGATE, CPAIR and ENCL, and each has a note.
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11600, 11577, 10724 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+- 2026-12-27 — **`a-helix-is-meshed-along-its-straight-flank` is closed.** A rod of 20 turns of M6 takes 28,744 triangles at 0.1 mm, where it took 522,002. The means are in `mesh` (`nurbs_cert::Lean`) and `geom` (`screw_fit::StraightWall`), on TESSLANE's ground, with a note there. The units that put a shank or a chamfer beside a thread add a row that the two close.
 
 **2026-12-27, a release proved by parting shadows** (PR 11650, on main,
 a15d4b1d5c3, gate green). The row stays open for what is left: parts rounded at
@@ -925,3 +927,21 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 (BOXFINISH orchestrator)
 
 - 2027-01-02: work taken up again after the pause. The last gate of PR 10225 had no red of its own. The track is split (work/README.md, Track size; asked for in the note of 2026-12-28): DEMOULD, FINETHREAD and LETTERING take what was not begun, and NEWVERBS keeps the rows in flight.
+
+- 2027-01-02: PR 11890 merged: two faces that lean one way are parted by the sides of their shadows, where the outline is not convex. Its last reread found nothing false. `a_triangle_with_its_middles_on_chords_is_covered` stays green with the old reading of an arc's turn, with the disc in 4 pieces or in 8, and `a_place_on_a_chord_is_read_as_any_other` is the row that holds it. Kernel gate green at the three tolerances; its two reds were two bystanders a hair over the time bar. PR 12415 merged (the split). PR 12418 opened: a document claims release and least draft.
+
+- 2027-01-02: PR 10225 merged at c5c8eaa1622: a profile may bound several regions. Merged on a compile of the whole workspace and both demos, the regions rows and the conflicted editor-core files at the three tolerances, and a last gate with no red of its own; four digest pins and two viewer suites were rerunning. PR 11924 has its fixes and is in its gate; PR 11897 has one red of its own.
+
+- 2027-01-02: PR 11924 merged: a thread is meshed along its straight flank (a square-wire spring goes from 210,038 triangles to 15,518 at 1 mm). Its gate's three reds are on main: clippy in `a_thin_loop_is_one_branch.rs`, the collapsed-class digests, the bearing plate. Cutting a thread at 1e-6 is over ten times slower than on 12-27, filed P1 in FINETHREAD.
+
+- 2027-01-02: **PR 12428, the crest as a true cylinder (`a-side-along-the-axis-draws-a-cylinder`), is letter H and goes to a dual review**, as a concurrent pair: it changes how a point is read against every cylinder face and how every spline edge's length is bounded, and a wrong answer there would be silent. Frozen head 17bc5d88db5; the author's suites on it run beside the reviews. Its words in `[sweep.screw]` land with the code: the principle there is that a wall is certified and cannot stray from its helix, and a wall that is exactly a cylinder meets it, so "a fit" was the means.
+
+- 2027-01-02: PR 12418 (a document claims release and least draft) goes to one full review on e06df24a1ca. Single, since the verdicts are the kernel's, reviewed with PRs 11414 and 11890, and this unit carries them to the document, Python and the viewer.
+
+- 2027-01-02: PR 11897 merged at 5a83828b1ba: a screw sweep defines the axis it turns about, so a thread is mated by it. `[operations]` says so, with the code. Not rerun after its last merge of main: Python and the viewer, which the closure run covers.
+
+- 2027-01-02: merging PR 11897 cancelled its gate, so the line above is wrong on one point: Python and the viewer are run by its lane on main at 022a13ff2f9, and not by a hosted run.
+
+- 2027-01-02: PR 12432 (a thread's size and its table as values, part 1) goes to one full review on 5d652b3520d. Single: it follows `[variables.threads]`, which Ev decided, in the shape of the variables beside it.
+
+- 2027-01-02: the self-crossing check of a thread is built in EMBEDGATE's draft PR 12202, and their track is paused: our row is parked on it, and they have a note. I had sent a lane to measure it without looking for an open PR; look for one before a dispatch on shared ground. The lane takes the slow cut at 1e-6 instead (row back from FINETHREAD).

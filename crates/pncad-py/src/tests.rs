@@ -183,7 +183,11 @@ fn var_kind_tags_are_stable() {
             VarKind::Vertex,
             VarKind::Faces,
             VarKind::Edges,
+            VarKind::ThreadTable,
+            VarKind::ThreadSize,
             VarKind::Space,
+            VarKind::Text,
+            VarKind::Font,
         ]
         .map(var_kind_tag),
         [
@@ -204,14 +208,19 @@ fn var_kind_tags_are_stable() {
             "vertex",
             "faces",
             "edges",
-            "space"
+            "thread_table",
+            "thread_size",
+            "space",
+            "text",
+            "font"
         ]
     );
 }
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`, a value claim's bound's `number`.
+/// clearance seat's `cleared`, a least draft's faces' `leaning`, a value
+/// claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -228,6 +237,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Leaning), "leaning");
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
@@ -364,6 +374,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Mc => "McRefusal",
             ErrorClass::Range => "RangeRefusal",
             ErrorClass::StepHandle => "StepHandleError",
+            ErrorClass::Tolerance => "ToleranceError",
         }
     }
     for class in [
@@ -406,6 +417,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Mc,
         ErrorClass::Range,
         ErrorClass::StepHandle,
+        ErrorClass::Tolerance,
     ] {
         assert_eq!(class.class_name(), expected(class));
     }
@@ -2361,6 +2373,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         Draft => "draft",
         DraftLaneUnsupported => "draft_lane_unsupported",
+        LeastDraft => "least_draft",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
@@ -2465,6 +2478,20 @@ fn inner_arm_tags_are_stable() {
             site: Box::default(),
         }),
         ("draft", Some("no_walls"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::LeastDraft {
+            error: Box::new(pncad::document::LeastDraftRefusal::NoFaces),
+        }),
+        ("least_draft", Some("no_faces"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::LeastDraft {
+            error: Box::new(pncad::document::LeastDraftRefusal::Angle(
+                pncad::topo::AskedDraft { angle: 2.0 }
+            )),
+        }),
+        ("least_draft", Some("angle"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),
@@ -2873,7 +2900,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             var: spv(),
             node: sp(1),
             declared: pncad::document::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         },
         &["node", "param", "expected", "found"],
     );
@@ -2895,6 +2922,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(&E::VarNameUnchanged { var: spv() }, &["param"]);
     carries(&E::AnonymousVarUnread { var: spv() }, &["param"]);
     carries(&E::SharedVarNeedsName { var: spv() }, &["param"]);
+    carries(&E::ThreadsUnnamed { var: spv() }, &["param"]);
     carries(&E::DeleteAnonymousVar { var: spv() }, &["param"]);
     carries(
         &E::SlotUnknownVarName {
@@ -4675,13 +4703,13 @@ fn the_edit_and_snapshot_maps_agree_on_the_var_read_words() {
                 var: var(),
                 node: spoken.clone(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
             SnapshotError::PayloadVarKind {
                 node: spoken.clone(),
                 var: var(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
         ),
     ];
@@ -5935,7 +5963,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 36,
+        literals: 37,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
             holds: "the 37 class names, against a SECOND exhaustive match, so a new \
@@ -6076,18 +6104,18 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 4,
+        literals: 5,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own five words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 18,
+        literals: 22,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the twenty-two words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

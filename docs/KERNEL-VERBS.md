@@ -23,6 +23,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Loft to a point** | a loft's section is a profile, and a point is not one. Two cases need no loft: over a circle it is a cone, over a polygon a pyramid | revolve; planes |
+| **Loft between sections of several regions** | nothing says which region of one section goes with which of the next, so it refuses. Extrude, revolve and the path sweep take several | loft each region alone, and unite |
 | **Rib, text** | nothing but the work | profiles and patterns |
 
 ## Limits of the operations it has
@@ -57,14 +58,15 @@ refuses some lofts that would be valid. More stations cure the first.
 
 **Spheroids.** An ellipse arc centred on the axis, with one of its own
 axes along it, revolves to a spheroid. The lily's bud is built from one
-(`demos/tour/src/lily.rs`). Still missing are:
+(`demos/tour/src/lily.rs`). A plane that crosses one cuts it, whichever way
+it leans, and a plane-faced body combines with it under every operation.
+Still missing are:
 
-- a plane's cut
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
+- a plane that only touches one, and a flat face's edge that nicks its
+  wall
+  (`work/ovoid/a-spheroid-meets-a-plane-wherever-a-sphere-does.md`);
 - an offset (so a shell), a blend, and a section with a curved face
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
-- the volume and area of a face with a hole
-  (`work/ovoid/a-spheroid-face-with-a-hole-has-no-measure.md`);
 - reading one back from STEP, which export writes
   (`work/exch/a-surface-of-revolution-is-refused-at-import.md`);
 - the wall of an ellipse arc that is no spheroid: revolved off the axis

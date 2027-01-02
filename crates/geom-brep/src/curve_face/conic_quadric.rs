@@ -1,14 +1,14 @@
 //! **The conic × quadric root door**: the certified crossings and touches of a
-//! CIRCLE or ELLIPSE carrier with a sphere, a cylinder wall or a cone.
+//! CIRCLE or ELLIPSE carrier with a sphere, a spheroid, a cylinder wall or a
+//! cone.
 //!
 //! A conic's point is of degree one in `cos θ` and `sin θ`, so the implicit of
-//! any of the three, a quadric, is of degree two along it, and there are at most
+//! any of them, a quadric, is of degree two along it, and there are at most
 //! four crossings per turn. What a band decides is a distance. Against a sphere
 //! or a round wall the door reads that distance itself (the next section);
-//! against a cone it reads the quadric, from its one home
-//! ([`crate::conic_cone_form`]), by the shared root cores
-//! ([`super::circle_roots`]), and a carrier through the apex in closed form
-//! ("Through the apex" below).
+//! against a cone or a spheroid it reads the quadric ([`form_against`]) by the
+//! shared root cores ([`super::circle_roots`]), and a carrier through a cone's
+//! apex in closed form ("Through the apex" below).
 //!
 //! An in-band sign refuses as the surface's arm of
 //! [`ConicQuadricRefusal`] ([`ConicQuadricRefusal::Sphere`],
@@ -29,7 +29,7 @@
 //! are read alike, a conic has as many touches as it has near points that
 //! graze, and a touch stands beside the conic's other meetings.
 //!
-//! # Against a cone: two arms, by the second harmonic
+//! # Against a cone or a spheroid: two arms, by the second harmonic
 //!
 //! `EdgeFacePose::SecondHarmonic` decides `A₂`, the second harmonic's
 //! amplitude in the form's units ([`geom::ConicPoly::split_second`]).
@@ -89,6 +89,22 @@
 //!
 //! The roots are the double cone's. Which of them a cone FACE holds — the
 //! nappe it lies on, then its trim — is the caller's question.
+//!
+//! # Against a spheroid
+//!
+//! [`geom::ToSphere`] maps a spheroid onto the sphere of its lesser radius
+//! and the conic onto one run at its own parameter, so the residual is that
+//! sphere's of the image, of degree two ([`crate::conic_spheroid_form`]),
+//! and it is read by the two arms above. The image's distance from its sphere
+//! is not the conic's from the spheroid, so nothing but a clear margin is read
+//! off it. The map draws points together, so as on a
+//! cone the form is at most the distance: a definite sign is the distance's
+//! and a clear margin is a lower bound on it. It may fall short by the ratio
+//! of the radii, the form's floor, so a carrier read on the image is on the
+//! spheroid, and an extreme of the form is a graze of it, once it reads so
+//! through the floor too (`EdgeFacePose::ConeOnSurface`,
+//! `EdgeFacePose::ConeGraze`). The walk is a sphere's of the image
+//! ([`crate::conic_distance`]).
 //!
 //! # Through the apex
 //!
@@ -219,7 +235,7 @@ const LADDER_ROWS: HalfAngleRows<crate::curve_face::conic_quadric::ConicQuadricR
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
 pub(super) const DESYNC: &str = "the conic × quadric door was handed a carrier that is not a \
-     circle or an ellipse or a surface that is not a sphere, a cylinder or a cone";
+     circle or an ellipse or a surface that is not a sphere, a spheroid, a cylinder or a cone";
 
 /// **Why `conic_quadric_roots` (the door rows' reader) refused**: the surface's arm and the
 /// classifying sign it read in the band's escalation gap, or a kernel
@@ -346,9 +362,9 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 /// conic from what its pose computed. On a sphere or a wall, the walk on the
 /// conic's distance read past its refusals ([`crate::conic_distance`]), each
 /// window of a round one settled where the distance turns once over it
-/// ([`settled`]). On a cone, by its lane: a first harmonic placed between its
+/// ([`settled`]). On a cone or a spheroid, by its lane: a first harmonic placed between its
 /// two extremes ([`super::circle_roots::roots_between_extremes`]), and any other
-/// by the cone's ladder. On a cone every root's
+/// by the cone's ladder, or by the walk of the spheroid's image. On a cone every root's
 /// distance from the apex is decided after ([`off_the_apex`]): a root at
 /// the apex refuses the whole span.
 ///
@@ -487,6 +503,28 @@ fn ladder_frame<T: Decide>(
         speed_lo: conic.speed_lo(),
         lever: T::from_f64(2.0) * conic.speed_lo(),
         noise,
+    }
+}
+
+/// **The quadric form that the shared root cores read along `conic`**: a cone's
+/// ([`cone_form`]), and a spheroid's ([`crate::conic_spheroid_form`]). Each is
+/// at most the distance, and falls short of it by its floor. `None` for a
+/// surface of another kind, a sphere and a round wall among them, which are read
+/// by the distance itself.
+pub(crate) fn form_against<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    surface: &geom::Surface<T>,
+) -> Option<crate::ConicForm<T>> {
+    match *surface {
+        geom::Surface::Cone(cone) => {
+            let at = (cone.apex(), cone.axis_unit(), cone.slope());
+            Some(cone_form(conic, at))
+        }
+        geom::Surface::Spheroid { frame, radii } => {
+            let about = (frame.origin(), frame.axis_unit());
+            Some(crate::conic_spheroid_form(conic, about, radii))
+        }
+        _ => None,
     }
 }
 

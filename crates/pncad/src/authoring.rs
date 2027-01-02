@@ -156,7 +156,7 @@ pub fn v3<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 /// use geom_core::Tol;
 /// use pncad::prelude::*;
 ///
-/// let tol = Tol::witness();
+/// let tol = Tol::try_witness()?;
 /// let square: ConstructedLoop<f64> =
 ///     polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], tol)?;
 /// assert_eq!(square.vertices().len(), 4);
@@ -213,19 +213,19 @@ pub fn polygon<T: Decide>(
 /// use geom_core::Tol;
 /// use pncad::prelude::*;
 ///
-/// let tol = Tol::witness();
+/// let tol = Tol::try_witness()?;
 /// let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
 ///     .line_to(p2(1.0, 0.0), tol)?
 ///     .line_to(p2(1.0, 1.0), tol)?
 ///     .line_to(p2(0.0, 1.0), tol)?
 ///     .line_to(Start, tol)?;
 /// let profile = validated(SketchPlane::<f64>::xy(), vec![square.into()], tol)?;
-/// assert_eq!(profile.loops().len(), 1);
+/// assert_eq!(profile.regions().len(), 1);
 ///
 /// // No loops is the empty region: it validates, and what sweeps it
 /// // refuses with a typed error at its own door.
 /// let empty = validated(SketchPlane::<f64>::xy(), vec![], tol)?;
-/// assert!(empty.loops().is_empty());
+/// assert!(empty.regions().is_empty());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn validated<T: geom::StoresFoot>(

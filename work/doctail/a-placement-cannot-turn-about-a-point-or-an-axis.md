@@ -1,7 +1,7 @@
 ---
 id: a-placement-cannot-turn-about-a-point-or-an-axis
 kind: issue
-title: An instance's values cannot turn a copy about a pivot point or an axis pose, so the tour spells the turntable as trig
+title: A copy seated by a mate cannot be turned about its seat by one relative angle, since a value beside the mate is a heading on the target's axes
 status: open
 opened: 2026-10-02
 priority: P3
@@ -66,3 +66,28 @@ Moved from WIREHOLD to DOCTAIL on 2026-11-20, by `git mv`, when WIREHOLD merged 
 `Node::Datum` did not retire: it landed on 2026-11-22 (D10 `[placement.datums]`, `formwords/datum`), as a placement whose source is nothing. PR 8979 re-checked whether the tour's turntable should be a datum, with the parts seated on it.
 
 It does not help. A datum's values chart on its target space's axes, and so do the values of every copy mated to it (D10 `[placement.datums]`: "its values chart the rest on the target space's axes"). If the near post were seated on a turntable datum spun by `swing` about the pivot, its own slides and spin would still be measured on the world's axes. Each bundle would still carry `swung`'s trig, and the datum would add a node without removing a formula. The pivot half of this row stands as the 2026-11-01 section states it. PR 8979 put the tour's datum on the bracket's trim plane instead.
+
+## The tour turns about a pivot without trigonometry (2026-12-26, PR 11609)
+
+`Coord::SpinAbout` spins a copy about an `Axis` read in the target space,
+so the pivot half has a spelling too:
+
+- **The turntable.** The bench is built square in a space of its own, and
+  one placement of its `⊔` in the world is spun by `swing` about the `z` of
+  a datum at the pivot. The 2026-12-11 section is right that a datum does
+  not help parts mated straight into the world, whose values stay on the
+  world's axes. It is the space of its own that does it.
+- **A joint in a chain.** Each link's joint is mated point on point to
+  its parent's far end and spun by `Coord::Spin` about the world's `z`. No
+  sine or cosine, but the value is the link's heading, the sum of every
+  joint before it.
+
+What is still not said well is a copy seated on its parent and turned about
+the seat by one RELATIVE angle. A value beside the mate is a heading on the
+target's axes, and `SpinAbout` beside a frame mate is refused, since the
+mate leaves no turn. It can be said by turning a frame that the mate reads
+(`PoseDef::Spin`), which builds the same chain and certifies worse
+(measured in
+`work/demos/chain-links-are-placed-by-written-out-kinematics.md`). Whether
+that is worth a door is this row's question, and DOCTAIL's to answer or to
+close.

@@ -341,9 +341,8 @@ fn closed_form_lies<T: Decide>(
         geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } => {
             pose::on_round_the_turn_as(WithinBandRead::Constant, &conic, surface, band)
         }
-        &geom::Surface::Cone(cone) => {
-            let at = (cone.apex(), cone.axis_unit(), cone.slope());
-            let h = crate::curve_face::conic_quadric::cone_form(&conic, at);
+        geom::Surface::Cone(_) | geom::Surface::Spheroid { .. } => {
+            let h = crate::curve_face::conic_quadric::form_against(&conic, surface)?;
             let first = pose::lane_first_as(WithinBandRead::SecondHarmonic, &h, band)
                 .ok()
                 .flatten()?;
@@ -888,8 +887,10 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 ///   over it outside;
 /// - **torus**: the same in the distance from the core circle, at the tube
 ///   radius. (A meridian's deviation is a distance.)
-/// - **spheroid, spindle**: no closed form reads it, so the enclosure
-///   alone.
+/// - **spheroid**: a sphere's of the lesser radius, of the image there, over
+///   the least that the map draws a length by
+///   ([`crate::implicit`]'s `conic_spheroid_form`);
+/// - **spindle**: no closed form reads it, so the enclosure alone.
 ///
 /// The answer does not say which stage gave it, so the wider is returned:
 /// the metres a residual within `zero` allows

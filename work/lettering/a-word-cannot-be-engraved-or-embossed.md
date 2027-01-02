@@ -11,8 +11,9 @@ blocked_on: [a-letter-of-curves-is-drawn-as-its-font-states-it, the-viewer-write
 ---
 
 There is no text verb. A label is made by drawing each letter's outline
-by hand and extruding and cutting it separately, as the tour's tilted cut
-does for C, U and T (`demos/tour/src/curvedcut.rs`).
+by hand, as the tour's tilted cut does for C, U and T
+(`demos/tour/src/curvedcut.rs`), though the word is one profile, extruded
+once and cut once.
 
 The design is settled (PR 10202): `docs/DESIGN.md` `[variables.text]` and
 `[variables.elsewhere]`, and the profile README's V4.
@@ -27,6 +28,7 @@ The design is settled (PR 10202): `docs/DESIGN.md` `[variables.text]` and
 | `the-viewer-writes-text-in-a-sketch` | the sketch's text |
 | `a-document-reads-a-font-from-another-document-that-it-pins` | the sketch's text |
 | `a-letter-of-curves-is-drawn-as-its-font-states-it` | the sketch's text and the next two |
+| `a-persons-own-font-comes-in-cut-down-to-its-characters` | a letter of curves |
 | `a-profile-holds-a-spline-segment-and-validates-it` | PLANAR's pair reader |
 | `a-spline-segment-extrudes-to-its-exact-wall` | the segment |
 

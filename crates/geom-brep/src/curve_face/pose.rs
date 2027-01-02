@@ -83,7 +83,8 @@ geom_core::decisions! {
         Disc,
         /// A line climbs steeper or shallower than the cone.
         ConeLead,
-        /// A line lies on the cone over its span.
+        /// A line lies on the cone over its span; or a conic on the cone or
+        /// the spheroid, its residual over the floor.
         ConeOnSurface,
         /// A line passes through the cone's apex.
         ConeApex,
@@ -91,7 +92,8 @@ geom_core::decisions! {
         ConeApexSpread,
         /// How deep a line's vertex sits in the cone.
         ConeDepth,
-        /// A line touches the cone at its vertex.
+        /// A line touches the cone at its vertex; or a conic the cone or the
+        /// spheroid at an extreme, its residual over the floor.
         ConeGraze,
         /// A line touches the spheroid at its vertex.
         SpheroidGraze,
@@ -891,6 +893,14 @@ pub(super) fn culled<T: Decide>(
     let (g, lipschitz) = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
             ((m - frame.origin()).norm() - radius.get(), T::one())
+        }
+        // The image's distance from its sphere, at most the point's.
+        geom::Surface::Spheroid { frame, radii } => {
+            let onto = geom::ToSphere::of(frame, radii);
+            (
+                onto.vector(m - onto.centre()).norm() - onto.radius(),
+                T::one(),
+            )
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
@@ -2728,9 +2738,9 @@ pub(super) fn ladder<T: Real>() -> Pose<T> {
 }
 
 /// **The conic × quadric arm** ([`Door::ConicQuadric`]): against a sphere or
-/// a round wall the conic's distance ([`conic_round`]), and against a cone its
-/// apex first, whole, then the lane choice and the zero lane's rungs
-/// (`super::conic_quadric`'s module docs). An elliptic cylinder has a reading
+/// a round wall the conic's distance ([`conic_round`]), and against a cone or a
+/// spheroid the lane choice and the zero lane's rungs
+/// (`super::conic_quadric`'s module docs), a cone's apex read first, whole. An elliptic cylinder has a reading
 /// of its own ([`super::conic_elliptic`]).
 fn conic_quadric<T: ScalarLanes>(
     span: &Span<'_, T>,
@@ -2751,6 +2761,10 @@ fn conic_quadric<T: ScalarLanes>(
             if let Some(through) = conic_apex(span, &conic, at, &h, band)? {
                 return Ok(through);
             }
+            lane(span, on, &conic, surface, &h, band)
+        }
+        geom::Surface::Spheroid { .. } => {
+            let h = door::form_against(&conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))?;
             lane(span, on, &conic, surface, &h, band)
         }
         _ => Ok(conic_round(span, &conic, surface, band)?),
@@ -2830,25 +2844,26 @@ fn lane_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
     lo.error.max(hi.error) + rest
 }
 
-/// **The noise the conic × cone arm's meter reads** (`EdgeFacePose::Noise`)
-/// for `span` against `surface`, computed as the arm computes it
-/// ([`lane_noise`]): a bound on the error of the cone's form, in metres, at
-/// every point of the carrier. `None` where the carrier is not a conic or the
-/// surface is not a cone. A reader of a refusal by that meter compares a
+/// **The noise that the meter reads of a conic's form against a cone or a
+/// spheroid** (`EdgeFacePose::Noise`) for `span` against `surface`, computed as
+/// the arm computes it ([`lane_noise`]): a bound on the error of the form, in
+/// metres, at every point of the carrier; on a spheroid over its floor. `None`
+/// where the carrier is not a conic or the surface is neither. A reader of a refusal by that meter compares a
 /// residual with this, never with the band alone: past it, the residual's sign
 /// is the representation's, not its noise.
 #[must_use]
-pub fn conic_cone_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
+pub fn conic_form_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
     let conic = span.carrier().conic()?;
-    let &geom::Surface::Cone(cone) = surface else {
-        return None;
-    };
-    let at = (cone.apex(), cone.axis_unit(), cone.slope());
-    Some(lane_noise(&super::conic_quadric::cone_form(&conic, at)))
+    let h = super::conic_quadric::form_against(&conic, surface)?;
+    let noise = lane_noise(&h);
+    Some(match surface {
+        geom::Surface::Spheroid { .. } => noise / h.floor,
+        _ => noise,
+    })
 }
 
-/// **The lane choice against a cone** (`[verdicts.consumers]`, C5's conic ×
-/// quadric rule): `A₂ = |(c₂, s₂)|` in the zero band takes the first-harmonic
+/// **The lane choice against a cone or a spheroid** (`[verdicts.consumers]`,
+/// C5's conic × quadric rule): `A₂ = |(c₂, s₂)|` in the zero band takes the first-harmonic
 /// lane, with `A₂` charged to the extremes' noise; definite takes the
 /// ladder, `Lies` excluded by it; in the gap takes the ladder once
 /// the within-band reader has excluded `Lies` ([`unless_lies`]). It
