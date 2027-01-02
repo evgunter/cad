@@ -8915,7 +8915,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
     let mut unmeasured = Vec::new();
     let mut parts = Vec::new();
     for (_, faces) in &subjects {
-        match crate::props::SignCertificate::at_round_zero_over(
+        match crate::props::SignCertificate::first_read_over(
             entered,
             faces,
             band,

@@ -145,8 +145,7 @@ fn hand_built(
         carrier,
         pcurve,
         crate::ssi::certify::SsiCertificate {
-            samples: 0,
-            on_locus_max: 0.0,
+            on_locus: None,
             hull_sup,
             tube: SsiTube::Chart {
                 rung,

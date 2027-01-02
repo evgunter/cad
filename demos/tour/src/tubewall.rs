@@ -95,7 +95,8 @@ use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::sweep::{CavityOrigin, TubeWindow, tube_along_arc, tube_along_arc_hollow};
 use pncad::topo::Body;
 
-use crate::world::{evaluated, held_of, set_in_world, turn};
+use crate::booleans::measured;
+use crate::world::{body_of, evaluated, set_in_world, turn};
 use crate::{SceneBody, TourStop, View};
 
 // The spine, the window, the outer radius and the chord budget are
@@ -164,7 +165,7 @@ fn recipe_elbow(tol: Tol) -> Result<pncad::topo::AtRestBody<f64>, Box<dyn Error>
     let back = vec![(Coord::spin(TargetAxis::X), turn(4, true))];
     let placed = set_in_world(&mut rec, tube, back)?;
     let ev = evaluated(rec.doc(), tol);
-    Ok(held_of(&ev, placed, tol).at_f64().clone())
+    Ok(body_of(&ev, placed, tol))
 }
 
 /// Every torus wall's stored minor radius, as the body holds it.
@@ -271,23 +272,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let area = PI * (OUTER * OUTER - INNER * INNER);
     let v_elbow = theta * R * area;
     let a_elbow = theta * R * 2.0 * PI * (OUTER + INNER) + 2.0 * area;
-    let props = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&elbow.body, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("mass properties");
+    let props = measured(&elbow.body);
     assert!(
-        ((props.enclosure.volume - v_elbow) / v_elbow).abs() < 1e-12,
+        ((props.volume - v_elbow) / v_elbow).abs() < 1e-12,
         "elbow V = {} vs the Pappus form {v_elbow}",
-        props.enclosure.volume
+        props.volume
     );
     assert!(
-        ((props.enclosure.surface_area - a_elbow) / a_elbow).abs() < 1e-12,
+        ((props.surface_area - a_elbow) / a_elbow).abs() < 1e-12,
         "elbow A = {} vs the closed form {a_elbow}",
-        props.enclosure.surface_area
+        props.surface_area
     );
-    assert_eq!(props.enclosure.volume_pad, 0.0, "closed forms need no pad");
+    assert_eq!(props.volume_pad, 0.0, "closed forms need no pad");
 
     // The elbow is hollow as a NUMBER: the solid tube of the same
     // window over the same spine is heavier by exactly the bore, which
@@ -306,17 +302,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     )
     .expect("the solid elbow builds")
     .body;
-    let solid_props = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&solid, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("mass properties");
+    let solid_props = measured(&solid);
     let bore = theta * R * PI * INNER * INNER;
     assert!(
-        ((solid_props.enclosure.volume - props.enclosure.volume - bore) / bore).abs() < 1e-12,
+        ((solid_props.volume - props.volume - bore) / bore).abs() < 1e-12,
         "the bore is {}, closed form {bore}",
-        solid_props.enclosure.volume - props.enclosure.volume
+        solid_props.volume - props.volume
     );
 
     // Finding 2, executed: the outer walls are the SOLID door's own
@@ -398,15 +389,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             "the placed recipe elbow's corner {got:?} stands where the door's {want:?} does"
         );
     }
-    let twin_props =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&twin, tol), tol, crate::printed())
-            .expect("mass properties");
+    let twin_props = measured(&twin);
     assert_eq!(
-        (
-            twin_props.enclosure.volume,
-            twin_props.enclosure.surface_area
-        ),
-        (props.enclosure.volume, props.enclosure.surface_area),
+        (twin_props.volume, twin_props.surface_area),
+        (props.volume, props.surface_area),
         "the recipe and the door build one solid: V and A equal to the bit"
     );
 
@@ -452,7 +438,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              the same census, the same stored bits, the same triangle counts on its \
              outer walls, inner walls and caps, the same corners, and V and A equal to \
              the bit",
-            props.enclosure.volume, props.enclosure.surface_area
+            props.volume, props.surface_area
         )),
         // `tube`'s camera: the ring lies in the world XZ plane (its
         // axis is +y), and 18 degrees off +y is where the window reads
@@ -464,10 +450,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: 72.0,
             up: 'z',
         },
-        bodies: vec![SceneBody::plain(
+        bodies: vec![SceneBody::finished(
             "hollowelbow",
             [0.72, 0.55, 0.38],
-            elbow.body.into_body(),
+            elbow.body,
         )],
     });
 
@@ -492,34 +478,27 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     // The torus closed forms — outer minus bore, and an area that
     // counts the inner wall.
-    // Finished once: the props and the shell roles below both read it.
-    let torus_at_rest = crate::booleans::at_rest(&torus.body, tol);
-    let props_t = pncad::topo::mass_properties(&torus_at_rest, tol, crate::printed())
-        .expect("mass properties");
+    let props_t = measured(&torus.body);
     let v_solid_t = 2.0 * PI * PI * R * OUTER * OUTER;
     let v_want = 2.0 * PI * PI * R * (OUTER * OUTER - INNER * INNER);
     let a_want = 4.0 * PI * PI * R * (OUTER + INNER);
     assert!(
-        ((props_t.enclosure.volume - v_want) / v_want).abs() < 1e-12,
+        ((props_t.volume - v_want) / v_want).abs() < 1e-12,
         "torus V = {} vs the closed form {v_want}",
-        props_t.enclosure.volume
+        props_t.volume
     );
     assert!(
-        ((props_t.enclosure.surface_area - a_want) / a_want).abs() < 1e-12,
+        ((props_t.surface_area - a_want) / a_want).abs() < 1e-12,
         "torus A = {} vs the closed form {a_want}",
-        props_t.enclosure.surface_area
+        props_t.surface_area
     );
-    assert_eq!(
-        props_t.enclosure.volume_pad, 0.0,
-        "closed forms need no pad"
-    );
+    assert_eq!(props_t.volume_pad, 0.0, "closed forms need no pad");
 
     // The cavity's own capacity, asked for directly (the hollow ring's
     // finding 2, on this door's shape): the `Void`-role shell IS the
     // named cavity, and its signed volume is the bore's closed form
     // negated by the orientation convention.
-    let classes =
-        pncad::topo::classify_shells(&torus_at_rest, tol).expect("per-shell classification");
+    let classes = pncad::topo::classify_shells(&torus.body, tol).expect("per-shell classification");
     let voids: Vec<_> = classes
         .iter()
         .filter(|c| c.role == pncad::topo::ShellRole::Void)
@@ -578,8 +557,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              with {} cavity and V = {:.9} m³. δ = {DELTA_TORUS} rather than the elbow's \
              {DELTA_ELBOW}: the full period sweeps 2π of spine where the window sweeps \
              {theta}, so the same chord budget would cost 4.2x the mesh",
-            props_t.enclosure.volume,
-            props_t.enclosure.surface_area,
+            props_t.volume,
+            props_t.surface_area,
             voids[0].enclosure.volume,
             trip.voids,
             trip.volume
@@ -593,8 +572,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("hollowtorus", [0.52, 0.60, 0.78], torus.body.into_body())
-                .transparent(45),
+            SceneBody::finished("hollowtorus", [0.52, 0.60, 0.78], torus.body).transparent(45),
         ],
     });
 
