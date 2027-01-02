@@ -1,0 +1,151 @@
+diff --git a/crates/geom-brep/Cargo.toml b/crates/geom-brep/Cargo.toml
+index 69ddfaef699..c51edf92c81 100644
+--- a/crates/geom-brep/Cargo.toml
++++ b/crates/geom-brep/Cargo.toml
+@@ -80,3 +80,7 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "n9rows"
++path = "tests/n9rows.rs"
+diff --git a/crates/geom-brep/src/conic_distance.rs b/crates/geom-brep/src/conic_distance.rs
+index 74b62f5fa90..b93a78891e5 100644
+--- a/crates/geom-brep/src/conic_distance.rs
++++ b/crates/geom-brep/src/conic_distance.rs
+@@ -339,7 +339,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
+         (
+             self.surface
+                 .mapped(self.conic.point_at(theta) - self.surface.anchor()),
+-            self.surface.mapped(self.conic.derivative_at(theta)),
++            if geom_core::n9("J") { self.conic.derivative_at(theta) } else { self.surface.mapped(self.conic.derivative_at(theta)) },
+             self.surface.mapped(self.conic.second_derivative_at(theta)),
+         )
+     }
+diff --git a/crates/geom-brep/src/curvature_arm.rs b/crates/geom-brep/src/curvature_arm.rs
+index 36c3e78c4bb..26c68e616bd 100644
+--- a/crates/geom-brep/src/curvature_arm.rs
++++ b/crates/geom-brep/src/curvature_arm.rs
+@@ -151,6 +151,7 @@ pub fn spheroid_radius_beside<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T
+     let w = (a2 + (c2 - a2) * (parallel_radius(s, p) / a).powi(2)).sqrt();
+     let rate = ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a);
+     let near = (w.powi(3) / (a * c) * T::from_f64(8.0 / 27.0)).min(w / (T::from_f64(2.0) * rate));
++    if geom_core::n9("W") { return Some(radii.least_curvature_radius()); }
+     Some(near.max(radii.least_curvature_radius()))
+ }
+ 
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index aee5cb818fd..c7dd5a7191a 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -2860,7 +2860,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
+         }
+         (_, geom::Surface::Spheroid { .. }) => {
+             let ladder = door::quadric_ladder(&conic, surface)?;
+-            Some(lane_noise(&ladder.h) / ladder.h.floor)
++            Some(if geom_core::n9("N") { lane_noise(&ladder.h) } else { lane_noise(&ladder.h) / ladder.h.floor })
+         }
+         _ => None,
+     }
+diff --git a/crates/geom-brep/src/implicit.rs b/crates/geom-brep/src/implicit.rs
+index 702f616edad..873d9769894 100644
+--- a/crates/geom-brep/src/implicit.rs
++++ b/crates/geom-brep/src/implicit.rs
+@@ -957,7 +957,7 @@ pub fn conic_spheroid_form<T: Real>(
+     radii: geom::SpheroidRadii<T>,
+ ) -> ConicForm<T> {
+     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+-    let per = T::from_f64(2.0) * a * (a / radii.least());
++    let per = T::from_f64(2.0) * a * if geom_core::n9("P") { T::one() } else { a / radii.least() };
+     let position = conic.position();
+     let across = position.squared_distance(centre, Some(axis));
+     let along = position.height(centre, axis.get()).square();
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 95fc7cc875a..300b846c348 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -134,3 +134,9 @@ pub use tolerance::{
+ };
+ pub use value_view::{OverScalar, ValueView};
+ pub use work::{WorkAllowance, WorkNeed};
++
++/// n9's mutant switch.
++#[allow(missing_docs)]
++pub fn n9(m: &str) -> bool {
++    std::env::var("N9").is_ok_and(|v| v == m)
++}
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 5a9cd73270b..62d54c2b308 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "n9rows"
++path = "tests/a_spheroid_is_cut_aslant_by_a_plane_face.rs"
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 5603091c97b..b029c51dc13 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -9769,7 +9769,7 @@ fn plane_cut_of_spheroid<T: Decide>(
+     let onto = geom::ToSphere::of(frame, radii);
+     let image = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+         onto.point(plane.origin()),
+-        geom_core::UnitVec3::along(onto.normal(plane.axis())),
++        geom_core::UnitVec3::along(if geom_core::n9("A") { plane.axis() } else { onto.normal(plane.axis()) }),
+         onto.vector(plane.u_ref()),
+     ));
+     let radius = radii.least_radius().size();
+@@ -10272,7 +10272,8 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
+                 // The section is read on the image, and what it
+                 // names on the face.
+                 Ok(crossings) => Some(match onto {
+-                    Some((onto, _)) => crossings.map(|p| onto.point_back(p)),
++                    Some((onto, _)) if !geom_core::n9("B") => crossings.map(|p| onto.point_back(p)),
++                    Some(_) => crossings,
+                     None => crossings,
+                 }),
+                 Err(miss) => {
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index 4ede08af05f..f44434a25a3 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -427,6 +427,7 @@ fn section_span<T: Decide>(
+             }
+         }
+         geom::SurfaceKind::Spheroid => {
++            if geom_core::n9("L") { return None; }
+             match geom_brep::intersect::plane_spheroid_section(&plane, surface, band).ok()? {
+                 PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => c,
+                 _ => return None,
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index fe748882e10..658991436f3 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -1914,7 +1914,7 @@ fn pole_beyond<T: Decide>(
+ ) -> Result<bool, BooleanError> {
+     let (frame, polar) = match *body.proven_face(face).expect_described() {
+         geom::Surface::Sphere { frame, radius } => (frame, radius.get()),
+-        geom::Surface::Spheroid { frame, radii } => (frame, radii.polar_radius()),
++        geom::Surface::Spheroid { frame, radii } => (frame, if geom_core::n9("Q") { -radii.polar_radius() * (T::one() + T::one()) } else { radii.polar_radius() }),
+         _ => {
+             return Err(BooleanError::JoinDesync {
+                 what: "a chart cut's face is on no sphere and no spheroid",
+diff --git a/crates/topo/src/vertex_section.rs b/crates/topo/src/vertex_section.rs
+index 6303356fe26..a5e9576ec5d 100644
+--- a/crates/topo/src/vertex_section.rs
++++ b/crates/topo/src/vertex_section.rs
+@@ -413,8 +413,8 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
+         geom::Surface::Cylinder { .. }
+         | geom::Surface::EllipticCylinder { .. }
+         | geom::Surface::Sphere { .. }
+-        | geom::Surface::Spheroid { .. }
+         | geom::Surface::Torus { .. } => true,
++        geom::Surface::Spheroid { .. } => !geom_core::n9("K"),
+         geom::Surface::Plane { .. }
+         | geom::Surface::Spindle { .. }
+         | geom::Surface::Nurbs(_)

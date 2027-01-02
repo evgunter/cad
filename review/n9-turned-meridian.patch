@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/ops/interior_cuts.rs b/crates/topo/src/boolean/ops/interior_cuts.rs
+index 77adb6e6767..dafc9e4f59b 100644
+--- a/crates/topo/src/boolean/ops/interior_cuts.rs
++++ b/crates/topo/src/boolean/ops/interior_cuts.rs
+@@ -384,7 +384,7 @@ pub(super) fn turned_meridian<T: Decide>(
+             normal,
+             u_ref,
+         },
+-        geom::Surface::Sphere { frame, .. },
++        geom::Surface::Sphere { frame, .. } | geom::Surface::Spheroid { frame, .. },
+     ) = (&cut.section, body.proven_face(cut.face).expect_described())
+     else {
+         return Ok(None);
