@@ -2,10 +2,11 @@
 id: a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader
 kind: issue
 title: At a tight tolerance a long thread's cut takes half an hour, placing each chord among the wall's rows and columns
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: finethread/long-thread-cuts
 ---
 
 
