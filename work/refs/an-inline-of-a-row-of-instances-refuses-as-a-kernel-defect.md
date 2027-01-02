@@ -2,8 +2,10 @@
 id: an-inline-of-a-row-of-instances-refuses-as-a-kernel-defect
 kind: issue
 title: an inline of an instance that an index repeats refuses as a kernel defect where anything reads one of its copies
-status: open
+status: closed
 opened: 2027-01-02
+closed: 2027-01-02
+pr: 12546
 priority: P1
 cost: E
 ---
@@ -26,3 +28,16 @@ instance's own copy. The caller's document is unchanged.
 
 **Wanted:** the binder that yields the instance's copy yields the new
 placement's, before its readers are written again.
+
+## Closed
+
+The binder that yields the instance's copies yields the new placement's, before
+its readers are written again. A name that the instance's copy gave of one of its
+members (a face of a union over `c[1]`, or of a copy of it) was left at the
+deleted instance, and is now the placement's.
+
+Test: `a_refactor_carries_every_pick::a_repeated_instance_is_inlined_with_every_reader_of_a_copy`.
+
+An instance that an index repeats, of a part whose product is itself a family,
+still refuses:
+[an-inline-of-a-repeated-instance-of-a-family-refuses-as-a-kernel-defect](an-inline-of-a-repeated-instance-of-a-family-refuses-as-a-kernel-defect.md).

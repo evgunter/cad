@@ -2,8 +2,10 @@
 id: a-named-source-over-a-cut-copy-whose-heir-is-a-piece-is-stranded
 kind: issue
 title: split refuses a named source or pick the remainder keeps over a cut copy that crosses to a piece of the instance's copy, where it could carry it
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2027-01-02
+pr: 12546
 priority: P2
 cost: M
 design: true
@@ -35,3 +37,11 @@ A choice, since it touches VR4's "a definition reads a variable by id or name, o
 - **Keep the refusal** as the rule, and say so in A4.
 
 Either way, a row: the scenes above, round-tripped or refused as ruled.
+
+## Closed
+
+Carried, and with no change to VR4: a definition still writes no pick. A seat
+made for the source writes it over the piece and is taken away again, as an
+inline and a flatten do since PR 11500. Both scenes above are kept:
+`p2_split::a_named_source_of_a_named_pick_over_the_cut_is_kept` and
+`p2_split::a_named_source_over_one_of_several_cut_copies_is_kept`.

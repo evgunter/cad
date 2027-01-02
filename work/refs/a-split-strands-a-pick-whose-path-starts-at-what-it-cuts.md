@@ -2,8 +2,10 @@
 id: a-split-strands-a-pick-whose-path-starts-at-what-it-cuts
 kind: issue
 title: a split that cuts a member of a kept assembly leaves a pick whose path starts at that member naming nothing
-status: open
+status: closed
 opened: 2027-01-02
+closed: 2027-01-02
+pr: 12546
 priority: P1
 cost: M
 ---
@@ -28,3 +30,15 @@ is the cut's, as the part holds it. `MovedReads`
 (`crates/editor-core/src/refactor/moved_reads.rs`) does this for an inline and a
 flatten, of one copy; a cut can take several members. Until then the split
 refuses, typed, before it changes anything.
+
+## Closed
+
+`split` writes every read of the cut again with `MovedReads`, as `inline` and
+`flatten` do. It carries several copies, each onto its own piece of the
+instance's copy, and a step through a list of the cut as the part holds it. A
+named selection in the cut that only cut nodes read now goes with them, and one
+that nothing reads is kept: each was left behind, selecting in a deleted body.
+
+Tests: `a_refactor_carries_every_pick::a_pick_through_a_cut_member_is_kept_by_a_split`,
+`a_face_keyed_by_a_pick_through_a_cut_member_is_kept_by_a_split` and
+`a_named_read_of_both_sides_or_of_the_cut_alone_is_not_kept`.
