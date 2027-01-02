@@ -32,6 +32,10 @@ pub struct TiltedSection<T: Real> {
     a: UnitVec3<T>,
     /// `a·n`, the tilt's cosine, off zero.
     c: T,
+    /// `ŵ·n = sign(c)·|a × n|`, the tilt's sine on `c`'s side. Read off
+    /// the two directions, it takes nothing of the frame's enclosure,
+    /// which is several times theirs.
+    s: T,
     /// `û`.
     u: Vec3<T>,
     /// `v̂`.
@@ -70,18 +74,21 @@ impl<T: Real> TiltedSection<T> {
         c: T,
         r: Size<T>,
     ) -> Result<Self, SectionError> {
-        let u = tilted_section_major(n.get(), a.get().cross(n.get()));
+        let sin_vec = a.cross(n);
+        let u = tilted_section_major(n.get(), sin_vec);
         let v = n.get().cross(u);
+        // copysign-mint: owed — the cone section's in-plane direction turned by the sign of c, the
+        // normal's axial component; the nominal census not re-asked since it arrived;
+        // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
+        let side = c.unit_sign();
         Ok(Self {
             n,
             a,
             c,
+            s: sin_vec.norm() * side,
             u,
             v,
-            // copysign-mint: owed — the cone section's in-plane direction turned by the sign of c, the
-            // normal's axial component; the nominal census not re-asked since it arrived;
-            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-            w: v.cross(a.get()) * c.unit_sign(),
+            w: v.cross(a.get()) * side,
             // `c` is decided off zero and `|c| ≤ 1`, so `r/|c| ≥ r`: a
             // size wherever it is bounded.
             major: section_size(r.get() / c.abs(), "tilted ellipse's major semi-axis")?,
@@ -140,13 +147,13 @@ impl<T: Decide> TiltedSection<T> {
     /// major vertices; with that point's anomaly as `(cos θ₀, sin θ₀)`.
     ///
     /// Level with `f`, the section's anomaly has
-    /// `cos θ = ξ = −height / (r·(ŵ·n))`, read at the pivot's scale:
-    /// `ŵ·n` is the tilt's sine, which vanishes only on a plane square to
+    /// `cos θ = ξ = −height / (r·s)`, read at the pivot's scale:
+    /// `s = ŵ·n` is the tilt's sine, zero only on a plane square to
     /// the axis. `cos θ₀` is `ξ` held to `±(1 − |c|/2)`, so
     /// `sin θ₀ ≥ √(|c|/2)` and no root of a difference with one widens
     /// its enclosure; of the two points,
     /// `sin θ₀ ≥ 0`. Where `ξ` is held the anchor steps along its ruling
-    /// to the plane by `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the
+    /// to the plane by `r·s·(ξ − cos θ₀)/c`, which does divide by the
     /// tilt (exactly zero unheld, at most `r/2` where the plane meets the
     /// wall level with the pivot, and as far as the section stands from
     /// it otherwise; at `Interval` it carries `ξ`'s width `1/|c|` times
@@ -165,10 +172,9 @@ impl<T: Decide> TiltedSection<T> {
         height: T,
     ) -> Result<(Curve3<T>, (T, T)), SectionError> {
         let (c, r) = (self.c, self.minor.get());
-        let wn = self.w.dot(self.n.get());
-        let ((c0, s0), s) = held_level(height, r * wn, c);
+        let ((c0, s0), step) = held_level(height, r * self.s, c);
         let rho = self.w * c0 + self.v * s0;
-        let section = self.held_at(f + rho * r + self.a.get() * s, (c0, s0))?;
+        let section = self.held_at(f + rho * r + self.a.get() * step, (c0, s0))?;
         Ok((section, (c0, s0)))
     }
 
