@@ -7639,7 +7639,7 @@ mod tests {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),
                 origin: Point3::new(0.0, 0.0, 0.0),
-                normal,
+                normal: geom::stated_direction(normal),
                 edges,
                 vertices: ring.iter().map(|c| vertex(c.0)).collect(),
                 lo: Point3::new(-2.0, -2.0, -2.0),
