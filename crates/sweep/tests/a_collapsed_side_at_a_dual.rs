@@ -708,8 +708,8 @@ fn a_skew_hinge_has_the_right_slope_or_none() {
                 .to_array()
         })
         .collect();
-    for c in 0..3 {
-        let apart = copies[1][c].deriv - copies[0][c].deriv;
+    for (c, (lower, upper)) in copies[0].iter().zip(copies[1]).enumerate() {
+        let apart = upper.deriv - lower.deriv;
         assert!(apart.abs() < 1e-15, "coordinate {c}: {apart}");
     }
     let (_, held) = (l.body.vertex_points())
