@@ -14,7 +14,7 @@ use geom_core::{Point3, Size, Vec3};
 use test_utils::fuzz;
 
 use super::cone_end_rows::{band, cone, conic, judged};
-use super::conic_oracle::{exact, unit};
+use super::conic_oracle::unit;
 use super::{Pose, cross};
 use crate::curve_pair::Span;
 
