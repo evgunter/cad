@@ -79,7 +79,7 @@ impl Size {
 }
 
 /// [`Size::within`] of the M6 thread.
-fn climb_within(radius: f64) -> f64 {
+pub(super) fn climb_within(radius: f64) -> f64 {
     M6.within(radius)
 }
 
@@ -211,6 +211,52 @@ fn a_thread_is_turned_bored_and_joined_between_root_and_crest() {
         2.6e-3,
         stands,
     );
+}
+
+/// **A thread cut to length takes a shank on the end that the cut left.** The
+/// shank's end plane is the cut's, read from another body, so its height along
+/// the axis is a rounding off.
+///
+/// *Red where* the two pieces of the wall's rim, one that the shank covers and
+/// one that it leaves, state two rows a rounding apart: the wall's side is then
+/// stepped, and the result refuses its volume.
+#[test]
+fn a_thread_cut_to_length_takes_a_shank_on_its_cut_end() {
+    for (pose, start) in [
+        (Pose::upright(), (0.1 * P, 1.0)),
+        (Pose::leaning(), (0.7 * P, -1.0)),
+    ] {
+        let thread = pose.thread(start, (0.0, 2.0 * P));
+        for turns in [0.9, 1.0] {
+            let end = turns * P;
+            let cut = made("cut to length", || {
+                topo::intersect(&thread, &pose.plate((-P, end)), tol())
+            });
+            for radius in [2.8e-3, 3.5e-3] {
+                let shank = pose.bar(radius, (end, end + 1.0e-3));
+                let want = turns * m6_climb() + bar_volume(radius, 1.0e-3);
+                for (first, second) in [(&cut.body, &shank), (&shank, &cut.body)] {
+                    let what = format!("{start:?}, {turns} turns, a shank of {radius:e}");
+                    let bolt = tried(&what, || topo::union(first, second, tol()));
+                    holds_walls(&what, &bolt, want, 4);
+                }
+            }
+        }
+        // Cut at both ends, with a shank on each.
+        let (from, to) = (0.3 * P, 1.7 * P);
+        let cut = made("cut at both ends", || {
+            topo::intersect(&thread, &pose.plate((from, to)), tol())
+        });
+        let (foot, head) = (
+            pose.bar(3.5e-3, (from - 1.0e-3, from)),
+            pose.bar(2.8e-3, (to, to + 1.0e-3)),
+        );
+        let what = format!("{start:?}, a shank on each end");
+        let footed = made(&what, || topo::union(&foot, &cut.body, tol()));
+        let both = tried(&what, || topo::union(&footed.body, &head, tol()));
+        let want = 1.4 * m6_climb() + bar_volume(3.5e-3, 1.0e-3) + bar_volume(2.8e-3, 1.0e-3);
+        holds_walls(&what, &both, want, 4);
+    }
 }
 
 /// *Red where* a shank a little wider or thinner than the crest or the root
