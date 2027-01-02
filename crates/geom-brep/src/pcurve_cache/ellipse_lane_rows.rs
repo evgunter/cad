@@ -18,11 +18,12 @@ use geom_core::Interval;
 use test_utils::fuzz;
 
 use super::circle_lane_rows::{
-    certifies_projected, cone, cone_form_within, cylinder, derived, lemma_envelopes,
+    CIRCLES_UP, certifies_projected, cone, cone_form_within, cylinder, derived, lemma_envelopes,
     other_charts_within, torus, world, world_dir,
 };
 use super::harmonic_sup_rows::{band, sampled_residual, zero};
 use super::*;
+use crate::curve_face::conic_oracle::held_up;
 
 /// The ellipse centred at `c` with semi-axis `a` along the unit `u` and
 /// `b` along the unit `v` (`u ⟂ v`), all in `surface`'s chart frame.
@@ -410,7 +411,8 @@ type OtherChartsRow = (String, Curve3<f64>, Point3<f64>, Vec3<f64>, f64, f64);
 /// written down (a needle cone of half-angle `1e-4` and a flat one of
 /// `π/2 − 1e-4`, `1e5` off the origin, a torus of tube ratio `1e-4`, and
 /// a cone's exact section near the parabola, each with an ellipse of
-/// ratio `1e-6` stored larger-second), and draws of the circle rows'
+/// ratio `1e-6` stored larger-second; each cone held at its apex and at a
+/// circle, [`CIRCLES_UP`]), and draws of the circle rows'
 /// search widened to ellipses of ratio down to `1e-6`, stored either
 /// way round.
 #[test]
@@ -489,13 +491,20 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
         let small = r * s.log_uniform(1e-4, 0.99999);
         others.push((what, carrier, at, axis, r, small));
     }
-    for (what, surface, carrier) in cones {
-        let (within, charge) = cone_form_within(&surface, &carrier);
-        assert!(
-            within,
-            "{what}: the cone's coefficients' exact excess is over their charge {charge:e} — {}",
-            fuzz::replay()
-        );
+    for (i, (what, surface, carrier)) in cones.into_iter().enumerate() {
+        let up = CIRCLES_UP[i % CIRCLES_UP.len()];
+        for (hold, surface) in [
+            ("apex", surface.clone()),
+            ("circle", held_up(&surface, up, geom_core::Tol::witness())),
+        ] {
+            let (within, charge) = cone_form_within(&surface, &carrier);
+            assert!(
+                within,
+                "{what}, held at its {hold}: the cone's coefficients' exact excess is over \
+                 their charge {charge:e} — {}",
+                fuzz::replay()
+            );
+        }
     }
     for (what, carrier, at, axis, r, small) in others {
         let held = other_charts_within(&carrier, at, axis, r, small);

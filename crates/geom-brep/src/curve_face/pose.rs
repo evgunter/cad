@@ -2752,13 +2752,11 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
-    match *surface {
+    match surface {
         geom::Surface::EllipticCylinder { .. } => super::conic_elliptic::read(span, surface, band),
         geom::Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
-            let at = (apex, axis, cone.slope());
-            let h = door::cone_form(&conic, at);
-            if let Some(through) = conic_apex(span, &conic, at, &h, band)? {
+            let h = crate::conic_cone_form(&conic, cone);
+            if let Some(through) = conic_apex(span, &conic, cone, &h, band)? {
                 return Ok(through);
             }
             lane(span, on, &conic, surface, &h, band)
@@ -2848,9 +2846,10 @@ fn lane_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
 /// spheroid** (`EdgeFacePose::Noise`) for `span` against `surface`, computed as
 /// the arm computes it ([`lane_noise`]): a bound on the error of the form, in
 /// metres, at every point of the carrier; on a spheroid over its floor. `None`
-/// where the carrier is not a conic or the surface is neither. A reader of a refusal by that meter compares a
-/// residual with this, never with the band alone: past it, the residual's sign
-/// is the representation's, not its noise.
+/// where the carrier is not a conic or the surface is neither. A
+/// reader of a refusal by that meter compares a residual with this, never with
+/// the band alone: past it, the residual's sign is the representation's, not its
+/// noise.
 #[must_use]
 pub fn conic_form_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
     let conic = span.carrier().conic()?;
@@ -3147,13 +3146,14 @@ fn extreme_graze<T: Real>(
 fn conic_apex<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn geom::Conic<T>,
-    cone: (Point3<T>, geom_core::UnitVec3<T>, geom::ConeSlope<T>),
+    cone: &geom::Cone<T>,
     h: &crate::ConicForm<T>,
     band: Band,
 ) -> Result<Option<Pose<T>>, PoseRefusal> {
     let mid = geom::mid_param(span.params().0, span.params().1);
-    let theta_a = conic.azimuth(cone.0).near(mid);
-    let off_apex = conic.point_at(theta_a) - cone.0;
+    let apex = cone.apex();
+    let theta_a = conic.azimuth(apex).near(mid);
+    let off_apex = conic.point_at(theta_a) - apex;
     match decide(EdgeFacePose::ConicApex, Margin::norm3(off_apex), band)
         .map_err(|e| PoseRefusal::in_band(PoseRung::Apex)(e.erased()))?
     {
@@ -3168,7 +3168,7 @@ fn conic_apex<T: Decide>(
     ) {
         Ok(Sign::Zero) => Ok(Some(Pose::Through(Singular {
             at: theta_a,
-            point: cone.0,
+            point: apex,
             spread: spread_phi,
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
