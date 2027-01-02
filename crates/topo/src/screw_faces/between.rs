@@ -290,6 +290,18 @@ fn walls_apart(a: &Swept, b: &Swept, further: f64, band: Band) -> bool {
         || sections(a, b, further, band).is_some_and(|pair| pair.met.is_empty())
 }
 
+/// How many turns the wall that `face` is part of is swept through. `None`
+/// for a face that is on no thread's wall.
+pub(crate) fn turns<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey) -> Option<f64> {
+    let wall = Placed {
+        body,
+        face,
+        at: None,
+    }
+    .swept()?;
+    (wall.rise / wall.screw.climb).abs().middle()
+}
+
 /// What is told of two faces of two parts.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Told<T: Real> {
@@ -326,6 +338,22 @@ pub(crate) fn told<T: geom_brep::ScalarLanes>(
         (Some(a), None) => flat((x, &a), y, 0.0, band),
         (None, Some(b)) => flat((y, &b), x, 0.0, band),
         (None, None) => Told::Untold,
+    }
+}
+
+/// Whether the faces `x` and `y` of two parts stand farther apart than `least`
+/// and the band, read off a thread's section (module docs).
+pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
+    x: Placed<'_, T>,
+    y: Placed<'_, T>,
+    least: f64,
+    band: Band,
+) -> bool {
+    match (x.swept(), y.swept()) {
+        (Some(a), Some(b)) => walls_apart(&a, &b, least, band),
+        (Some(a), None) => matches!(flat((x, &a), y, least, band), Told::Apart),
+        (None, Some(b)) => matches!(flat((y, &b), x, least, band), Told::Apart),
+        (None, None) => false,
     }
 }
 

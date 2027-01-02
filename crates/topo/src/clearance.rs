@@ -230,6 +230,7 @@ use lift::{Lift, certified_lift};
 
 mod near_points;
 mod part_distance;
+mod threads;
 
 /// **A stand-in for the asks that refuses** (test support): while a row
 /// runs under [`ask_stand_in::refusing`], every pair of faces that meet
@@ -3628,6 +3629,42 @@ impl Sweep {
                     // refusal, which no certification of the walk's lifts.
                     held = asked;
                 }
+                // **Two walls of two threads, by their sections**, for each bound
+                // that they answer; and where they do not, the two points that a
+                // search finds nearest, for the verifier to measure. One that it
+                // does not confirm leaves the pair to the walk.
+                let mut open = open;
+                if !injective {
+                    let clears = |bound: Option<Interval>| {
+                        bound.is_some_and(|c| threads::apart(x, y, c, self.band))
+                    };
+                    open.below &= !clears(self.bound.lower());
+                    open.above &= !clears(self.bound.upper());
+                    if !open.below && !open.above {
+                        receipt.discharged += 1;
+                        receipt.by_section += 1;
+                        continue;
+                    }
+                    if let Some((one, two)) = threads::nearest(x, y) {
+                        let on =
+                            |w: &Window<'_, T>, (u, v): (f64, f64)| Cell::on(w, (u, u), (v, v));
+                        let at = Offer {
+                            x,
+                            ca: on(x, one),
+                            ia: i,
+                            y,
+                            cb: on(y, two),
+                            ib: j,
+                            meeting: None,
+                        };
+                        if let Some(bucket) = q.measures(open, &at) {
+                            bucket.count(&mut receipt);
+                            ended_at = Some(k);
+                            break;
+                        }
+                        open.above &= q.within.is_none();
+                    }
+                }
                 // **Two walls of one screw, or one against itself, by their
                 // section**: one leaf, where the section answers.
                 if injective
@@ -4295,6 +4332,30 @@ impl<W, F> Bound<'_, W, F> {
                 b: at.y.face,
             },
         }
+    }
+
+    /// **Two stations that a search found, measured** against each bound still
+    /// open, each offered only where its separation answers it. The bucket of
+    /// the pair where the question then has its answer. What the verifier does
+    /// not confirm is no refusal: the pair is walked.
+    fn measures<T>(&mut self, open: Open, at: &Offer<'_, '_, T>) -> Option<Bucket>
+    where
+        T: Real,
+        F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
+    {
+        let readings = self.read(open, (at.ca.enc - at.cb.enc).norm());
+        if matches!(readings.below, Some(Reading::Answers)) {
+            self.violation = self.offer(at, self.below()).ok();
+        }
+        if self.violation.is_none() && matches!(readings.above, Some(Reading::Answers)) {
+            self.within = self.offer(at, self.above()).ok();
+        }
+        self.box_dependent.set(None);
+        self.answered().then_some(if self.violation.is_some() {
+            Bucket::Violated
+        } else {
+            Bucket::Within
+        })
     }
 
     /// **The definite readings, settled**: a pair below the lower bound
