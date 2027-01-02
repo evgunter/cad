@@ -1,11 +1,13 @@
 //! **A projected net's speed bound dominates its image**, searched over
 //! degree, knots, weights, charts and asked spans, the truth read off the
 //! chart map's own derivative at the framed net's `eval` and `deriv`
-//! ([`Pcurve::speed_bound`], `speed`'s `net_stretches`). The static
-//! witnesses are `speed_net_rows`.
+//! ([`Pcurve::speed_bound`], `speed`'s `net_stretches`); and what is held
+//! of an image answers what is read afresh. The static witnesses are
+//! `speed_net_rows`.
 
 test_utils::gated_to![
     "crates/geom-brep/src/pcurve_cache/speed.rs",
+    "crates/geom-brep/src/memo.rs",
     "crates/geom-brep/src/pcurve_cache/projected.rs",
     "crates/geom/src/curves/nurbs.rs",
     "crates/geom-core/src/spline/derivative.rs",
@@ -412,5 +414,101 @@ fn a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube() {
              another; {}",
             fuzz::replay()
         );
+    }
+}
+
+/// A drawn net, its image's piece breaks and the values its spans are
+/// asked at, for what only the ends of spans tell apart: degree 1 to 4,
+/// knots repeated up to the degree, a domain that starts at `-0.0`, `0.0`
+/// or off zero, breaks that are knots and breaks that are none. Half are
+/// rational, and one in four has a control so far out that its spans
+/// refuse.
+fn draw_ends(g: &mut fuzz::Rng) -> (Arc<geom::NurbsCurve3<f64>>, Vec<f64>, Vec<f64>) {
+    let p = 1 + g.below(4);
+    let start = [0.0, -0.0, -1.5, 0.25][g.below(4)];
+    let mut knots = vec![start; p + 1];
+    let mut at = start;
+    for _ in 0..g.below(7) {
+        at += g.range(0.05, 1.05);
+        knots.extend(vec![at; 1 + g.below(p)]);
+    }
+    knots.extend(vec![at + 0.3; p + 1]);
+    let kv = KnotVector::clamped(knots.clone(), p).unwrap();
+    let n = kv.control_count();
+    let far = (g.below(4) == 0).then(|| g.below(n));
+    #[allow(clippy::cast_precision_loss)]
+    let controls: Vec<Point3<f64>> = (0..n)
+        .map(|i| {
+            let (s, c) = (0.4 * i as f64 + g.range(0.0, 0.3)).sin_cos();
+            let out = if far == Some(i) { 1e308 } else { 1.0 };
+            Point3::new(out * (0.6 + c), out * s, g.range(0.2, 0.4))
+        })
+        .collect();
+    let rational = g.below(2) == 0;
+    let weights = (0..n).map(|_| if rational { g.range(0.4, 1.4) } else { 1.0 });
+    let net = geom::NurbsCurve3::new(kv, controls, weights.collect()).unwrap();
+    let (d0, d1) = net.domain();
+    let mut breaks = vec![d0];
+    for _ in 0..g.below(4) {
+        let b = [knots[g.below(knots.len())], g.range(d0, d1)][g.below(2)];
+        if b > breaks[breaks.len() - 1] && b < d1 {
+            breaks.push(b);
+        }
+    }
+    breaks.push(d1);
+    let ends = [knots.as_slice(), &breaks].concat();
+    (Arc::new(net), breaks, ends)
+}
+
+/// **A held image answers what one read afresh does**, bit for bit and
+/// refusal for refusal, on drawn nets and whatever was asked before: over
+/// the whole domain, at a point, a hair inside an end, from either zero, and
+/// over spans that end on a knot, on a break and inside a part.
+///
+/// Red where a held part or answer is served for a span that is not its
+/// own.
+#[test]
+fn a_drawn_held_image_answers_what_one_read_afresh_does() {
+    let mut g = fuzz::start("a_drawn_held_image_answers_what_one_read_afresh_does");
+    for trial in 0..fuzz::scaled(6) {
+        let (net, breaks, ends) = draw_ends(&mut g);
+        let (d0, d1) = net.domain();
+        let mut asks = vec![
+            (d0, d1),
+            (-0.0, d1),
+            (0.0, d1),
+            (d0, d0.next_up()),
+            (d1.next_down(), d1),
+        ];
+        for _ in 0..12 {
+            let end = ends[g.below(ends.len())];
+            let (a, b) = (g.range(d0, d1), g.range(d0, d1));
+            asks.push([(end, end), (d0, end), (end, d1)][g.below(3)]);
+            asks.push((a.min(b), a.max(b)));
+            asks.push((a, (a + 1e-9).min(d1)));
+        }
+        // A signed zero is asked where the domain holds it.
+        asks.retain(|&(a, b)| d0 <= a && a <= b);
+        for i in (1..asks.len()).rev() {
+            asks.swap(i, g.below(i + 1));
+        }
+        for (name, chart, _) in charts_about::<f64>(2.0) {
+            let image = projected_in_pieces(chart, FramedCarrier::Net(Arc::clone(&net)), &breaks);
+            let Pcurve::Projected(projected) = &image else {
+                unreachable!("a projected image")
+            };
+            for &(t0, t1) in &asks {
+                let bits = |s: Result<(f64, f64), NoSpeedBound>| {
+                    s.map(|(u, v)| (u.to_bits(), v.to_bits()))
+                };
+                assert_eq!(
+                    bits(super::speed::projected_speeds(projected, (t0, t1))),
+                    bits(super::speed::net_speeds_unheld(projected, (t0, t1))),
+                    "net {trial} on the {name} over [{t0:?}, {t1:?}] of [{d0:?}, {d1:?}], \
+                     breaks {breaks:?}: {net:?}; {}",
+                    fuzz::replay()
+                );
+            }
+        }
     }
 }

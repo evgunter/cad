@@ -28,6 +28,9 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# Two parts with round walls beside a tower, each split three times and read off
+# its mesh (this box, test-fast, alone):
+#   1.8 s  editor-core::all a_split_names_alike_whichever_way_its_plane_faces::a_curved_face_that_the_plane_touches_is_whole
 #    10 s  sweep::all a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it (a dev build on a busy machine)
 # A spline wall cut clear of the point that a side of its chart is (a hosted
 # probe, opt 1):
@@ -718,6 +721,10 @@ failure-output = "immediate-final"
 #    1 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule
 #   0.3 s  editor-core::all review_10701_b::review_the_threads_counts_are_the_serial_walks
 #   0.3 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first
+# Two pairs of lofts joined and meshed, to count the walls bounded (this box, dev, alone):
+#    6.6 s  mesh::all a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed
+# A ball cut out of a rod, meshed twice at two deltas, to count the edges searched (this box, dev, beside two others):
+#   13.4 s  mesh::all a_section_edge_is_searched_once::a_second_tessellation_searches_no_edge_again
 # Lofts split by a plane across their spline walls, both halves meshed and measured
 # (this box, numeric crates at opt 1, alone), and one through the verb:
 #   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
@@ -2271,9 +2278,18 @@ failure-output = "immediate-final"
 #    0.265 s topo ring_path::graze_rows::a_graze_at_a_smooth_vertex_never_decides_a_wrong_parity
 #    0.263 s topo sector_shape::tests::the_rungs_are_decided_in_one_place
 #    0.483 s topo::all a_turned_side_leaves_another_record::members_that_answer_differently_hold_different_records
+# A chart's sups against its whole cells', fixed charts and twelve drawn
+# (this box, dev, beside other builds):
+#    0.4 s   geom-brep patch_bound::tests::a_chart_is_bounded_once_for_its_numbers
+#    7.7 s   geom-brep patch_bound::tests::a_charts_sups_are_its_cells
+#    9.9 s   geom-brep patch_bound::sups_fuzz::a_drawn_charts_sups_are_its_cells
 # A projected net's speed bound against the chart map's derivative, 120
 # drawn nets on six charts (a local release run):
 #   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+# what is held of a net's image against what is read afresh, on one net and
+# on six drawn (dev, beside other builds):
+#    0.7 s   geom-brep pcurve_cache::speed_net_rows::a_held_image_answers_what_one_read_afresh_does
+#    2.7 s   geom-brep pcurve_cache::speed_net_search::a_drawn_held_image_answers_what_one_read_afresh_does
 # and conic arcs minted at 24 turns of the chart frame, or 24 places
 # round a torus's tube:
 #    6 s     geom-brep pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame
@@ -7519,6 +7535,7 @@ not (
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh::all) & test(=m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta)) |
+  (binary_id(mesh::all) & (test(=a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed) | test(=a_section_edge_is_searched_once::a_second_tessellation_searches_no_edge_again))) |
   (binary_id(mesh::all) & (test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_on_a_line_of_its_bound_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_below) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_above) | test(=a_cut_beside_a_bound_cell_meshes::a_loft_cut_at_its_own_knot_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_strip_at_each_end_and_one_along_part_of_a_wall_mesh) | test(=a_cut_beside_a_bound_cell_meshes::a_lattice_past_the_cap_refuses_typed))) |
   (binary_id(mesh::all) & (test(=a_threads_mesh_runs_along_its_flank::a_cut_thread_closes_against_what_cuts_it) | test(=a_threads_mesh_runs_along_its_flank::a_flank_closes_against_a_rounded_root) | test(=a_threads_mesh_runs_along_its_flank::a_square_wires_spring_is_meshed_along_its_walls) | test(=a_threads_mesh_runs_along_its_flank::a_tolerance_under_what_the_fit_is_off_by_is_refused) | test(=a_threads_mesh_runs_along_its_flank::a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_few_for_each_turn) | test(=a_threads_mesh_runs_along_its_flank::a_threads_mesh_is_within_delta_where_it_is_measured) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_well_shaped))) |
   (binary_id(mesh::all) & (test(=a_filleted_rods_cap_meshes::a_filleted_tee_meshes) | test(=a_filleted_rods_cap_meshes::a_filleted_rod_meshes_whole_and_pierced))) |
@@ -7847,6 +7864,7 @@ not (
   (binary_id(sweep::all) & (test(=verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass) | test(=tangent_cover_on_cylinder_pairs::the_arc_joint_stacks_build_every_op) | test(=tangent_cover_on_cylinder_pairs::the_covered_stack_meets_its_point_probes) | test(=reach_continuation::a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch) | test(=shell7_seam_corner::a_sphere_from_an_arc_run_hollows_to_its_closed_form) | test(=run_walls_built::partially_revolved_arc_runs_build_one_wall_each) | test(=germ_cone_apex_closure::a_quarter_cone_agrees_with_the_closed_form) | test(=germ_cone_apex_closure::a_4_5_rad_cone_agrees_with_the_closed_form) | test(=germ_cone_apex_closure::a_three_quarter_cone_agrees_with_the_closed_form) | test(=review_m6_surgery_probes::p5_seam_azimuth_rotation_certifies_identically) | test(=volume_premises_over_a_box::a_boxed_curved_wall_reads_a_volume_that_holds_every_members) | test(=volume_premises_over_a_box::the_walks_sums_are_the_closed_form_run_again_where_both_read) | test(=verbs_shell::the_record_is_a_function_of_the_construction) | test(=split_section_rings::a_bore_cut_out_through_both_caps_pairs_its_crossings_along_its_ellipse) | test(=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_turned_within_a_hair_of_aligned) | test(=pi_seam_and_kiss_through_the_boolean::a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling) | test(=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_builds_as_a_seam) | test(=pi_seam_and_kiss_through_the_boolean::a_ball_seated_in_a_hemispherical_cup_answers_every_op) | test(=a_body_on_a_rods_cap_glues_as_its_rim_reads::every_junction_on_the_rim_parts_under_subtract_and_intersect) | test(=a_body_on_a_rods_cap_glues_as_its_rim_reads::no_body_on_the_rods_cap_unions_to_a_wrong_solid) | test(=a_touch_is_read_alike_where_a_height_is_boxed::a_touch_is_read_alike_where_a_height_is_boxed) | test(=tilted_sphere_pair::a_plane_tilted_against_the_balls_chart_builds_under_every_boolean))) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::projected_searches::the_envelope_dominates_pushed_nets_and_corners)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span)) |
+  (binary_id(geom-brep) & (test(=pcurve_cache::speed_net_rows::a_held_image_answers_what_one_read_afresh_does) | test(=pcurve_cache::speed_net_search::a_drawn_held_image_answers_what_one_read_afresh_does))) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube)) |
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
@@ -8045,6 +8063,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::placed_rows::a_touch_of_the_others_plane_is_held_to_its_spread)) |
   (binary_id(geom-brep) & test(=patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members)) |
+  (binary_id(geom-brep) & (test(=patch_bound::tests::a_charts_sups_are_its_cells) | test(=patch_bound::tests::a_chart_is_bounded_once_for_its_numbers) | test(=patch_bound::sups_fuzz::a_drawn_charts_sups_are_its_cells))) |
   (binary_id(geom-brep) & (test(=edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut) | test(=edge_wedge::tests::carry_rows::a_box_of_walls_turning_together_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_box_about_a_walls_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_narrow_box_about_a_smooth_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::an_interval_at_a_point_records_as_its_number) | test(=edge_wedge::tests::carry_rows::a_box_of_a_rims_seam_answers_as_every_member))) |
   (binary_id(geom-brep) & (test(=edge_wedge::tests::a_wall_of_many_spans_that_turns_over_in_one_is_no_seam) | test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
@@ -8780,6 +8799,7 @@ not (
   (binary_id(editor-core::all) & (test(=a_space_other_than_the_world_is_checked::a_parts_finding_is_reported_once_whichever_nodes_read_its_instance) | test(=a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands) | test(=a_host_reports_as_many_findings_as_its_part::a_parts_one_finding_is_reported_once_by_every_shape) | test(=a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host))) |
   (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution))) |
   (binary_id(editor-core::all) & (test(=a_bell_on_a_rod_interval::a_bell_on_a_rod_leaves_nothing_open_over_a_millimetre) | test(=a_bell_on_a_rod_interval::a_bell_on_a_rod_certifies_in_one_leaf) | test(=a_bell_on_a_rod_interval::a_half_ball_on_a_rod_certifies_in_one_leaf) | test(=a_block_beside_a_rod_interval::the_part_that_is_clear_certifies))) |
+  (binary_id(editor-core::all) & test(=a_split_names_alike_whichever_way_its_plane_faces::a_curved_face_that_the_plane_touches_is_whole)) |
   (binary_id(sweep::all) & (test(=a_cut_beside_a_lofts_seam_splits::a_cut_a_hair_inside_a_waists_seam_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_start_at_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_end_at_splits))) |
   (binary_id(geom-brep) & (test(=curve_face::spline_face::closed_wall_rows::a_crossing_beside_a_seam_between_uneven_knot_spans_is_one_meeting) | test(=curve_face::spline_face::closed_wall_rows::a_crossing_on_a_closed_walls_seam_is_one_meeting) | test(=curve_face::spline_face::closed_wall_rows::a_wall_is_read_across_its_seam_where_its_rows_agree_to_the_band) | test(=curve_face::spline_face::closed_wall_rows::a_spline_edge_through_a_closed_walls_seam_is_one_meeting))) |
   (binary_id(geom-brep) & (test(=ssi::ends::tests::a_branch_handed_the_wrong_exit_is_refused_by_its_certificate) | test(=ssi::ends::tests::what_passes_the_filter_is_refused_by_the_certificate))) |

@@ -356,8 +356,12 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "holed_prism",
         [0x7f08_3826_6bd7_5197, 0x7f08_3826_6bd7_5197],
     ),
-    ("wedge", [0x3d31_c39a_f88e_3bae, 0xbde9_6566_1f25_d0c2]),
-    ("axis_wedge", [0x0b4c_58cc_6443_8202, 0xa01f_7aad_28e5_55fe]),
+    // Re-taken when a turn's diagonal came to name its cosine once (`Mat3::rodrigues`): four positions within 1e-16 m,
+    // the triangles the same (δ 0.15: re-ordered).
+    ("wedge", [0xf313_e0b5_498a_4956, 0xd1dc_0ded_61f0_904a]),
+    // Re-taken when a turn's diagonal came to name its cosine once (`Mat3::rodrigues`): two positions within 5e-17 m,
+    // the triangles the same.
+    ("axis_wedge", [0x1243_d12b_1a89_28ca, 0xa594_ec71_1085_79ee]),
     // Re-taken after PR 10790: positions identical (the elbow's within one rounding, 1.1e-16 m), triangles re-chosen or re-ordered.
     // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen or re-ordered.
     (
@@ -418,9 +422,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
     // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion) and PR 11713 (a stored direction
     // is a unit vector); at PR 11713 positions identical, triangles re-chosen or re-ordered.
+    // Re-taken when a turn's diagonal came to name its cosine once (`Mat3::rodrigues`): 694 and 257 positions within
+    // 2.2e-16 m, six and two triangles re-chosen.
     (
         "corner_pinned_through_three",
-        [0x74d3_71da_5842_4f1f, 0x2f3e_1da8_6cb3_9265],
+        [0x7b37_2202_6d8f_4b56, 0x1a94_6288_e3af_c2a6],
     ),
     // Taken when the elbow became a loft, its sections at chord-length parameters: another body, by up to 8 mm³ in 1.18 m³.
     (
