@@ -8,6 +8,7 @@ closed: 2027-01-02
 priority: P1
 cost: H
 refs: [node-sweep-evaluates-along-its-path, python-authors-a-path-and-a-sweep]
+pr: 12490
 ---
 
 Found by SHOW's `klein-scene-should-adopt-the-one-body-loop-sweep`
