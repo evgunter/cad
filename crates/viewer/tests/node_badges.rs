@@ -503,9 +503,11 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     let boolean = common::asm::store_union(&bench, &[bench.post_a, bench.shelf_i], tol);
     let mut session = common::asm::open_bench(&bench, tol);
 
-    // A face of post_a, selected and held while it still resolves.
+    // A face of post_a, selected and held while it still resolves: the
+    // post's top under post_a's mark, since PERF PR 11250 has an instance
+    // mark every name of its copy.
     let face = FaceSelection {
-        name: bench.post_top.clone(),
+        name: crate::fixture::marked(bench.post_a, bench.post_top.clone()),
         node: bench.post_a,
         body: 0,
     };

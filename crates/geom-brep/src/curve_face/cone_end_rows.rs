@@ -16,15 +16,15 @@ use geom_core::{Band, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 use super::conic_oracle::{exact, settled_outside, unit};
-use super::cross::{CrossRefusal, CrossWhy, Crossings};
+use super::cross::{CrossRefusal, Crossings, MeetingKind};
 use super::{Pose, cross};
-use crate::curve_pair::{Span, SpanEnd};
+use crate::curve_pair::Span;
 
-fn band(eps: f64) -> Band {
+pub(super) fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()
 }
 
-fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
+pub(super) fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
     Surface::Cone(geom::Cone::at_apex(
         geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
         geom::ConeSlope::fixture_half_angle(half_angle),
@@ -79,11 +79,59 @@ fn judged(
     .map(|()| true)
 }
 
-/// **Three arcs of the conic roots' review**, each ending beside a shallow
-/// crossing. The first starts in the band's gap, and is refused on that end.
-/// The other two start and stop on the cone, and each end holds its meeting.
+/// **An arc that starts in the band's gap of a cone is refused at that end,
+/// and nowhere else**: a unit circle level with the unit section of a cone
+/// of slope 1, set off by its radius, so the two cross steeply at `2π/3`.
+/// The arc starts three bands off the cone, short of the crossing or past it.
 ///
-/// Mutant: a cone's end and run unread, red on all three.
+/// Mutant: a conic's end in the gap of a cone read as off it, red.
+#[test]
+fn an_arc_starting_in_the_gap_of_a_cone_is_refused_at_that_end() {
+    use crate::curve_pair::SpanEnd;
+    let surface = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+    let circle = conic(
+        [1.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        (1.0, 1.0),
+    );
+    for eps in [1e-6, 1e-9, 1.37e-12] {
+        for side in [-1.0, 1.0] {
+            // The distance from the cone falls by `√(3/8)` a radian there.
+            let start = TAU / 3.0 + side * 3.0 * eps / 0.375_f64.sqrt();
+            let read = cross(
+                &Span::new(&circle, (start, start + 0.3)),
+                &surface,
+                band(eps),
+            );
+            let Err(super::cross::CrossRefusal { windows, .. }) = read else {
+                panic!("ε {eps:e}, side {side}: the start is in the gap, {read:?}")
+            };
+            assert!(
+                matches!(
+                    windows.as_slice(),
+                    [super::Undecided {
+                        why: super::CrossWhy::End {
+                            end: SpanEnd::Start,
+                            ..
+                        },
+                        ..
+                    }]
+                ),
+                "ε {eps:e}, side {side}: {windows:?}"
+            );
+        }
+    }
+}
+
+/// **Three arcs of the conic roots' review**, each ending beside a shallow
+/// crossing. The first starts in the band's gap and is refused on its root's
+/// own reading, which is in the gap too
+/// ([`an_arc_starting_in_the_gap_of_a_cone_is_refused_at_that_end`] is the end
+/// refused alone). The other two start and stop on
+/// the cone, and each end holds its meeting.
+///
+/// Mutant: a cone's end and run unread, red on the last two.
 #[test]
 fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
     let circle = conic(
@@ -111,18 +159,9 @@ fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
     );
     let arc = (9.22358583036649, 9.22391871775135);
     let read = cross(&Span::new(&circle, arc), &flat, band(1.37e-12));
-    let refused = read.unwrap_err();
-    assert!(
-        matches!(
-            refused.leading().why,
-            CrossWhy::End {
-                end: SpanEnd::Start,
-                ..
-            }
-        ),
-        "{:?}",
-        refused.leading()
-    );
+    // It refuses on its root's own split from the one beside it.
+    let why = format!("{:?}", read.as_ref().map_err(|e| &e.windows));
+    assert!(why.contains("ConicQuadricRead::SplitLead"), "{why}");
     for (eps, carrier, surface, arc) in [
         (
             1.37e-12,
@@ -235,6 +274,57 @@ fn an_arc_aimed_at_a_crossing_of_a_cone_is_answered_truly_or_refused() {
             "{answered} answered, {refused} refused"
         );
     }
+}
+
+/// **Two crossings with less than ε between them are one touch**: a circle
+/// nearly along a cone's parallel crosses it twice, 0.0016 rad apart, and is
+/// 0.48ε past it between. The reader answers the double root that the band
+/// reads, and its stretch holds both crossings.
+///
+/// Mutant: a touch that accounts for one true root, as a crossing does, red.
+#[test]
+fn two_crossings_under_eps_apart_in_depth_are_one_touch() {
+    let eps = 1e-6;
+    let frame = |origin, axis, u| {
+        geom::Frame::new(
+            Point3::from_array(origin),
+            Vec3::from_array(axis),
+            Vec3::from_array(u),
+        )
+    };
+    let carrier = Curve3::Circle(geom::Circle::new(
+        frame(
+            [-0.4828722961419425, 0.850226146789207, 0.21488834910749643],
+            [0.5288994485223543, 0.6535053772354928, -0.5414758492094044],
+            [
+                -0.7153655726934891,
+                -2.7755575615628914e-17,
+                -0.6987503827583326,
+            ],
+        ),
+        Size::fixture(0.5656656274549028),
+    ));
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        frame(
+            [-0.22098530721187967, 0.7766134655208022, 0.5899466239993586],
+            [0.5290116597537898, 0.6533412062567221, -0.5415643378690587],
+            [-0.715348552308106, 0.0, -0.6987678074372753],
+        ),
+        geom::ConeSlope::fixture(1.0316435143793938),
+    ));
+    let arc = (3.1347264822997976, 3.532574195640327);
+    let roots = exact::truth(&carrier, &surface).roots;
+    assert_eq!(roots.len(), 2, "{roots:?}");
+    let read = cross(&Span::new(&carrier, arc), &surface, band(eps));
+    assert_eq!(judged(&read, (&carrier, &surface), arc, eps), Ok(true));
+    let met = read.unwrap().meetings;
+    let [touch] = met.as_slice() else {
+        panic!("{met:?}");
+    };
+    let MeetingKind::Touch { arc: (from, to) } = touch.kind else {
+        panic!("{touch:?}");
+    };
+    assert!(roots.iter().all(|&r| from < r && r < to), "{roots:?}");
 }
 
 /// **A closed circle through a cone's apex is answered from a seam beside

@@ -14,7 +14,7 @@ use crate::fixture::{fname, insert, insert_pinned, len};
 use editor_core::{
     AssertionRelation, CapEnd, CarriedCoincidence, CheckEvidence, CheckFinding, CheckId,
     ChecksConfig, EvalOptions, FindingSubject, MeasurePrimitive, Node, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedRef,
+    RecipeNodeId, SitedRef,
 };
 use geom_core::Tol;
 
@@ -93,8 +93,25 @@ fn stacked_copies(label: &str) -> (ProfileDoc, SitedRef, SitedRef) {
         small,
         &editor_core::test_support::shift([0.0, 0.0, 1.0]),
     );
-    let top = SitedRef::new(p, fname(big, RoleSeg::Cap(CapEnd::End)));
-    let bottom = SitedRef::new(q, fname(small, RoleSeg::Cap(CapEnd::Start)));
+    let top = SitedRef::new(
+        p,
+        fname(
+            big,
+            editor_core::test_support::cap_role(&doc, big, CapEnd::End, geom_core::Tol::witness()),
+        ),
+    );
+    let bottom = SitedRef::new(
+        q,
+        fname(
+            small,
+            editor_core::test_support::cap_role(
+                &doc,
+                small,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        ),
+    );
     (crate::fixture::assemble_world_copies(doc), top, bottom)
 }
 

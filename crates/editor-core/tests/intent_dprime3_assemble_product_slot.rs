@@ -670,9 +670,10 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
             .collect::<Vec<_>>()
     };
     assert!(
-        of_piece(plate)
-            .iter()
-            .any(|path| matches!(path.as_slice(), [RoleSeg::Cap(editor_core::CapEnd::End)])),
+        of_piece(plate).iter().any(|path| matches!(
+            path.as_slice(),
+            [RoleSeg::Cap(editor_core::CapEnd::End, ..)]
+        )),
         "the floor is the plate's top, named through the seat: {:?}",
         of_piece(plate)
     );
@@ -950,7 +951,7 @@ fn a_block_cut_by_a_bolt_on_its_plate_names_the_foot_it_crosses() {
                     run_in[0].name().path.as_slice(),
                     [RoleSeg::From { of, .. }] if matches!(
                         of.path.as_slice(),
-                        [RoleSeg::From { of, .. }] if matches!(of.path.as_slice(), [RoleSeg::Cap(_)])
+                        [RoleSeg::From { of, .. }] if matches!(of.path.as_slice(), [RoleSeg::Cap(..)])
                     )
                 );
                 entering.insert(plates_top);
@@ -1300,6 +1301,21 @@ fn an_edge_the_fusing_joined_is_named_by_the_stretch_the_cut_holds() {
 /// *Breaks if* an order names the edge for the part whose key it kept.
 #[test]
 fn a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order() {
+    // Pinned red at 1e-6 and the least ε, as since BORDERS PR 11337 landed it: the
+    // block ends 3e-9 off the change-over at every ε, which is within the band only
+    // at 1e-9, so elsewhere no order refuses
+    // (`work/borders/a-block-ending-in-a-change-overs-band-is-asked-3e-9-off-at-every-eps.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6, test_utils::least_eps()],
+        "a block that ends in the band of a change-over",
+        &["0.999999997 [0, 1, 2]: None"],
+        a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order_row,
+    );
+}
+
+/// The row [`a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order`] runs, under its pin.
+fn a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order_row() {
     for end in [1.0 - 3e-9, 1.0 + 3e-9] {
         let cut = ell_on_bars([0.4, end]);
         for order in crate::emit_shared_rim_several::permutations(&[0, 1, 2]) {

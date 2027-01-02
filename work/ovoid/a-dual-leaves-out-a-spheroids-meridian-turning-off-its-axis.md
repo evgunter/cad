@@ -2,10 +2,12 @@
 id: a-dual-leaves-out-a-spheroids-meridian-turning-off-its-axis
 kind: issue
 title: A dual leaves out what a spheroid's meridian turning off its axis moves the area by
-status: open
+status: closed
 opened: 2026-12-27
 priority: P0
 cost: M
+closed: 2027-01-02
+pr: 12425
 ---
 
 `IsoFace::over_the_poles` (`crates/geom-brep/src/props/curved/spheroid.rs`)
@@ -35,5 +37,32 @@ and the two are one piece of work. The rate needs the integral at the
 parameter's value alone, times the tilt's rate, and `|G| ≤ |κ − 1|` encloses
 it with no quadrature.
 
+**What the unit found.**
+
+- **The volume's rate was wrong too**, off by `c/a`. A meridian was read
+  about its ellipse's own axis, which the stretch does not keep: the image's
+  leans by `c/a` times as much. So the sentence above that the volume's
+  derivative is whole is false, on main.
+- **A parallel's rate was left out where its plane leans**, as a meridian's,
+  the closed form reading it as a circle round the axis.
+- `∫G dt` along a meridian is elementary and not elliptic: `sin·cos·G +
+  V(cos) − M·cos`, with `V(x) = ∫₀ˣ √(1 + (κ² − 1)x²)`. An offset's is
+  elliptic. One rule reads every edge (`spheroid/rule.rs`), and that form is
+  a test's reference.
+
 **True when done.** The rate is read, by a rule that decides nothing: a dual
 over `f64` owes no certificate for it.
+
+What the rule itself misses is in no enclosure:
+`a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses`.
+
+## Closed
+
+A dual reads every edge by one rule over the circle that the edge itself is
+carried back to (`crates/geom-brep/src/props/curved/spheroid/rule.rs`), and
+its value stays the closed form's bit for bit where there is one. What holds
+it is `crates/geom-brep/tests/a_spheroid_face_carries_its_rates.rs`, against
+difference quotients held to the certified measure: parallels, meridians and
+sections aslant, each turned and moved, and the spheroid's radii, centre and
+axis, to 100:1 both ways. On a cut body it
+is `a_dual_measures_a_spheroid_cut_aslant` (`crates/sweep/tests/a_cut_spheroids_body_is_measured.rs`).

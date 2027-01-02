@@ -2,8 +2,9 @@
 id: a-thin-loops-sharp-end-gives-the-section-a-second-closed-branch
 kind: issue
 title: A thin loop's sharp end gives the section a second closed branch, certified and off the curve
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
 priority: P1
 cost: H
 ---
@@ -90,3 +91,27 @@ The review did not trace each extra loop against the true curve.
 Where the march closes early: `march`'s closure (`MarchRead::ClosureReturn` on
 `h - |x - x0|`, then the closure tangent) and `Banked::closed_loops`, which marches
 each seed not already on a branch.
+
+## Closed (2027-01-02)
+
+**Cured by PR 11720** (`7fd72b72bdc`, SECTARMS), which rewrote how a march reads its
+return (`ssi::march`'s `meeting`), for a fault of its own
+(`work/sectarms/a-march-over-its-seed-goes-round-again.md`).
+
+**The cause, traced before that.** The march read "back at the seed" as a sample within a
+step of it, and compared the two directions in the chart's units. On a thin loop the
+other side passes within a step, and on a stretched chart the two opposed directions
+could read as alike. So the title and the text above are wrong in one point: the extra
+branch is **on the curve**. It goes from the seed round one tip and back over itself, and
+does not close across the loop, which is why the certificate passed it.
+
+**Counted on main `7be8f2974de`**: 1,152 rods grazing strips and walls stretched 3 to 100
+times, along the long way and across it, at 1e-6 and 1e-9. No closed answer is anything
+but the one true loop, by its extents. On main `86def8c49dd`, over those and the least ε,
+26 of 798 closed answers were not.
+`geom-brep::all a_thin_loop_is_one_branch` holds six of the poses, and passes at the
+three ε.
+
+**No body showed it.** On main `86def8c49dd`, 108 rods grazing a lofted wall at each of the
+three ε, joined, met and cut: each built with the right volume or refused. The walls with
+knots over `[0, 100]` were not built as bodies.

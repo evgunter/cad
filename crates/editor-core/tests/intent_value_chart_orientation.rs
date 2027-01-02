@@ -15,7 +15,7 @@ use crate::fixture;
 use editor_core::pose::PoseDef;
 use editor_core::{
     CapEnd, Coord, DocumentId, EvalOptions, MateFault, Node, Operand, Orientation, Placed,
-    ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
+    ProfileDoc, RecipeNodeId, SignedAxis, StableName, TargetAxis,
 };
 use editor_core::{Dimension, Formula};
 use fixture::{head, head_at, insert, len, on_frame, solve};
@@ -90,7 +90,10 @@ fn hung_doc(tilt: f64, about: TargetAxis, orient: Orientation) -> (ProfileDoc, R
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(boss))),
     );
-    let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(
+        boss,
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::End, geom_core::Tol::witness()),
+    );
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
     mate.sensed = Some(editor_core::Sensed {
         sense: editor_core::MateSense::Opposed,
@@ -233,7 +236,15 @@ fn a_floor_swept_through_a_quarter_turn_moves_its_copy_continuously() {
             doc,
             fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
         );
-        let bottom = fixture::fname(body, RoleSeg::Cap(CapEnd::Start));
+        let bottom = fixture::fname(
+            body,
+            editor_core::test_support::cap_role(
+                &doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        );
         let mate = fixture::opposed(fixture::plane(head(bottom)), floor);
         let placed = Placed {
             mates: vec![mate],
@@ -294,7 +305,10 @@ fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
-    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let bottom = fixture::plane(head(fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
+    )));
     let placed = |mate| Placed {
         mates: vec![mate],
         values: vec![
@@ -378,7 +392,10 @@ fn a_carried_flip_and_an_opposed_sense_spin_alike() {
             pose: pose.into(),
         }))
     };
-    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let bottom = fixture::plane(head(fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
+    )));
     let at = |mate| -> geom_core::RigidMotion<f64> {
         let placed = Placed {
             mates: vec![mate],
@@ -431,7 +448,10 @@ fn a_standoff_runs_along_its_targets_own_direction() {
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
-    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let bottom = fixture::plane(head(fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
+    )));
     let slid = |pose: Operand| {
         Operand::Pose(Box::new(PoseDef::Slide {
             pose: RoleRead::plain(pose.clone()),
@@ -504,7 +524,10 @@ fn a_frames_flip_counts_through_a_plane_it_reverses() {
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
-    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let bottom = fixture::plane(head(fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
+    )));
     let frame =
         fixture::plane_on_frame(&doc, Operand::output(slab, 0), [0.0; 3], [0.0, 0.0, 1.0]).read;
     let placed = |to| {
@@ -567,7 +590,10 @@ fn a_flip_on_each_side_keeps_the_sense() {
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
-    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let bottom = fixture::plane(head(fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
+    )));
     let fault = fixture::bundle_refusal(
         &doc,
         placement,
@@ -660,7 +686,10 @@ fn a_side_a_load_hands_reversed_refuses_typed_at_evaluation() {
             tool: RoleRead::plain(fixture::flip(slid(floor.clone(), -0.5))),
         },
     );
-    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let bottom = fixture::plane(head(fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
+    )));
     let (doc, mates) = fixture::write_bundle(
         doc,
         placement,

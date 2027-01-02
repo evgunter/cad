@@ -73,18 +73,20 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
 use pncad::authoring::{p2, validated};
-use pncad::document::Operand;
+use pncad::document::{Operand, Pose2Def, Recording, SketchAxis};
 use pncad::geom_core::{Tol, Vec2};
 use pncad::prelude::{
-    Dimension, Doc, DocEdit, Formula, LoopProgram, MM, Node, PI as HALF_TURN, ProfileProgram,
-    RecipeNodeId, apply,
+    Dimension, Doc, Formula, LoopProgram, MM, Node, PI as HALF_TURN, ProfileProgram, RecipeNodeId,
 };
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{CavityOrigin, Revolution, RevolveAxis, revolve};
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
+use crate::booleans::measured;
+use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
 
 // **This scene is authored in MILLIMETRES**, and its document says so.
@@ -125,13 +127,13 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 
 /// **The same ring, through the DOCUMENT** — the two-node recipe a
 /// consumer modelling in a `Doc` would write: one profile node whose
-/// loop list is `[Circle(rₒ), Circle(rᵢ)]` (outer first, then holes),
+/// loop list is `[Circle(rₒ), Circle(rᵢ)]`,
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
 /// `stops` asserts its body against the plain door's (finding 1).
-fn through_the_document(tol: Tol) -> Body<f64> {
-    let (doc, revolved) = document(tol);
-    crate::world::body_of(&crate::world::evaluated(&doc, tol), revolved, tol)
+fn through_the_document(tol: Tol) -> AtRestBody<f64> {
+    let (doc, revolved) = scene_doc(tol);
+    body_of(&evaluated(&doc, tol), revolved, tol)
 }
 
 /// This scene's recipe, as a document the GUI can open: the revolve,
@@ -140,70 +142,55 @@ fn through_the_document(tol: Tol) -> Body<f64> {
 /// The same document `through_the_document` evaluates — the gallery
 /// hands a reader exactly the recipe this scene's claim rests on.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let (doc, revolved) = document(tol);
-    let placed = crate::world::place_in_world(&doc, Operand::output(revolved, 0), tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    let (doc, revolved) = scene_doc(tol);
+    with_product(&doc, Operand::output(revolved, 0), tol)
 }
 
 /// The ring's recipe and its revolve node.
-fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+fn scene_doc(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    build_doc(tol).unwrap_or_else(|err| panic!("the ring's document is refused: {err}"))
+}
+
+fn build_doc(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Error>> {
     // Written in millimetres: the value crosses in canonical metres,
     // and the literal keeps the notation it was authored in.
     let mm = |v: f64| Formula::length_in(v, MM).expect("a length in millimetres");
-    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-ring", tol);
-    let insert = |doc: &mut Doc<ProfileProgram>, node| -> RecipeNodeId {
-        let applied = apply(
-            doc,
-            &DocEdit::InsertNode {
-                node,
-                fresh: Vec::new(),
-            },
-            tol,
-        )
-        .expect("the edit applies");
-        *doc = applied.doc;
-        applied.record.minted.expect("insert mints an id")
-    };
     let circle = |r_mm: f64| LoopProgram::Circle {
         centre: [mm(R_MM), Formula::zero(Dimension::Length)],
         radius: mm(r_mm),
     };
-    let profile = insert(
-        &mut doc,
-        Box::new(Node::Profile(ProfileProgram {
-            // Outer first, then the holes: the list IS the hole
-            // vocabulary, and nothing else here mentions one.
-            loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
-            ids: Vec::new(),
-            on: None,
-        })),
-    );
-    let revolved = insert(
-        &mut doc,
-        Box::new(Node::Revolve {
-            profile: profile.into(),
-            // The axis of revolution, written in the sketch it turns:
-            // its own +y through (0, 0), a quarter turn from its x. Two
-            // lengths and an angle in the sketch's coordinates, with no
-            // way to write one that leaves its plane. `SketchAxis::Y`
-            // says it, and would move the viewer's committed copy
-            // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
-            axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
-                [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                Formula::turn_over(4).expect("a quarter turn"),
-            )
-            .into(),
-            // A full turn, written as one: the half-turn row is a
-            // NOTATION carried as a unit, so the recipe says `2 pi rad`
-            // where it would otherwise say `6.283185307179586 rad`.
-            angle: Formula::angle_in(2.0, HALF_TURN).expect("a full turn"),
-        }),
-    );
-    (doc, revolved)
+    let empty = Doc::empty_derived("hollow-ring", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let profile = rec.insert(Node::Profile(ProfileProgram {
+        // The second circle stands in the first, so it bounds a hole:
+        // nothing else here mentions one.
+        loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
+        ids: Vec::new(),
+        on: None,
+    }))?;
+    let revolved = rec.insert(Node::Revolve {
+        profile: profile.into(),
+        // The axis of revolution, written in the sketch it turns:
+        // its own +y through (0, 0), a quarter turn from its x. Two
+        // lengths and an angle in the sketch's coordinates, with no
+        // way to write one that leaves its plane. `SketchAxis::Y`
+        // says it, and would move the viewer's committed copy
+        // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
+        axis: Pose2Def::moved(
+            SketchAxis::X,
+            [
+                Formula::zero(Dimension::Length),
+                Formula::zero(Dimension::Length),
+            ],
+            Formula::turn_over(4)?,
+        )
+        .into(),
+        // A full turn, written as one: the half-turn row is a
+        // NOTATION carried as a unit, so the recipe says `2 pi rad`
+        // where it would otherwise say `6.283185307179586 rad`.
+        angle: Formula::angle_in(2.0, HALF_TURN)?,
+    })?;
+    Ok((rec.finish()?.doc, revolved))
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
@@ -238,39 +225,35 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let bore = ring
         .cavity(CavityOrigin::Hole { loop_index: 1 })
         .expect("the hole loop's cavity");
-    assert_ne!(bore, ring.shell, "the cavity is not the outer");
+    assert_ne!(bore, ring.regions[0].shell, "the cavity is not the outer");
     assert_eq!(
         ring.body.get_shell(bore).expect("the cavity shell").solid,
-        ring.solid,
+        ring.regions[0].solid,
         "the cavity belongs to the ring's own solid"
     );
 
     // Then numerically, against the torus closed forms — outer minus
     // bore. This is the assertion a body that had built as a plain
     // torus would fail.
-    // Finished once: the props and the shell roles below both read it.
-    let ring_at_rest = crate::booleans::at_rest(&ring.body, tol);
-    let props = pncad::topo::mass_properties(&ring_at_rest, tol, crate::printed())
-        .expect("mass properties");
+    let props = measured(&ring.body);
     let v_solid = 2.0 * PI * PI * r() * ro() * ro();
     let v_want = 2.0 * PI * PI * r() * (ro() * ro() - ri() * ri());
     let a_want = 4.0 * PI * PI * r() * (ro() + ri());
     assert!(
-        ((props.enclosure.volume - v_want) / v_want).abs() < 1e-12,
+        ((props.volume - v_want) / v_want).abs() < 1e-12,
         "V = {} vs the closed form {v_want}",
-        props.enclosure.volume
+        props.volume
     );
     assert!(
-        ((props.enclosure.surface_area - a_want) / a_want).abs() < 1e-12,
+        ((props.surface_area - a_want) / a_want).abs() < 1e-12,
         "A = {} vs the closed form {a_want}",
-        props.enclosure.surface_area
+        props.surface_area
     );
 
     // And per shell (finding 2 above, executed): the `Void`-role shell
     // IS the named cavity, and its signed volume is the bore's closed
     // form, negated — the bore's own capacity, asked for directly.
-    let classes =
-        pncad::topo::classify_shells(&ring_at_rest, tol).expect("per-shell classification");
+    let classes = pncad::topo::classify_shells(&ring.body, tol).expect("per-shell classification");
     let voids: Vec<_> = classes
         .iter()
         .filter(|c| c.role == pncad::topo::ShellRole::Void)
@@ -283,7 +266,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "bore volume {} vs the closed form -{v_bore}",
         voids[0].enclosure.volume
     );
-    assert_eq!(props.enclosure.volume_pad, 0.0, "closed forms need no pad");
+    assert_eq!(props.volume_pad, 0.0, "closed forms need no pad");
 
     let bore = v_solid - v_want;
     let trip = crate::step_round_trip("hollowring", &ring.body, tol);
@@ -313,14 +296,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         (2, v, e, f),
         "the recipe layer carries the hole through to the same verb"
     );
-    let doc_props = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&doc_ring, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("recipe mass properties");
+    let doc_props = measured(&doc_ring);
     assert_eq!(
-        doc_props.enclosure.volume, props.enclosure.volume,
+        doc_props.volume, props.volume,
         "the two doors build the same solid, not merely the same census"
     );
 
@@ -362,9 +340,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              — one profile whose loop list is [Circle(rₒ), Circle(rᵢ)], and \
              Revolve(2π) — comes back with the same shells, the same {v}/{e}/{f} and a \
              bit-equal volume, so the hole reaches the verb through the document too",
-            props.enclosure.volume,
+            props.volume,
             100.0 * bore / v_solid,
-            props.enclosure.surface_area,
+            props.surface_area,
             trip.voids,
             trip.volume
         )),
@@ -374,8 +352,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("hollowring", [0.42, 0.66, 0.74], ring.body.into_body())
-                .transparent(45),
+            SceneBody::finished("hollowring", [0.42, 0.66, 0.74], ring.body).transparent(45),
         ],
     }]
 }

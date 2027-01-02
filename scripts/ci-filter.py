@@ -86,8 +86,9 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
                 pinning a guard cannot silently switch a named job row on>
   CARGO_SCOPE=--workspace | -p a -p b ...
   TEST_SCOPE=<clippy's scope: CARGO_SCOPE, plus test-utils on a closure>
-  TEST_SHARDS=<JSON list of {"shard": "kernel"|"app", "scope": ...}, TEST_SCOPE
-                split in two; `[]` when nothing builds. See `test_shards`>
+  TEST_SHARDS=<JSON list of {"shard": "kernel"|"sweep"|"app", "scope": ...},
+                TEST_SCOPE split in three; `[]` when nothing builds. See
+                `test_shards`>
   GATE_SCOPE=<the gate's packages as -p flags: TEST_SCOPE off the closure tier>
   GATE_SHARDS=<the same split over what the PR gate tests: SEEDS plus test-utils
                 on a closure, TEST_SHARDS on every other tier. ci.yml's test
@@ -95,16 +96,17 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
   CLOSURE_SCOPE=<-p flags for the closure less the gate's packages; empty on
                 every tier but closure and when the seeds are the whole
                 closure. closure.yml's scope>
-  SLOW_EXPR=<nextest filterset>|<empty>
-  SLOW_SCOPE=<-p flags>|<empty>
-  SLOW_TARGETS=<--lib / --test flags>|<empty>
+  SLOW_PARTS=<JSON list of {"part", "expr", "scope", "targets", "slice"}>
                                 with `--slow-tokens FILE` only: the slow-set
                                 tests the diff adds or edits in a SEED (the
                                 tokens are `check-fast-set-times.py
-                                --new-since`'s), the packages owning them,
-                                and the test targets holding them. ci.yml's `slow set` job builds
-                                and runs exactly these; all empty when the
-                                diff selects none. See `slow_shard`
+                                --new-since`'s), in one part or several, a
+                                runner each. A part is a nextest filterset, the
+                                packages owning its tests (-p flags), the test
+                                targets holding them (--lib / --test flags),
+                                and the slice of them it runs. ci.yml's `slow
+                                set` job builds and runs exactly these; `[]`
+                                when the diff selects none. See `slow_parts`
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
   RUN_EDITOR_CORE=true|false    the editor-core rows (see JOB_ROOTS)
   RUN_STL=true|false            watertight (admesh) row
@@ -3162,21 +3164,31 @@ def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
 
 # THE TEST SHARDS. The gate's test build is the per-PR floor and is
 # throughput-bound on one 4-core runner, so its scope (`gate_shards`) is split
-# in two and each half builds and runs on its own runner (closure.yml, which
+# in three and each part builds and runs on its own runner (closure.yml, which
 # no one waits on, runs its scope on one): `app` is `APP_ROOT`, every member
-# that depends on it (dev edges included), and `APP_BALLAST`; `kernel` is the
-# rest. A half the scope leaves empty is not run.
+# that depends on it (dev edges included), and `APP_BALLAST`; `sweep` is
+# `SWEEP_ROOT`, every member outside `app` that depends on it, and
+# `SWEEP_BALLAST`; `kernel` is the rest. A part the scope leaves empty is not
+# run.
 #
-# The graph rule alone leaves the halves unequal: `app` waits on the
-# editor-core chain with cores idle while `kernel` has more test binaries than
-# cores. `APP_BALLAST` is kernel members whose tests are moved into `app`'s idle
-# cores to even the two out; it is a timing choice the member graph cannot
-# express, so it is kept by hand and re-chosen when the shard times drift
-# apart. The roster is spelled out so the shard scopes keep their order;
-# `_selftest_app_shard_premise` checks it against the member graph.
+# `sweep` stands apart from `kernel` because most kernel diffs seed sweep with
+# topo and geom-brep, whose test crates are the largest here: built on one
+# runner they wait for each other's cores. Both parts still build topo's
+# library, so this buys a third of the wait and not half.
+#
+# The graph rule alone leaves the parts unequal: `app` waits on the editor-core
+# chain with cores idle, and `sweep` on topo's library, while `kernel` has more
+# test binaries than cores. The two ballasts are kernel members whose tests are
+# moved into those idle cores to even the parts out. That is a timing choice
+# the member graph cannot express, so they are kept by hand and re-chosen when
+# the shard times drift apart. Both rosters are spelled out so the shard scopes
+# keep their order; `_selftest_shard_rosters` checks them against the graph.
 APP_ROOT = "verbs"
 APP_BALLAST: tuple[str, ...] = ("mesh",)
 APP_SHARD: tuple[str, ...] = ("verbs", "editor-core", "pncad", "pncad-py", "viewer", "mesh")
+SWEEP_ROOT = "sweep"
+SWEEP_BALLAST: tuple[str, ...] = ("geom-brep",)
+SWEEP_SHARD: tuple[str, ...] = ("sweep", "stl", "step-export", "step-import", "geom-brep")
 
 
 class ShardError(Exception):
@@ -3185,8 +3197,8 @@ class ShardError(Exception):
 
 def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
     """`(scope, shards)`: a cargo scope, and the JSON matrix `include` list
-    that splits it into the `kernel` and `app` shards. Over the closure it is
-    TEST_SCOPE/TEST_SHARDS; `gate_shards` calls it over the gate's scope.
+    that splits it into the `kernel`, `sweep` and `app` shards. Over the
+    closure it is TEST_SCOPE/TEST_SHARDS; `gate_shards` calls it over the gate's scope.
 
     test-utils holds the tree-wide source-reader ledger and has no
     dependencies, so every closure builds it: a new source-reading test
@@ -3200,19 +3212,22 @@ def test_shards(tier: str, cargo_scope: str, run_build: str) -> tuple[str, str]:
         pkgs.append("test-utils")
     if cargo_scope == "--workspace":
         scope = cargo_scope
-        kernel = ["--workspace", *(f"--exclude {p}" for p in APP_SHARD)]
+        kernel = ["--workspace", *(f"--exclude {p}" for p in APP_SHARD + SWEEP_SHARD)]
+        sweeps = [f"-p {p}" for p in SWEEP_SHARD]
         apps = [f"-p {p}" for p in APP_SHARD]
     else:
         scope = " ".join(f"-p {p}" for p in pkgs)
-        kernel = [f"-p {p}" for p in pkgs if p not in APP_SHARD]
+        kernel = [f"-p {p}" for p in pkgs if p not in APP_SHARD + SWEEP_SHARD]
+        sweeps = [f"-p {p}" for p in pkgs if p in SWEEP_SHARD]
         apps = [f"-p {p}" for p in pkgs if p in APP_SHARD]
         # test-utils alone is not worth a runner of its own.
-        if kernel == ["-p test-utils"] and apps:
-            apps, kernel = apps + kernel, []
+        if kernel == ["-p test-utils"] and (sweeps or apps):
+            (sweeps or apps).extend(kernel)
+            kernel = []
     shards = [
-        {"shard": name, "scope": " ".join(half)}
-        for name, half in (("kernel", kernel), ("app", apps))
-        if half
+        {"shard": name, "scope": " ".join(part)}
+        for name, part in (("kernel", kernel), ("sweep", sweeps), ("app", apps))
+        if part
     ]
     if run_build == "true" and not shards:
         raise ShardError(
@@ -3236,29 +3251,58 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
     return test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
 
 
-def slow_shard(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> tuple[str, str, str]:
-    """`(SLOW_EXPR, SLOW_SCOPE, SLOW_TARGETS)`: the slow-set entries `pairs`
-    that the diff's `tokens` select (`slow_set.selected`) in a SEED, as one
-    filterset, the packages owning them, and the test targets holding them:
-    `--lib` for a binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
-    ci.yml's `slow set` job builds only these targets, on its own runner
-    beside the test job, so it compiles no example, no other test binary
-    and no doc-test. A target flag reaches every package the scope selects,
-    so two packages owning different binaries build a few extra. All three
-    are empty when nothing is selected."""
+# A PACKAGE WITH THIS MANY SELECTED TESTS HAS RUNNERS OF ITS OWN, two of them.
+# Slow tests keep four cores busy, so a large selection's time is the run's: of
+# 30 `slow set` jobs of 2026-12-30 and 31, 13 of the 17 with such a package
+# tested for 9.9 to 35 minutes, and the 13 others for 6.6 or less. By package,
+# because a part then builds its own test binaries alone: geom-brep's take a
+# minute or two, and wait nine for sweep's when one runner builds both.
+SLOW_OWN_PART = 100
+
+
+def slow_parts(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> list[dict[str, str]]:
+    """SLOW_PARTS: the slow-set entries `pairs` that the diff's `tokens` select
+    (`slow_set.selected`) in a SEED, as the matrix `include` list of ci.yml's
+    `slow set` job. Each package with `SLOW_OWN_PART` or more of them is two
+    parts, which build the same and run every other test (nextest's
+    `slice:k/2`), and all the others are one part together; with no such
+    package there is one part. Empty when nothing is selected."""
     seeded = {s for s in seeds.split(",") if s}
     chosen = [(b, n) for b, n in slow_set.selected(pairs, tokens) if b.split("::")[0] in seeded]
-    if not chosen:
-        return "", "", ""
+    by_pkg: dict[str, list[tuple[str, str]]] = {}
+    for b, n in chosen:
+        by_pkg.setdefault(b.split("::")[0], []).append((b, n))
+    large = sorted(p for p, own in by_pkg.items() if len(own) >= SLOW_OWN_PART)
+    rest = [(b, n) for b, n in chosen if b.split("::")[0] not in large]
+    parts = [
+        {"part": f"{p} {k}/2", **slow_build(pairs, by_pkg[p]), "slice": f"{k}/2"}
+        for p in large
+        for k in (1, 2)
+    ]
+    if rest:
+        name = "the rest" if large else "the tests this diff adds or edits"
+        parts.append({"part": name, **slow_build(pairs, rest), "slice": "1/1"})
+    return parts
+
+
+def slow_build(pairs: list[tuple[str, str]], chosen: list[tuple[str, str]]) -> dict[str, str]:
+    """What it takes to build and run `chosen`, entries of the slow set
+    `pairs`: one filterset (`expr`), the packages owning them (`scope`), and
+    the test targets holding them (`targets`): `--lib` for a binary id naming
+    the package alone, `--test <name>` for `<pkg>::<name>`. ci.yml's `slow set`
+    job builds only these targets, beside the test job, so it compiles no
+    example, no other test binary and no doc-test. A target flag reaches every
+    package the scope selects, so two packages owning different binaries build
+    a few extra."""
     binaries = sorted({b for b, _ in chosen})
     pkgs = sorted({b.split("::")[0] for b in binaries})
     tests = sorted({b.split("::", 1)[1] for b in binaries if "::" in b})
     targets = (["--lib"] if any("::" not in b for b in binaries) else []) + [f"--test {t}" for t in tests]
-    return (
-        slow_set.chosen_expr(pairs, chosen),
-        " ".join(f"-p {p}" for p in pkgs),
-        " ".join(targets),
-    )
+    return {
+        "expr": slow_set.chosen_expr(pairs, chosen),
+        "scope": " ".join(f"-p {p}" for p in pkgs),
+        "targets": " ".join(targets),
+    }
 
 
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
@@ -4181,7 +4225,7 @@ def selftest() -> None:
                 {"TIER": "all", "RUN_BUILD": "true"})
 
         _selftest_slow_set_edits(t)
-        _selftest_slow_shard(t)
+        _selftest_slow_parts(t)
 
     # --- THE VIEWER TOOLKIT AXIS, on its own fixture (`_VIEWER_FIXTURE_PKGS`).
     #
@@ -4383,7 +4427,7 @@ def selftest() -> None:
     _selftest_off_gate_premise()
     _selftest_rust_code_view()
     _selftest_wheel_members_premise()
-    _selftest_app_shard_premise()
+    _selftest_shard_rosters()
     _selftest_unsampled()
     _selftest_config()
     _selftest_gated()
@@ -4429,53 +4473,69 @@ _FIXTURE_NEXTEST = (
 )
 
 
-def _selftest_app_shard_premise() -> None:
+def _selftest_shard_rosters() -> None:
     """`APP_SHARD` is `APP_ROOT`, its dependents on THIS tree's member graph, and
-    `APP_BALLAST`, so a new dependent of verbs or editor-core reds here rather
-    than landing in the kernel shard. Each ballast entry is a member outside
-    that closure: a renamed member, or one that came to depend on verbs, reds
-    rather than leaving a ballast line that moves nothing."""
+    `APP_BALLAST`; `SWEEP_SHARD` is `SWEEP_ROOT`, its dependents outside
+    `APP_SHARD`, and `SWEEP_BALLAST`. So a new dependent of verbs, editor-core
+    or sweep reds here rather than landing in the kernel shard. Each ballast
+    entry is a member that the graph rule leaves elsewhere: a renamed member,
+    or one already in that shard or on both lists, reds rather than leaving a
+    ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        dependents = set(_closure({APP_ROOT}, deps))
+        apps = set(_closure({APP_ROOT}, deps))
+        sweeps = set(_closure({SWEEP_ROOT}, deps)) - apps - set(APP_BALLAST)
     except Bail as exc:
-        raise SystemExit(f"SELFTEST FAILED: the app shard's roster cannot be derived: {exc}") from exc
-    for b in APP_BALLAST:
-        if b not in members or b in dependents:
+        raise SystemExit(f"SELFTEST FAILED: the test shards' rosters cannot be derived: {exc}") from exc
+    for name, ballast, held in (
+        ("APP_BALLAST", APP_BALLAST, apps),
+        ("SWEEP_BALLAST", SWEEP_BALLAST, apps | set(APP_BALLAST) | sweeps),
+    ):
+        for b in ballast:
+            if b not in members or b in held:
+                raise SystemExit(
+                    f"SELFTEST FAILED: {name} names {b!r}, which is "
+                    + ("not a member of this tree" if b not in members else "already in a shard without it")
+                )
+    for name, roster, want, what in (
+        ("APP_SHARD", APP_SHARD, apps | set(APP_BALLAST),
+         f"{APP_ROOT}, its dependents on this tree and APP_BALLAST"),
+        ("SWEEP_SHARD", SWEEP_SHARD, sweeps | set(SWEEP_BALLAST),
+         f"{SWEEP_ROOT}, its dependents outside APP_SHARD and SWEEP_BALLAST"),
+    ):
+        if set(roster) != want or len(roster) != len(want):
             raise SystemExit(
-                f"SELFTEST FAILED: APP_BALLAST names {b!r}, which is "
-                + ("not a member of this tree" if b not in members else f"already {APP_ROOT} or a dependent of it")
+                f"SELFTEST FAILED: {name} is {sorted(roster)}, but {what} are {sorted(want)}"
             )
-    want = dependents | set(APP_BALLAST)
-    if set(APP_SHARD) != want or len(APP_SHARD) != len(want):
-        raise SystemExit(
-            f"SELFTEST FAILED: APP_SHARD is {sorted(APP_SHARD)}, but {APP_ROOT}, its "
-            f"dependents on this tree and APP_BALLAST are {sorted(want)}"
-        )
 
 
 def _selftest_test_shards(t: str) -> None:
-    """The test job's matrix, through the CLI on the fixture (where `verbs` is
-    the one roster member) and, for the scopes no fixture diff can draw,
+    """The test job's matrix, through the CLI on the fixture (where `verbs` and
+    `stl` are the roster members) and, for the scopes no fixture diff can draw,
     through `test_shards` directly."""
-    def shards(*halves: tuple[str, str]) -> str:
-        return json.dumps([{"shard": n, "scope": s} for n, s in halves], separators=(",", ":"))
+    def shards(*parts: tuple[str, str]) -> str:
+        return json.dumps([{"shard": n, "scope": s} for n, s in parts], separators=(",", ":"))
 
     kernel = ("--workspace --exclude verbs --exclude editor-core --exclude pncad"
-              " --exclude pncad-py --exclude viewer --exclude mesh")
+              " --exclude pncad-py --exclude viewer --exclude mesh"
+              " --exclude sweep --exclude stl --exclude step-export --exclude step-import"
+              " --exclude geom-brep")
+    sweep = "-p sweep -p stl -p step-export -p step-import -p geom-brep"
     app = "-p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh"
     for what, files, scope, want in (
-        # test-utils, alone on the kernel side, rides with the app shard.
+        # test-utils, alone in the kernel shard, rides with sweep's, or app's.
         ("an app-only closure", ["crates/verbs/src/lib.rs"], "-p verbs -p test-utils",
          shards(("app", "-p verbs -p test-utils"))),
-        ("a kernel-only closure", ["crates/geom-core/src/lib.rs"],
+        ("a sweep-only closure", ["crates/stl/src/lib.rs"], "-p stl -p test-utils",
+         shards(("sweep", "-p stl -p test-utils"))),
+        ("a closure over kernel and sweep", ["crates/geom-core/src/lib.rs"],
          "-p geom-core -p stl -p topo -p test-utils",
-         shards(("kernel", "-p geom-core -p stl -p topo -p test-utils"))),
-        ("a closure on both sides", ["crates/stl/src/lib.rs", "crates/verbs/src/lib.rs"],
+         shards(("kernel", "-p geom-core -p topo -p test-utils"), ("sweep", "-p stl"))),
+        ("a closure over sweep and app", ["crates/stl/src/lib.rs", "crates/verbs/src/lib.rs"],
          "-p stl -p verbs -p test-utils",
-         shards(("kernel", "-p stl -p test-utils"), ("app", "-p verbs"))),
+         shards(("sweep", "-p stl -p test-utils"), ("app", "-p verbs"))),
         ("the whole workspace", ["Cargo.toml"], "--workspace",
-         shards(("kernel", kernel), ("app", app))),
+         shards(("kernel", kernel), ("sweep", sweep), ("app", app))),
         ("a docs change", ["docs/DESIGN.md"], "", "[]"),
     ):
         _files_case(t, f"test shards: {what}", files, TEST_SCOPE=scope, TEST_SHARDS=want)
@@ -4485,13 +4545,13 @@ def _selftest_test_shards(t: str) -> None:
          shards(("kernel", "-p geom-core -p test-utils")),
          "-p stl -p topo"),
         ("a seed with no dependents leaves closure.yml nothing", ["crates/stl/src/lib.rs"],
-         shards(("kernel", "-p stl -p test-utils")), ""),
+         shards(("sweep", "-p stl -p test-utils")), ""),
         ("two seeds, one of them in the other's closure",
          ["crates/geom-core/src/lib.rs", "crates/topo/src/lib.rs"],
          shards(("kernel", "-p geom-core -p topo -p test-utils")),
          "-p stl"),
         ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
-         shards(("kernel", kernel), ("app", app)), ""),
+         shards(("kernel", kernel), ("sweep", sweep), ("app", app)), ""),
         ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
     ):
         _files_case(t, f"gate shards: {what}", files, GATE_SHARDS=gate, CLOSURE_SCOPE=rest)
@@ -4518,10 +4578,24 @@ def _selftest_test_shards(t: str) -> None:
         ("a ballast member rides with app", ("closure", "-p mesh -p topo -p test-utils", "true"),
          ("-p mesh -p topo -p test-utils",
           shards(("kernel", "-p topo -p test-utils"), ("app", "-p mesh")))),
+        ("geom-brep rides with sweep", ("closure", "-p geom-brep -p sweep -p topo", "true"),
+         ("-p geom-brep -p sweep -p topo -p test-utils",
+          shards(("kernel", "-p topo -p test-utils"), ("sweep", "-p geom-brep -p sweep")))),
     ):
         got = test_shards(*args)
         if got != want:
             raise SystemExit(f"ci-filter selftest FAILED: test shards: {what}: got {got}, want {want}")
+    # Whatever the scope, each of its packages is in one shard and one alone.
+    names = [*APP_SHARD, *SWEEP_SHARD, "topo", "geom", "test-utils"]
+    for left_out in (None, *names):
+        pkgs = [p for p in names if p != left_out]
+        for scope in (pkgs, [left_out] if left_out else []):
+            if not scope:
+                continue
+            _, got = test_shards("closure", " ".join(f"-p {p}" for p in scope), "true")
+            held = sorted(" ".join(s["scope"] for s in json.loads(got)).replace("-p ", "").split())
+            if held != sorted({*scope, "test-utils"}):
+                raise SystemExit(f"ci-filter selftest FAILED: test shards: {scope} is built as {held}")
     try:
         got = test_shards("docs", "", "true")
     except ShardError:
@@ -4530,40 +4604,75 @@ def _selftest_test_shards(t: str) -> None:
         raise SystemExit(f"ci-filter selftest FAILED: test shards: a build with no shard returned {got}")
 
 
-def _selftest_slow_shard(t: str) -> None:
-    """SLOW_EXPR / SLOW_SCOPE / SLOW_TARGETS through `--slow-tokens` on the
-    fixture's slow set (topo::all a::slow, a::slower; stl b::slow)."""
+def _selftest_slow_parts(t: str) -> None:
+    """SLOW_PARTS through `--slow-tokens` on the fixture's slow set (topo::all
+    a::slow, a::slower; stl b::slow), and `slow_parts` on larger ones."""
     tok = os.path.join(t, "tokens.txt")
 
-    def case(what: str, files: list[str], tokens: str, **want: str) -> None:
+    def part(expr: str, scope: str, targets: str) -> dict[str, str]:
+        return {
+            "part": "the tests this diff adds or edits",
+            "expr": f"(not default() & ({expr}))",
+            "scope": scope,
+            "targets": targets,
+            "slice": "1/1",
+        }
+
+    def case(what: str, files: list[str], tokens: str, *want: dict[str, str]) -> None:
         with open(tok, "w") as fh:
             fh.write(tokens)
         got = _selftest_invoke(t, ["--files", "-", "--slow-tokens", tok], "\n".join(files) + "\n")
-        _expect(f"slow shard: {what}", got, want)
+        _expect(f"slow parts: {what}", got, {"SLOW_PARTS": json.dumps(want, separators=(",", ":"))})
 
     case("one edited slow test builds its package's one binary",
          ["crates/topo/src/lib.rs"], "topo:fn:slower topo:fn:other",
-         SLOW_EXPR="(not default() & ((binary_id(topo::all) & (test(=a::slower)))))",
-         SLOW_SCOPE="-p topo", SLOW_TARGETS="--test all")
+         part("(binary_id(topo::all) & (test(=a::slower)))", "-p topo", "--test all"))
     case("a slow test of a crate the diff does not seed is not run",
-         ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow",
-         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
-    case("no slow test selected runs no slow job",
-         ["crates/topo/src/lib.rs"], "topo:fn:fast",
-         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
+         ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow")
+    case("no slow test selected runs no slow job", ["crates/topo/src/lib.rs"], "topo:fn:fast")
     case("a lib binary and an integration binary in two seeds",
          ["crates/topo/src/lib.rs", "crates/stl/src/lib.rs"], "topo:file:a stl:slow",
-         SLOW_EXPR="(not default() & ((binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))))",
-         SLOW_SCOPE="-p stl -p topo", SLOW_TARGETS="--lib --test all")
-    case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower",
-         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
+         part("(binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))",
+              "-p stl -p topo", "--lib --test all"))
+    case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower")
+    # The fixture's slow set is three tests, so a large selection goes direct.
+    few = [("sweep::all", "m::t0"), ("stl", "m::t0")]
+    for n, m, want in (
+        (SLOW_OWN_PART - 1, 0,
+         [("the tests this diff adds or edits", "-p stl -p sweep -p topo", "--lib --test all", "1/1")]),
+        (SLOW_OWN_PART, 0,
+         [("topo 1/2", "-p topo", "--test all", "1/2"), ("topo 2/2", "-p topo", "--test all", "2/2"),
+          ("the rest", "-p stl -p sweep", "--lib --test all", "1/1")]),
+        (SLOW_OWN_PART, SLOW_OWN_PART,
+         [("geom 1/2", "-p geom", "--lib", "1/2"), ("geom 2/2", "-p geom", "--lib", "2/2"),
+          ("topo 1/2", "-p topo", "--test all", "1/2"), ("topo 2/2", "-p topo", "--test all", "2/2"),
+          ("the rest", "-p stl -p sweep", "--lib --test all", "1/1")]),
+    ):
+        pairs = few + [("topo::all", f"m::t{i}") for i in range(n)] + [("geom", f"m::t{i}") for i in range(m)]
+        tokens = {f"{p}:file:m" for p in ("geom", "stl", "sweep", "topo")}
+        parts = slow_parts(pairs, tokens, "geom,stl,sweep,topo")
+        got = [(p["part"], p["scope"], p["targets"], p["slice"]) for p in parts]
+        if got != want:
+            raise SystemExit(f"ci-filter selftest FAILED: slow parts: {n} of topo's and {m} of geom's: {got}, want {want}")
+        # Every selected test is in one part, or in all the slices of one.
+        ran: list[tuple[str, str]] = []
+        for expr in {p["expr"] for p in parts}:
+            slices = sorted(p["slice"] for p in parts if p["expr"] == expr)
+            if slices != [f"{k}/{len(slices)}" for k in range(1, len(slices) + 1)]:
+                raise SystemExit(f"ci-filter selftest FAILED: slow parts: {expr} runs in slices {slices}")
+            ran += slow_set.chosen_by(pairs, expr)
+        if sorted(ran) != sorted(pairs):
+            raise SystemExit(
+                f"ci-filter selftest FAILED: slow parts: {len(pairs)} tests selected and {len(ran)} run, "
+                f"or not the same: {sorted(set(pairs) ^ set(ran))[:5]}"
+            )
     got = _selftest_invoke(t, ["--files", "-"], "crates/topo/src/lib.rs\n")
-    if "SLOW_SCOPE" in got:
-        raise SystemExit("ci-filter selftest FAILED: slow shard: printed without --slow-tokens")
+    if "SLOW_PARTS" in got:
+        raise SystemExit("ci-filter selftest FAILED: slow parts: printed without --slow-tokens")
     err = _selftest_run(t, ["--files", "-", "--slow-tokens", os.path.join(t, "absent.txt")],
                         "crates/topo/src/lib.rs\n", allow_fail=True)
     if err.returncode == 0 or "slow-set tests" not in err.stderr:
-        raise SystemExit(f"ci-filter selftest FAILED: slow shard: an unreadable token file was served\n{err.stderr}")
+        raise SystemExit(f"ci-filter selftest FAILED: slow parts: an unreadable token file was served\n{err.stderr}")
 
 
 def _selftest_slow_set_edits(t: str) -> None:
@@ -5338,8 +5447,8 @@ def main() -> int:
         "--slow-tokens",
         metavar="FILE",
         help="the diff's tokens (`check-fast-set-times.py --new-since`): also "
-        "print SLOW_EXPR, SLOW_SCOPE and SLOW_TARGETS, the slow-set tests it "
-        "adds or edits in a seed (`slow_shard`)",
+        "print SLOW_PARTS, the slow-set tests it adds or edits in a seed "
+        "(`slow_parts`)",
     )
     args = ap.parse_args()
     if args.selftest:
@@ -5469,13 +5578,12 @@ def main() -> int:
         except (OSError, slow_set.SlowSetError) as exc:
             print(f"::error::the slow-set tests this diff adds or edits: {exc}", file=sys.stderr)
             return 1
-        out["SLOW_EXPR"], out["SLOW_SCOPE"], out["SLOW_TARGETS"] = slow_shard(
-            pairs, tokens, out.get("SEEDS", "")
-        )
+        parts = slow_parts(pairs, tokens, out.get("SEEDS", ""))
+        out["SLOW_PARTS"] = json.dumps(parts, separators=(",", ":"))
         print(
             f"ci-filter: slow set: {len(slow_set.selected(pairs, tokens))} of {len(pairs)} entries "
             f"selected by the diff's tokens; run over the seeds: "
-            f"{out['SLOW_SCOPE'] or 'none'} {out['SLOW_TARGETS']}",
+            + ("; ".join(f"[{p['part']}] {p['scope']} {p['targets']}" for p in parts) or "none"),
             file=sys.stderr,
         )
 

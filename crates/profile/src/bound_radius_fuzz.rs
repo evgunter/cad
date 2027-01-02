@@ -167,8 +167,16 @@ fn said_of(s: &Drawn, t: &Drawn, band: Band) -> Option<Vec<Result<(), ProfileErr
     let mut said = Vec::new();
     for (s_back, t_back) in [(false, false), (true, false), (false, true), (true, true)] {
         let pair = [vec![s.built(s_back, band)?], vec![t.built(t_back, band)?]];
-        said.push(judge_pair(&pair, (0, 0), (1, 0), band));
-        said.push(judge_pair(&pair, (1, 0), (0, 0), band));
+        said.push(judge_pair(
+            &crate::meeting::Lowered::of(&pair),
+            [(0, 0), (1, 0)],
+            band,
+        ));
+        said.push(judge_pair(
+            &crate::meeting::Lowered::of(&pair),
+            [(1, 0), (0, 0)],
+            band,
+        ));
     }
     Some(said)
 }

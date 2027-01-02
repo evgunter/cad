@@ -2191,7 +2191,7 @@ struct Along<T: geom_core::Real> {
 /// ([`Self::of`]). A window's floor is never read below that one, so every
 /// floor it hands a metered decision is positive.
 #[derive(Clone, Copy)]
-struct FootSpeed<T: geom_core::Real> {
+pub(super) struct FootSpeed<T: geom_core::Real> {
     carrier: FootCarrier<T>,
     floor: geom_core::InfSpeed<T>,
 }
@@ -2222,7 +2222,11 @@ impl<T: Decide> FootSpeed<T> {
     ///
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
-    fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
+    pub(super) fn of(
+        carrier: &geom::Curve3<T>,
+        (lo, hi): (T, T),
+        band: Band,
+    ) -> Result<Self, BooleanError> {
         let kept = match *carrier {
             geom::Curve3::Line(l) => FootCarrier::Line(l),
             geom::Curve3::Circle(c) => FootCarrier::Circle(c),
@@ -2245,7 +2249,7 @@ impl<T: Decide> FootSpeed<T> {
     /// **A floor on the carrier's speed over every parameter between `a`
     /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
     /// the one held.
-    fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
+    pub(super) fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
             let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
             geom_core::InfSpeed::new(w.get().max(self.floor.get()))
@@ -3323,6 +3327,12 @@ fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
     matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
+/// Whether kinds `a` and `b` are a plane and a cone, either way round.
+pub(super) fn plane_cone(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Cone, Plane};
+    matches!((a, b), (Plane, Cone) | (Cone, Plane))
+}
+
 /// **The section a germ rides, carried**, where the germ lies inside a
 /// face of at least one operand and rides the carried lane
 /// ([`germ_rides_carried`]); `None` otherwise, the germ read on its
@@ -3659,15 +3669,17 @@ fn plane_cone_refused<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
 ) -> bool {
-    use geom::SurfaceKind::{Cone, Plane};
-    matches!(sections.held(a, b), Some(Err(_)))
-        && matches!(
-            (
-                keyed_surface(a.0, a.1).1.kind(),
-                keyed_surface(b.0, b.1).1.kind()
-            ),
-            (Plane, Cone) | (Cone, Plane)
-        )
+    plane_and_cone(a, b) && matches!(sections.held(a, b), Some(Err(_)))
+}
+
+/// **Whether faces `a` and `b` are a plane and a cone** ([`plane_cone`]):
+/// asked before their section where only such a pair's is read.
+pub(super) fn plane_and_cone<T: geom_core::Real>(
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+) -> bool {
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    plane_cone(kind(a), kind(b))
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
@@ -3915,7 +3927,7 @@ enum Faced<T: geom_core::Real> {
 ///
 /// A site's escalation or desync; a germ with no heading along its
 /// component, a desync.
-fn carried_foot<T: crate::props::AtRestPolicy>(
+pub(super) fn carried_foot<T: crate::props::AtRestPolicy>(
     (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
     section: &geom_brep::CarriedSection<T>,
     (germ, p): (&HalfGerm<T>, Point3<T>),

@@ -515,16 +515,16 @@ fn no_line_about_a_pick_cuts_a_control() {
     };
     // A top and a wall beside it have no gap.
     let mut driver = blocks("narrow-refused");
-    pick(&mut driver, |name| name.contains("Cap(End)"));
+    pick(&mut driver, |name| name.contains("Cap(End, "));
     pick(&mut driver, |name| !name.contains("Cap("));
     let gap = driver.find("gap", 0).expect("the measure");
     assert!(driver.disabled_at(gap), "{}", driver.dump());
     walk(&mut driver, "inserted at least contact");
     // A top and the bottom under it look away from each other.
     let mut driver = blocks("narrow-note");
-    pick(&mut driver, |name| name.contains("Cap(End)"));
+    pick(&mut driver, |name| name.contains("Cap(End, "));
     turn_over(&mut driver);
-    pick(&mut driver, |name| name.contains("Cap(Start)"));
+    pick(&mut driver, |name| name.contains("Cap(Start, "));
     walk(&mut driver, "This gap is negative");
     // A ring's body, then its curved face for the plane of a split.
     let ring = common::tempdir("narrow-curved").join("ring.pncad");

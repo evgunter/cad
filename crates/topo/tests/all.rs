@@ -86,6 +86,8 @@ mod a_conic_torus_whole_and_as_tiles_spend_alike;
 mod a_corner_reads_only_its_own_sectors;
 #[path = "a_corrupted_row_is_never_read_as_its_carrier_off_the_face.rs"]
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
+#[path = "a_cut_through_an_inner_corner_certifies_over_a_box.rs"]
+mod a_cut_through_an_inner_corner_certifies_over_a_box;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
 #[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
@@ -114,6 +116,8 @@ mod a_plane_through_a_spline_walls_pole_splits_it;
 mod a_recorded_point_is_read_for_sides;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
+#[path = "a_rim_that_comes_back_over_its_run.rs"]
+mod a_rim_that_comes_back_over_its_run;
 #[path = "a_run_out_along_two_edges_and_back_along_one_chord_builds.rs"]
 mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 #[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]

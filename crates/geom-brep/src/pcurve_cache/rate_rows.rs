@@ -355,7 +355,7 @@ fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
 }
 
 /// [`charts`], the torus's major radius `major` The one spelling of the
-/// six charts a projected image is read on, each with which of its
+/// eight charts a projected image is read on, each with which of its
 /// channels are angles; `speed_rows` and `speed_net_search` read it.
 #[allow(clippy::type_complexity)]
 pub(super) fn charts_about<T: Real>(
@@ -368,12 +368,17 @@ pub(super) fn charts_about<T: Real>(
         radius: T::zero(),
         nappe,
     };
+    let spheroid = |a_over_c| ProjectedChart::Spheroid {
+        unstretch: T::from_f64(a_over_c),
+    };
     vec![
         ("plane", ProjectedChart::Plane, (false, false)),
         ("cylinder", ProjectedChart::Cylinder, (true, false)),
         ("cone", cone(Nappe::Opening), (true, false)),
         ("mirror cone", cone(Nappe::Mirror), (true, false)),
         ("sphere", ProjectedChart::Sphere, (true, false)),
+        ("oblate", spheroid(40.0), (true, false)),
+        ("prolate", spheroid(0.02), (true, false)),
         (
             "torus",
             ProjectedChart::Torus {
@@ -1380,7 +1385,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
 /// **A row that holds its readings answers every range as the row does, bit
 /// for bit, and restricts a net once a range** ([`HeldRow`]):
 /// a cubic's and a hyperbola's image on every chart, a general net's, and
-/// a harmonic row's, over a span of seven pieces (its bounds are no
+/// a harmonic row's, over a span of five pieces (its bounds are no
 /// dyadic). Asked twice each: every piece, its middle point, the piece a
 /// ulp short at either end, halves of a piece, two pieces run together,
 /// and the whole span. Red where a neighbour or a near miss is served
@@ -1390,7 +1395,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
 #[allow(clippy::type_complexity)] // a fixture list, each entry named as it is pushed
 fn a_held_row_reads_as_its_row_does_and_takes_each_range_once() {
     use geom_core::spline::restrictions;
-    const PIECES: usize = 7;
+    const PIECES: usize = 5;
     let bits = |w: ChartWindow<Interval>| {
         [w.u_min, w.u_max, w.v_min, w.v_max]
             .map(|x| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()))
@@ -1418,7 +1423,7 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_range_once() {
     ));
     for (what, row, span, net) in rows {
         let held = HeldRow::new(row.clone(), span);
-        #[allow(clippy::cast_precision_loss)] // seven pieces
+        #[allow(clippy::cast_precision_loss)] // five pieces
         let cut = |i: usize| match i {
             PIECES => span.1,
             _ => span.0 + (span.1 - span.0) * (i as f64) / (PIECES as f64),

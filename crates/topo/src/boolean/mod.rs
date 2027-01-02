@@ -855,13 +855,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EndStretch | R::RootAtCrease => CrossingDecision::OnEdge.subject(),
             // A crossing's point, or an end's of the edge.
             R::RootOn => "whether a point of a spline edge lies on the face",
+            R::Turn => "whether a spline edge touches the face where it turns back from it",
             R::PastTheBand
             | R::Divisor
             | R::Slope
             | R::Side
             | R::BracketSide
             | R::BracketBand
-            | R::Posed => return None,
+            | R::Posed
+            | R::Bend => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -973,7 +975,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             R::RayConeIncidence
-            | R::RayTorusIncidence
+            | R::RayTorusTurn
             | R::RootOffFace
             | R::Advance
             | R::Denom
@@ -1441,7 +1443,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf
-            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            | R::ImageClear
+            | R::ImageRound => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             // `Beside` is off the log: no refusal carries it.
             R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
@@ -7592,6 +7595,7 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> std::borrow::Cow<'sta
         }
         U::Exhausted => "its crossings could not be counted within the walk's budget",
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
+        U::Unparted => "its crossings are too near one another to be told apart",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {
@@ -8998,7 +9002,7 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                "a cut the Boolean made across face {face} closes into a face with two \
                  boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),
@@ -9948,14 +9952,15 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     // face of each operand, each minted in both (`node::mint_joints`).
     let joint_pairs =
         glue::overlapping_pairs(node::JOINT_PAIRS, a_indexed, b_indexed, node::holds_joints);
-    for minted in node::mint_joints(
+    let (joints, unplaced_joints) = node::mint_joints(
         &declared.sections,
         (&mut a, &mut b),
         (a_indexed, b_indexed),
         &joint_pairs,
         band,
         tol,
-    )? {
+    )?;
+    for minted in joints {
         null_edges.extend(minted.edges)?;
         null_pairs.extend(minted.pairs);
         pierce_rings.extend(minted.ring);
@@ -10288,6 +10293,13 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let out = insert::mint_plans(&mut a, &mut b, &plans, &orbits, band)?;
     null_edges.extend(out.edges)?;
     null_pairs.extend(out.pairs);
+    node::refuse_wanted(
+        &declared.sections,
+        (&a, &b),
+        &null_edges.records,
+        unplaced_joints,
+        band,
+    )?;
     let NullEdges {
         records: null_edges,
         copies,

@@ -1,10 +1,12 @@
-//! **What a spline remembers of its own readings.** Two kinds, both
-//! functions of fields nothing mutates after construction, so neither can
-//! go stale:
+//! **What a spline, or a cover's chain, remembers of its own readings.**
+//! Two kinds, both functions of the fields beside them, so neither can go
+//! stale: nothing mutates a spline's after construction, and a chain drops
+//! its reading where an operand joins (`cover::Chain::joined`, the one
+//! place that changes what a kept reading was read from).
 //!
-//! - a reading of the whole spline taken once per value: a meter, its
+//! - a reading of the whole taken once per value: a spline's meter, its
 //!   rounding scale, or its image at another scalar, which is its
-//!   projection or its brackets ([`session_memo`]);
+//!   projection or its brackets, and a chain's extent ([`session_memo`]);
 //! - an opt-in table of readings keyed by a parameter range's exact bits
 //!   ([`Table`], [`kept`]): a net's restrictions, and a curve's cover over
 //!   a window. Switched on only for a chart or an edge that lives as long
@@ -14,7 +16,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-/// A spline's memoised reading: `compute` afresh inside a symbolic
+/// A memoised reading: `compute` afresh inside a symbolic
 /// session, `cell`'s value outside one (filled on first read). A
 /// session's table holds the nodes built under it, and a node minted
 /// under no session is in it an unknown of its own

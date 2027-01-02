@@ -88,7 +88,7 @@ use crate::recourse::{RefusedArm, RefusedSide, SizedDecision};
 pub const SSI_FLOOR: f64 = 1.0;
 
 /// The seed-generation floor, as a fraction of the caller's named
-/// **extent** (not of ε — see `SsiDomain::seed_floor`): a seed only has
+/// **extent** (not of ε — see `SsiScale::seed_floor`): a seed only has
 /// to land in Newton's basin, whose size is a property of the geometry.
 pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 
@@ -412,9 +412,9 @@ pub enum FloorFault {
     /// parameters that the floor spans no finite parameter width.
     Overflows,
     /// The domain's largest coordinate is not a finite number, so it
-    /// has no resolution to compare the floor with. Every SSI door
-    /// checks the caller's domain first, and the chart lane's root is a
-    /// validated knot domain, so nothing a caller holds reaches it.
+    /// has no resolution to compare the floor with. A chart lane's
+    /// root is a validated knot domain, and a lane in space's is the
+    /// cube of its pair's own ball.
     DomainUnreadable,
     /// The floor is narrower than the finest cell bisection can cut
     /// where the domain reaches furthest from zero, so the subdivision
@@ -444,7 +444,7 @@ pub struct FloorRefusal {
     pub lane: ExhaustLane,
     /// Which floor.
     pub floor: FloorKind,
-    /// The floor in metres, as the caller's domain named it.
+    /// The floor in metres, as the caller's scale named it.
     pub meters: f64,
     /// The floor in [`lane`](Self::lane)'s own units: `meters` itself on
     /// ℝ³, `meters` divided by the chart speed on the chart lane.
@@ -488,7 +488,7 @@ impl FloorRefusal {
     }
 }
 
-/// The ℝ³ lane's floor is finer than the slab's coordinates resolve:
+/// The ℝ³ lane's floor is finer than the pair's coordinates resolve:
 /// the geometry sits too far from the origin for ε.
 pub(super) const R3_SCALE: SizedDecision = SizedDecision {
     lever: "move the geometry nearer the origin, within the model's size range, where its \

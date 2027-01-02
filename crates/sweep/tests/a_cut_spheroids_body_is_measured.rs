@@ -3,15 +3,15 @@
 //! through the measure door, a face with an edge aslant by the certified
 //! quadrature and one of parallels and meridians by its closed form.
 //!
-//! No door cuts a spheroid yet, so each body is a ball's, cut and
-//! finished, and then stretched (`topo::test_support::stretched_along`),
+//! No body cut aslant from a spheroid comes to rest yet, so each is a
+//! ball's, cut and finished, and then stretched (`topo::test_support::stretched_along`),
 //! and is measured unvalidated.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Dual64, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
-use sweep::test_support::{brick, finished, revolved_about_y};
+use sweep::test_support::{brick, finished, revolved_about_y, revolved_about_y_at};
 use topo::test_support as ts;
 use topo::{AtRestBody, Body};
 
@@ -89,6 +89,56 @@ fn a_spheroid_cut_by_a_plane_aslant_is_measured() {
         let flat = PI * 0.91 * (cos * cos + (ratio * sin).powi(2)).sqrt();
         let miss = (got - area - flat).abs() / (area + flat);
         assert!(miss <= 1e-11, "{ratio}: the area is {miss} off");
+    }
+}
+
+/// **A dual measures the cut body, and its rates in the ratio**: the volume
+/// goes with it, the area is the same oracle's as the certified measure's,
+/// and its rate is as its own values' differences.
+///
+/// Mutant: a face with an edge aslant refused at a dual.
+#[test]
+fn a_dual_measures_a_spheroid_cut_aslant() {
+    let half_disc = [(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)];
+    let of = Dual64::constant;
+    let half_disc = half_disc.map(|(x, y, bulge)| (Point2::new(of(x), of(y)), of(bulge)));
+    let ball = revolved_about_y_at(half_disc.to_vec(), Revolution::Full, tol());
+    let ball = finished("the ball", ball, tol());
+    let block = brick::<Dual64>((-3.0, 3.0), (0.3, 3.0), (-3.0, 3.0), tol());
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), of(0.7));
+    let block = topo::transform_rigid(&block, &geom_core::test_support::rigid(&turn, tol()));
+    let block = finished("the box", block.unwrap(), tol());
+    let cap = topo::intersect(&ball, &block, tol()).unwrap();
+    let cap = Body::clone(&cap.body().unwrap().body);
+    let read = |ratio: Dual64| {
+        let along = (Point3::origin(), Vec3::unit_y());
+        let body = ts::stretched_along(&cap, along, ratio, tol());
+        // Raw door: the stretch certifies nothing, so the body is not at
+        // rest, and its measure is the subject.
+        let read = ts::measure_unvalidated_structural(&body, tol())
+            .unwrap_or_else(|e| panic!("ratio {}: {e}", ratio.value));
+        (read.closed.volume, read.closed.surface_area)
+    };
+    for (ratio, curved) in [
+        (0.1, 2.4260265216966608),
+        (1.5, 5.813878792557767),
+        (10.0, 33.022147467847745),
+    ] {
+        let (volume, area) = read(Dual64::variable(ratio));
+        let (sin, cos) = 0.7_f64.sin_cos();
+        let whole = curved + PI * 0.91 * (cos * cos + (ratio * sin).powi(2)).sqrt();
+        let miss = (area.value - whole).abs() / whole;
+        assert!(miss <= 1e-11, "{ratio}: the area is {miss} off");
+        let ball = PI * 0.7 * 0.7 * (3.0 - 0.7) / 3.0;
+        let off = (volume.value - ball * ratio).abs() + (volume.deriv - ball).abs();
+        assert!(off <= 1e-12 * ratio.max(1.0), "{ratio}: {volume:?}");
+        let step = 1e-3 * ratio;
+        let at = |m: f64| read(of(ratio + m * step)).1.value;
+        let want = (8.0 * (at(1.0) - at(-1.0)) - (at(2.0) - at(-2.0))) / (12.0 * step);
+        assert!(
+            (area.deriv - want).abs() <= 1e-9,
+            "{ratio}: {area:?} {want}"
+        );
     }
 }
 

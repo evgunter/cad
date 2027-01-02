@@ -410,7 +410,7 @@ const A_LINE: &str = "a line against a screw's wall";
 /// which the sweep draws): on seed
 /// `0xc98f414877de00c1` a line's walk crosses a patch and the section meets
 /// nothing there
-/// (`work/newverbs/a-screw-walls-section-meets-nothing-where-the-walk-crosses-a-patch.md`).
+/// (`work/finethread/a-screw-walls-section-meets-nothing-where-the-walk-crosses-a-patch.md`).
 /// The random row meets it only on that seed.
 #[test]
 fn the_section_reads_what_the_walk_of_every_turn_does_on_a_found_seed() {

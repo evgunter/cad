@@ -124,7 +124,7 @@ fn a_planar_ring_vertex_escalating_hands_re_homing_to_the_next() {
             let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol()).unwrap();
             let run = body.get_face(made.face).unwrap().outer;
             let normal = geom::Frame::new(
-                Point3::origin(),
+                Point3::new(0.0, 0.0, 1.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             );

@@ -30,6 +30,14 @@ Both are pinned at those ε. They were filed first on
 whose five ssi rows `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`
 already held; that row is closed into the ssi one and this.
 
+With PR 11562 an imported edge's section is listed past the edge, so its fit holds
+other spans, and the first row passes at 1e-9: its pin there is out. At 1.37e-12 its
+pad is still over the bar, and so is that of three rows of the same file that 11562
+adds, over the same wedge (4.8e-8 mm³ over 5.48e-9, the volume within it of the
+closed form): `a_section_edge_inside_its_printed_spline_imports`,
+`a_crease_beside_a_section_edges_end_splits_nothing` and
+`a_printed_corner_off_the_section_refuses_as_a_miss`. They are pinned there.
+
 ## What would close it
 
 Read why the fit's fewer spans widen the section edge's volume pad and move the

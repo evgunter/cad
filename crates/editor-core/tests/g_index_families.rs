@@ -311,9 +311,29 @@ fn sunk_fins(n: i64) -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
         vec![
             Operand::select(
                 editor_core::BodyRead::indexed(fins, vec![Formula::var(k, Dimension::Count)]),
-                vec![fixture::fname(fin, RoleSeg::Cap(CapEnd::Start))],
+                vec![fixture::fname(
+                    fin,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        fin,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
             ),
-            SitedRef::new(base_copy, fixture::fname(base, RoleSeg::Cap(CapEnd::End))).into(),
+            SitedRef::new(
+                base_copy,
+                fixture::fname(
+                    base,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        base,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
+                ),
+            )
+            .into(),
         ],
     );
     let value = fixture::value_of(&doc, gap);

@@ -2,9 +2,10 @@
 id: main-red-three-closed-spline-wall-rows-refuse-on-the-departure-arm
 kind: issue
 title: main-red: three slow rows on a closed spline wall refuse Uncertified Departure where they want Embedded
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
+closed: 2026-12-31
 ---
 
 Three slow rows of topo's `all` fail at `f64` and ε 1e-9 on main `2929bc5b02`, run there alone, and on
@@ -22,3 +23,10 @@ PRs 12045, 12051 and 12120.
 
 `work/embed/a-spline-walls-rest-against-its-cap-refuses-at-the-cutters-floor-at-the-least-eps.md` holds the
 first two at an ε under 5e-12, for another refusal (`Floor`).
+
+## Closed (GREEN, lane C, round 18)
+
+Settled on main. All three rows pass on main `d4ab7154519` at 1e-9 (debug, run
+together). Not bisected: the merges since `2929bc5b02` that touch
+`crates/topo/src/clearance` are EMBEDGATE PRs 12148 and 12179 and ONEROUND PR
+11948. Nothing traces to NEARPOINT.

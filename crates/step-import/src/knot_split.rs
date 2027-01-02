@@ -9,7 +9,12 @@
 //! at it:
 //!
 //! - **an edge carrier** is split at each such knot into its sub-arcs,
-//!   a new vertex at the knot's point;
+//!   a new vertex at the knot's point, where a face whose own chart has
+//!   such a knot borders the edge. The build carries an edge on a curve
+//!   it makes of the two faces, their section or a row or column of a
+//!   wall, and never on the printed one. Between faces with no such knot
+//!   that curve has none either, so no reader meets the break and nothing
+//!   is cut (the at-rest gate refuses a carrier that holds one);
 //! - **a face chart** is split along the knot's iso line into the
 //!   pieces the line parts the face into, each on its side's sub-patch,
 //!   each run of the line inside the face minted as an edge between
@@ -85,16 +90,30 @@ fn least_face_using(solid: &SolidSpec, edge: u64) -> Option<u64> {
         .min()
 }
 
+/// Whether a face whose own chart holds a crease knot borders `edge`, so
+/// that the curve the build carries the edge on may hold one too.
+fn beside_a_creased_wall(solid: &SolidSpec, edge: u64) -> bool {
+    solid.faces.iter().enumerate().any(|(f, face)| {
+        let creased = solid.surface(f).spline_chart().is_some_and(|s| {
+            !(s.knot_values_u().crease_values().is_empty()
+                && s.knot_values_v().crease_values().is_empty())
+        });
+        creased
+            && face
+                .loops
+                .iter()
+                .any(|l| l.uses.iter().any(|u| u.edge == edge))
+    })
+}
+
 /// The place of `knot` among the distinct knots of `knots`, from 0.
 fn distinct_place(knots: &Knots<f64>, knot: f64) -> usize {
     knots.breakpoints().take_while(|&k| k < knot).count()
 }
 
-/// Splits every B-spline edge carrier at each of its crease knots.
-///
-/// A B-spline edge spans its carrier's whole knot domain
-/// ([`crate::geometry::endpoint_params`]), so every crease knot is
-/// strictly inside the edge. Each sub-arc is the carrier's
+/// Splits every B-spline edge carrier beside a creased wall at each of its
+/// crease knots strictly inside the edge, which may run along a part of its carrier
+/// ([`crate::geometry::spline_trim`]). Each sub-arc is the carrier's
 /// [`NurbsCurve3::split_at`] child on the parent's own parameter, and
 /// the new vertex is the control point the sub-arcs share, which the
 /// spline interpolates at a crease run.
@@ -105,12 +124,13 @@ fn split_edges(
 ) -> Result<(), StepImportError> {
     let ids: Vec<u64> = solid.edges.keys().copied().collect();
     for id in ids {
-        let Curve3::Nurbs(ref carrier) = solid.edges[&id].carrier else {
+        let spec = &solid.edges[&id];
+        let Curve3::Nurbs(ref carrier) = spec.carrier else {
             continue;
         };
-        let carrier = Arc::clone(carrier);
-        let knots = carrier.knot_values().crease_values();
-        if knots.is_empty() {
+        let mut knots = carrier.knot_values().crease_values();
+        knots.retain(|&k| spec.t0 < k && k < spec.t1);
+        if knots.is_empty() || !beside_a_creased_wall(solid, id) {
             continue;
         }
         let face = least_face_using(solid, id).ok_or(StepImportError::Topology {
@@ -939,7 +959,7 @@ fn split_face_once(
         .iter()
         .zip(&corners(&hi, false))
         .all(|(&l, &h)| near(l, h));
-    let up_is_low = up_is_below(sense, along_v);
+    let up_is_low = up_is_below(solid.faces[fi].drawn(), along_v);
     let cut = children
         .line(solid, face_id, parent, knot, along_v)
         .ok_or(refuse(
@@ -1079,7 +1099,7 @@ fn split_face_once(
                      at the file's band",
                 )
             })?;
-        if met.shared.is_some() {
+        if let curve_pair::AsOne::One { .. } = met.as_one() {
             return Err(refuse(
                 "a boundary edge shares a run with the knot's iso line",
             ));

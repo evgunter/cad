@@ -11,7 +11,7 @@
 
 use editor_core::{
     CapEnd, DocumentId, EditError, EntityKind, InlineError, PersistError, RecipeNodeId,
-    ResolveFailure, ResolveFault, RoleSeg, SplitError, SpokenName, SpokenNode, StableName, StepId,
+    ResolveFailure, ResolveFault, SplitError, SpokenName, SpokenNode, StableName, StepId,
     Uncarried, VarName,
 };
 use test_utils::refusal::Admission;
@@ -31,7 +31,7 @@ fn name() -> SpokenName {
         StableName {
             kind: EntityKind::Face,
             node: n(3),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         },
         s(3, "Extrude"),
     )
@@ -61,7 +61,7 @@ test_utils::f6_variants! {
 test_utils::f6_variants! {
     const INLINE: InlineError = [
         UnknownNode, NotAnInstance, UnplaceablePart, Unresolved,
-        EpsilonSeam, PartCarriesMetadata, VarNameConflict, UnreadPose,
+        EpsilonSeam, PartCarriesMetadata, VarNameConflict, UnreadInPart, UnreadUncarried,
         UnresolvedVarCrossesCut, SelectionSpansMembers, InstanceBodyNameReferenced,
         NameOnDroppedStep,
         NameOnDroppedSection, NameOnDroppedStrut, LoftOnDroppedStep, StrandedPartName,
@@ -252,7 +252,13 @@ fn inline_refusals() -> Vec<InlineError> {
             key: "author".to_owned(),
         },
         InlineError::VarNameConflict { name: param() },
-        InlineError::UnreadPose {
+        InlineError::UnreadInPart {
+            var: editor_core::SpokenVar::new(
+                editor_core::VarId::new(0, test_utils::refusal::tagged(9)),
+                Some(param()),
+            ),
+        },
+        InlineError::UnreadUncarried {
             var: editor_core::SpokenVar::new(
                 editor_core::VarId::new(0, test_utils::refusal::tagged(9)),
                 Some(param()),

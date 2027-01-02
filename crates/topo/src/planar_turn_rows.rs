@@ -157,7 +157,7 @@ at_each_scalar! {
     a_slit_may_run_along_several_edges => several_f64, several_interval, several_dual;
     a_slit_parts_from_itself_by_less_than_a_movement => parts_f64, parts_interval, parts_dual;
     a_slit_on_an_ellipse_is_the_gates => ellipse_slit_f64, ellipse_slit_interval, ellipse_slit_dual;
-    a_slit_on_a_spline_is_refused_at_its_tips_too => spline_slit_f64, spline_slit_interval, spline_slit_dual;
+    a_slit_on_a_spline_is_the_gates => spline_slit_f64, spline_slit_interval, spline_slit_dual;
     a_slit_with_a_strut_is_the_gates => strut_f64, strut_interval, strut_dual;
     two_edges_that_run_one_way_are_no_slit => one_way_f64, one_way_interval, one_way_dual;
     a_run_covers_an_edge_in_every_place => covers_f64, covers_interval, covers_dual;
@@ -555,12 +555,10 @@ fn a_slit_on_an_ellipse_is_the_gates<T: Scalar>() {
     }
 }
 
-/// **A slit on a spline refuses as undecided, and is refused at its tips
-/// beside that**: the two edges leave one vertex along carriers that
-/// [`ValidationError::TiedVertexUnread`] does not tell apart. Red where
-/// either is lost; the second is what refuses such a face with check 6
-/// aside.
-fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
+/// **A slit on a spline is the gate's**, as one on an ellipse is: its two
+/// edges are one curve run each way, on two nets. Red where they are not read
+/// as one run.
+fn a_slit_on_a_spline_is_the_gates<T: Scalar>() {
     use geom_core::spline::{KnotVector, Knots};
     let mut slit = sheet::<T>(&[(0.0, 0.0), (2.0, 0.0)], false);
     for (i, ends) in [(0, [0.0, 2.0]), (1, [2.0, 0.0])] {
@@ -571,10 +569,7 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
         let curve = Curve3::Nurbs(std::sync::Arc::new(curve));
         set_on(&mut slit, i, &curve, (0.0, 1.0));
     }
-    assert_eq!(undecided_and_overlaps(&slit), (2, 0));
-    let (errors, _) = T::tier_3(&slit.body);
-    let tips = |e: &ValidationError| matches!(e, ValidationError::TiedVertexUnread { .. });
-    assert!(errors.iter().any(tips), "{errors:?}");
+    assert_eq!(undecided_and_overlaps(&slit), (0, 1));
 }
 
 /// The half-edges of `l`, in order.

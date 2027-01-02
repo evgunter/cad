@@ -12,7 +12,7 @@ use crate::fixture::{head, len, plane};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, ContentPin, DocEdit, DocRef, DocumentId, EntityKind, Operand, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, apply, load, save,
+    StableName, apply, load, save,
 };
 use geom_core::Tol;
 
@@ -51,7 +51,7 @@ fn a_mate_bearing_document_round_trips() {
         name: StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, 1),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
         },
     };
     let add = |doc: &ProfileDoc, placement, mate| {

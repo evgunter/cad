@@ -74,8 +74,10 @@ pub(crate) enum RegionRefusal {
     Escalated(Indeterminate),
     /// The point is left unplaced: no path of the walk settled
     /// ([`crate::ray_walk::NoRaySettled`]; each grazed or gave nothing to
-    /// read), or an ellipse arc's own reading did not place it
-    /// ([`circle_edge_hit`]). The walk reads the face's whole boundary, so
+    /// read), an ellipse arc's own reading did not place it
+    /// ([`circle_edge_hit`]), or a spheroid's edge is no plane section of it
+    /// to within the band, so that no path was walked
+    /// ([`crate::spheroid_region`]). The walk reads the face's whole boundary, so
     /// its subject is the face, not one of its loops.
     RayExhausted,
     /// A boundary arc winds definitely past a whole turn, which bounds

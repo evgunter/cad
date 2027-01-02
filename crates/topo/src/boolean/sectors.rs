@@ -381,9 +381,9 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// **A divider's span on its face**: the face's section by the plane
 /// through `at` holding the divider `dir` and the face's normal `n`
 /// there, through the section doors (`geom_brep::intersect`'s plane ×
-/// sphere, cylinder of either kind and cone), from `at` along `dir` as far
-/// as the divider reaches (`reach`). `None` where the face is no sphere,
-/// cylinder or cone, its section is no carrier those doors mint (an
+/// sphere, spheroid, cylinder of either kind and cone), from `at` along
+/// `dir` as far as the divider reaches (`reach`). `None` where the face is
+/// no sphere, spheroid, cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
 ///
@@ -398,7 +398,7 @@ fn section_span<T: Decide>(
     band: Band,
 ) -> Option<BoundCurve<T, PartnerFace>> {
     use geom_brep::intersect::{
-        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
+        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection, PlaneSpheroidSection,
     };
     let normal = geom_core::UnitVec3::along(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
@@ -423,6 +423,12 @@ fn section_span<T: Decide>(
         geom::SurfaceKind::Sphere => {
             match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
                 PlaneSphereSection::Circle(c) => c,
+                _ => return None,
+            }
+        }
+        geom::SurfaceKind::Spheroid => {
+            match geom_brep::intersect::plane_spheroid_section(&plane, surface, band).ok()? {
+                PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => c,
                 _ => return None,
             }
         }
@@ -1275,14 +1281,19 @@ pub(super) struct OnReading {
 /// charge reads where that is shorter. It is positive wherever the
 /// pierce normal is, since that door certified `ρ` definitely positive.
 ///
-/// It bounds the bend of the pierced point's own nappe only. The charge
+/// A spheroid's is likewise its bend beside the point
+/// ([`geom_brep::spheroid_radius_beside`]): its least radius anywhere is a
+/// long one's at the poles, whose ratio to the equator's is the radii's.
+///
+/// A cone's bounds the bend of the pierced point's own nappe only. The charge
 /// does not see the other sheet of the double cone, which on a wide
 /// cone (`α` above about 78.7°) comes within `ρ/3` of the pierce.
 /// What reads a crossing onto that sheet is the crossing layer's
 /// far-nappe verdict, not this lever.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::boolean) enum PierceLever<T: geom_core::Real> {
-    /// A bound on every bend the face makes.
+    /// A bound on every bend the face makes, or on a spheroid on every one
+    /// that a charge at it reads ([`geom_brep::spheroid_radius_beside`]).
     Everywhere(T),
     /// A cone's `ρ` at the pierce point.
     ConeAt(T),
@@ -1304,7 +1315,7 @@ impl<T: Decide> PierceLever<T> {
             geom::Surface::EllipticCylinder { frame, section } => {
                 Self::WithinFormed(geom_brep::bend_radius_about(frame, *section, p))
             }
-            _ => Self::Everywhere(at_p),
+            _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
         }
     }
 
@@ -2378,6 +2389,7 @@ fn one_edge<T: geom::StoresFoot>(
     use geom_brep::curve_pair::{
         EdgePairPose, MeetRead, PairWalkRead, Sense, Span, meet_with_route,
     };
+    use geom_core::decision::Decision as _;
     let not = Ok(OneEdge::Not(Wanting::default()));
     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
         return not;
@@ -2417,18 +2429,18 @@ fn one_edge<T: geom::StoresFoot>(
     // such reading left is past the zero over the whole box, no member shows it.
     // Two spirics leave one wherever a member may. The answer's own record says
     // none of it, so this reads the meeting's route.
-    let parts = [
-        EdgePairPose::OneCurve.erased(),
-        PairWalkRead::OneSpline.erased(),
-        PairWalkRead::OneSpiric.erased(),
-    ];
-    let decided = route.verdicts.iter();
-    let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
+    let shows = |of| {
+        of == EdgePairPose::OneCurve.erased()
+            || PairWalkRead::of(of).is_some_and(PairWalkRead::shows_one_curve)
+    };
+    // Two nets shown apart do not part their curves, one of which may be cut out
+    // of the other: `InStep` asks that, and where it was not read, no member's
+    // answer is known.
+    let decided = (route.verdicts.iter()).map(|v| (v.predicate, v.sign == Sign::Zero));
+    let decided = decided.filter(|&(of, zero)| zero || of != PairWalkRead::OneSpline.erased());
     let undecided = route.escalations.iter();
     let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
-    let mut read = decided
-        .chain(undecided)
-        .filter(|(of, _)| parts.contains(of));
+    let mut read = decided.chain(undecided).filter(|&(of, _)| shows(of));
     let spirics = [a, b].map(|c| c.carrier.kind()) == [geom::CurveKind::Spiric; 2];
     let first = read.next();
     let no_members = match first {
@@ -2973,7 +2985,7 @@ fn span_of<T: Decide>(edge: &geom_brep::EdgeCurve<T>) -> geom_brep::curve_pair::
 /// curve sharing a run of positive length
 /// ([`geom_brep::curve_pair::Meetings::shares_a_run`]), each end of the
 /// one is at the end of the other that the run brings it to, and they meet
-/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::beside`]).
+/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::as_one`]).
 ///
 /// All three are needed. The run alone may be a part of either edge, whose
 /// ends are then apart. And a curve that crosses itself holds two edges
@@ -3023,7 +3035,7 @@ fn one_run<T: geom::StoresFoot>(
 fn runs_along<T: geom::StoresFoot>(
     met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> Result<Option<geom_brep::curve_pair::Sense>, BooleanError> {
-    use geom_brep::curve_pair::MeetKind;
+    use geom_brep::curve_pair::{AsOne, MeetKind};
     let met = match met {
         Ok(met) => met,
         Err(refusal) => {
@@ -3036,9 +3048,10 @@ fn runs_along<T: geom::StoresFoot>(
             };
         }
     };
-    Ok(met
-        .shared
-        .filter(|_| met.shares_a_run() && met.beside.is_empty()))
+    Ok(match met.as_one() {
+        AsOne::One { sense, beside } if met.shares_a_run() && beside.is_empty() => Some(sense),
+        AsOne::One { .. } | AsOne::Two => None,
+    })
 }
 
 /// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
@@ -6448,7 +6461,7 @@ mod tests {
     /// plate's face full of holes would be read once a vertex for nothing.
     #[test]
     fn a_divider_asks_for_a_window_only_on_a_cylinder_and_a_cone() {
-        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Spheroid};
         let b = band();
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let frame = geom::Frame::new(Point3::origin(), z, x);
@@ -6462,6 +6475,15 @@ mod tests {
             (
                 Sphere,
                 geom::Surface::Sphere { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Spheroid,
+                geom::Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, 1.5, Tol::witness()),
+                },
                 Point3::new(1.0, 0.0, 0.0),
                 x,
             ),
@@ -6501,7 +6523,7 @@ mod tests {
             assert_eq!(read(Some(ball)), (kind != Plane, takes_one), "{kind:?}");
             assert_eq!(
                 read(None),
-                (kind == Sphere, takes_one),
+                (matches!(kind, Sphere | Spheroid), takes_one),
                 "{kind:?}, no window"
             );
         }

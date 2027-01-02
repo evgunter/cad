@@ -37,8 +37,21 @@ fn column(stations: u32, tol: Tol) -> Body<f64> {
 
 /// Red against charging the reading to the fixed work, where the large
 /// column's question refines nothing at all.
+/// Pinned red at every ε since CANAL PR 10641 (a high-order rule), where the small column
+/// meets its resolution on a twentieth of the fixed work or less:
+/// `work/canal/a-questions-small-column-meets-its-resolution-on-a-fraction-of-the-fixed-work-since-pr-10641.md`.
 #[test]
 fn a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one",
+        &["the small column is refined with the fixed work 120000"],
+        a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one_row,
+    );
+}
+
+fn a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one_row() {
     let tol = Tol::witness();
     let work = 120_000;
     // The finest resolution there is, ε, which this work reaches on

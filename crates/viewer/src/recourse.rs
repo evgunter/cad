@@ -880,6 +880,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::ShellLaneUnsupported { .. }
         | K::Draft { .. }
         | K::DraftLaneUnsupported { .. }
+        | K::LeastDraft { .. }
         | K::WitnessBifurcation { .. }
         | K::SpaceMismatch { .. }
         | K::CrossingUnverified { .. }
@@ -1252,6 +1253,8 @@ fn parse_heard(error: &ParseError) -> Vec<Heard> {
         | ParseError::UnknownUnit { .. }
         | ParseError::UnknownFunction { .. }
         | ParseError::WrongArity { .. }
+        | ParseError::UnknownSizeLength { .. }
+        | ParseError::NoNumber { .. }
         | ParseError::Dimension { .. } => Vec::new(),
     }
 }

@@ -671,7 +671,7 @@ mod tests {
         let ruling = Curve3::Nurbs(std::sync::Arc::new(ruling));
         let lane = Lane::Spatial {
             pair: (&upright, &rod),
-            slab: Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5),
+            searched: Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5),
         };
         let marched = LocusCertificate::searched(ruling.clone(), lane, 0.4, band())
             .map_err(|refused| refused.error)

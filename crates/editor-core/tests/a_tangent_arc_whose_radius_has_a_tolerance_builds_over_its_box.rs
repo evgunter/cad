@@ -107,7 +107,8 @@ fn a_tangent_arc_a_millimetre_either_way_certifies_whole() {
         let ValuePayload::Profile(sketch) = &value.payload else {
             panic!("a profile's value is a profile");
         };
-        let sweep = sketch.validated.loops()[0]
+        let sweep = sketch.validated.regions()[0]
+            .outer()
             .segments()
             .iter()
             .find_map(|segment| match segment.kind {

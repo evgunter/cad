@@ -13,6 +13,50 @@ fn fixture(name: &str) -> String {
     .unwrap()
 }
 
+/// `text` with `stated` replaced by `planted`, once `text` is seen to
+/// state it: a plant that hits nothing tests the sound file.
+fn planted(text: &str, stated: &str, planted: &str) -> String {
+    assert!(
+        text.contains(stated),
+        "the fixture no longer states {stated}"
+    );
+    text.replace(stated, planted)
+}
+
+/// The refusal of `text`, which must be the at-rest gate's and say `what`.
+fn refused_at_rest(text: &str, what: &str) {
+    match import_step(text, &ImportOptions::default(), Tol::witness()) {
+        Err(e) => {
+            let s = e.render();
+            assert!(
+                s.contains("at-rest validation gate") && s.contains(what),
+                "expected the at-rest gate to say {what:?}: {s}"
+            );
+        }
+        Ok(_) => panic!("imported, where the gate must say {what:?}"),
+    }
+}
+
+/// The volume of the solid `text` imports as.
+fn imported_volume(text: &str) -> f64 {
+    match import_step(text, &ImportOptions::default(), Tol::witness()) {
+        Ok(StepImport::Solid { body, .. }) => {
+            topo::test_support::pinned_volume(
+                "the measured body",
+                &topo::test_support::finished(
+                    "the measured body",
+                    body.clone().into_body(),
+                    Tol::witness(),
+                ),
+                Tol::witness(),
+            )
+            .volume
+        }
+        Ok(_) => panic!("wireframe"),
+        Err(e) => panic!("must import: {}", e.render()),
+    }
+}
+
 /// A3, **retired** (the #89 in-band landing): at eps=1e-7 cone_trunc
 /// imports AND all three tiers are green. The landing was a
 /// dimensional-metering defect, not a scale/ε fact: `du_of_rims`
@@ -46,47 +90,6 @@ fn a3_cone_trunc_all_tiers_green_at_1e7_landing_retired() {
     assert_eq!(g, Ok(()), "the in-band landing is retired: tier 3 is green");
 }
 
-/// A3 sweep: every fixture, all three tiers, report refusals/tier-fails.
-#[test]
-fn a3_sweep_all_tiers() {
-    let eps = geom_core::Tol::witness().get().eps;
-    let names = [
-        "box",
-        "cylinder",
-        "cone_trunc",
-        "cone_apex",
-        "sphere",
-        "torus",
-        "box_hole",
-        "fuse_boxes",
-        "box_fillet_edge",
-        "box_fillet_corner",
-        "compound_two",
-        "box_importexport",
-        "twobody_importexport",
-    ];
-    for name in names {
-        match import_step(fixture(name), &ImportOptions::default(), Tol::witness()) {
-            Ok(StepImport::Solid { body, .. }) => {
-                let t1 = topo::validate(&*body).is_ok();
-                let t2 = topo::validate_closed(&*body).is_ok();
-                let t3 = topo::validate_geometric(&*body, Tol::witness());
-                if !(t1 && t2 && t3.is_ok()) {
-                    println!("a3sweep eps={eps:e} {name}: t1={t1} t2={t2} t3={t3:?}");
-                } else {
-                    println!("a3sweep eps={eps:e} {name}: ALL GREEN");
-                }
-            }
-            Ok(_) => println!("a3sweep eps={eps:e} {name}: WIREFRAME"),
-            Err(e) => {
-                let s = e.render();
-                let short: String = s.chars().take(90).collect();
-                println!("a3sweep eps={eps:e} {name}: REFUSED {short}");
-            }
-        }
-    }
-}
-
 /// A1, **resolved**: an inside-out torus (face sense flipped, loop
 /// left alone) is REFUSED typed. The whole torus adopts as its one
 /// stated face, and the curved sense gate reads its winding off the
@@ -95,7 +98,8 @@ fn a3_sweep_all_tiers() {
 /// inversion is a disagreement between the face's bit and its loop.
 #[test]
 fn a1_inside_out_torus_cannot_slip_through() {
-    let text = fixture("torus").replace(
+    let text = planted(
+        &fixture("torus"),
         "#17 = ADVANCED_FACE('',(#18),#38,.T.);",
         "#17 = ADVANCED_FACE('',(#18),#38,.F.);",
     );
@@ -112,7 +116,8 @@ fn a1_inside_out_torus_cannot_slip_through() {
 /// reversed via `FACE_BOUND .F.`, sense left alone — refuses too.
 #[test]
 fn a1_reversed_bound_torus() {
-    let text = fixture("torus").replace(
+    let text = planted(
+        &fixture("torus"),
         "#18 = FACE_BOUND('',#19,.T.);",
         "#18 = FACE_BOUND('',#19,.F.);",
     );
@@ -125,44 +130,28 @@ fn a1_reversed_bound_torus() {
     );
 }
 
-/// A1 control: flip one box face's sense — what does the kernel do
-/// with a genuinely mis-oriented NON-normalized face?
+/// A1 control: a box face with its sense flipped, which nothing
+/// normalizes, is refused by the at-rest gate.
 #[test]
 fn a1_control_box_face_sense_flip() {
-    let text = fixture("box").replace(
+    let text = planted(
+        &fixture("box"),
         "#17 = ADVANCED_FACE('',(#18),#52,.F.);",
         "#17 = ADVANCED_FACE('',(#18),#52,.T.);",
     );
-    match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => {
-            println!(
-                "a1 box-flip: imported; t2={:?} t3={:?}",
-                topo::validate_closed(&*body),
-                topo::validate_geometric(&*body, Tol::witness())
-            );
-        }
-        Ok(_) => panic!("wireframe"),
-        Err(e) => println!("a1 box-flip refused: {e_at}", e_at = e.render()),
-    }
+    refused_at_rest(&text, "a flat face's boundary runs the wrong way round");
 }
 
-/// A1 control: sphere with flipped face sense (EdgeFreeSphere path).
+/// A1 control: sphere with flipped face sense (EdgeFreeSphere path) is
+/// the ball's complement.
 #[test]
 fn a1_control_sphere_sense_flip() {
-    let text = fixture("sphere").replace(
+    let text = planted(
+        &fixture("sphere"),
         "#17 = ADVANCED_FACE('',(#18),#22,.T.);",
         "#17 = ADVANCED_FACE('',(#18),#22,.F.);",
     );
-    match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => {
-            println!(
-                "a1 sphere-flip: imported; t3={:?}",
-                topo::validate_geometric(&*body, Tol::witness())
-            );
-        }
-        Ok(_) => panic!("wireframe"),
-        Err(e) => println!("a1 sphere-flip refused: {e_at}", e_at = e.render()),
-    }
+    refused_at_rest(&text, "a solid encloses negative volume");
 }
 
 /// A1, **resolved**: neither single flip reaches a volume at all now —
@@ -183,7 +172,7 @@ fn a1_flipped_torus_volume() {
             "#18 = FACE_BOUND('',#19,.F.);",
         ),
     ] {
-        let text = fixture("torus").replace(from, to);
+        let text = planted(&fixture("torus"), from, to);
         let err = import_step(&text, &ImportOptions::default(), Tol::witness())
             .err()
             .unwrap_or_else(|| panic!("a1vol {label}: imported, so it was laundered"));
@@ -227,7 +216,8 @@ fn a1_flipped_torus_body_sense() {
     };
     let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
     println!("a1sense orig: senses={senses:?}");
-    let flipped = fixture("torus").replace(
+    let flipped = planted(
+        &fixture("torus"),
         "#17 = ADVANCED_FACE('',(#18),#38,.T.);",
         "#17 = ADVANCED_FACE('',(#18),#38,.F.);",
     );
@@ -240,34 +230,30 @@ fn a1_flipped_torus_body_sense() {
 /// A1, **resolved**: the bound-flip torus has no body either.
 #[test]
 fn a1_bound_flip_torus_senses() {
-    let text = fixture("torus").replace(
+    let text = planted(
+        &fixture("torus"),
         "#18 = FACE_BOUND('',#19,.T.);",
         "#18 = FACE_BOUND('',#19,.F.);",
     );
     assert!(import_step(&text, &ImportOptions::default(), Tol::witness()).is_err());
 }
 
-/// A1 control: reversed FACE_BOUND on a box face must be caught.
+/// A1 control: a reversed FACE_BOUND on a box face is refused.
 #[test]
 fn a1_control_box_bound_flip() {
-    let text = fixture("box").replace(
+    let text = planted(
+        &fixture("box"),
         "#18 = FACE_BOUND('',#19,.F.);",
         "#18 = FACE_BOUND('',#19,.T.);",
     );
-    match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => {
-            println!(
-                "a1bb imported; t2={:?} t3={:?}",
-                topo::validate_closed(&*body),
-                topo::validate_geometric(&*body, Tol::witness())
-            );
-        }
-        Ok(_) => panic!("wireframe"),
-        Err(e) => {
-            let s = e.render();
-            println!("a1bb refused: {}", &s[..s.len().min(120)]);
-        }
-    }
+    let err = import_step(&text, &ImportOptions::default(), Tol::witness())
+        .expect_err("a reversed bound must not import");
+    assert!(
+        matches!(err, StepImportError::Topology { id: 21, .. })
+            && err.render().contains("traversed exactly twice per shell"),
+        "{}",
+        err.render()
+    );
 }
 
 /// A1: inside-out cone_apex plants (sense flip; bound flip).
@@ -332,7 +318,8 @@ fn a1_inside_out_cone_apex() {
 /// inverted face PRE-BODY.
 #[test]
 fn a1_cone_apex_flip_senses() {
-    let text = fixture("cone_apex").replace(
+    let text = planted(
+        &fixture("cone_apex"),
         "#17 = ADVANCED_FACE('',(#18),#38,.T.);",
         "#17 = ADVANCED_FACE('',(#18),#38,.F.);",
     );
@@ -379,7 +366,8 @@ fn a1_control_cylinder_sense_flip() {
 /// between them, instead of returning a body only tier 3 would catch.
 #[test]
 fn a5_off_locus_arc_between_coincident_planes() {
-    let text = fixture("fuse_boxes").replace(
+    let text = planted(
+        &fixture("fuse_boxes"),
         "#209 = LINE('',#210,#211);",
         "#209 = CIRCLE('',#900,0.25);\n\
          #900 = AXIS2_PLACEMENT_3D('',#901,#902,#903);\n\
@@ -397,20 +385,31 @@ fn a5_off_locus_arc_between_coincident_planes() {
     println!("a5a refused: {}", &s[..s.len().min(200)]);
 }
 
-/// A5(b): nearly-coincident distinct planes (1e-8 m apart, 10x eps).
+/// A5(b): two planes 1e-8 m apart, which a box edge lies between. A run
+/// whose ε is wider than that reads them as one plane, and the solid is
+/// the unmoved one to within it. Any finer run refuses.
 #[test]
 fn a5_nearly_coincident_planes_refuse() {
-    let text = fixture("fuse_boxes").replace(
+    const APART: f64 = 1e-8;
+    let stated = fixture("fuse_boxes");
+    let text = planted(
+        &stated,
         "#335 = CARTESIAN_POINT('',(0.5,0.5,1.));",
         "#335 = CARTESIAN_POINT('',(0.5,0.5,1.00001));",
     );
-    match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { .. }) => println!("a5b LAUNDERED: imported"),
-        Ok(_) => panic!("wireframe"),
-        Err(e) => {
-            let s = e.render();
-            println!("a5b refused: {}", &s[..s.len().min(160)]);
-        }
+    if Tol::witness().get().eps > APART {
+        let (moved, unmoved) = (imported_volume(&text), imported_volume(&stated));
+        assert!(
+            (moved - unmoved).abs() <= 1e-4 * unmoved,
+            "{moved:e} against {unmoved:e}"
+        );
+    } else {
+        let err = import_step(&text, &ImportOptions::default(), Tol::witness())
+            .expect_err("two planes a run can tell apart meet in no edge");
+        assert!(
+            matches!(err, StepImportError::Interpretation { .. }),
+            "{err:?}"
+        );
     }
 }
 
@@ -428,7 +427,7 @@ fn own_fixture(name: &str) -> String {
 #[test]
 fn a4_wrong_outer_designation_refuses() {
     let mut text = own_fixture("die_pips");
-    for (stated, planted) in [
+    for (from, to) in [
         (
             "#39 = FACE_OUTER_BOUND('', #38, .T.);",
             "#39 = FACE_BOUND('', #38, .T.);",
@@ -438,11 +437,7 @@ fn a4_wrong_outer_designation_refuses() {
             "#50 = FACE_OUTER_BOUND('', #49, .T.);",
         ),
     ] {
-        assert!(
-            text.contains(stated),
-            "the fixture no longer states {stated}"
-        );
-        text = text.replace(stated, planted);
+        text = planted(&text, from, to);
     }
     match import_step(&text, &ImportOptions::default(), Tol::witness()) {
         Err(StepImportError::Topology { id, what }) => {
@@ -457,27 +452,18 @@ fn a4_wrong_outer_designation_refuses() {
 }
 
 /// A4: BOTH rings demoted to plain FACE_BOUND on the own-dialect pip
-/// face: inference alone must pick the true outer (and the body
-/// certify), or refuse — never pick the pip.
+/// face: inference alone picks the true outer, so the solid is the one
+/// the file with its outer bound stated reads as.
 #[test]
 fn a4_inference_on_demoted_bounds() {
-    let text = own_fixture("die_pips").replace(
+    let stated = own_fixture("die_pips");
+    let text = planted(
+        &stated,
         "#39 = FACE_OUTER_BOUND('', #38, .T.);",
         "#39 = FACE_BOUND('', #38, .T.);",
     );
-    match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => {
-            println!(
-                "a4inf imported t3={:?}",
-                topo::validate_geometric(&*body, Tol::witness())
-            );
-        }
-        Ok(_) => panic!("wireframe"),
-        Err(e) => {
-            let s = e.render();
-            println!("a4inf refused: {}", &s[..s.len().min(150)]);
-        }
-    }
+    let (inferred, unmoved) = (imported_volume(&text), imported_volume(&stated));
+    assert_eq!(inferred.to_bits(), unmoved.to_bits(), "{inferred:e}");
 }
 
 /// A6: prefixed ANGLE refuses where an angle is stated; other length prefixes scale
@@ -506,25 +492,26 @@ fn a6_unit_edges() {
         ),
         Ok(_) => panic!("a cone in a prefixed radian must refuse"),
     }
-    // (b) MICRO length: volume must scale by 1e-18 vs MILLI's 1e-9.
-    let t = orig.replace("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.MICRO.,.METRE.)");
-    assert_ne!(t, orig);
-    match import_step(&t, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => {
-            let v = topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    body.clone().into_body(),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume;
-            println!("a6 micro volume={v:e} (expect 1e-18)");
-        }
-        Ok(_) => panic!(),
-        Err(e) => println!("a6 micro refused: {e_at}", e_at = e.render()),
+    // (b) MICRO length: the volume scales by 1e-18 against MILLI's 1e-9,
+    // where the run's ε is finer than the box's 1e-6 m edges. One that is
+    // not refuses to say how the edges' faces meet.
+    let t = planted(
+        &orig,
+        "SI_UNIT(.MILLI.,.METRE.)",
+        "SI_UNIT(.MICRO.,.METRE.)",
+    );
+    if Tol::witness().get().eps < 1e-6 {
+        let v = imported_volume(&t);
+        assert!((v - 1e-18).abs() <= 1e-9 * 1e-18, "{v:e}");
+    } else {
+        let err = import_step(&t, &ImportOptions::default(), Tol::witness())
+            .expect_err("a box no longer than the run's ε must refuse");
+        assert!(
+            err.render()
+                .contains("how the edge's two surfaces meet is undecided"),
+            "{}",
+            err.render()
+        );
     }
 }
 
@@ -543,26 +530,5 @@ fn a6_two_length_scales_refuse() {
             assert!(found.contains("second, different length unit"), "{found}");
         }
         other => panic!("two length scales in one file must refuse, got {other:?}"),
-    }
-}
-
-/// ADVERSARIAL REVIEW PROBE (branch review/rim-dim): the FULL refusal
-/// error for the cylinder fixture at eps=1e-7 — which predicate the
-/// CORPUS_EPS_CEILING refusals actually rest on (F5 linkage).
-#[test]
-fn review_f5_cylinder_refusal_predicate() {
-    let eps = geom_core::Tol::witness().get().eps;
-    if eps != 1e-7 {
-        println!("SKIP (needs 1e-7, have {eps:e})");
-        return;
-    }
-    let got = import_step(
-        fixture("cylinder"),
-        &ImportOptions::default(),
-        Tol::witness(),
-    );
-    match got {
-        Err(e) => println!("FULL REFUSAL: {e:?}"),
-        Ok(_) => println!("IMPORTED (no refusal)"),
     }
 }

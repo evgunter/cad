@@ -38,3 +38,7 @@ Not traced: which ring the wall does not read with the loft first, and
 whether that is the ring of
 `a-brick-through-a-lofts-corner-edge-leaves-a-ring-the-wall-does-not-read`;
 where the section's search spends its cells.
+
+## 2026-12-31: at 35° the loft first builds since PR 12111
+
+(GREEN lane B, round 16.) Since SECTARMS's PR 12111 (`b1915d886bf`, "A touching pair speaks for the rays that both its sectors hold") the 35° foot builds with the loft first too, each answer at its integral's volume: the loft less the block, the union and the common part. It turned `a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first` red in the 12-30 nightly (first parent `ea04d42367a` refuses `Join`), and the row is re-blessed to hold all six answers. The -20° and 0° rows of the table are as they were, so this row stays open for them.

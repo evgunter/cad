@@ -2,11 +2,13 @@
 id: a-body-is-certified-to-release-along-a-pull-direction
 kind: unit
 title: A checker certifies that a body releases from a mould along a pull direction (DRAFT-DESIGN DR6)
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-26
 priority: P1
 cost: H
 parent: a-mould-draft-cannot-be-applied
+pr: 11414
 ---
 
 DR6 of `docs/DRAFT-DESIGN.md`: that a part leaves its mould is two claims
@@ -22,12 +24,12 @@ Built, in `crates/topo/src/`:
 Each answers that it holds, that it does not and where, or that it was not
 decided and why. The arguments are in the module docs.
 
-## Owed
+## Left to other rows
 
 - The bodies whose release is not decided
   (`a-body-releases-by-the-outline-of-its-shadows.md`).
 - The two claims as assertions of a document, in Python and in the viewer
-  (DR6; DESIGN `[assertions]`).
+  (`a-document-claims-release-and-least-draft.md`).
 - Spindle and spline faces, whose lean nothing bounds
   (`a-spline-or-spindle-faces-lean-is-not-bounded.md`).
 - A round face that leans by barely less than was asked over a small part

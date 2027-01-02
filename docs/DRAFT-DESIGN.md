@@ -5,23 +5,27 @@ Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
 neighbours (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
 angle with the pull direction afterwards, whatever the wall leaned by
 before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
-the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
-asks for beyond them:
+the viewer the draft tool (`crates/viewer/src/drafttool.rs`). The two
+claims (DR6) are `topo::releases_along` and `topo::least_draft`, and in a
+document `Claim::Releases` and `Claim::LeastDraft`. A document evaluated
+with derivatives answers the least draft, and leaves the release
+undecided, since a release is asked only where its answer can be
+certified. What the page asks for beyond all of them:
 
 | *Not yet* | row |
 |---|---|
 | a drafted cylinder (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
-| any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
+| any other curved wall (DR1) | [a cone or spline wall](../work/demould/a-cone-or-spline-wall-cannot-be-drafted.md) |
 | a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
-| a recorded touch between two cells of one solid, or a corner on a point two vertices of it share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
+| a recorded touch between two cells of one solid, or a corner on a point two vertices of it share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/demould/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
-| a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
-| a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
-| the two claims (DR6), as assertions of a document: `topo::releases_along` and `topo::least_draft` answer them of a body | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
-| whether a body releases (DR6) where two faces that lean one way are parted by no strip, ring or rim: a step on both sides whose outline is not convex, or is along an ellipse or a spline; a round face that turns over, or a round hole's wall pulled askew, beside another. Also walls within ε that add up past it, and any body with a face on a torus whose axis is about 17° off the pull or more, or less where its hole is narrow beside its tube: 6° at a twelfth of the tube's radius | [a body releases by the outline of its shadows](../work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md) |
-| a body with a spline or a spindle face (DR6), of which neither claim is decided: such a face's lean is not read | [the lean of a spline or spindle face](../work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md) |
-| a round face that leans by barely less than was asked over a small part of it (DR6), whose least draft is left undecided | [a face short by a hair](../work/newverbs/a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md) |
-| a body that is moved, or turned with its pull (DR6), which can be refuted in one place and not decided in another: where a line is sought turns on rounding | [a refutation is lost by a move](../work/newverbs/a-moved-body-can-lose-its-refutation.md) |
+| a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/demould/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
+| a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/demould/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
+| whether a body releases (DR6) where two faces that lean one way are parted by no strip, ring, rim or boxes along their sides: a step on both sides along an ellipse or a spline, or one that is not convex and off by more than about half of ε at a corner; a round face that turns over, or a round hole's wall pulled askew, beside another. Also walls within ε that add up past it, and any body with a face on a torus whose axis is about 17° off the pull or more, or less where its hole is narrow beside its tube: 6° at a twelfth of the tube's radius | [a body releases by the outline of its shadows](../work/demould/a-body-releases-by-the-outline-of-its-shadows.md) |
+| a body with a spline or a spindle face (DR6), of which neither claim is decided: such a face's lean is not read | [the lean of a spline or spindle face](../work/demould/a-spline-or-spindle-faces-lean-is-not-bounded.md) |
+| a round face that leans by barely less than was asked over a small part of it (DR6), whose least draft is left undecided | [a face short by a hair](../work/demould/a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md) |
+| a body that is moved, or turned with its pull (DR6), which can be refuted in one place and not decided in another: where a line is sought turns on rounding | [a refutation is lost by a move](../work/demould/a-moved-body-can-lose-its-refutation.md) |
+| a body whose release is refuted along a pull and not decided against it (DR6): the two ways try different lines | [refuted one way, undecided the other](../work/demould/a-pull-is-refuted-one-way-and-undecided-the-other.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots

@@ -612,9 +612,12 @@ fn an_obround_leaned_shallow_combines_as_its_twin() {
 /// **A section twenty times as long as it is wide combines as its twin.**
 ///
 /// The edge through the seam vertex is left out, and refuses: the wall falls
-/// from it by less than ε over a third of a millimetre. *Not yet*: on the
-/// obround, whose flat side the block is flush with there, it blames the kernel,
-/// as the round twin does in two of the four
+/// from it by less than ε over a third of a millimetre. On the obround, whose
+/// flat side the block is flush with there, the meet and the post less the
+/// tool combine as their twins (since SECTARMS PR 12111, which reads a
+/// touching pair's `On` only for a ray that both its sectors hold); each
+/// answer that builds is held to its twin, and the meet builds. *Not yet*: the
+/// obround's others blame the kernel, as the round twin does in two of the four
 /// (`work/lathe/a-block-flush-with-a-side-at-its-smooth-corner-blames-the-kernel.md`).
 #[test]
 fn a_post_leaned_far_combines_as_its_twin() {
@@ -628,21 +631,33 @@ fn a_post_leaned_far_combines_as_its_twin() {
         return;
     }
     let through = "an edge through a seam vertex";
+    let shear = Shear::uprighting(FAR);
     for (name, loops) in [("the disc", &[DISC][..]), ("the obround", &[OBROUND])] {
         let (x, y, _) = loops[0][0];
         let bodies = both::<f64>(loops, FAR);
         let (seam, rest): (Vec<_>, Vec<_>) =
             tools(FAR, (x, y)).into_iter().partition(|t| t.0 == through);
         compared(as_their_twins(name, &bodies, FAR, rest), 0);
-        let t = tool(&seam[0].1, FAR);
-        for (op, what) in OPS.iter().enumerate() {
+        let planes = &seam[0].1;
+        let [t, sheared] = [planes.clone(), shear.planes(planes)].map(|p| tool(&p, FAR));
+        for (op, op_name) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &t);
+            let what = format!("{name}, {through}, {op_name}");
+            if name == "the obround" && (got.is_ok() || *op_name == "the meet") {
+                let twin = combine(op, &bodies[1], &sheared);
+                let twin = twin.unwrap_or_else(|e| panic!("{what}, upright: {e}"));
+                let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+                let (a, b) = (held(&what, got), held(&format!("{what}, upright"), twin));
+                assert_eq!(a.cells, b.cells, "{what}: faces, edges and vertices");
+                same(&what, a.volume, b.volume);
+                continue;
+            }
             let named = match got {
                 Err(BooleanError::CurvedPierceUnsupported { .. }) => name == "the disc",
                 Err(BooleanError::ClassificationInvariant { .. }) => name == "the obround",
                 _ => false,
             };
-            assert!(named, "{name}, {through}, {what}: {got:?}");
+            assert!(named, "{what}: {got:?}");
         }
     }
 }
@@ -705,7 +720,7 @@ fn a_turned_block_combines_with_a_post_leaned_far_as_its_twin() {
         (format!("block {k}"), planes)
     });
     compared(
-        as_their_twins("the disc", &both::<f64>(&[DISC], FAR), FAR, blocks),
+        as_their_twins("the disc", &both::<f64>(&[DISC][..], FAR), FAR, blocks),
         0,
     );
 }

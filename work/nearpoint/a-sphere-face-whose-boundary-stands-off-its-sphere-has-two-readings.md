@@ -58,6 +58,14 @@ reading is unsound there. Both forms read their own real to rounding, at
 (`geom-brep/tests/a_sphere_face_reads_no_datum_at_a_lever.rs`,
 `a_face_off_its_sphere_reads_the_form_its_size_picks`).
 
+**Its enclosure holds neither reading of the README's.** A cap of a unit sphere
+whose plane is at 0.3 and whose rim is raised `5e-10` has its area at
+`Interval` in [4.39822971188411, 4.39822971188413], and the sphere's inside the
+rim's feet is 4.39822971216686. Nothing is charged for the strip, where a
+spheroid's face charges it (`Stretch::slack`). Its rates miss too, in
+the radius by 2.8e-10 and in the plane's distance by 1.9e-9: with no bound
+charged there is none whose rate could be.
+
 ## What each side has
 
 - **The rays' region** is `[geom-brep.face-anchored.plane]`'s reading on

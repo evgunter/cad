@@ -934,6 +934,10 @@ const ARROWHEAD: f64 = 0.35;
 /// what the plane is drawn for, and half as wide.
 const NORMAL_HEAD: f64 = 0.15;
 
+/// How long an arm of the cross at a short face's point is ([`undercut`]),
+/// as a share of how far the body reaches from it.
+const SHORT_ARM: f64 = 0.03;
+
 /// How long the normal of a plane drawn across a body is
 /// ([`plane_across`]), as a share of the body's reach over it. A face's own
 /// is as long as the face's reach, which is the shorter.
@@ -1640,24 +1644,114 @@ pub fn witness(
     );
     let mut leg = LegLane::default();
     leg.leg(from, to);
-    let (first, second, lane, probed) = match lit {
-        WitnessLit::Selected => (
-            &mut highlight.selected,
-            &mut highlight.selected_second,
-            &mut edges.selected,
-            &mut edges.selected_probed,
-        ),
-        WitnessLit::Hovered => (
-            &mut highlight.hovered,
-            &mut highlight.hovered_second,
-            &mut edges.hovered,
-            &mut edges.hovered_probed,
-        ),
-    };
+    let (first, second, lane, probed) = lit.lanes(highlight, edges);
     *first = a;
     *second = b;
     lane.extend(leg.into_segments());
     *probed |= moved(display, face_a.node) || moved(display, face_b.node);
+}
+
+/// **What a claim about a mould fails on, marked** over what a frame already
+/// marks, as a clearance row's witness is ([`witness`]): its faces lit, and
+/// the undercut's line drawn from the point where it leaves the body to the
+/// one where it enters again, or a cross at the point where the short face
+/// leans the least.
+///
+/// It is drawn where the picture draws the body, by [`plane_across`]'s
+/// rule: on the body itself or on each drawn copy of it, and for a body
+/// drawn as neither, over what is drawn of its space.
+///
+/// `landed` is the pair `index` was built from.
+pub fn undercut(
+    index: &PickIndex,
+    display: &DisplayView,
+    landed: (&Doc<ProfileProgram>, &Evaluation<f64>),
+    failure: &crate::nodes::MouldFailure,
+    lit: WitnessLit,
+    (highlight, edges): (&mut Highlight, &mut EdgeOverlay),
+) {
+    let (doc, eval) = landed;
+    let output = Some(failure.output);
+    let shown = |of: &dyn Fn(RecipeNodeId, u32) -> bool| {
+        drawings(index, display, landed, failure.space, of)
+    };
+    let mut on = shown(&|node, body| output_of(eval, node, body) == output);
+    if on.is_empty() {
+        on = shown(&|node, _| doc.node_space(node) == failure.space);
+    }
+    let mut lane = LegLane::default();
+    for Drawing { map, points } in on {
+        let ends: Vec<Point3<f64>> = (failure.points.iter())
+            .map(|&at| map.map_or(at, |map| map.transform_point(at)))
+            .collect();
+        match ends[..] {
+            [from, to] => lane.leg(from, to),
+            [at] => {
+                let far = (points.iter()).fold(0.0_f64, |far, &p| far.max((p - at).norm()));
+                let arm = far * SHORT_ARM;
+                lane.leg(at, at);
+                for leg in [
+                    Vec3::new(arm, 0.0, 0.0),
+                    Vec3::new(0.0, arm, 0.0),
+                    Vec3::new(0.0, 0.0, arm),
+                ] {
+                    lane.leg(at - leg, at + leg);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut parts = carrying(index, eval, output);
+    parts.extend(copying(index, doc, output));
+    let patch = |name: &StableName| {
+        parts.iter().find_map(|&(node, body)| {
+            let face = FaceSelection {
+                name: name.clone(),
+                node,
+                body,
+            };
+            drawn_patch(index, display, &face)
+        })
+    };
+    let face = |at: usize| {
+        (failure.faces.get(at))
+            .and_then(patch)
+            .unwrap_or(IdMap::NOTHING)
+    };
+    let (first, second, drawn, probed) = lit.lanes(highlight, edges);
+    *first = face(0);
+    *second = face(1);
+    drawn.extend(lane.into_segments());
+    *probed |= parts.iter().any(|&(node, _)| moved(display, node));
+}
+
+impl WitnessLit {
+    /// The two faces' lanes, the legs' lane and its probe flag.
+    fn lanes<'a>(
+        self,
+        highlight: &'a mut Highlight,
+        edges: &'a mut EdgeOverlay,
+    ) -> (
+        &'a mut u32,
+        &'a mut u32,
+        &'a mut Vec<[f32; 3]>,
+        &'a mut bool,
+    ) {
+        match self {
+            Self::Selected => (
+                &mut highlight.selected,
+                &mut highlight.selected_second,
+                &mut edges.selected,
+                &mut edges.selected_probed,
+            ),
+            Self::Hovered => (
+                &mut highlight.hovered,
+                &mut highlight.hovered_second,
+                &mut edges.hovered,
+                &mut edges.hovered_probed,
+            ),
+        }
+    }
 }
 
 /// Whether `node` is drawn in a space under a display frame

@@ -494,7 +494,7 @@ mod tests {
                 name: crate::StableName {
                     kind: crate::EntityKind::Face,
                     node: node(n),
-                    path: vec![crate::RoleSeg::Cap(crate::CapEnd::End)],
+                    path: vec![crate::test_support::synthetic_cap(crate::CapEnd::End)],
                 },
             }],
             relation: topo::Relation::SameOpposite,

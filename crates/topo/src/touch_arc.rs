@@ -206,10 +206,8 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
         }
         let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
         let (points, settled) = match &whole {
-            Ok(met) => match met.shared {
-                Some(_) if met.shares_a_run() => return About::Along,
-                _ => (&met.points, met.undecided.is_none()),
-            },
+            Ok(met) if met.shares_a_run() => return About::Along,
+            Ok(met) => (&met.points, met.undecided.is_none()),
             Err(refused) => (&refused.found, false),
         };
         // A spline is met over its span, and an end there may lie in an arc

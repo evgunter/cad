@@ -784,7 +784,11 @@ fn judge_joint_at<T: geom::StoresFoot>(
     ) else {
         return Judged::Unbuilt;
     };
-    match crate::validate::judge_pair(&[segs], (0, 0), (0, 1), band) {
+    match crate::validate::judge_pair(
+        &crate::meeting::Lowered::of(&[segs]),
+        [(0, 0), (0, 1)],
+        band,
+    ) {
         Ok(()) => Judged::Clear,
         Err(_) => Judged::Refused,
     }

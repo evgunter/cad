@@ -420,11 +420,7 @@ pub enum ClearanceVerdict {
 impl ClearanceVerdict {
     /// The verdict's state as a word, for reports.
     pub fn label(&self) -> &'static str {
-        match self {
-            Self::Holds | Self::Within(_) => "Holds",
-            Self::Violated(_) | Self::Crosses(_) | Self::Exceeded => "Violated",
-            Self::Refused(_) => "Refused",
-        }
+        crate::measure::state_label(self.holds(), "Refused")
     }
 
     /// Does the bound hold? `None` when there is no verdict — the three
@@ -1244,6 +1240,15 @@ impl ClearanceReport {
     /// The trichotomy.
     pub fn verdict(&self) -> &ClearanceVerdict {
         &self.verdict
+    }
+
+    /// A report of `verdict` alone, for a test of what a reader makes of one.
+    #[cfg(test)]
+    pub(crate) fn of_verdict(verdict: ClearanceVerdict) -> Self {
+        Self {
+            verdict,
+            ..Self::refused(ClearanceRefusal::Stopped(crate::Stopped::Canceled))
+        }
     }
 
     /// The counting receipt.

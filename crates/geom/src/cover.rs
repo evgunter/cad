@@ -41,10 +41,13 @@
 //! [`Curve3::cover_over`](crate::Curve3::cover_over), a curve over a span.
 //! They are the only kind matches.
 
+use std::sync::{self, OnceLock};
+
 use bvh::Aabb;
 use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
+use crate::memo::session_memo;
 use crate::{ConeSlope, Conic, CurveKind, Ellipse, Frame, Line, Position, SurfaceKind};
 
 mod carrier;
@@ -580,14 +583,17 @@ pub struct Cover<T: Real>(Node<T>);
 /// readers folding the operands left to right. So a chain accumulated on
 /// the left, as every fold over covers accumulates (an operand's faces,
 /// a face's edges), is one node however long, and every walk over the
-/// expression, its clone and its drop among them, is as deep as the
-/// expression's nesting of kinds.
+/// expression, its drop among them, is as deep as the expression's
+/// nesting of kinds.
 ///
 /// **A right operand of the chain's own kind stays one operand**:
 /// `a.hull(b.hull(c))` is `Hull[a; Hull[b; c]]`. The balls do not
 /// associate (`a ∪ (b ∪ c)`'s is not `(a ∪ b) ∪ c`'s; `cover::tests` pins
 /// it), so splicing it in would read another region bound. A fold that
 /// accumulates on the right is as deep as its length.
+///
+/// A chain's copies share its operands and their extent ([`Chain`]), so
+/// a copy of an expression costs what stands outside its chains.
 #[derive(Clone, Debug)]
 enum Node<T: Real> {
     Piece(Piece<T>),
@@ -602,27 +608,66 @@ enum Node<T: Real> {
 /// **A meet's or a hull's operands, in the order they were joined**: the
 /// first, and those joined after it, one or more where a combinator
 /// built it ([`Cover::meet`], [`Cover::hull`]).
-#[derive(Clone, Debug)]
-struct Chain<T: Real> {
-    first: Box<Node<T>>,
+///
+/// **Its copies are one set of operands**: a face's cover is met with
+/// many partners' and an operand's with every pair's, and each region
+/// built so holds the same ones. A chain joined to while a copy of it
+/// stands leaves the copy as it was: it takes a list of its own, whose
+/// chains are the copy's still.
+#[derive(Clone)]
+struct Chain<T: Real>(sync::Arc<Operands<T>>);
+
+/// What a [`Chain`]'s copies share.
+#[derive(Clone)]
+struct Operands<T: Real> {
+    first: Node<T>,
     rest: Vec<Node<T>>,
+    /// The chain's own extent ([`Node::extent`]), a function of the
+    /// operands and of whether they meet or hull, which no chain changes:
+    /// kept once read, and dropped where another operand joins.
+    extent: OnceLock<Extent<T>>,
 }
 
 impl<T: Real> Chain<T> {
     fn of(first: Node<T>, second: Node<T>) -> Self {
-        Self {
-            first: Box::new(first),
+        Self(sync::Arc::new(Operands {
+            first,
             rest: vec![second],
-        }
+            extent: OnceLock::new(),
+        }))
     }
 
     fn joined(mut self, next: Node<T>) -> Self {
-        self.rest.push(next);
+        let operands = sync::Arc::make_mut(&mut self.0);
+        operands.rest.push(next);
+        operands.extent = OnceLock::new();
         self
     }
 
     fn iter(&self) -> impl Iterator<Item = &Node<T>> {
-        core::iter::once(&*self.first).chain(&self.rest)
+        core::iter::once(&self.0.first).chain(&self.0.rest)
+    }
+
+    /// The operands' extents folded by `join` ([`fold`]), which is the
+    /// kind of chain this is.
+    fn extent(&self, join: impl Fn(Extent<T>, Extent<T>) -> Extent<T>) -> Extent<T> {
+        session_memo(&self.0.extent, || fold(self, Node::extent, join))
+    }
+}
+
+/// The operands alone: whether their extent has been read is no part of
+/// what the chain is.
+impl<T: Real> core::fmt::Debug for Chain<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Operands {
+            first,
+            rest,
+            extent: _,
+        } = &*self.0;
+        f.debug_struct("Chain")
+            .field("first", first)
+            .field("rest", rest)
+            .finish()
     }
 }
 
@@ -1716,7 +1761,8 @@ type Held<T> = (Cover<T>, Near<T>);
 
 /// `cover` with its point reading taken.
 fn held<T: Real>(cover: Cover<T>) -> Held<T> {
-    (cover.clone(), Near::of(cover.0))
+    let near = Near::of(&cover.0);
+    (cover, near)
 }
 
 /// A held cover's nearest from `site`.
@@ -1743,19 +1789,14 @@ enum Near<T: Real> {
 }
 
 impl<T: Real> Near<T> {
-    fn of(node: Node<T>) -> Self {
-        let each = |chain: Chain<T>| {
-            core::iter::once(*chain.first)
-                .chain(chain.rest)
-                .map(Self::of)
-                .collect()
-        };
+    fn of(node: &Node<T>) -> Self {
+        let each = |chain: &Chain<T>| chain.iter().map(Self::of).collect();
         match node {
             Node::Piece(Piece::Net(_)) => Self::Net(node.world_box()),
             Node::Piece(Piece::HeldArc(arc)) => Self::Chords(arc.chord_reaches(), arc.gauge()),
             Node::Meet(chain) => Self::Meet(each(chain)),
             Node::Hull(chain) => Self::Hull(each(chain)),
-            other => Self::Node(other),
+            other => Self::Node(other.clone()),
         }
     }
 
@@ -1954,10 +1995,8 @@ pub fn padded_box<T: Bounds>((lo, hi): (Point3<T>, Point3<T>), pad: f64) -> Aabb
 /// joined by `join` in the order they were built, `((x0 ⋅ x1) ⋅ x2) ⋅ …`,
 /// the left-deep form's own order ([`Node`]).
 fn fold<T: Real, R>(chain: &Chain<T>, read: impl Fn(&Node<T>) -> R, join: impl Fn(R, R) -> R) -> R {
-    chain
-        .rest
-        .iter()
-        .fold(read(&chain.first), |acc, n| join(acc, read(n)))
+    let Operands { first, rest, .. } = &*chain.0;
+    rest.iter().fold(read(first), |acc, n| join(acc, read(n)))
 }
 
 impl<T: Real> Node<T> {
@@ -2030,8 +2069,8 @@ impl<T: Real> Node<T> {
     fn extent(&self) -> Extent<T> {
         match self {
             Node::Piece(p) => Extent::narrowed(p.shape_ball(), p.world_box()),
-            Node::Meet(chain) => fold(chain, Node::extent, Extent::meet),
-            Node::Hull(chain) => fold(chain, Node::extent, Extent::hull),
+            Node::Meet(chain) => chain.extent(Extent::meet),
+            Node::Hull(chain) => chain.extent(Extent::hull),
             Node::Convex(inner) => inner.extent(),
             Node::Within(inner, pad) => inner.extent().within(*pad),
         }

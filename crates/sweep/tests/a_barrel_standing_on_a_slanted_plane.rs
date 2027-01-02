@@ -561,8 +561,10 @@ fn a_pocket_beside_the_touch_unions_right_and_its_census_is_clear() {
 /// stands out of the touched plane, and one that comes inside the touch's
 /// near part, are left undecided. The bosses are 5 cm from the touch, where
 /// the barrel stands 0.9 mm off: one stops short of it and one goes in. The
-/// pockets start either side of the near part's end, which is under four
-/// times `sqrt(Kε)` from the point.
+/// pockets start either side of the near part's end, which is between three
+/// and four times `sqrt(Kε)` from the point: at three the barrel stands some
+/// `3Kε` off the pocket's rim, which is inside the margins that the
+/// certificate and the two faces' pads leave.
 #[test]
 fn a_face_out_of_the_plane_or_in_the_near_part_is_not_cleared_by_the_touch() {
     let barrel = barrel();
@@ -579,7 +581,7 @@ fn a_face_out_of_the_plane_or_in_the_near_part_is_not_cleared_by_the_touch() {
         assert!(undecided(&bossed) > 0, "a boss {high} high is cleared");
     }
     let root = Band::linear(tol()).unwrap().escalate().sqrt();
-    for (from, clear) in [(3.5, false), (4.0, true)] {
+    for (from, clear) in [(3.0, false), (4.0, true)] {
         let near = from * root;
         let (slab, tool) = slab_and_block((1.3, 1.6), (near, near + 0.2), BESIDE);
         let cut = body("the pocket", topo::subtract(&slab, &tool, tol()));

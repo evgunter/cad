@@ -301,6 +301,20 @@ of touch it is follows from the two cells.
     near it over an arc whose length is enclosed. The bend is a sign the
     enclosure proves, so a slight bulge is read as one, and both faces
     must hold the whole arc.
+  - **A spline edge on a plane** touches where it turns back from the
+    plane once, inside a knot span or at a knot, with the turn's height read
+    as a coincidence (`crates/geom-brep/src/curve_face/composite.rs`). The
+    record names the edge and the face, and no point. At rest every touch of
+    the edge with that plane has to be inside a face that the edge is on
+    record with, and the walls beside it are read against the plane as rising
+    from there.
+  - **What stands beside a spline wall's touch** is clear of the wall where
+    it lies on the plane or behind it, and off the wall's near part. The near
+    part is held in a ball, outside which the whole wall stands over the
+    plane by more than the reading's pads. It is read the same whether the
+    wall touches inside itself or at its own edge. *Not yet*: a wall that
+    comes near the plane at two places has the one ball about both, so what
+    stands between them is undecided.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
@@ -1671,8 +1685,9 @@ comes from structure is one record already.
   import does this to the file's faces before there is a body
   (`step_import`'s `one_record`).
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
-  record on both sides is a curve of that chart, and two records are
-  their intersection. No value is read. *Not yet*: an edge between two faces
+  record on both sides is a curve of that chart. Two records are an
+  intersection, whose selector says which curve on both it is. No value is
+  read. *Not yet*: an edge between two faces
   of one spline record refuses where the wall turns a corner along it
   (`work/sectarms/a-spline-wall-with-a-corner-along-its-parting-line-refuses.md`),
   where it is no line of the chart

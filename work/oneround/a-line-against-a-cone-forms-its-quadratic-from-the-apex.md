@@ -2,12 +2,12 @@
 id: a-line-against-a-cone-forms-its-quadratic-from-the-apex
 kind: issue
 title: a line against a cone forms its quadratic from the apex, which a narrow cone puts far from the run
-status: parked
+status: dispatched
 opened: 2026-12-12
-priority: P1
+priority: P0
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: [a-cone-is-stored-in-steps-form-with-its-apex-derived]
+branch: oneround/line-against-a-cone
 ---
 
 
@@ -28,3 +28,7 @@ With the cone's charge deleted and the apex form kept, `sweep::revolve` of the p
 Re-poses the cone's quadratic, deletes `ConeCharge` and the cone slack, counts what moves on the lane's battery (`analysis/oneround/line-foot/battery` on the PR's branch) with narrow cones added, and reports a class of valid bodies that newly refuses before it lands.
 
 **Order, 2026-12-24 (orchestrator).** Parked on the cone's storage. A point of the cone's own beside the run, computed from a stored apex 1e7 m away, rounds at the apex's scale, so this re-posing is only as good as what is stored. A cone stored at the piece has that point.
+
+**Order, 2027-01-02 (orchestrator): it no longer waits for the cone's storage.** The lane of `oneround/cone-rulings-beside-the-region` measured a cone from a circle beside the region, read from today's stored apex. With the apex inside the rounding reach (2,533 km at 1e-9, 5 km at 2e-12), 2,520 near-touching rods and cones gave no wrong answer. Past the reach two were wrong, and there the reader refuses by the stored extent's question. The same holds for a line, so the point beside the run is good wherever the apex is inside the reach.
+
+**P0**, since bodies meet it. Of 72 subtracts of a rod from a tapered boss on main at 1e-9, 8 refuse `CurvedPierceUnsupported` by `LineQuadricRead::ConeRootSlack`, all with the rod's side 1 cm inside the boss's wall at drafts of 0.2° and 0.1°. Of 75 lines across cones of 1° of draft or less, 13 refuse at 1e-9 and all 75 at 2e-12.

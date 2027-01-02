@@ -1,10 +1,10 @@
 ---
 id: a-path-reading-offers-no-detour-on-a-sphere-a-torus-a-spline-wall-or-to-an-island-chord
 kind: issue
-title: A path reading offers no detour round run vertices on a sphere, a torus or a spline wall, nor from an outer-loop point to an island's closing chord
+title: Ring re-homing by path offers no detour round run vertices on a sphere, a torus or a spline wall
 status: open
 opened: 2026-11-20
-priority: P0
+priority: P1
 cost: E
 refs: [a-union-of-two-axis-placed-revolves-refuses-ring-homing-ambiguous-since-rehome-by-path]
 ---
@@ -81,6 +81,16 @@ debug assertions off. That the missing detour is the cause is read off
 the message, not traced: two arcs stand within a few ε of each other
 there, so a detour may meet the band as well.
 
+## A body that reaches the island's winding (2026-12-26)
+
+Found by `importgate/marched-results`, on main at `2fbbdaef7aa`. The unit ball
+poled along z (`sweep::test_support::ball_poled_z`) and a rod of radius 0.3 and
+half length 1.5 along y through its centre: union, subtraction and intersection
+all refuse `SectionInvariant` ("no outer-loop point of a cylinder, sphere, cone,
+torus or spline face reads which side of a ring-lane island it is on"), at 1e-9
+and at 1e-6. With the rod along the poles it builds. This ball
+and a cone of 0.5 to 0.2 about y through its centre refuse alike.
+
 ## The island's winding is reached by plain bodies (2026-12-26, SECTARMS)
 
 Raised to P0, since these are plain bodies. On main at 0eb957ea38, with the ball poled on `z` and the
@@ -137,3 +147,30 @@ The same two come from a flat 0.95 from the middle on a ball poled on `x` with a
 centre line, at 1e-6 alone: `SectionInvariant` with the flat at 0, 5, 15 or 180 degrees from the pole and the hole
 100 degrees further, `RingWinding` at 40 and 300 (read with PR 11525 merged). That the missing detour is the cause is read off the
 message, not traced.
+
+## The island's winding is cured (SECTARMS, 2026-12-30)
+
+Not by a detour. Where neither the closing chord's middle nor any edge of the run tells, the chord is aimed at off
+its middle, at 0.30 and 0.63 of it (`IslandReading::beside_the_middle`). Where both tell they must agree, since
+nothing shows that the chord crosses its run nowhere between its ends.
+
+**Why the middle was silent**, read off the paths of the blind hole above: the poles' meridians run along the rim at the
+middle of its chord, so they arrive across nothing, and the ball's seam sees that point only through the rim's one
+vertex. The hole and the seam stand on the ball's equator together.
+
+Every pose above was run again at ε 1e-6, 1e-9 and 1.37e-12:
+
+| pose | now |
+|---|---|
+| the ball of radius √2 bored square to its poles, at three turns | builds, at the closed form |
+| the unit ball less a peg along `x`, radius 0.05 and 0.19 | builds, at the volumes of the peg turned 5 degrees and of the ball with its seam turned |
+| the flat at 0, 5, 15, 40, 180 and 300 degrees, with the hole | builds, at the closed form |
+| the unit ball and the cone | union, meet and cone less ball build at the closed form; ball less cone refuses `EdgeInFace`, `PartsTouch`: it touches itself along the cone's rim |
+| the thin rod inside the cone's side | builds at 1e-6 and 1e-9, the four volumes adding up; at 1.37e-12 its section runs out of ruling cells |
+| the drum of radius 0.8 and the ball about `y` = 0.1 | refuses as with the pole on `x`: `CurvedPairUnsupported`, and `NegativeVolume` for the drum less the ball (`germ/a-post-less-a-ball-poled-off-its-axis-finishes-with-a-negative-volume`) |
+| the drum bored, and the ball about `y` = 0.6 or 0.8 | refuses `TornComponent`, that row's too |
+
+No pose that was run finishes with a wrong volume.
+
+**What is left here** is ring re-homing. P1 and no longer P0: the one body seen to reach it, LATHE's die, comes there by
+another row's cause.

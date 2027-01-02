@@ -239,7 +239,12 @@ fn a_slid_arc_profile_is_its_leaned_twin() {
                 .faces()
                 .map(|(f, _)| (f, built.body.face_surface(f).unwrap().kind()))
                 .collect();
-            let names = (built.top, built.bottom, built.walls.clone(), built.reversed);
+            let names = (
+                built.regions[0].top,
+                built.regions[0].bottom,
+                built.walls.clone(),
+                built.reversed,
+            );
             let volume = topo::test_support::pinned_volume(what, &built.body, tol).volume;
             ((names, kinds), walls, volume)
         };

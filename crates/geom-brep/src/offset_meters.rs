@@ -142,7 +142,9 @@ use geom_core::interval::{
 use geom_core::{Band, Bounds, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
-use crate::patch_bound::{Ball, PatchBoundError, PatchCell, SpanCells, patch_cells_refined};
+use crate::patch_bound::{
+    Ball, PatchBoundError, PatchCell, SpanCells, chart_key, patch_cells_refined,
+};
 #[cfg(test)]
 use crate::recourse::Reading;
 use crate::recourse::{ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
@@ -1444,29 +1446,6 @@ fn crease_points(knots: &geom_core::spline::Knots<Interval>) -> Vec<f64> {
         .iter()
         .map(|k| certified_lo(*k))
         .collect()
-}
-
-/// A chart's data, bit for bit: its degrees, knots, control points and
-/// weights, each number both its bracket's ends, the key every memo of a
-/// reading of it is held under. A bracket that does not certify is NaN at
-/// both, whatever its ends.
-fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
-    let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
-    let ends = crate::memo::ends_bits;
-    let mut key = vec![
-        ku.degree() as u64,
-        kv.degree() as u64,
-        ku.values().len() as u64,
-    ];
-    key.extend(ku.values().iter().chain(kv.values()).flat_map(|&k| ends(k)));
-    key.extend(
-        net.control()
-            .iter()
-            .flat_map(|p| [p.x, p.y, p.z])
-            .chain(net.held_weights().iter().copied())
-            .flat_map(ends),
-    );
-    key
 }
 
 /// How finely [`chart_arm_cells`] cuts a chart.

@@ -89,7 +89,7 @@ So a section has to be one question from its door down, and not one for each see
 march, 200,000 of them could each spend one. The frame goes at the door that a caller asks.
 
 **Bounded by a constant, so no search of their own:** a section read over up to four widths of region
-(`region_widths`, `replace_face.rs`); a blend tried smaller (`answered`, `sweep/src/blend/build.rs`, at
+(`read_across`, `replace_face.rs`); a blend tried smaller (`answered`, `sweep/src/blend/build.rs`, at
 most 6 sizes, a split both ways and 3 halvings, within `MOST_EDGES`), which asks the whole blend each
 time. The blend reads a try that ran out as one that does not build and goes on, where `[failure]` has a
 spent cap end the operation.

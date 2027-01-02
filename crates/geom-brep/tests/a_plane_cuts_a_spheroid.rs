@@ -150,17 +150,16 @@ fn a_cut_lies_on_the_plane_and_on_the_spheroid() {
 }
 
 /// **A cut too near square for its slope to show is the parallel**, and
-/// one a little past that is the aslant section, read as a circle where
-/// its semi-axes differ by less than the tolerance: on either side of each
-/// choice the carrier is within the tolerance of both surfaces, and of the
-/// curve where they meet, near a pole as at the equator. A slope that reads
-/// in the band's gap is not shown to be none, and is aslant.
+/// one a little past that is the aslant section, the ellipse it is however
+/// near its semi-axes: on either side the carrier is within the tolerance of
+/// both surfaces, and of the curve where they meet, near a pole as at the
+/// equator. A slope that reads in the band's gap is not shown to be none, and
+/// is aslant.
 ///
 /// Mutants: the slope's margin taken at a ninth of itself, which calls a rim
 /// nine tolerances off the parallel's the parallel; the slope levered at the
 /// section's own radius, which calls the parallel a section that meets the
-/// wall seventy tolerances from it near a pole; the shape's margin without
-/// the slope, which mints an ellipse of equal semi-axes.
+/// wall seventy tolerances from it near a pole.
 #[test]
 fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
     for radii in RADII {
@@ -184,13 +183,7 @@ fn a_cut_near_square_is_within_the_tolerance_of_both_surfaces() {
                     "{at}: {section:?}"
                 );
                 let k = carrier(section, &at);
-                // The section's other semi-axis is `c/h` times the level one.
-                let longer = reach * (1.0 - radii.1 / support(radii, tilt)).abs();
-                assert_eq!(
-                    matches!(k, Curve3::Circle(_)),
-                    longer < eps(),
-                    "{at}: {k:?}"
-                );
+                assert_eq!(matches!(k, Curve3::Circle(_)), steps < 1.0, "{at}: {k:?}");
                 for i in 0..24 {
                     let p = k.eval(TAU * f64::from(i) / 24.0);
                     let (plane, spheroid) = off(radii, (tilt, d), p);

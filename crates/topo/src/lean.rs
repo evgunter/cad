@@ -79,7 +79,7 @@ const RIM: usize = 16;
 const BALLS: u32 = 8;
 
 /// A number bounded from both sides.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bracket<T> {
     /// No more than it.
     pub below: T,

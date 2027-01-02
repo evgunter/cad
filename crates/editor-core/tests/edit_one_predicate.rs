@@ -47,7 +47,7 @@ use editor_core::CapEnd;
 use editor_core::{
     Dimension, DocEdit, DocRef, DocumentId, EditError, EntityKind, FaceName, Formula, FreeVar,
     InterfaceCrossing, InterfaceRecord, Mate, MateRef, Node, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SnapshotError, StableName, VarName, apply, load, save,
+    RecipeNodeId, SnapshotError, StableName, VarName, apply, load, save,
 };
 use editor_core::{VarNameReason, parse_formula};
 use fixture::resolver::{PartStore, in_part};
@@ -305,7 +305,7 @@ fn part_face(body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::Start)],
+        path: vec![fixture::resolver::part_cap(body, CapEnd::Start)],
     }
 }
 
@@ -444,7 +444,11 @@ fn saved_crossing(label: &str) -> (String, RecipeNodeId) {
         crossings: vec![InterfaceCrossing::Mate {
             // An `outer` is a remainder name: spelled on a node this
             // document holds.
-            outer: face(crate::fixture::resolver::in_world(ids[0], CapEnd::Start)),
+            outer: face(StableName {
+                kind: EntityKind::Face,
+                node: ids[0],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
+            }),
             inner: face(part_face(body)),
         }],
     };
@@ -571,7 +575,9 @@ fn a_crossings_references_are_bare_names_on_the_wire() {
     let reference = |node: u64| StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, node),
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(
+            editor_core::CapEnd::Start,
+        )],
     };
     let crossing = InterfaceCrossing::Mate {
         outer: face(reference(3)),
@@ -581,8 +587,8 @@ fn a_crossings_references_are_bare_names_on_the_wire() {
         serde_json::to_value(&crossing).expect("a crossing serializes"),
         serde_json::json!({
             "Mate": {
-                "outer": { "kind": "Face", "node": "0:0000000000000003", "path": [{ "Cap": "Start" }] },
-                "inner": { "kind": "Face", "node": "0:0000000000000005", "path": [{ "Cap": "Start" }] },
+                "outer": { "kind": "Face", "node": "0:0000000000000003", "path": [{ "Cap": ["Start", "Section"] }] },
+                "inner": { "kind": "Face", "node": "0:0000000000000005", "path": [{ "Cap": ["Start", "Section"] }] },
             }
         })
     );

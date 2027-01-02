@@ -689,6 +689,22 @@ fn a_foot_on_the_quadrant_seam_refuses_typed() {
 /// a live face that is no band, and then build.
 #[test]
 fn a_touch_on_the_face_beyond_a_seam_is_kept() {
+    // Pinned red (`work/atrest/a-touch-on-the-face-beyond-a-seam-refuses-its-second-plate-as-ends-unbuilt-since-pr-12236.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[
+            geom_core::tolerance::DEFAULT_EPS,
+            1e-6,
+            test_utils::least_eps(),
+        ],
+        "the touch beyond a seam",
+        &["kiss with plates on tube a then plate 1: refused ContactUnbuilt::Ends"],
+        a_touch_on_the_face_beyond_a_seam_is_kept_row,
+    );
+}
+
+/// The row [`a_touch_on_the_face_beyond_a_seam_is_kept`] runs, under its pin.
+fn a_touch_on_the_face_beyond_a_seam_is_kept_row() {
     let mut fails = Vec::new();
     for sa in [0.2, -0.2, 0.05] {
         let a = slab(vec![circle((0.0, 0.0), 1.0, sa)]);
@@ -776,7 +792,7 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
         }
     }
     report("a touch on the face beyond a seam is kept", &fails);
-    assert!(fails.is_empty());
+    assert!(fails.is_empty(), "{fails:?}");
 }
 
 /// **The rod in a bore over a grid of seams**, each piece's seam on

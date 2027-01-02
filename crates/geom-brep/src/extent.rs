@@ -278,6 +278,13 @@ pub struct ExtentBall<T: Real> {
     radius: T,
 }
 
+/// A section read over its own region's ball, which no width widens.
+impl<T: Real> From<ExtentBall<T>> for crate::SectionDomain<T> {
+    fn from(region: ExtentBall<T>) -> Self {
+        Self::own(region)
+    }
+}
+
 impl<T: Real> ExtentBall<T> {
     /// The ball of `radius` about `center`, `radius` read off the
     /// geometry it encloses by the constructors here.
@@ -294,6 +301,20 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     pub fn unsourced(center: Point3<T>, radius: T) -> Self {
         Self::new(center, radius)
+    }
+
+    /// The ball about the same centre, `by` times as wide.
+    #[must_use]
+    pub fn widened(self, by: T) -> Self {
+        Self::new(self.center, self.radius * by)
+    }
+
+    /// The ball about a cone's apex that every meeting of its rulings with a
+    /// partner lies in: `beside`, a length read off the pair, over the sine
+    /// of the least angle between the two walls' rulings.
+    #[must_use]
+    pub(crate) fn of_rulings_apart(apex: Point3<T>, beside: T, sine: T) -> Self {
+        Self::new(apex, beside / sine)
     }
 
     /// The single point `p`.

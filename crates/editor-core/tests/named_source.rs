@@ -13,7 +13,7 @@ use crate::fixture::{insert, len, out, step};
 
 use editor_core::{
     CapEnd, DocEdit, EditError, EntityKind, Node, Operand, OperandSlot, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, VarDecl, VarId, VarName,
+    RecipeNodeId, SlotId, SnapshotError, StableName, VarDecl, VarId, VarName,
 };
 use geom_core::Tol;
 
@@ -204,6 +204,123 @@ fn a_source_of_a_source_follows_its_redefinition() {
     );
 }
 
+/// **What only the replaced definition read goes with it** (VR7): `one =
+/// row[1]` writes an index that nothing else reads, and `one = B` drops it.
+///
+/// *Breaks if* the door asks the document its whole-document check with the
+/// index still in it, which has no reader.
+#[test]
+fn a_source_of_a_member_is_redefined_onto_a_body() {
+    let doc = ProfileDoc::empty_derived("named-source-member", Tol::witness());
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, _, row) = crate::fixture::row(doc, b, ("k", 3), editor_core::TargetAxis::X, 2.0);
+    let member = editor_core::BodyRead::member(out(&doc, row), &[1]);
+    let doc = declared(doc, "one", VarDecl::Source(member));
+    let one = doc.var_named("one").unwrap();
+    let index = doc.source(one).unwrap().at[0];
+    let doc = redefine(&doc, one, VarDecl::source(Operand::Node(b))).unwrap();
+    assert_eq!(doc.source(one).unwrap().read, out(&doc, b));
+    assert!(doc.var(index).is_none(), "the index went with its reader");
+}
+
+/// **A redefinition that a reader cannot take is refused**, whether the
+/// source was of a whole body or of one member, whose index goes with it;
+/// and one that every reader takes saves and loads.
+///
+/// *Breaks if* leaving the replaced definition's variables out of the
+/// whole-document check lets a broken reader through.
+#[test]
+fn a_redefinition_that_breaks_a_reader_refuses() {
+    use crate::a_refactor_carries_every_pick as picks;
+    use editor_core::{BodyRead, Coord, Formula, Maintenance, TargetAxis};
+    for of_member in [false, true] {
+        for reader in [
+            "pick",
+            "list",
+            "cycle",
+            "own source",
+            "unread",
+            "space",
+            "good",
+        ] {
+            println!("{of_member} {reader}");
+            let s = picks::scene("redefined-under-readers");
+            // A family of copies of the list, in the scene's space.
+            let (doc, k) = crate::fixture::index(s.doc, "k", 3);
+            let by = Formula::mul(crate::fixture::scalar_of(k), len(4.0)).unwrap();
+            let along = vec![(Coord::slide(TargetAxis::Y), by)];
+            let bundle = editor_core::Placed::of(&doc, Vec::new(), along).bundle();
+            let node = Node::place(BodyRead::plain(s.m), Operand::Var(s.n), bundle);
+            let (doc, family) = picks::insert(doc, node);
+            let doc = crate::fixture::yielded(doc, family);
+            let family = out(&doc, family);
+            let of = match of_member {
+                false => BodyRead::plain(Operand::Var(s.x)),
+                true => BodyRead::member(family, &[1]),
+            };
+            let doc = declared(doc, "S", VarDecl::Source(of));
+            let var = doc.var_named("S").unwrap();
+            let (doc, copy) = picks::into(doc, var, s.n, Some([0.0, 0.0, 9.0]));
+            let mut fresh = Vec::new();
+            let (doc, to) = match reader {
+                "pick" => {
+                    let doc = picks::named(doc, picks::pick(var, &[s.b]), "P").0;
+                    let bolt = out(&doc, s.bolt);
+                    (doc, bolt)
+                }
+                "list" => (doc, family),
+                "cycle" => (doc, copy),
+                "own source" => picks::source(doc, "T", var),
+                "space" => {
+                    let (doc, _) = picks::union(doc, vec![var.into(), s.x.into()]);
+                    let (doc, world, _) = picks::side_block(doc, 0.7, 0.0);
+                    (doc, world)
+                }
+                "unread" => {
+                    let count = editor_core::FreeVar::Count { value: 2 };
+                    fresh.push(editor_core::FreshEntry {
+                        name: None,
+                        decl: VarDecl::Free(count),
+                    });
+                    (doc, s.q)
+                }
+                _ => (doc, s.q),
+            };
+            let edit = DocEdit::DefineVar {
+                var: var.into(),
+                def: VarDecl::source(Operand::Var(to)),
+                fresh,
+            };
+            let applied = editor_core::apply(&doc, &edit, Tol::witness());
+            if !["space", "good"].contains(&reader) {
+                let refused = applied.map(|_| ()).expect_err("no reader takes it");
+                let said = match reader {
+                    "pick" => matches!(refused, EditError::SourceReaderRefused { .. }),
+                    "list" => matches!(refused, EditError::SlotVarKind { .. }),
+                    "cycle" => matches!(refused, EditError::WouldCycle { .. }),
+                    "own source" => matches!(refused, EditError::DefinitionCycle { .. }),
+                    _ => matches!(refused, EditError::FreshUnread { .. }),
+                };
+                assert!(said, "{refused:?}");
+                continue;
+            }
+            let applied = applied.unwrap_or_else(|e| panic!("{e}"));
+            let text = editor_core::save(&applied.doc, Tol::witness()).expect("saves");
+            editor_core::load(&text, Tol::witness()).expect("loads");
+            let stranded = (applied.maintenance.iter())
+                .any(|row| matches!(row, Maintenance::StrandedSpace { .. }));
+            assert_eq!(stranded, reader == "space");
+            for index in &doc.source(var).unwrap().at {
+                assert!(applied.doc.var(*index).is_none());
+                assert!(applied.maintenance.iter().any(|row| matches!(
+                    row,
+                    Maintenance::AnonymousVarRemoved { var, .. } if var.id() == *index
+                )));
+            }
+        }
+    }
+}
+
 /// **Redefining a source onto what its own copy feeds is a cycle** that
 /// the definition door refuses across nodes: `bracket = F`, `F = C ∪ D`,
 /// `C = place(bracket)`, `D` another body's copy beside it.
@@ -256,7 +373,12 @@ fn a_delete_hands_a_sources_definition_back() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, f) = insert(
         doc,
@@ -491,7 +613,12 @@ fn a_body_source_redefined_onto_a_family_is_refused_at_its_placement() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, _) = insert(
         doc,
@@ -527,7 +654,10 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     let (doc, ground, _) = floor(doc, Vec::new());
     let (doc, copy) = insert(doc, stood(Operand::Node(b)));
     let source = doc.copied_read(copy).expect("a source");
-    let bottom = fname(b, RoleSeg::Cap(CapEnd::Start));
+    let bottom = fname(
+        b,
+        editor_core::test_support::cap_role(&doc, b, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let m = opposed(
         plane(Operand::select(Operand::Var(source), vec![bottom])),
         ground,
@@ -550,7 +680,12 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let refused = insert_placed(
         &doc,
@@ -965,11 +1100,12 @@ fn a_union_over_a_source_whose_body_is_gone_is_evaluations_to_refuse() {
     );
     let (doc, _, pattern) =
         crate::fixture::row(doc, union, ("k", 2), editor_core::TargetAxis::X, 5.0);
+    let tool = crate::fixture::start_cap_at(&doc, copy, len(0.5));
     let (doc, split) = insert(
         doc,
         Node::Split {
             target: union.into(),
-            tool: crate::fixture::start_cap_at(copy, len(0.5)),
+            tool,
         },
     );
     let doc = step(

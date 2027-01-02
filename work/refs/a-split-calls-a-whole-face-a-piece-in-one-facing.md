@@ -2,10 +2,12 @@
 id: a-split-calls-a-whole-face-a-piece-in-one-facing
 kind: issue
 title: A split calls a face that it left whole a piece of itself, in one facing of its plane
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: E
+branch: reads/whole-face-by-facing
+closed: 2026-12-26
 ---
 
 
@@ -32,9 +34,20 @@ two facings. The loss is loud: the name is gone, and no other face takes it.
 
 **Where.** `name_split_faces` in `crates/editor-core/src/names/emit_topo.rs`
 passes a face on under its own name only if `SplitNaming::face_fragments` has
-no row of its root. These faces have one in one facing. Why the split writes
-that row was not looked into.
+no row of its root. These faces have one in one facing: `## Closed` says what
+it is.
 
-**Lean.** A face is whole where it is the only one, over both halves, that
-descends from its root: name it as an uncut one. Then drop the reading of it
-that `rows` makes in the test above, which is what keeps that test green.
+## Closed
+
+A face is whole where one face alone, over both halves, holds any of its
+operand face, a merged face counted for every operand face in it. It keeps
+its own name then, and a face that the split divided is a piece in each half.
+The naming had asked instead whether any division row names the face. A
+section face, or a sliver that went into one, can have been minted off a whole
+face, so such a row does not say that the face was divided.
+
+The review of PR 11659 traced 147 whole faces that have a row. In 28 the row
+is the section face itself. In the other 119 a sliver of the face was absorbed
+(`SplitNaming::face_absorbed`), and in each of the 90 or so that were read the
+face that holds it is another one. That those holders are all section faces is
+inferred from the kernel's docs, and was not seen.

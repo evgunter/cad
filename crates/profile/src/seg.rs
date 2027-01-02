@@ -71,6 +71,50 @@ pub(crate) struct Seg<T: Real> {
     /// Line or arc (circular or elliptic), decided by the
     /// `Gate::SegmentStraightness` predicate.
     pub kind: SegKind<T>,
+    /// How far the segment's own ends stand from `a` and `b`, where a check has said.
+    pub landed: Option<Landed>,
+}
+
+/// **That a segment's own ends stand at its vertices**: its start and its stop, as its
+/// carrier and its sweep place them, each within so many of the band's zeros of the
+/// vertex stored there, at every member of a box.
+///
+/// Only the checks that show it make one, so a segment that holds one has passed them:
+/// an arc's ([`check_carrier`], [`check_ellipse_ends`], [`crate::round_leg::circle_for`]),
+/// and the construction's own ([`Consistency::ByConstruction`]). The pair pass hands it
+/// to the reader of two spans in one plane (`crate::meeting`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Landed([u8; 2]);
+
+impl Landed {
+    /// A line runs from the one vertex to the other, and has no other ends.
+    const LINE: Self = Self([0, 0]);
+
+    /// **An arc's whose start is on its carrier and which lands on its end, each to one
+    /// zero.** Its own start is its start vertex's foot, one zero from it at most. It
+    /// lands as far from its own stop as it starts from its own start, so that stop is
+    /// two from its end vertex: the start's miss and the landing's.
+    const ARC: Self = Self([1, 2]);
+
+    /// The start's and the stop's.
+    pub(crate) fn zeros(self) -> [u8; 2] {
+        self.0
+    }
+
+    /// **What the construction of an arc shows of it**: [`Self::ARC`] at an exact
+    /// witness, where each end is on the carrier by an identity or by the construction's
+    /// own decision at every member. At a point scalar the door's read-back leaves out
+    /// what that decision admitted ([`read_back_arc`]), and there is no box whose width
+    /// this would answer, so nothing is said.
+    fn constructed<T: Decide>() -> Option<Self> {
+        (T::WITNESS == geom_core::Witness::Exact).then_some(Self::ARC)
+    }
+
+    /// The circle's arc that [`crate::round_leg::circle_for`] has found within ε of both
+    /// of its leg's vertices, and its landing within ε of its end, either way round.
+    pub(crate) fn round() -> Self {
+        Self::ARC
+    }
 }
 
 /// A segment's classified carrier kind.
@@ -268,7 +312,12 @@ impl<T: Real> ChordFrame<T> {
     }
 
     /// The segment a → b of this frame, of kind `kind`.
-    fn seg(self, a: Point2<T>, b: Point2<T>, kind: SegKind<T>) -> Seg<T> {
+    fn seg(
+        self,
+        a: Point2<T>,
+        b: Point2<T>,
+        (kind, landed): (SegKind<T>, Option<Landed>),
+    ) -> Seg<T> {
         Seg {
             a,
             b,
@@ -276,6 +325,7 @@ impl<T: Real> ChordFrame<T> {
             len: self.len,
             unit: self.unit,
             kind,
+            landed,
         }
     }
 }
@@ -564,6 +614,8 @@ fn full_turn_seg<T: Real>(a: Point2<T>, kind: SegKind<T>) -> Seg<T> {
         len: T::zero(),
         unit: heading,
         kind,
+        // A full turn has no ends.
+        landed: None,
     }
 }
 
@@ -592,9 +644,9 @@ pub(crate) fn build_constructed_seg<T: Decide>(
         band,
         ArcChecks {
             range: |_| Ok(()),
-            carrier: |_| Ok(()),
+            carrier: |_| Ok(Landed::constructed::<T>()),
         },
-        |_| Ok(()),
+        |_| Ok(Landed::constructed::<T>()),
     )
 }
 
@@ -614,8 +666,11 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     b: Point2<T>,
     segment: Segment<T>,
     band: Band,
-    checks: ArcChecks<impl FnOnce(Arc2<T>) -> Result<(), E>, impl FnOnce(Arc2<T>) -> Result<(), E>>,
-    ellipse_check: impl FnOnce(Ellipse2<T>) -> Result<(), E>,
+    checks: ArcChecks<
+        impl FnOnce(Arc2<T>) -> Result<(), E>,
+        impl FnOnce(Arc2<T>) -> Result<Option<Landed>, E>,
+    >,
+    ellipse_check: impl FnOnce(Ellipse2<T>) -> Result<Option<Landed>, E>,
 ) -> Result<Seg<T>, E> {
     let escalated = |source| E::from(ShapeIssue::Escalated(source));
     let frame = ChordFrame::of(a, b);
@@ -636,23 +691,26 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
             (Some(arc), arc.quarter_tan())
         }
         Segment::Ellipse(ellipse) => {
-            ellipse_check(ellipse).map_err(|refusal| {
+            let landed = ellipse_check(ellipse).map_err(|refusal| {
                 let shape = [
                     (Gate::VertexSeparation, len),
                     (Gate::SegmentStraightness, off_chord(a, ellipse)),
                 ];
                 past_reach_or(refusal, ellipse, &shape, band)
             })?;
-            let kind = classify_ellipse(a, len, ellipse, band)?;
-            return Ok(frame.seg(a, b, kind));
+            let landed = match classify_ellipse(a, len, ellipse, band)? {
+                SegKind::Line => (SegKind::Line, Some(Landed::LINE)),
+                kind => (kind, landed),
+            };
+            return Ok(frame.seg(a, b, landed));
         }
     };
     let bow = sagitta(bow, len);
     let straightness = decide(Gate::SegmentStraightness, bow, band).map_err(escalated)?;
     // A stored arc whose straightness reads Zero is a line.
     let turn = crate::sugar::turn_sense(straightness);
-    let kind = match (arc, turn) {
-        (None, _) | (Some(_), None) => SegKind::Line,
+    let landed = match (arc, turn) {
+        (None, _) | (Some(_), None) => (SegKind::Line, Some(Landed::LINE)),
         (Some(arc), Some(turn)) => {
             let span = arc.angle_swept(turn);
             // 2r − |a − apex| with |a − apex| = 2r·sin(|Δθ|/4), spelled
@@ -669,7 +727,7 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
                 (Gate::ArcDiameterClearance, clearance),
             ];
             length_within_reach(Kept::Radius, arc.radius, &shape, band)?;
-            (checks.carrier)(arc)?;
+            let landed = (checks.carrier)(arc)?;
             let apex = arc.apex(a, b);
             let span_chord = a.distance(apex);
             match decide(Gate::ArcDiameterClearance, Margin::of(clearance), band)
@@ -680,14 +738,15 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
                     return Err(ShapeIssue::NearFull { margin: clearance }.into());
                 }
             }
-            SegKind::Arc(ArcGeom {
+            let kind = SegKind::Arc(ArcGeom {
                 arc,
                 span: ArcSpan::Chord { apex, span_chord },
                 turn,
-            })
+            });
+            (kind, landed)
         }
     };
-    Ok(frame.seg(a, b, kind))
+    Ok(frame.seg(a, b, landed))
 }
 
 /// **An ellipse arc between two vertices, classified**: a line where its
@@ -871,7 +930,7 @@ fn check_ellipse<T: Decide>(
     b: Point2<T>,
     range: Range,
     band: Band,
-) -> Result<(), SegIssue<T>> {
+) -> Result<Option<Landed>, SegIssue<T>> {
     check_semi_axes(ellipse, band)?;
     ellipse_sweep_range(ellipse, range, band)?;
     check_ellipse_ends(ellipse, a, b, band)
@@ -905,7 +964,7 @@ fn check_ellipse_ends<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
     band: Band,
-) -> Result<(), SegIssue<T>> {
+) -> Result<Option<Landed>, SegIssue<T>> {
     let scale = (ellipse.semi_max())
         .max(reach(ellipse.centre))
         .max(reach(a))
@@ -934,7 +993,7 @@ fn check_ellipse_ends<T: Decide>(
         let check = EllipseCheck::Landing;
         return Err(refused_ellipse(check, landed.margin, scale, band));
     }
-    Ok(())
+    Ok(Some(Landed::ARC))
 }
 
 /// The refusal of an ellipse arc's definite difference `margin`, read at
@@ -994,7 +1053,7 @@ fn check_carrier<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
     band: Band,
-) -> Result<(), SegIssue<T>> {
+) -> Result<Option<Landed>, SegIssue<T>> {
     let refuse = |check: ArcCheck| Err(SegIssue::Inconsistent { check });
     // A difference check's definite answer is a statement about the
     // input only where the scene's `f64` can read a difference that
@@ -1026,7 +1085,20 @@ fn check_carrier<T: Decide>(
             return refuse(ArcCheck::Landing);
         }
     }
-    Ok(())
+    Ok(Some(Landed::ARC))
+}
+
+/// **The direction of `w`, no zero vector, and its length**: the axis it lies along
+/// where that is proved and which way is decided ([`axis_of`]), and otherwise `w` over
+/// its length.
+pub(crate) fn direction_of<T: Decide>(w: Vec2<T>) -> (UnitVec2<T>, T) {
+    match axis_of(w) {
+        Ok(Some(along)) => along,
+        // No axis to take. Which way along it is undecided only where the length's sign is
+        // too, and the quotient is then the same direction, read as wide as `w` is: what is
+        // left open by it is for its reader to say.
+        Ok(None) | Err(AxisUnsigned { .. }) => UnitVec2::chord(w),
+    }
 }
 
 /// **The axis the vector `w` lies along, with `w`'s length along it**,
@@ -5146,6 +5218,84 @@ mod ellipse_seg_tests {
         .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.decision()))
     }
 
+    /// **What is said of a segment's own ends is so, and no more than is so**
+    /// ([`Landed`]): of arcs that the checks admit, each vertex as far off as they let it
+    /// stand, no own end is farther from its vertex than is said, and of a circle's one is
+    /// more than a zero short of none. An ellipse arc's start is read nearer than is said.
+    ///
+    /// Red where either figure of an arc's is a zero less, which is a false clear
+    /// (`crate::boxed_joint_fuzz`), or a zero more.
+    #[test]
+    fn a_segments_own_ends_stand_where_they_are_said_to() {
+        let zero = band().zero();
+        let (mut said, mut most) = ([0; 2], [0.0_f64; 2]);
+        for off in [0.0, 0.95, -0.95] {
+            for miss in [0.0, 0.95, -0.95] {
+                for (ratio, sweep) in [(1.0, 1.2), (1.0, -2.5), (0.5, 1.2), (0.5, -2.5)] {
+                    // An ellipse's ends are both read from either end, and share the zero.
+                    let share = if ratio == 1.0 { 1.0 } else { 0.25 };
+                    let (off, miss) = (off * share, miss * share);
+                    // Both radially, so that the two add up at the stop.
+                    let (start, stop) = (UnitVec2::of_angle(0.0), UnitVec2::of_angle(sweep));
+                    let (arc, own) = if ratio == 1.0 {
+                        let arc = Arc2 {
+                            centre: Point2::new(0.0, 0.0),
+                            radius: 1.0,
+                            sweep,
+                        };
+                        let own = [start, stop].map(|u| arc.centre + u.get());
+                        (Segment::Arc(arc), own)
+                    } else {
+                        let ellipse = Ellipse2 {
+                            centre: Point2::new(0.0, 0.0),
+                            principal: UnitVec2::exact_x(),
+                            semi_u: 1.0,
+                            semi_v: ratio,
+                            sweep,
+                        };
+                        let own = [start, stop].map(|u| ellipse.on_phase(u));
+                        (Segment::Ellipse(ellipse), own)
+                    };
+                    let out = |p: Point2<f64>, by: f64| p + (p - Point2::new(0.0, 0.0)) * by;
+                    // The end is off the landing, which is off the circle as the start is.
+                    let a = out(own[0], off * zero);
+                    let b = if ratio == 1.0 {
+                        out(own[1], (off + miss) * zero)
+                    } else {
+                        out(own[1], miss * zero)
+                    };
+                    let seg = build_seg(a, b, arc, Consistency::Decide, band());
+                    let Ok(Seg {
+                        landed: Some(landed),
+                        ..
+                    }) = seg
+                    else {
+                        panic!("{off}, {miss}, {ratio}, {sweep}: none, or nothing said");
+                    };
+                    let stands = [own[0].distance(a), own[1].distance(b)].map(|d| d / zero);
+                    for end in 0..2 {
+                        assert!(
+                            stands[end] <= f64::from(landed.zeros()[end]),
+                            "{off}, {miss}, {ratio}, {sweep}: {stands:?} zeros, said {landed:?}"
+                        );
+                        if ratio == 1.0 {
+                            said[end] = landed.zeros()[end];
+                            most[end] = most[end].max(stands[end]);
+                        }
+                    }
+                }
+            }
+        }
+        for end in 0..2 {
+            assert!(
+                most[end] > f64::from(said[end]) - 1.0,
+                "{most:?} zeros at most, said {said:?}"
+            );
+        }
+        let straight = line(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0));
+        assert_eq!(straight.landed.map(Landed::zeros), Some([0, 0]));
+    }
+
     /// The straight segment from `a` to `b`.
     fn line(a: Point2<f64>, b: Point2<f64>) -> Seg<f64> {
         build_seg(a, b, Segment::Line, Consistency::Decide, band())
@@ -5158,23 +5308,28 @@ mod ellipse_seg_tests {
     /// alone is there.
     #[test]
     fn a_meeting_is_excused_only_at_the_named_ends() {
+        use crate::meeting::Lowered;
         use crate::validate::{Meeting, meeting};
-        let host = arc((2.0, 1.0), 0.0, 1.0);
-        let out = host.b + (host.b - Point2::new(0.0, 0.0));
-        let read = |leg: &Seg<f64>, shared: &[SharedEnds]| {
-            meeting((&host, leg), shared, band()).unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
+        let host = || arc((2.0, 1.0), 0.0, 1.0);
+        let (from, to) = (host().a, host().b);
+        let out = to + (to - Point2::new(0.0, 0.0));
+        let read = |leg: [Point2<f64>; 2], shared: &[SharedEnds]| {
+            let leg = line(leg[0], leg[1]);
+            let loops = [vec![host(), leg]];
+            meeting(&Lowered::of(&loops), [(0, 0), (0, 1)], shared, band())
+                .unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
         };
         let (named, other) = (SharedEnds::EndToStart, SharedEnds::StartToEnd);
-        let leaving = line(host.b, out);
-        assert_eq!(read(&leaving, &[named]), Meeting::Clear);
-        assert_eq!(read(&leaving, &[]), Meeting::Touch);
-        let closing = line(host.b, host.a);
-        assert_eq!(read(&closing, &[named, other]), Meeting::Clear);
-        assert_eq!(read(&closing, &[named]), Meeting::Touch);
-        assert_eq!(read(&closing, &[other]), Meeting::Touch);
+        let leaving = [to, out];
+        assert_eq!(read(leaving, &[named]), Meeting::Clear);
+        assert_eq!(read(leaving, &[]), Meeting::Touch);
+        let closing = [to, from];
+        assert_eq!(read(closing, &[named, other]), Meeting::Clear);
+        assert_eq!(read(closing, &[named]), Meeting::Touch);
+        assert_eq!(read(closing, &[other]), Meeting::Touch);
         // The arc's end inside the leg, whose own start is off the arc.
-        let past = line(host.b.mid(Point2::new(0.0, 0.0)), out);
-        assert_eq!(read(&past, &[]), Meeting::Touch);
+        let past = [to.mid(Point2::new(0.0, 0.0)), out];
+        assert_eq!(read(past, &[]), Meeting::Touch);
     }
 
     /// **A crossing names the pair before an end on the other segment does**,
@@ -5182,18 +5337,23 @@ mod ellipse_seg_tests {
     /// to its end on the arc's far side.
     #[test]
     fn a_crossing_names_a_pair_that_also_touches() {
+        use crate::meeting::Lowered;
         use crate::validate::{Meeting, meeting};
-        let host = arc((2.0, 1.0), 0.0, core::f64::consts::PI);
+        let host = || arc((2.0, 1.0), 0.0, core::f64::consts::PI);
         let on = |t: f64| Point2::new(2.0 * t.cos(), t.sin());
         let (near, far) = (on(0.8), on(2.5));
         let outside = near + (near - far);
         for leg in [line(outside, far), line(far, outside)] {
-            for pair in [(&host, &leg), (&leg, &host)] {
-                let read = meeting(pair, &[], band());
+            let loops = [vec![host(), leg]];
+            let lowered = Lowered::of(&loops);
+            for pair in [[(0, 0), (0, 1)], [(0, 1), (0, 0)]] {
+                let read = meeting(&lowered, pair, &[], band());
                 assert!(matches!(read, Ok(Meeting::Crossing)), "{read:?}");
             }
         }
-        let read = meeting((&host, &line(near.mid(far), far)), &[], band());
+        let short = line(near.mid(far), far);
+        let loops = [vec![host(), short]];
+        let read = meeting(&Lowered::of(&loops), [(0, 0), (0, 1)], &[], band());
         assert!(matches!(read, Ok(Meeting::Touch)), "{read:?}");
     }
 
@@ -5204,6 +5364,7 @@ mod ellipse_seg_tests {
     /// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
     #[test]
     fn a_boxed_vertex_is_excused_by_its_name() {
+        use crate::meeting::Lowered;
         use crate::validate::{Meeting, meeting};
         use geom_core::Interval;
         let f = |x: f64| Interval::from_bounds(x, x);
@@ -5224,7 +5385,12 @@ mod ellipse_seg_tests {
             let corner = at(-2.0, Interval::from_bounds(-wide, wide));
             let arc = built(at(2.0, f(0.0)), corner, half);
             let leg = built(corner, at(0.0, f(-3.0)), Segment::Line);
-            let read = meeting((&arc, &leg), &[SharedEnds::EndToStart], band());
+            let read = meeting(
+                &Lowered::of(&[vec![arc, leg]]),
+                [(0, 0), (0, 1)],
+                &[SharedEnds::EndToStart],
+                band(),
+            );
             let undecided = matches!(read, Err(PairRefusal::Undecided(_)));
             assert!(
                 matches!(read, Ok(Meeting::Clear)) || (undecided && !clear),

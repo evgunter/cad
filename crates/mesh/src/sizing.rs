@@ -28,7 +28,7 @@
 //!   closed-form deviation bound: [`sagitta_step`] and [`ellipse_step`]
 //!   here, [`curvature_step`] for a second-derivative bound,
 //!   [`torus_grid_steps`] for the torus chart, and
-//!   [`crate::nurbs_cert::NurbsFaceBound::grid_steps`] for a certified
+//!   [`crate::nurbs_cert::NurbsFaceBound::split_steps`] for a certified
 //!   NURBS patch. A step is its theorem's and nothing else: a vacuous
 //!   one is `+∞`.
 //! - a **count** — how many chords or grid divisions a span is cut

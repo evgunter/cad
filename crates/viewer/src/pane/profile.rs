@@ -1810,7 +1810,7 @@ pub(crate) fn step_rows_ui(
                     ui.set_max_width(VERB_MENU_WIDTH);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let driven = args.driven(place);
-                    for &option in Verb::ALL {
+                    for &option in sketch::offered_verbs() {
                         let picked = || {
                             reverb(
                                 (index, option, state, read),
@@ -2517,7 +2517,7 @@ mod tests {
             let mut grown = Vec::new();
             for chain in &chains {
                 let tip = sketch::tip_state_at(chain, chain.len(), tol);
-                for &verb in Verb::ALL {
+                for &verb in sketch::offered_verbs() {
                     if tip.is_none() || sketch::admits_at(tip, verb).is_err() {
                         continue;
                     }
@@ -3082,7 +3082,7 @@ mod tests {
 
     /// **The verb menu lists every verb by its phrase, its sentence
     /// beside it** — opened on a lone `start at` row, every verb of
-    /// `Verb::ALL` is offered (greyed or live) under
+    /// `sketch::offered_verbs` is offered (greyed or live) under
     /// [`Verb::phrase`], and its [`Verb::meaning`] is painted with
     /// it (cut to the row with `…`, whole on hover), so a person
     /// choosing reads what each does without hovering.
@@ -3098,7 +3098,7 @@ mod tests {
                 &mut steps,
             );
         });
-        for &verb in Verb::ALL {
+        for &verb in sketch::offered_verbs() {
             let phrase = verb.phrase();
             assert!(
                 opened.lines().any(|line| line == phrase),
@@ -5271,10 +5271,9 @@ mod tests {
     #[test]
     fn every_field_names_the_argument_the_slot_walk_names() {
         use pncad::document::LoopProgram;
-        use pncad::profile::{ArcMode, Verb};
+        use pncad::profile::ArcMode;
 
-        let mut steps: Vec<Step<f64>> = Verb::ALL
-            .iter()
+        let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         for &mode in ArcMode::ALL {
@@ -5502,11 +5501,11 @@ mod tests {
     }
 
     /// review 6295: removing the outer loop of a plate with two holes
-    /// leaves two outers; the editor's preview refuses, and the removal
-    /// lands, the door reading no value (`[recipe.doors]`), so the
-    /// profile refuses at evaluation the way the preview did.
+    /// leaves two regions, one in each hole's place: the editor's preview
+    /// draws them, and once the removal lands the profile evaluates to
+    /// them.
     #[test]
-    fn review_6295_removing_the_outer_of_two_holes_refuses_in_the_preview() {
+    fn review_6295_removing_the_outer_of_two_holes_leaves_two_regions() {
         let (mut session, profile, _driven) = three_loop_plate();
         let before = session.committed_doc().clone();
         let mut drafts = Drafts::default();
@@ -5521,8 +5520,8 @@ mod tests {
             1e-4,
         );
         assert!(
-            matches!(&preview, Ok(p) if p.invalid.is_some()),
-            "the preview refuses: {preview:?}"
+            matches!(&preview, Ok(p) if p.invalid.is_none() && p.loops.len() == 2),
+            "the preview draws both: {preview:?}"
         );
         let out = remove_and_land(&mut session, &mut Drafts::default(), profile, 0)
             .expect("the door reads no value");
@@ -5538,10 +5537,11 @@ mod tests {
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
         );
-        assert!(
-            ev.node_error(profile).is_some(),
-            "two outers refuse at evaluation"
-        );
+        let Some(pncad::document::ValuePayload::Profile(p)) = ev.value(profile).map(|v| &v.payload)
+        else {
+            panic!("the profile evaluates: {:?}", ev.node_error(profile));
+        };
+        assert_eq!(p.validated.regions().len(), 2);
     }
 
     #[test]
@@ -6359,8 +6359,7 @@ mod tests {
             length: pncad::quantity::MM,
             angle: pncad::quantity::DEG,
         };
-        let mut kinds: Vec<Step<f64>> = Verb::ALL
-            .iter()
+        let mut kinds: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         kinds.extend([

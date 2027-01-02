@@ -78,7 +78,7 @@ agree. Where they do not, or the run is in the band, that way is
 undecided, and the atom refuses (§2) only where it could change whether
 the face is in the set asked for. *Not yet:* two bounds near the run on
 every face
-(`work/newverbs/some-faces-leans-are-bounded-loosely-and-refuse.md`), so
+(`work/demould/some-faces-leans-are-bounded-loosely-and-refuse.md`), so
 some of them refuse that lean one way beyond doubt.
 
 **Which way an edge turns** is read from the angle of material at it:
@@ -125,7 +125,7 @@ cannot:
   candidate, so a surface kind put ahead of the lean leaves such faces out
   of the answer, unread: they are the caller's to look at. *Not yet:* a
   lean over a spline or a spindle face
-  (`work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
+  (`work/demould/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
 - **An edge that the body keeps no turn for refuses, naming it**, under
   any set of turns, and counting the others asked about that are the same.
   An earlier atom that tells such edges from the rest leaves them out in

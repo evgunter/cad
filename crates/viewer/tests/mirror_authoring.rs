@@ -154,11 +154,16 @@ fn moved_block(tol: Tol, at: [f64; 3]) -> (DocSession, RecipeNodeId, RecipeNodeI
 }
 
 /// An extrude's end cap, by its own name.
-fn own_cap(node: RecipeNodeId) -> pncad::prelude::StableName {
+fn own_cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> pncad::prelude::StableName {
     pncad::prelude::StableName {
         kind: pncad::prelude::EntityKind::Face,
         node,
-        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            pncad::select::CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -507,7 +512,7 @@ fn an_unplaced_body_becomes_its_symmetric_part() {
     let outcome = session.perform(SessionOp::AddMirror {
         body: loose.into(),
         plane: viewer::session::ToolPlane::Face(FaceSelection {
-            name: own_cap(loose),
+            name: own_cap(session.committed_doc(), loose),
             node: loose,
             body: 0,
         }),
@@ -550,7 +555,7 @@ fn the_mirrors_label_lands_on_the_mirror_whether_its_body_is_placed_or_not() {
     let tol = Tol::witness();
     for (placed, (mut session, block)) in [(true, block(tol)), (false, unplaced_block(tol))] {
         let plane = FaceSelection {
-            name: own_cap(block),
+            name: own_cap(session.committed_doc(), block),
             node: block,
             body: 0,
         };
@@ -968,12 +973,13 @@ fn a_plane_in_another_space_is_refused_through_an_image_or_a_re_picked_body() {
         tol,
     );
     session.pump();
+    let face = own_cap(session.committed_doc(), b);
     let (image_b, _) = mirror_in(
         &mut session,
         SessionOp::AddMirror {
             body: b.into(),
             plane: viewer::session::ToolPlane::Face(FaceSelection {
-                name: own_cap(b),
+                name: face,
                 node: b,
                 body: 0,
             }),
@@ -1005,7 +1011,7 @@ fn a_plane_in_another_space_is_refused_through_an_image_or_a_re_picked_body() {
         );
     };
     let image_face = FaceSelection {
-        name: own_cap(b),
+        name: own_cap(session.committed_doc(), b),
         node: image_b,
         body: 0,
     };
@@ -1246,11 +1252,16 @@ fn mirror_the_lower_half_across(
         .map(|[x, y, z]| [x, y, z.min(MID_Z)])
         .collect();
     let want = reflected_in_z(&lower, MID_Z);
+    // Each wanted corner has one built corner of its own within `within`:
+    // two sorted lists would pair by a coordinate's last place.
+    let mut left = built.clone();
     let close = built.len() == want.len()
-        && built
-            .iter()
-            .zip(&want)
-            .all(|(g, w)| g.iter().zip(w).all(|(a, b)| (a - b).abs() <= within));
+        && want.iter().all(|w| {
+            left.iter()
+                .position(|g| g.iter().zip(w).all(|(a, b)| (a - b).abs() <= within))
+                .map(|at| left.swap_remove(at))
+                .is_some()
+        });
     assert!(
         close,
         "the image is the lower half reflected across z = {MID_Z}: {built:?} vs {want:?}"

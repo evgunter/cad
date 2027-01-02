@@ -28,7 +28,7 @@
 use crate::straight_edge::CarrierRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
+    AsOne, Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
     SpanEnd,
 };
 use geom_core::k_stats::AttemptEnd;
@@ -781,7 +781,7 @@ fn runs_cover<T: geom::StoresFoot>(
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
 /// curve**: a meeting on both interiors of two spans read as one curve,
 /// over both or over the run they share
-/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
+/// ([`geom_brep::curve_pair::Meetings::as_one`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
@@ -820,13 +820,7 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 
 /// The meetings of two spans that have none.
 pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
-    Meetings {
-        shared: None,
-        points: Vec::new(),
-        beside: Box::default(),
-        undecided: None,
-        took_in: Box::default(),
-    }
+    Meetings::none()
 }
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
@@ -932,9 +926,6 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
         _ => false,
     };
     let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
-    let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
-        points.iter().chain(beside).any(|m| !joint(m))
-    };
     const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
     let shared: Vec<_> = ENDS
         .into_iter()
@@ -943,11 +934,8 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
         .collect();
     let ends = Some((shared.as_slice(), plane));
     let (met, open) = meet_or_apart_unlogged(&sa, &sb, ends, MeetingAsked::Whether, band);
-    let (points, beside) = match &met {
-        Ok(met) => (&met.points, &met.beside),
-        Err(refusal) => (&refusal.found, &refusal.beside),
-    };
-    if off(points, beside) {
+    let met = met.unwrap_or_else(MeetRefusal::so_far);
+    if met.every().any(|m| !joint(m)) {
         return OffJoints::Meet;
     }
     match open.map(|fault| meeting_unread(fault, format_args!("edges {a:?} and {b:?}"))) {
@@ -1148,8 +1136,12 @@ fn meetings_of<T: geom::StoresFoot>(
 ) -> Option<(Vec<Interior<T>>, Option<Unlisted>)> {
     // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
-    let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
-        let run = points.iter().map(|m| (m, shared.is_some()));
+    let all = |met: &Meetings<T>| {
+        let (one, beside) = match met.as_one() {
+            AsOne::Two => (false, &[][..]),
+            AsOne::One { beside, .. } => (true, beside),
+        };
+        let run = met.points.iter().map(|m| (m, one));
         run.chain(beside.iter().map(|m| (m, false)))
             .filter_map(|(m, overlap)| match (m.on_a, m.on_b) {
                 (Hit::On { t: ta, margin, .. }, Hit::On { t: tb, .. }) => Some(Interior {
@@ -1164,20 +1156,21 @@ fn meetings_of<T: geom::StoresFoot>(
             .collect::<Vec<_>>()
     };
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
-    let refusal = match meet_unlogged(&a, &b, asked, band) {
+    let fault = match meet_unlogged(&a, &b, asked, band) {
         Ok(met) => {
             let left = met.undecided.map(|_| Unlisted::EndBesideRun);
-            return Some((all(&met.points, &met.beside, met.shared), left));
+            return Some((all(&met), left));
         }
         Err(refusal) => {
-            let found = all(&refusal.found, &refusal.beside, refusal.shared);
+            let fault = refusal.fault;
+            let found = all(&refusal.so_far());
             if !found.is_empty() {
-                return Some((found, Some(Unlisted::Refused(refusal.fault))));
+                return Some((found, Some(Unlisted::Refused(fault))));
             }
-            refusal
+            fault
         }
     };
-    refuse_unsettled([ra.edge, rb.edge], refusal.fault, errors);
+    refuse_unsettled([ra.edge, rb.edge], fault, errors);
     None
 }
 

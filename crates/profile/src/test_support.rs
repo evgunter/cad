@@ -235,18 +235,30 @@ pub fn stored_scalars<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<T> {
     out
 }
 
-/// **Every fact a validated profile decided**, rendered per loop: its
-/// role, its tangent, cusp and decided joints, and each segment's kind
+/// **What each canonical loop bounds**, in canonical order: outer or
+/// hole, by where the loop stands in its region.
+#[must_use]
+pub fn loop_roles<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<crate::LoopRole> {
+    vp.regions()
+        .iter()
+        .flat_map(|r| {
+            core::iter::once(crate::LoopRole::Outer)
+                .chain(r.holes().iter().map(|_| crate::LoopRole::Hole))
+        })
+        .collect()
+}
+
+/// **Every fact a validated profile decided**, rendered per loop: what
+/// it bounds, its tangent, cusp and decided joints, and each segment's kind
 /// and turn.
 #[must_use]
 pub fn decided_facts<T: Real>(vp: &crate::ValidatedProfile<T>) -> String {
     use core::fmt::Write as _;
     let mut out = String::new();
-    for lp in vp.loops() {
+    for (lp, role) in vp.loops().zip(loop_roles(vp)) {
         let _ = write!(
             out,
-            "{:?} {:?} {:?} {:?}:",
-            lp.role(),
+            "{role:?} {:?} {:?} {:?}:",
             lp.tangent_joints(),
             lp.cusp_joints(),
             lp.decided_joints()
@@ -490,6 +502,25 @@ pub const ARC_VERBS: [(&str, f64, f64); 15] = [
     ("arc len cw", 1.0, 0.05),
     ("radius", 2.0, 1.0e-4),
 ];
+
+/// The [`Rounding`](crate::Rounding) between two sides: `radius`, turning
+/// to `side` where either is an arc. What a test that varies the sides
+/// writes; a step holds the one its sides admit.
+#[must_use]
+pub fn rounding<T: Real>(
+    from: crate::FilletFrom<T>,
+    radius: T,
+    side: crate::ArcSide,
+    to: crate::FilletTo<T>,
+) -> crate::Rounding<T> {
+    use crate::{FilletFrom, FilletTo, Rounding};
+    let round = crate::Radius { r: radius, side };
+    match (from, to) {
+        (FilletFrom::Ahead, FilletTo::Line(to)) => Rounding::Lines { r: radius, to },
+        (FilletFrom::Ahead, FilletTo::Arc(to)) => Rounding::OntoArc { round, to },
+        (FilletFrom::Arc(from), to) => Rounding::OffArc { from, round, to },
+    }
+}
 
 /// A segment as the pair pass holds it: its two stored ends, and its
 /// carrier.

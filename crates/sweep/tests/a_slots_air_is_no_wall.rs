@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::{Point2, RigidMotion, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, RigidMotion, Tol, Vec3};
+use sweep::test_support::crossed_run::{BIG, REACH, rod_of_arcs, tee_volume};
 use sweep::test_support::cut_block::{CutBlock, Ranges};
 use sweep::test_support::drawn_in::{SLOTTED_BAR_LENGTH, prism_walls, slotted_bar};
 use sweep::test_support::{corners, cylinder_of_arcs_at, finished, prism, revolved_about_y_at};
@@ -326,6 +327,66 @@ fn a_second_solids_round_wall_too_near_refuses_beside_the_firsts_slot() {
     };
     let want = walls(0.6, 0.1) + walls(0.6, 0.35);
     shells("two rods with room", &beside_a_slot(0.6, 0.35), t, want);
+}
+
+/// The rod of [`BIG`] about `z` with its two seams 40.1° from the axis of a
+/// 6 mm hole along `x`, and beside it a block with a narrow groove. A wall of
+/// 1 mm moves the seams into the hole (`shell_pipe_tee`), which cuts each in
+/// two and parts the round wall anew.
+fn drilled_rod_beside_a_slot(void: Option<Ranges>) -> (AtRestBody<f64>, CutBlock) {
+    let tol = Tol::witness();
+    let rod = finished(
+        "the rod",
+        rod_of_arcs(BIG, (-REACH, REACH), 2, 40.1, tol),
+        tol,
+    );
+    let along_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), PI / 2.0);
+    let along_x = geom_core::test_support::rigid(&along_x, tol);
+    let hole = rod_of_arcs(6.0 * MM, (-REACH, REACH), 2, 0.0, tol);
+    let hole = topo::transform_rigid(&hole, &along_x).expect("a turned body");
+    let mut part = less(&rod, hole);
+    if let Some([x, y, z]) = void {
+        part = less(&part, sweep::test_support::brick(x, y, z, tol));
+    }
+    let slotted = block_less(&[groove(28.0, 1.0)]);
+    let mut two = Body::clone(&part);
+    let other = moved(&slotted.body(tol), Vec3::new(5.0 * REACH, 0.0, 0.0));
+    topo::graft_disjoint(&mut two, &other).expect("two solids");
+    (finished("the rod and the block", two, tol), slotted)
+}
+
+/// **A round wall that the inset parts anew is asked as it stands on the
+/// cavity**: its volume is the drawing's. Red where the faces asked are those
+/// of the part, one of which is gone from the cavity.
+#[test]
+fn a_drilled_rod_whose_seam_moves_into_its_hole_shells_beside_a_slot() {
+    let t = 1.0 * MM;
+    let (body, slotted) = drilled_rod_beside_a_slot(None);
+    let rod = |inset: f64| tee_volume(BIG - inset, REACH - inset, 6.0 * MM + inset, 0.0, 0.0, 2.0);
+    let want = rod(0.0) - rod(t) + slotted.walls(t);
+    shells("a drilled rod beside a slot", &body, t, want);
+}
+
+/// **A crossing in a face that the move made is found**: the void on one side
+/// of the rod grows through the half of the round wall that keeps its key, and
+/// the void on the other through the half that is new. Red where only the
+/// part's faces that are still there are asked, which shells the second. A
+/// lower void there has room.
+#[test]
+fn a_void_that_grows_through_a_new_face_refuses() {
+    let at = |side: f64, reach: f64| {
+        let (a, b) = (5.0 * MM * side, reach * MM * side);
+        let void = [(-MM, MM), (a.min(b), a.max(b)), (12.0 * MM, 16.0 * MM)];
+        shell(&drilled_rod_beside_a_slot(Some(void)).0, 1.0 * MM, &[])
+    };
+    for side in [1.0, -1.0] {
+        let refused = at(side, 8.2).expect_err("no room");
+        assert!(
+            matches!(refused, ShellError::CavityCrosses { .. }),
+            "{side}: {refused}"
+        );
+    }
+    assert!(at(-1.0, 7.4).is_ok(), "a void with room");
 }
 
 /// **A part with an opened face shells across its slot too**, the opened

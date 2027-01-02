@@ -170,7 +170,7 @@ pub(super) fn touches_inside_edges<T: geom_brep::ScalarLanes>(
                     band,
                     &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
                 );
-                (e, at.into_iter().collect())
+                (e, at.unwrap_or_default())
             }
             TouchSite::VertexVertex(..)
             | TouchSite::VertexOnEdge(..)

@@ -23,8 +23,8 @@ use editor_core::Formula;
 use editor_core::pose::PoseDef;
 use editor_core::{
     BodyRead, CapEnd, Coord, Dimension, DocEdit, DocumentId, EvalOptions, FlattenError, FreeValue,
-    FreeVar, Node, Operand, PartResolver, Placed, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
-    TargetAxis, VarName, flatten, inline,
+    FreeVar, Node, Operand, PartResolver, Placed, ProfileDoc, RecipeNodeId, StableName, TargetAxis,
+    VarName, flatten, inline,
 };
 use fixture::{head, head_at, insert, len, on_frame, run, solve, step};
 use geom_core::Tol;
@@ -97,7 +97,10 @@ fn boss_on_the_plate(turn: f64, through_union: bool) -> geom_core::RigidMotion<f
         (doc, head_at(b, side))
     };
     let (doc, placement) = insert(doc, fixture::stood(BodyRead::plain(Operand::from(boss))));
-    let start = fixture::fname(boss, RoleSeg::Cap(CapEnd::Start));
+    let start = fixture::fname(
+        boss,
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let placed = Placed {
         mates: vec![fixture::rest(head(start), target)],
         values: vec![
@@ -484,7 +487,10 @@ fn a_slide_value_sets_its_translation_with_no_width() {
     let (doc, top, _) = fixture::floor(doc, Vec::new());
     let (doc, boss) = block(doc, 1.0, 1.0, 1.0);
     let (doc, placement) = insert(doc, fixture::stood(BodyRead::plain(Operand::from(boss))));
-    let start = fixture::fname(boss, RoleSeg::Cap(CapEnd::Start));
+    let start = fixture::fname(
+        boss,
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let placed = Placed {
         mates: vec![editor_core::Mate {
             on: fixture::plane(head(start)).into(),
@@ -636,8 +642,14 @@ fn a_mate_reports_each_value_it_drops() {
     moves[1].1 = editor_core::Formula::named(VarName::from_static("tilt"), Dimension::Angle);
     let (doc, copy) = fixture::in_world_by(doc, boss, Placed::unmated(moves).values);
     let tilt = doc.var_named("tilt").expect("declared");
-    let top = fixture::fname(floor, RoleSeg::Cap(CapEnd::End));
-    let start = fixture::fname(boss, RoleSeg::Cap(CapEnd::Start));
+    let top = fixture::fname(
+        floor,
+        editor_core::test_support::cap_role(&doc, floor, CapEnd::End, geom_core::Tol::witness()),
+    );
+    let start = fixture::fname(
+        boss,
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let mate = fixture::rest(head(start), head_at(f, top));
     let applied = doc
         .apply(
@@ -731,8 +743,14 @@ fn a_variable_dropped_twice_is_named_once() {
     moves[1].1 = editor_core::Formula::named(VarName::from_static("tilt"), Dimension::Angle);
     moves[0].1 = editor_core::Formula::named(VarName::from_static("tilt"), Dimension::Angle);
     let (doc, copy) = fixture::in_world_by(doc, boss, Placed::unmated(moves).values);
-    let top = fixture::fname(floor, RoleSeg::Cap(CapEnd::End));
-    let start = fixture::fname(boss, RoleSeg::Cap(CapEnd::Start));
+    let top = fixture::fname(
+        floor,
+        editor_core::test_support::cap_role(&doc, floor, CapEnd::End, geom_core::Tol::witness()),
+    );
+    let start = fixture::fname(
+        boss,
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let mate = fixture::rest(head(start), head_at(f, top));
     let applied = doc
         .apply(

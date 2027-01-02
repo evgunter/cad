@@ -44,6 +44,9 @@ geom_core::decisions! {
         /// Whether a built spline carrier's end stands at one of its domain's
         /// ends, read at the run's band.
         AtDomainEnd,
+        /// Whether an edge's vertex stands at its own end of the domain of the
+        /// spline the edge is stated on, read at the file's band.
+        AtPrintedDomainEnd,
         /// Whether a seamless band's rim circle is coaxial with its surface (its
         /// tilt at its radius, and its centre's distance off the axis): Zero
         /// takes the band re-mint.
@@ -51,6 +54,9 @@ geom_core::decisions! {
         /// Whether a rim vertex already sits at a band's seam azimuth: Zero uses
         /// it, apart splits the rim there.
         BandSeamVertex,
+        /// How far a point of a face's bound stands off the face's spline
+        /// wall, in metres, read at the file's band.
+        BoundOnWall,
         /// The cosine between a built carrier and the printed one at the printed
         /// middle: its sign is the built carrier's sense.
         BuiltSense,
@@ -65,6 +71,10 @@ geom_core::decisions! {
         /// stand to each other, where the section is cut), read at the file's
         /// band: a length of the surfaces' own, and no gap of the edge's.
         EdgeSection,
+        /// Whether an end of a loop's cut stands at the edge's printed vertex: the
+        /// distance between them, read at the run's band, as the built edge's own
+        /// end is.
+        EndAtVertex,
         /// Whether a wall's column lies on the arc of an edge's printed circle (a
         /// promoted spline's, or a stated `CIRCLE`) that it covers: the column's
         /// `recognize_curve::arc_residual` against that circle's frame,
@@ -164,6 +174,10 @@ geom_core::decisions! {
         /// Whether a printed vertex point lies where the build put its vertex,
         /// read at the file's band.
         VertexBuilt,
+        /// Whether an edge's vertex, off both ends of the spline the edge is
+        /// stated on, lies on that spline, read at the file's band: Zero cuts
+        /// the edge's part of it there.
+        VertexOnSpline,
         /// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
         /// point's distance from the sphere must read Zero.
         VertexLoopOnSphere,
@@ -334,6 +348,19 @@ impl FileBand {
     /// The run's ε, which floors the band.
     pub(crate) fn run_eps(self) -> f64 {
         self.run_eps
+    }
+
+    /// **The band what the kernel built is read at**: the run's own. A
+    /// built carrier is true to the run's ε however coarse the file, so
+    /// a simpler form of it stands in for it only where the two are one
+    /// there. (A band read with no run, a unit test's, is as it is.)
+    pub(crate) fn of_the_build(self) -> Self {
+        let run = band_at(self.run_eps, self.run_eps, self.band.k());
+        Self {
+            eps_in: self.run_eps,
+            run_eps: self.run_eps,
+            band: run.unwrap_or(self.band),
+        }
     }
 
     /// Whether healing that moved a surface by at most `by` metres may have

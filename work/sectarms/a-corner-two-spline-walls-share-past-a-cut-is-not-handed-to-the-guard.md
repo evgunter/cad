@@ -2,10 +2,11 @@
 id: a-corner-two-spline-walls-share-past-a-cut-is-not-handed-to-the-guard
 kind: issue
 title: A stack of two lofts cut in two refuses the union of its parts, at a corner of the walls that the cut took away
-status: open
+status: closed
 opened: 2026-12-29
 priority: P0
 cost: E
+closed: 2026-12-30
 ---
 
 Found by the lane on the smooth seam between stacked lofts (SECTARMS). P0: a
@@ -62,3 +63,19 @@ is the neighbour of this row: there the walls share part of a side.
 
 The parts of each stack in the table that the guard refuses unite to the
 whole's volume, in both orders at the three ε, with rows.
+
+## 2026-12-30: closed
+
+Each pair of chart corners proved one point is handed over, whether or not a
+face has a vertex there (`cut_corners`,
+`crates/topo/src/boolean/spline_known.rs`), and one that the reading cannot
+read is as one not handed in. The parts of each stack that the guard refused
+unite to the whole's volume, in both orders at the three ε.
+
+Since the table above was made, two walls that are shown to stand apart are
+cleared before their section is read (`2b515c3a10d`). That is enough for the
+upright cuts of both creased stacks, and for the level ones at m = 0.8 and
+1.2; at m = 1.4 the level ones were not tried without the corner. A
+**leaning** cut through the rim is what still needed it: with the corner not
+handed over, the parts of the creased stacks cut so refuse as the table says.
+The rows are in `crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`.

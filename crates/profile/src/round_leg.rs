@@ -23,7 +23,7 @@ use geom_core::scalar_map::{resting_on, slope_resting_on};
 use geom_core::{Arc2, Band, Decide, Ellipse2, Margin, Point2, Real, Sign};
 
 use crate::gate::{Escalation, Gate};
-use crate::seg::{self, EllipseGeom, Seg, SegKind, ShapeIssue};
+use crate::seg::{self, EllipseGeom, Landed, Seg, SegKind, ShapeIssue};
 
 /// How a leg meets the one beside it, as the joint pass decided it on the
 /// legs as they were written.
@@ -171,15 +171,48 @@ fn nearly_round<T: Decide>(
 /// ([`ShapeIssue::NearFull`]) is a leg that an ellipse arc's own checks
 /// pass: they read the gap to a full turn as a length, and a circle's arc
 /// also needs its square over the radius to be definite.
-pub(crate) fn as_circle<T: Decide>(
-    leg: &Seg<T>,
-    arc: Arc2<T>,
-    band: Band,
-) -> Result<Seg<T>, ShapeIssue<T>> {
+fn as_circle<T: Decide>(leg: &Seg<T>, arc: Arc2<T>, band: Band) -> Result<Seg<T>, ShapeIssue<T>> {
     if matches!(&leg.kind, SegKind::Ellipse(g) if g.full_turn) {
         seg::full_turn(leg.a, arc, band, |_| Ok(()))
     } else {
         seg::build_constructed_seg(leg.a, leg.b, crate::Segment::Arc(arc), band)
+    }
+}
+
+/// **A circle's arc that stands in for an ellipse arc** ([`circle_for`]), with what that
+/// reading showed of its ends.
+#[derive(Clone, Copy)]
+pub(crate) struct Round<T: Real> {
+    /// The arc.
+    pub(crate) arc: Arc2<T>,
+    landed: Option<Landed>,
+}
+
+impl<T: Decide> Round<T> {
+    /// The same arc run the other way. Both of its ends were read, so it lands on its
+    /// start as near as it did on its end.
+    pub(crate) fn reversed(self) -> Self {
+        let sweep = -self.arc.sweep;
+        Self {
+            arc: Arc2 { sweep, ..self.arc },
+            ..self
+        }
+    }
+
+    /// `leg` with this arc in its ellipse arc's place ([`as_circle`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`as_circle`].
+    pub(crate) fn stand_in(self, leg: &Seg<T>, band: Band) -> Result<Seg<T>, ShapeIssue<T>> {
+        let seg = as_circle(leg, self.arc, band)?;
+        Ok(match seg.kind {
+            SegKind::Arc(ref g) if !matches!(g.span, seg::ArcSpan::FullTurn) => Seg {
+                landed: self.landed,
+                ..seg
+            },
+            _ => seg,
+        })
     }
 }
 
@@ -288,7 +321,7 @@ pub(crate) fn circle_for<T: Decide>(
     leg: &Seg<T>,
     joints: &[LegJoint<'_, T>],
     band: Band,
-) -> Result<Option<Arc2<T>>, Escalation> {
+) -> Result<Option<Round<T>>, Escalation> {
     let SegKind::Ellipse(EllipseGeom { ellipse, .. }) = &leg.kind else {
         return Ok(None);
     };
@@ -306,7 +339,8 @@ pub(crate) fn circle_for<T: Decide>(
     for joint in joints.iter().filter(|j| j.meets != Meets::Corner) {
         off = off.max(turn_in_metres(joint, &round, arc.radius, band)?);
     }
-    if decide(Gate::EllipseRoundEnds, Margin::of(off), band)? != Sign::Zero {
+    let ends = decide(Gate::EllipseRoundEnds, Margin::of(off), band)?;
+    if ends != Sign::Zero {
         return Ok(None);
     }
     // Each of the corner's two legs can take `g` off its margin by its
@@ -320,5 +354,6 @@ pub(crate) fn circle_for<T: Decide>(
             return Ok(None);
         }
     }
-    Ok(Some(arc))
+    let landed = Some(Landed::round());
+    Ok(Some(Round { arc, landed }))
 }

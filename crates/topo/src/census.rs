@@ -341,7 +341,8 @@ use crate::live::NAMES_ONLY_LIVE;
 use crate::ray_walk::AttemptRefusal as _;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetingKind, Meetings, Parting, Span as CarrierSpan,
+    AsOne, Hit, MeetFault, MeetKind, MeetRefusal, MeetingKind, Meetings, Parting,
+    Span as CarrierSpan,
 };
 use geom_core::SizedPass;
 use geom_core::k_stats::{
@@ -2098,6 +2099,10 @@ impl Declared {
         held.edges = (body.proven_face(w).edges().into_iter().map(|e| e.edge))
             .filter(|&e| self.ef.contains(&(e, f)))
             .collect();
+        for &e in &held.edges {
+            let of_edge = self.ef.iter().filter(|&&(of, on)| of == e && on != f);
+            held.elsewhere.extend(of_edge);
+        }
         for (e, beside) in faces_across(body, w) {
             if self.area.contains(&(beside, f)) {
                 held.seats.insert(e);
@@ -7635,7 +7640,7 @@ fn sections_meet_again<T: crate::props::AtRestPolicy>(
         band,
     )
     .map_err(|_| TouchUnread::InBand)?;
-    if met.shared.is_some() {
+    if let AsOne::One { .. } = met.as_one() {
         // One carrier: the wall lies along the face, and never leaves it.
         return Err(TouchUnread::Degenerate);
     }
@@ -9078,7 +9083,8 @@ struct BoundarySide<T: Real> {
 /// cut there. A meeting at a boundary edge's end is a boundary vertex,
 /// which the vertex cuts take; one at an end of `e` is that end's own
 /// cut; a shared run, over which the two stand within the zero of each
-/// other, is a rest on the boundary, the edge-edge pass's finding. `None`
+/// other, is a rest on the boundary, the edge-edge pass's finding, and what
+/// a spline boundary meets `e` at beside it is a cut. `None`
 /// where the reading refused (pushed, about `face`).
 fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -9189,13 +9195,24 @@ fn meetings<T: geom::StoresFoot>(
                 format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
             )
         })?;
-    // The segment is a line, which meets no curve beside a run of itself
-    // ([`geom_brep::curve_pair::Meetings::beside`]).
-    if met.shared.is_some() {
-        return Ok(Vec::new());
-    }
-    Ok(met
-        .points
+    // A run is a rest on the boundary and no cut, and it ends where one of
+    // the two edges does, at a vertex or at the segment's own end. What a
+    // spline boundary meets the segment at beside the run is a cut like any
+    // other, and so is one that an end left open may be hiding.
+    let crossings = match met.as_one() {
+        AsOne::Two => &met.points[..],
+        AsOne::One { beside, .. } => {
+            let curved = boundary.carrier().is_curved();
+            if let Some(fault) = met.undecided.filter(|_| curved) {
+                return Err(cross_refused(
+                    fault,
+                    format_args!("edge {:?} along boundary edge {:?}", e.key, side.key),
+                ));
+            }
+            beside
+        }
+    };
+    Ok(crossings
         .iter()
         .filter_map(|m| match (m.on_a, m.on_b) {
             (Hit::On { t, .. }, Hit::On { .. }) => Some((t, at)),
@@ -10067,110 +10084,6 @@ fn ee_cross_backed<T: geom_brep::ScalarLanes>(
     } else {
         CrossingBacking::Unanswered
     }
-}
-
-/// Where a ray's line and an edge's come closest, the two not parallel,
-/// each quantity as `[lower, upper]`: an enclosure of the real value under
-/// the closed form's rounding.
-struct LinesClosest<T: Real> {
-    /// The lines' distance there.
-    gap: [T; 2],
-    /// Per span, `[from its start, to its end]` along it.
-    reach: [[[T; 2]; 2]; 2],
-}
-
-/// Where a ray's line and an edge's come closest, for the ray's edge pass
-/// ([`line_passes`]). Two edges are read without a place along them
-/// ([`crossing_run`]).
-///
-/// Every quantity is read from the nearest ends the closed
-/// form allows, and charged its rounding. With `n = da × db` and `s =
-/// |n| = sin φ`, an end `p` of one span stands `(q − p)·(d' × n)/s²`
-/// from the closest point, for any point `q` of the other line (`d'`
-/// its direction); the lines' distance is `|(q − p)·n|/s` for any `p`,
-/// `q` on them. Read from ends `e = q − p` apart, the rounding of `e`,
-/// of the unit directions and of `n` (whose cancellation leaves it
-/// `u` off in any direction, `u/s` relative) is about `|e|·u/s` in the
-/// gap, and `(|e| + |reach| + gap/s)·u/s` in a reach: `n`'s tilt leaks
-/// the off-plane part of every `e`, the lines' real distance, into it
-/// over `s` once more, so a reach is charged the gap's upper bound.
-/// Counted to first order, the error is about
-/// `8.5u·|e|/s + 5.5u·|reach| + 5.5u·gap/s` in a reach and
-/// `(5.5/s + 4)u·|e|` in the gap, under the
-/// `16u` of [`geom_core::rounding_charge`] by about 2×, and every single
-/// reading's error is held under half its charge at coordinates to
-/// `1e4` and ends to a thousand lengths off the crossing
-/// (`segment_fuzz::each_readings_error_stays_inside_its_charge_far_from_the_unit_box`).
-/// Each reading is taken from every pair of ends it allows and the
-/// enclosures intersected, so the nearest ends bound it.
-///
-/// The charge is the closed form's own, for the ends as stored. The ends'
-/// places are not charged, so a reach far from the origin is not known to
-/// it. What the ray decides on one near an end of the edge, its reading of
-/// that end's vertex decides beside it (`solid_contain::edge_meets`).
-fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T> {
-    let (n, nn, s) = lines_frame(ea, eb);
-    let ends = [
-        (ea.p0, eb.p0),
-        (ea.p0, eb.p1),
-        (ea.p1, eb.p0),
-        (ea.p1, eb.p1),
-    ];
-    let [lo, hi] = ends
-        .into_iter()
-        .map(|(p, q)| gap_from_ends(q - p, n, s))
-        .reduce(both_enclose)
-        .unwrap_or_else(|| unreachable!("four ends"));
-    // `x`'s ends against the line of `y`: from its start, to its end.
-    let reaches = |x: &EdgeGeo<T>, y: &EdgeGeo<T>| {
-        let w = reach_axis(x, y, nn);
-        let from = |p: Point3<T>, flip: bool| {
-            let read = |q: Point3<T>| reach_from_end(q - p, w, flip, hi, s);
-            both_enclose(read(y.p0), read(y.p1))
-        };
-        [from(x.p0, false), from(x.p1, true)]
-    };
-    LinesClosest {
-        gap: [lo.max(T::zero()), hi],
-        reach: [reaches(ea, eb), reaches(eb, ea)],
-    }
-}
-
-/// Two edge lines' frame: `n = da × db`, `|n|²` and `s = |n|`.
-fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
-    let n = ea.dir.get().cross(eb.dir.get());
-    let nn = n.norm_squared();
-    (n, nn, nn.sqrt())
-}
-
-/// The lines' gap read from ends `e` apart, `|e·n|/s`, enclosed by its
-/// rounding charge ([`ee_lines_closest`]).
-fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T) -> [T; 2] {
-    let g = e.dot(n).abs() / s;
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let charge = geom_core::rounding_charge(e.norm() * (T::one() + s)) / s;
-    [g - charge, g + charge]
-}
-
-/// The axis `w = d_y × (d_x × d_y)/|n|²` whose dot with `q − p` is how
-/// far `x`'s end `p` stands from the closest point, `q` on `y`'s line.
-fn reach_axis<T: Real>(x: &EdgeGeo<T>, y: &EdgeGeo<T>, nn: T) -> Vec3<T> {
-    y.dir.get().cross(x.dir.get().cross(y.dir.get())) / nn
-}
-
-/// A reach read from an end `e` short of a point of the other line,
-/// `e·w` (negated from an edge's far end, `flip`), enclosed by its
-/// rounding charge, `gap_hi` the gap's upper bound ([`ee_lines_closest`]).
-fn reach_from_end<T: Real>(e: Vec3<T>, w: Vec3<T>, flip: bool, gap_hi: T, s: T) -> [T; 2] {
-    let r = if flip { -e.dot(w) } else { e.dot(w) };
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let charge = geom_core::rounding_charge(e.norm() + r.abs() + gap_hi / s) / s;
-    [r - charge, r + charge]
-}
-
-/// The intersection of two enclosures of one value.
-fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
-    [lo_a.max(lo_b), hi_a.min(hi_b)]
 }
 
 /// Which end of each edge is one point key the two share, where they do: of
@@ -14111,6 +14024,8 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod edge_records;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;
@@ -15530,6 +15445,28 @@ impl TouchSite {
                 ),
             };
         }
+        if let Self::EdgeAtFace(e, f) = self {
+            // An edge can touch the face more than once, and no touch answers
+            // for another.
+            let mut errors = PairFindings::of(EntityId::Edge(e), EntityId::Face(f));
+            let at = point::edge_touch(body, e, f, band, &mut errors).unwrap_or_default();
+            if at.is_empty() {
+                return (TouchSides::Unread(TouchUnread::InBand), None);
+            }
+            let holds = std::iter::once((f, vec![Held::Inside])).collect();
+            let read = |q| {
+                let verdict = Faces::in_turn(|faces| {
+                    let edge = Link::touch_on_edge(body, geo, e, (q, faces), band).map(Germ::Link);
+                    let face = Germ::of_holds(body, geo, &holds, (q, faces), band);
+                    match (edge, face) {
+                        (Ok(a), Ok(b)) => rest::meet(&a, &b, band),
+                        (Err(why), _) | (_, Err(why)) => why.into(),
+                    }
+                });
+                (verdict.into(), Some(q))
+            };
+            return TouchSides::of_points(at.into_iter().map(read).collect());
+        }
         let at = core::cell::Cell::new(None);
         let links = || {
             Faces::in_turn(|faces| match self.links(body, geo, ties, faces, band) {
@@ -15691,8 +15628,8 @@ impl TouchSite {
 
     /// The two links the site compares at its point, over `faces`, each as
     /// built or as the verdict its build refused with; `Err` where no
-    /// touch point reads, or for an edge in a face, which
-    /// [`touch_reading`] reads.
+    /// touch point reads, or for an edge in or at a face, which
+    /// [`Self::touch_verdict_at`] reads.
     fn links<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15722,22 +15659,8 @@ impl TouchSite {
                 let q = ee_cross_point(edge(a)?, edge(b)?);
                 (on_edge(a, q), on_edge(b, q))
             }
-            Self::EdgeAtFace(e, f) => {
-                let q = point::edge_touch(
-                    body,
-                    e,
-                    f,
-                    band,
-                    &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
-                )
-                .map_err(|_| TouchVerdict::Unread(TouchUnread::InBand))?;
-                let holds = std::iter::once((f, vec![Held::Inside])).collect();
-                (
-                    on_edge(e, q),
-                    Germ::of_holds(body, geo, &holds, (q, faces), band),
-                )
-            }
-            Self::EdgeInFace(..)
+            Self::EdgeAtFace(..)
+            | Self::EdgeInFace(..)
             | Self::VertexVertex(..)
             | Self::VertexOnEdge(..)
             | Self::VertexOnFace(..) => {
@@ -17669,18 +17592,24 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             .filter(|(.., held)| !held.is_empty())
             .collect::<Vec<_>>()
     };
-    // The planes of the other solid that a record puts a wall on: what lies
-    // behind one, beside the touch, may be clear of the wall
-    // ([`point::clear_beside_touch`]). The record proposes the plane, and the
-    // wall's certificate is what clears. Each is a wall, a plane and the face
-    // read against the two.
+    // The planes of the other solid that a record puts a wall on, inside it or
+    // at an edge of its own: what lies behind one, beside the touch, may be
+    // clear of the wall ([`point::clear_beside_touch`]). The record proposes
+    // the plane, and the wall's certificate is what clears. Each is a wall, a
+    // plane and the face read against the two.
+    let on_edges = declared.ef.iter().flat_map(|&(e, on)| {
+        let sides = crate::readback::edge_sides(body, e).map(|sides| sides.faces());
+        (sides.into_iter()).flat_map(move |(a, b)| [(a, on), (b, on)])
+    });
+    let stood_on: BTreeSet<(FK, FK)> = (declared.faces.iter().copied()).chain(on_edges).collect();
     let beside_touches = |a: FK, b: FK| {
         [(a, b), (b, a)].into_iter().flat_map(|(wall, face)| {
-            (declared.faces.iter())
+            (stood_on.iter())
                 .filter(move |(named, _)| *named == wall)
                 .map(move |&(_, on)| (wall, on, face))
         })
     };
+    let mut near_parts = std::collections::BTreeMap::new();
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
     // gap test below clears, so pruning it loses nothing; a face with
@@ -17883,7 +17812,14 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                     seen == Some(true)
                                 }
                                 PartedBy::Touch((wall, on, face)) => {
-                                    match point::clear_beside_touch(body, (wall, on), face, band) {
+                                    let near = near_parts.entry((wall, on)).or_default();
+                                    match point::clear_beside_touch(
+                                        body,
+                                        (wall, on),
+                                        near,
+                                        face,
+                                        band,
+                                    ) {
                                         Ok(clear) => clear,
                                         Err(cause) => {
                                             return Ok(Err(Ended {
@@ -20011,35 +19947,8 @@ fn span_along<T: Real>(p0: Point3<T>, dir: UnitVec3<T>, len: T) -> EdgeGeo<T> {
     }
 }
 
-/// **A line edge as its stored line holds it**: the span from the
-/// line's point at the start of the edge's interval, along the line's
-/// direction, to the interval's end, with `edge`'s keys and faces.
-///
-/// The edge itself runs from vertex to vertex ([`crate::straight_edge`]),
-/// and its stored line passes both within the band's zero, which
-/// certification's endpoint check decided. [`line_passes`] asks how far a ray
-/// stands from the line and how far along it they come closest, and takes
-/// neither end for the vertex, so it may read this one. Over a box a line
-/// stored with a narrow direction then keeps it, where two vertices that
-/// share a boxed coordinate give their chord a wide one.
-fn on_its_line<T: Real>(
-    edge: &EdgeGeo<T>,
-    (line, (t0, t1)): (geom::Line<T>, (T, T)),
-) -> EdgeGeo<T> {
-    EdgeGeo {
-        key: edge.key,
-        v0: edge.v0,
-        v1: edge.v1,
-        f_plus: edge.f_plus,
-        f_minus: edge.f_minus,
-        ..span_along(line.at(t0), line.dir, t1 - t0)
-    }
-}
-
-/// **How a ray's span passes one of a body's line edges** — the
-/// edge-edge closest read ([`ee_lines_closest`]) with the span as the
-/// first: what a ray reads of the edges it passes
-/// (`solid_contain::ray_crossings`).
+/// **How a ray passes one of a body's line edges** ([`RayPass`]): what a
+/// ray reads of the edges it passes (`solid_contain::ray_crossings`).
 pub(crate) struct LinePass<T: Real> {
     /// The edge.
     pub(crate) edge: EdgeKey,
@@ -20047,56 +19956,100 @@ pub(crate) struct LinePass<T: Real> {
     pub(crate) faces: (FaceKey, FaceKey),
     /// Its two ends, `he_plus`'s start first.
     pub(crate) ends: [VertexKey; 2],
-    /// The lines' distance where they come closest, enclosed.
-    pub(crate) gap: [T; 2],
-    /// The advance along the span's direction, from its start, where
-    /// they come closest, enclosed.
-    pub(crate) along: [T; 2],
-    /// How far along the edge they come closest, from each of its ends,
-    /// enclosed.
-    pub(crate) reach: [[T; 2]; 2],
+    /// How the ray passes its line.
+    pub(crate) read: RayPass<T>,
+}
+
+/// **How a ray passes a span of a line that it is not parallel to.**
+///
+/// Whether the two lines come closest ahead of the ray's start, and inside
+/// the span, is read as a distance and not as a place along either: how far
+/// the start stands off the span's line, and each end of the span off the
+/// ray's, across the lines' common normal. Each is the way along to the
+/// closest point times the lines' sine, so its sign is the way's, and its
+/// rounding, as the gap's, is a short chain's at any angle
+/// ([`UnitVec3::cross`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RayPass<T: Real> {
+    /// The lines' distance where they come closest.
+    pub(crate) gap: T,
+    /// How far off the span's line the ray's start stands: positive where
+    /// the lines come closest ahead of it.
+    pub(crate) ahead: T,
+    /// How far off the ray's line each end of the span stands, its start
+    /// first: positive where the lines come closest on the span's side of it.
+    pub(crate) inside: [T; 2],
+    /// The advance along the ray's line, from its origin, where the lines
+    /// come closest: a place, which moves by the rounding over the sine.
+    pub(crate) along: T,
+}
+
+impl<T: Real> RayPass<T> {
+    /// How `ray` passes `line` over the span `(t0, t1)`, the ray's line read
+    /// from its origin and from the advance `top`.
+    pub(crate) fn of(
+        (ray, top): (&geom::Ray<T>, T),
+        (line, (t0, t1)): (geom::Line<T>, (T, T)),
+    ) -> Self {
+        let geom::Line { origin, dir } = ray.line();
+        let cross = dir.cross(line.dir);
+        let sine = cross.norm();
+        // Across each line, in the plane that the two directions span.
+        let off_ray = dir.get().cross(cross) / sine;
+        let off_line = line.dir.get().cross(cross) / sine;
+        // Any point of a line says where it runs. Over a box each says it to
+        // a width that grows with its distance, so both ends are read.
+        let far = || origin + dir.get() * top;
+        let [q0, q1] = [t0, t1].map(|t| line.at(t));
+        let gap = |p: Point3<T>, q: Point3<T>| (q - p).dot(cross) / sine;
+        let past =
+            |q: Point3<T>| T::meet_readings((q - origin).dot(off_ray), || (q - far()).dot(off_ray));
+        let along =
+            T::meet_readings((q0 - origin).dot(off_line), || (q1 - origin).dot(off_line)) / sine;
+        Self {
+            gap: T::meet_readings(gap(origin, q0), || {
+                T::meet_readings(gap(origin, q1), || {
+                    T::meet_readings(gap(far(), q0), || gap(far(), q1))
+                })
+            })
+            .abs(),
+            ahead: ray.past_start(along) * sine,
+            inside: [past(q0), T::zero() - past(q1)],
+            along,
+        }
+    }
 }
 
 /// Every line edge of `body` among `edges`, in the order they come, as
-/// the span from `from` along the unit `dir` to advance `top` passes it
-/// ([`LinePass`]). A caller asking of some faces hands the edges of
-/// those, so a body of many solids is not read whole for each.
+/// `ray` passes it out to the advance `top` ([`LinePass`]). A caller asking of
+/// some faces hands the edges of those, so a body of many solids is not read
+/// whole for each. It names only edges whose line is not parallel to the ray.
 ///
-/// Both spans are read as given: the ray's by
-/// its start and direction ([`span_along`]), each edge by its stored line
-/// ([`on_its_line`]), found once. The caller names only edges whose line
-/// is not parallel to the span: the closed form divides by the sine of
-/// their angle.
-///
-/// Reading the edge off its line and not off its two vertices changes a
-/// reading only where the two differ: by the body's tolerance at `f64`
-/// (`the_ray_passes_an_edges_stored_line_not_its_vertices_chord`), and
-/// over a box wherever the line was stored narrower than the chord. The
-/// sweep doors store a moving edge's line as wide as its chord today
+/// An edge is read by its stored line over its interval, and not from vertex
+/// to vertex ([`crate::straight_edge`]): the line passes both vertices within
+/// the band's zero, which certification's endpoint check decided, and nothing
+/// read here takes an end for the vertex. Over a box, a line stored with a
+/// narrow direction then keeps it, where two vertices that share a boxed
+/// coordinate give their chord a wide one. The sweep doors store a moving
+/// edge's line as wide as its chord today
 /// (`work/boxfinish/the-extrude-mints-its-plane-normals-and-a-cylinders-u-ref-through-arithmetic-over-the-box.md`),
 /// so over their bodies it changes none yet.
 pub(crate) fn line_passes<T: Real>(
     body: &Body<T>,
-    (from, dir, top): (Point3<T>, UnitVec3<T>, T),
+    (ray, top): (&geom::Ray<T>, T),
     edges: impl IntoIterator<Item = EdgeKey>,
 ) -> Vec<LinePass<T>> {
-    let ray = span_along(from, dir, top);
     edges
         .into_iter()
         .filter_map(|key| {
             let line = edge_line_span(body, key)?;
-            Some(on_its_line(&edge_geo(body, key)?, line))
-        })
-        .map(|e| {
-            let closest = ee_lines_closest(&ray, &e);
-            LinePass {
-                edge: e.key,
-                faces: (e.f_plus, e.f_minus),
-                ends: [e.v0, e.v1],
-                gap: closest.gap,
-                along: closest.reach[0][0],
-                reach: closest.reach[1],
-            }
+            let edge = edge_geo(body, key)?;
+            Some(LinePass {
+                edge: key,
+                faces: (edge.f_plus, edge.f_minus),
+                ends: [edge.v0, edge.v1],
+                read: RayPass::of((ray, top), line),
+            })
         })
         .collect()
 }
@@ -21643,9 +21596,7 @@ fn cuts_of<T: Decide>(
     x: &CarrierSpan<'_, T>,
     y: &CarrierSpan<'_, T>,
 ) -> (Vec<T>, Vec<T>) {
-    (met.points.iter().chain(&met.beside))
-        .map(|m| (x.at(m.on_a), y.at(m.on_b)))
-        .unzip()
+    met.every().map(|m| (x.at(m.on_a), y.at(m.on_b))).unzip()
 }
 
 /// **Whether two faces on one carrier, facing as `facing` says, share
@@ -21765,7 +21716,7 @@ fn pieces_shared<T: geom_brep::ScalarLanes>(
                     let (on_x, on_y) = cuts_of(&met, &x, &y);
                     cuts_a[i].extend(on_x);
                     cuts_b[j].extend(on_y);
-                    if met.shared.is_some() {
+                    if let AsOne::One { .. } = met.as_one() {
                         // A shared run's ends are the ends of either span
                         // that lie on the other: each is a cut.
                         for (on, from, cuts) in [(&x, &y, &mut cuts_a[i]), (&y, &x, &mut cuts_b[j])]
@@ -29048,6 +28999,77 @@ mod tests {
                 close(mid.x, 0.2) && close(mid.y, 0.3) && close(mid.z, 0.5),
                 "{got:?}"
             );
+        }
+
+        /// **A spline boundary that runs along the edge and comes back over
+        /// it cuts it there too.** The cap's one side leaves `(0.4, 0.3)`
+        /// along the shelf edge's own line, on past that edge's end, and
+        /// turns back to cross it at `x`: the edge is in the cap from `x` to
+        /// `0.4` and nowhere else. The side as it is and raised to degree
+        /// three. Red where a run is taken for all that the two have in
+        /// common.
+        #[test]
+        fn a_spline_boundary_that_comes_back_over_its_run_cuts_there() {
+            for x in [0.3, 0.1, 0.05] {
+                for raise in [0, 2] {
+                    let (body, face, edge) = lap_under_a_run(x, raise);
+                    let geo = snapshot(&body);
+                    let e = geo.line_edge(edge).unwrap();
+                    let f = planar_face(&geo, face).unwrap();
+                    let mut errors = PairFindings::stand_in();
+                    let cells = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors).cells;
+                    assert!(errors.is_empty(), "{x}, raised {raise}: {errors:?}");
+                    let at = |cut: Cut<f64>| (e.p0 + e.dir.get() * cut.s).x;
+                    let got: Vec<_> = cells.iter().map(|c| (at(c.lo), at(c.hi))).collect();
+                    let near = |a: f64, b: f64| (a - b).abs() <= band().zero();
+                    assert!(
+                        matches!(got[..], [(lo, hi)] if near(lo, 0.4) && near(hi, x)),
+                        "{x}, raised {raise}: {got:?}"
+                    );
+                }
+            }
+        }
+
+        /// [`lap`] on the cap `(0.4, 0.3)`, `(x, 0.1)`, `(0.35, 0.05)`, its
+        /// first side the path `(0.4, 0.3)`, `(1.1, 0.3)`, `(1.1, 0.6)`,
+        /// `(x, 0.6)`, `(x, 0.1)`, one spline of degree `1 + raise`.
+        fn lap_under_a_run(x: f64, raise: usize) -> (Body<f64>, FaceKey, EdgeKey) {
+            let ends = [(0.4, 0.3), (x, 0.1)];
+            let (mut body, face, edge) = lap(&[ends[0], ends[1], (0.35, 0.05)]);
+            let is =
+                |p: Point3<f64>, (a, b): (f64, f64)| close(p.x, a) && close(p.y, b) && p.z == 0.5;
+            let sides = snapshot(&body).edges;
+            let (side, forward) = sides
+                .iter()
+                .find_map(|s| {
+                    let [p, q] = [s.p0, s.p0 + s.dir.get() * s.len];
+                    let forward = is(p, ends[0]) && is(q, ends[1]);
+                    (forward || is(p, ends[1]) && is(q, ends[0])).then_some((s.key, forward))
+                })
+                .expect("the cap's first side");
+            let path = [ends[0], (1.1, 0.3), (1.1, 0.6), (x, 0.6), ends[1]];
+            let mut net = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1)
+                    .unwrap(),
+                path.map(|(x, y)| Point3::new(x, y, 0.5)).to_vec(),
+                vec![1.0; 5],
+            )
+            .unwrap();
+            if raise > 0 {
+                net = net.elevate_degree(raise).unwrap();
+            }
+            if !forward {
+                net = net.reversed().on_domain(0.0, 4.0).unwrap();
+            }
+            let chart = body.get_face(face).unwrap().surface;
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(chart),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
+                param_start: 0.0,
+                param_end: 4.0,
+            };
+            body.set_edge_curve(side, spec, Tol::witness()).unwrap();
+            (body, face, edge)
         }
 
         /// **A straight boundary edge is cut where it crosses.** Both
@@ -36984,17 +37006,72 @@ mod line_pass_rows {
         let across = edge.dir.get().cross(Vec3::new(0.0, 0.0, 1.0));
         let passes = line_passes(
             &body,
-            (middle - across, geom::stated_direction(across), 2.0),
+            (
+                &geom::Ray::new(middle - across, geom::stated_direction(across)),
+                2.0,
+            ),
             [key],
         );
         let [pass] = &passes[..] else {
             panic!("the one edge kept: {} passes", passes.len());
         };
         assert!(
-            pass.gap[1] < 1e-12,
-            "the span runs through the edge's stored line: gap {:?}",
-            pass.gap
+            pass.read.gap < 1e-12,
+            "the span runs through the edge's stored line: {:?}",
+            pass.read
         );
+    }
+
+    /// **Over a box a pass is as narrow as its nearest ends read it**: a
+    /// kilometre of ray or of edge, whichever's direction is a box a
+    /// millionth wide, met within a metre of either end, is placed to some
+    /// millionths. *Breaks if* the gap or an end's distance is read from one
+    /// end of the ray, or the gap or the place from one end of the span: a
+    /// far one reads it to a millimetre.
+    #[test]
+    fn a_pass_over_a_box_is_read_from_the_nearest_ends() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let (long, wide) = (1e3, 1e-6);
+        let of = |v: Vec3<f64>, half: f64| {
+            let c = |x: f64| Interval::from_bounds(x - half, x + half);
+            Vec3::new(c(v.x), c(v.y), c(v.z))
+        };
+        let (d, e) = (Vec3::new(0.6, 0.8, 0.0), Vec3::new(-0.8, 0.6, 0.0));
+        let narrow = |what: &str, x: Interval| {
+            let w = x.hi() - x.lo();
+            assert!(w < 20.0 * wide, "{what}: {w:e} wide");
+        };
+        for near in [1.0, long - 1.0] {
+            // The edge's direction is the box, and the ray runs the kilometre.
+            let pass = |ray: Vec3<f64>, by: [f64; 2], at: [f64; 2], span: f64, top: f64| {
+                // The ray's origin, and the edge's start half a metre over it.
+                let q = Vec3::new(0.0, 0.0, 0.5) + ray * at[0] - e * at[1];
+                RayPass::of(
+                    (
+                        &geom::Ray::new(
+                            Point3::origin() + of(Vec3::zero(), 0.0),
+                            UnitVec3::along(of(ray, by[0])),
+                        ),
+                        Interval::from_f64(top),
+                    ),
+                    (
+                        geom::Line {
+                            origin: Point3::origin() + of(q, 0.0),
+                            dir: UnitVec3::along(of(e, by[1])),
+                        },
+                        (Interval::from_f64(0.0), Interval::from_f64(span)),
+                    ),
+                )
+            };
+            let by_the_ray = pass(d, [0.0, wide], [near, 0.5], 1.0, long);
+            narrow("the gap, along the ray", by_the_ray.gap);
+            narrow("the edge's start", by_the_ray.inside[0]);
+            narrow("the edge's end", by_the_ray.inside[1]);
+            let by_the_edge = pass(d, [wide, 0.0], [1.0, near], long, 2.0);
+            narrow("the gap, along the edge", by_the_edge.gap);
+            narrow("the place", by_the_edge.along);
+        }
     }
 }
 

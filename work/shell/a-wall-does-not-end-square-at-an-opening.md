@@ -15,9 +15,10 @@ pr: 10930
 ## What is owed
 
 The definition is in `crates/geom-brep/README.md` (O4, *Opened*): the author
-says how a wall ends beside an opened face, flat, square or mitred. The code
-has no such choice, and makes every rim flat. This row owes the square end.
-The choice is `a-shell-does-not-say-how-its-walls-end`, and the mitred end is
+says how a wall ends beside an opened face, flat, square to the opening, square
+to the wall or mitred. The code makes every rim flat. This row owes the end
+**square to the wall**. The end square to the opening is
+`a-wall-does-not-end-square-to-the-opening`, and the mitred end is
 `a-shell-has-no-mitred-rim`.
 
 Measured at `f64` on main, 2026-12-23:
@@ -39,7 +40,8 @@ Measured at `f64` on main, 2026-12-23:
 
 - **One routine makes the walls of a set of faces**, with the mode as its
   argument, and shell is its caller.
-- **The GUI starts at square** once this is built.
+- **Name the mode for what it is square to**: `OpeningMode::SquareToWall`, and
+  the same in Python and the guide.
 - **For the square end, read at each edge between a kept face and an opened
   one which comes first**: the opened face where the angle inside the body
   is under 90°, and the strip of the kept face's normals where it is more.
@@ -53,9 +55,12 @@ Measured at `f64` on main, 2026-12-23:
 - **Make the rim's record a list**: for each opened face, one end face for
   each edge that it shares with a kept one, named by the two faces and that
   edge.
-- **Refuse, typed**: a strip along an edge that is neither straight nor a
-  circle; one beside a round whose radius is no more than `t`; and two
-  curved walls that lean differently at one corner.
+- **Refuse, typed, for good**: a wall that reaches the opened face behind a kept
+  one narrower than itself (a round of radius under `t`, a 45° chamfer of leg
+  under `t`). The refusal names square to the opening once that is built, and
+  till then says to break the edge after shelling.
+- **Refuse, typed, at first**: a strip along an edge that is neither straight nor
+  a circle, and two curved walls that lean differently at one corner.
 - `OpenFaceChartPartial` loses its reason: two faces on one surface meet
   smoothly, so the strip stands at the edge between them.
 - **Count again** the random openings of the log (2026-12-26): main opens
