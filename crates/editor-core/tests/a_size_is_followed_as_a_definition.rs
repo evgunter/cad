@@ -13,7 +13,6 @@ use editor_core::{
     VarName, coincide, inline, split,
 };
 use geom_core::Tol;
-use quantity::MM;
 
 use crate::a_threads_size_is_a_row_of_its_table::{
     declare, define, height, length, mm, name, near, post, refused, row, written,

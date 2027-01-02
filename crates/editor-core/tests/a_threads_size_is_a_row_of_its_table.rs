@@ -277,6 +277,7 @@ fn a_name_the_table_lacks_is_refused_by_name() {
             table: held,
             name: named,
             near: listed,
+            of_another_pitch: None,
         } = fault
         else {
             panic!("not the refusal of a name: {fault:?}");

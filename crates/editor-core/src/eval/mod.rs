@@ -12880,7 +12880,7 @@ mod bundle_key {
     }
 
     fn key(bundle: &[Constraint]) -> crate::eval::ContentKey {
-        key_over(&|_, _| None, bundle)
+        key_over(&|_, _| crate::param_source::Known::Itself, bundle)
     }
 
     fn key_over(
@@ -12942,7 +12942,10 @@ mod bundle_key {
     #[test]
     fn a_values_constant_zero_form_moves_the_key() {
         let zero = crate::expr::Expr::zero(crate::expr::Dimension::Angle);
-        let defined = |var, _| (var == BY).then_some(&zero);
+        let defined = |var, _| match var == BY {
+            true => crate::param_source::Known::By(&zero),
+            false => crate::param_source::Known::Itself,
+        };
         let bundle = [value(Coord::SPIN)];
         assert_ne!(
             key_over(&defined, &bundle),

@@ -675,6 +675,7 @@ test_utils::f6_variants! {
         UnknownFunction,
         WrongArity,
         UnknownSizeLength,
+        NoNumber,
         UnknownParam,
         Dimension,
     ];
