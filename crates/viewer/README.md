@@ -1252,7 +1252,11 @@ it. Text, a paste, a cut, a deletion and an input method's commit are
 typing. A Tab or an Enter is the last thing that its frame is handed, so
 what was pressed after it goes where the keyboard then is, however slow
 the frame. The size that a node is inserted at has the keyboard at once,
-whether or not the node built (`Drafts::creation_landed`).
+whether or not the node built (`Drafts::creation_landed`). **A click on a
+value field selects its text** until the edit has been pressed in or
+typed in, whoever gave the field the keyboard: that click, a key, or the
+chrome. A press after that, or after a key, puts the caret where it lands
+(`widgets::press_selects`).
 
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and
