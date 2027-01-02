@@ -335,7 +335,7 @@ part of a link is a set of arcs, each from one of the face's edges to the
 next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
 corners by a face's arcs, but classes an edge there by the face's corner at
 one vertex
-(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
+(`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
 and refuses a crossing that runs between two vertices
 (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
 Both the Boolean and the split cut a corner of half a turn or more
@@ -646,6 +646,21 @@ become.
 shared by all bodies because any two must be combinable, and never
 loosened mid-run. ε ≈ 1e-9 m covers microns to kilometres with about
 four orders of `f64` headroom at the kilometre.
+
+A tolerance that the kernel refuses stops the run, and is never replaced
+by another ([loud-failure]): a run at an ε nobody asked for answers a
+question nobody asked. Today's means is `Tol::try_witness`, the door a
+program takes its tolerance at, which answers an environment that holds a
+refused ε or K with a typed error and commits nothing. The error names
+the variable and what the kernel admits there, and the program ends with
+it: a binary prints it and exits nonzero, and Python raises it. A
+variable that is unset is not a refused one, and runs at the default. Nor
+is one that goes unread, since a value stated outright comes before the
+environment's and is not checked against it. `Tolerance::init` states ε
+and K, so neither variable is read after it. A document whose ε is
+committed first states ε alone: the environment's ε goes unread, and its
+K is still read, and refuses the run where it is no K or leaves that ε
+too little headroom.
 
 **There is no angular tolerance.** An angle means something only through
 the displacement it causes at a length (d = r·θ), so a fixed one would
@@ -1257,6 +1272,17 @@ The type is `EdgeDescription<T>`
   found numerically the selector is a **witness**: the branch through a
   point, which also seeds the marching. A curve no lane can yet select
   refuses typed, naming the lane.
+- **A description says where its edge is, and the two surfaces alone do
+  not.** Where two surfaces barely part, they are within ε of each other
+  over a strip that can be far wider than ε. Every curve in it lies on both
+  to within ε, so the pair and a point name no one of them. So a curve that
+  has a closed form in both charts is stated in them, at whatever angle the
+  surfaces meet. The statement is where this body trims its two faces, and
+  every step of the kernel takes the edge to be there. It is no claim that
+  the part fixes the place: within ε the kernel may have had to choose it.
+  Today's form is one image in each chart. *Not yet* for a line between two
+  planes
+  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own

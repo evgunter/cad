@@ -28,7 +28,7 @@ those rows rather than lead them; check their blockers before planning
 around them.
 
 Among the P3s, the rows a demo or the north-star audit actually hits
-have evidence behind them: `the-turntable-bench-has-no-python-row`,
+have evidence behind them:
 `the-klein-loop-sweep-has-no-document-spelling`,
 `path-legs-erase-the-authored-notation-one-layer-down` and
 `rust-document-authoring-has-no-profile-frame-or-insert-sugar`. The

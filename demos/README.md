@@ -124,7 +124,8 @@ and the toolbar's `Open…`. Two of them need a word:
   plate
   (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
 - **`chain.pncad`** has findings from the check registry about its bars
-  and pins, because no mate says that they are joined.
+  and pins: the bars have no bores, so each pin stands inside the ends of
+  the bars that it joins.
 
 ## The STEP lane
 
