@@ -2882,6 +2882,11 @@ pub struct Certificate<T: Real> {
     /// edge stated as a line of a chart is a piece of a section they
     /// certified: `None` on every other.
     locus: Option<LocusCertificate<T>>,
+    /// Whether the images that a line in two planes states are the ones the
+    /// door draws of [`Self::locus`]'s carrier on its planes
+    /// ([`PlanesLine::Through`]). Not in the `Debug` form: it is no number of
+    /// the edge's.
+    drawn: bool,
     /// How the edge's two surfaces meet along it, with the support that
     /// was read over ([`crate::contact_certificate`]), where a reading of
     /// two analytic surfaces proved it. Not in the `Debug` form: it is a
@@ -2898,6 +2903,7 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
             ends: _,
             carrier_off: _,
             locus: _,
+            drawn: _,
             contact: _,
         } = self;
         let mut out = f.debug_struct("Certificate");
@@ -2914,6 +2920,8 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
 /// its support is the edge's.
 struct Proofs<'a, T: Real> {
     loci: Vec<&'a LocusCertificate<T>>,
+    /// Those whose line's images in its two planes the door drew.
+    drawn: Vec<&'a LocusCertificate<T>>,
     contacts: Vec<&'a ContactCertificate<T>>,
 }
 
@@ -2921,6 +2929,7 @@ impl<'a, T: Real> Proofs<'a, T> {
     const fn none() -> Self {
         Self {
             loci: Vec::new(),
+            drawn: Vec::new(),
             contacts: Vec::new(),
         }
     }
@@ -2934,6 +2943,9 @@ impl<'a, T: Real> Proofs<'a, T> {
 
     fn add(&mut self, certificate: &'a Certificate<T>) {
         self.loci.extend(certificate.locus.iter());
+        if certificate.drawn {
+            self.drawn.extend(certificate.locus.iter());
+        }
         self.contacts.extend(certificate.contact.iter());
     }
 }
@@ -5353,7 +5365,12 @@ impl<T: Decide> EdgeCurveSpec<T> {
         let place = |image: &Pcurve<T>, wall| {
             let view = reading_of(&self.carrier, span)?;
             let carrier = view.as_ref().unwrap_or(&self.carrier);
-            Ok(image.placed_again(carrier, span, wall, band))
+            // A plane's chart has no turn to choose, and how far a line stands
+            // off it is its certificate's to read.
+            Ok(match crate::pcurve_cache::line_on_plane(carrier, wall) {
+                Some(foot) => Ok(foot),
+                None => image.placed_again(carrier, span, wall, band),
+            })
         };
         match &mut self.description {
             EdgeDescriptionSpec::Intersection { pair, selector } => {
@@ -6469,7 +6486,7 @@ fn row_certificate<T: Decide>(
 
 /// Whether `carrier` is a line between two planes, whose images in them are
 /// closed forms.
-fn line_of_planes<T: Real>(carrier: &Curve3<T>, walls: [&Surface<T>; 2]) -> bool {
+pub(crate) fn line_of_planes<T: Real>(carrier: &Curve3<T>, walls: [&Surface<T>; 2]) -> bool {
     matches!(carrier, Curve3::Line(_)) && Surface::are_planes(walls)
 }
 
@@ -8333,40 +8350,63 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
     }
 
-    // ---- A line stated in two planes: each image, against its own plane and
-    // the carrier. One that the door draws is the carrier's own foot, which
-    // stands off it by the height that check 4 reads. ----
-    if let (
-        Resolved::PlanesLine {
-            surfs,
-            line: PlanesLine::Stated,
-        },
-        Some((_, row)),
-    ) = (&resolved, canonical.shared_row())
-    {
-        for ((key, plane), image) in surfs.iter().zip(row.images()) {
-            for t in [t0, t1] {
-                let miss = crate::pcurve_cache::line_image_miss(image, &spec.carrier, plane, t)
-                    .ok_or(CertifyError::Unimplemented)?;
-                max_residual = max_residual.max(miss.value());
-                let check = crate::pcurve_cache::PcurveCheck::MapResidual;
-                let refusal = match decide_reported(CertifyRead::PlaneImage, miss, band) {
-                    Ok(Decided {
-                        sign: Sign::Zero, ..
-                    }) => continue,
-                    Ok(_) => RowRefusal::Image(Some(check)),
-                    Err(e) => RowRefusal::ImageEscalated {
-                        check,
-                        cause: e.erased(),
-                    },
-                };
-                return Err(CertifyError::Row {
-                    surface: *key,
-                    refusal,
-                });
+    // ---- A line in two planes: each image, against its own plane and the
+    // carrier. One that the door draws is the carrier's own foot, which
+    // stands off it by the height that check 4 reads, and a held certificate
+    // that drew it on these planes says so again: at a box the two
+    // enclosures, compared, would read as far apart as they are wide. ----
+    let drawn = match (&resolved, canonical.shared_row()) {
+        (
+            Resolved::PlanesLine {
+                line: PlanesLine::Through(_),
+                ..
+            },
+            _,
+        ) => true,
+        (
+            Resolved::PlanesLine {
+                surfs,
+                line: PlanesLine::Stated,
+            },
+            Some((_, row)),
+        ) => {
+            let planes = surfs.each_ref().map(|(_, plane)| plane);
+            let images = row.images();
+            let drawn = kept.drawn.iter().any(|held| {
+                held.covers(&spec.carrier, (t0, t1), planes, band)
+                    && planes.into_iter().zip(images).all(|(plane, image)| {
+                        crate::pcurve_cache::is_line_on_plane(image, &spec.carrier, plane)
+                    })
+            });
+            if !drawn {
+                for ((key, plane), image) in surfs.iter().zip(images) {
+                    for t in [t0, t1] {
+                        let miss =
+                            crate::pcurve_cache::line_image_miss(image, &spec.carrier, plane, t)
+                                .ok_or(CertifyError::Unimplemented)?;
+                        max_residual = max_residual.max(miss.value());
+                        let check = crate::pcurve_cache::PcurveCheck::MapResidual;
+                        let refusal = match decide_reported(CertifyRead::PlaneImage, miss, band) {
+                            Ok(Decided {
+                                sign: Sign::Zero, ..
+                            }) => continue,
+                            Ok(_) => RowRefusal::Image(Some(check)),
+                            Err(e) => RowRefusal::ImageEscalated {
+                                check,
+                                cause: e.erased(),
+                            },
+                        };
+                        return Err(CertifyError::Row {
+                            surface: *key,
+                            refusal,
+                        });
+                    }
+                }
             }
+            drawn
         }
-    }
+        _ => false,
+    };
 
     // ---- Check 5: witness residuals + mid-parameter pin
     // (Intersection and TangentIntersection; see the check-sequence
@@ -8467,6 +8507,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         ends,
         carrier_off,
         locus,
+        drawn,
         contact,
     })
 }

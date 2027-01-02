@@ -536,11 +536,10 @@ fn split_edge_double_split_preserves_tier3_and_volume() {
     assert_eq!(vol0.to_bits(), vol1.to_bits(), "split changed the solid");
 }
 
-/// TARGET 3: Intersection-description splits re-mint each child's
-/// witness BITWISE as that child's mid-parameter point
-/// carrier((t_a + t_b)/2) - derived independently here.
+/// TARGET 3: each half of a split line in two planes states the whole's
+/// images, bit for bit.
 #[test]
-fn split_edge_intersection_witness_bitwise_remint() {
+fn split_edge_keeps_its_images_in_two_planes() {
     let mut cube = geometric_cube::<f64>(Tol::witness());
     describe_as_intersections(&mut cube.body, Tol::witness());
     assert_eq!(validate_geometric(&cube.body, Tol::witness()), Ok(()));
@@ -572,31 +571,13 @@ fn split_edge_intersection_witness_bitwise_remint() {
             .unwrap()
             .certified()
             .unwrap();
-        let topo::EdgeDescription::Intersection {
-            pair,
-            selector: geom_brep::CurveSelector::Witness(witness),
-        } = *child.description()
-        else {
-            panic!("child lost its Intersection description");
-        };
-        // Independent derivation of the mid-parameter: (t_a + t_b) / 2,
-        // the point the witness pin reads.
-        let expected = parent.carrier().eval((ta + tb) * 0.5);
+        // The cut moves neither the line nor its planes, so each half states
+        // the whole's images.
         assert_eq!(
-            (
-                witness.x.to_bits(),
-                witness.y.to_bits(),
-                witness.z.to_bits()
-            ),
-            (
-                expected.x.to_bits(),
-                expected.y.to_bits(),
-                expected.z.to_bits()
-            ),
-            "witness is not the bitwise mid-parameter point"
+            format!("{:?}", child.description()),
+            format!("{:?}", parent.description()),
+            "the half on [{ta}, {tb}]"
         );
-        // Children keep the parent's surface keys.
-        assert_eq!(Some(pair), parent.description().pair());
     }
 }
 

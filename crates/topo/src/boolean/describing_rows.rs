@@ -18,6 +18,21 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
+/// The unit-high prism over `profile`, no edge of it described yet: each is
+/// the chord it was drawn as.
+fn undescribed(profile: &[(f64, f64)]) -> Body<f64> {
+    let mut body = Body::new();
+    crate::test_support_fixtures::prism_ops(
+        &mut body,
+        profile,
+        (0.0, 1.0),
+        crate::test_support_fixtures::identity_map,
+        crate::test_support_fixtures::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    body
+}
+
 /// A prism over a regular `n`-gon.
 fn ngon(n: u32) -> Body<f64> {
     let corner = |k| {
@@ -25,7 +40,7 @@ fn ngon(n: u32) -> Body<f64> {
         (c, s)
     };
     let profile: Vec<_> = (0..n).map(corner).collect();
-    prism::<f64>(&profile, 1.0, Tol::witness()).body
+    undescribed(&profile)
 }
 
 /// A box whose front wall is three faces of one plane: the middle one
@@ -33,7 +48,7 @@ fn ngon(n: u32) -> Body<f64> {
 fn split_wall() -> Body<f64> {
     let front = (0..4).map(|x| (f64::from(x), 0.0));
     let profile: Vec<_> = front.chain([(3.0, 1.0), (0.0, 1.0)]).collect();
-    prism::<f64>(&profile, 1.0, Tol::witness()).body
+    undescribed(&profile)
 }
 
 fn edges(body: &Body<f64>) -> Vec<EdgeKey> {
@@ -156,6 +171,12 @@ fn an_undecided_edge_is_a_row_only_where_its_faces_run_on() {
         };
         let key = body.get_face(walls[1]).unwrap().surface;
         assert!(body.describe_slot_for_tests(key, laid));
+        // The chord alone, as an edge new between the two: a stated row of
+        // the pair is not asked again.
+        let (v0, v1) = crate::query::edge_ends(&body, edge);
+        let [p0, p1] = [v0, v1].map(|v| body.resolve_vertex_point(v, crate::live::Proven));
+        let chord = geom_brep::EdgeCurveSpec::line_between(p0, p1);
+        body.set_edge_curve(edge, chord, tol).unwrap();
         let got = describe_edges(&mut body, [edge], &[], band(), tol);
         assert_eq!(got.is_ok(), described, "laid {over}: {got:?}");
         let stored = body.proven_edge(edge).certified().unwrap().description();

@@ -216,20 +216,20 @@ fn home_of<T: Decide>(
 
 /// **The row that an edge's two faces' charts share along `span`**, where
 /// they do and the faces run on to opposite sides of the edge
-/// ([`crate::edge_wedge::edge_faces_run_on`]): it is certified on both by
+/// ([`crate::edge_wedge::faces_run_on`]): it is certified on both by
 /// incidence alone, and nothing rests on how they meet. Where they are not
 /// read to run on they may stand over each other, and how they meet is all
 /// that holds them apart, so the caller decides it. `None` for an edge with
 /// no certified curve, or inside one record.
 pub(crate) fn row_where_faces_run_on<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
+    points: &crate::wedge_reach::FacePoints<'_, T>,
     edge: EdgeKey,
     walls: [(geom_brep::SurfaceKey, &geom::Surface<T>); 2],
     (carrier, interval): (&geom::Curve3<T>, (T, T)),
     band: Band,
 ) -> Option<geom_brep::EdgeDescriptionSpec<T>> {
     let [(s1, _), (s2, _)] = walls;
-    (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
+    (s1 != s2 && crate::edge_wedge::faces_run_on(points, edge, band)).then_some(())?;
     let pair = geom_brep::SurfacePair::new(s1, s2);
     let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
     Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
@@ -333,9 +333,10 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
+        let points = pass.points();
         let analytic_row = || {
             let walls = [(s1, surf1), (s2, surf2)];
-            row_where_faces_run_on(body, edge, walls, (carrier, interval), band)
+            row_where_faces_run_on(&points, edge, walls, (carrier, interval), band)
         };
         let kind = carrier.kind();
         let refused = |e| of_attachment(edge, EdgeDescribeFailure::Intersection, kind, e);

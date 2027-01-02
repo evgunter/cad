@@ -3830,6 +3830,8 @@ pub(crate) fn far_anchored_slab<T: geom_core::Decide + crate::props::AtRestPolic
             frame: geom::Frame::new(origin + along, normal, u_ref),
         };
     }
+    // Each edge's images are in its planes' charts, whose origins moved.
+    crate::test_support::describe_as_intersections(&mut body, tol);
     body
 }
 

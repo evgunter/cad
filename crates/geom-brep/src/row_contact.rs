@@ -82,10 +82,10 @@ pub fn analytic_shared_row<T: Decide>(
 ///
 /// Where the two walls are read to hold no such row now, an offset cap
 /// cutting a cone off its axis or a wall that has become a spline, the edge
-/// is the pair's curve through its middle, which the certificate takes as a
-/// request for the row where that is a line in two planes. No finding is lost
-/// there: that curve's certificate asks that it lies on both walls, as the
-/// row's does, and also that they cross. A description that is no shared row, and a row
+/// is the pair's curve through its middle. No finding is lost there: that
+/// curve's certificate asks that it lies on both walls, as the row's does,
+/// and also that they cross. A line in two planes is asked for by its middle
+/// too, and the certificate draws its images itself. A description that is no shared row, and a row
 /// of two spline walls, come back as they are.
 #[must_use]
 pub fn row_on_its_walls<T: Decide>(
@@ -108,7 +108,10 @@ pub fn row_on_its_walls<T: Decide>(
     if wa.spline_chart().is_some() && wb.spline_chart().is_some() {
         return spec;
     }
-    let selector = analytic_shared_row(pair, [(ka, &wa), (kb, &wb)], &spec.carrier, (t0, t1), band)
+    let walls = [(ka, &wa), (kb, &wb)];
+    let selector = (!crate::certify::line_of_planes(&spec.carrier, [&wa, &wb]))
+        .then(|| analytic_shared_row(pair, walls, &spec.carrier, (t0, t1), band))
+        .flatten()
         .unwrap_or_else(|| crate::CurveSelector::Witness(spec.carrier.mid_point(t0, t1)));
     crate::EdgeCurveSpec {
         description: crate::EdgeDescriptionSpec::Intersection { pair, selector },

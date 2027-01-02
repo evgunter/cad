@@ -8025,6 +8025,26 @@ pub(crate) fn line_on_plane<T: Real>(
     Some(form_on_plane(&carrier_harmonic(carrier)?, *frame))
 }
 
+/// Whether `image` is the image that [`line_on_plane`] draws of `carrier` on
+/// `surface`, number for number ([`Real::same_value`]).
+pub(crate) fn is_line_on_plane<T: Real>(
+    image: &Pcurve<T>,
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+) -> bool {
+    let (Pcurve::Harmonic { u, v }, Some(Pcurve::Harmonic { u: fu, v: fv })) =
+        (image, line_on_plane(carrier, surface))
+    else {
+        return false;
+    };
+    [(*u, fu), (*v, fv)].into_iter().all(|(stated, foot)| {
+        stated
+            .stated()
+            .zip(foot.stated())
+            .is_some_and(|(s, f)| s.into_iter().zip(f).all(|(s, f)| s.same_value(f)))
+    })
+}
+
 /// **How far `image`, drawn on a plane, is from a line `carrier` at `t`**:
 /// across the plane from the carrier's foot there, and off it by the
 /// carrier's height. Both are linear in `t`, so over a span the distance is

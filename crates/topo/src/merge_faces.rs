@@ -4860,21 +4860,48 @@ mod tests {
         }
     }
 
-    /// Moves every key of `body` that no pair of `declared` names, and
-    /// that its faces do not share with a declared key, onto a plane of
-    /// its own height: the faces a row leaves undeclared stay apart by
-    /// their margins.
-    fn separate_undeclared(body: &mut Body<f64>, declared: &[(SurfaceKey, SurfaceKey)]) {
+    /// The plane through an edge that `face` shares with one of `beside`, or
+    /// through its first edge, and the corner after it.
+    fn plane_of_its_corners(
+        body: &Body<f64>,
+        face: FaceKey,
+        beside: &[FaceKey],
+        tol: Tol,
+    ) -> geom::Surface<f64> {
+        let outer = body.get_face(face).expect("live").outer;
+        let crate::entity::LoopBoundary::Cycle { first } =
+            body.get_loop(outer).expect("live").boundary
+        else {
+            panic!("an outer loop is a cycle")
+        };
+        let cycle = body.loop_cycle(first).expect("the cycle closes");
+        let at = cycle
+            .iter()
+            .position(|&he| {
+                let across = body.mate(he).and_then(|m| body.face_of_half_edge(m));
+                across.is_some_and(|f| beside.contains(&f))
+            })
+            .unwrap_or(0);
+        let corners = [0, 1, 2].map(|i| {
+            let he = cycle[(at + i) % cycle.len()];
+            body.resolve_vertex_point(body.get_half_edge(he).expect("live").start, Proven)
+        });
+        crate::test_support_fixtures::plane(&corners, tol)
+    }
+
+    /// Moves every key of `body` that no pair of `declared` names onto the
+    /// plane of its own face's corners, which crosses the declared faces': the
+    /// faces a row leaves undeclared stay apart by their margins.
+    fn separate_undeclared(body: &mut Body<f64>, declared: &[(SurfaceKey, SurfaceKey)], tol: Tol) {
         let named = |k: SurfaceKey| declared.iter().any(|&(a, b)| a == k || b == k);
-        let keys: Vec<SurfaceKey> = body
+        let (beside, apart): (Vec<_>, Vec<_>) = body
             .faces()
-            .map(|(_, f)| f.surface)
-            .filter(|&k| !named(k))
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        for (i, k) in keys.into_iter().enumerate() {
-            *body.surface_mut(k).expect("a live key") = flat_plane_at(10.0 * (i + 1) as f64);
+            .map(|(f, face)| (f, face.surface))
+            .partition(|&(_, k)| named(k));
+        let beside: Vec<FaceKey> = beside.into_iter().map(|(f, _)| f).collect();
+        for (f, k) in apart {
+            let own = plane_of_its_corners(body, f, &beside, tol);
+            *body.surface_mut(k).expect("a live key") = own;
         }
     }
 
@@ -5101,11 +5128,10 @@ mod tests {
     /// ring from the corner (0, 0) and cut again from the corner
     /// (1, 1) to the ring's far corner, so its two halves share two
     /// straight seams, each running from the outline to the hole.
-    /// Every other face — the membrane included — is on a plane key
-    /// of its own. Merging the halves `kef`s one seam and leaves the
+    /// Every other face is on a key of its own. Merging the halves `kef`s one seam and leaves the
     /// other doubled with no free end, which is `kemr`'s case.
     fn split_ringed_top(tol: Tol) -> Body<f64> {
-        let (mut body, top, _membrane) = cube_with_membrane(tol);
+        let (mut body, top, membrane) = cube_with_membrane(tol);
         describe_shared_key(&mut body);
         let ring = body.get_face(top).expect("live").rings[0];
         body.mekr_chord(
@@ -5131,11 +5157,18 @@ mod tests {
             .map(|(k, _)| k)
             .filter(|&k| k != top && k != half)
             .collect();
-        for (i, f) in others.into_iter().enumerate() {
+        for f in others {
+            // The membrane lies in the halves' own plane, so it is a patch.
+            let surface = if f == membrane {
+                let at = |t| geom_core::Point3::new(t, t, 1.0);
+                crate::fixtures::patch_spanning(at(0.25), at(0.75))
+            } else {
+                plane_of_its_corners(&body, f, &[top, half], tol)
+            };
             body.set_face_surface(
                 f,
                 crate::euler::FaceSurface::New {
-                    surface: flat_plane_at(10.0 * (i + 1) as f64),
+                    surface,
                     sense: geom_brep::FaceSense::ALONG,
                 },
             )
@@ -5691,7 +5724,7 @@ mod tests {
             let membrane_key = surface_of(&body, membrane);
             glued.retain(|&(_, k)| k == host_key);
             assert_eq!(glued, vec![(membrane_key, host_key)]);
-            separate_undeclared(&mut body, &glued);
+            separate_undeclared(&mut body, &glued, tol);
             // The plug and its host lie at z = 0: the glue reads their
             // cells against the record it keeps.
             for k in [host_key, membrane_key] {

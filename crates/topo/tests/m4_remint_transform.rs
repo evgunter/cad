@@ -38,28 +38,13 @@ fn l_operands() -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     )
 }
 
-/// THE PIN: after transform, every Intersection witness is BIT-EQUAL
-/// to the mapped carrier evaluated at the pinned mid parameter — the
-/// construction-fresh property. (The old path — mapping the stored
-/// witness — agrees only to float noise; bit-equality distinguishes
-/// the mechanisms.)
-#[test]
-fn witnesses_are_construction_fresh_bits() {
-    // An L-shaped prism union: guarantees boolean-minted Intersection
-    // edges with real seam geometry.
-    let (a, b) = l_operands();
-    let topo::BooleanResult::Body(bb) = topo::union(&a, &b, Tol::witness()).unwrap() else {
-        panic!("overlapping union is a body")
-    };
-    let out = transform_rigid(
-        &bb.body,
-        &geom_core::test_support::rigid(&rot_trans(), Tol::witness()),
-    )
-    .unwrap();
+/// The edges of `body` that a witness selects, each of whose witnesses is
+/// bit for bit its carrier's point at the pinned middle parameter.
+fn fresh_witnesses(body: &topo::Body<f64>) -> usize {
     let mid = (CERT_SAMPLES - 1) / 2;
-    let mut checked = 0usize;
-    for (_k, e) in out.edges() {
-        let Some(topo::CurveGeom::Certified(ec)) = out.get_curve_geom(e.curve) else {
+    let mut checked = 0;
+    for (_, e) in body.edges() {
+        let Some(topo::CurveGeom::Certified(ec)) = body.get_curve_geom(e.curve) else {
             continue;
         };
         if let EdgeDescription::Intersection {
@@ -68,62 +53,73 @@ fn witnesses_are_construction_fresh_bits() {
         } = ec.description()
         {
             let fresh = ec.carrier().eval(ec.sample_param(mid));
-            assert_eq!(
-                (
-                    witness.x.to_bits(),
-                    witness.y.to_bits(),
-                    witness.z.to_bits()
-                ),
-                (fresh.x.to_bits(), fresh.y.to_bits(), fresh.z.to_bits()),
-                "witness must be construction-fresh (carrier'(mid)), not mapped"
+            assert!(
+                witness.same_bits(fresh),
+                "the witness is the mapped carrier's middle, not a mapped point"
             );
             checked += 1;
         }
     }
-    assert!(
-        checked >= 4,
-        "expected several Intersection edges, got {checked}"
-    );
+    checked
+}
+
+/// A drum, whose two rims are the circles that a point selects.
+fn drum() -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    finished(
+        "the drum",
+        topo::test_support::seamless_drum::<f64>(1.0, 2.0, tol),
+        tol,
+    )
+}
+
+/// **After a transform, a witness is bit-equal to the mapped carrier at the
+/// pinned middle parameter.** Mapping the stored point instead agrees only
+/// to float noise.
+#[test]
+fn witnesses_are_construction_fresh_bits() {
+    let map = geom_core::test_support::rigid(&rot_trans(), Tol::witness());
+    let out = transform_rigid(&drum(), &map).unwrap();
+    assert_eq!(fresh_witnesses(&out), 2, "one on each rim");
+}
+
+/// **A line in two planes moves with them**: its image in each is read in a
+/// frame that the map carries, so the moved edge states its source's images,
+/// number for number, through five successive maps.
+#[test]
+fn a_moved_lines_images_are_its_sources() {
+    let (a, b) = l_operands();
+    let topo::BooleanResult::Body(bb) = topo::union(&a, &b, Tol::witness()).unwrap() else {
+        panic!("overlapping union is a body")
+    };
+    let stated = |body: &topo::Body<f64>| -> Vec<String> {
+        body.edges()
+            .filter_map(|(k, _)| {
+                let (_, row) = body.edge(k)?.certified()?.description().shared_row()?;
+                Some(format!("{:?}", row.images()))
+            })
+            .collect()
+    };
+    let map = geom_core::test_support::rigid(&rot_trans(), Tol::witness());
+    let mut moved = bb.body.clone().into_body();
+    for _ in 0..5 {
+        moved = transform_rigid(&moved, &map).unwrap();
+    }
+    assert_eq!(stated(&moved), stated(&bb.body));
+    assert_eq!(stated(&moved).len(), moved.edges().count());
 }
 
 /// Chains don't ratchet: five successive transforms all succeed and
 /// the final body's witnesses are still construction-fresh bits.
 #[test]
 fn transform_chain_stays_fresh() {
-    let (a, b) = l_operands();
-    let topo::BooleanResult::Body(bb) = topo::union(&a, &b, Tol::witness()).unwrap() else {
-        panic!("overlapping union is a body")
-    };
-    let mut cur = bb.body.into_body();
+    let map = geom_core::test_support::rigid(&rot_trans(), Tol::witness());
+    let mut cur = drum().into_body();
     for i in 1..=5 {
-        cur = transform_rigid(
-            &cur,
-            &geom_core::test_support::rigid(&rot_trans(), Tol::witness()),
-        )
-        .unwrap_or_else(|e| panic!("chain step {i} refused: {e:?}"));
+        cur =
+            transform_rigid(&cur, &map).unwrap_or_else(|e| panic!("chain step {i} refused: {e:?}"));
     }
-    let mid = (CERT_SAMPLES - 1) / 2;
-    let mut checked = 0usize;
-    for (_k, e) in cur.edges() {
-        let Some(topo::CurveGeom::Certified(ec)) = cur.get_curve_geom(e.curve) else {
-            continue;
-        };
-        if let EdgeDescription::Intersection {
-            selector: geom_brep::CurveSelector::Witness(witness),
-            ..
-        } = ec.description()
-        {
-            let fresh = ec.carrier().eval(ec.sample_param(mid));
-            assert_eq!(witness.x.to_bits(), fresh.x.to_bits());
-            assert_eq!(witness.y.to_bits(), fresh.y.to_bits());
-            assert_eq!(witness.z.to_bits(), fresh.z.to_bits());
-            checked += 1;
-        }
-    }
-    assert!(
-        checked >= 4,
-        "expected several Intersection edges after the chain, got {checked}"
-    );
+    assert_eq!(fresh_witnesses(&cur), 2, "one on each rim");
 }
 
 /// Determinism unchanged: the same transform twice gives bit-identical

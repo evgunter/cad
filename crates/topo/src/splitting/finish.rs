@@ -97,9 +97,8 @@
 //! other product, leaving intrinsic citations that no longer name the
 //! edge's adjacent pair. The describe pass restates each one in what
 //! the must-carry rule demands over its current pair
-//! (`describe_section_boundary`'s smooth arm) — for two flush planes,
-//! whose zero second order under-determines the locus, the pair
-//! (`OnPair`) — so a coplanar product's boundary descriptions are
+//! (`describe_section_boundary`'s smooth arm) — or, for two planes, as
+//! its line in each, flush ones among them — so a coplanar product's boundary descriptions are
 //! adjacency-coherent at rest; on a NEAR-flush operand the same
 //! restatement meters the edge's incidence on both planes, and a line
 //! chord the band cannot decide refuses as the edge's own reading
@@ -2753,7 +2752,7 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
         };
         if geom::Surface::are_planes([surf_self, surf_other])
             && let Some(line) = crate::describe::row_where_faces_run_on(
-                body,
+                &pass.points(),
                 edge,
                 [(s_self, surf_self), (s_other, surf_other)],
                 (carrier, interval),
@@ -3854,11 +3853,11 @@ mod smooth_arm_rows {
     /// The edge first stores a certified `TangentIntersection` over its
     /// current pair (the neighbour a cylinder ALONG the edge, κ_rel =
     /// 1), then the neighbour's surface becomes the section plane
-    /// itself: the citation still names the current pair, but the rule
-    /// now answers under-determined, so the edge is restated as the
-    /// conventional pair rather than kept.
+    /// itself: the citation still names the current pair, but two records of
+    /// one plane touch along no one curve, so the edge is restated as the
+    /// line it is in both rather than kept.
     #[test]
-    fn a_coherent_tangency_on_an_under_determined_edge_is_restated_conventionally() {
+    fn a_coherent_tangency_on_an_under_determined_edge_is_restated_as_its_line() {
         let SectionEdge {
             mut body,
             face,
@@ -3893,19 +3892,22 @@ mod smooth_arm_rows {
         };
         let band = Band::linear(tol()).unwrap();
         super::describe_section_boundary(&mut body, face, band, tol())
-            .expect("a flush neighbour describes conventionally");
+            .expect("a flush neighbour describes");
         let curve = body.get_edge(edge).unwrap().curve;
         let stored = body.get_curve_geom(curve).unwrap().certified().unwrap();
         // The neighbour is now a second record of the section's plane,
-        // and two records at rest are two surfaces: the edge rests on
-        // their pair.
-        match stored.description() {
-            geom_brep::EdgeDescription::OnPair { pair } => assert_eq!(
-                *pair,
+        // and two records at rest are two surfaces: the edge states its line
+        // in each.
+        match stored.description().shared_row() {
+            Some((pair, _)) => assert_eq!(
+                pair,
                 geom_brep::SurfacePair::new(s_self, s_other),
-                "restated on the two records' pair"
+                "restated in the two records"
             ),
-            other => panic!("an under-determined edge keeps no tangency, got {other:?}"),
+            None => panic!(
+                "an under-determined edge keeps no tangency, got {:?}",
+                stored.description()
+            ),
         }
     }
 }

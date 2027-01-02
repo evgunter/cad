@@ -342,17 +342,26 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
 /// `false` where they do not, are not read to, or the edge has no wedge. It
 /// is asked to choose a description, so what it reads is superseded.
 #[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: faces not read to run on are asked their wedge"
-)]
 pub fn edge_faces_run_on<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> bool {
+    faces_run_on(&FacePoints::of(body), edge, band)
+}
+
+/// [`edge_faces_run_on`] over the walks that `points` holds.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: faces not read to run on are asked their wedge"
+)]
+pub(crate) fn faces_run_on<T: crate::props::AtRestPolicy>(
+    points: &FacePoints<'_, T>,
+    edge: EdgeKey,
+    band: Band,
+) -> bool {
     geom_core::k_stats::sealed(|| {
-        levered(&FacePoints::of(body), edge, band, |read, reach| {
+        levered(points, edge, band, |read, reach| {
             read.walk.runs_on(reach, band)
         })
     })
