@@ -3030,10 +3030,6 @@ impl<T: Real> HoldsBy<'_, T> {
 /// **What [`holds_points`] was asked on this thread**: a decided point is on
 /// no record, so a row counts here whether a cover was read.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod held_point_rows;
-
-#[cfg(test)]
 pub(crate) mod holds_asked {
     use std::cell::Cell;
 
@@ -3435,6 +3431,10 @@ impl<T: Copy> ChartWindow<T> {
         Some((self.u?.turn.window(), self.v?.window()))
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod held_point_rows;
 
 #[cfg(test)]
 #[path = "cover_reach_rows.rs"]
