@@ -124,6 +124,25 @@ impl Scene {
         Some(wants)
     }
 
+    /// What each of `shown` comes from: the bodies made of no other.
+    fn sources(&self, shown: &Shown) -> BTreeSet<String> {
+        let with_itself = |name: &String| {
+            let mut all = self.made_of(name);
+            all.insert(name.clone());
+            all
+        };
+        let all = shown.keys().flat_map(with_itself);
+        all.filter(|name| self.made_of(name).is_empty()).collect()
+    }
+
+    /// **No body that the product had is lost**: whatever it was made from is in
+    /// something still.
+    fn loses_nothing(&self, had: &Shown, has: &Shown, what: &str) {
+        let (had, has) = (self.sources(had), self.sources(has));
+        let lost: Vec<&String> = had.difference(&has).collect();
+        assert!(lost.is_empty(), "{what}: lost {lost:?}");
+    }
+
     fn volume(&self, shown: &Shown) -> f64 {
         let of = |name: &String| {
             let family = name.split('[').next().unwrap_or(name);
@@ -190,7 +209,9 @@ impl Scene {
             return None;
         };
         assert!(refusal.is_none(), "{what}: {refusal:?}");
-        assert_eq!(shown_by_name(&after), wants, "{what}: {}", act.label);
+        let has = shown_by_name(&after);
+        assert_eq!(has, wants, "{what}: {}", act.label);
+        self.loses_nothing(had, &has, what);
         assert_eq!(said_wrong(doc, &after, &act.label), None, "{what}");
         holds(&session, self.volume(&wants), what);
         does(&mut session, SessionOp::Undo);
@@ -804,6 +825,35 @@ fn every_other_half_on_the_way_comes_once() {
     an_add(&boxes, (t, Some(0)), want, "the lower half in its shell");
 }
 
+/// **A version of the box had both halves**: where the group lists a shell of
+/// each box and an upper half is added, the lower half comes too. Where it lists
+/// a shell of each upper half and another is added, no half comes. Red if the rest
+/// of a box is lost, or if a half comes that was not there.
+#[test]
+fn the_other_half_comes_for_another_version_of_the_box() {
+    let (doc, _, t, s) = shells_of_upper_halves();
+    let (doc, thin) = of_each(&doc, t, |each| Node::shell(each, common::len(0.001), None));
+    let upper = held(&doc, vec![whole(s)]);
+    let want = 2.0 * SHELL_ABOVE + 0.6 - 0.9 * 0.9 * 0.4;
+    an_add(
+        &upper,
+        (thin, Some(0)),
+        Some(want),
+        "another shell of the half",
+    );
+
+    let made = [Made::EachShell, Made::EachSplit];
+    let (session, _, made) = a_group_with(None, (false, &made, false));
+    let shells = held(session.committed_doc(), vec![cells(made[0], &[], &[])]);
+    let want = Some(2.0 * SHELL + 1.0);
+    an_add(
+        &shells,
+        (made[1], Some(0)),
+        want,
+        "the box for its shell, in halves",
+    );
+}
+
 /// `of` spliced into a list, the row at `at` of it or all, less `less`.
 fn spliced(of: RecipeNodeId, at: Vec<Formula>, less: &[&[i64]]) -> Spell<Formula> {
     let key = |key: &&[i64]| key.iter().map(|&at| Formula::count(at)).collect();
@@ -905,4 +955,124 @@ fn a_box_that_goes_from_one_of_two_groups_is_said() {
     let says = "Place Shell[0] into the world and replace the pattern of Extrude[0] in one group \
                 with Shell[0] in the product";
     assert_eq!(label, says);
+}
+
+/// **A copy that stands on a box is that box, and no other version of it**: with
+/// a union of box 0 and its copy above in the group, the copy that stands on
+/// box 0 comes beside the union, as the box does; and an add of the whole
+/// pattern takes no union out. Red if the union goes, and its second box with it.
+#[test]
+fn a_copy_on_a_box_takes_no_union_of_it_out() {
+    let (doc, f, copies, u) = a_union_with_its_copy();
+    let boxes = held(&doc, vec![whole(f)]);
+    let with_one = after_adds(&boxes, &[(u, Some(0))]);
+    for (node, what) in [(copies, "the copy on box 0"), (f, "box 0")] {
+        an_add(&with_one, (node, Some(0)), Some(5.0), what);
+    }
+    let with_all = after_adds(&boxes, &[(u, None)]);
+    let had = shown_by_name(&with_all);
+    let mut session = landed(with_all);
+    // Held or not, no union goes.
+    let _ = session.perform(SessionOp::AddToProduct {
+        node: copies,
+        body: None,
+    });
+    session.pump();
+    let has = shown_by_name(session.committed_doc());
+    let unions = |shown: &Shown| {
+        shown
+            .keys()
+            .filter(|name| name.starts_with("Union"))
+            .count()
+    };
+    assert_eq!((unions(&had), unions(&has)), (3, 3), "{has:?}");
+}
+
+/// **A version of the box that has another body as well stays**, and what is added
+/// comes beside it: a union of box 0 and the copy above it, where a shell of either
+/// comes. Red if the union goes, and the body that nothing else has with it.
+#[test]
+fn a_union_stays_where_a_shell_of_one_of_its_bodies_comes() {
+    let (doc, f, copies, u) = a_union_with_its_copy();
+    let (doc, of_boxes) = a_shell_of_each_of(&doc, f);
+    let (doc, of_copies) = a_shell_of_each_of(&doc, copies);
+    let with_one = after_adds(&held(&doc, vec![whole(f)]), &[(u, Some(0))]);
+    let scene = Scene {
+        what: "a union and its shells".to_owned(),
+        doc: with_one.clone(),
+        pressed: vec![],
+        members: vec![],
+        of: &[(
+            "Union",
+            &[
+                "the pattern of Extrude[*]",
+                "the pattern of the pattern of Extrude[*, 1]",
+            ],
+        )],
+        volumes: &[],
+    };
+    let had = shown_by_name(&with_one);
+    for (add, what) in [
+        ((of_boxes, Some(0)), "a shell of box 0"),
+        ((of_copies, Some(1)), "a shell of the copy above"),
+    ] {
+        an_add(&with_one, add, Some(4.0 + SHELL), what);
+        let after = after_adds(&with_one, &[add]);
+        scene.loses_nothing(&had, &shown_by_name(&after), what);
+    }
+}
+
+fn a_shell_of_each_of(
+    doc: &Doc<ProfileProgram>,
+    of: RecipeNodeId,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    of_each(doc, of, |each| Node::shell(each, common::len(0.002), None))
+}
+
+/// **Two unions that share one body stand side by side**, since each has another
+/// that the first is not made of; and one goes for another of the same bodies.
+/// Red if a box, or the post, is lost.
+#[test]
+fn unions_that_share_a_body_stand_side_by_side() {
+    let (doc, f, post) = boxes_and_a_post();
+    let (doc, u) = a_union_with(&doc, f, post);
+    let (doc, shells) = a_shell_of_each_of(&doc, f);
+    let (doc, v) = a_union_with(&doc, shells, post);
+    let doc = held(&doc, vec![whole(f)]);
+    let with_one = after_adds(&doc, &[(u, Some(0))]);
+    let other = (v, Some(1));
+    an_add(
+        &with_one,
+        other,
+        Some(4.0 + SHELL),
+        "one post in two unions",
+    );
+    let same = (v, Some(0));
+    an_add(&with_one, same, Some(3.0 + SHELL), "the same two bodies");
+
+    let made = [Made::Union(0, 2), Made::Union(1, 2), Made::Shell(2)];
+    let (session, _, made) = a_group_with(Some(vec![whole(f_of_boxes())]), (false, &made, true));
+    let with_a = after_adds(session.committed_doc(), &[(made[0], None)]);
+    holds(&landed(with_a.clone()), 3.0, "boxes 0 and 2 in one");
+    an_add(&with_a, (made[1], None), Some(4.0), "boxes 1 and 2 beside");
+    an_add(
+        &with_a,
+        (made[2], None),
+        Some(3.0 + SHELL),
+        "a shell of box 2",
+    );
+
+    // A row of the first takes its place in the list, and an add of the row has
+    // nothing to bring: the second is no version of it.
+    let mut session = landed(after_adds(&with_a, &[(made[1], None)]));
+    let of_a = session_insert(&mut session, row(made[0], TargetAxis::Y, 2, 0.06));
+    session.pump();
+    holds(&session, 6.0, "a row of one, and the other");
+    let doc = session.committed_doc();
+    an_add(doc, (of_a, None), None, "the row is there");
+}
+
+/// The pattern of the boxes, as [`a_group_with`] makes it each time.
+fn f_of_boxes() -> RecipeNodeId {
+    a_group_of(None, (false, Made::Nothing, false)).1
 }

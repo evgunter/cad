@@ -36,7 +36,7 @@ pub(crate) fn row(input: impl Into<Operand>, axis: TargetAxis, count: i64, by: f
 }
 
 /// The product's volume, in boxes.
-fn boxes(session: &DocSession, what: &str) -> f64 {
+pub(crate) fn boxes(session: &DocSession, what: &str) -> f64 {
     let tol = Tol::witness();
     let (doc, eval) = session.landed_pair().expect("landed");
     let body = pncad::document::product(doc, eval, tol)
@@ -1017,7 +1017,8 @@ fn a_member_asked_for_stays_beside_any_features() {
 /// one that a second pattern repeats, with a shell of each copy, an add brings
 /// the shells, and of a member that one and the others' shells. Where it is
 /// two versions now, the second pattern and a shell of one, the add of the
-/// pattern asks which, and a member comes by itself. Red if the pattern is
+/// pattern asks which, and so does that of another member; the member that has
+/// the two comes by itself, and the others with it. Red if the pattern is
 /// placed once more beside its group.
 #[test]
 fn a_group_answers_for_its_pattern_whatever_it_has_become() {
@@ -1042,15 +1043,18 @@ fn a_group_answers_for_its_pattern_whatever_it_has_become() {
         let refusal = session
             .perform(SessionOp::AddToProduct { node, body })
             .refusal;
-        let which = matches!(refusal, Some(Refusal::WhichBody { .. }));
+        let which = matches!(refusal, Some(Refusal::WhichVersion { .. }));
         assert!(which, "{name}: {refusal:?}");
         assert!(session.committed_doc().bit_eq(&doc), "{name}");
-        an_add(
-            &doc,
-            (family, Some(1)),
-            Some(1.0),
-            &format!("{name}, two versions"),
-        );
+        // Box 0 by itself says that neither is meant, and box 1 does not.
+        let one = Some(1.0 + 2.0 * (count - 1.0));
+        an_add(&doc, (family, Some(0)), one, &format!("{name}, box 0"));
+        let (node, body) = (family, Some(1));
+        let refusal = session
+            .perform(SessionOp::AddToProduct { node, body })
+            .refusal;
+        let which = matches!(refusal, Some(Refusal::WhichVersion { .. }));
+        assert!(which, "{name}, box 1: {refusal:?}");
         // In the product, a member that is there is there, by either.
         for last in [Made::ShellOfLast, Made::Shell(0)] {
             let entries = Some(vec![entry.clone()]);
@@ -2122,4 +2126,215 @@ fn an_advised_shell_comes_without_the_others() {
         holds(&landed(doc.clone()), want, "one shell more");
     }
     assert_eq!(said_missing(&doc, f, "each is there"), None);
+}
+
+/// **Of two bodies made of one box, a press brings the one that it names, and
+/// no box is there twice**: a shell of each box and a second shell of box 0, for
+/// a group that lists the three, two one by one, or the one. A press on all the
+/// shells brings that of each box that the list has; a press on the second shell puts it in the place
+/// of box 0, and the others come as what they have become, or stay where the
+/// group is in the product; and one that names neither is held, and names the
+/// two. Red if both shells of box 0 come, or if a box goes with nothing in its
+/// place.
+#[test]
+fn of_two_shells_of_one_box_the_one_that_is_pressed_comes() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let lists = [
+        vec![cells(f, &[], &[])],
+        vec![one(f, &[0]), one(f, &[2])],
+        vec![one(f, &[0])],
+    ];
+    let s = SHELL;
+    let all = [Some(3.0 * s), Some(2.0 * s), Some(s)];
+    // The feature, or the pattern for `None`; the member; and what it gives for
+    // each list, held for `None`.
+    type Press = (Option<usize>, Option<u32>, [Option<f64>; 3]);
+    let out: [Press; 9] = [
+        (Some(0), None, all),
+        (Some(0), Some(0), all),
+        (
+            Some(0),
+            Some(1),
+            [Some(3.0 * s), Some(3.0 * s), Some(2.0 * s)],
+        ),
+        (
+            Some(0),
+            Some(2),
+            [Some(3.0 * s), Some(2.0 * s), Some(2.0 * s)],
+        ),
+        (Some(1), None, all),
+        (None, None, [None; 3]),
+        (
+            None,
+            Some(0),
+            [Some(1.0 + 2.0 * s), Some(1.0 + s), Some(1.0)],
+        ),
+        (None, Some(1), [None, None, Some(1.0)]),
+        (None, Some(2), [None, None, Some(1.0)]),
+    ];
+    let held: [Press; 7] = [
+        (Some(0), None, all),
+        (Some(0), Some(0), [Some(2.0 + s), Some(1.0 + s), Some(s)]),
+        (
+            Some(0),
+            Some(1),
+            [Some(2.0 + s), Some(2.0 + s), Some(1.0 + s)],
+        ),
+        (
+            Some(0),
+            Some(2),
+            [Some(2.0 + s), Some(1.0 + s), Some(1.0 + s)],
+        ),
+        (Some(1), None, [Some(2.0 + s), Some(1.0 + s), Some(s)]),
+        (None, None, [None; 3]),
+        (None, Some(0), [None; 3]),
+    ];
+    let made = [Made::EachShell, Made::Shell(0)];
+    let mut wrong = Vec::new();
+    for (in_it, presses) in [(false, &out[..]), (true, &held[..])] {
+        for (at, entries) in lists.iter().enumerate() {
+            let (session, family, made) =
+                a_group_with(Some(entries.clone()), (false, &made, in_it));
+            let doc = session.committed_doc();
+            for &(feature, body, wants) in presses {
+                let node = feature.map_or(family, |feature| made[feature]);
+                let mut session = landed(doc.clone());
+                let act = session.tried_out(|session| session.product_act(node, body));
+                let act = act.answer.expect("the button");
+                let refusal = session
+                    .perform(SessionOp::AddToProduct { node, body })
+                    .refusal;
+                session.pump();
+                let got = refusal.is_none().then(|| boxes(&session, "after"));
+                let same = match (got, wants[at]) {
+                    (Some(got), Some(want)) => (got - want).abs() < 1e-6,
+                    (got, want) => got.is_none() && want.is_none(),
+                };
+                if !same {
+                    let held = act.held.map(|held| held.to_string());
+                    wrong.push(format!(
+                        "in it {in_it}, list {at}, {feature:?} {body:?}: {got:?}, not {:?}; {} {held:?}",
+                        wants[at], act.label
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **The version that is pressed takes the place of the other**, and of no more:
+/// with the shells in the product, the second shell of box 0 goes where the
+/// first was, and back; with the second in, a shell of another box joins it. And
+/// over a pattern of the boxes, it takes the place of the copy that stands on
+/// box 0, and the copies above stay. Red if the others go with the one, or if
+/// both stand there.
+#[test]
+fn a_version_takes_the_place_of_the_other_and_of_no_more() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let whole = || vec![cells(f, &[], &[])];
+    let two = [Made::EachShell, Made::Shell(0)];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &two, false));
+    let (each, second) = ((made[0], None), (made[1], None));
+    let doc = after_adds(session.committed_doc(), &[each]);
+    let label = an_add(&doc, second, Some(3.0 * SHELL), "the second for the first");
+    assert!(
+        label.contains("replace Shell[0] with Shell in the product"),
+        "{label}"
+    );
+    let doc = after_adds(&doc, &[second]);
+    an_add(&doc, second, None, "the second is there");
+    an_add(&doc, (made[0], Some(0)), Some(3.0 * SHELL), "and back");
+
+    let alone = vec![one(f, &[0])];
+    let (session, _, made) = a_group_with(Some(alone), (false, &two, true));
+    let doc = after_adds(session.committed_doc(), &[(made[1], None)]);
+    let what = "a shell of another box";
+    an_add(&doc, (made[0], Some(2)), Some(2.0 * SHELL), what);
+
+    // One that is there already moves nothing, in its group or by itself.
+    let shells = [Made::Shell(0), Made::Shell(1)];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &shells, true));
+    let doc = after_adds(session.committed_doc(), &[(made[0], None)]);
+    an_add(&doc, (made[0], None), None, "a shell that is there");
+    an_add(&doc, (made[1], None), Some(1.0 + 2.0 * SHELL), "the other");
+    let cut = [Made::EachPattern, Made::Cut(2, 0), Made::Shell(1)];
+    let (session, f, made) = a_group_with(None, (false, &cut, false));
+    let adds = [(made[1], None), (f, Some(2))];
+    let doc = after_adds(session.committed_doc(), &adds);
+    an_add(&doc, (made[1], None), None, "a cut that is there");
+    an_add(&doc, (f, Some(0)), Some(3.0), "its tool by itself");
+
+    // What a box only cuts is no version of it: both come.
+    let cut = [Made::Cut(2, 0), Made::Shell(0)];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &cut, false));
+    let doc = session.committed_doc();
+    an_add(
+        doc,
+        (made[1], None),
+        Some(2.0 + SHELL),
+        "a shell of the tool",
+    );
+    // Asked for by itself, a half stays beside the shell that was made of it,
+    // where the group comes in as what its boxes have become.
+    let halves = [Made::EachSplit, Made::ShellOfLast];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &halves, false));
+    let shelled = 0.6 - 0.8 * 0.8 * 0.2;
+    let want = Some(3.0 * (shelled + 0.4) + 0.6);
+    let doc = session.committed_doc();
+    an_add(doc, (made[0], Some(0)), want, "a half by its shell");
+
+    // One feature over two versions brings its own, whatever takes them all.
+    let both = [Made::EachShell, Made::EachPattern];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &both, false));
+    let doc = session.committed_doc();
+    an_add(
+        doc,
+        (made[0], None),
+        Some(3.0 * SHELL),
+        "shells, not layers",
+    );
+    an_add(doc, (made[1], None), Some(6.0), "layers, not shells");
+    let row = [Made::Shell(0), Made::RowOfLast];
+    let (session, _, made) = a_group_with(Some(vec![one(f, &[0])]), (false, &row, true));
+    let doc = session.committed_doc();
+    an_add(
+        doc,
+        (made[0], None),
+        Some(SHELL),
+        "a shell, not the row of it",
+    );
+    let row = [Made::EachShell, Made::RowOfLast];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &row, false));
+    let (doc, all) = (session.committed_doc(), Some(6.0 * SHELL));
+    an_add(doc, (made[0], Some(0)), all, "the first of a row");
+
+    let layers = [Made::EachPattern, Made::Shell(0)];
+    let two_of = vec![one(f, &[0]), one(f, &[2])];
+    for (entries, above) in [(whole(), 5.0), (two_of, 3.0), (vec![one(f, &[0])], 1.0)] {
+        let what = format!("layers, {entries:?}");
+        let (session, _, made) = a_group_with(Some(entries), (false, &layers, false));
+        let doc = session.committed_doc();
+        let label = an_add(doc, (made[1], None), Some(above + SHELL), &what);
+        let after = after_adds(doc, &[(made[1], None)]);
+        assert_eq!(said_wrong(doc, &after, &label), None, "{what}");
+    }
+}
+
+/// **Where a list has a box of which there are two versions, and the press names
+/// neither, the control names the two**, and says to add one of them. Red if the
+/// sentence is of mates, or if it names the family for the member.
+#[test]
+fn two_versions_of_a_listed_box_are_named() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let two = [Made::EachShell, Made::Shell(0)];
+    for entries in [vec![cells(f, &[], &[])], vec![one(f, &[0])]] {
+        let (session, f, _) = a_group_with(Some(entries), (false, &two, true));
+        let mut session = session;
+        let act = session.tried_out(|session| session.product_act(f, None));
+        let held = act.answer.expect("the button").held.expect("held");
+        let says = "member 0 of the pattern of Extrude is now member 0 of Shell or Shell: \
+                    add the one that is meant";
+        assert_eq!(held.to_string(), says);
+    }
 }

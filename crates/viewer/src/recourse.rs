@@ -1223,6 +1223,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::GroupApart { .. }
         | Refusal::WhichCopy { .. }
         | Refusal::WhichBody { .. }
+        | Refusal::WhichVersion { .. }
         | Refusal::CopiesAnEarlierBody { .. }
         | Refusal::NotBroughtIn { .. }
         | Refusal::NoValue { .. }
