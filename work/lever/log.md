@@ -282,3 +282,10 @@ unit, before the shallow legs.
   see a missing change of frame. Four planted faults passed every row for that reason
   and for want of a hole and of a refusal just above ε. The fix pass adds them.
 - The MAJOR calls for a second, fresh reviewer on the head after the fix pass.
+
+## 2027-01-02, 21:45Z: nothing is offset from an edge (PR 12466)
+
+- **Ev: yes to both**, "1. sounds good 2. also sounds good, i think". Merged. The
+  lengths lane's PR that carries faces as `from` no longer waits.
+- **PR 11359 landed** (REFS), and with it `crates/topo/src/plane_offsets.rs`, the one
+  read of a face's least and greatest offset from a plane. The lengths PRs build on it.
