@@ -308,10 +308,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
         let doc = self.parts.documents().remove(doc_ref)?;
-        Some(match crate::persist::canonical_bytes(&doc, tol) {
-            Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
-                HeldVersion::Version(bytes)
-            }
+        Some(match crate::persist::Version::of(&doc, tol) {
+            Ok(version) if version.pin() == doc_ref.pin => HeldVersion::Version(version),
             Ok(_) | Err(_) => HeldVersion::OffPin,
         })
     }
@@ -3567,6 +3565,13 @@ pub enum NodeErrorKind {
         /// The scalar that has no door ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
+    /// **A least draft claim asks nothing** ([`crate::Claim::LeastDraft`]):
+    /// it is of no face, or at an angle that no face can be asked. It is
+    /// no verdict, so it is never read as one that holds.
+    LeastDraft {
+        /// Which.
+        error: Box<crate::mould::LeastDraftRefusal>,
+    },
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
@@ -4093,7 +4098,8 @@ impl crate::spoken::Say for NodeErrorKind {
                 match slot.kind() {
                     crate::SlotKind::Is(crate::VarKind::Body)
                     | crate::SlotKind::Placeable
-                    | crate::SlotKind::Cleared => "a body or a source",
+                    | crate::SlotKind::Cleared
+                    | crate::SlotKind::Leaning => "a body or a source",
                     crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
                     crate::SlotKind::Is(crate::VarKind::Path) => "a path",
                     _ => "something",
@@ -4473,6 +4479,7 @@ impl crate::spoken::Say for NodeErrorKind {
                  base-scalar evaluation beside this one is where the shell is built"
             ),
             Self::Draft { error, site } => crate::verbs::draft::say_refusal(f, by, error, site),
+            Self::LeastDraft { error } => write!(f, "{error}"),
             Self::DraftLaneUnsupported { scalar } => write!(
                 f,
                 "a draft certifies what it built, and the {scalar} scalar certifies nothing. \
@@ -4634,6 +4641,7 @@ impl NodeErrorKind {
             | Self::ShellLaneUnsupported { .. }
             | Self::Draft { .. }
             | Self::DraftLaneUnsupported { .. }
+            | Self::LeastDraft { .. }
             | Self::WitnessBifurcation(_)
             | Self::SpaceMismatch { .. }
             | Self::CrossingUnverified { .. }
@@ -6107,12 +6115,11 @@ fn probe_env<'e, T: EvalScalar>(
         .var_ids()
         .into_iter()
         .filter(|var| !ev.env.bindings.contains_key(var) && !ev.env.refused.contains_key(var))
+        .filter(|&var| ev.env.size(var).is_err())
         .collect();
     let defined = unbound.iter().any(|&var| {
-        matches!(
-            doc.var(var).map(crate::Var::def),
-            Some(crate::var::VarDef::Defined(_))
-        )
+        let computed = doc.var(var).and_then(|held| held.def().computed());
+        computed == Some(crate::var::Computed::ByFormula)
     });
     let counts: Vec<(crate::VarId, crate::expr::ParamValue<T>)> = unbound
         .into_iter()
@@ -6386,8 +6393,8 @@ impl PriorSeat {
 /// ([`Evaluation::held_version`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeldVersion {
-    /// The version's canonical bytes, which hash to its pin.
-    Version(Vec<u8>),
+    /// The version, of that pin.
+    Version(crate::persist::Version),
     /// A document read for the pin whose canonical bytes do not hash to
     /// it, or that does not serialize: no version of that pin.
     OffPin,
@@ -9375,6 +9382,13 @@ where
                                 };
                                 NodeErrorKind::Expr { slot, source }
                             }
+                            crate::measure::Claim::LeastDraft { .. } => NodeErrorKind::Expr {
+                                slot: SlotId::LeastDraft,
+                                source,
+                            },
+                            crate::measure::Claim::Releases { .. } => {
+                                unreachable!("a release evaluates no expression")
+                            }
                             crate::measure::Claim::Value { .. } if index == 0 => {
                                 NodeErrorKind::PayloadExpr {
                                     what: "the assertion's value",
@@ -9414,6 +9428,10 @@ where
                 }
                 crate::measure::Claim::Clearance { .. } => {
                     wire::OpInput::Clearance { node, payload }
+                }
+                crate::measure::Claim::Releases { .. }
+                | crate::measure::Claim::LeastDraft { .. } => {
+                    wire::OpInput::Mould { node, payload }
                 }
             }
         }
@@ -10728,6 +10746,25 @@ where
                 }
             }
         }
+        // A claim about a mould: its pull is keyed with the poses, its
+        // angle's value is fed below, and its body is a read. A least
+        // draft of a whole body and one of a selection are told apart
+        // here, so that a selection of nothing is not every face.
+        Node::Assertion(crate::measure::Claim::Releases { body: _, pull: _ }) => h.write_tag(8),
+        Node::Assertion(crate::measure::Claim::LeastDraft {
+            faces,
+            pull: _,
+            angle: _,
+        }) => match selections(*faces) {
+            None => h.write_tag(9),
+            Some(select) => {
+                h.write_tag(10);
+                h.write_u64(select.names.len() as u64);
+                for name in &select.names {
+                    feed_stable_name(&mut h, name);
+                }
+            }
+        },
         // A tube's WINDOW VARIANT is recipe payload, not a slot: which
         // variant it is decides whether the node has window slots at
         // all, so re-authoring a full ring into an arc must move the
@@ -12881,7 +12918,7 @@ mod bundle_key {
     }
 
     fn key(bundle: &[Constraint]) -> crate::eval::ContentKey {
-        key_over(&|_| None, bundle)
+        key_over(&|_, _| crate::param_source::Known::Itself, bundle)
     }
 
     fn key_over(
@@ -12943,7 +12980,10 @@ mod bundle_key {
     #[test]
     fn a_values_constant_zero_form_moves_the_key() {
         let zero = crate::expr::Expr::zero(crate::expr::Dimension::Angle);
-        let defined = |var| (var == BY).then_some(&zero);
+        let defined = |var, _| match var == BY {
+            true => crate::param_source::Known::By(&zero),
+            false => crate::param_source::Known::Itself,
+        };
         let bundle = [value(Coord::SPIN)];
         assert_ne!(
             key_over(&defined, &bundle),

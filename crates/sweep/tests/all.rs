@@ -173,6 +173,8 @@ mod a_cylinder_split_just_off_its_rim_vertex;
 mod a_described_edge_leaves_no_stale_row;
 #[path = "a_donut_and_a_prism_unite_in_either_order.rs"]
 mod a_donut_and_a_prism_unite_in_either_order;
+#[path = "a_draft_reads_a_hole_on_its_face.rs"]
+mod a_draft_reads_a_hole_on_its_face;
 #[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
 mod a_drafted_edge_trimmed_past_its_touch;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
@@ -351,6 +353,8 @@ mod a_pocket_in_a_closed_spline_wall;
 mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
+#[path = "a_point_beside_a_thin_ring_reads_outside_it.rs"]
+mod a_point_beside_a_thin_ring_reads_outside_it;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
 mod a_point_on_a_lofts_axis_is_inside_it;
 #[path = "a_point_past_a_spline_solids_reach.rs"]

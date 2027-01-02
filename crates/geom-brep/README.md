@@ -155,6 +155,8 @@ no tube is needed (`intersect::tube_bounds`).
   bound, since a change below ε in the surfaces can move that curve much
   farther than ε, or remove it. The figure describes the pair and says
   nothing against the edge, so it is stated and nothing refuses on it.
+  So the distance certifies an edge and does not say where it is: its
+  selector does ("Edge descriptions").
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -280,7 +282,11 @@ accounting of the whole domain shows that none was missed.
   crossings, and nodes, are the only ends that a branch can have. Two
   analytic surfaces whose ball holds their section have no boundary to
   meet, and a branch that the region cuts ends where it crosses the
-  region's ball, wherever the march's steps happened to land.
+  region's ball, wherever the march's steps happened to land. The ball
+  that cuts a section is not what its pose is levered at: a caller that
+  reads the section near one edge, whose own ball the edge touches, may
+  list it over a wider one (`section_domain`), and the levers stay the
+  edge's.
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
@@ -677,9 +683,18 @@ it, and answers where they meet.
   and at a fine tolerance a shallow corner's own crossing is stored past the
   band of it, and is named or refused
   ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
-  and over a box a sound corner near a tangent refuses, where its root comes out
-  wider than the band
+  and over a box a sound corner near a tangent, but no smooth joint of a line and a
+  conic, refuses where its root comes out wider than the band
   ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
+- **Over a box, where two spans share an end is what their holder says of it**, and the
+  reader takes it: each carrier's own end within so many of the band's zeros of the one
+  point, at every member. The numbers say it only to the width of the box. An edge's
+  certificate says it of its vertices (`Span::joined`), a cut of one curve is one point of
+  it (`Span::ending_at_cut`), and a sketch's segment passes on what its own checks showed
+  (`SketchSpan::landing_within`; `crates/profile/src/seg.rs`, `Landed`). Nothing behind
+  those doors reads it again, so a figure that is too small is a pair wrongly found clear,
+  and whoever states one decides it first. A span read off a surface's chart carries none
+  of it (`SketchSpan::charted`), and is read from the numbers.
 - **Two edges on one curve are one run, whatever nets they are stored
   on**, decided once by a bound that holds all along the run and by no
   search. The run's ends are the edges' own ends, each with its foot on the
@@ -1938,11 +1953,12 @@ are derived from it.
 **Which curve of the two surfaces is it?** The description's *selector*
 says, and it depends on whether the curve is known in advance.
 
-- **Structural**: a closed form, such as the line where a plane meets a
-  cylinder, the circle where two coaxial surfaces meet, or a row of a
-  swept wall. A construction that knows the curve states it. An import
-  finds the same closed form from the same surfaces, so a native body
-  and its imported copy agree. The row along which a blend's band meets
+- **Structural**: a closed form, such as a line in two planes, the line
+  where a plane meets a cylinder, the circle where two coaxial surfaces
+  meet, or a row of a swept wall. It is stated by its image in each
+  chart, and no angle is read to choose it. A construction that knows
+  the curve states it. An import finds the same closed form from the
+  same surfaces, so a native body and its imported copy agree. The row along which a blend's band meets
   its support is one, named by the band and the support's place in its
   description (C7). *Not yet*: an import finds no such row.
 - **A witness**: a point on the branch, where the curve has to be found

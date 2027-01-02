@@ -183,6 +183,10 @@ pub fn persist_payload(err: &PersistError) -> PersistPayload<'_> {
             detail: Some(message.as_str()),
             ..none
         },
+        // Which file is in the message.
+        E::FileMissing { file: _ } | E::FileMismatched { file: _ } | E::FileUnnamed { file: _ } => {
+            none
+        }
         E::HeaderId { found } => PersistPayload {
             found: Some(found.as_str()),
             ..none

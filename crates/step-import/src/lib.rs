@@ -171,10 +171,8 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! A NURBS face with more than one bound refuses typed (a spline chart
-//! has no closed-form inverse to read how a bound winds), as do spline
-//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
-//! and kin).
+//! Spline sub-types the writer never emits (knots-implied
+//! `QUASI_UNIFORM_CURVE` and kin) refuse typed.
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -254,8 +252,10 @@
 //! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
 //! a sphere alone is the rim of a cap. Any of the three may hold interior
 //! rings. On a sphere no bound is outer by the geometry, so a file may state
-//! any of them outer, or none. Bounds that name no one region refuse typed,
-//! as does a spline face with more than one bound.
+//! any of them outer, or none. On a spline wall the bounds are read by their
+//! feet on it, and nest as any do. Bounds that name no one region refuse
+//! typed, and so does one that goes all the way round a spline wall closed
+//! on itself.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
@@ -582,8 +582,10 @@ pub enum NormalizationKind {
     /// **An edge carrier split at its interior C⁰ knots** (Ev's PR 5913
     /// ruling; `docs/DESIGN.md` `[topology]`): a B-spline carrier with an
     /// interior knot run of multiplicity at least its degree has no
-    /// derivative there by its structure, so the edge is cut into its
-    /// sub-arcs, a vertex at each knot. Exact: each sub-arc is a
+    /// derivative there by its structure, so an edge beside a face whose own
+    /// chart has such a knot is cut into its sub-arcs, a vertex at each
+    /// knot. Between other faces the edge is carried on a curve built of
+    /// them, which has no such knot, and is not cut. Exact: each sub-arc is a
     /// partition of the carrier's own net. One record per split edge,
     /// keyed by the least `ADVANCED_FACE` it bounds; its census pair is
     /// the edge, become `n` edges and the `n − 1` vertices between them.

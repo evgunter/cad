@@ -126,6 +126,13 @@ impl fmt::Display for StrutId {
     }
 }
 
+/// The bare tag, spelled as a node's is.
+impl fmt::Display for crate::text::CharId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_tag(f, self.0)
+    }
+}
+
 /// **A read's tag**: `read` and the variable's digest as a node's tag is
 /// spelled (`read 3fa9c1d2a0b1`) — how a name said by tag says the read
 /// a carry came through, where no document says what defines it.
@@ -2165,7 +2172,7 @@ impl<'a> Speaker<'a> {
             None => Vec::new(),
             Some(doc) => reads
                 .into_iter()
-                .filter_map(|(id, _)| doc.speak_var(id).map(|name| (id, name)))
+                .filter_map(|read| doc.speak_var(read.var).map(|name| (read.var, name)))
                 .collect(),
         };
         Sentence::written(|out| {

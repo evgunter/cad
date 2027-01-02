@@ -130,8 +130,8 @@
 // doc comment merges into the module's own `//!` docs and makes rustdoc
 // resolve their intra-doc links in this file's scope instead of theirs.
 /// The seal of the lane traits (`QuadLaneOf`, `RegionLaneOf`,
-/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`, `DraftDoorOf`): each is
-/// implemented by its lane and by [`geom_core::NoLane`], and by nothing
+/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`, `DraftDoorOf`,
+/// `ReleaseDoorOf`): each is implemented by its lane and by [`geom_core::NoLane`], and by nothing
 /// else.
 mod lane_seal {
     pub trait Sealed {}
@@ -172,6 +172,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::SectionLane<T> {}
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::DraftDoor<T> {}
+    impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ReleaseDoor<T> {}
 }
 
 #[cfg(test)]
@@ -294,6 +295,7 @@ pub(crate) fn note_cut_ins(made: [usize; 2]) {
     CUT_INS.with(|c| c.borrow_mut().push(made));
 }
 
+mod carrier_crossing;
 #[cfg(test)]
 pub(crate) mod cert_m3r1_probes;
 pub(crate) mod held;
@@ -2218,6 +2220,7 @@ pub use sweep_trace::SweepPairs;
 // The types that appear in this crate's own operator signatures, so a
 // consumer of the ops needs no direct geom-* imports for the common
 // path (the full geometry vocabulary still lives in those crates).
+pub use carrier_crossing::{Crossing, crossing_along};
 pub use chart::{Chart, ChartKind};
 pub use chart_iso::{TravKind, iso_side_starts, mid_azimuth, traversal_kind};
 pub use chart_region::{
@@ -2251,8 +2254,8 @@ pub use merge_faces::{
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
-    CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
-    plane_wall_level_row, root_along, section_near,
+    CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionOver, SectionVerdict, ValueAnswer,
+    plane_wall_level_row, root_along, section_near, solves_root,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
@@ -2303,10 +2306,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
-    MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
-    ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
-    ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,
-    classify_shells_of, classify_shells_structural, mass_properties, mass_properties_structural,
+    MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, ReleaseDoor, ReleaseDoorOf,
+    Settle, SettleVerdict, ShellClassification, ShellClassifyError, ShellClassifyPayload,
+    ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure,
+    classify_shells, classify_shells_of, classify_shells_structural, mass_properties,
+    mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2374,6 +2378,7 @@ pub use geom_core::Reflection;
 pub use graft::PlacedGraftError;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+pub use lean::{Bracket, LeanUnread};
 pub use least_draft::{
     AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
 };
