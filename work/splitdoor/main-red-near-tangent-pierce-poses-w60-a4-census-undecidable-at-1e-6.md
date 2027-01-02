@@ -9,7 +9,7 @@ priority: P1
 cost: M
 branch: splitdoor/pierce-beside-a-touch
 refs: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
-pr: PRNUM
+pr: 12566
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
