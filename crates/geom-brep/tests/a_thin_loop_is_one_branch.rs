@@ -3,6 +3,8 @@
 //! along such a curve passes its seed on the other side, nearer than its own
 //! step, before it comes back to it.
 
+#![allow(clippy::unwrap_used)]
+
 use geom::{Frame, NurbsSurface, Radius, Surface};
 use geom_brep::ImplicitSection;
 use geom_brep::ssi::SsiDomain;
