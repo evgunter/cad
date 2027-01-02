@@ -10111,6 +10111,18 @@ mod tag {
             CCW = 6,
             CW = 7,
         }
+        /// Which side a `fillet_one` leaves along, and which it arrives
+        /// on, each before its data. Where the arrival ends is a
+        /// [`target`] word.
+        fillet_side {
+            AHEAD = 1,
+            ARC = 2,
+            ALONG = 3,
+            ENDS_AT = 4,
+            CENTER = 5,
+            RADIUS = 6,
+            VIA = 7,
+        }
         /// An arc's side, where an arc mode carries one; read through
         /// [`super::side_tag`].
         side {
@@ -11132,6 +11144,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::FilletArc => 38,
         V::ArcFillet => 39,
         V::ArcFilletArc => 40,
+        V::FilletOne => 49,
         V::Ellipse => 46,
         V::Rectangle => 44,
     }
@@ -11253,7 +11266,10 @@ fn side_tag(s: profile::ArcSide) -> u8 {
 /// gains also reaches the DOCUMENT vocabulary is not compile-checked
 /// and is a census: `tests/switch_program_vocabulary.rs`.
 fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
-    use profile::{ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, Step, Target};
+    use profile::{
+        ArcArrival, ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, FilletFrom, FilletTo,
+        LineArrival, Step, Target,
+    };
     fn f(h: &mut KeyHasher, v: f64) {
         h.write_tag(tag::step::FLOAT);
         h.write_u64(v.to_bits());
@@ -11322,8 +11338,78 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
             ArcData::End { target: t } => target(h, t),
         }
     }
+    fn directed(h: &mut KeyHasher, t: &DirectedTarget<f64>) {
+        h.write_tag(target_tag(t.kind()));
+        if let DirectedTarget::Point { p, .. } = t {
+            f(h, p.x);
+            f(h, p.y);
+        }
+        if let Some(dir) = t.dir() {
+            direction(h, dir);
+        }
+    }
+    fn arrival(h: &mut KeyHasher, to: &FilletTo<f64>) {
+        match to {
+            FilletTo::Line(LineArrival::Along { p, dir }) => {
+                h.write_tag(tag::fillet_side::ALONG);
+                f(h, p.x);
+                f(h, p.y);
+                direction(h, *dir);
+            }
+            FilletTo::Line(LineArrival::EndsAt(end)) => {
+                h.write_tag(tag::fillet_side::ENDS_AT);
+                directed(h, end);
+            }
+            FilletTo::Arc(ArcArrival::Center {
+                c,
+                winding: w,
+                target: t,
+            }) => {
+                h.write_tag(tag::fillet_side::CENTER);
+                f(h, c.x);
+                f(h, c.y);
+                winding(h, *w);
+                target(h, t);
+            }
+            FilletTo::Arc(ArcArrival::Radius {
+                r,
+                side: sd,
+                p,
+                dir,
+            }) => {
+                h.write_tag(tag::fillet_side::RADIUS);
+                f(h, *r);
+                side(h, *sd);
+                f(h, p.x);
+                f(h, p.y);
+                direction(h, *dir);
+            }
+            FilletTo::Arc(ArcArrival::Via { q, end }) => {
+                h.write_tag(tag::fillet_side::VIA);
+                f(h, q.x);
+                f(h, q.y);
+                directed(h, end);
+            }
+        }
+    }
     h.write_tag(verb_tag(step.verb()));
     match step {
+        Step::FilletOne(fillet) => {
+            match fillet.from() {
+                FilletFrom::Ahead => h.write_tag(tag::fillet_side::AHEAD),
+                FilletFrom::Arc(sp) => {
+                    h.write_tag(tag::fillet_side::ARC);
+                    spec(h, &sp);
+                }
+            }
+            f(h, fillet.radius());
+            // Which of the two kinds of round it is follows from the sides,
+            // which are tagged.
+            if let Some(turns) = fillet.turns() {
+                side(h, turns);
+            }
+            arrival(h, &fillet.to());
+        }
         Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => {
             f(h, p.x);
             f(h, p.y);
@@ -11337,16 +11423,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
         Step::LineTo(t) => target(h, t),
-        Step::ArcOnto(t) => {
-            h.write_tag(target_tag(t.kind()));
-            if let DirectedTarget::Point { p, .. } = t {
-                f(h, p.x);
-                f(h, p.y);
-            }
-            if let Some(d) = t.dir() {
-                direction(h, d);
-            }
-        }
+        Step::ArcOnto(t) => directed(h, t),
         Step::LineToCoordinate { axis, at } => {
             h.write_tag(match axis {
                 profile::CoordinateAxis::X => tag::step::COORDINATE_X,
@@ -11450,7 +11527,10 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
 /// [`feed_step`] is: a verb the transition table gains must break this
 /// file at compile rather than fall silently out of the key.
 fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
-    use profile::{ArcData, DirectedTarget, Direction, Step, Target};
+    use profile::{
+        ArcArrival, ArcData, DirectedTarget, Direction, FilletFrom, FilletTo, LineArrival, Step,
+        Target,
+    };
     fn f<T: ContentBits>(h: &mut KeyHasher, v: &T) {
         h.write_tag(tag::program::LANE_SCALAR);
         v.feed(h);
@@ -11494,7 +11574,52 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             ArcData::End { target: t } => target(h, t),
         }
     }
+    fn direction<T: ContentBits>(h: &mut KeyHasher, dir: Direction<T>) {
+        match dir {
+            Direction::Angle(theta) => f(h, &theta),
+            Direction::Toward { dx, dy } => {
+                f(h, &dx);
+                f(h, &dy);
+            }
+        }
+    }
+    // Which form a directed target has, and its direction, is structural
+    // and rides the f64 stream.
+    fn directed<T: ContentBits>(h: &mut KeyHasher, t: &DirectedTarget<T>) {
+        if let DirectedTarget::Point { p, .. } = t {
+            pt(h, p);
+        }
+        if let Some(dir) = t.dir() {
+            direction(h, dir);
+        }
+    }
     match step {
+        Step::FilletOne(fillet) => {
+            if let FilletFrom::Arc(s) = fillet.from() {
+                spec(h, &s);
+            }
+            f(h, &fillet.radius());
+            match fillet.to() {
+                FilletTo::Line(LineArrival::Along { p, dir }) => {
+                    pt(h, &p);
+                    direction(h, dir);
+                }
+                FilletTo::Line(LineArrival::EndsAt(end)) => directed(h, &end),
+                FilletTo::Arc(ArcArrival::Center { c, target: t, .. }) => {
+                    pt(h, &c);
+                    target(h, &t);
+                }
+                FilletTo::Arc(ArcArrival::Radius { r, p, dir, .. }) => {
+                    f(h, &r);
+                    pt(h, &p);
+                    direction(h, dir);
+                }
+                FilletTo::Arc(ArcArrival::Via { q, end }) => {
+                    pt(h, &q);
+                    directed(h, &end);
+                }
+            }
+        }
         Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => pt(h, p),
         Step::Angle(v) | Step::Turn(v) | Step::Line(v) | Step::LineToCoordinate { at: v, .. } => {
             f(h, v)
@@ -11505,20 +11630,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::LineTo(t) => target(h, t),
-        // Which direction form is structural and rides the f64 stream.
-        Step::ArcOnto(t) => {
-            if let DirectedTarget::Point { p, .. } = t {
-                pt(h, p);
-            }
-            match t.dir() {
-                Some(Direction::Angle(theta)) => f(h, &theta),
-                Some(Direction::Toward { dx, dy }) => {
-                    f(h, &dx);
-                    f(h, &dy);
-                }
-                None => {}
-            }
-        }
+        Step::ArcOnto(t) => directed(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,

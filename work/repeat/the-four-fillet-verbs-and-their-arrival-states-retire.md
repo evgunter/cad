@@ -2,15 +2,15 @@
 id: the-four-fillet-verbs-and-their-arrival-states-retire
 kind: unit
 title: The four fillet verbs and their arrival states retire, and every caller writes the one verb
-status: parked
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
-blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, which-crossing-a-fillet-rounds-where-its-sides-meet-twice]
+branch: repeat/retire-old-fillets
 ---
 
-A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, stacked on `one-fillet-verb-draws-every-piece-at-its-own-step` and landing with it.
+A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. It follows PR 11378, which is on main.
 
 - `fillet_one` becomes `fillet`. **Deleted**: `fillet(r)`, `fillet_arc`,
   `arc_fillet`, `arc_fillet_arc`, `FarEndTo`, `CloseTo`, every
@@ -49,6 +49,20 @@ A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, sta
 - **One `Bearing` and one `Pose`**: this unit's and `arc_onto`'s
   (PR 11501) are the same types. Keep `arc_onto`'s. Look again then at
   whether an arrival needs its typed, stored and form spellings all three.
+
+- **First, what the last review of PR 11378 left** (APPROVE-WITH-FIXES, at
+  `d7256eede`; nobody can write the verb until this unit lands):
+  - A refusal that `Arc::via`'s `q` causes names `q`, in its words, its
+    numbers and its advice. Today it speaks of the arrival side's anchor.
+  - A radius that a refusal names builds, or the refusal does not promise
+    it: `via` computes it without `q`, and 64 of 1,706 other refusals were
+    refused again at the radius they had named. `crates/profile/README.md`
+    ("the fillet it names builds past this gate") says what is true.
+  - Tests for the surviving mutants: `q` exactly at the trim; the end at
+    the trim with `q` short of it; the directions that `fillet`'s joints are
+    told (the run in against a bound bearing, and `construct_last` at the
+    arc's far end), by running a path's courses end to end.
+  - The public bounds `Straight` and `Curved` are exported beside `Rounds`.
 
 **Done when** a grep for each deleted name finds none, and every
 re-blessed golden is listed with what moved.
