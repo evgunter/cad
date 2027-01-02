@@ -271,22 +271,13 @@ mod live {
     struct State {
         mode: Mode,
         faces: Vec<FaceMeasure>,
-        /// Certified cell tables assembled since arming — the count
-        /// `crates/mesh/tests/cert10r1_assembly_accounting.rs` pins at
-        /// one per described NURBS face. It is a COUNT, not a
-        /// measurement of one face, so it does not belong in
-        /// `FaceMeasure`: what it reports is how many times the lane
-        /// paid for an assembly, which is a property of the pass
-        /// structure rather than of any face.
-        assemblies: usize,
-        /// The threads a face's lane ran on since arming — the same
-        /// kind of fact as `assemblies` and here for the same reason:
-        /// it is a property of the PASS, not of a face. What reads it
-        /// is the row that holds `tessellate`'s per-face dispatch to
-        /// being D9 idiom 1: the lanes run on rayon workers, never on
-        /// the thread that called in ([`lane_ran_on_caller`]), so a
-        /// serial arm added under some threshold would turn that row
-        /// red instead of passing unnoticed.
+        /// The threads a face's lane ran on since arming: a property of
+        /// the PASS and not of one face, so it is not in `FaceMeasure`.
+        /// What reads it is the row that holds `tessellate`'s per-face
+        /// dispatch to being D9 idiom 1: the lanes run on rayon workers,
+        /// never on the thread that called in ([`lane_ran_on_caller`]), so
+        /// a serial arm added under some threshold would turn that row red
+        /// instead of passing unnoticed.
         threads: HashSet<ThreadId>,
     }
 
@@ -296,7 +287,6 @@ mod live {
             *s.borrow_mut() = Some(State {
                 mode,
                 faces: Vec::new(),
-                assemblies: 0,
                 threads: HashSet::new(),
             });
         });
@@ -323,22 +313,6 @@ mod live {
     /// tessellated"), not an error.
     pub fn take() -> Vec<FaceMeasure> {
         STATE.with(|s| s.borrow_mut().take().map(|st| st.faces).unwrap_or_default())
-    }
-
-    /// One certified cell table assembled. Called from the single
-    /// door (`nurbs_cert::nurbs_cell_grid`), so the count is the
-    /// lane's assembly count.
-    pub(crate) fn note_assembly() {
-        STATE.with(|s| {
-            if let Some(st) = s.borrow_mut().as_mut() {
-                st.assemblies += 1;
-            }
-        });
-    }
-
-    /// Assemblies counted since arming (does not disarm).
-    pub fn assemblies() -> usize {
-        STATE.with(|s| s.borrow().as_ref().map_or(0, |st| st.assemblies))
     }
 
     /// How many distinct threads have run a face's lane since arming
@@ -386,7 +360,6 @@ mod live {
     /// about the face ([`State::threads`]).
     pub(crate) struct FaceRecording {
         faces: Vec<FaceMeasure>,
-        assemblies: usize,
         thread: ThreadId,
     }
 
@@ -397,7 +370,6 @@ mod live {
         fn nothing() -> Self {
             Self {
                 faces: Vec::new(),
-                assemblies: 0,
                 thread: std::thread::current().id(),
             }
         }
@@ -438,13 +410,11 @@ mod live {
     ///
     /// The previous state is restored rather than cleared because the
     /// map may schedule a face onto the CALLING thread, whose state is
-    /// the picture's own accumulator (the chord pass has already
-    /// recorded its assemblies into it).
+    /// the picture's own accumulator.
     pub(crate) fn record<R>(a: Arming, f: impl FnOnce() -> R) -> (R, FaceRecording) {
         let _restore = Restore(STATE.replace(a.0.map(|mode| State {
             mode,
             faces: Vec::new(),
-            assemblies: 0,
             threads: HashSet::new(),
         })));
         let out = f();
@@ -455,7 +425,6 @@ mod live {
         let mine = STATE.with(|s| s.borrow_mut().take());
         let recording = mine.map_or_else(FaceRecording::nothing, |st| FaceRecording {
             faces: st.faces,
-            assemblies: st.assemblies,
             thread: std::thread::current().id(),
         });
         (out, recording)
@@ -467,7 +436,6 @@ mod live {
         STATE.with(|s| {
             if let Some(st) = s.borrow_mut().as_mut() {
                 st.faces.extend(recording.faces);
-                st.assemblies += recording.assemblies;
                 st.threads.insert(recording.thread);
             }
         });
@@ -509,14 +477,6 @@ mod inert {
     /// [`armed`]); it exists so the lane has one shared call site
     /// instead of a `#[cfg]`.
     pub(crate) fn note_face(_m: FaceMeasure) {}
-
-    /// No-op, per [`note_face`].
-    pub(crate) fn note_assembly() {}
-
-    /// Always zero: nothing counted in this build.
-    pub const fn assemblies() -> usize {
-        0
-    }
 
     /// Always zero: nothing is recorded in this build, so no thread is.
     pub const fn lane_threads() -> usize {
