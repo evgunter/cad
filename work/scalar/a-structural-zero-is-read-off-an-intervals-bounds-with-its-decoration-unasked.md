@@ -34,7 +34,7 @@ bounds alone:
   `cos` term is that witness;
 - `SpanLocate::structure_bracket` is `point_value` behind a `!is_poison`
   (`crates/geom-core/src/spline/locate.rs`, `interval.rs`), read by
-  `geom_brep::Pcurve::stretched` and by `topo::cover`'s `zero`
+  `topo::cover`'s `zero`
   (`cover.rs` ~1585);
 - `topo::chart_region::exact_zero` (`lo == hi == 0`), read by
   `pcurve_entry`'s harmonic arm;

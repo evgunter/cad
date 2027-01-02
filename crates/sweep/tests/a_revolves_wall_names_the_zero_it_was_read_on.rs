@@ -35,7 +35,7 @@ fn walls(meridian: impl FnOnce() -> Vec<(Point2<S>, S)>) -> Vec<(&'static str, b
                     Surface::Cylinder { .. } => "cylinder",
                     Surface::Sphere { .. } => "sphere",
                     Surface::Torus { .. } => "torus",
-                    Surface::Cone { .. } => "cone",
+                    Surface::Cone(_) => "cone",
                     _ => "other",
                 };
                 (kind, rests_or_why(Rests::of_all(s)).is_ok())

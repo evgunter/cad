@@ -415,11 +415,19 @@ fn a_rims_parameter_slacks_are_paid_at_the_walls_stretch() {
         let payload = wall.spline_chart().unwrap();
         let placed = (geom_core::Point2::new(u, v), geom_core::Vec2::new(du, dv));
         let arc = (0.0, row.angle());
-        super::iso_arc_envelope(placed, arc, (&breaks, &[]), circle, payload, 0.0, band())
-            .unwrap()
-            .ends()
-            .unwrap()
-            .hi()
+        super::iso_arc_envelope(
+            placed,
+            arc,
+            (&breaks, &[]),
+            circle,
+            (payload, super::stretch_ends(payload)),
+            0.0,
+            band(),
+        )
+        .unwrap()
+        .ends()
+        .unwrap()
+        .hi()
     };
     let (sup_u, sup_v) = {
         let wall = row.wall::<f64>();

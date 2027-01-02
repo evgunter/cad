@@ -210,15 +210,16 @@
 //! K-slot evaluation is bit for bit the one-slot evaluation seeded on
 //! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
 //! [`Scale`]) and every slot follows that choice. A caller that DECIDES
-//! on a tangent would break the claim for its build, and no door here
-//! gives it one to decide on: [`crate::spline::SpanLocate::plain_constant`]
+//! on a tangent would break the claim for its build: [`crate::spline::SpanLocate::plain_constant`]
 //! answers for the value, and where a formula chosen on the value has the
 //! value's tangent only while something holds still, the slots that move
 //! it take the general formula's
-//! ([`crate::spline::SpanLocate::moving_as`]), each slot by itself. A memo
-//! key reads the tangent, and it is a key, not a selection. A tangent that
-//! reached a `T` through arithmetic and is then decided on is a value,
-//! decided by value (DL5.3).
+//! ([`crate::spline::SpanLocate::moving_as`]), each slot by itself.
+//! [`crate::spline::SpanLocate::same_in_every_channel`] does read the
+//! tangent, and a caller takes by it no form whose value is not the other
+//! form's. A memo key reads it too, and is a key, not a selection. A
+//! tangent that reached a `T` through arithmetic and is then decided on is
+//! a value, decided by value (DL5.3).
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -615,6 +616,14 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// the CANDIDATES, whose difference is enclosed, not in a factor of
     /// unbounded slope).
     fn select_le_zero_kink(self) -> Kink<Self>;
+
+    /// `self`, a slot of a number that holds only while a gap stays zero,
+    /// where the gap's own slot `gap` is exactly zero, and poison anywhere
+    /// else ([`Decide::slope_resting_on`]). `f64`: either signed zero is
+    /// still, and NaN is not. `Interval`: the point enclosure of zero is
+    /// still, with its decoration trusted; one that merely holds zero is
+    /// not.
+    fn known_while_still(self, gap: Self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -634,6 +643,10 @@ impl KinkJacobian for f64 {
         } else {
             -1.0
         }
+    }
+
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap == 0.0 { self } else { f64::NAN }
     }
 
     type Settle = ();
@@ -893,6 +906,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
+    }
+
     /// `(0, 0)`.
     fn zero() -> Self {
         Self::still(T::zero())
@@ -967,6 +986,39 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         core::array::from_fn(|r| Self {
             value: value[r],
             ..v[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::cross_of_units`]); the derivative the plain
+    /// cross's own.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_cross(u, v);
+        let value = T::cross_of_units(u.map(|x| x.value), v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::meet_of_planes`]); the derivative Cramer's
+    /// rule's own.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_meet_of_planes(normals, sides);
+        let value = T::meet_of_planes(normals.map(|n| n.map(|x| x.value)), sides.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
         })
     }
 
@@ -1162,6 +1214,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self {
             value: self.value.copysign(sign.value),
             deriv: self.value.copysign_kink(sign.value).apply(self.deriv),
+        }
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
         }
     }
 
@@ -1373,6 +1432,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s, the derivative `atan2`'s.
+    fn direction_angle(self, x: Self) -> Self {
+        Self {
+            value: self.value.direction_angle(x.value),
+            ..self.atan2(x)
+        }
+    }
+
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
     /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
@@ -1446,6 +1513,16 @@ where
 
     fn point_value(self) -> Option<f64> {
         self.value.point_value()
+    }
+
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
     }
 
     fn structure_positive(self) -> bool {
@@ -1554,6 +1631,15 @@ where
     /// The value channel's: the sign is decided on it.
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         self.value.enclosure_probe()
+    }
+
+    /// Each slot of the tangent kept where `gap`'s is exactly zero, and
+    /// unknown ([`KinkJacobian::known_while_still`]) where it is not.
+    fn slope_resting_on(self, gap: Self) -> Self {
+        Self {
+            value: self.value,
+            deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
+        }
     }
 }
 

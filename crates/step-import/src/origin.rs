@@ -836,12 +836,11 @@ pub(crate) fn shell_origins(solid: &SolidSpec) -> Result<ShellOrigins, StepImpor
 }
 
 /// Whether a use that walks an iso line up its parameter bounds the piece
-/// below the line, on a face of sense `sense`, where the line lies along
-/// `v` = constant exactly when `along_v`: a use keeps its face on its
-/// left, counter-clockwise in the chart where the face's sense agrees with
-/// `S_u × S_v`.
-pub(crate) fn up_is_below(sense: bool, along_v: bool) -> bool {
-    sense != along_v
+/// below the line, on a face whose boundary runs as `drawn` in its chart,
+/// where the line lies along `v` = constant exactly when `along_v`: the left
+/// of a use that runs in `+u` is above it, and of one in `+v` below it.
+pub(crate) fn up_is_below(drawn: geom_brep::PolygonOrientation, along_v: bool) -> bool {
+    drawn.interior_is_on(!along_v)
 }
 
 /// Reads ids of a finished shell as answers. Each answer cites only ids
@@ -875,7 +874,7 @@ impl Reader<'_> {
                 } => {
                     // A stretch runs up its line, and so does each piece.
                     let along_v = line.direction == KnotDirection::V;
-                    let side = if forward == up_is_below(face.sense, along_v) {
+                    let side = if forward == up_is_below(face.drawn(), along_v) {
                         KnotSide::Below
                     } else {
                         KnotSide::Above

@@ -17,3 +17,5 @@ Found by the sweep of `a-duals-plain-constant-reads-every-slot-and-its-readers-s
 - `NurbsSurface`'s collapsed-pair blend and its collapsed-row test (`crates/geom/src/surfaces/nurbs.rs`).
 
 DL5.3 (geom-core README) takes a selection on the value alone, so a dual should answer as its value part does. A row that is one point in value may hold points that move apart, and the branch taken has to carry that: the skin's pinned row takes the first section's point for every section. The selection is by the scalar's type and not by the tangent, so every seeded build parts from the plain one, and slots do not part from each other.
+
+`a-spline-walls-collapsed-side-is-not-read-at-a-dual` (SPLINEWALL) is the first bullet's loss met from a loft, and its fix is the channel that this row asks for. `plain_constant`'s answering for a dual's value does not reach `eq_bits`, so it changes nothing here.

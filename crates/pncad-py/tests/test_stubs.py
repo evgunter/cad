@@ -618,7 +618,7 @@ class TestStubClassDrift(unittest.TestCase):
             ("RimSupport", "Mate"),
             ("Doc", "insert"),
             ("StationMove", "kind"),
-            ("Open", "at"),
+            ("Open", "arc_fillet"),
         ):
             self.assertIn(cls_name, classes, cls_name)
             self.assertIn(attr, stub_class_names(classes[cls_name]), f"{cls_name}.{attr}")

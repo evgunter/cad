@@ -442,7 +442,7 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_no_rate_of_a_point_moved_acros
     let pin = Round::cylinder(
         geom::Line {
             origin: cp(o),
-            dir: geom_core::UnitVec3::checked(a).fixture_at(c),
+            dir: geom_core::UnitVec3::along(a).fixture_at(c),
         },
         Dual::variable(1.0),
         true,
@@ -479,7 +479,7 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_no_rate_of_a_point_moved_acros
     let either = Round::cylinder(
         geom::Line {
             origin: o.map(still),
-            dir: geom_core::UnitVec3::checked(a).fixture_at(still),
+            dir: geom_core::UnitVec3::along(a).fixture_at(still),
         },
         still(1.0) + seed(1) + seed(2),
         true,

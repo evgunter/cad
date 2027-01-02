@@ -21,8 +21,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, FreshEntry, LoopProgram, Maintenance, Node, PersistError,
-    ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId, VarName, apply,
-    load, save,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId, VarName, VarRead,
+    apply, load, save,
 };
 use geom_core::Tol;
 
@@ -222,7 +222,7 @@ fn a_rewritten_slot_retires_the_variable_its_formula_minted() {
         .var_reads(&mut reads);
     let five = reads
         .iter()
-        .map(|&(var, _)| var)
+        .map(|read| read.var)
         .find(|&var| Some(var) != doc.var_named("w"))
         .expect("the definition reads its typed quantity");
     assert_eq!(
@@ -571,7 +571,7 @@ fn a_read_of_an_entry_the_table_does_not_hold_refuses() {
     );
     match try_step(&doc, edit) {
         Err(EditError::FreshUnheld { index, referenced }) => {
-            assert_eq!((index, referenced), (1, Dimension::Length));
+            assert_eq!((index, referenced), (1, Dimension::Length.into()));
         }
         other => panic!("an unheld entry refuses, got {other:?}"),
     }
@@ -594,7 +594,7 @@ fn a_read_of_an_entry_at_another_kind_refuses() {
         }) => {
             assert_eq!(
                 (index, held, referenced),
-                (0, Dimension::Angle, Dimension::Length)
+                (0, Dimension::Angle.into(), Dimension::Length.into())
             );
         }
         other => panic!("an entry read at another kind refuses, got {other:?}"),
@@ -736,7 +736,7 @@ fn an_entry_reads_the_entries_before_it() {
         .expect("the second entry is defined");
     let mut reads = Vec::new();
     definition.var_reads(&mut reads);
-    assert_eq!(reads, vec![(base, Dimension::Length)]);
+    assert_eq!(reads, vec![VarRead::whole(base, Dimension::Length)]);
 }
 
 // ------------------------------------- an edit at a path keeps its reads
@@ -749,7 +749,7 @@ fn reads_of(doc: &ProfileDoc, var: VarId) -> Vec<VarId> {
         .expect("a formula's slot reads its anonymous definition");
     let mut reads = Vec::new();
     definition.var_reads(&mut reads);
-    reads.into_iter().map(|(var, _)| var).collect()
+    reads.into_iter().map(|read| read.var).collect()
 }
 
 /// A path edit to `x`'s right operand (`v · 2` → `v · 3`).
