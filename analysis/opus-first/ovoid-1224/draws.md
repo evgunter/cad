@@ -297,3 +297,5 @@ PR 11943: fix pass at 8f46a32e47; one reviewer (g7, opus) reads the mends alone,
 PR 11952: the rework read (d8) 2027-01-02T08:28Z: NOT-MERGEABLE-AS-IS 1/5/5, 3767d8345b (a cost on long splines).
 
 PR 12425 landed 2027-01-02T08:49Z (7bb182d947), its row with it.
+
+PR 11910 landed 2027-01-02T09:56Z (75ae0b7e7e) and PR 11952 after it (dd113ab36e), each with its row.
