@@ -151,3 +151,19 @@ generator's turn below that is invisible to the whole-turn decision.
 Whoever takes this row decides whether those three readings are pinned
 some other way (a unit row at the constructor) or are true by
 construction and stated so.
+
+## The width is gone; the cone's mutants are left (2027-01-02, PR 12462)
+
+The second reading was taken, as a check and not as a claim: a rim's or a
+parallel's miss is its stored turn against its own edge's span
+(`closure::span_turn`), which reads no point, and a torus meridian's tube
+turn is read the same way. All 17 pins that cited this row measure at the
+least ε and are gone: the cylinder at r 50 (40 and 200 arcs), r 213 and
+r 410 (6, 40 and 200 each) and r 990 (1 arc), and the torus at major 100
+(6, 40 and 200), 300 (1, 6, 40 and 200) and 600 (1). What still refuses on
+that ladder is `a-far-walls-junctions-and-ruling-incidence-escalate-at-the-interval-scalar`'s.
+
+What keeps this row open is the cone's three mutants above. On the cone a
+rim's turn is formed from the edge's own span in place, so the first two
+compare a number with itself, and the third, a generator's short turn read
+as zero, is still unpinned.

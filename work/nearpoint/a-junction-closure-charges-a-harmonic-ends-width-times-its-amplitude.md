@@ -2,10 +2,13 @@
 id: a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude
 kind: issue
 title: The rotational lane's junction closure charges a harmonic end's enclosure width times its channel's amplitude, so steep plane sections of a cylinder escalate props_chart_junction_closed at 1e-12 with their points agreeing
-status: open
+status: closed
 opened: 2026-12-12
 priority: P2
 cost: M
+closed: 2027-01-02
+pr: 12462
+branch: nearpoint/closure-turns-49xq9h
 ---
 
 
@@ -92,3 +95,30 @@ already states the pcurve envelope and the parameter bracket, as a
 bound the closure is owed rather than as gap. Which is right is a
 design question for this program.
 
+## Closed (NEARPOINT, 2027-01-02, PR 12462)
+
+The two ends' difference is formed before it is enclosed
+(`Junction::apart`, `crates/geom-brep/src/props/quad/rotational.rs`).
+Each term is held as an `f64` and a thin enclosure of what it leaves
+(`crates/geom-brep/src/props/thin.rs`), so the gap's width follows the
+gap and not the channel's amplitude. Neither way above was taken: the end
+is read where it is, and no slack grew.
+
+**A body.** The unit cylinder of `section_end_poses`, split at the least ε
+by a plane `6e-5` rad off its axis (amplitude about 1.7e4): of 360
+poses from `3e-5` to `2e-3` rad, main refuses `(0.95, 1, 6e-5, 0.5)` and
+`(0.95, 7, 6e-5, 0.5)` on `props_chart_junction_closed`. Both build now,
+their volumes within `7.6e-12` of the closed form, and no pose refuses on
+that predicate. The other 358 answer as they did. Both are rows of
+`BUILDS` there.
+
+**What is left is the stored numbers' own gap.** An `f64` constant and an
+`f64` end parameter place a height only to about half an ulp of the
+amplitude each, so the points themselves part by more than `3ε` once the
+amplitude passes some `1e16·ε`. That is a real gap of the image, and it is
+refused. Holding the section about a point of its arc is
+`work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md`.
+
+A junction whose points part by more than the band is still refused, at
+`f64` and `Interval` and every ε
+(`a_steep_sections_junctions_close_on_their_points_gap`).
