@@ -91,7 +91,7 @@ struct Got {
 
 /// Each edge read against the top face of the cube at the body scalar `T`.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
-// bracket; the bound carries the body to window_of and the region memo, which read it
+// bracket; the bound carries the body to face_window and the region memo, which read it
 fn read<
     T: geom_core::Decide
         + crate::props::AtRestPolicy

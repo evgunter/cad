@@ -386,7 +386,7 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
 ///
 /// An extrude, deliberately: no revolve on this tree replays at the
 /// interval scalar over an ε-scaled box, so a revolved band never
-/// reaches `window_of` to be asked the question.
+/// reaches `face_window` to be asked the question.
 fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
@@ -501,7 +501,7 @@ fn a_scallop_band_is_violated_at_its_built_approach_on_its_arc() {
 /// NEGATIVE band. The azimuth is the cylinder chart's, whose zero is
 /// the loop's start vertex — the first vertex, at `phase` — so at
 /// `n = 4`, `phase = -3π/4`, wall 3 (the arc that closes the loop)
-/// measures `u ∈ [-π/2, 0]` straight out of `window_of`.
+/// measures `u ∈ [-π/2, 0]` straight out of `face_window`.
 ///
 /// The construction is R2's, from the v6 dual's probe P6
 /// (`t3s-r2` lane, `t3s_probes_interval.rs::p6_block_mid_way_along_the_negative_band_wall`),

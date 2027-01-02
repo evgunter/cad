@@ -7232,7 +7232,7 @@ fn frustum<T: Scalar>(r1: f64) -> Body<T> {
 /// **A cone frustum holds at both scalars, and so does its cavity**
 /// (`sf2b_interval_probe`'s frustum, top radius `2/64`, shelled `1/128`;
 /// and top radius `3/64`). A frustum's faces miss their apex, so their
-/// windows end at their rims (`clearance::window_of`): the cone's two
+/// windows end at their rims (`clearance::face_window`): the cone's two
 /// halves meet in space only at the apex, which no cell then holds.
 /// Each holds well inside the budget.
 #[test]

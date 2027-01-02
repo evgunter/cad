@@ -21,7 +21,7 @@
 //! [`Interval::from_certified`], and cells, enclosures, the funnelled
 //! `d − c` and the bracket are interval arithmetic; at `T = Interval`
 //! the lift keeps every bound, and a face any of whose lifted values
-//! does not certify is refused (`window_of`). On a window that is a superset of its
+//! does not certify is refused (`face_window`). On a window that is a superset of its
 //! face, the cells' and stations' point-in-face decisions run at `T`
 //! ([`crate::cell_region`]); a window that IS its face (an iso-bounded
 //! NURBS patch) asks neither door, since every cell and station of it
@@ -73,7 +73,7 @@
 //! other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
-//! rectangle of surface parameters derived in `window_of`. A window
+//! rectangle of surface parameters derived in `face_window`. A window
 //! is a conservative SUPERSET of the face's trimmed region, and every
 //! CELL of it [`crate::cell_region`] decides [`CellRegion::Outside`] is
 //! discharged vacuously rather than classified. The door reads the
@@ -734,7 +734,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// `face` ([`part_distance::within_band_from`]), through the engine's own
 /// region door; `Err` where the face's window is not built.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
-// bracket; the bound carries the body to window_of and the region memo, which read it
+// bracket; the bound carries the body to face_window and the region memo, which read it
 #[cfg(test)]
 pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -766,7 +766,7 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
 /// idle cuts in a row (the ask's: [`STALL_CUTS`]). A pair whose window is
 /// not built is skipped.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
-// bracket; the bound carries the body to window_of and the region memo, which read it
+// bracket; the bound carries the body to face_window and the region memo, which read it
 #[cfg(test)]
 pub(crate) fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -14702,7 +14702,7 @@ mod trv_rows {
     }
 
     /// **A face whose lifted carrier or boundary does not certify is
-    /// refused at its window** (`window_of`, `boundary_of`): a plane
+    /// refused at its window** (`face_window`, `boundary_of`): a plane
     /// whose origin, or a vertex whose point, has one coordinate a
     /// refused value with the certified one's endpoints, each coordinate
     /// in turn. The control brackets the bricks' separation of `1`. Red
@@ -16938,9 +16938,10 @@ mod claim_rows {
     /// **A lower bound on the separation that falls short of a claim
     /// proves nothing.** Two nested walls, radii 1 and 1.5, the outer's
     /// axis 0.1 off the inner's: they are 0.52 apart at their nearest,
-    /// and `≥ 0.45` holds. At the root the support gap is a metre short of
-    /// the claim, a reading that breaks it, and no gap about either axis
-    /// clears it; their depths do. Red where a gap's broken reading
+    /// and `≥ 0.45` holds. Each window is its cylinder's whole turn, over
+    /// which the two come nearer than the claim. At the root the support gap
+    /// is a metre short of the claim, a reading that breaks it, and no gap
+    /// about either axis clears it; their depths do. Red where a gap's broken reading
     /// answers the pair.
     #[test]
     fn a_gap_short_of_a_claim_breaks_nothing() {
@@ -16966,12 +16967,15 @@ mod claim_rows {
             )
             .unwrap()
         };
-        let (wa, wb) = (
+        let (mut wa, mut wb) = (
             windows(&inner, fa, Which::First),
             windows(&outer, fb, Which::Second),
         );
+        for window in wa.of.iter_mut().chain(&mut wb.of) {
+            window.u = crate::injective::full_turn();
+        }
         let (x, y) = (&wa.of[0], &wb.of[0]);
-        let c: f64 = std::env::var("TRYC").unwrap().parse().unwrap();
+        let c = 0.45;
         let ask = Ask::Below {
             bound: Interval::from_f64(c),
             strict: false,
@@ -16987,10 +16991,7 @@ mod claim_rows {
             ),
             "the support gap is short of the claim: {support:?}"
         );
-        println!(
-            "TRY {c} apart {}",
-            apart_about_loci((sa, &ha), (sb, &hb), ask, band())
-        );
+        assert!(!apart_about_loci((sa, &ha), (sb, &hb), ask, band()));
         let sweep = Sweep {
             bound: ClearanceBound::at_least(c),
             band: band(),

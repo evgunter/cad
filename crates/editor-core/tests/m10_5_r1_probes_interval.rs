@@ -617,7 +617,7 @@ fn a_partial_revolve_band_holds_on_its_quarter_turn() {
 /// not**: on this tree NEITHER revolve replays at the interval scalar
 /// over an ε-scaled box, so this fixture and its y-axis sibling both
 /// refuse at the SELECTION door (`node did not build in this leaf's
-/// replay`) and never reach `window_of` at all. The cylinder root cut
+/// replay`) and never reach `face_window` at all. The cylinder root cut
 /// is pinned by the bumped block instead, which is an extrude.
 #[test]
 fn a_partial_revolve_about_z_is_the_control_for_the_hulled_band() {

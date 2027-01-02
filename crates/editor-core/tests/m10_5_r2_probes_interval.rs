@@ -1362,7 +1362,7 @@ fn the_unsupported_arm_names_its_carrier_class_when_it_fires() {
     // And the engine's own admission door refuses rather than skipping:
     // a comb face that IS admitted produces a window, so the contrast
     // is that no code path drops a face silently — every face of a
-    // selection reaches `window_of`, which either windows it or refuses
+    // selection reaches `face_window`, which either windows it or refuses
     // the whole query.
     let (doc, minted, _placed) = comb();
     let report = self_intersection(

@@ -46,7 +46,7 @@
 //! is the least, over pairs of a piece of the part and a cell of the
 //! other face's window, of their distance read from below, every cell its
 //! window's region decides [`CellRegion::Outside`] dropped: the window
-//! holds the face ([`window_of`](super::window_of)), a cell decided
+//! holds the face ([`face_window`](super::face_window)), a cell decided
 //! outside holds no point of it, so every point of the face lies in a
 //! kept cell, and a kept cell's enclosure holds its points. Cells neither decided are kept,
 //! which only lowers the bound.
@@ -5060,7 +5060,7 @@ pub(super) mod rows {
     /// `motion` where one is given, its boundary by key, and the door, all
     /// handed to `f`.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
-    // bracket; the bound carries the body to window_of and the region memo, which read it
+    // bracket; the bound carries the body to face_window and the region memo, which read it
     pub(super) fn on_body<
         T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
         R,

@@ -2346,7 +2346,7 @@ pub(crate) mod tests {
             let window = |loops: &[crate::cover::WindowLoop<f64>]| {
                 let channels = ChartChannels::ring(major, minor);
                 let window = window_over(loops, channels, band_allowance())?;
-                let ends = |w: crate::cover::ParamWindow<f64>| (w.lo, w.hi);
+                let ends = |w: geom::cover::ParamWindow<f64>| (w.lo, w.hi);
                 Some((ends(window.u?.turn.window()), ends(window.v?.window())))
             };
             let one = window(&[ok[0].clone()]);

@@ -1,4 +1,4 @@
-//! **A cone face's walk window is decided from the face** ([`window_of`]):
+//! **A cone face's walk window is decided from the face** ([`face_window`]):
 //! a wall patch on one nappe, its bottom rim a circle or an ellipse, whole,
 //! slit or with a hole in it, takes its loop's span in azimuth where the
 //! face is its loop's bounded side, and every point of the face lies in it.

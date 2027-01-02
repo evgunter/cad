@@ -1,5 +1,5 @@
 //! **What a face on a closed spline wall is read over by the embedding
-//! question** (`window_once`), and by a clearance (`window_of`): the
+//! question** (`window_once`), and by a clearance (`face_window`): the
 //! window alone, off bodies whose question the whole-solid rows ask
 //! (`tests/a_face_across_its_walls_seam_is_embedded.rs`).
 

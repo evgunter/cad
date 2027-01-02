@@ -1,4 +1,4 @@
-//! **A cylinder face's walk window is decided from the face** ([`window_of`]):
+//! **A cylinder face's walk window is decided from the face** ([`face_window`]):
 //! a wall patch whose bottom rim is an ellipse (a curved chart image)
 //! takes its loop's span, and every point of the face lies in it, far up
 //! the axis too. Its bit does not matter: what such a loop leaves runs off

@@ -2503,7 +2503,7 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
             face,
             side: Which::First,
         }),
-        // An approximated face is one policy with its fit: `window_of`
+        // An approximated face is one policy with its fit: `face_window`
         // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
         // it makes carries `Approx`.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
@@ -6493,7 +6493,7 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // --------------------------------------------- the periodic vocabulary
 //
 // ONE home for which chart axes are periodic and what a turn is: the
-// windows ([`crate::clearance`]'s `window_of`, whose periodic axes are
+// windows ([`crate::clearance`]'s `face_window`, whose periodic axes are
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
@@ -8671,7 +8671,7 @@ fn present<'a: 'h, 'h>(
         | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
-        // [`crate::clearance`]'s `window_of` refuses an elliptic cylinder,
+        // [`crate::clearance`]'s `face_window` refuses an elliptic cylinder,
         // so none is presented.
         | Surface::EllipticCylinder { .. }
         // One arm for the quadrics, though only a sphere has poses
@@ -8708,7 +8708,7 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`, so
+        // [`crate::clearance`]'s `face_window` lifts the fit, as `Nurbs`, so
         // no window it makes comes here, and no chart is read on the
         // carrier itself.
         Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
@@ -16139,7 +16139,7 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// vertex that is not the corner's is refused by [`only`], which the
 /// line corner asks after this. A face off the apex can still have a
 /// cell through its row: a cone face's window is widened to the apex
-/// wherever its boundary winds (`clearance`'s `window_of`), a frustum's
+/// wherever its boundary winds (`clearance`'s `face_window`), a frustum's
 /// wall among them, and the line corner's rectangle is the hull of the
 /// cell with its vertex and its line. There this guard is the one that
 /// reads the apex. With it off no body row and no census solid moves,
