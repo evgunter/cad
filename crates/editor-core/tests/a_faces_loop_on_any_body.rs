@@ -28,8 +28,8 @@ use geom_core::{Decide, Point3, Real, Tol};
 use topo::AtRestPolicy;
 
 use crate::a_faces_loop_as_a_reader_meets_it::{
-    NARROW, a_pipe, at_interval, body, cap, circle, cut, end_cap, extruded, filleted_box,
-    in_the_replay, loops, over_the_box, run, set, slot, table, var,
+    NARROW, a_pipe, at_interval, body, cap, circle, cut, end_cap, extruded, in_the_replay, loops,
+    over_the_box, run, set, slot, table, var,
 };
 use crate::a_profile_holds_its_faces_own_loop::{
     Held, OUTLINE, draw, hole, hole_of, names, near, raised, refused, step_of, volume,
@@ -185,10 +185,9 @@ fn turned(bored: bool) -> Turned {
     let doc = ProfileDoc::empty_derived("own-loop-turned", Tol::witness());
     let (doc, half) = if bored {
         let (doc, x) = var(doc, "x", 0.9, NARROW);
-        let (doc, w) = var(doc, "w", 0.2, NARROW);
         let section = LoopProgram::Rectangle {
             centre: [x, len(1.0)],
-            width: w,
+            width: len(0.2),
             height: len(2.0),
         };
         drawn_profile(doc, vec![section.into()])
@@ -375,35 +374,48 @@ fn a_closed_circle_runs_along_a_path_and_through_a_loft() {
 }
 
 /// **A closed circle is coiled along a screw**: a spring's wire off a turned
-/// rod's end, its halves a tie as they are in an extrude.
+/// rod's end, and a hose off a turned pipe's. The halves of each circle are a
+/// tie as they are in an extrude.
 #[test]
 fn a_closed_circle_is_coiled_along_a_screw() {
-    let part = turned(false);
-    let end = &part.ends[0];
-    let (doc, profile) = draw(&part.doc, part.node, end, part.held(end, false)).unwrap();
-    let still = Formula::zero(editor_core::Dimension::Angle);
-    let axis = Pose2Def::moved(SketchAxis::Y, [len(4.0), len(0.0)], still);
-    let coil = Node::Sweep {
-        section: profile.into(),
-        motion: SweepMotion::Screw {
-            stance: ScrewStance::Beside { axis: axis.into() },
-            climb: len(3.0),
-            extent: editor_core::ScrewExtent::Turns(scl(0.5)),
-        },
-    };
-    let (doc, wire) = insert(doc, coil);
-    let ev = run(&doc);
-    // Pappus's, since the climb runs along the section.
-    let (coiled, exact) = (volume(&ev, wire), PI * PI * 4.0);
-    assert!(
-        (coiled - exact).abs() < 1e-3 * exact,
-        "{coiled} against {exact}"
-    );
-    let over = |of: fn(&RoleSeg) -> bool| ties(&ev, wire, of);
-    assert_eq!(over(|s| matches!(s, RoleSeg::Lateral(_))), [2]);
-    assert_eq!(over(|s| matches!(s, RoleSeg::LateralEdge(_))), [2]);
-    assert_eq!(over(|s| matches!(s, RoleSeg::RimEdge(..))), [2; 2]);
-    assert_eq!(over(|s| matches!(s, RoleSeg::CapVertex(..))), [2; 2]);
+    for bored in [false, true] {
+        let part = turned(bored);
+        let end = &part.ends[0];
+        let (doc, profile) = draw(&part.doc, part.node, end, part.held(end, bored)).unwrap();
+        let still = Formula::zero(editor_core::Dimension::Angle);
+        let axis = Pose2Def::moved(SketchAxis::Y, [len(4.0), len(0.0)], still);
+        let coil = Node::Sweep {
+            section: profile.into(),
+            motion: SweepMotion::Screw {
+                stance: ScrewStance::Beside { axis: axis.into() },
+                climb: len(3.0),
+                extent: editor_core::ScrewExtent::Turns(scl(0.5)),
+            },
+        };
+        let (doc, wire) = insert(doc, coil);
+        let ev = run(&doc);
+        // Pappus's, since the climb runs along the section.
+        let (circles, section) = if bored { (2, PI * 0.36) } else { (1, PI) };
+        let (coiled, exact) = (volume(&ev, wire), section * PI * 4.0);
+        assert!(
+            (coiled - exact).abs() < 1e-3 * exact,
+            "{coiled} against {exact}"
+        );
+        let over = |of: fn(&RoleSeg) -> bool| ties(&ev, wire, of);
+        assert_eq!(over(|s| matches!(s, RoleSeg::Lateral(_))), vec![2; circles]);
+        assert_eq!(
+            over(|s| matches!(s, RoleSeg::LateralEdge(_))),
+            vec![2; circles]
+        );
+        assert_eq!(
+            over(|s| matches!(s, RoleSeg::RimEdge(..))),
+            vec![2; 2 * circles]
+        );
+        assert_eq!(
+            over(|s| matches!(s, RoleSeg::CapVertex(..))),
+            vec![2; 2 * circles]
+        );
+    }
 }
 
 /// **What is built on a turned pipe's end joins it**: the elbow that leaves
@@ -600,21 +612,22 @@ fn a_rounded_tops_outline_is_smooth_where_two_bands_meet() {
     }
 }
 
-/// The same outline at every scalar, over a box of the plate's sides and the
-/// uprights' radius.
+/// The same outline at a point, at `Interval` and in the replay. Over a box the
+/// blend under it alone takes minutes, and a filleted box's outline is read
+/// there (`a_profile_holds_its_faces_own_loop`).
 #[test]
-fn a_rounded_tops_outline_reads_alike_at_every_scalar() {
-    let f = filleted_box(1e-12);
-    let ring = loops(&run(&f.doc), f.node, &f.face)[0].1.clone();
-    let (doc, rounded) = insert(f.doc, Node::fillet(f.node, len(0.05), ring));
-    let (doc, _, solid) = whole_raised(&doc, &run(&doc), rounded, &f.face, 0);
-    alike(
-        &doc,
-        |ev| names(ev, solid),
-        |ev| names(ev, solid),
-        |ev| names(ev, solid),
-        |ev| names(ev, solid),
-    );
+fn a_rounded_tops_outline_reads_alike_off_its_points() {
+    let doc = ProfileDoc::empty_derived("own-loop-rounded", Tol::witness());
+    let (doc, plate) = extruded(doc, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
+    let (edges, top) = (uprights(&doc, plate), end_cap(&doc, plate));
+    let (doc, r) = var(doc, "r", 0.3, 1e-12);
+    let (doc, sides) = insert(doc, Node::fillet(plate, r, edges));
+    let ring = loops(&run(&doc), sides, &top)[0].1.clone();
+    let (doc, rounded) = insert(doc, Node::fillet(sides, len(0.05), ring));
+    let (doc, _, solid) = whole_raised(&doc, &run(&doc), rounded, &top, 0);
+    let read = names(&run(&doc), solid);
+    assert_eq!(names(&at_interval(&doc), solid), read);
+    assert_eq!(in_the_replay(&doc, |ev| names(ev, solid)), read);
 }
 
 /// **A corner that another edge ends at says so, by its sides' names**: a
@@ -827,33 +840,35 @@ fn a_loop_whose_first_side_leaves_a_cusp_starts_elsewhere() {
 }
 
 /// **A wall over several sides says them as a set, in name order** (N1): a
-/// loft's arc is cut into parts, each an edge of its end, on one circle. The
-/// loft's two ends are walked opposite ways round the parts, and a wall over
-/// all of them is said alike.
+/// loft's arc is cut into three parts, each an edge of its end, on one
+/// circle. The loft's two ends are walked opposite ways round the parts, so on
+/// one of them the walk is not in name order, and a wall over all of them is
+/// said alike.
 #[test]
 fn a_wall_over_a_lofts_arcs_says_them_in_name_order() {
     let doc = ProfileDoc::empty_derived("own-loop-arcs", Tol::witness());
-    let half_disc = |doc, r: f64| {
+    let flatted = |doc, r: f64| {
         let chain = vec![
-            ProgramStep::Start(len2([0.0, -r])),
-            ProgramStep::Angle(ang(0.0)),
+            ProgramStep::Start(len2([-0.6 * r, -0.8 * r])),
+            ProgramStep::Angle(ang(-0.6f64.atan2(0.8))),
             ProgramStep::ArcTo(ProgramArcData::End {
-                target: ProgramTarget::Point(len2([0.0, r])),
+                target: ProgramTarget::Point(len2([-0.6 * r, 0.8 * r])),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
         ];
         drawn_profile(doc, vec![LoopProgram::Chain(chain).into()])
     };
-    let (doc, low) = half_disc(doc, 2.0);
-    let (doc, high) = half_disc(doc, 1.0);
+    let (doc, low) = flatted(doc, 2.0);
+    let (doc, high) = flatted(doc, 1.0);
     let (doc, loft) = lofted(doc, low, high);
     for (end, r) in [(CapEnd::Start, 2.0), (CapEnd::End, 1.0)] {
         let face = cap(&doc, loft, end);
         let parts = loops(&run(&doc), loft, &face)[0].1.len() - 1;
-        assert!(parts > 1, "the arc is in {parts} parts");
+        assert!(parts > 2, "the arc is in {parts} parts");
         let (doc, _, solid) = whole_raised(&doc, &run(&doc), loft, &face, 0);
         let ev = run(&doc);
-        near(volume(&ev, solid), PI * r * r / 2.0 * 0.25, "half a disc");
+        let area = r * r * (PI - 0.6f64.acos() + 0.48);
+        near(volume(&ev, solid), area * 0.25, "a disc with a flat");
         let runs: Vec<Vec<ProfileEdgeRef>> = (names(&ev, solid).iter())
             .filter(|name| matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]))
             .map(|name| wall_run(name).pieces().to_vec())
