@@ -1,4 +1,4 @@
-//! **A bounded thread-local memo of a pure function**, the one shape
+//! **A bounded memo of a pure function**, the one shape
 //! the certification arithmetic's structural memos share (`carrier_net`'s
 //! span bases, `pcurve_cache`'s rounds, first-reading spans and twin
 //! span hulls, `offset_meters`' span cells cut at a resolution, which
@@ -10,7 +10,10 @@
 //! what a miss computes). It lives in a thread-local, so it needs no
 //! owner threaded through the doors that read it, and an entry left
 //! from another body or document is still that key's value, never
-//! stale.
+//! stale. One whose values outlive the thread that worked them out is a
+//! static that every thread reads ([`read_shared`]): what a mesh reads
+//! again at each edit, `patch_bound`'s sup tables and the speeds of a
+//! projected net's image (`pcurve_cache::speed`).
 //!
 //! **One capacity rule**: a memo has a room, and it is cleared whole
 //! before an entry that would take it past that. The room is a count of
@@ -26,6 +29,7 @@
 use core::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::sync::{Mutex, PoisonError};
 use std::thread::LocalKey;
 
 use geom_core::CertifiedBounds;
@@ -64,6 +68,36 @@ impl<K, V> Memo<K, V> {
     }
 }
 
+impl<K: Eq + Hash, V: Clone> Memo<K, V> {
+    /// The value held at `key`, counted as a hit or a miss.
+    fn hit(&mut self, key: &K) -> Option<V> {
+        let hit = self.map.get(key).cloned();
+        if hit.is_some() {
+            self.counts.0 += 1;
+        } else {
+            self.counts.1 += 1;
+        }
+        hit
+    }
+
+    /// Keeps `value` at `key`, clearing the memo first where it has no
+    /// room for it, and answers what the memo then holds there: a key held
+    /// already is left as it is.
+    fn keep(&mut self, key: K, value: V) -> V {
+        if let Some(held) = self.map.get(&key) {
+            return held.clone();
+        }
+        let weight = (self.weigh)(&key, &value);
+        if self.weight.saturating_add(weight) > self.room {
+            self.map.clear();
+            self.weight = 0;
+        }
+        self.weight = self.weight.saturating_add(weight);
+        self.map.insert(key, value.clone());
+        value
+    }
+}
+
 /// **A key in words**: a pure function's whole input written out, each
 /// list behind its length and each variant behind its tag, so the words
 /// are read back one way and two inputs that differ write two keys. A
@@ -81,6 +115,11 @@ impl Words {
     /// A word that states itself: a tag, or a rule's own key.
     pub(crate) fn word(&mut self, word: u64) {
         self.0.push(word);
+    }
+
+    /// What the key holds in memory.
+    pub(crate) const fn bytes(&self) -> usize {
+        size_of::<Self>() + self.0.capacity() * size_of::<u64>()
     }
 
     /// A count: a degree, a multiplicity, a list's length.
@@ -142,31 +181,30 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
     key: K,
     compute: impl FnOnce() -> V,
 ) -> V {
-    let hit = memo.with(|m| {
-        let mut m = m.borrow_mut();
-        let hit = m.map.get(&key).cloned();
-        if hit.is_some() {
-            m.counts.0 += 1;
-        } else {
-            m.counts.1 += 1;
-        }
-        hit
-    });
+    if let Some(hit) = memo.with(|m| m.borrow_mut().hit(&key)) {
+        return hit;
+    }
+    let value = compute();
+    memo.with(|m| m.borrow_mut().keep(key, value))
+}
+
+/// [`read`] of a memo that every thread shares. The lock is not held
+/// while `compute` runs, so two threads that miss one key at once each
+/// compute its value; the first to finish is kept, and both read it.
+pub(crate) fn read_shared<K: Eq + Hash, V: Clone>(
+    memo: &Mutex<Memo<K, V>>,
+    key: K,
+    compute: impl FnOnce() -> V,
+) -> V {
+    // A panic elsewhere leaves no half-written entry: `compute` runs with
+    // the lock open.
+    let lock = || memo.lock().unwrap_or_else(PoisonError::into_inner);
+    let hit = lock().hit(&key);
     if let Some(hit) = hit {
         return hit;
     }
     let value = compute();
-    memo.with(|m| {
-        let mut m = m.borrow_mut();
-        let weight = (m.weigh)(&key, &value);
-        if m.weight.saturating_add(weight) > m.room {
-            m.map.clear();
-            m.weight = 0;
-        }
-        m.weight = m.weight.saturating_add(weight);
-        m.map.insert(key, value.clone());
-    });
-    value
+    lock().keep(key, value)
 }
 
 /// This thread's hits and misses of `memo` so far.
@@ -194,7 +232,10 @@ pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Memo, Words, counts, read};
+    use std::panic::catch_unwind;
+    use std::sync::{LazyLock, Mutex};
+
+    use super::{Memo, Words, counts, read, read_shared};
 
     /// **A memo holds no more than its room**: values of weight 4
     /// in a room of 10 are held two at a time, the third clearing them,
@@ -222,6 +263,38 @@ mod tests {
         assert_eq!(misses(&[(2, 4), (0, 4)]), 0, "and two are held again");
         assert_eq!(misses(&[(3, 11), (3, 11)]), 1, "a heavy one is held alone");
         assert_eq!(misses(&[(0, 4), (3, 11)]), 2, "until the next");
+    }
+
+    /// **Two that miss one key together read one value**: the first to
+    /// finish is held, and the other is handed it in place of its own. Red
+    /// where a reader keeps what it computed.
+    #[test]
+    fn two_that_miss_a_key_together_read_the_first_value() {
+        static MEMO: LazyLock<Mutex<Memo<u8, u8>>> = LazyLock::new(|| Mutex::new(Memo::new()));
+        let second = read_shared(&MEMO, 1, || {
+            assert_eq!(read_shared(&MEMO, 1, || 5), 5, "the first to finish");
+            6
+        });
+        assert_eq!(second, 5);
+    }
+
+    /// **A panic leaves a shared memo readable**: one in `compute` finds
+    /// the lock open and poisons nothing, and one under the lock poisons it
+    /// and the next read still forms and holds its value. Red where the lock
+    /// is held over `compute`, or where a poisoned one is refused.
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_panic_leaves_a_shared_memo_readable() {
+        static MEMO: LazyLock<Mutex<Memo<u8, u8>>> = LazyLock::new(|| Mutex::new(Memo::new()));
+        assert!(catch_unwind(|| read_shared(&MEMO, 1, || panic!("forming"))).is_err());
+        assert!(!MEMO.is_poisoned(), "the lock is open while it forms");
+        let held = catch_unwind(|| {
+            let _held = MEMO.lock();
+            panic!("holding");
+        });
+        assert!(held.is_err() && MEMO.is_poisoned());
+        assert_eq!(read_shared(&MEMO, 1, || 5), 5, "formed");
+        assert_eq!(read_shared(&MEMO, 1, || 6), 5, "and held");
     }
 
     /// **A list's end is in its key**: one run of numbers cut into two

@@ -2,7 +2,9 @@
 id: an-inline-refuses-where-a-named-source-or-a-placed-copy-is-picked-from
 kind: issue
 title: an inline refuses, as a kernel defect, where a named source reads a pick of the instance, or a piece is picked out of its placed copy
-status: open
+status: closed
+closed: 2027-01-02
+pr: 11500
 opened: 2026-12-29
 priority: P2
 ---
@@ -27,3 +29,12 @@ Both are loud, and neither leaves a changed document.
 
 **Wanted:** the inline carries both, or refuses with a reason and a way on that
 a person can use.
+
+## Closed
+
+An inline carries both, through `MovedReads`
+(`crates/editor-core/src/refactor/moved_reads.rs`). A source is written by a seat
+made for it, which can hold a pick, and keeps its name. A path into the
+instance's part is mapped from wherever it enters, a placed copy among them.
+Tests: `a_chain_of_named_sources_through_a_pick_is_kept_by_an_inline` and
+`a_piece_of_a_placed_copy_is_kept_for_a_cut_and_a_family`.
