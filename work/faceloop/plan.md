@@ -46,8 +46,8 @@ U2's row ("The design") answers what was asked here of the static doors, the
 hole's read, the arc after a smooth joint, the keyed rim, and `Through` an
 edge of the outline. One is left:
 
-1. **Click order** (U3): validation reads the outer loop off containment
-   (`MultipleOuterLoops`, `crates/profile/src/validate.rs`), so the click
+1. **Click order** (U3): validation reads which loops bound a region off
+   containment (`nest`, `crates/profile/src/structure.rs`), so the click
    should need no rule of its own. By reading; U3 checks it.
 
 ## Exit shape
