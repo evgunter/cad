@@ -57,7 +57,8 @@ it where one place of the segment is.
 meridian refuses this at every cut that parts a pole from its wall, level cuts
 and slabs included. `the-egg-and-the-elliptic-prism-meet-the-bar` waits on it.
 
-**This row alone stops an egg's level cut (SPLINEWALL, 2026-12-26).** Measured
+**This is what stops an egg's level cut (SPLINEWALL, 2026-12-26)**, but for one
+pose (`a-level-cut-of-an-egg-low-on-its-wall-refuses-its-rings-description`). Measured
 with `splinewall/pole-turn`, `splinewall/dual-pole` and `splinewall/seam-ring`
 (`171d5690e74`) merged, `f64`, ε 1e-9: the piece clear of a pole refuses
 `ChartSingularityUndecided { Side(V, Low), SplineSide }`. With only that arm
