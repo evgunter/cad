@@ -424,9 +424,6 @@ fn an_elbow_on_a_turned_pipe_is_one_solid_with_it() {
             let members = Bodies::spelled(vec![out(part.node), out(bend)]);
             let (doc, joined) = insert(doc, Node::Union { members });
             let ev = run(&doc);
-            if let Some(e) = ev.node_error(joined) {
-                eprintln!("DBG {angle} {}", e.kind);
-            }
             ev.node_error(joined).is_none().then(|| volume(&ev, joined))
         })
         .collect();
@@ -524,14 +521,15 @@ fn a_tied_wall_is_carried_on_and_never_chosen_between() {
                 .count()
         };
         assert_eq!(halves(&ev), 1, "the bore's two halves are one name");
-        alike(
-            &doc,
-            |ev| rows(ev, node),
-            |ev| rows(ev, node),
-            |ev| rows(ev, node),
-            |ev| rows(ev, node),
-        );
     }
+    let built = [block, filleted, keyed, joined];
+    alike(
+        &doc,
+        |ev| built.map(|node| rows(ev, node)),
+        |ev| built.map(|node| rows(ev, node)),
+        |ev| built.map(|node| rows(ev, node)),
+        |ev| built.map(|node| rows(ev, node)),
+    );
 
     let wall = (table(&ev, block).iter())
         .map(|(name, _)| name.clone())
@@ -790,11 +788,14 @@ fn every_planar_face_of_a_body_lends_its_loops() {
     let (doc, joined) = insert(doc, Node::Union { members: members() });
     let (doc, met) = insert(doc, Node::Intersect { members: members() });
     assert!(every_face_raises("a union", &doc, joined) >= 5);
-    if let Some(e) = run(&doc).node_error(met) {
-        eprintln!("DBG {}", e.kind);
-    }
-    eprintln!("DBG {:?}", planar(&run(&doc), met));
-    assert!(every_face_raises("an intersection", &doc, met) >= 3);
+    // Its two ends. Its flat side is parted by the hole into two faces of one
+    // name.
+    assert_eq!(every_face_raises("an intersection", &doc, met), 2);
+    let parted = |(name, n): &(StableName, usize)| name.kind == EntityKind::Face && *n == 2;
+    assert_eq!(
+        rows(&run(&doc), met).iter().filter(|r| parted(r)).count(),
+        1
+    );
 }
 
 // ---- What names say of an edge.
