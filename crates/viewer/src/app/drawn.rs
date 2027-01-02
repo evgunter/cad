@@ -56,7 +56,7 @@ impl Wait {
 /// **What of a run's progress has gone on for long enough to be told**
 /// ([`GLANCE`]): the run itself, and the node it is in. It holds since when,
 /// and nothing of the run.
-#[derive(Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Telling {
     run: Option<(Generation, f64)>,
     at: Option<(RecipeNodeId, f64)>,

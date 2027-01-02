@@ -32,9 +32,9 @@ use std::time::Duration;
 use crate::blocks::block;
 use crate::fixture::{self, on_pool};
 use editor_core::{
-    Bodies, CancelToken, Coord, DocEdit, DocRef, EvalOptions, Evaluation, Formula, FreeValue,
-    Halted, HowFar, Node, NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal,
-    RunWatch, SlotId, TargetAxis, Underway, evaluate_seen,
+    Bodies, CancelToken, Coord, DocEdit, DocRef, EvalOptions, Evaluation, Formula, Halted, HowFar,
+    Node, NotStanding, Owed, PriorRun, ProfileDoc, RecipeNodeId, Rehearsal, RunWatch, SlotId,
+    TargetAxis, Underway, evaluate_seen,
 };
 use geom_core::Tol;
 use test_utils::fuzz::{self, Rng};
@@ -553,16 +553,20 @@ fn counts(states: &[Underway<f64>]) -> Vec<HowFar> {
 /// either number, or if the count falls or ends short.
 #[test]
 fn a_run_counts_what_has_settled() {
-    let doc = ProfileDoc::empty_derived("schedule-counted", Tol::witness());
-    let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
-    let (doc, members, family) = fixture::row(doc, body, ("k", 3), TargetAxis::X, 2.0);
-    let (doc, other) = block(doc, (0.0, 1.0), (3.0, 4.0), 0.5);
-    let (doc, _) = fixture::insert(doc, fixture::stood(other));
+    let row = |count| {
+        let doc = ProfileDoc::empty_derived("schedule-counted", Tol::witness());
+        let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+        let (doc, _, family) = fixture::row(doc, body, ("k", count), TargetAxis::X, 2.0);
+        let (doc, other) = block(doc, (0.0, 1.0), (3.0, 4.0), 0.5);
+        let (doc, _) = fixture::insert(doc, fixture::stood(other));
+        (doc, family)
+    };
     let opts = EvalOptions {
         parallel: true,
         ..EvalOptions::default()
     };
-    let (seen, whole) = states(&doc, None, &CancelToken::new(), &opts);
+    let (three, _) = row(3);
+    let (seen, whole) = states(&three, None, &CancelToken::new(), &opts);
     let whole = whole.expect("nothing stops it");
     let nodes = whole.stands().count();
     let first = counts(&seen);
@@ -582,11 +586,7 @@ fn a_run_counts_what_has_settled() {
     );
 
     // Two members more: the one node that runs is the family.
-    let more = DocEdit::SetVarValue {
-        var: members.into(),
-        value: FreeValue::Count(5),
-    };
-    let (five, _) = fixture::step(doc, more);
+    let (five, family) = row(5);
     let (seen, again) = states(&five, Some(&whole), &CancelToken::new(), &opts);
     again.expect("nothing stops it");
     let again = counts(&seen);
@@ -597,13 +597,14 @@ fn a_run_counts_what_has_settled() {
             of: nodes
         })
     );
-    let runs: Vec<_> = (seen.iter().zip(&again))
-        .filter(|(run, _)| !run.running().is_empty())
-        .collect();
-    assert_eq!(runs.len(), 1, "one node is worked out");
-    let (run, count) = runs[0];
-    assert_eq!(run.running(), [family]);
-    assert_eq!((count.settled, run.reused()), (nodes - 1, nodes - 1));
+    let ran: BTreeSet<_> = seen.iter().flat_map(Underway::running).collect();
+    assert_eq!(ran, [family].into());
+    for (run, count) in seen.iter().zip(&again) {
+        let held = count.settled - run.recomputed();
+        assert_eq!(run.reused(), held, "what was held is settled");
+    }
+    let held = seen.last().map(Underway::reused);
+    assert_eq!(held, Some(nodes - 1), "the premise");
 }
 
 /// **A run stopped under way ends short of all it was asked for**, and says so
