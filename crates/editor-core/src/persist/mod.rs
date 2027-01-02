@@ -74,7 +74,12 @@
 //! A save is TEXT: an `id: <32 lowercase hex>` header line naming the
 //! document's identity (ASM-1 D-6 — the workspace scan reads it
 //! without parsing the body), then a JSON body `{ "snapshot": <Doc> }`
-//! — the document's current state. (One known hatch, pinned rather
+//! — the document's current state. Beside the snapshot stands `"files"`,
+//! where it names any: each font file that a variable holds, in base64
+//! under the SHA-256 of its bytes, once however many variables hold it.
+//! The snapshot spells a font by its hashes, so its canonical bytes and
+//! its pin do too, and whoever keeps those bytes keeps the files beside
+//! them ([`Version`]). (One known hatch, pinned rather
 //! than closed: serde's derived struct visitor also accepts the field
 //! POSITIONALLY, so a body spelled `[<snapshot>]` loads. No writer
 //! produces it, the loaded document still walks every validator, and

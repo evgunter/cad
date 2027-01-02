@@ -3108,7 +3108,7 @@ mod tests {
                 fault: super::IndexSeatFault::AfterNoIndex,
             },
             SnapshotError::TextIds {
-                var: crate::spoken::SpokenVar::new(VarId::new(1, 1), None),
+                var: crate::spoken::SpokenVar::new(crate::VarId::new(1, 1), None),
                 fault: crate::TextIdFault::Count {
                     characters: 2,
                     given: 1,

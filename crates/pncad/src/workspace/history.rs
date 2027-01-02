@@ -270,7 +270,7 @@ impl HistoryArea {
         })
     }
 
-    /// The bytes of state `pin`, as [`Self::state`] finds them.
+    /// State `pin` as [`Self::state`] finds it.
     ///
     /// # Errors
     ///

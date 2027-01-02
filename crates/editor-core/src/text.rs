@@ -52,21 +52,26 @@ impl Text {
     /// those of the beginning and the end that the two have in common, the
     /// beginning first. A character between them has none, and is minted.
     fn kept_by(&self, chars: &str) -> Vec<Option<CharId>> {
-        let old: Vec<char> = self.chars.chars().collect();
+        let held: Vec<char> = self.chars.chars().collect();
         let new: Vec<char> = chars.chars().collect();
         let same = |pair: &(&char, &char)| pair.0 == pair.1;
-        let start = old.iter().zip(&new).take_while(same).count();
-        let end = (old[start..].iter().rev().zip(new[start..].iter().rev()))
+        let start = held.iter().zip(&new).take_while(same).count();
+        let end = (held[start..].iter().rev().zip(new[start..].iter().rev()))
             .take_while(same)
             .count();
-        let mut kept = vec![None; new.len()];
-        for at in 0..start {
-            kept[at] = self.ids.get(at).copied();
-        }
-        for back in 1..=end {
-            kept[new.len() - back] = self.ids.get(old.len() - back).copied();
-        }
-        kept
+        let old = |at| self.ids.get(at).copied();
+        (0..new.len())
+            .map(|at| {
+                let back = new.len() - at;
+                if at < start {
+                    old(at)
+                } else if back <= end {
+                    old(self.ids.len() - back)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 }
 

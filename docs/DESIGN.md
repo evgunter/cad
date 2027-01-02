@@ -1619,8 +1619,15 @@ runs only readers that this project has published, since anything
 Turing-complete stays out of a document ([recipe]).
 
 A letter's outline is built as the font states it and never fitted
-([surfaces]). *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+([surfaces]).
+
+A document holds texts and fonts. *Not yet*: a sketch that draws one
+(`work/newverbs/a-sketch-holds-text-in-a-font-that-the-document-carries.md`),
+a letter with a curve
+(`work/newverbs/a-letter-of-curves-is-drawn-as-its-font-states-it.md`),
+and a font cut down to the characters asked for
+(`work/newverbs/a-persons-own-font-comes-in-cut-down-to-its-characters.md`):
+a document holds a font whole.
 
 **Threads.** `[variables.threads]` A thread's size refers to a table, and
 the table's numbers stand there and nowhere else in the document. So M6

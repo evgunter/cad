@@ -12389,10 +12389,10 @@ mod tests {
         let held = HeldParts::of(Some(Arc::new(evaluation)));
 
         for (doc_ref, part) in refs.iter().zip(&versions) {
-            let bytes = pncad::document::canonical_bytes(part, tol).expect("serializes");
+            let version = pncad::workspace::version_of(part, tol).expect("serializes");
             assert_eq!(
                 held.version(doc_ref, tol).expect("reads"),
-                Some(bytes),
+                Some(version),
                 "each version the evaluation holds is its own, by pin"
             );
         }

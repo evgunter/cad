@@ -559,9 +559,11 @@ class PersistError(PncadError):
 
     `variant` is the refusing arm's tag — `non_finite`,
     `profile_program`, `distribution`, `display_unit`, `serialize`,
-    `header_id`, `id_mismatch`, `parse`, `unreadable`, `dimension`,
-    `index_before_binders`, `snapshot`, `tolerance_conflict` or
-    `tolerance_invalid`.
+    `header_id`, `id_mismatch`, `file_missing`, `file_unnamed`, `parse`,
+    `unreadable`, `dimension`, `index_before_binders`, `snapshot`,
+    `tolerance_conflict` or `tolerance_invalid`. `file_missing` is a font
+    that the document names and the file does not carry, and
+    `file_unnamed` the other way round.
 
     Four arms wrap a refusal of their own, and its word rides beside
     the carrier's on `inner_variant`: a profile-program fault, a
@@ -3574,7 +3576,8 @@ class Var:
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "pivot",
         "flag", "frame"), a profile's line ("axis_line"), a shape's
-        ("body", "bodies", "profile", "path"), or a space's ("space").
+        ("body", "bodies", "profile", "path"), a space's ("space"), or
+        "text" and "font".
         None for a handle read where the document held no such
         variable."""
     def __eq__(self, other: object) -> bool: ...
