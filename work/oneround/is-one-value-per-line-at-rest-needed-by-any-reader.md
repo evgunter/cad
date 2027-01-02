@@ -43,3 +43,19 @@ Both designers agree it is a defect in what is stored: a seam row lies
 exactly on a domain end. It is not a prerequisite of the corner-readings
 unit, whose extent end reads the corner's joint enclosure. The rounds are on
 `analysis/design-fork/oneround-corner-readings`, round 5.
+
+## A third instance, and what would read it (2026-12-23)
+
+The bar on the donut (`T ∪ P`, mirrored, at `f64`) stores its seam
+meridian twice: one half of the seam at `6.283185307179586`, the other at
+`-2.8e-17`, which placed a turn on is the enclosure
+`[6.283185307179585, 6.283185307179588]`. The walk's cut at a line's near
+bound (`topo::injective::line_cut`) took that enclosure's low bound, so a
+cell stopped an ulp short of the shared edge's own line and named nothing.
+The cut now skips a seam: its face lies on both sides, so the cut has
+nothing to stand on there.
+
+What stays uncovered: an edge that is no seam, stored just below `0`,
+beside another on the same meridian stored at `2π`. The cut would land an
+ulp short of the second in the same way, and the pose would refuse. No
+body measured shows it. One value per line at the mint would close it.

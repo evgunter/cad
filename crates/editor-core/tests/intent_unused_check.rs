@@ -618,7 +618,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions) {
             placed,
             fixture::resolver::in_part(placed, body, CapEnd::Start),
         ),
-        fixture::head_at(base, nowhere),
+        fixture::worn_at(base, nowhere),
     );
     (fixture::constrain_at(doc, placed, mate).0, opts)
 }

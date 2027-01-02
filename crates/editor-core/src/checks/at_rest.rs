@@ -77,7 +77,7 @@ pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_find
 /// What to do about material an operation adds to one piece that reaches
 /// another, or may.
 pub(super) const ADDED_RECOURSE: &str = "Recourse: move one piece clear of the other, or make what \
-     the operation adds smaller: a fillet's radius, a chamfer's distance";
+     the operation adds smaller: a fillet's radius, a chamfer's distance, a draft's angle";
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
@@ -1237,6 +1237,8 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
             MeasureReads::Pair { .. } => doc.var(held.bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
             ),
+            // A claim is over a pair or a count, and never a diameter.
+            MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => {
                 crate::expr::eval_var_count(held.bound, doc.nominal_env())
                     == Ok(i64::from(claim.bound()))
@@ -1244,6 +1246,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
         };
         let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
             MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
                 .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
         };

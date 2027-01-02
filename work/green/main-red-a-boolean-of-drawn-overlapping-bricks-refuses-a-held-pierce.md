@@ -2,8 +2,10 @@
 id: main-red-a-boolean-of-drawn-overlapping-bricks-refuses-a-held-pierce
 kind: issue
 title: main red (fuzz): a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one refuses HeldPierceUnbuilt on an intersect, seed 0x5181d2773b796b45
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
+pr: 11976
 ---
 
 
@@ -22,3 +24,11 @@ same way. On another seed the row passes on main. Not read further.
 
 The draw is a deterministic row beside the fix, and the fuzz passes on its
 seed.
+
+## Closed 2026-12-28 (GREEN, lane C, PR 11976)
+
+Red on this seed since the row was born (BYPIECE PR 11074, `91c4bf7844f`) and on
+main `070f3ba4009`. The draw is a deterministic row, pinned red at every ε:
+`a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one_on_a_found_seed`.
+The fix is BYPIECE's
+`work/bypiece/a-meet-of-drawn-lattice-bricks-refuses-a-held-pierce-outside-the-flush-class.md` (P2).

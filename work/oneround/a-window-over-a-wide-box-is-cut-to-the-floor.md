@@ -37,6 +37,7 @@ PR 11933 ends the walk where a piece's middle is not read clear of the carrier a
 foot is placed inside the face, its ball clear of the boundary: the window may
 hold a point of the face.
 
-**Not closed by that**: a window whose middle is placed outside the face, or
-not placed, over a wide box is still cut to the floor. None has been seen.
-
+**Not closed by that**, and still cut to the floor: a window whose middle is
+inside the face with the boundary reaching its ball, and one whose middle is
+placed outside the face or not placed. Both are
+`a-window-is-halved-to-its-floor-where-the-faces-boundary-reaches-its-middles-ball`.

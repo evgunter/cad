@@ -27,7 +27,8 @@ use crate::coaxial_cones::{ConesCircle, coaxial_cones_circle};
 use crate::extent::ExtentBall;
 use crate::intersect::SectionError;
 use crate::locus::{
-    TangentLocus, TangentLocusError, placed_tangent_line, tangent_locus, touches_as_placed,
+    TangentLocus, TangentLocusError, WallsTouch, placed_tangent_line, tangent_locus,
+    touches_as_placed, walls_touch,
 };
 use crate::pair_section::coaxial::{PlacedParallel, placed_parallels};
 use crate::section_circle::{PlacedCircle, joint_section_circles, leg_circle, section_circle_at};
@@ -220,6 +221,28 @@ impl<T: Real> SharedCurve<'_, T> {
         self.as_printed
     }
 
+    /// The ruling that the walls are tangent along, and whether they cross
+    /// along others, as only two walls of which one is elliptic may.
+    fn ruling(
+        &self,
+        a: &Surface<T>,
+        b: &Surface<T>,
+        reach: ExtentBall<T>,
+        band: Band,
+    ) -> Result<WallsTouch<T>, TangentLocusError>
+    where
+        T: geom::StoresFoot,
+    {
+        let walls = a.section_radii().is_some() && b.section_radii().is_some();
+        if walls && self.kind == CurveKind::EllipticRuling {
+            return walls_touch(a, b, reach, band);
+        }
+        tangent_locus(a, b, reach, band).map(|locus| WallsTouch {
+            locus,
+            crosses: false,
+        })
+    }
+
     /// **The curve where both walls hold it, and how they meet along it**;
     /// `None` where they do not hold it. It is the curve that the reading
     /// certifies, which is [`Self::curve`]'s to within what the reading
@@ -233,8 +256,9 @@ impl<T: Real> SharedCurve<'_, T> {
         T: geom::StoresFoot,
     {
         Ok(match &self.placed {
-            Placed::Ruling(a, b, reach) => match tangent_locus(a, b, *reach, band) {
-                Ok(TangentLocus::Line { line, .. }) => {
+            Placed::Ruling(a, b, reach) => match self.ruling(a, b, *reach, band) {
+                Ok(WallsTouch { locus, crosses }) => {
+                    let TangentLocus::Line { line, .. } = locus;
                     // Two walls may touch along more than the one line that
                     // is stated, which is then no answer of this curve.
                     if self.kind == CurveKind::EllipticRuling
@@ -243,10 +267,7 @@ impl<T: Real> SharedCurve<'_, T> {
                     {
                         return Ok(None);
                     }
-                    // Two sections may touch at one point and cross at
-                    // others where one of them is an ellipse.
-                    let walls = a.section_radii().is_some() && b.section_radii().is_some();
-                    let tag = if walls && self.kind == CurveKind::EllipticRuling {
+                    let tag = if crosses {
                         SharedCurveTag::SidedBeside
                     } else {
                         SharedCurveTag::Sided

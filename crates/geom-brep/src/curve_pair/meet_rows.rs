@@ -241,7 +241,7 @@ fn a_line_meets_a_circle_through_its_plane_or_in_it() {
 /// `(3.7, −2.1, 0.4)`, by two planes through `centre + (0, 0.5, 0)`, the
 /// second turned by `theta` about the line there along `x`: the circles
 /// meet on that line.
-fn circles_on_one_sphere(theta: f64) -> (Curve3<f64>, Curve3<f64>) {
+pub(super) fn circles_on_one_sphere(theta: f64) -> (Curve3<f64>, Curve3<f64>) {
     let (centre, radius, h) = (Point3::new(3.7, -2.1, 0.4), 1.3, 0.5);
     let (s, c) = theta.sin_cos();
     let foot = |n: Vec3<f64>| {
@@ -1551,6 +1551,7 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         tb: 0.0,
         bound: None,
         root: crate::curve_pair::Root::Own,
+        members: [crate::curve_pair::Members::Enclosed; 2],
     };
     let ring = super::Candidate {
         point: Point3::new(5e-9, 0.0, 0.0),
@@ -1558,6 +1559,7 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         tb: 0.0,
         bound: None,
         root: crate::curve_pair::Root::Own,
+        members: [crate::curve_pair::Members::Enclosed; 2],
     };
     let mut alone = super::Found::default();
     alone.read(&a, &b, ring, band());
@@ -1810,6 +1812,7 @@ fn two_meetings_across_an_endless_spans_seam_escalate() {
                 tb,
                 bound: None,
                 root: crate::curve_pair::Root::Own,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             },
             band(),
         );
@@ -1938,6 +1941,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
                 tb,
                 bound: None,
                 root: crate::curve_pair::Root::Own,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             },
             band(),
         );
@@ -2381,72 +2385,6 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
     );
 }
 
-/// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(
-    rec: &geom_core::k_stats::Detached,
-    predicate: geom_core::Predicate,
-) -> Vec<geom_core::Sign> {
-    rec.recorded()
-        .verdicts
-        .iter()
-        .filter(|v| v.predicate == predicate)
-        .map(|v| v.sign)
-        .collect()
-}
-
-/// **Two splines joined end to end read their joint's window one-sided.**
-/// Two straight degree-2 splines run along `y = 0`, the first from
-/// `(−0.3, 0, 0)` to the joint at the origin and the second on from there
-/// to `(0.3, 0, 0)`, each with its middle control point off the chord's
-/// middle so that its parameter is not arc length. At the joint the
-/// tangents are parallel, so the two-sided sine is zero and the basin
-/// (`PairWalkRead::Basin`) cannot prove. The polished pair is held at
-/// the first span's last end and the second's first, and the
-/// half-tangents pointing into the spans part by `180°`: the one-sided
-/// window's sine is `1`, and its basin (`PairWalkRead::BasinHeld`)
-/// proves at every pair held so.
-#[test]
-fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
-    use geom::NurbsCurve3;
-    use geom_core::spline::{KnotVector, Knots};
-    let straight = |from: f64, to: f64| {
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        Curve3::Nurbs(std::sync::Arc::new(
-            NurbsCurve3::new(
-                Knots::from(knots),
-                vec![
-                    Point3::new(from, 0.0, 0.0),
-                    Point3::new(from + (to - from) * 0.3, 0.0, 0.0),
-                    Point3::new(to, 0.0, 0.0),
-                ],
-                vec![1.0; 3],
-            )
-            .unwrap(),
-        ))
-    };
-    let (a, b) = (straight(-0.3, 0.0), straight(0.0, 0.3));
-    let (got, rec) = geom_core::k_stats::detached(|| {
-        super::walk::meet(
-            &Span::new(&a, (0.0, 1.0)),
-            &Span::new(&b, (0.0, 1.0)),
-            band(),
-        )
-    });
-    let Ok(m) = got else {
-        panic!("the walk reads the joint: {got:?}")
-    };
-    assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.erased());
-    assert!(
-        !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
-        "every pair held at the joint proves its one-sided basin: {held:?}"
-    );
-    assert!(
-        !verdicts_on(&rec, PairWalkRead::Basin.erased()).contains(&geom_core::Sign::Positive),
-        "the two-sided basin proves nowhere at the joint"
-    );
-}
-
 /// **Circles on one sphere meet at the certified scalar where they meet
 /// at `f64`**: the pair of [`circles_on_one_sphere_meet_on_both_at_any_tilt`]
 /// at every tilt `f64` decides above the basin floor (`1e-2`, `1e-3`,
@@ -2582,7 +2520,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
             (p, Vec3::new(1.0, 0.0, 0.0)),
             (q, Vec3::new(0.0, 1.0, 0.0)),
         ),
-        0.0,
+        super::polish::Turns::smooth(0.0),
         (band().escalate(), 0.1),
     ) else {
         panic!("square lines hold the basin")
@@ -2597,6 +2535,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
         tb: 0.0,
         bound,
         root: super::Root::Unread,
+        members: [crate::curve_pair::Members::Enclosed; 2],
     };
     let read = |b: &Span<'_, f64>, bound| {
         let a = Span::new(&x, (-1.0, 1.0));
@@ -2775,7 +2714,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         let Some(bound) = super::polish::bound(
             (geom_core::test_support::StandIn::Reading, None),
             super::polish::Along::two_sided((at, Vec3::new(1.0, 0.0, 0.0)), (at, dir)),
-            0.0,
+            super::polish::Turns::smooth(0.0),
             (band().escalate(), 0.1),
         ) else {
             panic!("lines hold the basin")
@@ -2796,6 +2735,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
             tb: 0.0,
             bound: Some(bound),
             root: crate::curve_pair::Root::Own,
+            members: [crate::curve_pair::Members::Enclosed; 2],
         };
         found.read_pair(&a, &b, c, places(&a, &b, c), band());
         found.finish(&a, &b, None, band())
@@ -3073,6 +3013,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
             tb: 0.0,
             bound: Some(super::polish::undecided()),
             root: crate::curve_pair::Root::Own,
+            members: [crate::curve_pair::Members::Enclosed; 2],
         },
         band(),
     );

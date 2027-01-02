@@ -152,5 +152,42 @@ Each builds at `f64` at the box's ends and middle and certifies in one leaf at
 | 0.3 | `(3+s, 2)`, `(2, 3)` | `Gate::LineSpan`, two |
 
 The arc typed by its centre waits on it too, once its radius is signed
-(`work/boxfinish/a-radius-typed-with-a-tolerance-refuses-its-arc-over-a-millimetre.md`):
+(`work/boxwidth/a-radius-typed-with-a-tolerance-refuses-its-arc-over-a-millimetre.md`):
 `Gate::ArcSpan`, ± 1.3e-5 m.
+
+## Half of the rounded shapes that a person types to 0.01 mm wait on it (2026-12-27, ONEROUND)
+
+Main at ε = 1e-9. 20,000 rounded rectangles and 20,000 slots at each rounding:
+radii 0.5 mm to 100 mm (log-uniform, to 0.1 µm), sides up to 300 mm longer than
+the corners need, turned by a random angle, every point rounded. Each is drawn as
+a path and validated. **The share that the pair pass refuses:**
+
+| the arcs are given by | rounded rectangle, 0.01 mm | 0.001 mm | slot, 0.01 mm | 0.001 mm |
+|---|---|---|---|---|
+| a bulge | 50% | 0.1% | 25% | 0 |
+| a bulge to 4 decimals | 52% | 0.1% | not drawn | not drawn |
+| three points | 86% | 14% | 55% | 0.2% |
+| centre and ends | 2% | under 0.1% | 2% | under 0.1% |
+| the tangent arc (`tangent`, `arc_to(End)`) | 64% | 1.7% | 39% | under 0.1% |
+| `fillet` on the rounded corners | 0 | 0 | not drawn | not drawn |
+
+Centre and ends come so low because nine in ten are refused earlier
+([`a-centre-typed-in-rounded-decimals-contradicts-its-arcs-ends`](a-centre-typed-in-rounded-decimals-contradicts-its-arcs-ends.md)).
+Along the axes, a rounded rectangle whose arcs are given by three points is refused
+here 51% of the time at 0.01 mm and 9% at 0.001 mm.
+
+**The refusal's words:**
+
+> between loop 0 segment 0 and loop 0 segment 1, whether a line and a circle
+> cross, touch or miss is undecided: margin 1.0325052982734784e-9 lies inside the
+> ambiguity band (1e-9, 1e-8). Recourse: move the geometry, or, if this size is
+> intended, tighten the tolerance below 1.032e-10 m — near-tangency: a path's
+> "fillet corner" (`fillet`) computes and constructs an exact tangency (a
+> constructed tangency is verified)
+
+**What decides it is the depth of the lobe between the two curves**, `r·θ²/2` at a
+joint `θ` off smooth. Of about 318,000 profiles that the path door built, one with
+such a lobe between ε and 10ε at some joint was refused every time, and one with
+none was accepted, but for 3. Points good to 5 µm put it there at radii of about
+1 mm to 12 mm. The two share the corner exactly, and their other crossing lies
+microns past it, where either answer is definite.
