@@ -113,7 +113,9 @@ no width of it can reach a second.
 ## The claims
 
 1. **The same bracket: broken**, by M1 and m2. Held for every search that the suites I ran ask for:
-   @@SUITES@@
+25,056 searches and no difference, 1,534,043 reads before and 606,906 now. They are `geom`'s library
+   and `profile`'s, whole, and 487 of the 1,229 rows of
+   `geom-brep`'s library on curve pairs, sections, feet and certificates, which I stopped there for time.
    At `Sym<Interval>`, 300 draws: 92 the same root, 205 the same refusal, 3 differ (one lost, one
    another foot, one another refusal), all on splines whose parameters are about 1e6.
 2. **The three ways are all, each at the stated cost: broken on the costs** (m2). I built the first two. I did
@@ -186,7 +188,10 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8. The first two matter most.
 - Both searches side by side at `Interval` (136,000 draws in the table, and 3,000 before them) and `Sym<Interval>` (300), `one_foot/review_q3.rs`; an `f64` model of both (`review/*.py`).
 - One file of public doors built at base and head: 123 readings.
 - 16 mutants against `one_foot`'s rows, and two of them against all of `geom`'s library.
-- @@RAN@@
+- `geom`'s and `profile`'s library tests, and 487 rows of `geom-brep`'s, with both searches compared at each one.
+  All pass but `curve_pair::arc_held_rows::two_arc_held_ellipses_through_one_point_meet`, of the slow set. It is
+  red for another reason: its 243 brackets are the same by both searches, it is as red with the old start, and
+  main has a row for it, `main-red-two-arc-held-ellipses-refuse-a-pose-their-list-does-not-hold`.
 - A `probe` build for the K sink.
 
 Not run: the drives of the body's table, `geom`'s integration tests, `sweep`, `topo`, `editor-core`, any slow
