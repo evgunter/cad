@@ -16,10 +16,10 @@ use editor_core::pose::{PoseDef, RoleRead};
 use editor_core::{
     AssertionRelation, BodyRead, CapEnd, Claim, Coord, Dimension, DimensionError, EditError,
     EntityKind, Formula, FreeVar, LoopProgram, Mate, MateSense, MeasurePrimitive, Node, Operand,
-    Placed, Pose2Def, ProfileDoc, ProfileProgram, ProfileVertexRef, ProgramStep, ProgramTarget,
-    RecipeNodeId, Recorded, Recording, RegionRef, RoleSeg, ScrewExtent, ScrewStance, Sensed,
-    SketchAxis, StableName, StepId, SweepMotion, ThreadLength, UnitSym, VarDecl, VarName, VarRef,
-    band_rim,
+    Placed, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramStep,
+    ProgramTarget, RecipeNodeId, Recorded, Recording, RegionRef, RoleSeg, ScrewExtent, ScrewStance,
+    Sensed, SketchAxis, StableName, StepId, SweepMotion, ThreadLength, UnitSym, VarDecl, VarName,
+    VarRef, band, band_rim,
 };
 use geom_core::Tol;
 
@@ -30,6 +30,10 @@ pub const DEPTH: f64 = 0.541_265_877_365_274;
 /// How far past the face that it starts at the thread's own solid stands,
 /// in pitches, so that no face of it lies in that face.
 const PAST: f64 = 0.6;
+
+/// How far from its axis a die reaches, in diameters of the size: past the
+/// widest shank that the size can be cut on.
+const RING: f64 = 0.6;
 
 /// **What a thread is cut in.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -223,7 +227,7 @@ impl Cutting<'_> {
     /// its zero, the point of its axis that meets the shank's end.
     fn die(&mut self) -> Result<(RecipeNodeId, Operand), EditError> {
         let wide = Sum {
-            diameters: PAST,
+            diameters: RING,
             ..NONE
         };
         let (foot, top) = (
@@ -264,9 +268,20 @@ impl Cutting<'_> {
             },
         )?;
         let die = self.subtract(Operand::output(ring, 0), inside)?;
-        let corner = self.corner(drawn, 2);
-        let rim = Operand::select(die, vec![band_rim(ring, corner)]);
-        let zero = self.slid(pose(PoseDef::Pivot { of: rim }), -PAST)?;
+        // The leg into the last corner draws the ring's top, and starts at
+        // its outer rim.
+        let (step, role, member) = (self.step(drawn, 3), editor_core::PieceRole::Leg, Vec::new());
+        let rim = ProfileVertexRef::Piece {
+            step,
+            role: role.clone(),
+            member: member.clone(),
+        };
+        let top = ProfileEdgeRef::Piece { step, role, member };
+        let of = |name| Operand::select(die, vec![name]);
+        let axis = pose(PoseDef::Axis {
+            of: of(band_rim(ring, rim)),
+        });
+        let zero = self.slid(centre(of(band(ring, top)), axis), -PAST)?;
         Ok((die, zero))
     }
 
@@ -314,22 +329,13 @@ impl Cutting<'_> {
         }))
     }
 
-    /// The step `at` of the one loop or chain that `drawn` draws.
+    /// The step `at` of the one loop or chain that the node `drawn` draws.
     fn step(&self, drawn: RecipeNodeId, at: usize) -> StepId {
         let Some(Node::Profile(program) | Node::Path(program)) = self.action.doc().node(drawn)
         else {
             unreachable!("the outline drawn above")
         };
         program.ids[0][at]
-    }
-
-    /// The start of the step `at` of the one loop that `profile` draws.
-    fn corner(&self, profile: RecipeNodeId, at: usize) -> ProfileVertexRef {
-        ProfileVertexRef::Piece {
-            step: self.step(profile, at),
-            role: editor_core::PieceRole::Leg,
-            member: Vec::new(),
-        }
     }
 
     /// A copy of the first output of `of` in the space of `beside`.

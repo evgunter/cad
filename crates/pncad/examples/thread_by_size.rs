@@ -14,9 +14,9 @@ use std::f64::consts::PI;
 use std::time::Instant;
 
 use pncad::document::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, LoopProgram, Node, Operand,
-    ProfileDoc, ProfileProgram, RecipeNodeId, ThreadName, ThreadSize, ThreadTable, ValuePayload,
-    VarDecl, VarName, evaluate, parse_formula,
+    BooleanValue, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, LoopProgram,
+    Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, ThreadName, ThreadSize, ThreadTable,
+    ValuePayload, VarDecl, VarName, evaluate, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -131,11 +131,15 @@ fn threaded(of: Threading, cap: CapEnd, length: f64) -> Threaded {
     thread(&doc, &cut, Tol::witness()).unwrap_or_else(|e| panic!("the thread is written: {e}"))
 }
 
-/// The area of a thread cut square to its axis, `crest` its outer radius.
-fn area(crest: f64, pitch: f64) -> f64 {
+/// The area of a thread cut square to its axis, `crest` its outer radius,
+/// together with a bar of radius `core` about the same axis: `core` stands
+/// in for whatever of the thread is nearer the axis.
+fn area(crest: f64, pitch: f64, core: f64) -> f64 {
     let root = crest - DEPTH * pitch;
-    let flanks = (crest * crest + crest * root + root * root) / 3.0 * 0.625;
-    PI * (crest * crest / 8.0 + root * root / 4.0 + flanks)
+    let least = root.max(core);
+    let flank = 0.625 * (crest - least) / (crest - root);
+    let mean = (crest * crest + crest * least + least * least) / 3.0;
+    PI * (crest * crest / 8.0 + mean * flank + least * least * (0.875 - flank))
 }
 
 /// Builds `doc` over `prior`'s results and says what came of it, `want` in
@@ -166,8 +170,8 @@ fn report(
         }
         return ev;
     };
-    let ValuePayload::Body(body) = &value.payload else {
-        panic!("a body")
+    let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+        panic!("a cut body")
     };
     let fine = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.0e-6))
         .within(pncad::topo::Budget::readings(65_536.0));
@@ -186,8 +190,8 @@ fn main() {
     let length: f64 = std::env::args()
         .nth(1)
         .map_or(3.0, |a| a.parse().expect("a length in mm"));
-    let shank = |d: f64, p: f64| (PI * d * d / 4.0 + area((d - FIT) / 2.0, p)) * length;
-    let hole = |d: f64, p: f64| (4.0 * d * d - area((d + FIT) / 2.0, p)) * length;
+    let shank = |d: f64, p: f64| (PI * d * d / 4.0 + area((d - FIT) / 2.0, p, 0.0)) * length;
+    let hole = |d: f64, p: f64| (4.0 * d * d - area((d + FIT) / 2.0, p, (d - p) / 2.0)) * length;
     for (of, want) in [
         (Threading::Shank, &shank as &dyn Fn(f64, f64) -> f64),
         (Threading::Hole, &hole),

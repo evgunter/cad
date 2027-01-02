@@ -9817,3 +9817,136 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         "a run out of the caller's budget answers no clearance"
     );
 }
+
+/// **`pncad::thread` cuts a thread from a size in one call.** What it
+/// writes is checked here; `examples/thread_by_size.rs` measures threads
+/// from either end beside their exact volumes.
+mod a_thread_is_cut_from_its_size {
+    use pncad::document::{
+        AssertionVerdict, CancelToken, Dimension, DocEdit, EvalOptions, Formula, LoopProgram, Node,
+        Operand, ProfileDoc, ProfileProgram, RecipeNodeId, ThreadName, ThreadSize, ThreadTable,
+        ValuePayload, VarDecl, VarName, evaluate, parse_formula,
+    };
+    use pncad::prelude::StableName;
+    use pncad::select::{CapEnd, EntityKind, PieceRole, ProfileEdgeRef, RegionRef, RoleSeg};
+    use pncad::thread::{Thread, Threaded, Threading, thread};
+    use pncad::tolerance::Tol;
+
+    fn f(text: &str) -> Formula {
+        parse_formula(text, &std::collections::BTreeMap::new()).expect("a formula")
+    }
+
+    fn size(name: &str) -> VarDecl {
+        let name = ThreadName::new(name).expect("a name");
+        VarDecl::size(VarName::from_static("threads"), ThreadSize::Row(name))
+    }
+
+    /// A bar 12 mm long and `across` wide in a document whose `screw` is an
+    /// M6, and the thread to cut in its far end.
+    fn stud(across: &str) -> (ProfileDoc, RecipeNodeId, Thread) {
+        let tol = Tol::witness();
+        let mut doc = ProfileDoc::empty_derived("stud", tol);
+        let table = VarDecl::Threads(ThreadTable::iso_metric_coarse());
+        for (name, def) in [("threads", table), ("screw", size("M6"))] {
+            let name = VarName::from_static(name);
+            doc = super::applied(&doc, DocEdit::DeclareVar { name, def }).doc;
+        }
+        let centre = [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ];
+        let radius = f(&format!("({across}) / 2"));
+        let (doc, round) = super::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Circle { centre, radius }.into()],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let (doc, bar) = super::insert(
+            doc,
+            Node::Extrude {
+                profile: round.into(),
+                distance: f("12 mm"),
+                slide: pncad::document::straight(),
+            },
+        );
+        let Some(Node::Profile(drawn)) = doc.node(round) else {
+            panic!("a profile")
+        };
+        let step = drawn.ids[0][0];
+        let piece = ProfileEdgeRef::Piece {
+            step,
+            role: PieceRole::Piece(0),
+            member: Vec::new(),
+        };
+        let region = RegionRef::Drawn {
+            step,
+            member: Vec::new(),
+        };
+        let name = |kind, seg| StableName {
+            kind,
+            node: bar,
+            path: vec![seg],
+        };
+        let cut = Thread {
+            body: Operand::from(bar),
+            of: Threading::Shank,
+            end: name(EntityKind::Face, RoleSeg::Cap(CapEnd::End, region)),
+            rim: name(
+                EntityKind::Edge,
+                RoleSeg::RimEdge(CapEnd::End, piece.into()),
+            ),
+            size: VarName::from_static("screw").into(),
+            length: f("3 mm"),
+            fit: f("0.05 mm"),
+        };
+        (doc, bar, cut)
+    }
+
+    fn held(doc: &ProfileDoc, cut: &Threaded) -> [bool; 2] {
+        let (cancel, options) = (CancelToken::new(), EvalOptions::default());
+        let ev = evaluate::<f64, _>(doc, None, &cancel, &options, Tol::witness());
+        let ev = ev.unwrap_or_else(|_| panic!("nothing stops it"));
+        cut.checks.map(|check| {
+            let value = ev.value(check).expect("a check is read");
+            matches!(
+                value.payload,
+                ValuePayload::Assertion(AssertionVerdict::Holds { .. })
+            )
+        })
+    }
+
+    /// The length and the fit are each written once, under the size's name,
+    /// and one that is a variable already is read as it is.
+    #[test]
+    fn the_length_and_the_fit_are_variables() {
+        let (doc, _, cut) = stud("screw.diameter");
+        let first = thread(&doc, &cut, Tol::witness()).expect("a thread");
+        let doc = first.recorded.doc;
+        let named = |name: &str| doc.var_named(name).is_some();
+        assert!(named("screw_length") && named("screw_fit"));
+        let again = Thread {
+            body: first.body.into(),
+            length: f("screw_length"),
+            fit: f("screw_fit"),
+            ..cut
+        };
+        let second = thread(&doc, &again, Tol::witness()).expect("a thread");
+        let doc = second.recorded.doc;
+        assert!(doc.var_named("screw_length_2").is_none());
+        assert!(doc.var_named("screw_fit_2").is_none());
+    }
+
+    /// A size that is no thread's size refuses the whole call.
+    #[test]
+    fn a_table_is_no_size() {
+        let (doc, _, cut) = stud("screw.diameter");
+        let cut = Thread {
+            size: VarName::from_static("threads").into(),
+            ..cut
+        };
+        assert!(thread(&doc, &cut, Tol::witness()).is_err());
+    }
+}
