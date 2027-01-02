@@ -10453,13 +10453,17 @@ fn riding_edges<T: Decide>([a, b]: [&Body<T>; 2], settled: &[SettledPair]) -> Ve
 /// edges writes no row: two arcs leaving a vertex along one tangent
 /// need not coincide.
 ///
-/// **A touch that one end reads and the other does not is no row.** A
-/// solid may have several vertices at an end's point, and each pair reads
-/// the material about the line by one of them: where a face of another
-/// holds the line, that end misses it. The two ends then part, and
-/// neither says which has the whole. *Not yet*: a touch left out that is
-/// real is refused at the finish only where the two edges are of one solid
-/// of the result. Between two solids no reader asks for it
+/// **A touch that either end reads is a row.** A solid may have several
+/// vertices at an end's point, and each pair reads the material about the
+/// line by one of them: where a face of another holds the line, that end
+/// misses it, and the two ends part. The two edges are on one line between
+/// the same two points whichever end read the material right, so the row
+/// states where they touch, and the two sides of it are read again where it
+/// is confirmed: a touch that is none goes with the edge that the operation
+/// drops, or refuses there
+/// (`the_gate_confirms_every_record::a_touch_of_two_solids_whose_materials_overlap_refuses`).
+/// A touch with no row between two solids of the result is asked by no
+/// reader
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
 ///
 /// # Errors
@@ -10508,14 +10512,11 @@ fn touch_rows<T: Real>(
     }
     read.into_iter()
         .filter(|(_, ends)| ends.iter().any(|&(_, touch)| touch))
-        .filter_map(|(pair, ends)| match ends[..] {
-            [(here, true), (there, true)] => {
-                Some(Ok(Cited::new(pair, vv[here].cites.union(vv[there].cites))))
-            }
-            [_, _] => None,
-            _ => Some(Err(BooleanError::ClassificationInvariant {
+        .map(|(pair, ends)| match ends[..] {
+            [(here, _), (there, _)] => Ok(Cited::new(pair, vv[here].cites.union(vv[there].cites))),
+            _ => Err(BooleanError::ClassificationInvariant {
                 what: "two edges touching along a line are read at other than their two ends",
-            })),
+            }),
         })
         .collect()
 }

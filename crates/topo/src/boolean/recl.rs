@@ -987,7 +987,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         // folded, but blind to its other edges' wedges, and to the faces
         // of another vertex of its own at the point: a touch's other end
         // may be a pair that holds more or less (`touch_rows` takes it
-        // only where both ends read it), and where another edge's
+        // where either end reads it), and where another edge's
         // wedge swallows an edge, the carry drops it (`ops::Descendants`).
         let mut meet = |aw: Wedge, bw: Wedge, faces: [&[Folded<T>]; 2], fallback| {
             let (read, flanks) = resolve_edge_edge(
@@ -2334,8 +2334,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     // that face are read by where the other's edge is at another vertex
     // ([`resolve_edge_sector`]), so a run along the line has one flanker
     // at both its ends. The two solids decide apart, so the record is the
-    // pair of their two flankers whether or not `pair_search` met that pair (two coplanar
-    // flankers touching along the edge are never a record of their own).
+    // pair of their two flankers whether or not `pair_search` met that pair
+    // (two coplanar flankers touching along the edge are never a record of
+    // their own).
     let pick = |own: &Crossing<T>, other: &Crossing<T>| {
         let codes = own.lie.map(|m| side_of(m.inside));
         let on_face = own.lie.map(|m| {

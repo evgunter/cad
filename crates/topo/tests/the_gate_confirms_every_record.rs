@@ -113,6 +113,66 @@ fn a_record_of_two_faces_that_meet_at_an_edge_alone_is_stale() {
     );
 }
 
+/// **A record of two solids' edges on one line never vouches for the sides**:
+/// three prisms, each with an edge on the upright line through the origin, the
+/// quarter `x, y < 0` beside one across the line, one that crosses it and one
+/// inside it. The edges and their ends are recorded as touching. The first pair
+/// finishes, and the other two refuse, the materials on the line read again.
+/// Red where a row that the reduction reads wrongly
+/// (`boolean::touch_rows`) is confirmed by where its edges lie.
+#[test]
+fn a_touch_of_two_solids_whose_materials_overlap_refuses() {
+    let quarter = [(0.0, 0.0), (-1.0, 0.0), (0.0, -1.0)];
+    let upright = |corners: &[(f64, f64)]| common::prism_z::<f64>(corners, 0.0, 1.0, tol()).body;
+    for (what, other, apart) in [
+        ("across", [(0.0, 0.0), (1.0, 0.25), (0.25, 1.0)], true),
+        ("crossing", [(0.0, 0.0), (-1.0, -0.5), (1.0, -1.0)], false),
+        ("inside", [(0.0, 0.0), (-0.5, -0.25), (-0.25, -0.5)], false),
+    ] {
+        let mut two = upright(&quarter);
+        topo::graft_disjoint_all_keyed(&mut two, &upright(&other)).unwrap();
+        let points: std::collections::BTreeMap<_, _> = two.vertex_points().collect();
+        let height = |v| (points[&v].x == 0.0 && points[&v].y == 0.0).then(|| points[&v].z);
+        let ends = |z: f64| {
+            points
+                .keys()
+                .copied()
+                .filter(move |&v| height(v) == Some(z))
+        };
+        let upright = two.edges().map(|(e, _)| e).filter(|&e| {
+            let (from, to) = two.edge_vertices(e).unwrap();
+            height(from).is_some() && height(to).is_some()
+        });
+        let record = [
+            upright.map(Cell::Edge).collect::<Vec<_>>(),
+            ends(0.0).map(Cell::Vertex).collect(),
+            ends(1.0).map(Cell::Vertex).collect(),
+        ]
+        .map(|cells| {
+            let [x, y] = cells[..] else {
+                panic!("{what}: one cell of each solid, not {cells:?}")
+            };
+            Cited::new(Contact::new(&two, x, y).unwrap(), Cites::decided(0))
+        });
+        let got = finish(
+            Built::of(two.clone()).recording(record.into_iter().collect()),
+            tol(),
+        );
+        let refused = match &got {
+            Ok(_) => None,
+            Err(findings) => Some(findings.as_slice()),
+        };
+        let overlap = matches!(
+            refused,
+            Some([ValidationError::CoincidentWedgesOverlap { .. }])
+        );
+        assert!(
+            if apart { got.is_ok() } else { overlap },
+            "{what}: {refused:?}"
+        );
+    }
+}
+
 /// An arrival holding a record of two faces that do not meet: the
 /// `⊔`'s gate reads what its arrivals carried in, and refuses it. Red on
 /// a gate that holds every carried record and reports the contradiction

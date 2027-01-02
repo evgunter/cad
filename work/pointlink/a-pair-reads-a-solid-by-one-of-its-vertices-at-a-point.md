@@ -25,27 +25,20 @@ wedge's vertex and the box's. The wedge's pair reads `b`'s two faces outside
 `a`, and both are inside it. Where the line's other end has one vertex, it reads
 them inside.
 
-**What becomes of it.**
+**What becomes of it.** `touch_rows` (`crates/topo/src/boolean/mod.rs`) takes a
+touch of two edges where either end reads it, since it cannot tell which end has
+the whole. So a true touch is always on record, and a false one can be: the carry
+drops it with the edge that goes, and the finish refuses it where both edges stay
+(`the_gate_confirms_every_record::a_touch_of_two_solids_whose_materials_overlap_refuses`).
 
-- `touch_rows` (`crates/topo/src/boolean/mod.rs`) takes a touch of two edges only
-  where both ends read it, since it cannot tell which end has the whole. So a
-  true touch that one end misses has no row of its own.
-- **Nothing behind it catches a true touch left out between two solids of the
-  result.** The finish raises an unrecorded meeting inside one solid only
-  (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`).
-  By run, with every touch row left out on purpose: two unions refuse
-  `ResultInvalid`, and the union of a box, a wedge with its edge on the box's bottom
-  and a prism with an edge along the wedge's builds, at the right volume, with the two
-  edges on one line for 1/16 and no record.
-- With the rule as it is, none is known. Of 7,200 drawn operations 125 leave a touch
-  out, and every body built has a record of each two edges on one line and of each edge
-  inside a face
-  (`a_boolean_where_a_face_touches_itself::a_solid_drawn_along_a_line_that_a_face_holds_builds_right_or_refuses`).
-  No argument says that it holds beyond that family.
-- Where both ends miss the same face they agree on a touch that is none. The
-  carry drops it with the face that goes.
+Of 7,200 drawn operations
+(`a-solid-along-a-line-that-a-face-holds-refuses-at-most-poses`) the two ends part in
+125. In 78 no two edges of the result are on the line, and in 41 each two that are
+have a record: all 119 build and are right. The other 6, all `a − b` with a wall of `a`
+at an end, refuse `EdgeInFace`, `Unplaced`: they build and are right with the row
+left out.
 
 **What to do**: read a solid's faces about a line from every vertex that it has
 at the point, once the point's vertices are gathered
-(`pair-stars-join-a-points-vertices-by-chains-of-pairs`). `touch_rows` then asks
-for one answer from the two ends again.
+(`pair-stars-join-a-points-vertices-by-chains-of-pairs`). The two ends then give one
+answer, `touch_rows` asks for that, and the 6 build.

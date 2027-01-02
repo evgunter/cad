@@ -370,3 +370,15 @@ census's in-solid sweeps go in
 Of the variants measured above, (ii) and (ii′) count only in-solid
 findings, so their movers are no longer this row's. What is left here is
 the meeting between two solids, which (ii) exempts.
+
+## A touch that an operation drops is silent (2027-01-02)
+
+By run, with every edge-edge row of the
+reduction (`boolean::touch_rows`) left out on purpose. `a` is a box with a wedge
+under it, the wedge's top edge on the box's bottom, and `b` a prism with an edge
+along the wedge's. `a ∪ b` builds at the right volume: three solids, two edges of
+two of them on one line over 1/16, and no record of it. With the rows it holds the
+record. Two other unions, whose edges are of one solid, refuse `ResultInvalid`.
+
+Nothing on main leaves such a row out, as far as known. It says that an operation
+which loses one is caught by no reader, where the two edges are of two solids.

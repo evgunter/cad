@@ -6871,6 +6871,8 @@ failure-output = "immediate-final"
 #    2.1 s  topo boolean::pinch::rows::an_overlap_is_where_both_faces_are (hosted gate, alone)
 #    0.26 s  sweep::all a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap (hosted gate, alone)
 #    0.5 s  sweep::all a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses (hosted probe, beside others)
+#    8 s  sweep::all a_boolean_where_a_face_touches_itself::a_solid_drawn_along_a_line_that_a_face_holds_builds_right_or_refuses (a shared box, opt 1, beside others)
+#    5 s  sweep::all a_boolean_where_a_face_touches_itself::a_solid_along_a_line_that_a_face_holds_builds (the same)
 #    0.5 s  sweep::all a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike (the same)
 #    0.29 s  sweep::all a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it (hosted gate, alone)
 #    0.28 s  sweep::all a_face_is_one_region::a_bridged_rod_parts_the_bridges_underside (hosted gate, alone)
@@ -7069,6 +7071,8 @@ not (
   (binary_id(topo) & test(=boolean::pinch::rows::an_overlap_is_where_both_faces_are)) |
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap)) |
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses)) |
+  (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_solid_drawn_along_a_line_that_a_face_holds_builds_right_or_refuses)) |
+  (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_solid_along_a_line_that_a_face_holds_builds)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_bridged_rod_parts_the_bridges_underside)) |
