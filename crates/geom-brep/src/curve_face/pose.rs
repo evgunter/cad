@@ -2883,7 +2883,7 @@ fn lane<T: ScalarLanes>(
     match lane_first_as(EdgeFacePose::SecondHarmonic, h, band) {
         Ok(Some(first)) => {
             let turn = || first_harmonic(span, on, conic, first, cone, surface, band);
-            if matches!(surface, geom::Surface::Cone(_)) {
+            if cone.is_some() {
                 lies_past_the_gap(span, surface, band, turn)
             } else {
                 turn()
@@ -2896,7 +2896,7 @@ fn lane<T: ScalarLanes>(
     }
 }
 
-/// **`turn`'s reading of a conic's whole turn on a cone, or the span's own
+/// **`turn`'s reading of a conic's whole turn on a cone or a spheroid, or the span's own
 /// where that is in the gap** ([`first_harmonic`]): a turn whose constant or
 /// whose extreme the band does not settle says nothing of a span that keeps
 /// off that extreme, so the within-band reader is asked about the span.
@@ -3046,7 +3046,7 @@ pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
 ///   the reader, or falling through to the extremes, which decide the
 ///   same carrier; a meter it reads that refuses is the pose's refusal
 ///   once the reader has excluded `Lies`;
-///   on a cone a constant in its gap, and an extreme in the next rung, is
+///   on a cone or a spheroid a constant in its gap, and an extreme in the next rung, is
 ///   refused once the reader has excluded `Lies` too ([`lies_past_the_gap`]);
 /// - **extremes** (`EdgeFacePose::Extreme`), each the interval its
 ///   noise spans: one definitely past zero on the far side is `Apart`,
