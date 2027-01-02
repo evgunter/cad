@@ -1862,6 +1862,7 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
         let (q, tangent) = c.carrier().ders1(t);
         // Whether it is run back, or `None` for a crossing beside the edge.
         let way = || -> Result<Result<Option<bool>, SectionVerdict>, Indeterminate> {
+            // question-mark: not-a-search — as the one below: it ends this component's own reading.
             let Some(now) = turn_about(pair, (q, tangent), band)? else {
                 return Ok(Err(SectionVerdict::Tangent));
             };

@@ -7571,7 +7571,7 @@ pub(crate) fn end_derived<T: Decide + geom::StoresFoot>(
         impl Fn(EdgeKey, Option<geom_brep::ExtentBall<T>>) -> Result<EdgePlan<T>, ReplaceFaceError<T>>,
     ),
     (band, tol): (Band, Tol),
-    spline_foot: Option<impl geom_brep::SplineFootOf<T> + Copy>,
+    spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<(), ReplaceFaceError<T>> {
     if let Some(refused) = plan.refused.take() {
         return Err(refused);
@@ -7700,7 +7700,6 @@ fn held<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<Held, ReplaceFaceEr
         return Ok(Held::Whole);
     };
     let reach = its_own_reach(plan)?;
-    // question-mark: not-a-search — one reading, and a wider ball's answers where it does not.
     let inside = geom_core::k_stats::step(
         "an edge not shown inside its ball is read again over a wider one, which is asked",
         || stands_inside(ball, &reach, band),

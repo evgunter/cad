@@ -221,7 +221,7 @@ enum Read<T: Real> {
     Shared([f64; 3]),
     /// Nothing certain, about the place.
     Undecided([f64; 3]),
-    Parted([Cell<T>; 2]),
+    Parted(Box<[Cell<T>; 2]>),
 }
 
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door's reading of what it
@@ -246,7 +246,7 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
                 Read::Undecided(at) => {
                     undecided.get_or_insert((at, false));
                 }
-                Read::Parted(parts) => open.extend(parts),
+                Read::Parted(parts) => open.extend(*parts),
             }
         }
         undecided
@@ -377,13 +377,13 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             return Read::Shared(at);
         }
         if let Some(sheet) = cell.parting(faces) {
-            Read::Parted(cell.cut(sheet))
+            Read::Parted(Box::new(cell.cut(sheet)))
         } else if !(cell.round.is_empty() && cell.own_round.is_empty()) && cell.halved < HALVINGS {
             // The blend looks along the straight edges of a flat face for a
             // place in a round band. Here the material is flat and the other
             // face round, with no such edge, so the cell is halved instead.
             cell.halved += 1;
-            Read::Parted(cell.cut(halving(&corners, at)))
+            Read::Parted(Box::new(cell.cut(halving(&corners, at))))
         } else {
             Read::Undecided(at)
         }

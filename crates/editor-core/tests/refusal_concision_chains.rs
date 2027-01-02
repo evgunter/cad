@@ -7931,7 +7931,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 "BoundaryUnread",
                 D::BoundaryUnread {
                     face: wall,
-                    why: unread,
+                    why: topo::SelfMeetingUnread::Unread(unread),
                 },
             ),
             (

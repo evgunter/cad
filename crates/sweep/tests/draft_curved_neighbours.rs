@@ -303,16 +303,24 @@ fn a_conical_pocket_matches_its_closed_form_at_interval() {
     a_conical_pocket::<Interval>();
 }
 
-/// A ring let half into the wall, its axis square to the wall or along
-/// it: its centre is on the pivot line, so the turned wall halves it.
-fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
-    let (big, small) = (0.6, 0.15);
+/// The ring that the groove is cut with, and its two radii.
+const RING: (f64, f64) = (0.6, 0.15);
+
+fn ring_tool<T: Lane>() -> Body<T> {
+    let (big, small) = RING;
     let circle = vec![
         (Point2::new(T::from_f64(big - small), T::zero()), T::one()),
         (Point2::new(T::from_f64(big + small), T::zero()), T::one()),
     ];
     let ring = revolved_about_y_at(circle, sweep::Revolution::Full, tol());
-    let body = less(block::<T>(), along_x(&ring, [4.0, 1.5, 1.0]));
+    along_x(&ring, [4.0, 1.5, 1.0])
+}
+
+/// A ring let half into the wall, its axis square to the wall or along
+/// it: its centre is on the pivot line, so the turned wall halves it.
+fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
+    let (big, small) = RING;
+    let body = less(block::<T>(), ring_tool());
     // The groove leaves the wall in two faces, and they turn as one.
     let wall: Vec<FaceKey> = body
         .faces()
@@ -324,10 +332,22 @@ fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
     (body, wall, 24.0 - cut)
 }
 
+/// The bracket of a volume that a traced edge bounds widens with ε
+/// (`work/quad/the-volume-beside-a-traced-edge-widens-faster-than-eps.md`), so
+/// this one is held to the part that drafting first and cutting after makes.
 #[test]
 fn a_ring_shaped_groove_matches_its_closed_form() {
     let (body, wall, want) = ring_grooved::<f64>();
-    drafts_to(body, &wall, 1.0, 3.0 * DEG, want);
+    let operand = at_rest(body);
+    let pull = || from_level(1.0, 3.0 * DEG);
+    let out = draft_faces(&operand, &wall, pull(), tol()).unwrap();
+    assert_eq!(keys::<f64>(&operand), keys::<f64>(&out.body));
+    let plain = at_rest(block::<f64>());
+    let first = draft_faces(&plain, &ends(&plain)[..1], pull(), tol()).unwrap();
+    let first: &Body<f64> = &first.body;
+    let cut_after = at_rest(less(first.clone(), ring_tool()));
+    let width = volume_within(&cut_after, want, 0.1);
+    volume_within(&out.body, want, 4.0 * width);
 }
 
 /// A tilted plane's section of a torus is traced, which only `f64` does.
