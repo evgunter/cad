@@ -2935,6 +2935,45 @@ fn side_off_rays<T: Decide + crate::props::AtRestPolicy>(
     .map(Into::into)
 }
 
+/// A face, and how far a point is off the surface that carries it.
+struct Carrier<T> {
+    face: FaceKey,
+    elev: T,
+    band: Band,
+}
+
+impl<T: Decide> Carrier<T> {
+    /// **Whether the face holds `q`**: where `q` is on the surface, whether
+    /// `in_face` has it in the face or on its boundary. In band of the surface,
+    /// that is a question about this face only where `q`'s `foot` is in the
+    /// face or on its boundary. A foot definitely outside the face puts `q`
+    /// off it whatever its elevation; otherwise the elevation is the answer.
+    ///
+    /// # Errors
+    ///
+    /// The elevation in band over the face, and what `in_face` refuses.
+    fn held(
+        self,
+        in_face: impl FnOnce(Point3<T>) -> Result<Option<bool>, PointInSolidError>,
+        q: Point3<T>,
+        foot: impl FnOnce() -> Point3<T>,
+    ) -> Result<bool, PointInSolidError> {
+        let Self { face, elev, band } = self;
+        match decide(SolidPointRead::OnPlane, Margin::of(elev), band) {
+            Ok(Sign::Zero) => Ok(in_face(q)? != Some(false)),
+            Ok(_) => Ok(false),
+            Err(diag) => match in_face(foot()) {
+                Ok(Some(false)) => Ok(false),
+                Err(e) if !e.in_band() => Err(e),
+                Ok(Some(true) | None) | Err(_) => Err(PointInSolidError::Escalated {
+                    face,
+                    diag: diag.erased(),
+                }),
+            },
+        }
+    }
+}
+
 /// **Whether `face` holds `q` on the boundary**, read off its query
 /// geometry `geo`: one rung of [`point_in_solid_faces`]'s boundary pass. `true`
 /// where `q` is on the face's carrier and in its region (or on its
@@ -2959,27 +2998,14 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             // answers the same whichever way the normal points,
             // and `point_in_face` below is ray parity (ditto).
             let elev = geom::plane_offset(origin, normal, q);
-            match decide(SolidPointRead::OnPlane, Margin::of(elev), band) {
-                // In-plane: ON the boundary iff within the face
-                // region (a loop-boundary graze is also ON).
-                Ok(Sign::Zero) => match point_in_face_near(body, face, normal, q, near, band)? {
-                    Some(true) | None => return Ok(true),
-                    Some(false) => {}
-                },
-                Ok(_) => {}
-                // In band of the carrier, which is a question about
-                // this face only where q's foot on the plane is in
-                // the face or on its boundary. A foot definitely
-                // outside the face puts q off it whatever its
-                // elevation; otherwise the elevation is the answer.
-                Err(diag) => {
-                    match point_in_face_near(body, face, normal, q - normal * elev, near, band) {
-                        Ok(Some(false)) => {}
-                        Ok(Some(true) | None) => return Err(escalate(diag.erased())),
-                        Err(e) if e.in_band() => return Err(escalate(diag.erased())),
-                        Err(e) => return Err(e),
-                    }
-                }
+            let of = Carrier { face, elev, band };
+            // `q`'s own place where it is on the plane, and its foot's in band.
+            if of.held(
+                |q| point_in_face_near(body, face, normal, q, near, band),
+                q,
+                || q - normal * elev,
+            )? {
+                return Ok(true);
             }
         }
         // The wall arms: the linearized residual (metres) — the same
@@ -2992,18 +3018,13 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ref region,
             ..
         } => {
-            if decide(
-                SolidPointRead::OnPlane,
-                Margin::of(wall_elevation(wall, radius, q)),
-                band,
-            )
-            .map_err(|e| escalate(e.erased()))?
-                == Sign::Zero
-            {
-                match region.contains(q, band).map_err(|e| e.of_face(face))? {
-                    Some(true) | None => return Ok(true),
-                    Some(false) => {}
-                }
+            let elev = wall_elevation(wall, radius, q);
+            let of = Carrier { face, elev, band };
+            // The region reads the foot of whatever it is asked of. Between
+            // two turns of a thread's crest that is off the face.
+            let region = |q| region.contains(q, band).map_err(|e| e.of_face(face));
+            if of.held(region, q, || q)? {
+                return Ok(true);
             }
         }
         FaceGeo::EllipticCylinder {

@@ -487,6 +487,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a face holds a piece of an edge that lies in it",
     ),
     (
+        reduce::ThreadVertexRead::Clear.erased(),
+        "whether a planar face stands clear of a vertex along a thread",
+    ),
+    (
         crate::sector_shape::WithinSectorRead::RayWithin.erased(),
         "whether a direction lies within two corners at once",
     ),
@@ -1050,6 +1054,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::reduce::VertexFaceRead as R;
         return Some(match read {
             R::Plane | R::Curved | R::Covered => Coincide::VertexOnFace.subject(),
+            R::AlongThread => Coincide::ThreadVertexOnFace.subject(),
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

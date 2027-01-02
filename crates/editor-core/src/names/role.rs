@@ -1464,11 +1464,16 @@ pub enum RoleSeg {
     /// (`crates/sweep/README.md`, "Walls"). A segment of one piece
     /// carries none. A screw sweep cuts the segment that is all of its
     /// loop, and no other, in two: its faces are `[Lateral(..), SubArc(q)]`.
+    /// It cuts the edge beside a wall that is a cylinder every half turn,
+    /// `[LateralEdge(..), SubArc(q)]` the piece `q` from the near end, and one
+    /// that is not cut carries it too.
     SubArc(u32),
     /// **A sub-arc joint of a loft or screw sweep entity**, composed after the segment
     /// that names the whole, as [`RoleSeg::SubArc`]: the joint between
     /// pieces `q − 1` and `q`. After `LoftWall` it is the seam edge
-    /// between those two walls (after `Lateral`, a screw's), after `RimEdge` the cap vertex, and
+    /// between those two walls (after `Lateral`, a screw's), after
+    /// `LateralEdge` the vertex between two half turns of a screw's edge,
+    /// after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
     /// **A part of a loft entity between two struts**, composed after the

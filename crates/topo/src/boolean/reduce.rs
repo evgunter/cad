@@ -104,6 +104,18 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
+    /// Whether a planar face stands clear of a thread's vertex that its plane
+    /// is near, the one question that [`a_threads_vertex_is_told`] asks. No
+    /// map to a question: where neither reading answers, the height's own
+    /// refusal is raised ([`VertexFaceRead::AlongThread`]).
+    pub enum ThreadVertexRead {
+        /// The face is clear of the vertex, asked of the plane's height off it
+        /// and then of the face's region.
+        Clear,
+    }
+}
+
+geom_core::decisions! {
     /// How two sheets that touch along an edge part.
     pub enum TouchSheetsRead {
         /// Two touching sheets part.
@@ -212,6 +224,9 @@ geom_core::decisions! {
         /// covers is on a curved face's carrier. A covered line's ends
         /// read as `Curved`, ahead of the rungs a declaration reaches.
         Covered,
+        /// A planar face's plane meets a thread's edge at a vertex that only
+        /// parts the edge, or clear of it.
+        AlongThread,
     }
 }
 
@@ -223,6 +238,7 @@ impl VertexFaceRead {
             Self::Plane => Coincide::VertexOnFace,
             Self::Curved => Coincide::VertexOnCurvedFace,
             Self::Covered => Coincide::VertexOnCoveredFace,
+            Self::AlongThread => Coincide::ThreadVertexOnFace,
         }
     }
 }
@@ -1160,6 +1176,135 @@ fn vertex_on_plane<T: Decide + crate::props::AtRestPolicy>(
         .map_err(|refusal| vertex_refusal(refusal, (x_is, w), read, band))
 }
 
+/// **Whether `face`, whose plane is near a vertex that only parts a thread's
+/// edge, meets the edge at that vertex or clear of it**; every other vertex
+/// passes. `true` where the plane is that near and the face is not: the vertex
+/// is then off the face, whatever its offset from the plane reads.
+///
+/// A thread climbs so little that a plane crosses its edge many times farther
+/// from the vertex than it stands off it: some nineteen times on an M6. A
+/// vertex within the tolerance of the plane would then be put on it, and the
+/// crossing, a long way off along the edge, would be missed or found on
+/// nothing. So the vertex is on the plane where the crossing is within the
+/// tolerance of it, off it past the band, and in the band between.
+///
+/// The band ends a little past the others' ([`PAST_THE_BAND`]), so that no
+/// reading of the same height that rounds otherwise is left to refuse it by
+/// another name.
+///
+/// The question is the face's and not its plane's: a face whose region is
+/// farther from the vertex than any such crossing ([`comes_within`]), as a
+/// washer's with a clearance hole or the floor of a narrow bore, holds neither
+/// the vertex nor the crossing.
+///
+/// # Errors
+///
+/// [`Coincide::ThreadVertexOnFace`] in that band.
+fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
+    x: &Body<T>,
+    (w, p): End<T>,
+    (y, face): (&Body<T>, FaceKey),
+    through: (Point3<T>, Vec3<T>),
+    read: &dyn Fn(Coincide) -> DeclarationRead,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let Some(rise) = rise_of_a_threads_edge(x, w, through.1) else {
+        return Ok(false);
+    };
+    let rise = rise.structure_ends().map_or(0.0, |ends| ends.lo());
+    let near = (band.zero() * rise).max(f64::MIN_POSITIVE);
+    let band = Band::new(near, band.escalate() * PAST_THE_BAND)?;
+    let off = geom::plane_offset(through.0, through.1, p);
+    // How far along the edge, by its tangent at the vertex, a plane in the band
+    // crosses it.
+    let crossing = band.escalate() / rise;
+    let clear =
+        geom_core::k_stats::read_in_turn(ThreadVertexRead::Clear, [false, true], |by_region| {
+            Ok::<_, BooleanError>(if by_region {
+                let foot = p - through.1 * off;
+                if comes_within((y, face), (foot, through.1), crossing) {
+                    Err(Ended {
+                        ending: AttemptEnd::Unread,
+                        report: None,
+                    })
+                } else {
+                    Ok(Sign::Positive)
+                }
+            } else {
+                // A height that is decided leaves the vertex to the readings
+                // that every other has.
+                decide(VertexFaceRead::AlongThread, Margin::of(off), band)
+                    .map(|_| Sign::Negative)
+                    .map_err(|undecided| Ended {
+                        ending: undecided.into(),
+                        report: Some(undecided),
+                    })
+            })
+        })?;
+    match clear {
+        Ok(clear) => Ok(clear == Sign::Positive),
+        Err(unanswered) => {
+            // reader_door: refusal — neither reading answered: the height's refusal is handed on
+            let mut reports = unanswered.into_attempts().into_iter();
+            match reports.find_map(|(_, report)| report) {
+                Some(undecided) => Err(BooleanError::reading(undecided, read)),
+                None => unreachable!("the height ends with its refusal"),
+            }
+        }
+    }
+}
+
+/// Whether the region of plane `face` of `y` is not shown to stand farther
+/// than `reach` from `foot`, a point of its plane, whose normal is `normal`:
+/// `foot` is off the region and no boundary of it is that near. A `reach` that
+/// is no length, of an edge that runs along the plane, shows nothing.
+fn comes_within<T: Decide + crate::props::AtRestPolicy>(
+    (y, face): (&Body<T>, FaceKey),
+    (foot, normal): (Point3<T>, Vec3<T>),
+    reach: f64,
+) -> bool {
+    let Ok(within) = Band::new(reach, 2.0 * reach) else {
+        return true;
+    };
+    !matches!(
+        crate::solid_contain::point_in_face(y, face, normal, foot, within),
+        Ok(Some(false))
+    )
+}
+
+/// How far a thread's vertex is asked to stand off a plane, in the reaches of
+/// the band ([`a_threads_vertex_is_told`]).
+const PAST_THE_BAND: f64 = 1.05;
+
+/// How much the edge that `w` parts climbs along `n` for each metre of it, at
+/// `w`; `None` where `w` is not such a vertex ([`parts_a_threads_edge`]).
+fn rise_of_a_threads_edge<T: Decide + crate::props::AtRestPolicy>(
+    x: &Body<T>,
+    w: VertexKey,
+    n: Vec3<T>,
+) -> Option<T> {
+    if !parts_a_threads_edge(x, w) {
+        return None;
+    }
+    let edge = x.get_half_edge(*x.vertex_orbit_of(w)?.first()?)?.edge;
+    let along = crate::edge_join::tangent_at(x, x.edge(edge)?, w)?;
+    Some((along.dot(n) / along.norm()).abs())
+}
+
+/// Whether `w` only parts one edge of a screw's wall from the next: two edges
+/// end at it, beside such a wall.
+fn parts_a_threads_edge<T: Decide + crate::props::AtRestPolicy>(x: &Body<T>, w: VertexKey) -> bool {
+    let Some(out) = x.vertex_orbit_of(w) else {
+        return false;
+    };
+    let on_a_screw = |&he: &crate::HalfEdgeKey| {
+        (x.face_of_half_edge(he))
+            .and_then(|face| x.face(face)?.surface().ok())
+            .is_some_and(|surface| surface.screw().is_some())
+    };
+    out.len() == 2 && out.iter().any(on_a_screw)
+}
+
 /// The Boolean's refusal of a vertex of operand `x_is` the rule could
 /// not place on a planar face, `read` reading the pair's declaration
 /// ahead of a question: the refusal of the decision that refused it.
@@ -1841,6 +1986,13 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let carrier = curve.carrier();
     let surface = y.proven_face(face).expect_described().clone();
     let read = |which| edge_face_read(x, x_is, &edge, face, declared, which);
+    // Told before the edge is read, whose own readings of an end that a plane
+    // is near do not say that a thread's edge has a vertex there.
+    let clear = |end| {
+        let through = (plane.origin, plane.normal);
+        a_threads_vertex_is_told(x, end, (y, face), through, &read, band)
+    };
+    let clear = [clear((u, pu))?, clear((v, pv))?];
     // A window the face may hold, on a plane: the coincidence of
     // the span with the plane where a pose rung reads in band, a
     // root's place or order where the placement does, and the
@@ -2256,7 +2408,19 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // processing only.
         Some(SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace) => {
             let mut hit = false;
-            for end in [(u, pu), (v, pv)] {
+            for (end, clear) in [(u, pu), (v, pv)].into_iter().zip(clear) {
+                // What is read here is whether the end is within the tolerance
+                // of a point of the face. A clear face has no such point: the
+                // end's foot on the plane is farther from the region than the
+                // whole band over the edge's climb, which is at most one, so
+                // than the tolerance, and the end is no nearer to a point of the
+                // plane than its foot is. That the plane passes within the
+                // tolerance is so, and is nothing to the face. Nor is a
+                // crossing lost with the read: `cross` found the edge's own,
+                // and the trim placed it, before the ends were asked.
+                if clear {
+                    continue;
+                }
                 hit |= read_on_plane(
                     (x, x_is, tips),
                     y,

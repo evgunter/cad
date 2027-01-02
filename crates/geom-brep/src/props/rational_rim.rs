@@ -439,24 +439,19 @@ fn bernstein_rows(
             })
             .collect()
     });
-    let breaks_at: Vec<f64> = [t0, t1]
-        .into_iter()
-        .chain(extra.iter().copied().filter(|&x| t0 < x && x < t1))
-        .collect();
     let mut decomposed = Vec::with_capacity(4);
     for channel in &channels {
         decomposed.push(
             kv.with_coeffs(channel)
                 .ok_or(refused.clone())?
-                .bernstein_spans(&breaks_at),
+                // The other spans are no part of the edge, and a long curve
+                // has many.
+                .bernstein_spans_between((t0, t1), extra),
         );
     }
     let breaks = decomposed[0].breaks().to_vec();
-    for j in 0..breaks.len() - 1 {
-        let (a, b) = (breaks[j], breaks[j + 1]);
-        if a < t0 || b > t1 || a >= b {
-            continue;
-        }
+    for (j, ends) in breaks.windows(2).enumerate() {
+        let (a, b) = (ends[0], ends[1]);
         let rows: [&[Interval]; 4] = core::array::from_fn(|c| &decomposed[c].spans()[j][..]);
         if rows.iter().copied().flatten().any(|x| !x.is_certified()) {
             return Err(refused);

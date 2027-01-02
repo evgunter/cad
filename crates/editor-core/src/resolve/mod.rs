@@ -2005,7 +2005,14 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             crate::names::shared_lines::beside(body, e)
         };
         let sharing = crate::names::shared_lines::rows_sharing(table, faces, name);
-        for row in rows.chain(left).chain(sharing) {
+        // The whole of an edge that its sweep now cuts: its pieces are named
+        // after it (`RoleSeg::SubArc`), and are no stretch of a line.
+        let parts = (table.iter().map(|(row, _)| row)).filter(|row| {
+            (row.kind, row.node) == (name.kind, name.node)
+                && matches!(row.path.split_last(), Some((crate::names::RoleSeg::SubArc(_), whole))
+                    if *whole == name.path[..])
+        });
+        for row in rows.chain(left).chain(sharing).chain(parts) {
             if matches!(table.lookup(row), Some(Entry::Unique(_))) && !offers.contains(row) {
                 offers.push(row.clone());
             }

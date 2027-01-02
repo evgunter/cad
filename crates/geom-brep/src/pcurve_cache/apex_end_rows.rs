@@ -435,7 +435,7 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         };
         let twin_net = projected::framed_net(cn, ot, &et);
         let hull = projected_hull_lane(
-            &image,
+            (&image, (0, image.pieces() - 1)),
             &twin_net,
             &twin,
             Parts::Each(projected::INCIDENCE_CUTS),
@@ -603,7 +603,7 @@ fn the_apex_parts_whole_bound_holds_its_sampled_miss() {
             };
             let twin_net = projected::framed_net(cn, ot, &et);
             let hull = projected_hull_lane(
-                &image,
+                (&image, (0, image.pieces() - 1)),
                 &twin_net,
                 &twin,
                 Parts::Each(projected::INCIDENCE_CUTS),
@@ -798,7 +798,7 @@ fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
     };
     let twin_net = projected::framed_net(cn, ot, &et);
     let hull = projected_hull_lane(
-        &image,
+        (&image, (0, image.pieces() - 1)),
         &twin_net,
         &twin,
         Parts::Each(projected::INCIDENCE_CUTS),

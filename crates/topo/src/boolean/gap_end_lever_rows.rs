@@ -103,6 +103,7 @@ fn recourse(read: VertexFaceRead) -> String {
         VertexFaceRead::Covered => {
             "Recourse: move the parts so the vertex lies clearly on that face".to_owned()
         }
+        VertexFaceRead::AlongThread => panic!("no row here has a thread"),
     }
 }
 

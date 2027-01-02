@@ -145,10 +145,23 @@ pub(super) fn made(
     }
 }
 
-/// [`holds_walls`] of a body with one M6 thread or its hole, whose section
-/// has four sides.
+/// [`holds_walls`] of a body with one M6 thread or its hole, whose two flanks
+/// are fits and whose crest and root are cylinders.
 fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
-    holds_walls(what, made, want, 4);
+    holds_walls(what, made, want, 2);
+    let found = [R, R - DEPTH].map(|radius| rounds(made, radius));
+    assert_eq!(found, [1, 1], "{what}: its crest and its root");
+}
+
+/// How many faces of `made` are on a cylinder of `radius`.
+pub(super) fn rounds(made: &BooleanBody<f64>, radius: f64) -> usize {
+    (made.body.faces())
+        .filter(|&(f, _)| {
+            let surface = made.body.face_surface(f).unwrap();
+            matches!(surface, geom::Surface::Cylinder { radius: r, .. }
+                if (r.get() - radius).abs() < 1.0e-12)
+        })
+        .count()
 }
 
 /// `made` holds `want`, by the enclosure of its volume and what a wall may
@@ -219,7 +232,8 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
 /// The census is left out at a tolerance of about a micron, where it does
 /// not tell the walls of a thread apart that nothing has cut.
 fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
-    stands_walls(what, made, want, 4);
+    holds(what, made, want);
+    stands_walls(what, made, want, 2);
 }
 
 /// [`stands`], for a body of `count` walls of a screw.
@@ -534,9 +548,9 @@ fn a_block_just_past_the_end_takes_nothing() {
 /// crest or its root, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
-    use topo::ScrewMeets::{Along, Corner, Crosses};
-    // The walls at the crest or the root run along such a bar, and those
-    // beside them have a corner on it: the first that is read is named.
+    use topo::ScrewMeets::{Corner, Crosses};
+    // The crest or the root lies on such a bar, and the flanks have a corner
+    // on it.
     const WIDER: &str = "wider or thinner than it is by a hundredth of its radius";
     let eps = tol().eps();
     let pose = Pose::upright();
@@ -550,25 +564,19 @@ fn what_is_not_cut_square_is_refused() {
         (
             "a plane that leans",
             leaning.plate((0.5 * P, 1.5 * P)),
-            &[Crosses][..],
+            Crosses,
             "are square to",
         ),
         (
             "a bore at the root",
             pose.bar(R - DEPTH, (-P, 3.0 * P)),
-            &[Along, Corner],
+            Corner,
             WIDER,
         ),
         (
             "a bore at the crest",
             pose.bar(R, (-P, 3.0 * P)),
-            &[Along, Corner],
-            WIDER,
-        ),
-        (
-            "a shank at the crest",
-            pose.bar(R, (2.0 * P, 3.0 * P)),
-            &[Along, Corner],
+            Corner,
             WIDER,
         ),
     ];
@@ -586,7 +594,7 @@ fn what_is_not_cut_square_is_refused() {
                 matches!(asked.decision(), topo::BooleanDecision::ScrewStand),
                 "{what}: {why:?}"
             );
-            assert!(!meets.contains(&Crosses), "{what}: {why:?}");
+            assert!(!matches!(meets, Crosses), "{what}: {why:?}");
             continue;
         }
         assert!(
@@ -595,7 +603,7 @@ fn what_is_not_cut_square_is_refused() {
                 BooleanError::CurvedPairUnsupported {
                     site: topo::PairRefusalSite::ScrewStand(met),
                     ..
-                } if meets.contains(met)
+                } if *met == meets
             ),
             "{what}: {why:?}"
         );
@@ -682,7 +690,29 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let pose = Pose::leaning();
     let high = 3.0 * P;
-    let body = pose.thread((0.1 * P, -1.0), (0.0, high));
+    // Its crest and its root lean by more than a hundredth of the tolerance,
+    // which keeps them fits.
+    let lean = 0.02 * eps;
+    let fitted = |turns: f64| {
+        let at = |r: f64, h: f64| (r, (0.1 + h) * P);
+        let low = R - DEPTH;
+        let across = outline(&[
+            at(R, 0.0),
+            at(R - lean, 0.125),
+            at(low, 0.4375),
+            at(low + lean, 0.6875),
+            at(R, 1.0),
+        ]);
+        let section = ScrewSection::Around {
+            outline: &across,
+            plane: pose.along(0.0),
+            axis: axis(0.0),
+        };
+        screw_sweep(section, -P, sweep::ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body
+    };
+    let body = fitted(3.0);
     let plane = |h: f64, along: Vec3<f64>, across: Vec3<f64>| Surface::Plane {
         frame: Frame::new(pose.o + pose.w * h, along, across),
     };
@@ -827,7 +857,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
     // axes stand apart. The root's wall is nearer to the bar's axis than to
     // its own, by the cosine between them, and runs into it.
     let (lean, high) = (0.9_f64, P);
-    let turn = pose.thread((0.1 * P, -1.0), (0.0, high));
+    let turn = fitted(high / P);
     let along = pose.w * lean.cos() + pose.u * lean.sin();
     let radius = R - DEPTH - 0.5 * high * lean.sin() - 1e-5;
     let leaning = Surface::Cylinder {

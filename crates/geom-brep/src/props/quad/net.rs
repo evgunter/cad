@@ -750,7 +750,7 @@ impl PatchGrid {
             }
             Some(
                 kv.with_coeffs(&line)?
-                    .bernstein_spans_between(lo, hi)
+                    .bernstein_spans_between((lo, hi), &[])
                     .spans()
                     .to_vec(),
             )

@@ -79,6 +79,7 @@ mod cells;
 mod cover;
 mod ellipse;
 mod green;
+mod helix_edge;
 mod net;
 mod patch;
 mod projected_edge;

@@ -175,3 +175,46 @@ fn a_spring_of_eight_turns_comes_back() {
         comes_back("a spring of eight turns", &spring(-2e-3, 8.0));
     }
 }
+
+/// **A bolt comes back**: a thread, a shank of the crest's own radius on its
+/// end and a head on that. The crest and the shank are one cylinder in the
+/// file, and the root another; the flanks are splines.
+///
+/// At a tolerance of 1e-7 and looser no such shank joins
+/// (`work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`).
+#[test]
+fn a_bolt_comes_back() {
+    let tol = Tol::witness();
+    if tol.eps() >= 1e-7 {
+        test_utils::vacuity::stood_down(
+            "a bolt through STEP",
+            "no nominal shank joins a thread at 1e-7 or looser, so there is no bolt to read",
+        );
+        return;
+    }
+    let (pitch, turns) = (1e-3, 1.3);
+    let bar = |radius: f64, from: f64, high: f64| {
+        // Square to the rod's axis, which is the world's x.
+        let at = geom_core::Point3::new(from, 0.0, 0.0);
+        let plane = SketchPlane::from_frame(geom_core::RigidMotion::axes_yz(at));
+        let round = profile::circle(Point2::new(0.0, 0.0), radius, tol).unwrap();
+        let round = ConstructedProfile::new(plane, vec![round.loop_])
+            .validate(tol)
+            .unwrap();
+        let along = sweep::Extrusion::straight(high, sweep::ExtrudeSide::Along);
+        sweep::extrude(&round, along, tol).unwrap().body
+    };
+    let join = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match topo::union(a, b, tol) {
+        Ok(topo::BooleanResult::Body(joined)) => joined.body,
+        other => panic!("{other:?}"),
+    };
+    let len = pitch * turns;
+    let plain = join(&bar(5e-3, len + 2e-3, 2e-3), &bar(3e-3, len, 2e-3));
+    let bolt = join(&plain, &rod(pitch, turns));
+    let text = step_export::step_string(&bolt, &step_export::StepOptions::default(), tol).unwrap();
+    let count = |what: &str| text.matches(what).count();
+    // The head's, the shank's with the crest, and the root's.
+    assert_eq!(count("CYLINDRICAL_SURFACE"), 3);
+    assert_eq!(count("B_SPLINE_SURFACE_WITH_KNOTS"), 2);
+    comes_back("a bolt", &bolt);
+}

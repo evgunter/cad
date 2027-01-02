@@ -814,6 +814,118 @@ mod refusal_side {
         );
     }
 
+    /// The two strips of a wall, each on a unit cylinder's record of its own,
+    /// and the faces beside the first and the second. The edge between each
+    /// strip of `charted` and the face beside it has its image on the strip's
+    /// cylinder, and that face is on a net.
+    fn strips_beside_nets(charted: [bool; 2]) -> (Body<f64>, [FaceKey; 2]) {
+        let step = (0.08 * eps()).sqrt();
+        let at = |i: f64| ((i * step).sin(), -(i * step).cos());
+        let (a, b, c) = (at(-1.0), at(0.0), at(1.0));
+        let prism = prism_z::<f64>(&[a, b, c, (c.0, 0.0), (a.0, 0.0)], 0.0, 1.0, tol());
+        let (mut body, sides) = (prism.body, prism.side_faces);
+        for wall in [sides[0], sides[1]] {
+            let on = cylinder(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0);
+            *body.surface_mut(key(&body, wall)).unwrap() = on;
+        }
+        for (wall, beside) in [(sides[0], sides[4]), (sides[1], sides[2])]
+            .into_iter()
+            .zip(charted)
+            .filter_map(|(at, charted)| charted.then_some(at))
+        {
+            let edge = (body
+                .run_edges(&body.proven_face(wall).half_edges())
+                .into_iter())
+            .find(|&e| crate::wedge_reach::edge_faces(&body, e).contains(&beside))
+            .unwrap();
+            let on = geom_brep::EdgeDescriptionSpec::chart(key(&body, wall));
+            let spec = (body.proven_edge(edge).certified().unwrap()).restated_as(on);
+            body.set_edge_curve(edge, spec, tol()).unwrap();
+            *body.surface_mut(key(&body, beside)).unwrap() = net_y(0.0, 1.0);
+        }
+        (body, [sides[0], sides[1]])
+    }
+
+    /// **A record that would leave an edge on a pair that nothing certifies is
+    /// passed over**, a cylinder beside a spline: the next listed is kept
+    /// where it leaves none, and where each leaves one the class refuses,
+    /// naming the edge. With none the first is kept.
+    ///
+    /// Red where the act is left to find it, as a kernel defect.
+    #[test]
+    fn a_record_that_leaves_an_edge_unstated_is_passed_over() {
+        for (charted, want) in [
+            ([false, false], Some(0)),
+            ([false, true], Some(1)),
+            ([true, false], Some(0)),
+            ([true, true], None),
+        ] {
+            let (body, walls) = strips_beside_nets(charted);
+            match (body.run_token(&walls, band()), want) {
+                (Ok(Some(token)), Some(i)) => {
+                    assert_eq!(token.kept(), key(&body, walls[i]), "{charted:?}");
+                }
+                (Err(refusal), None) => {
+                    assert_eq!(
+                        refusal.reading,
+                        ClassReading::Unread(ClassUnread::EdgeUnstated),
+                        "{refusal}"
+                    );
+                    assert!(matches!(refusal.cell, crate::EntityId::Edge(_)));
+                }
+                (read, _) => panic!("{charted:?}: {read:?}"),
+            }
+        }
+    }
+
+    /// A wall on a net, whose upright edge at `x = 1` has its image on that
+    /// net: offered another net, the edge has nothing to be described by there
+    /// beside a cylinder, and a plane beside it certifies it. Described as an
+    /// intersection it is carried, and is no such edge.
+    #[test]
+    fn an_edge_of_a_net_beside_a_cylinder_is_unstated_on_another_net() {
+        let round = || cylinder(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 1.0);
+        for (image, curved, unstated) in [
+            (true, true, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let (mut body, wall, kept) = wall_on_nets(0.0, 0.0);
+            let own = key(&body, wall);
+            let (edge, curve) = (body.run_edges(&body.proven_face(wall).half_edges()))
+                .into_iter()
+                .map(|e| (e, body.proven_edge(e).certified().unwrap().clone()))
+                .find(|(_, c)| {
+                    let (t0, t1) = c.params();
+                    [t0, t1]
+                        .iter()
+                        .all(|&t| (c.carrier().eval(t).x - 1.0).abs() < 1e-12)
+                })
+                .unwrap();
+            if image {
+                // The net runs from -1 to 2 each way, and down y as it stands.
+                let (t0, t1) = curve.params();
+                let v = |t: f64| (curve.carrier().eval(t).z + 1.0) / 3.0;
+                let column = geom_brep::Pcurve::iso_column(2.0 / 3.0, (v(t0), v(t1)), (t0, t1));
+                let on = geom_brep::EdgeDescriptionSpec::chart_image(own, column);
+                let mut torn = body.begin_surgery_on_a_torn_body();
+                torn.set_edge_curve(edge, curve.restated_as(on), tol())
+                    .unwrap();
+            }
+            let [a, b] = crate::wedge_reach::edge_faces(&body, edge);
+            let beside = if a == wall { b } else { a };
+            if curved {
+                *body.surface_mut(key(&body, beside)).unwrap() = round();
+            }
+            let read = offered(&body, wall, kept).map_err(|refusal| refusal.reading);
+            let why = ClassReading::Unread(ClassUnread::EdgeUnstated);
+            match read {
+                Ok(_) => assert!(!unstated, "{image}, {curved}"),
+                Err(reading) => assert!(unstated && reading == why, "{reading:?}"),
+            }
+        }
+    }
+
     /// **A tilted axis is levered at the face's reach.** The second
     /// record is the unit cylinder tilted by `t` about the x-axis
     /// through the wall's mid height. The strips reach 0.5 either side

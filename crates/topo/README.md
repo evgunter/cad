@@ -1636,7 +1636,11 @@ comes from structure is one record already.
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and
   every moved edge is certified at the usual gate, now or as the next
-  clause says. The reading has
+  clause says. An edge beside a spline that stays keeps the image it has
+  there, and its residuals are read on the kept record: no certifier reads
+  an edge on the pair of a curved record and a spline. A record that would
+  leave an edge with no description but that pair does not hold the class.
+  The reading has
   already held each cell within ε, so a failure there is the kernel's
   (`OneRecordUncertified`). A blend's band whose support moves is
   described on the kept record and certified again in the same act, before

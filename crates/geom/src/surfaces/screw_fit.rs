@@ -70,7 +70,7 @@ use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
-pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
+pub use stand::{ColumnsUnshown, RadiusColumn, WallHelix, WallRadii};
 pub use straight::StraightWall;
 
 use crate::NurbsSurface;
@@ -1078,34 +1078,49 @@ impl ScrewNet {
     /// [`ScrewFitError::NotFinite`], and [`ScrewFitError::Shape`] past the
     /// count of spans that a certificate states.
     fn strays(&self) -> Result<ScrewCertificate, ScrewFitError> {
-        let reach = max_size(&self.section);
-        let turn_sup = up_mul(turn_strays(self.theta, self.centre), reach);
         let section_sup = section_strays(&self.of, &self.section)?;
-        let net_sup = self.net_sup;
-        // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
-        // with `|E|` at most the skew, a point's coordinates are off by
-        // `|E|` of how far it stands from the frame's origin, and a length read
-        // in them is the world's over `√(1 − |E|)`.
-        let far = up(up(reach, section_sup), certified_hi(self.of.rise.abs()));
-        let frame_sup = up_mul(self.skew, far);
-        let told = up(up(up(section_sup, turn_sup), net_sup), frame_sup);
-        let hull_sup = if self.skew <= 0.5 {
-            up_mul(told, up(1.0, self.skew))
-        } else {
-            f64::NAN
-        };
-        if !hull_sup.is_finite() {
+        let told = self.told(max_size(&self.section), section_sup);
+        if !told.hull.is_finite() {
             return Err(ScrewFitError::NotFinite);
         }
         Ok(ScrewCertificate {
             spans: u32::try_from(self.spans).map_err(|_| ScrewFitError::Shape)?,
             section_sup,
-            turn_sup,
-            net_sup,
-            frame_sup,
-            hull_sup,
+            turn_sup: told.turn,
+            net_sup: self.net_sup,
+            frame_sup: told.frame,
+            hull_sup: told.hull,
         })
     }
+
+    /// **How far the stored points of a part of the section within `reach` of
+    /// the axis are from the screw of that part, all along it**, where the part
+    /// itself is `section` off: for the whole section, and for a point of it,
+    /// which draws a helix ([`Self::helix`]).
+    fn told(&self, reach: f64, section: f64) -> Told {
+        let turn = up_mul(turn_strays(self.theta, self.centre), reach);
+        // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
+        // with `|E|` at most the skew, a point's coordinates are off by
+        // `|E|` of how far it stands from the frame's origin, and a length read
+        // in them is the world's over `√(1 − |E|)`.
+        let far = up(up(reach, section), certified_hi(self.of.rise.abs()));
+        let frame = up_mul(self.skew, far);
+        let told = up(up(up(section, turn), self.net_sup), frame);
+        let hull = if self.skew <= 0.5 {
+            up_mul(told, up(1.0, self.skew))
+        } else {
+            f64::NAN
+        };
+        Told { turn, frame, hull }
+    }
+}
+
+/// [`ScrewNet::told`]'s parts, in metres: what the turn's fit and the frame
+/// add, and all of it. The last is not finite where nothing is known.
+struct Told {
+    turn: f64,
+    frame: f64,
+    hull: f64,
 }
 
 /// How far a frame's three vectors are from unit and square: a bound on
@@ -1495,6 +1510,49 @@ mod tests {
                     most <= cert.hull_sup && most > cert.hull_sup / 500.0,
                     "{name} at {turns}: {most:e} sampled, {cert:?}"
                 );
+            }
+        }
+    }
+
+    /// **A wall's column is as near its helix as is said**
+    /// ([`ScrewNet::helix`]), all along it, and that is not many times what it
+    /// is measured to be; and a helix is no farther from the wall's column than
+    /// the wall is from its screw, whose certificate is the one sum of both.
+    ///
+    /// *Red where* the turn's own fit is left out of what the helix is off. The
+    /// other parts, the net's poles and the frame, are rounding here, and no
+    /// row tells them from none.
+    #[test]
+    fn a_column_keeps_to_its_helix_and_it_says_by_how_much() {
+        for (name, one) in cases() {
+            for turns in [1.0, 20.0] {
+                let s = SweptByScrew {
+                    rise: one.rise * turns,
+                    ..one.clone()
+                };
+                let spec = built(&s, tol());
+                let net = ScrewNet::read(&s, &spec.fit).unwrap();
+                let cert = certify_screw(&spec.description, &spec.fit, spec.window, tol()).unwrap();
+                let end = net.chart_end();
+                for u in [0.0, 0.3, 1.0] {
+                    let helix = net.helix(u).unwrap();
+                    assert!(helix.off <= cert.hull_sup, "{name}: {cert:?}");
+                    let mid = |x: Interval| x.middle().unwrap();
+                    let (x, y) = (mid(helix.at.0), mid(helix.at.1));
+                    let most = (0..=501_u32)
+                        .map(|k| {
+                            let v = end * f64::from(k) / 501.0;
+                            let (sin, cos) = (mid(helix.turn) * v).sin_cos();
+                            let on = (x * cos - y * sin, x * sin + y * cos, mid(helix.rise) * v);
+                            long(spec.fit.eval(u, v) - s.screw.frame.at_local(on))
+                        })
+                        .fold(0.0, f64::max);
+                    assert!(
+                        most <= helix.off && most > helix.off / 20.0,
+                        "{name} at {turns}, {u}: {most:e} sampled, {:e} said",
+                        helix.off
+                    );
+                }
             }
         }
     }

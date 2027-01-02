@@ -476,8 +476,29 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   yet be threaded
   (`work/finethread/a-screw-wall-meets-a-cone-on-its-axis.md`);
 - a bar exactly as wide as the thread's crest, its root or any other corner of
-  its section, joined on its end or cut by its die
+  its section, that reaches along it, as a blank less its die does; one that
+  only stands on its end joins
+  (`work/newverbs/a-shank-as-wide-as-the-crest-overlaps-the-thread.md`);
+- a bar that touches a rounded crest or root along it, on its end or not
   (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`);
+- whether two faces on one cylinder share an area where one goes round it more
+  than once, as a crest does
+  (`work/newverbs/two-faces-on-one-cylinder-are-read-at-each-whole-turn-between-them.md`);
+- a thread cut by a plane, or by a tool that ends, within some ten tolerances
+  of a vertex of the edge beside its crest or root. That edge is cut every
+  half turn, the first `ScrewSeam::FIRST_CUT` up, off every round part of a
+  turn, and
+  the refusal says how far to move the face
+  (`work/newverbs/a-helix-edge-is-stated-as-a-helix.md`, which would leave
+  nothing to cut, and give a long thread's volume in the time that its
+  sections do). A face that comes nowhere near the vertex is not asked;
+- two threads on one helix, joined end to end
+  (`work/newverbs/two-threads-on-one-helix-are-not-joined-end-to-end.md`);
+- a crest or a root in two halves, one after the other, as one cylinder: both
+  are fits, and at a tight tolerance such a section refuses
+  (`work/newverbs/a-crest-in-two-halves-refuses-at-a-tight-tolerance.md`);
+- a thread's mesh, whose facets beside a long crest have more area than the
+  thread (`work/newverbs/a-threads-mesh-has-more-area-than-the-thread.md`);
 - a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
   0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
   (`work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
@@ -524,18 +545,26 @@ law.
 
 **What is known of a screw is used, and not searched for.** Its wall
 carries the motion and the curve that it moves, and is a fit certified
-within ε of them, so it cannot stray from its helix and say nothing. Two
-turns of it meet only if its section, read flat, meets itself. Its volume
-follows from its section, and where it meets a plane, a cylinder or a
-cone on its own axis is known in advance. What is proved of one turn is
-proved of all.
+within ε of them, so it cannot stray from its helix and say nothing. Where
+the section runs along the axis, as at a thread's crest and its root, the
+wall is a cylinder and is stated as one. A side does so where one of its ends
+is no farther from the axis than the other by more than a small share of the
+tolerance, today a hundredth. Nothing refuses at that line, since the wall is
+right on both sides of it: a cylinder within that share of what was drawn, or
+a fit, which is what an undecided side gets (a lane choice,
+`[verdicts.consumers]`). Two such sides in one line, one after the other, are
+both fits. Two turns of a wall meet only if its section, read flat, meets
+itself. Its volume follows from its section, and where it meets a plane, a
+cylinder or a cone on its own axis is known in advance. What is proved of one
+turn is proved of all.
 
 **A thread is built as real geometry. Whether one can also be written
 without its geometry is open**, because many threads in one part or one
 assembly cost far more than plain cylinders do
 (`work/newverbs/a-thread-may-be-written-without-its-geometry.md`). A wall
-keeps what is known of its screw through every cut, and an operation that
-drops it is a defect.
+that is a fit keeps what is known of its screw through every cut, and an
+operation that drops it is a defect. A crest or a root that is a cylinder has
+nothing of it to keep: it is the same face of whatever turns there are.
 
 **A thread is a solid, and a part is threaded by subtracting it.** It is
 placed as any body is, and its spin is part of the placement. A hole

@@ -3,7 +3,8 @@
 //! turns, and how the section stands to the axis. The rows hold that each
 //! stance builds what it says; that every number of the node is in its
 //! key, so an edit over a prior run builds what a fresh run does; that
-//! no name holds a turn or the hand; and what each refusal says.
+//! no name holds the hand, and a turn only beside a side along the axis;
+//! and what each refusal says.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -230,7 +231,14 @@ fn stands(ev: &Evaluation<f64>, node: RecipeNodeId, name: &StableName) -> BTreeS
             .into_iter()
             .map(at)
             .collect(),
-        other => panic!("a face or a vertex, not {other:?}"),
+        editor_core::names::EntityKey::Body => panic!("a body has no place"),
+        editor_core::names::EntityKey::Edge(e) => {
+            let edge = body.get_edge(e).expect("a live edge");
+            [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .map(|he| at(body.get_half_edge(he).expect("a live half-edge").start))
+                .collect()
+        }
     }
 }
 
@@ -247,13 +255,16 @@ fn a_square_wire_spring_keeps_a_face_to_its_axis() {
     for (at, radius) in [(2, 5_500), (4, 4_500)] {
         let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
         let held = stands(&ev, s.screw, &wall);
-        assert_eq!(held.len(), 2, "one place at each end: {held:?}");
         assert!(
             held.iter().all(|&(r, _)| r == radius),
             "step {at}'s wall is at {radius} all the way: {held:?}"
         );
         let heights: BTreeSet<i64> = held.iter().map(|&(_, y)| y).collect();
-        assert_eq!(heights, BTreeSet::from([0, 2_500]), "from end to end");
+        // Each corner is on a side along the axis, so its edge is cut a
+        // part of a turn up and every half turn on.
+        let first = (2.0e3 * sweep::ScrewSeam::FIRST_CUT).round() as i64;
+        let want = BTreeSet::from([0, first, first + 1_000, 2_500]);
+        assert_eq!(heights, want, "from end to end");
     }
 }
 
@@ -1135,9 +1146,10 @@ fn the_stance_is_in_the_key() {
     assert_ne!(key(across), key(axis));
 }
 
-/// **No name holds a turn or the hand**: an edit of the climb, of its sign,
-/// of the way the axis points or of the turns, from three to twenty, keeps
-/// every name, and each face's
+/// **A name keeps through every number of the screw**: an edit of the climb,
+/// of its sign, of the way the axis points or of the turns, from three to
+/// twenty, keeps every name. Only an edge beside a side that runs along the
+/// axis is named in half turns, and more turns add the ones above. Each face's
 /// name on the part of the section it named: a wall's corners at the
 /// distances from the axis that its side is drawn at, and a cap at its end.
 #[test]
@@ -1145,10 +1157,11 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
     let s = spring(2.0 * P, 3.0);
     let was = eval(&s.doc);
     let held = names(&was, s.screw);
-    // Four walls and two caps, and each corner's edge and rims.
+    // Four walls and two caps, and each corner's rims and its edge, which is
+    // in half turns: each corner of the wire is on a side along the axis.
     let of = |kind| held.iter().filter(|n| n.kind == kind).count();
     use editor_core::EntityKind as K;
-    assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 12, 8));
+    assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 32, 28));
     let wall = |at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
     let cap = |end| {
         fixture::fname(
@@ -1157,17 +1170,42 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
         )
     };
     let (a, b) = (4_500, 5_500);
+    let spin = SlotId::AxisLine(LineMove::Spin);
+    let half_turn =
+        Formula::literal_with_unit(PI, editor_core::Dimension::Angle, quantity::PI.def()).unwrap();
     for (slot, value, top) in [
         (None, len(0.0), 6_000),
         (Some(SlotId::Climb), len(3.0 * P), 9_000),
         (Some(SlotId::Climb), len(-2.0 * P), 6_000),
         // The axis turned round, so the wire climbs down the sketch.
-        (Some(SlotId::AxisLine(LineMove::Spin)), ang(PI), -6_000),
+        (Some(spin), half_turn, -6_000),
+        // And by half a turn in radians, which is a rounding off it.
+        (Some(spin), ang(PI), -6_000),
         (Some(SlotId::Turns), scl(20.0), 40_000),
     ] {
         let doc = slot.map_or_else(|| s.doc.clone(), |slot| set(&s.doc, s.screw, slot, value));
         let ev = eval(&doc);
-        assert_eq!(names(&ev, s.screw), held, "{slot:?}");
+        let now = names(&ev, s.screw);
+        if slot == Some(SlotId::Turns) {
+            assert!(held.is_subset(&now), "{slot:?}");
+            // 34 more half turns of each of four corners.
+            let more: Vec<_> = now.difference(&held).collect();
+            assert_eq!(more.len(), 2 * 4 * 34);
+            for name in more {
+                assert!(
+                    matches!(
+                        name.path[..],
+                        [
+                            RoleSeg::LateralEdge(_),
+                            RoleSeg::SubArc(6..) | RoleSeg::SubArcJoint(6..)
+                        ]
+                    ),
+                    "{name:?}"
+                );
+            }
+        } else {
+            assert_eq!(now, held, "{slot:?}");
+        }
         // Steps 1 to 4 draw the bottom, the outer side, the top and the
         // inner side of the wire.
         for (at, radii) in [(1, vec![a, b]), (2, vec![b]), (3, vec![a, b]), (4, vec![a])] {
@@ -1208,6 +1246,222 @@ fn a_rods_walls_are_its_outlines_legs() {
     let by = editor_core::Speaker::of(&s.doc).within(&ev).at(s.screw);
     let said = editor_core::sentence!(by.name(&wall)).to_string();
     assert!(said.contains("the side wall over step 2"), "{said}");
+}
+
+/// **A thread's crest and root have diameters**, the major and the minor one
+/// of a thread that is flat there, and a flank has none.
+///
+/// *Red where* a crest is a fit: a free-form face has no diameter.
+#[test]
+fn a_threads_crest_reads_its_major_diameter() {
+    let s = rod(1.7);
+    let of = |k| {
+        let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, k).into()));
+        let (doc, measure) = fixture::measure_node(
+            &s.doc,
+            editor_core::MeasurePrimitive::Diameter { of: 0 },
+            vec![Operand::select(Operand::output(s.screw, 0), vec![wall])],
+        );
+        (eval(&doc), measure)
+    };
+    for (k, want) in [(1, 2.0 * R), (3, 2.0 * (R - DEPTH))] {
+        let (ev, measure) = of(k);
+        assert_eq!(
+            fixture::own_failure(&ev, measure).map(|e| e.to_string()),
+            None
+        );
+        let value = ev.usable(measure).expect("a measured diameter");
+        let ValuePayload::Measure { value: read, .. } = value.payload else {
+            panic!("a measure's value")
+        };
+        assert!((read - want).abs() < 1e-15, "{k}: {read} for {want}");
+    }
+    let (ev, measure) = of(2);
+    let said = fixture::own_failure(&ev, measure)
+        .expect("a flank has no diameter")
+        .to_string();
+    assert!(said.contains("has no diameter"), "{said}");
+}
+
+/// **A crest is a cylinder over an interval as at a number**: a rod whose axis
+/// turns by a variable, at the variable's value. Its crest has a diameter and its
+/// edge a joint at `f64` and at `Interval`.
+///
+/// *Red where* the axis's turn, known to an interval, makes the crest a fit.
+#[test]
+fn a_crest_about_a_turned_axis_reads_the_same_over_an_interval() {
+    use editor_core::{Dimension, MeasurePrimitive, VarName};
+    let s = rod(1.7);
+    let spin = VarName::from_static("spin");
+    let declared = DocEdit::DeclareVar {
+        name: spin.clone(),
+        def: editor_core::VarDecl::Free(editor_core::FreeVar::Continuous {
+            dim: Dimension::Angle,
+            value: 0.0,
+            display_unit: editor_core::UnitSym::canonical_for(Dimension::Angle),
+            distribution: None,
+        }),
+    };
+    let doc = step(s.doc.clone(), declared).0;
+    let by = Formula::named(spin, Dimension::Angle);
+    let doc = set(&doc, s.screw, SlotId::AxisLine(LineMove::Spin), by);
+    let crest = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, 1).into()));
+    let (doc, diameter) = fixture::measure_node(
+        &doc,
+        MeasurePrimitive::Diameter { of: 0 },
+        vec![Operand::select(Operand::output(s.screw, 0), vec![crest])],
+    );
+    let joint = StableName {
+        kind: editor_core::EntityKind::Vertex,
+        node: s.screw,
+        path: vec![
+            RoleSeg::LateralEdge(piece(&s, 1).start()),
+            RoleSeg::SubArcJoint(1),
+        ],
+    };
+    let primitive = MeasurePrimitive::Distance {
+        a: Operand::output(s.screw, 1),
+        b: Operand::select(Operand::output(s.screw, 0), vec![joint]),
+    };
+    let (doc, far) = insert(doc, Node::Measure { primitive });
+
+    let at = eval(&doc);
+    let over = evaluate::<Interval>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    for node in [diameter, far] {
+        assert!(at.usable(node).is_ok(), "{:?}", at.node_error(node));
+        assert!(over.usable(node).is_ok(), "{:?}", over.node_error(node));
+    }
+}
+
+/// **An edge beside a rod's crest or root is named by its half turn**: the
+/// first cut of the corner's edge is `ScrewSeam::FIRST_CUT` up and each other
+/// half a turn on, and the vertex between two pieces is named as well. A rod too short
+/// to be cut names the one piece so too.
+#[test]
+fn a_rods_edges_are_named_by_their_half_turns() {
+    let first = (1.0e3 * sweep::ScrewSeam::FIRST_CUT).round() as i64;
+    for (turns, ups) in [
+        (0.25, vec![0, 250]),
+        (1.7, vec![0, first, first + 500, 1700]),
+    ] {
+        let s = rod(turns);
+        let ev = eval(&s.doc);
+        for k in 1..=4 {
+            let edge = || RoleSeg::LateralEdge(piece(&s, k).start());
+            let far = (1.0e6 * m6()[k - 1].0).round() as i64;
+            for (q, ends) in ups.windows(2).enumerate() {
+                let q = u32::try_from(q).unwrap();
+                let name = StableName {
+                    kind: editor_core::EntityKind::Edge,
+                    node: s.screw,
+                    path: vec![edge(), RoleSeg::SubArc(q)],
+                };
+                let want = BTreeSet::from([(far, ends[0]), (far, ends[1])]);
+                assert_eq!(stands(&ev, s.screw, &name), want, "{turns}: {k}, {q}");
+                if q > 0 {
+                    let name = StableName {
+                        kind: editor_core::EntityKind::Vertex,
+                        node: s.screw,
+                        path: vec![edge(), RoleSeg::SubArcJoint(q)],
+                    };
+                    let want = BTreeSet::from([(far, ends[0])]);
+                    assert_eq!(stands(&ev, s.screw, &name), want, "{turns}: {k}, {q}");
+                }
+            }
+        }
+    }
+}
+
+/// **The whole of an edge beside a crest, as it was named before the edge was
+/// cut, is refused with its pieces offered**, all of them, for a selection that
+/// was saved by that name.
+#[test]
+fn a_cut_edges_whole_is_refused_with_its_pieces() {
+    let s = rod(1.7);
+    let ev = eval(&s.doc);
+    let edge = RoleSeg::LateralEdge(piece(&s, 1).start());
+    let name = |path| StableName {
+        kind: editor_core::EntityKind::Edge,
+        node: s.screw,
+        path,
+    };
+    let ctx = editor_core::RunCtx {
+        doc: &s.doc,
+        eval: &ev,
+    };
+    let read = s.doc.output(s.screw, 0).expect("the screw's body");
+    let found = editor_core::resolve(ctx, read, &name(vec![edge.clone()])).unwrap();
+    let editor_core::Resolution::Failed(refused) = found else {
+        panic!("{found:?}")
+    };
+    assert!(
+        matches!(refused.error, editor_core::ResolveError::Vanished { .. }),
+        "{refused:?}"
+    );
+    let offered: BTreeSet<StableName> = refused.offers.into_iter().collect();
+    let pieces = (0..3).map(|q| name(vec![edge.clone(), RoleSeg::SubArc(q)]));
+    assert_eq!(offered, pieces.collect());
+}
+
+/// **A bolt in a document**: a thread of twenty turns, and the head and the
+/// shank as one turned part beside it, joined. Its volume is met at the
+/// resolution that the suites ask for.
+///
+/// *Red where* the shank runs along the crest, or joins only as the second
+/// part.
+#[test]
+fn a_document_joins_a_bolt_of_twenty_turns() {
+    if Tol::witness().eps() >= 1.0e-7 {
+        test_utils::vacuity::stood_down(
+            "a bolt of twenty turns",
+            "no nominal shank joins a thread at 1e-7 or looser, so there is no bolt to read",
+        );
+        return;
+    }
+    let turns = if Tol::witness().eps() < 1.0e-10 {
+        4.0
+    } else {
+        20.0
+    };
+    let whole = rod(turns);
+    let (len, neck, top, wide) = (turns * P, 2.0e-3, 4.0e-3, 5.0e-3);
+    let (foot, end) = (len + neck, len + top);
+    let half = program(
+        &[
+            (0.0, len),
+            (R, len),
+            (R, foot),
+            (wide, foot),
+            (wide, end),
+            (0.0, end),
+        ],
+        true,
+    );
+    let (doc, profile) = insert(whole.doc, Node::Profile(half));
+    let (doc, plain) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: upright(0.0).into(),
+            angle: ang(TAU),
+        },
+    );
+    let (doc, thread) = fixture::place(doc, whole.screw);
+    let (doc, plain) = fixture::place(doc, plain);
+    let (doc, bolt) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![plain.into(), thread.into()]),
+        },
+    );
+    let want = turns * rod_climb() + PI * (R * R * neck + wide * wide * (top - neck));
+    holds("bolt", &eval(&doc), bolt, want);
 }
 
 /// **A rod's corners are its outline's**: the corner that step `k + 1`

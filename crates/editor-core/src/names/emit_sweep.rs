@@ -449,6 +449,12 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
 /// loft's sub-arcs are ([`RoleSeg::SubArc`], [`RoleSeg::SubArcJoint`]).
 /// An outline's last end draws the edge its first corner does, one turn
 /// on, and is named by that corner.
+///
+/// The edge beside a wall that is a cylinder is built in pieces half a turn
+/// long ([`sweep::ScrewSeam::ByHalfTurns`]), and each is composed after the
+/// corner's edge by which it is from the near end ([`RoleSeg::SubArc`], and
+/// [`RoleSeg::SubArcJoint`] the vertex under it).
+/// One piece says so too, so a name holds when the number of turns changes.
 pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
     node: RecipeNodeId,
     built: &sweep::ScrewSwept<T>,
@@ -528,12 +534,57 @@ pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
                 ),
             };
             // Corner `k` is where segment `k` starts.
-            let (corner, seam) = (vertex_at(pieces, l, k), built.seams[l][k]);
-            t.insert(
-                name1(EntityKind::Edge, node, RoleSeg::LateralEdge(corner.clone())),
-                ent(0, EntityKey::Edge(seam)),
-            )?;
+            let (corner, seam) = (vertex_at(pieces, l, k), &built.seams[l][k]);
+            let edge = || RoleSeg::LateralEdge(corner.clone());
+            let (lowest, highest) = match seam {
+                sweep::ScrewSeam::Whole(seam) => {
+                    t.insert(
+                        name1(EntityKind::Edge, node, edge()),
+                        ent(0, EntityKey::Edge(*seam)),
+                    )?;
+                    (*seam, *seam)
+                }
+                sweep::ScrewSeam::ByHalfTurns(halves) => {
+                    for (q, &half) in halves.iter().enumerate() {
+                        t.insert(
+                            named(
+                                EntityKind::Edge,
+                                node,
+                                vec![edge(), RoleSeg::SubArc(sub_arc(q))],
+                            ),
+                            ent(0, EntityKey::Edge(half)),
+                        )?;
+                        let Some(under) = q.checked_sub(1).map(|p| halves[p]) else {
+                            continue;
+                        };
+                        let Some(vtx) =
+                            common_vertex(edge_ends(body, under), edge_ends(body, half))
+                        else {
+                            unreachable!(
+                                "the screw sweep's edges {under:?} and {half:?} share no single \
+                                 end, though the sweep cut them from one"
+                            )
+                        };
+                        t.insert(
+                            named(
+                                EntityKind::Vertex,
+                                node,
+                                vec![edge(), RoleSeg::SubArcJoint(sub_arc(q))],
+                            ),
+                            ent(0, EntityKey::Vertex(vtx)),
+                        )?;
+                    }
+                    let (Some(&low), Some(&high)) = (halves.first(), halves.last()) else {
+                        unreachable!("a corner of a screw's section draws an edge")
+                    };
+                    (low, high)
+                }
+            };
             for (end, cap) in caps {
+                let seam = match end {
+                    CapEnd::Start => lowest,
+                    CapEnd::End => highest,
+                };
                 t.insert(
                     name1(
                         EntityKind::Vertex,

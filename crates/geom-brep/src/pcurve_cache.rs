@@ -4395,7 +4395,7 @@ pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::Certifi
 
 /// The fitted door's body for a net's projected row
 /// ([`crate::FittedLane`]): the stored image's piece hulls (its sector
-/// and lever data), and the chart's canonical implicit form composed
+/// and lever data) from piece `lo` to `hi`, those that the edge meets, and the chart's canonical implicit form composed
 /// along `twin_net`, the carrier written in the frame of `twin`, the
 /// chart, over each knot span cut into the parts
 /// `parts` reads it in and at `cuts`. Every value crosses into
@@ -4409,7 +4409,7 @@ pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::Certifi
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
 // FittedLane::certified
 pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
-    image: &ProjectedImage<T>,
+    (image, (lo, hi)): (&ProjectedImage<T>, (usize, usize)),
     twin_net: &NurbsCurve3<T>,
     twin: &Surface<T>,
     parts: Parts,
@@ -4467,6 +4467,12 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
     let knots = image.breaks.knots();
     let pieces = (0..image.pieces())
         .map(|k| {
+            if !(lo..=hi).contains(&k) {
+                return PieceHull {
+                    x_lo: f64::NAN,
+                    tube_lo: f64::NAN,
+                };
+            }
             let (a, b) = (knots[k + 1], knots[k + 2]);
             let fb = lifted.frame_box(
                 k,

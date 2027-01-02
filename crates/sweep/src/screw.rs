@@ -35,6 +35,17 @@
 //! charts that it is (`loft`'s junction rule). A rim is its wall's first
 //! or last row, and is stated in the wall's chart.
 //!
+//! A straight side of the section that runs along the axis keeps one
+//! distance from it, so its wall is no fit but a cylinder about the axis,
+//! one face however many turns there are: a thread's crest and its root.
+//! It is so where the side leans from the axis by no more than a small share
+//! of the tolerance ([`runs_along`]). Two such sides in one line, one after the
+//! other, are both fits. Its rims are arcs. The strut between it and the wall
+//! beside is that wall's column, which goes round the cylinder by all the
+//! turns, and is cut every half turn ([`ScrewSeam::ByHalfTurns`]), since an
+//! edge that goes once round a cylinder or more is placed on it by no one
+//! reading.
+//!
 //! The loops are walked so that the flat section lies to their left as
 //! the axis is looked down. The hand and the side of the axis that the
 //! section stands on decide which way that is, so every wall's chart
@@ -62,10 +73,11 @@ use geom::cover::{Core, Cover, Site};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Screw, SweptByScrew};
 use geom_brep::curve_pair::SpanEnd;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, FlatFit, Pcurve, ScrewFitError};
+use geom_core::k_stats::one_sided;
 use geom_core::spline::SplineError;
 use geom_core::{
     ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Size, Tol, UnitVec3,
+    Sign, Size, SizedPass, Tol, UnitVec3,
 };
 use profile::{ConstructedSegment, PlanarChain, SketchPlane, ValidatedProfile};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
@@ -146,9 +158,53 @@ pub struct ScrewSwept<T: topo::AtRestPolicy> {
     /// The edge that each corner of the section draws, `[loop][corner]`,
     /// corner `j` where segment `j` starts. An outline's last end is its
     /// first corner one turn on, and is not listed.
-    pub seams: Vec<Vec<EdgeKey>>,
+    pub seams: Vec<Vec<ScrewSeam>>,
     /// The edge between the two parts of a segment, `[loop][segment]`.
     pub joints: Vec<Vec<Option<EdgeKey>>>,
+}
+
+/// The edge that a corner of the section draws ([`ScrewSwept::seams`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScrewSeam {
+    /// One edge from end to end.
+    Whole(EdgeKey),
+    /// The edge beside a wall that is a cylinder about the axis, in pieces:
+    /// the first is [`ScrewSeam::FIRST_CUT`] of a turn long and each after it
+    /// half a turn, so piece `k` starts at one place whatever the number of
+    /// turns. The last runs to the far end: where there are several it is from
+    /// a quarter to three quarters of a turn long, and where there is one it is
+    /// as long as the screw.
+    ByHalfTurns(Vec<EdgeKey>),
+}
+
+impl ScrewSeam {
+    /// **Where the first cut of a seam in half turns stands**
+    /// ([`ScrewSeam::ByHalfTurns`]), in turns from the near end. The names of
+    /// the pieces and of the vertices between them stand by it.
+    ///
+    /// A vertex stands at each cut, and a plane, a tool's end or the thread's
+    /// own end within ten tolerances of one is refused, so the cuts keep off
+    /// the heights that people write. Above all they keep off the whole, half
+    /// and quarter turns: at a tolerance of 1e-6 such a height is ten
+    /// micrometres or more from every cut, at every pitch from 0.25 mm.
+    /// Of other heights there, as the mean over twelve of those pitches (0.25,
+    /// 0.35, 0.45, 0.5, 0.7, 0.8, 1, 1.25, 1.5, 1.75, 2 and 3 mm) and from either
+    /// end, 3.2 % in steps of 0.1 mm come so near a cut, 3.9 % in steps of
+    /// 0.05 mm and 8.1 % of `k/n` of a turn to `n` = 24
+    /// (`the_cuts_keep_off_the_heights_that_are_written`).
+    ///
+    /// A cut just beside a quarter turn, at 0.249, would come near 2.9, 2.6 and
+    /// 5.2 % of them. But those would be the quarter turns, at every pitch.
+    pub const FIRST_CUT: f64 = 0.451_213_7;
+
+    /// Its edges, from the near end to the far one.
+    #[must_use]
+    pub fn edges(&self) -> &[EdgeKey] {
+        match self {
+            Self::Whole(edge) => core::slice::from_ref(edge),
+            Self::ByHalfTurns(edges) => edges,
+        }
+    }
 }
 
 geom_core::decisions! {
@@ -166,6 +222,11 @@ geom_core::decisions! {
         OutlineRuns,
         /// Which way an outline's arc turns.
         ArcSense,
+        /// Whether a side of the section runs along the axis, so that its wall
+        /// is stated as a cylinder. A lane choice, which refuses nothing.
+        SideAlongAxis,
+        /// Which way a side of the section that runs along the axis does.
+        SideRuns,
     }
 }
 
@@ -286,6 +347,8 @@ fn question(read: ScrewRead) -> &'static str {
         ScrewRead::OutlineCloses => "whether the outline's end is its start one climb on",
         ScrewRead::OutlineRuns => "which way the outline runs along the screw's axis",
         ScrewRead::ArcSense => "which way an arc of the outline turns",
+        ScrewRead::SideAlongAxis => "whether a side of the section runs along the screw's axis",
+        ScrewRead::SideRuns => "which way a side of the section runs along the screw's axis",
     }
 }
 
@@ -732,6 +795,100 @@ struct Stood<T: Real> {
     stance: Placed<T>,
 }
 
+/// A side of the section that runs along the axis: its wall is a cylinder.
+#[derive(Clone, Copy)]
+struct Round<T: Real> {
+    /// How far it stands from the axis.
+    radius: geom::Radius<T>,
+    /// The angle, about the screw's axis, that its wall goes round by in
+    /// one flat section, from where the walk enters it to where it leaves.
+    /// Not zero.
+    turn: T,
+    /// Whether that is counterclockwise, and so the material is inside it.
+    ccw: bool,
+}
+
+impl<T: Decide> Stood<T> {
+    /// **The cylinder that the wall of `piece` is**, or `None` where it is a
+    /// fit: its segment is a line that [`runs_along`] the axis.
+    fn round(&self, piece: &Piece<T>, rate: T, band: Band) -> Option<Round<T>> {
+        let Placed::Along { about, axis, .. } = &self.stance else {
+            return None;
+        };
+        let s = &self.flat.loops[piece.at.loop_index][piece.at.segment];
+        let SweptKind::Line { .. } = s.kind.get() else {
+            return None;
+        };
+        if !runs_along((s.a, s.b), *axis, band) {
+            return None;
+        }
+        let radius = about.r(s.a);
+        let radius = geom::Radius::new(radius, band).ok()?;
+        // The flat section of a point that rises is turned back by its rise.
+        let rises = about.axis.get().dot(self.frame.axis()) * (about.axial(s.b) - about.axial(s.a));
+        let rises = if self.back { T::zero() - rises } else { rises };
+        let turn = T::zero() - rate * rises;
+        let ccw = match ask(ScrewRead::SideRuns, Margin::of(turn * radius.get()), band).ok()? {
+            Sign::Positive => true,
+            Sign::Negative => false,
+            Sign::Zero => return None,
+        };
+        Some(Round { radius, turn, ccw })
+    }
+
+    /// Which walls of `pieces`, a loop as it is walked, are cylinders. Two
+    /// sides in one line, one after the other, are not: the strut between
+    /// them would lie in one cylinder on both of its sides.
+    fn rounds(&self, pieces: &[Piece<T>], rate: T, band: Band) -> Vec<Option<Round<T>>> {
+        let rounds: Vec<_> = (pieces.iter()).map(|p| self.round(p, rate, band)).collect();
+        let n = rounds.len();
+        (0..n)
+            .map(|j| {
+                let alone = rounds[(j + 1) % n].is_none() && rounds[(j + n - 1) % n].is_none();
+                rounds[j].filter(|_| alone)
+            })
+            .collect()
+    }
+}
+
+/// The share of the band's zero that a side may lean by and still run along the
+/// axis ([`runs_along`]). It is a choice, and less than the whole since the lean
+/// is spent twice: the edge beside the cylinder is charged for all of it, and
+/// has to keep its own certificate. It is far over what rounding leans a side by.
+const LEAN: f64 = 0.01;
+
+/// **Whether the side from `a` to `b` runs along `axis`**: how much nearer to
+/// the axis one end stands than the other is zero to the band, at [`LEAN`] of
+/// its size.
+///
+/// A lane choice (`[verdicts.consumers]`): a cylinder is a special case of the
+/// wall that a fit states, and both are right. Zero takes the cylinder, within
+/// that share of the tolerance of what was drawn. Every other answer, an
+/// undecided one with them, takes the fit, whose certificate asks for no such
+/// thing. So nothing refuses here, and nothing is left on the record. A side
+/// that is written to lean by less is a cylinder too.
+///
+/// Over an interval it is all that the lean may be that is read. Where a
+/// parameter's box leans a side by more, its wall is a fit, and the edge beside
+/// it has other pieces and other names than the cylinder's.
+fn runs_along<T: Decide>(
+    (a, b): (Point2<T>, Point2<T>),
+    axis: geom_core::Vec2<T>,
+    band: Band,
+) -> bool {
+    let side = b - a;
+    let lean = (side.x * axis.y - side.y * axis.x) / axis.norm();
+    one_sided(
+        ScrewRead::SideAlongAxis,
+        Margin::of(lean / T::from_f64(LEAN)),
+        band,
+        "a fit states the wall of a side that runs along the axis as well: a member that reads \
+         the cylinder is the same body, within its tolerance",
+    )
+    .prunes(SizedPass::Zero)
+    .is_some()
+}
+
 /// How a section stands to the axis, as [`walls_apart`] reads it.
 enum Placed<T: Real> {
     /// Across the axis, which crosses the sketch here.
@@ -740,6 +897,8 @@ enum Placed<T: Real> {
     Along {
         /// The section's side of the axis, to its left.
         about: AxisFrame<T>,
+        /// The axis' direction in the sketch, as the author wrote it.
+        axis: geom_core::Vec2<T>,
         /// One climb along the axis, in space, and as `about` measures it.
         step: (geom_core::Vec3<T>, T),
     },
@@ -977,7 +1136,24 @@ fn pair_apart<T: geom::StoresFoot>(
 /// along, and its slot, which the face takes.
 struct Wall<T: Real> {
     net: NurbsSurface<T>,
-    slot: Option<SurfaceSlot<T>>,
+    stands: Stands<T>,
+}
+
+/// What a wall's face stands on.
+enum Stands<T: Real> {
+    /// The fit's own slot, until the face has taken it.
+    Fit(Option<SurfaceSlot<T>>),
+    /// A cylinder about the axis.
+    Round(Round<T>),
+}
+
+impl<T: Real> Wall<T> {
+    fn round(&self) -> Option<&Round<T>> {
+        match &self.stands {
+            Stands::Fit(_) => None,
+            Stands::Round(round) => Some(round),
+        }
+    }
 }
 
 /// **A section swept along a screw** (module docs): `climb` is the height
@@ -1082,20 +1258,21 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
             pieces
                 .iter()
                 .zip(fits)
-                .map(|(p, fit)| {
+                .zip(stood.rounds(pieces, screw.rate(), band))
+                .map(|((p, fit), round)| {
                     let spec = geom::surfaces::screw_fit::wall(&described(p), fit, spans)
                         .map_err(refused(p))?;
                     let net = spec.fit.clone();
+                    // A cylinder's net is certified too: it is read for the
+                    // corners and the strut that it shares.
                     let slot = SurfaceSlot::certify_screw(spec, lane, tol).map_err(refused(p))?;
-                    Ok(Wall {
-                        net,
-                        slot: Some(slot),
-                    })
+                    let stands = round.map_or(Stands::Fit(Some(slot)), Stands::Round);
+                    Ok(Wall { net, stands })
                 })
                 .collect::<Result<Vec<_>, _>>()
         })
         .collect::<Result<Vec<_>, ScrewSweepError>>()?;
-    assemble(&screw, rise, &loops, walls, tol)
+    assemble(&screw, (pitch, rise), &loops, walls, tol)
 }
 
 /// Refuses a profile that does not bound one region
@@ -1188,6 +1365,7 @@ fn stand<T: geom::StoresFoot>(
         back,
         stance: Placed::Along {
             about,
+            axis: axis.dir,
             step: (
                 authored.axis.get() * one,
                 about.axis.get().dot(authored.axis.get()) * one,
@@ -1200,7 +1378,7 @@ fn stand<T: geom::StoresFoot>(
 /// between them, and then every edge stated where it rests.
 fn assemble<T: Decide + topo::AtRestPolicy>(
     screw: &Screw<T>,
-    rise: T,
+    (pitch, rise): (T, T),
     loops: &[Vec<Piece<T>>],
     mut walls: Vec<Vec<Wall<T>>>,
     tol: Tol,
@@ -1277,8 +1455,27 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         }
         let (mut f_l, mut t_l) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for j in 0..n {
-            let Some(slot) = walls[l][j].slot.take() else {
-                unreachable!("each wall's slot is taken once, by its own face")
+            let surface = match &mut walls[l][j].stands {
+                Stands::Fit(slot) => {
+                    let Some(slot) = slot.take() else {
+                        unreachable!("each wall's slot is taken once, by its own face")
+                    };
+                    FaceSurface::Slot {
+                        slot,
+                        sense: FaceSense::ALONG,
+                    }
+                }
+                Stands::Round(round) => FaceSurface::New {
+                    surface: geom::Surface::Cylinder {
+                        frame: screw.frame,
+                        radius: round.radius,
+                    },
+                    sense: if round.ccw {
+                        FaceSense::ALONG
+                    } else {
+                        FaceSense::AGAINST
+                    },
+                },
             };
             let next = (j + 1) % n;
             let m = body.mef(
@@ -1287,10 +1484,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     he2: heads[next],
                 },
                 EdgeCurveSpec::line_between(far[l][j], far[l][next]),
-                FaceSurface::Slot {
-                    slot,
-                    sense: FaceSense::ALONG,
-                },
+                surface,
                 tol,
             )?;
             heads[j] = m.he_plus;
@@ -1304,14 +1498,27 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     body.set_face_surface(seed.face, cap(CapEnd::End, rise))?;
 
     // ---- Every edge where it rests. ----
+    let mut seams: Vec<Vec<ScrewSeam>> = Vec::with_capacity(loops.len());
     for (l, lp) in walls.iter().enumerate() {
         let n = lp.len();
+        let mut drawn = Vec::with_capacity(n);
         for (j, wall) in lp.iter().enumerate() {
             let key = face_surface_key(&body, faces[l][j]);
             let zero = T::zero();
             let right = wall.net.knot_values_u().domain().1;
             let top = wall.net.knot_values_v().domain().1;
             for (end, edge, v) in [(false, rims[l][j], zero), (true, tops[l][j], top)] {
+                if let Some(round) = wall.round() {
+                    let (cap, height, from) = if end {
+                        (seed.face, rise, far[l][j])
+                    } else {
+                        (bottom, zero, near[l][j])
+                    };
+                    let faces = geom_brep::SurfacePair::new(face_surface_key(&body, cap), key);
+                    let arc = rim_arc(screw, round, (height, from), faces);
+                    body.set_edge_curve(edge, arc, tol)?;
+                    continue;
+                }
                 let row = geom_brep::boundary_iso_v(&wall.net, end)
                     .map_err(|source| ScrewSweepError::SeamStructure { source })?;
                 let image = Pcurve::iso_row(v, (zero, right), (zero, right));
@@ -1320,10 +1527,33 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             }
             let prev = (j + n - 1) % n;
             let before = &lp[prev].net;
+            let strut = struts[l][j];
             let column = |net: &NurbsSurface<T>, end: bool| -> Result<NurbsCurve3<T>, _> {
                 geom_brep::boundary_iso_u(net, end)
                     .map_err(|source| ScrewSweepError::SeamStructure { source })
             };
+            // Beside a cylinder the strut is the other wall's column.
+            let beside = match (wall.round(), lp[prev].round()) {
+                (None, None) => None,
+                (None, Some(_)) => Some((key, wall.net.knot_values_u().domain().0, false)),
+                (Some(_), _) => Some((
+                    face_surface_key(&body, faces[l][prev]),
+                    before.knot_values_u().domain().1,
+                    true,
+                )),
+            };
+            if let Some((fit, across, end)) = beside {
+                let net = if end { before } else { &wall.net };
+                let image = Pcurve::iso_column(across, (zero, top), (zero, top));
+                let description = EdgeDescriptionSpec::chart_image(fit, image);
+                body.set_edge_curve(strut, along(column(net, end)?, top, description), tol)?;
+                let cuts = half_turns(pitch, rise, top);
+                drawn.push(ScrewSeam::ByHalfTurns(cut_at(
+                    &mut body, strut, &cuts, tol,
+                )?));
+                continue;
+            }
+            drawn.push(ScrewSeam::Whole(strut));
             let own = column(&wall.net, false)?;
             let shared = clear_across([&wall.net, before], geom_brep::ChartAxis::V).map(|()| {
                 let kb = face_surface_key(&body, faces[l][prev]);
@@ -1333,15 +1563,15 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 key,
                 Pcurve::iso_column(zero, (zero, top), (zero, top)),
             );
-            let strut = struts[l][j];
             state_junction(shared, alone, |description| {
                 body.set_edge_curve(strut, along(own.clone(), top, description), tol)
                     .map(drop)
             })?;
         }
+        seams.push(drawn);
     }
     body.close_already_checked();
-    let keys = by_segment(loops, &faces, &struts);
+    let keys = by_segment(loops, &faces, &seams);
     Ok(ScrewSwept {
         body: T::leaf(topo::Built::of(built), tol)
             .map_err(|findings| ScrewSweepError::NotFinished { findings })?,
@@ -1353,6 +1583,79 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         seams: keys.1,
         joints: keys.2,
     })
+}
+
+/// **A rim of a wall that is a cylinder**, in the cap at `height` and that
+/// wall (`faces`): the arc that starts at `from`.
+fn rim_arc<T: Decide>(
+    screw: &Screw<T>,
+    round: &Round<T>,
+    (height, from): (T, Point3<T>),
+    faces: geom_brep::SurfacePair,
+) -> EdgeCurveSpec<T> {
+    let centre = screw.frame.at_local((T::zero(), T::zero(), height));
+    let foot = screw.frame.with_origin(centre);
+    let (frame, stop) = if round.ccw {
+        (foot, round.turn)
+    } else {
+        (foot.reversed(), T::zero() - round.turn)
+    };
+    let circle = geom::Circle::new(frame.turned_onto(from - centre), round.radius.size());
+    let carrier = geom_brep::StatedCurve::new(Curve3::Circle(circle));
+    let witness = carrier.eval(stop * T::from_f64(0.5));
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: faces,
+            selector: geom_brep::CurveSelector::Witness(witness),
+        },
+        carrier,
+        param_start: T::zero(),
+        param_end: stop,
+    }
+}
+
+/// **Where a strut beside a cylinder is cut**, in the chart's `v`, which
+/// reaches `top` at the height `rise`: at [`ScrewSeam::FIRST_CUT`] and every
+/// half turn on, but not within a quarter of a turn of the far end. Each is one
+/// number, whatever `rise` and `pitch` are known to: where the cut stands is a
+/// choice, and the vertex is put on the edge there.
+///
+/// Nowhere where a turn is no part of the strut's length that can be counted:
+/// the strut is then one piece.
+fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
+    let mid = |x: T| {
+        let ends = x.structure_ends()?;
+        Some(geom_core::mid_param(ends.lo(), ends.hi()))
+    };
+    let (Some(pitch), Some(rise), Some(top)) = (mid(pitch), mid(rise), mid(top)) else {
+        return Vec::new();
+    };
+    let each = 0.5 * pitch / rise;
+    if !(each.is_finite() && each > 0.0) {
+        return Vec::new();
+    }
+    let cuts = (0..).map(|k| (f64::from(k) + 2.0 * ScrewSeam::FIRST_CUT) * each);
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    // where on its edge a cut stands, chosen at f64
+    cuts.take_while(|at| at + 0.5 * each <= 1.0)
+        .map(|at| T::from_f64(at * top))
+        .collect()
+}
+
+/// `edge` cut at the parameters `cuts`, in order: its pieces.
+fn cut_at<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    cuts: &[T],
+    tol: Tol,
+) -> Result<Vec<EdgeKey>, EulerOpError> {
+    let mut pieces = vec![edge];
+    let mut rest = edge;
+    for &at in cuts {
+        rest = body.split_edge(rest, at, tol)?.new_edge;
+        pieces.push(rest);
+    }
+    Ok(pieces)
 }
 
 /// An edge along a wall's boundary row, on the row's own parameter.
@@ -1413,7 +1716,7 @@ fn straight_chain<T: Decide + topo::AtRestPolicy>(
 /// The keys as [`ScrewSwept`] lists them.
 type Keys = (
     Vec<Vec<Vec<FaceKey>>>,
-    Vec<Vec<EdgeKey>>,
+    Vec<Vec<ScrewSeam>>,
     Vec<Vec<Option<EdgeKey>>>,
 );
 
@@ -1422,7 +1725,7 @@ type Keys = (
 fn by_segment<T: Real>(
     loops: &[Vec<Piece<T>>],
     faces: &[Vec<FaceKey>],
-    struts: &[Vec<EdgeKey>],
+    struts: &[Vec<ScrewSeam>],
 ) -> Keys {
     let mut keys: Keys = (Vec::new(), Vec::new(), Vec::new());
     for ((pieces, faces), struts) in loops.iter().zip(faces).zip(struts) {
@@ -1437,12 +1740,13 @@ fn by_segment<T: Real>(
         for (segment, _, face) in order {
             of[segment].push(face);
         }
-        let mut seams: Vec<(usize, EdgeKey)> = Vec::new();
+        let mut seams: Vec<(usize, ScrewSeam)> = Vec::new();
         let mut joints = vec![None; segments];
-        for (p, &strut) in pieces.iter().zip(struts) {
+        for (p, strut) in pieces.iter().zip(struts) {
             match p.corner {
-                Some(corner) => seams.push((corner, strut)),
-                None => joints[p.at.segment] = Some(strut),
+                Some(corner) => seams.push((corner, strut.clone())),
+                // Between two halves of an arc, and so of no cylinder.
+                None => joints[p.at.segment] = strut.edges().first().copied(),
             }
         }
         seams.sort_by_key(|&(corner, _)| corner);
@@ -1458,6 +1762,7 @@ fn by_segment<T: Real>(
 mod tests {
     use super::*;
     use geom_core::Vec2;
+    use geom_core::interval::Interval;
     use profile::{SketchPlane, Via, start};
 
     /// **A segment's heights hold it**, and are not far wider: an arc's,
@@ -1515,5 +1820,140 @@ mod tests {
         assert_eq!(of(down), (1, 3));
         assert!(reached((0.0, f64::INFINITY), (0.0, 1.0), (1.0, 1.0), 0.0).is_none());
         assert!(reached((0.0, 1.0), (0.0, 1.0), (-0.1, 0.1), 0.0).is_none());
+    }
+
+    const LOW: f64 = 2.458_734_123e-3;
+
+    /// The side at `r` from `h` to `k` along its axis, and the axis, turned by
+    /// `angle` in the sketch and then set down at `far`, with the second end
+    /// `off` further from the axis.
+    fn turned<T: Decide>(
+        angle: T,
+        (r, h, k): (f64, f64, f64),
+        off: f64,
+        far: f64,
+    ) -> ((Point2<T>, Point2<T>), geom_core::Vec2<T>) {
+        let (sin, cos) = angle.sin_cos();
+        let at = |x: f64, y: f64| {
+            let (x, y, far) = (T::from_f64(x), T::from_f64(y), T::from_f64(far));
+            Point2::new(cos * x - sin * y + far, sin * x + cos * y + far)
+        };
+        let axis = geom_core::Vec2::new(T::zero() - sin, cos);
+        ((at(r, h), at(r + off, k)), axis)
+    }
+
+    /// The run's band, were its tolerance `eps`.
+    fn at(eps: f64) -> Band {
+        Band::new(eps, 10.0 * eps).unwrap()
+    }
+
+    /// **However a sketch is turned, a side along its axis is one**, and so is
+    /// one that leans by less than [`LEAN`] of the tolerance, either way; one
+    /// that leans by more is not. At both scalars, and at three tolerances.
+    #[test]
+    fn a_side_runs_along_its_axis_at_every_angle() {
+        let crest = (3.0e-3, 0.1e-3, 0.225e-3);
+        let sides = [crest, (LOW, 0.5375e-3, 0.7875e-3), (4.5e-3, -0.01, 0.01)];
+        let asked = |angle: f64, side, off: f64, far: f64, eps: f64| {
+            let (ends, axis) = turned(angle, side, off, far);
+            let band = at(eps);
+            let found = runs_along(ends, axis, band);
+            let (ends, axis) = turned(Interval::from_f64(angle), side, off, far);
+            assert_eq!(
+                runs_along(ends, axis, band),
+                found,
+                "{angle}, {side:?}, {off:e}, {far}, {eps:e}: an interval"
+            );
+            found
+        };
+        for k in -500..=500 {
+            let angle = 0.006_283 * f64::from(k);
+            for side in sides {
+                for far in [0.0, 1.0, -37.0] {
+                    assert!(asked(angle, side, 0.0, far, 1.0e-9), "{angle}, {far}");
+                }
+                for eps in [1.0e-6, 1.0e-9, 1.37e-12] {
+                    for (share, runs) in [(0.9, true), (-0.9, true), (1.1, false), (-1.1, false)] {
+                        let found = asked(angle, side, share * LEAN * eps, 0.0, eps);
+                        assert_eq!(found, runs, "{angle}, {side:?}, {share} at {eps:e}");
+                    }
+                }
+            }
+        }
+        // The axis alone, spun by a half turn in radians.
+        let (ends, _) = turned(0.0, crest, 0.0, 0.0);
+        let (_, axis) = turned(core::f64::consts::PI, crest, 0.0, 0.0);
+        assert!(runs_along(ends, axis, at(1.0e-9)));
+    }
+
+    /// Over a parameter's box the farthest that a side may lean is what is
+    /// read, though the box holds where it runs along.
+    #[test]
+    fn a_side_that_a_box_leans_is_read_at_its_farthest() {
+        let eps = 1.0e-9;
+        let crest = (3.0e-3, 0.1e-3, 0.225e-3);
+        let (ends, _) = turned(Interval::zero(), crest, 0.0, 0.0);
+        for (share, runs) in [(0.9, true), (1.1, false)] {
+            let by = share * LEAN * eps / (crest.2 - crest.1);
+            let (_, axis) = turned(Interval::from_bounds(-by, by), crest, 0.0, 0.0);
+            assert_eq!(runs_along(ends, axis, at(eps)), runs, "{share}");
+        }
+    }
+
+    /// **What is said of [`ScrewSeam::FIRST_CUT`]**: no whole, half or quarter
+    /// turn comes within the band of a cut at 1e-6, at any ISO pitch, and the
+    /// share of other heights that does is as stated there.
+    #[test]
+    fn the_cuts_keep_off_the_heights_that_are_written() {
+        const PITCHES: [f64; 12] = [
+            0.25, 0.35, 0.45, 0.5, 0.7, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0,
+        ];
+        // The band's reach at 1e-6 and a twentieth, in millimetres.
+        let near = |turns: f64, pitch: f64, cut: f64| {
+            let off = (turns - cut).rem_euclid(0.5);
+            off.min(0.5 - off) * pitch < 0.0105
+        };
+        // Whole turns of a height in steps of `step`, and the distinct `k/n`.
+        let steps = |step: f64, pitch: f64| -> Vec<f64> {
+            let many = (60.0 / step) as u32;
+            (1..=many).map(|i| f64::from(i) * step / pitch).collect()
+        };
+        let mut parts: Vec<f64> = (1..=24_u32)
+            .flat_map(|n| (0..n).map(move |k| f64::from(k) / f64::from(n)))
+            .collect();
+        parts.sort_by(f64::total_cmp);
+        parts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        let shares = |cut: f64| {
+            let mean = |heights: &dyn Fn(f64) -> Vec<f64>| {
+                let share = |&pitch: &f64| {
+                    let heights = heights(pitch);
+                    let hit: usize = (heights.iter())
+                        .map(|h| {
+                            usize::from(near(*h, pitch, cut)) + usize::from(near(-h, pitch, cut))
+                        })
+                        .sum();
+                    50.0 * hit as f64 / heights.len() as f64
+                };
+                PITCHES.iter().map(share).sum::<f64>() / 12.0
+            };
+            [
+                mean(&|p| steps(0.1, p)),
+                mean(&|p| steps(0.05, p)),
+                mean(&|_| parts.clone()),
+            ]
+        };
+        let quarters = |cut: f64| {
+            let at = |&p: &f64| (0..4).any(|k| near(0.25 * f64::from(k), p, cut));
+            PITCHES.iter().filter(|p| at(p)).count()
+        };
+        for (cut, said, met) in [
+            (ScrewSeam::FIRST_CUT, [3.2, 3.9, 8.1], 0),
+            (0.249, [2.9, 2.6, 5.2], 12),
+        ] {
+            for (found, said) in shares(cut).into_iter().zip(said) {
+                assert!((found - said).abs() < 0.06, "{cut}: {found} for {said}");
+            }
+            assert_eq!(quarters(cut), met, "{cut}");
+        }
     }
 }

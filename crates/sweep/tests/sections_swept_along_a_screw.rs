@@ -11,8 +11,10 @@
 use core::f64::consts::{PI, TAU};
 use std::collections::HashMap;
 
+use geom::Surface;
 use geom::surfaces::screw::general_routes_of;
-use geom_core::{Band, Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
+use geom::surfaces::screw_fit::WallHelix;
+use geom_core::{Band, Bounds as _, Decide, Interval, Point2, Point3, Real, Sym, Tol, Vec2, Vec3};
 use profile::{
     ConstructedProfile, End, PlanarChain, SketchPlane, Start, ValidatedProfile, Via, start,
 };
@@ -84,7 +86,7 @@ fn polygon<T: Decide + geom::StoresFoot>(
 }
 
 /// A rectangle about `(x, 0)`.
-fn box_at<T: Decide + geom::StoresFoot>(
+pub(super) fn box_at<T: Decide + geom::StoresFoot>(
     x: f64,
     (w, h): (f64, f64),
     plane: SketchPlane<T>,
@@ -155,15 +157,7 @@ fn stages(what: &str, swept: &ScrewSwept<f64>, want: f64) {
 /// describe lies within their certificates of them, so its volume is
 /// within the stated bounds and the area times the most of those.
 fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
-    let measured = topo::mass_properties(
-        &swept.body,
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap_or_else(|e| panic!("{what}: {e}"))
-    .met()
-    .expect("the resolution is met")
-    .enclosure();
+    let measured = finest(what, swept);
     let stray = strays(swept);
     assert!(
         stray > 0.0 && stray <= tol().eps() / 4.0,
@@ -175,15 +169,123 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
-    assert!(hi - lo <= 1e-6 * want, "{what}: {measured:?}");
+    as_wide_as_charged(what, swept, &measured);
 }
 
-/// The most that any wall stands from its screw, proved again off the
+/// The body measured to the tolerance, which is the finest that may be asked,
+/// whether or not its edges leave that to be met.
+pub(super) fn finest(what: &str, swept: &ScrewSwept<f64>) -> topo::VolumeEnclosure {
+    let asked = topo::test_support::resolution(tol().eps());
+    topo::mass_properties(&swept.body, tol(), asked)
+        .unwrap_or_else(|e| panic!("{what}: {e}"))
+        .enclosure
+        .enclosure()
+}
+
+/// The volume's bracket, as [`finest`] measures it, is as wide as what
+/// [`charged`] says, to a thousandth, and at most the tolerance over the area
+/// wider: that is what the quadrature is asked for. At a tolerance finer than
+/// 1e-9 the quadrature's budget ends before it comes to that, and nothing says
+/// how wide that leaves it: there only the least width is read.
+///
+/// *Red where* the edges beside a cylinder are charged less than how far their
+/// helix is from the wall's stored column, or ten times that.
+/// At 1e-9 alone: at 1e-6 and at 1.37e-12 the quadrature is wider than the charge.
+/// `the_envelope_holds_the_stored_column`, of `geom-brep`'s `helix_edge`, is red
+/// without the charge at every tolerance.
+pub(super) fn as_wide_as_charged(
+    what: &str,
+    swept: &ScrewSwept<f64>,
+    measured: &topo::VolumeEnclosure,
+) {
+    let (lo, hi) = measured.volume.expect("a volume").pair();
+    let (wide, charged) = (hi - lo, charged(swept));
+    let asked = tol().eps() * measured.surface_area;
+    println!("{what}: {wide:e} wide, {charged:e} charged, {asked:e} asked");
+    let spent = tol().eps() < 1.0e-9;
+    assert!(
+        wide >= 0.999 * charged && (spent || wide <= 1.001 * charged + asked),
+        "{what}: {wide:e} wide, {charged:e} charged, {asked:e} asked"
+    );
+}
+
+/// The walls that are fits, with their faces: all of them but the cylinders
+/// that sides along the axis draw.
+fn fitted(swept: &ScrewSwept<f64>) -> impl Iterator<Item = (topo::FaceKey, &Surface<f64>)> {
+    (swept.walls.iter().flatten().flatten())
+        .map(|&face| (face, swept.body.face_surface(face).unwrap()))
+        .filter(|(_, wall)| !matches!(wall, Surface::Cylinder { .. }))
+}
+
+/// How wide the volume's bracket is for the columns of fitted walls that bound
+/// cylinders, which it reads as helices. The flux through a cylinder's face
+/// about the shell's reference is the radius `r` by its area, and its vector
+/// area by `c`, how far the axis is off that point. A column of length `L`
+/// within `e` of its helix leaves the area unsure by `M·e`, `M = r·|Δθ| + |Δz|`
+/// its length as the chart bounds it, and the vector area by the ribbon from it
+/// to the helix, `L·e/2`, and the one on to where the image is, `3·M·e/2`. The
+/// volume is a third of the flux, each way, and `|c|` is taken as the sum of its
+/// coordinates' sizes: `2/3·e·(r·M + |c|·(L + 3·M)/2)`.
+fn charged(swept: &ScrewSwept<f64>) -> f64 {
+    let body = &swept.body;
+    let [(_, about)] = topo::test_support::shell_references(body)[..] else {
+        panic!("one shell");
+    };
+    let mut sum = 0.0;
+    for edge in body.edge_views() {
+        let sides = topo::readback::edge_sides(body, edge.key()).unwrap();
+        let faces = [sides.plus.face, sides.minus.face].map(|f| body.face_surface(f).unwrap());
+        let round = faces.iter().find_map(|s| match s {
+            Surface::Cylinder { frame, radius, .. } => {
+                let (from, along) = (frame.origin() - about, frame.axis());
+                let off = from - along * from.dot(along);
+                let off = off.x.abs() + off.y.abs() + off.z.abs();
+                Some((radius.get(), off, along))
+            }
+            _ => None,
+        });
+        let curve = edge.certified().unwrap();
+        let (Some((radius, lever, along)), geom_brep::EdgeDescription::Chart(column)) =
+            (round, curve.description())
+        else {
+            continue;
+        };
+        let wall = body.get_surface(column.surface).unwrap();
+        let net = wall.approx().unwrap().screw_net().unwrap();
+        let (a, b) = curve.params();
+        let at = |t: f64| curve.carrier().eval(t);
+        let (mut length, mut on_chart) = (0.0, 0.0);
+        for k in 0..200_u32 {
+            let t = |k: u32| a + (b - a) * f64::from(k) / 200.0;
+            let step = at(t(k + 1)) - at(t(k));
+            let up = step.dot(along);
+            length += step.norm();
+            on_chart += up.abs() + (step - along * up).norm();
+        }
+        // Of the wall's first and last columns, the one at the cylinder's radius.
+        let (first, last) = wall.approx().unwrap().fit().knot_values_u().domain();
+        let [first, last] = [first, last].map(|u| net.helix(u).unwrap());
+        let beside = |helix: &WallHelix| {
+            let (x, y) = helix.at;
+            let (lo, hi) = (x * x + y * y).sqrt().ends().unwrap().pair();
+            (0.5 * (lo + hi) - radius).abs()
+        };
+        let off = if beside(&first) < beside(&last) {
+            first.off
+        } else {
+            last.off
+        };
+        let moment = radius * on_chart + 0.5 * lever * (length + 3.0 * on_chart);
+        sum += 2.0 / 3.0 * off * moment;
+    }
+    sum
+}
+
+/// The most that any fitted wall stands from its screw, proved again off the
 /// finished body.
 fn strays(swept: &ScrewSwept<f64>) -> f64 {
     let mut most: f64 = 0.0;
-    for &face in swept.walls.iter().flatten().flatten() {
-        let surface = swept.body.face_surface(face).unwrap();
+    for (_, surface) in fitted(swept) {
         assert!(surface.screw().is_some(), "a wall knows its screw");
         let wall = surface.approx().unwrap();
         let proof = geom_brep::certify_screw(wall.description(), wall.fit(), wall.window(), tol())
@@ -364,6 +466,42 @@ fn a_long_spring_says_what_it_holds() {
     );
 }
 
+/// A point between two turns that lies within the band of the cylinder that
+/// every turn's crest is on, and of no crest, is outside: the crest's cylinder
+/// goes on between the turns, and its face does not. On a crest itself the
+/// same distance is not decided, and at a turn's middle on it the point is on
+/// the boundary.
+#[test]
+fn a_point_between_two_turns_is_beside_their_crests_cylinder() {
+    let swept = spring::<f64>(4.0).unwrap();
+    let faces = topo::SolidFaces::of(&swept.body, swept.body.solids().next().unwrap().0).unwrap();
+    let band = Band::linear(tol()).unwrap();
+    let says = |turn: f64, over: f64, off: f64| {
+        let r = 5.5e-3 + off * tol().eps();
+        let h = 2.0 * P * (turn / TAU + over);
+        let q = Point3::new(h, -r * turn.sin(), r * turn.cos());
+        topo::point_in_solid_faces(&faces, q, band, tol())
+    };
+    for turn in [5.0, 7.1, 11.3] {
+        for off in [-5.0, -2.0, 0.0, 2.0, 5.0] {
+            let between = says(turn, 0.5, off);
+            assert!(
+                matches!(between, Ok(topo::SolidContainment::Out)),
+                "{turn}, {off}: {between:?}"
+            );
+            let crest = says(turn, 0.0, off);
+            // And at the crest's own edge, which is the face's boundary.
+            for (where_, says) in [("crest", crest), ("edge", says(turn, 0.25, off))] {
+                let on = matches!(says, Ok(topo::SolidContainment::OnBoundary));
+                assert!(
+                    if off == 0.0 { on } else { says.is_err() },
+                    "{turn}, {off} on the {where_}: {says:?}"
+                );
+            }
+        }
+    }
+}
+
 /// The start angle is where the section stands along the axis: at each of
 /// 24 about the turn, eight to a test, a rod of twenty turns builds and
 /// measures as the body turned.
@@ -392,19 +530,33 @@ fn a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third() {
     starts_at(16..24);
 }
 
-/// **A longer screw asks no more questions**: the verdicts of a finish are
-/// as many for eleven turns as for one.
+/// **A longer screw of fits asks no more questions, and one with a cylinder as
+/// many more for each turn**: the verdicts of a finish are as many for eleven
+/// turns as for one, where every wall is a fit. Beside a cylinder an edge is in
+/// pieces, and each asks its own: five turns more ask the same whatever came
+/// before them.
 #[test]
-fn a_longer_screw_is_decided_by_no_more_questions() {
-    let asked = |turns: f64| {
+fn a_longer_screw_asks_by_its_pieces_and_not_by_its_turns() {
+    let sharp = outline::<f64>(&[(R, 0.0), (R - DEPTH, 0.5 * P), (R, P)]);
+    let asked = |outline: &PlanarChain<f64>, turns: f64| {
+        let section = ScrewSection::Around {
+            outline,
+            plane: SketchPlane::zx(),
+            axis: axis(0.0),
+        };
         let bracket = geom_core::k_stats::Bracket::open();
-        rod::<f64>(0.0, P, turns).unwrap();
+        screw_sweep(section, P, sweep::ScrewExtent::Turns(turns), tol()).unwrap();
         bracket.finish().verdicts.len()
     };
-    let (one, eleven) = (asked(1.0), asked(11.0));
+    let (one, eleven) = (asked(&sharp, 1.0), asked(&sharp, 11.0));
     assert!(
         eleven <= one + one / 10,
         "{one} for a turn, {eleven} for eleven"
+    );
+    let [one, six, eleven] = [1.0, 6.0, 11.0].map(|turns| asked(&m6(0.0), turns));
+    assert!(
+        eleven - six <= (six - one) + (six - one) / 10,
+        "{one} for a turn, {six} for six, {eleven} for eleven"
     );
 }
 
@@ -603,14 +755,114 @@ fn a_spring_builds_at_every_scalar_that_certifies() {
     a_spring_at::<Sym<Interval>>();
 }
 
-/// The file holds each wall as its fit, and says how far the fits stand
-/// from their screws.
+/// An M6 thread whose sketch is turned by `angle`: 0.6 of a turn of it. The
+/// crest and the root are written to lean out by `lean`.
+fn a_turned_thread<T: Decide + topo::AtRestPolicy>(
+    angle: T,
+    lean: f64,
+) -> Result<ScrewSwept<T>, ScrewSweepError> {
+    let (sin, cos) = angle.sin_cos();
+    let at = |(r, h): (f64, f64)| {
+        let (r, h) = (T::from_f64(r), T::from_f64(h * P));
+        Point2::new(cos * r - sin * h, sin * r + cos * h)
+    };
+    let low = R - DEPTH;
+    let mut path = start(at((R, 0.0)))
+        .line_to(at((R + lean, 0.125)), tol())
+        .unwrap();
+    for to in [(low, 0.4375), (low + lean, 0.6875), (R, 1.0)] {
+        path = path.line_to(at(to), tol()).unwrap();
+    }
+    let outline = path.end(tol()).unwrap().chain;
+    let section = ScrewSection::Around {
+        outline: &outline,
+        plane: SketchPlane::zx(),
+        axis: RevolveAxis {
+            origin: p2(0.0, 0.0),
+            dir: Vec2::new(T::zero() - sin, cos),
+        },
+    };
+    let turns = sweep::ScrewExtent::Turns(T::from_f64(0.6));
+    screw_sweep(section, T::from_f64(P), turns, tol())
+}
+
+/// **A crest that is a cylinder and one that leans just too much to be one are
+/// the one body**: each passes its checks at rest, each is as far as the wall
+/// says from what was drawn, and the brackets of their volumes meet. An angle
+/// known to an interval, written or added up in a hundred steps, draws the
+/// cylinder as a number does.
+///
+/// *Red where* the walls of either are another shape than the other's.
+#[test]
+fn a_crest_of_either_form_is_one_body() {
+    use topo::test_support::Finishing as _;
+    // The finished body of each scalar is a type of its own.
+    macro_rules! measured {
+        ($what:expr, $swept:expr, $want:expr) => {{
+            let (what, swept, want): (&str, _, f64) = ($what, $swept, $want);
+            let rounds = (swept.walls.iter().flatten().flatten())
+                .filter(|&&face| {
+                    let wall = swept.body.face_surface(face).unwrap();
+                    matches!(wall, Surface::Cylinder { .. })
+                })
+                .count();
+            let body = swept.body.finished(what, tol());
+            let asked = topo::test_support::resolution(tol().eps());
+            let found = topo::mass_properties(&body, tol(), asked)
+                .unwrap_or_else(|e| panic!("{what}: {e}"))
+                .enclosure
+                .enclosure();
+            let (lo, hi) = found.volume.expect("a volume").pair();
+            // A wall is within a quarter of the tolerance of what was drawn.
+            let by = 0.25 * tol().eps() * found.surface_area;
+            assert!(
+                lo - by <= want && want <= hi + by,
+                "{what}: [{lo:e}, {hi:e}] for {want:e}"
+            );
+            (rounds, (lo, hi))
+        }};
+    }
+    let angle = -2.447_000_726_673_077_8;
+    let want = 0.6 * m6_climb();
+    let (rounds, at) = measured!("f64", a_turned_thread(angle, 0.0).unwrap(), want);
+    assert_eq!(rounds, 2, "f64");
+    for (share, expected) in [(0.9, 2), (1.1, 0)] {
+        let lean = 0.01 * share * tol().eps();
+        let (rounds, over) = measured!("leans", a_turned_thread(angle, lean).unwrap(), want);
+        assert_eq!(rounds, expected, "{share}");
+        assert!(
+            at.0 <= over.1 && over.0 <= at.1,
+            "{share}: {at:?}, {over:?}"
+        );
+    }
+    let step = Interval::from_f64(0.01 * angle);
+    let added = (0..100).fold(Interval::zero(), |sum, _| sum + step);
+    for (what, angle) in [("written", Interval::from_f64(angle)), ("added up", added)] {
+        let swept = match a_turned_thread(angle, 0.0) {
+            Ok(swept) => swept,
+            // At the finest tolerance a wall known so widely is not certified.
+            Err(ScrewSweepError::Wall { source, .. }) if tol().eps() < 1.0e-11 => {
+                assert_eq!(what, "added up", "{source}");
+                test_utils::vacuity::clause_not_asked(what, "its volume", "the wall is refused");
+                continue;
+            }
+            Err(why) => panic!("{what}: {why}"),
+        };
+        let (rounds, over) = measured!(what, swept, want);
+        assert_eq!(rounds, 2, "{what}");
+        assert!(at.0 <= over.1 && over.0 <= at.1, "{what}: {at:?}, {over:?}");
+    }
+}
+
+/// The file holds each wall as its fit, or the cylinder that it is, and says
+/// how far the fits stand from their screws.
 #[test]
 fn a_screws_file_states_what_its_walls_approximate() {
     let swept = spring::<f64>(0.25).unwrap();
     let step =
         step_export::step_string(&swept.body, &step_export::StepOptions::default(), tol()).unwrap();
-    assert_eq!(step.matches("B_SPLINE_SURFACE_WITH_KNOTS").count(), 4);
+    assert_eq!(step.matches("B_SPLINE_SURFACE_WITH_KNOTS").count(), 2);
+    assert_eq!(step.matches("CYLINDRICAL_SURFACE").count(), 2);
     let header = step.split("ENDSEC").next().unwrap();
     assert!(header.contains("screw walls approximated to"), "{header}");
 }
@@ -1052,13 +1304,12 @@ fn the_walls_beside_a_strut_hold_one_column() {
             .map(|p| [p.x, p.y, p.z].map(f64::to_bits))
             .collect()
     };
-    let walls: Vec<_> = swept.walls.iter().flatten().flatten().copied().collect();
+    // The outline starts in the middle of its crest, whose halves are fits.
+    let walls: Vec<_> = fitted(&swept).map(|(face, _)| face).collect();
+    assert_eq!(walls.len(), 5);
     for &face in &walls {
-        let beside = walls
-            .iter()
-            .filter(|g| column(face, true) == column(**g, false))
-            .count();
-        assert_eq!(beside, 1);
+        let shares = |g: &&topo::FaceKey| column(face, true) == column(**g, false);
+        assert_eq!(walls.iter().filter(shares).count(), 1);
     }
 }
 
@@ -1092,8 +1343,8 @@ fn a_screw_body_moves_and_mirrors() {
         };
         // Each wall is certified again here, off its own description.
         measures(what, &image, SPRING_TURN * 0.7);
-        for &face in image.walls.iter().flatten().flatten() {
-            let screw = image.body.face_surface(face).unwrap().screw().unwrap();
+        for (_, wall) in fitted(&image) {
+            let screw = wall.screw().unwrap();
             assert_eq!(
                 screw.screw.climb.to_bits(),
                 (hand * climb).to_bits(),
@@ -1109,8 +1360,7 @@ fn a_screw_body_moves_and_mirrors() {
 #[test]
 fn a_walls_stretch_bounds_its_partials() {
     let swept = spring::<f64>(1.0).unwrap();
-    for &face in swept.walls.iter().flatten().flatten() {
-        let surface = swept.body.face_surface(face).unwrap();
+    for (_, surface) in fitted(&swept) {
         let fit = surface.approx().unwrap().fit();
         let end = fit.knot_values_v().domain().1;
         let (mut u, mut v) = (0.0_f64, 0.0_f64);

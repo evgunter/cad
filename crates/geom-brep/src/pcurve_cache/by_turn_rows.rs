@@ -656,7 +656,14 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     };
     let twin_net = projected::framed_net(&n, o, &e);
     let (_, misses) = span_memo::counts();
-    let hull = projected_hull_lane(&image, &twin_net, &twin, Parts::ByTurn, &[]).unwrap();
+    let hull = projected_hull_lane(
+        (&image, (0, image.pieces() - 1)),
+        &twin_net,
+        &twin,
+        Parts::ByTurn,
+        &[],
+    )
+    .unwrap();
     assert_eq!(
         span_memo::counts().1,
         misses,

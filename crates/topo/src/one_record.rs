@@ -276,6 +276,10 @@ pub enum ClassUnread {
     /// record: no bound on its carrier's distance from it, or a spline
     /// record.
     EdgeUnread,
+    /// An edge that the act would describe again by the kept record and the
+    /// surface beside it, one of them a spline, a pair on which nothing
+    /// certifies an edge that lies on both ([`unstated`]).
+    EdgeUnstated,
 }
 
 /// **A proposed class the record it would keep does not hold**: faces
@@ -347,6 +351,11 @@ impl core::fmt::Display for ClassUnheld {
             ClassReading::Unread(ClassUnread::EdgeUnread) => {
                 "cannot be bounded against it: the edge certificate's within-band reader \
                  reaches no verdict on the edge"
+                    .to_owned()
+            }
+            ClassReading::Unread(ClassUnread::EdgeUnstated) => {
+                "cannot be described on it: the edge would lie between the kept record and \
+                 the surface beside it, one of them a spline, and nothing certifies it there"
                     .to_owned()
             }
         };
@@ -638,6 +647,60 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         }
     }
     worst.worst
+}
+
+/// **An edge that the act would leave described by a pair that nothing
+/// certifies**, where it has one: between a face of `moved`, which goes onto
+/// `kept` (with its key where this body holds it), and a face that stays. Its
+/// description is a chart's image or a pair, neither names the kept record,
+/// and the act states it again on the pair of the two
+/// ([`Body::one_record`]). A plane and a spline certify an edge that lies on
+/// both, and so do two surfaces of closed form. A spline and any other do not.
+///
+/// An edge with its image on the spline that stays keeps it beside a record of
+/// closed form, and a transversal one keeps its intersection.
+fn unstated<T: Decide>(
+    body: &Body<T>,
+    moved: impl Iterator<Item = FaceKey>,
+    (key, kept): (Option<SurfaceKey>, &geom::Surface<T>),
+) -> Option<Read<T>> {
+    let plane = |s: &geom::Surface<T>| matches!(s, geom::Surface::Plane { .. });
+    if plane(kept) {
+        return None;
+    }
+    let moved: BTreeSet<FaceKey> = moved.collect();
+    let spline = kept.spline_chart().is_some();
+    let edges = (moved.iter()).flat_map(|&f| body.run_edges(&body.proven_face(f).half_edges()));
+    for edge in edges {
+        let [a, b] = crate::wedge_reach::edge_faces(body, edge);
+        let stays = match (moved.contains(&a), moved.contains(&b)) {
+            (true, false) => b,
+            (false, true) => a,
+            _ => continue,
+        };
+        let beside = body.proven_face(stays).record().surface;
+        if key == Some(beside) {
+            continue;
+        }
+        let (Ok(other), Some(curve)) =
+            (body.get_surface(beside), body.proven_edge(edge).certified())
+        else {
+            continue;
+        };
+        let other_spline = other.spline_chart().is_some();
+        let kept_as_it_is = match curve.description() {
+            geom_brep::EdgeDescription::Chart(c) => {
+                key == Some(c.surface) || (c.surface == beside && other_spline && !spline)
+            }
+            geom_brep::EdgeDescription::OnPair { .. } => false,
+            _ => true,
+        };
+        if !kept_as_it_is && !plane(other) && (spline || other_spline) {
+            let why = ClassReading::Unread(ClassUnread::EdgeUnstated);
+            return Some((EntityId::Edge(edge), why, T::zero()));
+        }
+    }
+    None
 }
 
 /// How far two spline records stand apart at most, their charts facing one
@@ -1086,6 +1149,13 @@ pub(crate) fn read_as_kept<T: geom_brep::ScalarLanes>(
         .iter()
         .filter(|w| w.record != kept.record)
         .filter_map(|w| worst_cell(body, &wearing(body, w), surface, agree(w, kept), band))
+        .chain(unstated(
+            body,
+            (class.iter())
+                .filter(|w| w.record != kept.record)
+                .flat_map(|w| wearing(body, w)),
+            (Some(kept.record), surface),
+        ))
         .reduce(|a, b| if worse(&b, &a) { b } else { a })
         .map(|(cell, reading, _)| ClassUnheld {
             kept: kept.face,
@@ -1187,6 +1257,13 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
                 worst_cell(body, &wearing(body, w), surface, agree(w, kept), band)
                     .map(|read| (*b, read))
             })
+            .chain(bodies.iter().enumerate().filter_map(|(b, body)| {
+                let moved = (class.iter())
+                    .filter(|(c, w)| *c == b && (c, w.record) != (kb, kept.record))
+                    .flat_map(|(_, w)| wearing(body, w));
+                let key = (b == *kb).then_some(kept.record);
+                unstated(body, moved, (key, surface)).map(|read| (b, read))
+            }))
             .reduce(|a, b| if worse(&b.1, &a.1) { b } else { a })
             .map(|(member, (cell, reading, _))| ClassUnheldAcross {
                 kept: *kb,

@@ -96,6 +96,24 @@ impl ScrewNet {
     }
 }
 
+/// **A column of a screw's wall as a helix** ([`ScrewNet::helix`]): at `v` of
+/// the wall's chart, in `frame`, `at` turned by `turn·v`, at the
+/// height `rise·v`.
+#[derive(Clone, Copy, Debug)]
+pub struct WallHelix {
+    /// The screw's frame, whose axis it turns about.
+    pub frame: crate::Frame<Interval>,
+    /// Where it starts, across the axis.
+    pub at: (Interval, Interval),
+    /// The turn for each unit of `v`, in radians.
+    pub turn: Interval,
+    /// The rise for each unit of `v`, in metres.
+    pub rise: Interval,
+    /// The most that a point of the stored column is off it at the same `v`,
+    /// in metres.
+    pub off: f64,
+}
+
 /// How many times a part of the section that may reach a radius and does
 /// not climb or fall through it all along is halved before it is given up:
 /// past the last the part is a rounding of the chart's.
@@ -376,6 +394,26 @@ impl ScrewNet {
         let r = (q.0.powi(2) + q.1.powi(2)).sqrt();
         let off = (self.stored(r) - point(radius)).abs();
         (certified_lo(off).max(0.0), certified_hi(off))
+    }
+
+    /// **The column `u` of the stored wall as the helix that it is**, and how
+    /// far its points are off that. `None` where `u` is off the chart or a
+    /// number that it needs is not finite.
+    #[must_use]
+    pub fn helix(&self, u: f64) -> Option<WallHelix> {
+        let (at, _) = self.section_at(u)?;
+        let end = point(self.chart_end());
+        let (rate, rise) = (self.of.screw.rate(), self.of.rise);
+        let reach = super::size(at);
+        // The helix starts on the stored section, whose own fit is no part.
+        let off = self.told(reach, 0.0).hull;
+        off.is_finite().then(|| WallHelix {
+            frame: self.of.screw.frame,
+            at,
+            turn: rate * rise / end,
+            rise: rise / end,
+            off,
+        })
     }
 
     /// About where the flat section stands at `u`, in the axis's frame.

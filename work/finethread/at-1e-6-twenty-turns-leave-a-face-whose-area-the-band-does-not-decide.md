@@ -2,11 +2,11 @@
 id: at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide
 kind: issue
 title: At 1e-6 a thread of twenty turns leaves a face whose area the band does not decide, so all four twenty-turns quarters are red since PR 11577
-status: parked
+status: closed
+closed: 2027-01-02
 opened: 2026-12-28
 priority: P2
 cost: E
-blocked_on: [12428]
 ---
 
 
@@ -31,7 +31,11 @@ turned"), and the four fail on main `97d835719df` (2026-12-28). The nightly of
 2026-12-28 (run 52231440220) was the first to run them. At the default ε and
 the least ε they pass.
 
-The four are pinned red at 1e-6 on that refusal (GREEN, lane C, round 14).
+The four were pinned red at 1e-6 on that refusal (GREEN, lane C, round 14).
+
+**Green since NEWVERBS PR 12428, and the pins are off.** A thread's crest and
+root are cylinders there, and the narrow face that the band did not decide was
+a fit's share of one.
 
 ## Done when
 

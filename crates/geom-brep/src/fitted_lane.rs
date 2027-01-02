@@ -138,7 +138,7 @@ pub struct FittedLane<T: geom_core::Certifies> {
         fn(Point3<T>, &NurbsSurface<T>, Band) -> Result<Vec<Point2<f64>>, PcurveCertifyError>,
     /// [`FittedLane::projected_hull`]'s body.
     projected_lane: fn(
-        &crate::ProjectedImage<T>,
+        (&crate::ProjectedImage<T>, (usize, usize)),
         &NurbsCurve3<T>,
         &Surface<T>,
         crate::pcurve_cache::Parts,
@@ -359,12 +359,13 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
     ) -> Result<crate::PcurveCache<T>, PcurveCertifyError>;
 
-    /// The projected image's hull against its twin (`projected_hull_lane`). Its operands are this crate's,
+    /// The projected image's hull against its twin, over the pieces from the first given to the
+    /// last (`projected_hull_lane`). Its operands are this crate's,
     /// so only this crate's passes can call it.
     #[allow(private_interfaces)]
     fn projected_hull(
         self,
-        image: &crate::ProjectedImage<T>,
+        image: (&crate::ProjectedImage<T>, (usize, usize)),
         twin_net: &NurbsCurve3<T>,
         twin: &Surface<T>,
         parts: crate::pcurve_cache::Parts,
@@ -438,7 +439,7 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
     #[allow(private_interfaces)]
     fn projected_hull(
         self,
-        image: &crate::ProjectedImage<T>,
+        image: (&crate::ProjectedImage<T>, (usize, usize)),
         twin_net: &NurbsCurve3<T>,
         twin: &Surface<T>,
         parts: crate::pcurve_cache::Parts,
@@ -502,7 +503,7 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
     #[allow(private_interfaces)]
     fn projected_hull(
         self,
-        _image: &crate::ProjectedImage<T>,
+        _image: (&crate::ProjectedImage<T>, (usize, usize)),
         _twin_net: &NurbsCurve3<T>,
         _twin: &Surface<T>,
         _parts: crate::pcurve_cache::Parts,

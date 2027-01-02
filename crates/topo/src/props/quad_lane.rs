@@ -837,6 +837,15 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                        boundary integral is not wired",
                 });
             };
+            // A screw's wall's column is a straight line of the chart, and its
+            // terms are closed forms whatever its turns are.
+            if let Some(helix) =
+                helix_edge((body, *he), (surface, (iv(t0), iv(t1))), le.forward, ends)
+            {
+                ribbon = ribbon + (helix.env - env) * Interval::point(carrier_length);
+                edges.push(quad::EdgeTermQ::Harmonic(helix));
+                continue;
+            }
             edges.push(quad::EdgeTermQ::Projected(quad::ProjectedEdgeQ::of_image(
                 projected,
                 chart,
@@ -854,6 +863,52 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         quad::UnplacedFaceQ::assembled(chart, rationals, spirics, ribbon, terms),
         super::ChartArea { origin, slides, va },
     ))
+}
+
+/// **The image on a cylinder of an edge that is a column of a screw's wall**
+/// across it ([`TrimEdgeQ::of_helix`]), over `(t0, t1)` of its carrier, or
+/// `None` for any other edge. `ends` are the projected image's own, which say
+/// what turn the loop has it on. The wall's half-edge says which column it
+/// is, and how far the carrier is off it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn helix_edge<T: Decide + geom_core::CertifiedBounds>(
+    (body, he): (&Body<T>, HalfEdgeKey),
+    (surface, params): (&Surface<T>, (Interval, Interval)),
+    forward: bool,
+    ends: [(Interval, Interval); 2],
+) -> Option<TrimEdgeQ> {
+    let iv = Interval::from_certified;
+    let Surface::Cylinder { frame, radius } = surface else {
+        return None;
+    };
+    let across = body.mate(he)?;
+    let wall = body
+        .face(body.face_of_half_edge(across)?)?
+        .surface()
+        .ok()?
+        .approx()?
+        .screw_net()?;
+    let cache = body.pcurve(across)?;
+    let Pcurve::IsoLine { line, at0, rate } = cache.pcurve() else {
+        return None;
+    };
+    if line.axis != geom_brep::ssi::ChartAxis::U {
+        return None;
+    }
+    let helix = wall.helix(line.value.point_value()?)?;
+    TrimEdgeQ::of_helix(
+        &helix,
+        (
+            &geom_core::scalar_map::Reads::read_brackets(frame),
+            iv(radius.get()),
+        ),
+        (iv(*at0), iv(*rate)),
+        params,
+        forward,
+        ends,
+        Interval::point(cache.certificate().envelope),
+    )
 }
 
 /// An upper bound on an edge's length: a line's speed `|dir|`, an arc's radius (an
@@ -2203,11 +2258,21 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
         Curve3::Line(geom::Line { dir, .. }) => {
             (Interval::from_certified(dir.get().norm()) * Interval::from_certified(t1 - t0)).mag()
         }
-        // The control polygon bounds the spline's arc length
-        // (the convex-hull/variation-diminishing fact).
+        // The control polygon bounds the spline's arc length, and over some
+        // of its knot spans the polygon of their own controls does: cutting
+        // the net at a knot only cuts that polygon's corners. An edge may be
+        // a short stretch of a long carrier, as a thread's are.
         Curve3::Nurbs(c) => {
+            let knots = c.knot_values();
+            // Each end is located by itself: a hull of two `f64`s is one.
+            let met = (knots.locate(t0)).zip(knots.locate(t1));
+            let controls = met.map_or(c.control(), |(a, b)| {
+                let first = a.0.span().index().min(b.0.span().index());
+                let last = a.1.span().index().max(b.1.span().index());
+                &c.control()[first - knots.degree()..=last]
+            });
             let mut l = Interval::zero();
-            for w in c.control().windows(2) {
+            for w in controls.windows(2) {
                 l = l + Interval::from_certified(w[0].distance(w[1]));
             }
             l.mag()
@@ -4814,6 +4879,65 @@ mod collapsed_step_rows {
         }
         for (a, b) in [(1e3 * zero, 0.0), (0.0, 1e3 * zero)] {
             assert!(step_on(&low_u, (a, 0.2), (b, 0.9)).is_none());
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod metric_length_rows {
+    use super::*;
+
+    /// **An edge is charged its own stretch of its carrier's length**: no
+    /// less than what a fine walk of it measures, and little more, at `f64`
+    /// and at `Interval`, from inside a span to inside another.
+    ///
+    /// *Red where* a short edge of a long carrier is charged all of it, or a
+    /// stretch is read over the span of one of its ends alone.
+    #[test]
+    fn a_stretch_of_a_spline_is_charged_its_own_length() {
+        let (spans, degree) = (40_u32, 3_usize);
+        let knots: Vec<f64> = core::iter::repeat_n(0.0, degree)
+            .chain((0..=spans).map(f64::from))
+            .chain(core::iter::repeat_n(f64::from(spans), degree))
+            .collect();
+        let knots = geom_core::spline::KnotVector::clamped(knots, degree).unwrap();
+        let control: Vec<Point3<f64>> = (0..knots.control_count())
+            .map(|i| {
+                let a = 0.3 * f64::from(u32::try_from(i).unwrap());
+                Point3::new(a.cos(), a.sin(), 0.05 * a)
+            })
+            .collect();
+        let weights = vec![1.0; control.len()];
+        let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+        let at = <Interval as geom_core::Real>::from_f64;
+        let lifted = carrier.fixture_at(geom_core::lift::Stated(at));
+        for (a, b) in [
+            (0.0, 1.0),
+            (7.25, 9.5),
+            (12.0, 15.0),
+            (38.5, 40.0),
+            (0.0, 40.0),
+        ] {
+            let walked: f64 = (0..4000)
+                .map(|k| {
+                    let t = |k: i32| a + (b - a) * f64::from(k) / 4000.0;
+                    carrier.eval(t(k)).distance(carrier.eval(t(k + 1)))
+                })
+                .sum();
+            // The spans met whole, and the controls beside them.
+            let most = walked + 0.32 * 5.0;
+            for bound in [
+                carrier_metric_length(&carrier, a, b).unwrap(),
+                carrier_metric_length(&carrier, b, a).unwrap(),
+                carrier_metric_length(&lifted, at(a), at(b)).unwrap(),
+            ] {
+                assert!(
+                    walked <= bound && bound <= most,
+                    "[{a}, {b}]: {bound} for {walked}"
+                );
+            }
         }
     }
 }
