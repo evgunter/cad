@@ -51,11 +51,11 @@ def shank(size="M6"):
 class ThreadCall(unittest.TestCase):
     def test_a_call_writes_its_lengths_once_each(self):
         doc, bar, end, rim = shank()
-        cut = doc.thread(bar, end, rim, SCREW, length=5 * mm, fit=0.05 * mm)
+        cut = doc.thread(bar, end, rim, SCREW, length=5 * mm, fit=0.05 * mm, hole=False)
         length, fit = doc.var(VarName("screw_length")), doc.var(VarName("screw_fit"))
         self.assertEqual((length.kind, fit.kind), ("length", "length"))
         self.assertEqual(len(cut.checks), 5)
-        again = doc.thread(cut.body, end, rim, SCREW, length=length, fit=fit)
+        again = doc.thread(cut.body, end, rim, SCREW, length=length, fit=fit, hole=False)
         self.assertNotEqual(again.body, cut.body)
         self.assertIsNone(doc.var(VarName("screw_length_2")))
         self.assertEqual(load(doc.save()).save(), doc.save())
@@ -65,9 +65,9 @@ class ThreadCall(unittest.TestCase):
         before = doc.save()
         for size in (VarName("nothing"), THREADS):
             with self.assertRaises(EditError):
-                doc.thread(bar, end, rim, size, length=5 * mm, fit=0.05 * mm)
+                doc.thread(bar, end, rim, size, length=5 * mm, fit=0.05 * mm, hole=False)
         with self.assertRaises(ValueError) as caught:
-            doc.thread(bar, end, rim, SCREW, length=5 * mm, fit="6g")
+            doc.thread(bar, end, rim, SCREW, length=5 * mm, fit="6g", hole=False)
         self.assertIn("no table of threads lists the clearance", str(caught.exception))
         self.assertEqual(doc.save(), before)
 

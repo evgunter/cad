@@ -5424,10 +5424,10 @@ class Doc:
         *,
         length: _LengthArg,
         fit: _LengthArg | str,
-        hole: bool = False,
+        hole: bool,
     ) -> Threaded:
         """Cut a thread in `body`, as one action: all of it lands or none
-        does. It writes the die for a shank, or with `hole=True` the tap
+        does. It writes the die for a shank (`hole=False`), or with `hole=True` the tap
         for a hole, its placement, the subtraction, and the assertions in
         `Threaded.checks`. The thread is right-handed.
 

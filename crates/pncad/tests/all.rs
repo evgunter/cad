@@ -2124,6 +2124,7 @@ const FACADE_SOURCES: [(&str, &str); 14] = [
     ("prelude.rs", include_str!("../src/prelude.rs")),
     ("profile.rs", include_str!("../src/profile.rs")),
     ("select.rs", include_str!("../src/select.rs")),
+    ("thread.rs", include_str!("../src/thread.rs")),
     ("document.rs", include_str!("../src/document.rs")),
     ("authoring.rs", include_str!("../src/authoring.rs")),
     ("export.rs", include_str!("../src/export.rs")),
@@ -10073,16 +10074,15 @@ mod a_thread_is_cut_from_its_size {
     /// the clearance suits every size of the table.
     #[test]
     fn a_small_threads_hole_is_drilled_wider_by_the_clearance() {
-        use Said::{Differs, Holds, NoBody};
-        let wide = if coarse() { NoBody } else { Holds };
+        let wide = if coarse() { Said::NoBody } else { Said::Holds };
         for (across, first, corner) in [
-            ("screw.diameter - screw.pitch", Differs, Holds),
-            ("screw.diameter - screw.pitch + 0.05 mm", Holds, wide),
+            ("screw.diameter - screw.pitch", Said::Differs, Said::Holds),
+            ("screw.diameter - screw.pitch + 0.05 mm", Said::Holds, wide),
         ] {
             let (doc, cut) = blank(Threading::Hole, across, CapEnd::Start);
             let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
             let got = said(&built(&resized(&cut.recorded.doc, "M1.6")), &cut);
-            assert_eq!(got, [first, Holds, corner, corner], "{across}");
+            assert_eq!(got, [first, Said::Holds, corner, corner], "{across}");
         }
     }
 
@@ -10093,41 +10093,44 @@ mod a_thread_is_cut_from_its_size {
     /// long.
     #[test]
     fn a_die_off_its_place_fails_by_what_it_does_not_leave() {
-        use Said::{Differs, Gone, Holds, NoBody, Undecided};
         let (doc, cut) = blank(Threading::Shank, "screw.diameter", CapEnd::End);
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
         // Five micrometres are inside the band at a tolerance of one.
-        let off = if coarse() { Undecided } else { Differs };
+        let off = if coarse() {
+            Said::Undecided
+        } else {
+            Said::Differs
+        };
         for (what, at, want) in [
-            ("past the end", ["0 mm", "0 mm", "11 mm"], [Gone; 3]),
+            ("past the end", ["0 mm", "0 mm", "11 mm"], [Said::Gone; 3]),
             (
                 "inside the bar",
                 ["0 mm", "0 mm", "4.5 mm"],
-                [Gone, Gone, Differs],
+                [Said::Gone, Said::Gone, Said::Differs],
             ),
             (
                 "a little deep",
                 ["0 mm", "0 mm", "5.9 mm"],
-                [Holds, Holds, Differs],
+                [Said::Holds, Said::Holds, Said::Differs],
             ),
             (
                 "off its axis one way",
                 ["0.005 mm", "0 mm", "6 mm"],
-                [off, off, Holds],
+                [off, off, Said::Holds],
             ),
             (
                 "off its axis the other way",
                 ["0 mm", "0.005 mm", "6 mm"],
-                [off, off, Holds],
+                [off, off, Said::Holds],
             ),
             (
                 "off its axis by half a depth",
                 ["0.27 mm", "0 mm", "6 mm"],
-                [NoBody; 3],
+                [Said::NoBody; 3],
             ),
         ] {
             let got = said(&built(&moved(&cut.recorded.doc, &cut, at)), &cut);
-            assert_eq!(got[..2], [Holds; 2], "{what}: the bar is right");
+            assert_eq!(got[..2], [Said::Holds; 2], "{what}: the bar is right");
             assert_eq!(got[2..], want, "{what}");
         }
     }
@@ -10137,25 +10140,24 @@ mod a_thread_is_cut_from_its_size {
     /// not: no face of the body says where a tap stopped.
     #[test]
     fn a_tap_off_its_place_fails_by_its_corners() {
-        use Said::{Gone, Holds, NoBody};
         let (doc, cut) = blank(
             Threading::Hole,
             "screw.diameter - screw.pitch",
             CapEnd::Start,
         );
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
-        let right = if coarse() { NoBody } else { Holds };
+        let right = if coarse() { Said::NoBody } else { Said::Holds };
         for (what, at, want) in [
-            ("past the plate", ["0 mm", "0 mm", "4 mm"], Gone),
+            ("past the plate", ["0 mm", "0 mm", "4 mm"], Said::Gone),
             ("a little deep", ["0 mm", "0 mm", "-0.5 mm"], right),
             (
                 "off its axis by half a depth",
                 ["0.27 mm", "0 mm", "-0.6 mm"],
-                NoBody,
+                Said::NoBody,
             ),
         ] {
             let got = said(&built(&moved(&cut.recorded.doc, &cut, at)), &cut);
-            assert_eq!(got, [Holds, Holds, want, want], "{what}");
+            assert_eq!(got, [Said::Holds, Said::Holds, want, want], "{what}");
         }
     }
 
@@ -10166,10 +10168,15 @@ mod a_thread_is_cut_from_its_size {
     fn a_bar_too_slim_for_its_new_size_fails_the_least_diameter() {
         let (doc, cut) = blank(Threading::Shank, "6 mm", CapEnd::End);
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
-        use Said::{Differs, Gone, Holds};
-        assert_eq!(said(&built(&cut.recorded.doc), &cut), [Holds; 5]);
+        assert_eq!(said(&built(&cut.recorded.doc), &cut), [Said::Holds; 5]);
         let doc = resized(&cut.recorded.doc, "M8");
-        let want = [Differs, Holds, Gone, Gone, Gone];
+        let want = [
+            Said::Differs,
+            Said::Holds,
+            Said::Gone,
+            Said::Gone,
+            Said::Gone,
+        ];
         assert_eq!(said(&built(&doc), &cut), want);
     }
 

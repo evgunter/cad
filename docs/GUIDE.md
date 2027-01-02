@@ -2487,7 +2487,8 @@ the refusal lists the nearest threads that it has.
 
 **`Doc.thread` cuts a thread from a size in one call.** It takes the body,
 the flat face that the thread starts at, the round edge of that face, the
-size, how long the thread is and its clearance on the diameter. It writes
+size, how long the thread is, its clearance on the diameter and whether it is
+in a hole. It writes
 ordinary nodes over formulas of those, and assertions. Two say that the bar
 or the hole has a diameter that the size can be cut in. The others read the
 cut body, and fail where the thread asked for is not on it.
@@ -2511,7 +2512,7 @@ def top(body):
     rims = built.select_where(body, Selector.of(NamePat.of_kind(EntityKind.Edge)), [GeomPred.adjacent_kinds(flat, round_)])
     return ([name for name in names if "End" in name][0] for names in (ends, rims))
 
-stud = doc.thread(bar, *top(bar), screw, length=5 * mm, fit=0.05 * mm)
+stud = doc.thread(bar, *top(bar), screw, length=5 * mm, fit=0.05 * mm, hole=False)
 
 # A nut for it, whose thread is longer than the nut is high. The call above
 # named its clearance `screw_fit`.
