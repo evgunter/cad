@@ -1,0 +1,84 @@
+diff --git a/crates/geom-brep/src/ssi.rs b/crates/geom-brep/src/ssi.rs
+index 47b5ae928e4..cdc0a9a708e 100644
+--- a/crates/geom-brep/src/ssi.rs
++++ b/crates/geom-brep/src/ssi.rs
+@@ -4133,7 +4133,7 @@ pub(crate) fn march_cone_ruled(
+         .filter(|apex| {
+             !nodes
+                 .iter()
+-                .any(|n| n.listed && n.point.equals_exactly(*apex))
++                .any(|n| n.listed && !march::rm(42) && n.point.equals_exactly(*apex))
+         })
+         .collect();
+     let apexes = march::Apexes {
+diff --git a/crates/geom-brep/src/ssi/march.rs b/crates/geom-brep/src/ssi/march.rs
+index 590339f9bfd..e6039a8853a 100644
+--- a/crates/geom-brep/src/ssi/march.rs
++++ b/crates/geom-brep/src/ssi/march.rs
+@@ -1316,11 +1316,12 @@ impl Apexes<'_> {
+     fn outrun(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+         let b = Point3::from_array(*b);
+         let step = (b - Point3::from_array(*a)).norm();
+-        step > self.least
++        let (least, grade) = (if rm(39) { 0.0 } else if rm(40) { 50.0 * self.least } else { self.least }, if rm(41) { 2.0 } else { CUT_GRADE });
++        step > least
+             && self
+                 .at
+                 .iter()
+-                .any(|apex| CUT_GRADE * step > (b - *apex).norm())
++                .any(|apex| grade * step > (b - *apex).norm())
+     }
+ }
+ 
+@@ -1437,7 +1438,7 @@ impl<E> NodeExit<'_, E> {
+             .iter()
+             .enumerate()
+             .filter_map(|(k, n)| n.entry(a, b).map(|t| (k, t)))
+-            .min_by(|(_, s), (_, t)| s.total_cmp(t))
++            .min_by(|(i, s), (j, t)| if rm(35) { i.cmp(j) } else { s.total_cmp(t) })
+             .map(|(k, t)| (k, chord_at(a, b, t)))
+     }
+ 
+@@ -1478,7 +1479,7 @@ impl<E> NodeExit<'_, E> {
+             .state;
+         // The sphere is asked of the entry as it is settled, which is the state
+         // that the samples go on from.
+-        if let Some(cut) = self.inner.after_step(sys, states, inside, x, ctx, band)? {
++        if !rm(34) && let Some(cut) = self.inner.after_step(sys, states, inside, x, ctx, band)? {
+             return Ok(cut);
+         }
+         super::ends::close_at(sys, states, x);
+@@ -1548,6 +1549,7 @@ impl<E> NodeExit<'_, E> {
+         let Some((k, at)) = self.entry(&inside, &to) else {
+             return Ok(None);
+         };
++        if rm(32) && let Some(cut) = self.inner.after_step(sys, states, inside, at, ctx, band)? { return Ok(Some(cut)); }
+         self.enter(sys, states, k, (inside, at), (ctx, band))
+             .map(Some)
+     }
+@@ -1610,7 +1612,7 @@ where
+     /// A cube is the march's end and not the locus's, so its states are read
+     /// as any other.
+     fn reads_at(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
+-        self.inner.reads_at(x, ctx)
++        self.inner.reads_at(x, ctx) && !(rm(38) && self.in_node(x))
+     }
+ 
+     /// An accuracy guard, as [`RectExit`]'s is, and nothing depends on
+@@ -1624,7 +1626,7 @@ where
+     fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+         self.inner.passes(a, b)
+             || (self.entry(a, b).is_some() && !self.in_node(b))
+-            || self.apexes.outrun(a, b)
++            || (!rm(33) && self.apexes.outrun(a, b))
+     }
+ 
+     /// A predicted step whose chord meets a node's cube enters the cube as
+@@ -4470,3 +4472,7 @@ pub(crate) mod tests {
+         );
+     }
+ }
++
++pub(crate) fn rm(n: u32) -> bool {
++    std::env::var("R_MUT").is_ok_and(|v| v.split(',').any(|v| v == n.to_string()))
++}
