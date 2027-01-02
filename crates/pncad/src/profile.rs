@@ -92,8 +92,9 @@ pub use ::profile::path::{
 };
 // The one fillet verb's two sides, typed and as a step stores them.
 pub use ::profile::{
-    Ahead, Along, Arc, ArcArrival, ArrivingRadius, ArrivingVia, EndsAt, FilletArrival, FilletFrom,
-    FilletIncoming, FilletTo, FromForm, Line, LineArrival, Rounding, Rounds, ToForm,
+    Ahead, Along, Arc, ArcArrival, ArrivingRadius, ArrivingVia, Curved, EndsAt, FilletArrival,
+    FilletFrom, FilletIncoming, FilletTo, FromForm, Line, LineArrival, Rounding, Rounds, Straight,
+    ToForm,
 };
 // A path: a chain that ends open at a leg end (`PartialPath::end`),
 // the chain it lowers to and what that chain reads as, and its replay

@@ -83,7 +83,7 @@ use super::verbs::{ArcSide, DirectedPoint, SideStart};
 use super::{
     ArcData, AskedCorner, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit,
     LeveredTurn, PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length,
-    length, linear_band, radius_lever, ratio,
+    length, linear_band, radius_lever, ratio, told_point,
 };
 use crate::fillet_select::{Pick, first_in_ladder, nearest_candidate, nearest_joint, rank};
 use crate::structure::{
@@ -529,6 +529,39 @@ fn reach_gate<T: Decide>(
     }
 }
 
+/// Whether the run along `side` to its point `at` comes from `corner`
+/// ([`reach_gate`]).
+fn comes_from<T: Decide>(
+    side: &FilletSide<T>,
+    at: Point2<T>,
+    corner: Point2<T>,
+    band: Band,
+) -> bool {
+    reach_gate(
+        &FilletSide {
+            anchor: at,
+            ..*side
+        },
+        corner,
+        band,
+    )
+    .is_ok()
+}
+
+/// The entry of a corner whose run out would not hold the arrival's
+/// through-point.
+fn through_point_off<T: Real>(
+    through: Point2<T>,
+    trimmed: Option<LegFit>,
+    radius_at_point: Option<Told>,
+) -> CornerReason {
+    CornerReason::ThroughPointOffRun {
+        through: told_point(&through),
+        trimmed,
+        radius_at_point,
+    }
+}
+
 /// A corner's gate outcome: which gate refused it, and how.
 type Gated = Result<(), (CornerGate, GateRefusal)>;
 
@@ -643,17 +676,27 @@ enum CornerOutcome<T: Real> {
     /// A statement about this corner: it becomes an envelope entry,
     /// beside the corner point.
     Reason(CornerReason),
+    /// A half-turn entry ([`CornerReason::NearHalfTurn`]) that names a
+    /// radius, and the reading of it.
+    HalfTurn(CornerReason, f64),
     /// An anchor-fit entry, the candidate circle it reports, which a
     /// pass that draws records when the entry answers, and where it has
-    /// a radius lever, the key the pair picks its own lever by: the
-    /// boundary's enclosure lower bound.
-    Overrun(CornerReason, Overrun<T>, Option<f64>),
+    /// a radius lever, its reading.
+    Overrun(CornerReason, Overrun<T>, Option<LeverKey>),
     /// A refusal that names no corner — the pair's carriers touch, the
     /// turn at the derived corner is zero at tolerance, a leg has no
     /// length scale, or the band failed. First one wins, and it OUTRANKS
     /// the envelope: a fact about the pair answers before any fact
     /// about one of its corners does.
     Whole(PathError<T>),
+}
+
+/// A radius lever's two ends on the diagnostic channel: the pair picks its
+/// lever by the boundary, and the radius that is told lies between them.
+#[derive(Clone, Copy, Debug)]
+struct LeverKey {
+    boundary: f64,
+    exact_fit_edge: f64,
 }
 
 /// A value's lower end on the diagnostic channel, where it certifies.
@@ -792,11 +835,14 @@ fn map_refusal<T: Bounds>(
                 .touching
                 .filter(|&r| is_positive(r) && recourse.touching_fits.iter().all(|&m| fits(m)));
             let named = match largest {
-                Some(r) => Some(HalfTurnRadius::LargestThatFits(Told::at_most_within(
-                    &r,
-                    &(r - recourse.touching_window),
-                    Dimension::Length,
-                ))),
+                Some(r) => Some((
+                    r,
+                    HalfTurnRadius::LargestThatFits(Told::at_most_within(
+                        &r,
+                        &(r - recourse.touching_window),
+                        Dimension::Length,
+                    )),
+                )),
                 None => recourse
                     .clearing
                     .iter()
@@ -805,13 +851,21 @@ fn map_refusal<T: Bounds>(
                         Some(b) if !is_below(b, c) => Some(b),
                         _ => Some(c),
                     })
-                    .map(|c| HalfTurnRadius::AtMost(Told::at_most(&c, Dimension::Length))),
+                    .map(|c| {
+                        let told = Told::at_most(&c, Dimension::Length);
+                        (c, HalfTurnRadius::AtMost(told))
+                    }),
             };
-            CornerOutcome::Reason(CornerReason::NearHalfTurn {
+            let reading = named.as_ref().and_then(|&(r, _)| least(r));
+            let reason = CornerReason::NearHalfTurn {
                 chord: ratio(chord),
                 reach: length(reach),
-                radius: named,
-            })
+                radius: named.map(|(_, told)| told).filter(|_| reading.is_some()),
+            };
+            match reading {
+                Some(r) => CornerOutcome::HalfTurn(reason, r),
+                None => CornerOutcome::Reason(reason),
+            }
         }
         // The enclosing class, refused in its own words. It is
         // deliberately NOT laundered into a "no corner" reason: the
@@ -965,7 +1019,12 @@ fn map_refusal<T: Bounds>(
                         .map(|r| radius_lever(r.boundary, r.exact_fit_edge)),
                 },
                 Overrun::new(corner, nearest.center, radius, nearest.tangents, sense),
-                radius_at_anchor.and_then(|r| least(r.boundary)),
+                radius_at_anchor.and_then(|r| {
+                    Some(LeverKey {
+                        boundary: least(r.boundary)?,
+                        exact_fit_edge: least(r.exact_fit_edge)?,
+                    })
+                }),
             )
         }
     }
@@ -1045,6 +1104,10 @@ fn anchor_span<T: Bounds>(
 /// point. An escalation ANYWHERE aborts
 /// immediately: a joint space one of whose members cannot be
 /// classified cannot be honestly ranked.
+///
+/// **A radius that a refusal names, for the corner that was asked for, is
+/// one that builds there**: each is tried first, and one that refuses for a
+/// reason of its own is not named.
 // bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
 pub(crate) fn resolve<T: Decide + Bounds>(
     guide: &mut Guide<T>,
@@ -1052,6 +1115,27 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     departing: IncomingSide<T>,
     arriving: ArrivalSide<T>,
     (radius, turns): (T, Option<ArcSide>),
+    tol: Tol,
+) -> Result<ArcFilletTrims<T>, PathError<T>> {
+    let builds = |r: f64| {
+        let round = (T::from_f64(r), turns);
+        let guide = &mut Guide::recording();
+        turns.is_none()
+            || resolve_naming(guide, step, departing, arriving, round, &|_| false, tol).is_ok()
+    };
+    let round = (radius, turns);
+    resolve_naming(guide, step, departing, arriving, round, &builds, tol)
+}
+
+/// [`resolve`], a refusal naming only the radii that `builds` holds for.
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
+fn resolve_naming<T: Decide + Bounds>(
+    guide: &mut Guide<T>,
+    step: usize,
+    departing: IncomingSide<T>,
+    arriving: ArrivalSide<T>,
+    (radius, turns): (T, Option<ArcSide>),
+    builds: &dyn Fn(f64) -> bool,
     tol: Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>> {
     let (incoming, arrival) = (departing.side(), arriving.side());
@@ -1072,7 +1156,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // nothing is picked: every corner that refused there is an entry,
     // with its own reason and its own point.
     // Each with its radius lever's key, where it has one.
-    let mut build_entries: Vec<(CornerRefusal<T>, Option<f64>)> = Vec::new();
+    let mut build_entries: Vec<(CornerRefusal<T>, Option<LeverKey>)> = Vec::new();
     // The candidate circles the anchor-fit entries among them report.
     let mut overruns: Vec<Overrun<T>> = Vec::new();
     let mut gate_entries: Vec<CornerRefusal<T>> = Vec::new();
@@ -1193,6 +1277,21 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             ray: carrier.ray(),
         })
     };
+    let lever_builds = |key: &LeverKey| builds(key.boundary) && builds(key.exact_fit_edge);
+    // The lever of the trim that would end at an arrival's through-point,
+    // which a radius that the end alone admits can still pass.
+    let at_the_through_point = |corner| {
+        let ArrivalSide::EndingBy(_, through) = arriving else {
+            return None;
+        };
+        let refit = arc_fillet_trims(legs(incoming.anchor, through), corner, radius, tol);
+        match refit.map_err(|e| map_refusal(e, corner, radius)) {
+            Err(CornerOutcome::Overrun(reason, _, Some(key))) if lever_builds(&key) => {
+                Some((reason.radius_lever()?.clone(), key))
+            }
+            _ => None,
+        }
+    };
     let mut joints: Vec<ArcFilletCandidate<T>> = Vec::new();
     // Each joint's own corner.
     let mut joint_corners: Vec<Point2<T>> = Vec::new();
@@ -1248,7 +1347,30 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                 CornerOutcome::Reason(reason) => {
                     build_entries.push((CornerRefusal { at: corner, reason }, None));
                 }
-                CornerOutcome::Overrun(reason, overrun, radius_key) => {
+                CornerOutcome::HalfTurn(mut reason, r) => {
+                    if let CornerReason::NearHalfTurn { radius: named, .. } = &mut reason
+                        && !builds(r)
+                    {
+                        *named = None;
+                    }
+                    build_entries.push((CornerRefusal { at: corner, reason }, None));
+                }
+                CornerOutcome::Overrun(mut reason, overrun, mut radius_key) => {
+                    if radius_key.as_ref().is_some_and(|key| !lever_builds(key))
+                        && let CornerReason::AnchorOutsideTrimmedExtent {
+                            radius_at_anchor, ..
+                        } = &mut reason
+                    {
+                        (*radius_at_anchor, radius_key) = at_the_through_point(corner).unzip();
+                        // No radius fits past a point that the run to the
+                        // corner does not hold.
+                        if let ArrivalSide::EndingBy(side, through) = arriving
+                            && radius_key.is_none()
+                            && !comes_from(&side, through, corner, band)
+                        {
+                            reason = through_point_off(through, None, None);
+                        }
+                    }
                     build_entries.push((CornerRefusal { at: corner, reason }, radius_key));
                     overruns.push(overrun);
                 }
@@ -1316,7 +1438,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             let radius_lever_of = entries
                 .iter()
                 .enumerate()
-                .filter_map(|(k, (_, key))| key.map(|key| (k, key)))
+                .filter_map(|(k, (_, key))| key.map(|key| (k, key.boundary)))
                 .fold(None, |best: Option<(usize, f64)>, next| match best {
                     Some(best) if best.1 >= next.1 => Some(best),
                     _ => Some(next),
@@ -1441,38 +1563,40 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     if let ArrivalSide::EndingBy(side, through) = arriving {
         let margin = run_past(&side, through, &c);
         let passed = || {
-            let at_the_point = FilletSide {
-                anchor: through,
-                ..side
+            let corner = joint_corners[picked];
+            let off = |trimmed, named: Option<Told>| {
+                let lever = named.as_ref().map(|_| 0);
+                corner_refused(through_point_off(through, trimmed, named), lever)
             };
-            if !matches!(
-                reach_gate(&at_the_point, joint_corners[picked], band),
-                Ok(())
-            ) {
-                let window = CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor);
-                return corner_refused(window, None);
+            if !comes_from(&side, through, corner, band) {
+                return off(None, None);
             }
-            let refit = arc_fillet_trims(
-                legs(incoming.anchor, through),
-                joint_corners[picked],
-                radius,
-                tol,
-            );
-            match refit.map_err(|e| map_refusal(e, joint_corners[picked], radius)) {
-                Err(CornerOutcome::Overrun(reason, overrun, key)) => {
+            let refit = arc_fillet_trims(legs(incoming.anchor, through), corner, radius, tol);
+            match refit.map_err(|e| map_refusal(e, corner, radius)) {
+                Err(CornerOutcome::Overrun(
+                    CornerReason::AnchorOutsideTrimmedExtent {
+                        legs: [_, arrives],
+                        radius_at_anchor,
+                        ..
+                    },
+                    overrun,
+                    key,
+                )) => {
                     if let Some(drawing) = guide.drawn() {
                         drawing.overran(step, vec![overrun]);
                     }
-                    corner_refused(reason, key.map(|_| 0))
+                    let named = radius_at_anchor.filter(|_| key.as_ref().is_some_and(lever_builds));
+                    off(Some(arrives), named)
                 }
-                Err(CornerOutcome::Reason(reason)) => corner_refused(reason, None),
                 Err(CornerOutcome::Whole(e)) => e,
                 // The end comes before the point going on from the corner,
                 // so the corner stands between the two.
-                Ok(_) => corner_refused(
-                    CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor),
-                    None,
-                ),
+                Ok(_)
+                | Err(
+                    CornerOutcome::Overrun(..)
+                    | CornerOutcome::Reason(_)
+                    | CornerOutcome::HalfTurn(..),
+                ) => off(None, None),
             }
         };
         holds(

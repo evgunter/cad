@@ -239,6 +239,7 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
             CornerWindow::BehindArrivalAnchor => "behind_arrival_anchor",
         },
         CornerReason::PointOffTrimmedRun => "point_off_trimmed_run",
+        CornerReason::ThroughPointOffRun { .. } => "through_point_off_run",
         // The constructor door's own vocabulary rides through rather
         // than being flattened: "the radius is too large for this
         // corner" and "every tangent circle touches a leg past this

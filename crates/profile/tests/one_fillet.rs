@@ -4,14 +4,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{on_circle, pinned_constructed, rounded_square, try_replay_at};
-use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6, PI};
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::Rounding;
 use profile::{
     Ahead, ArcArrival, ArcData, ArcSide, ArcSweep, Center, ClosedLoop, CornerReason, CornerWindow,
-    DirectedTarget, Direction, FilletFrom, FilletLeg, FilletTo, Line, LineArrival, OverrunLegs,
-    PathError, PathErrorKind, PieceRole, Profile, Radius, ReplayErrorKind, Segment, SketchPlane,
-    Start, Step, Target, TargetKind, replay, replay_open_recording, replay_recording, start,
+    Course, DirectedTarget, Direction, FilletFrom, FilletLeg, FilletTo, HalfTurnRadius, Line,
+    LineArrival, OverrunLegs, PathError, PathErrorKind, PieceRole, Profile, Radius,
+    ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, TargetKind, replay,
+    replay_open_recording, replay_recording, start,
 };
 
 fn tol() -> Tol {
@@ -835,23 +836,312 @@ fn a_trim_past_a_through_point_refuses() {
             panic!("{corners:?}")
         };
         assert!(one.at.distance(on_circle(centre, 2.0, corner)) < 1e-9);
-        let CornerReason::AnchorOutsideTrimmedExtent { overrun, legs, .. } = &one.reason else {
+        let CornerReason::ThroughPointOffRun {
+            trimmed: Some(fit),
+            radius_at_point: Some(_),
+            ..
+        } = &one.reason
+        else {
             panic!("{e}");
         };
-        assert_eq!(*overrun, OverrunLegs::One(FilletLeg::Outgoing));
-        let available = crate::common::told(&legs[1].available);
+        let available = crate::common::told(&fit.available);
         assert!((available - 2.0 * past).abs() < 1e-9, "{available}");
+        let said = e.to_string();
+        for part in [
+            "the arc's through-point (",
+            "move the through-point along",
+            "or use a radius of",
+        ] {
+            assert!(said.contains(part), "{said}");
+        }
+        assert!(!said.contains("anchor the arrival"), "{said}");
     }
     // A corner between the point and the end, a little past the point or
-    // most of a turn.
+    // most of a turn: the end is past it already, so the point is what the
+    // sentence names and moves.
     for past in [-0.2, 2.3] {
         let e = fitted(past, top).unwrap_err();
         assert!(
             matches!(&e.kind, ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. })
-            if matches!(corners[0].reason, CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor))),
+            if matches!(corners[0].reason, CornerReason::ThroughPointOffRun { trimmed: None, .. })),
             "{e}"
         );
+        let said = e.to_string();
+        for part in [
+            "the arc's through-point (",
+            "between the corner and the arc's end",
+        ] {
+            assert!(said.contains(part), "{said}");
+        }
+        assert!(!said.contains("anchor the arrival"), "{said}");
     }
+}
+
+/// **A through-point is held where the fillet ends exactly at the
+/// arrival's end too**: no run is drawn there, so a point short of the end
+/// is on no piece, however the end stands within the tolerance of the trim;
+/// and one at the trim is held.
+#[test]
+fn a_through_point_short_of_an_exact_fit_refuses() {
+    let centre = p(0.0, 0.0);
+    // The drawing and its mirror image, whose circle runs clockwise.
+    for s in [1.0, -1.0] {
+        let corner = -FRAC_PI_6;
+        let on = |angle: f64| on_circle(centre, 2.0, s * angle);
+        let side = if s > 0.0 {
+            ArcSide::Right
+        } else {
+            ArcSide::Left
+        };
+        let fitted = |q: f64, end: f64| {
+            let steps = [
+                Step::Start(p(5.0, -s)),
+                Step::Toward { dx: -1.0, dy: 0.0 },
+                fillet_to(
+                    side,
+                    FilletFrom::Ahead,
+                    0.3,
+                    FilletTo::Arc(ArcArrival::Via {
+                        q: on(q),
+                        end: ending((on(end), Direction::Angle(s * (end + FRAC_PI_2)))),
+                    }),
+                ),
+            ];
+            fillet_arc(&steps, 2).map(|[_, foot]| s * foot.y.atan2(foot.x))
+        };
+        let trim = fitted(corner + 1.0, 2.0).unwrap();
+        for k in -4..=4 {
+            let end = trim + f64::from(k) * 0.1 * tol().eps();
+            let drawn = fitted(0.5 * (corner + trim), end).unwrap_err();
+            assert!(
+                matches!(&drawn, PathError::NoCornerOfPair { corners, .. }
+                if matches!(corners[0].reason, CornerReason::ThroughPointOffRun { trimmed: Some(_), .. })),
+                "{s}, {k}: {drawn}"
+            );
+        }
+        fitted(trim, 2.0).expect("a point at the trim is on the run");
+    }
+}
+
+/// What a refusal of one corner offers for its radius.
+fn named_radius(e: &PathError<f64>) -> Option<f64> {
+    let PathError::NoCornerOfPair { corners, .. } = e else {
+        return None;
+    };
+    match &corners[0].reason {
+        CornerReason::AnchorOutsideTrimmedExtent {
+            radius_at_anchor: named,
+            ..
+        }
+        | CornerReason::ThroughPointOffRun {
+            radius_at_point: named,
+            ..
+        } => named.as_ref().map(crate::common::told),
+        CornerReason::NearHalfTurn { radius, .. } => radius.as_ref().map(|r| match r {
+            HalfTurnRadius::LargestThatFits(r) | HalfTurnRadius::AtMost(r) => {
+                crate::common::told(r)
+            }
+        }),
+        _ => None,
+    }
+}
+
+/// **A radius that a refusal names builds**, whatever refused and whichever
+/// of the written points bounds it: a radius that the ends alone admit can
+/// still pass a `via`'s point, or leave the incoming arc's own off its run.
+#[test]
+fn a_named_radius_builds() {
+    let names = |from, r, side, to, lead: &[Step<f64>]| {
+        let round = |r| [lead, &[fillet_to(side, from, r, to)]].concat();
+        let refused = fillet_arc(&round(r), lead.len()).err()?;
+        let named = named_radius(&refused);
+        if let Some(named) = named {
+            // Past the corner, the joint at the tip and the stored arc are read
+            // by gates of their own.
+            let past = |e: &PathError<f64>| {
+                !matches!(
+                    e.kind(),
+                    PathErrorKind::NoCornerOfPair | PathErrorKind::NoCornerForFillet
+                )
+            };
+            if let Err(e) = fillet_arc(&round(named), lead.len())
+                && !past(&e)
+            {
+                panic!(
+                    "{named} refuses: {e}\nit was named by {refused}\n{:?}\n{}",
+                    round(r),
+                    test_utils::fuzz::replay()
+                );
+            }
+        }
+        let PathError::NoCornerOfPair { corners, .. } = &refused else {
+            return None;
+        };
+        let bounded = matches!(
+            corners[0].reason,
+            CornerReason::AnchorOutsideTrimmedExtent { .. }
+                | CornerReason::ThroughPointOffRun {
+                    trimmed: Some(_),
+                    ..
+                }
+                | CornerReason::NearHalfTurn { .. }
+        );
+        bounded.then_some(named.is_some())
+    };
+    // A radius that the end admits and the through-point does not.
+    let lead = [
+        Step::Start(p(-1.96184774, -2.58776388)),
+        Step::Angle(0.38898813),
+        Step::Line(2.0),
+        Step::LineTo(at(p(-1.83901019, -2.18707329))),
+    ];
+    let bulge = FilletFrom::Arc(ArcData::Bulge {
+        target: at(p(-2.06099522, 2.12101101)),
+        b: 1.19070360,
+    });
+    let via = FilletTo::Arc(ArcArrival::Via {
+        q: p(1.22828438, 1.44476537),
+        end: ending(pose(
+            -2.20752854,
+            0.62691759,
+            Direction::Toward {
+                dx: 0.88231647,
+                dy: -0.24484342,
+            },
+        )),
+    });
+    for r in [0.0181236536, 0.05, 0.2, 1.0] {
+        names(bulge, r, ArcSide::Left, via, &lead);
+    }
+
+    let mut r = test_utils::fuzz::start("one-fillet-named-radius");
+    // By arrival, how many were bounded, and how many named a radius.
+    let mut told = [[0; 2]; 4];
+    for _ in 0..test_utils::fuzz::scaled(60_000) {
+        let pt = |r: &mut test_utils::fuzz::Rng| p(r.range(-3.0, 3.0), r.range(-3.0, 3.0));
+        let dir = |r: &mut test_utils::fuzz::Rng| Direction::Angle(r.range(-PI, PI));
+        let tip = pt(&mut r);
+        let mut lead = vec![Step::Start(pt(&mut r)), Step::LineTo(at(tip))];
+        let (turn, radius) = (r.range(-2.5, 2.5), r.range(0.5, 4.0));
+        let (spoke, side) = (
+            r.range(-PI, PI),
+            [ArcSide::Left, ArcSide::Right][r.below(2)],
+        );
+        let centre = on_circle(tip, radius, spoke);
+        let end = on_circle(centre, radius, spoke + PI + turn);
+        let arcs = crate::common::self_aiming_arcs(centre, tip, turn, at(end));
+        let from = if r.below(4) == 0 {
+            lead.push(Step::Angle(r.range(-PI, PI)));
+            FilletFrom::Ahead
+        } else {
+            FilletFrom::Arc(arcs[r.below(3)])
+        };
+        let (c, rr, a) = (pt(&mut r), r.range(0.5, 4.0), r.range(-PI, PI));
+        let (sweep, short) = (r.range(0.2, 3.0), r.range(0.0, 1.0));
+        let (end, q) = (on_circle(c, rr, a), on_circle(c, rr, a - short * sweep));
+        let arrives = Direction::Angle(a + FRAC_PI_2);
+        let kind = r.below(4);
+        let to = match kind {
+            0 => ends_at((pt(&mut r), dir(&mut r))),
+            1 => FilletTo::Arc(ArcArrival::Center {
+                c,
+                winding: [ArcSweep::Ccw, ArcSweep::Cw][r.below(2)],
+                target: at(end),
+            }),
+            2 => FilletTo::Arc(ArcArrival::Radius {
+                r: rr,
+                side: [ArcSide::Left, ArcSide::Right][r.below(2)],
+                p: end,
+                dir: dir(&mut r),
+            }),
+            _ => FilletTo::Arc(ArcArrival::Via {
+                q,
+                end: ending((end, arrives)),
+            }),
+        };
+        if let Some(named) = names(from, r.log_uniform(0.02, 6.0), side, to, &lead) {
+            told[kind][0] += 1;
+            told[kind][1] += usize::from(named);
+        }
+    }
+    // At the least ε a radius at the edge of its window is often undecided,
+    // and then it is not named.
+    let least = test_utils::eps_row(tol().eps()) == "least";
+    let share = if least { 2 } else { 20 };
+    for [bounded, named] in told {
+        assert!(
+            named > 50 && (bounded - named) * share <= bounded,
+            "{told:?}"
+        );
+    }
+}
+
+/// **The courses of a path with a fillet run end to end**, as
+/// `a_paths_courses_run_end_to_end` holds them of the legs: each piece turns
+/// from the direction it departs along to the one it arrives along, and
+/// ends where it is drawn to, and the next departs along that one. The arc
+/// off a bound bearing departs along the bearing, and not along its own
+/// tangent, which a check holds to it within the tolerance.
+#[test]
+fn a_fillets_courses_run_end_to_end() {
+    let off = |a: f64, b: f64| (a - b).sin().atan2((a - b).cos());
+    let angle = |u: geom_core::UnitVec2<f64>| u.get().y.atan2(u.get().x);
+    let mut held = 0;
+    let ahead = (Some(FRAC_PI_4), FilletFrom::Ahead);
+    let arcs = incoming_arcs();
+    let bare = arcs[..3].iter().map(|&arc| (None, FilletFrom::Arc(arc)));
+    // An arm is no longer than the arcs' radius.
+    let tilt = 0.5 * tol().eps() / 3.0;
+    let headed = (arcs.iter()).map(|&arc| (Some(tilt), FilletFrom::Arc(arc)));
+    for (bearing, from) in core::iter::once(ahead).chain(bare).chain(headed) {
+        for (name, _, to) in arrivals() {
+            if name.contains("Start") || name.contains("token") {
+                continue;
+            }
+            let (steps, fillet) = pair(false, bearing.map(Step::Angle), from, to);
+            let what = format!("{from:?} from {bearing:?} to {name}");
+            let (path, record) = replay_open_recording(&steps[..=fillet], tol())
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            let legs: Vec<_> = path.legs().collect();
+            for (k, leg) in legs.iter().enumerate() {
+                let (departs, arrives) = (angle(leg.departs), angle(leg.arrives));
+                let (turn, end) = match leg.course {
+                    Course::Ellipse => panic!("{what}: no ellipse is drawn"),
+                    Course::Straight { length } => (0.0, on_circle(leg.from, length, departs)),
+                    Course::Turn { angle, centre_left } => {
+                        let centre = on_circle(leg.from, centre_left, departs + FRAC_PI_2);
+                        let end = on_circle(centre, centre_left, departs + angle - FRAC_PI_2);
+                        (angle, end)
+                    }
+                };
+                assert!(
+                    off(departs + turn, arrives).abs() < 1e-12,
+                    "{what}: piece {k}"
+                );
+                assert!(
+                    end.distance(leg.to) < 20.0 * tol().eps() + 1e-12,
+                    "{what}: piece {k} ends at {end:?}, drawn to {:?}",
+                    leg.to
+                );
+            }
+            let first = (record.pieces.iter())
+                .position(|piece| piece.step == fillet)
+                .unwrap();
+            for pair in legs[first..].windows(2) {
+                let (one, next) = (angle(pair[0].arrives), angle(pair[1].departs));
+                assert!(off(one, next).abs() < 1e-12, "{what}: {one} then {next}");
+            }
+            if let Some(bearing) = bearing {
+                let departs = angle(legs[first].departs);
+                assert!(
+                    off(departs, bearing).abs() < 1e-3 * tilt + 1e-15,
+                    "{what}: {departs}"
+                );
+                held += 1;
+            }
+        }
+    }
+    assert!(held >= 30, "{held}");
 }
 
 /// **Two lines that `along` meets turn over the fillet's own radius**, so

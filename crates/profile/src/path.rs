@@ -792,8 +792,7 @@ pub enum CornerReason {
     PointOffTrimmedRun,
     /// A fillet trim at this corner would eat a side's anchoring
     /// on-path point (the authored anchor, the incoming ray's origin,
-    /// or — under a seam fillet — the entry point; or the through-point of
-    /// an `Arc::via` arrival, whose numbers are then its own): the #101
+    /// or — under a seam fillet — the entry point): the #101
     /// `TangentJointOutOfRange` fit-gating generalized (PATHS-DESIGN
     /// §3). This is also where a too-large radius lands: the setback
     /// exceeds the extent the anchor pins.
@@ -825,6 +824,20 @@ pub enum CornerReason {
         /// positive radius on that branch, none below the authored one,
         /// or a leg no longer than the reach.
         radius_at_anchor: Option<Told>,
+    },
+    /// The run that an `Arc::via` arrival draws from the fillet to its end
+    /// would not hold the arc's through-point, a written point of the path.
+    ThroughPointOffRun {
+        /// The point.
+        through: geom_core::Position,
+        /// The arrival's fit where the point stands past the corner and
+        /// the trim would pass it, its extent the arc from the corner to
+        /// the point. `None` where the point does not stand between the
+        /// corner and the arc's end at all.
+        trimmed: Option<LegFit>,
+        /// The radius lever where the trim passes it: the radius of the
+        /// fillet that ends at the point.
+        radius_at_point: Option<Told>,
     },
     /// The requested radius demands the **enclosing** tangency at this
     /// corner: on the named side the signed offset radius ρ = R − σ·τ·r
@@ -1027,6 +1040,31 @@ impl Tell for CornerReason {
                 "the trimmed arc would end before the incoming side's own point, which lies \
                  past this corner"
             ),
+            Self::ThroughPointOffRun {
+                through,
+                trimmed: Some(fit),
+                ..
+            } => {
+                let fit = fit.compared();
+                write!(
+                    f,
+                    "the fillet trim would pass the arc's through-point {through} (setback \
+                     {setback}, {available} available)",
+                    through = through.told_in(notation),
+                    setback = fit.first().told_in(notation),
+                    available = fit.second().told_in(notation)
+                )
+            }
+            Self::ThroughPointOffRun {
+                through,
+                trimmed: None,
+                ..
+            } => write!(
+                f,
+                "the arc's through-point {through} does not stand between this corner and \
+                 the arc's end",
+                through = through.told_in(notation)
+            ),
             // The carriers, and the legs that fit, ride the payload; the
             // sentence names each anchor the trim eats and the two
             // lengths that decide it. The recourse is the pair's, stated
@@ -1184,11 +1222,14 @@ impl LegFit {
 impl CornerReason {
     /// This corner's radius lever, where it is an anchor-fit corner
     /// with one.
-    fn radius_lever(&self) -> Option<&Told> {
+    pub(crate) fn radius_lever(&self) -> Option<&Told> {
         match self {
             Self::AnchorOutsideTrimmedExtent {
                 radius_at_anchor, ..
             } => radius_at_anchor.as_ref(),
+            Self::ThroughPointOffRun {
+                radius_at_point, ..
+            } => radius_at_point.as_ref(),
             _ => None,
         }
     }
@@ -1222,6 +1263,14 @@ impl CornerReason {
                 Some(Recourse::ArrivalBeyondCorner)
             }
             Self::PointOffTrimmedRun => Some(Recourse::IncomingPointShortOfCorner),
+            Self::ThroughPointOffRun {
+                trimmed,
+                radius_at_point,
+                ..
+            } => Some(Recourse::ThroughPoint {
+                at_least: trimmed.as_ref().map(|fit| fit.anchor_at_least.clone()),
+                radius: radius_at_point.clone(),
+            }),
             Self::NoTangentCircle(NoCornerReason::NoCornerSideCandidate) => None,
         }
     }
@@ -1264,6 +1313,15 @@ pub enum Recourse {
     IncomingPointShortOfCorner,
     /// Anchor the arrival side beyond the corner.
     ArrivalBeyondCorner,
+    /// Move the arrival arc's through-point along it, past the fillet and
+    /// short of its end.
+    ThroughPoint {
+        /// The least distance from the corner along the arc at which the
+        /// point fits, where the trim is what passed it.
+        at_least: Option<Told>,
+        /// The bound for the radius, where the closed form gives one.
+        radius: Option<Told>,
+    },
 }
 
 /// Why a window lever's corner is the author's to move a leg end
@@ -1331,8 +1389,33 @@ impl Recourse {
             Self::ArrivalBeyondCorner => {
                 f.write_str("anchor the arrival side beyond it, within half a turn on an arc")
             }
+            Self::ThroughPoint { at_least, radius } => {
+                write_through_point(f, notation, at_least.as_ref(), radius.as_ref(), "it")
+            }
         }
     }
+}
+
+/// "move the through-point …", from the corner that `corner` names.
+fn write_through_point(
+    f: &mut core::fmt::Formatter<'_>,
+    notation: Notation,
+    at_least: Option<&Told>,
+    radius: Option<&Told>,
+    corner: &str,
+) -> core::fmt::Result {
+    let Some(at_least) = at_least else {
+        return write!(
+            f,
+            "move the through-point along the arc to between {corner} and the arc's end"
+        );
+    };
+    write!(
+        f,
+        "move the through-point along the arc to at least {at_least} from {corner}, or ",
+        at_least = at_least.told_in(notation)
+    )?;
+    write_radius_lever(f, notation, radius)
 }
 
 /// One anchor-fit corner's anchor targets ([`Recourse::AnchorOrRadius`]).
@@ -1351,6 +1434,8 @@ enum PairRecourse<'a> {
     Window(CornerWindow),
     /// Every lever named is the incoming side's own point.
     IncomingPoint,
+    /// The one lever named is the arrival arc's through-point.
+    ThroughPoint(Option<&'a Told>),
     /// The corners name levers no one menu covers: each keeps its own.
     Each,
 }
@@ -1380,6 +1465,9 @@ impl<'a> PairRecourse<'a> {
             (Self::Unnamed, Recourse::IncomingShortOfCorner) => {
                 Self::Window(CornerWindow::BehindIncomingRay)
             }
+            (Self::Unnamed, Recourse::ThroughPoint { at_least, .. }) => {
+                Self::ThroughPoint(at_least.as_ref())
+            }
             (Self::Unnamed, Recourse::ArrivalBeyondCorner) => {
                 Self::Window(CornerWindow::BehindArrivalAnchor)
             }
@@ -1394,7 +1482,12 @@ impl<'a> PairRecourse<'a> {
             (Self::Unnamed | Self::IncomingPoint, Recourse::IncomingPointShortOfCorner) => {
                 Self::IncomingPoint
             }
-            (Self::IncomingPoint, _) | (_, Recourse::IncomingPointShortOfCorner) => Self::Each,
+            // A call that names its corner lists one, and only such a call
+            // arrives through a point.
+            (Self::IncomingPoint | Self::ThroughPoint(_), _)
+            | (_, Recourse::IncomingPointShortOfCorner | Recourse::ThroughPoint { .. }) => {
+                Self::Each
+            }
             (
                 Self::Window(_),
                 Recourse::AnchorOrRadius { .. }
@@ -1459,6 +1552,9 @@ fn write_pair_recourse(
             f,
             "end the incoming side's own arc short of the corner; {CORNER_IS_NEVER_AUTHORED}"
         ),
+        PairRecourse::ThroughPoint(at_least) => {
+            write_through_point(f, notation, at_least, radius_lever, "the corner")
+        }
         PairRecourse::Each => {
             let mut sep = "";
             for (k, recourse) in recourses.iter().enumerate() {

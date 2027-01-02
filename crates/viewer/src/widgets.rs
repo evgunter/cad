@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are forty-four — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-seven — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -32,7 +32,8 @@
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
 //! [`install_number_formatter`], which writes a style; `twin`, which
-//! picks a fused step's arrival role; [`value_gesture`] and
+//! picks a fused step's arrival role, and `direction_args`, which names the
+//! arguments a direction is written by; [`value_gesture`] and
 //! [`free_move_gesture`],
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and

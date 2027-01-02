@@ -106,6 +106,7 @@ fn reason_word(r: &CornerReason) -> &'static str {
         CornerReason::CoincidesWithLegCarrier { .. } => "Coincides",
         CornerReason::NearHalfTurn { .. } => "HalfTurn",
         CornerReason::PointOffTrimmedRun => "PointOff",
+        CornerReason::ThroughPointOffRun { .. } => "ThroughPoint",
     }
 }
 

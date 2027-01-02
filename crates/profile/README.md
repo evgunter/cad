@@ -583,9 +583,10 @@ and no trim. Nor does it lever the turn between two lines, which is read
 over the fillet's radius.
 
 **`Arc::via`'s point is held as an end is.** It is written on the path, so
-a fillet whose run does not hold it refuses: in the anchor's words where
-the trim passes it, and as a corner that is not behind it where the corner
-does.
+a fillet whose run does not hold it refuses by its name
+(`CornerReason::ThroughPointOffRun`), with its place and what to move. The
+numbers are its own: how far from the corner it stands and would have to,
+and the radius of the fillet that ends at it.
 
 **Order is presentation.** Entries are sorted by distance to the two
 anchors, so the first is the corner most plausibly meant. Nothing
@@ -597,5 +598,11 @@ fitting (`fillet_select::nearest_candidate`), and offers two levers,
 each as the value to set and not an amount to add: how far from the
 corner each overrun leg's anchor must be, and `radius_at_anchor`, the
 largest radius that fits. Each is rendered on the fitting side of its
-exact value, so the fillet it names builds past this gate. A pair's
+exact value, so the fillet it names builds past this gate. **For a corner
+that was asked for, a radius is named only where it builds**: it is tried
+first, against every written point of both sides. Where the one that an
+end admits would pass a `via`'s point, the point's own is named, and where
+none builds the sentence says to reduce the radius and by how much is not
+said. The largest circle tangent to both carriers, which an enclosing
+radius is told beside (`EnclosesLegCarrier`), is a bound and no offer. A pair's
 recourse is the merge of its corners', taking the largest radius.

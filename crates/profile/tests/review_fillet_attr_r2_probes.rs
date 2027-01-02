@@ -121,6 +121,7 @@ fn reason_kind(reason: &CornerReason) -> &'static str {
         CornerReason::CoincidesWithLegCarrier { .. } => "Coi",
         CornerReason::NearHalfTurn { .. } => "Half",
         CornerReason::PointOffTrimmedRun => "Point",
+        CornerReason::ThroughPointOffRun { .. } => "Through",
     }
 }
 

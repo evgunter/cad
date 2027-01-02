@@ -48,7 +48,6 @@ test_utils::gated_to![
 ];
 
 use geom_core::{Point2, Sign, Tol};
-use profile::Rounding;
 use profile::{
     ArcArrival, ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget,
     Direction, FilletFrom, FilletTo, FromForm, LineArrival, PathErrorKind, ReplayErrorKind,

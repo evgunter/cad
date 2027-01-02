@@ -222,14 +222,14 @@ pub use path::{
     Ahead, Along, Arc, ArcArrival, ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide,
     ArrivesTangent, ArrivingRadius, ArrivingVia, AskedCorner, AtX, AtY, Bulge, Center, ChainShape,
     Closer, CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal, CornerWindow, Course,
-    Deferral, DirectionBoundBy, EllipseLeg, End, EndsAt, EscalatedAt, FilletArrival, FilletFrom,
-    FilletIncoming, FilletTo, FormLowered, FormTarget, FromForm, HalfTurnRadius, Joint, JointKind,
-    Leg, LegFit, LeveredTurn, Line, LineArrival, LineTarget, OntoTarget, Open, OpenPath,
+    Curved, Deferral, DirectionBoundBy, EllipseLeg, End, EndsAt, EscalatedAt, FilletArrival,
+    FilletFrom, FilletIncoming, FilletTo, FormLowered, FormTarget, FromForm, HalfTurnRadius, Joint,
+    JointKind, Leg, LegFit, LeveredTurn, Line, LineArrival, LineTarget, OntoTarget, Open, OpenPath,
     OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain,
     Radius, Recourse, Rounding, Rounds, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind,
-    Start, StartArrives, StepForm, StraightTarget, Stretched, Sweep, ToForm, TurnLever, Via,
-    chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle,
-    start,
+    Start, StartArrives, StepForm, Straight, StraightTarget, Stretched, Sweep, ToForm, TurnLever,
+    Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse, path_shape,
+    rectangle, start,
 };
 pub use seg::ArcRead;
 pub use stride::Stride;

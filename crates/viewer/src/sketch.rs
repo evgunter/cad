@@ -5183,7 +5183,12 @@ impl Site {
             }
             self.at(*at).unwrap_or(target)
         };
-        let point = |nth: usize, at: &mut Target<f64>| point_at(nth, at, target);
+        // An arc that a fillet rounds off ends short of where the step does.
+        let first = match (&step, self.split()) {
+            (Step::FilletOne(_), Some((pen, ..))) => [0, 1].map(|k| 0.5 * (pen[k] + target[k])),
+            _ => target,
+        };
+        let point = |nth: usize, at: &mut Target<f64>| point_at(nth, at, first);
         // A centre midway from the pen to the end: a half circle's, and
         // a half ellipse's whatever its stretch.
         let middle = |target: [f64; 2]| {
