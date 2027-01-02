@@ -13,7 +13,7 @@
 //! both surfaces. This module proves the rest.
 //!
 //! **One piece per box.** Let `R` be a box cut to the region it is
-//! searched over (the wall's knot rectangle; the ℝ³ slab where a search
+//! searched over (the wall's knot rectangle; the region ball's cube in ℝ³ where a search
 //! clips to one); it is convex. Each connected piece of the solution set
 //! in `R` is a graph over the slices, so it ends on `∂R` at two distinct
 //! points. It cannot end inside `R`, where the zero set continues by the
@@ -1785,7 +1785,7 @@ fn image_with<T: CertifiedBounds>(
 /// [`Shortfall::Short`] only where both are certified not so: the
 /// slice's walk resolved with no root, and the box about the end is
 /// disjoint from `r` or its walk resolved with none. An end whose slice
-/// lies outside `r` along `k` (a carrier leaving a search's slab, which
+/// lies outside `r` along `k` (a carrier leaving a search's box, which
 /// a search does not hand over) is [`Shortfall::Undecided`].
 fn r3_reaches_end<T: CertifiedBounds>(
     (s1, s2): (&Surface<T>, &Surface<T>),
@@ -1890,7 +1890,7 @@ pub(crate) enum ChainEnd {
 /// carrier** (module docs).
 ///
 /// - **Hypothesis:** a zero-free `(∇f₁ × ∇f₂)·e` over every box, each
-///   cut to the searched `slab` where a search clips to one, but a
+///   cut to the box `searched` where a search clips to one, but a
 ///   node's cube at an end ([`ChainEnd::Node`]).
 /// - **Each box:** exactly two simple solutions on its boundary
 ///   ([`face_roots`]), or it is a node's cube.
@@ -1913,13 +1913,13 @@ pub(crate) enum ChainEnd {
 pub(crate) fn one_arc_r3<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
-    (boxes, slab): (&[Box3], Option<Box3>),
+    (boxes, searched): (&[Box3], Option<Box3>),
     ends: [ChainEnd; 2],
     eps: f64,
 ) -> Result<(), Shortfall> {
     let cut = boxes
         .iter()
-        .map(|b| slab.map_or(Some(*b), |s| b.intersection(s)))
+        .map(|b| searched.map_or(Some(*b), |s| b.intersection(s)))
         .collect::<Option<Vec<Box3>>>()
         .ok_or(Shortfall::Undecided)?;
     let Some(n) = cut.len().checked_sub(1) else {

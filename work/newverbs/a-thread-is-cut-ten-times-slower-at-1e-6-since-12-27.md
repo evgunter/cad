@@ -2,10 +2,11 @@
 id: a-thread-is-cut-ten-times-slower-at-1e-6-since-12-27
 kind: issue
 title: A cut thread is built ten times slower at 1e-6 than it was on 2026-12-27
-status: open
+status: dispatched
 opened: 2027-01-02
 priority: P1
 cost: M
+branch: newverbs/screw-sweep
 ---
 
 `mesh::all a_threads_mesh_runs_along_its_flank::a_cut_thread_closes_against_what_cuts_it`
