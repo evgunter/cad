@@ -3458,8 +3458,10 @@ mod tests {
             s *= (b - a) / f64::from(n);
             acc += if e.forward { s } else { -s };
         }
+        // The sum misses by its own rounding and its midpoints, and the
+        // enclosure is the narrower.
         assert!(
-            out.flux.lo() <= acc && acc <= out.flux.hi(),
+            out.flux.lo() <= acc + 1e-10 && acc - 1e-10 <= out.flux.hi(),
             "dense oracle {acc} escapes the enclosure {:?}",
             out.flux
         );

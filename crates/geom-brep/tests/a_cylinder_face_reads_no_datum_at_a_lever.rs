@@ -254,6 +254,14 @@ const CASES: [Case; 29] = [
 ];
 
 impl Case {
+    /// What a placed strip's `f64` area may miss its record's by: its
+    /// junctions are short of or past their vertices by what its rims' ends
+    /// round at, a coordinate each, over its metre of height
+    /// (`[geom-brep.face-anchored.strip]`).
+    fn ends_rounding(&self) -> f64 {
+        2.0 * f64::EPSILON * (600.0 + self.r)
+    }
+
     fn record(&self) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
         split_strip(self.r, self.width, self.placed, self.lift, self.pieces)
     }
@@ -329,7 +337,7 @@ fn a_turned_and_moved_strip_keeps_its_shape_term() {
             what(c)
         );
         assert!(
-            (area - c.area).abs() <= 8.0 * f64::EPSILON * c.area,
+            (area - c.area).abs() <= c.ends_rounding(),
             "{}: area {area:e} against {:e}",
             what(c),
             c.area
@@ -354,7 +362,7 @@ fn an_axis_origin_far_along_the_axis_moves_no_shape_term() {
             what(c)
         );
         assert!(
-            (area - c.area).abs() <= 8.0 * f64::EPSILON * c.area,
+            (area - c.area).abs() <= c.ends_rounding(),
             "{}: area {area:e} against {:e}",
             what(c),
             c.area
@@ -523,7 +531,8 @@ const BANDS: [Banded; 12] = [
 /// end at `t1` rather than back from `t1 − τ`, its flux missed by
 /// `2.2e-8` of itself. Its interval flux reads wider than the flux
 /// itself: its rims' points round at their coordinates, a metre against
-/// that radius.
+/// that radius; and so does its interval area, which reads its rims' ends to
+/// their feet.
 const NEEDLE: [f64; 2] = [6.927211801165494e-22, 6.597344572538566e-11];
 const NEEDLE_MISS: [f64; 2] = [4e-27, 5e-16];
 const NEEDLE_WIDTH: [f64; 2] = [7e-7, 4e-8];
@@ -818,8 +827,9 @@ const RODS: [(Tilt, Pose, f64, [f64; 2]); 8] = [
 /// `2e-12` off the axis at the interval scalar, and the face escalated
 /// (`geom_brep::CylinderFaceRead::CircleOffAxis`). The flux misses by no
 /// more than the rounding of the record's own coordinates, and its
-/// enclosure is as wide as the axis's direction moves the wall (each bound
-/// four times the most read, rounded up).
+/// enclosure and the area's are as wide as the axis's direction moves the
+/// wall, and with it the rims' feet on it (each bound four times the most
+/// read, rounded up).
 #[test]
 fn a_tilted_rod_reads_its_stored_origin_a_kilometre_off() {
     for (tilt, pose, lift, want) in RODS {
@@ -830,7 +840,7 @@ fn a_tilted_rod_reads_its_stored_origin_a_kilometre_off() {
         let area = want[1];
         for (name, got, igot, want, miss, width) in [
             ("flux", f.flux, i.flux, want[0], 4e-14, 1.2e-12),
-            ("area", f.area, i.area, want[1], 1e-15, 3e-14),
+            ("area", f.area, i.area, want[1], 1e-15, 5e-12),
         ] {
             assert!(
                 (got - want).abs() <= miss * area,
@@ -881,8 +891,11 @@ fn a_tilted_rods_far_origin_reads_as_one_at_its_rim() {
                 .unwrap_or_else(|| panic!("{what}: no origin within 1e-13 of the axis"));
             let got = read(&record).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             for (name, g, w) in [("flux", got.flux, want.flux), ("area", got.area, want.area)] {
+                // An axis `1e-13` off a rim's centre turns the rim's feet by
+                // up to twice that over the radius, half a metre from the
+                // anchor's level at either rim.
                 assert!(
-                    (g - w).abs() <= 2e-13 * want.area,
+                    (g - w).abs() <= 2e-13 * want.area + 2e-13,
                     "{what}: the {name} {g:e} against {w:e}"
                 );
             }
