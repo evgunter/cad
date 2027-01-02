@@ -55,8 +55,9 @@ use pncad::prelude::{
     ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind, SurfaceKindSet, WrittenLength,
     all_edges, apply, select_where,
 };
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
+use crate::booleans::measured;
 use crate::world::{body_of, evaluated, on_axis, prism, with_product};
 use crate::{SceneBody, TourStop, View};
 use pncad::document::Orientation;
@@ -325,7 +326,7 @@ fn pipped_node(
 /// that scene's choice is about which seat it is evidence for, not
 /// about an absent node.) What it can share is the model above the
 /// blends, and this is that door.
-pub fn source_bodies(tol: Tol) -> (Body<f64>, Body<f64>) {
+pub fn source_bodies(tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let (doc, cube, pipped) =
         source_doc(tol).unwrap_or_else(|err| panic!("the die's source document is refused: {err}"));
     let ev = evaluated(&doc, tol);
@@ -517,14 +518,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     let blank = body_of(&ev, die.blank, tol);
-    let vol = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&blank, tol),
-        tol,
-        crate::printed(),
-    )
-    .unwrap()
-    .enclosure
-    .volume;
+    let vol = measured(&blank).volume;
     let want = crate::oracles::rounded_box_volume([L; 3], R);
     assert!(
         (vol - want).abs() < 1e-9 * want,
@@ -537,26 +531,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     assert_eq!((f, e, v), (26, 48, 24));
     let pipped = body_of(&ev, die.pipped, tol);
-    let pip_vol = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&pipped, tol),
-        tol,
-        crate::printed(),
-    )
-    .unwrap()
-    .enclosure
-    .volume;
+    let pip_vol = measured(&pipped).volume;
     let composed = body_of(&ev, die.composed, tol);
-    let comp = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&composed, tol),
-        tol,
-        crate::printed(),
-    )
-    .unwrap();
-    assert_eq!(
-        pncad::topo::validate_geometric(&composed, tol),
-        Ok(()),
-        "the composed die is tier-3 valid"
-    );
+    let comp = measured(&composed);
     let (cf, ce, cv) = (
         composed.faces().count(),
         composed.edges().count(),
@@ -597,7 +574,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diefillet", [0.80, 0.72, 0.55], blank)
+                SceneBody::finished("diefillet", [0.80, 0.72, 0.55], blank)
                     .named(&ev, die.blank)
                     .of_node(&ev, die.blank, tol),
             ],
@@ -629,7 +606,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diepips", [0.62, 0.66, 0.78], pipped)
+                SceneBody::finished("diepips", [0.62, 0.66, 0.78], pipped)
                     .named(&ev, die.pipped)
                     .of_node(&ev, die.pipped, tol),
             ],
@@ -656,7 +633,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  Neither blend names an edge by hand: {} lines and {} plane–sphere rims \
                  come back from `select_where`, and the 21 seam meridians it does \
                  NOT return are smooth, so `fillet_edges` would leave them as they are",
-                comp.enclosure.volume, die.box_edges, die.rims
+                comp.volume, die.box_edges, die.rims
             )),
             view: View {
                 elev: 26.0,
@@ -664,7 +641,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diecomposed", [0.85, 0.63, 0.46], composed)
+                SceneBody::finished("diecomposed", [0.85, 0.63, 0.46], composed)
                     .named(&ev, die.composed)
                     .of_node(&ev, die.composed, tol),
             ],

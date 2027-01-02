@@ -4125,12 +4125,31 @@ pub(crate) fn march_cone_ruled(
         | (crate::pair_section::ConeStance::Sheets, false, true) => return Err(wrong),
     };
     let nodes = &nodes;
+    // A cone's apex that the section lists as a node ends its branches, whose
+    // spans the certificate grades; a step beside any other is graded here.
+    let apexes: Vec<Point3<f64>> = [a, b]
+        .into_iter()
+        .filter_map(enclose::cone_apex)
+        .filter(|apex| {
+            !nodes
+                .iter()
+                .any(|n| n.listed && n.point.equals_exactly(*apex))
+        })
+        .collect();
+    let apexes = march::Apexes {
+        at: &apexes,
+        least: 2.0 * band.escalate(),
+    };
     let (branches, tubes) = if pose.sphere().is_some() {
         let inner = &march::HeldExit;
         march_seeds(
             (a, b),
             seeds,
-            &march::NodeExit { inner, nodes },
+            &march::NodeExit {
+                inner,
+                nodes,
+                apexes,
+            },
             &search,
             band,
         )?
@@ -4139,7 +4158,11 @@ pub(crate) fn march_cone_ruled(
         march_seeds(
             (a, b),
             seeds,
-            &march::NodeExit { inner, nodes },
+            &march::NodeExit {
+                inner,
+                nodes,
+                apexes,
+            },
             &search,
             band,
         )?
@@ -5071,24 +5094,18 @@ mod spline_jet_rows {
         let mut u = vec![0.0; 3];
         u.extend(inner);
         u.extend([1.0; 3]);
-        let x: Vec<f64> = (0..z.len()).map(|i| (u[i + 1] + u[i + 2]) / 2.0).collect();
+        let curved = KnotVector::clamped(u, 2).unwrap();
+        let x: Vec<f64> = curved.greville_abscissae().collect();
+        let curved = Knots::from(curved).fixture_at(Interval::from_f64);
         let v = [0.0, 1.0];
         let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
         let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);
         let (ku, kv, points): (_, _, Vec<_>) = if turned {
             let points = v.iter().flat_map(|&y| (0..z.len()).map(move |i| (i, y)));
-            (
-                line,
-                knots(u, 2),
-                points.map(|(i, y)| point(i, y)).collect(),
-            )
+            (line, curved, points.map(|(i, y)| point(i, y)).collect())
         } else {
             let points = (0..z.len()).flat_map(|i| v.map(|y| (i, y)));
-            (
-                knots(u, 2),
-                line,
-                points.map(|(i, y)| point(i, y)).collect(),
-            )
+            (curved, line, points.map(|(i, y)| point(i, y)).collect())
         };
         let weights = vec![Interval::from_f64(1.0); points.len()];
         NurbsSurface::new(ku, kv, points, weights).unwrap()

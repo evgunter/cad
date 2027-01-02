@@ -8,9 +8,9 @@
 //! `demo/<scene>` (the corpus harness `m4_pr8_k_probe.rs` namespaces
 //! `corpus/<doc>`).
 //!
-//! Per body the sweep mirrors `crate::run_body`'s validation ladder
-//! (tiers 1 + 2, then 3′ with declared contacts for boolean results
-//! or plain tier 3 otherwise, the gate's certificate continued to the
+//! Per body the sweep runs tiers 1 + 2, then 3′ with declared contacts
+//! for boolean results or plain tier 3 otherwise (`crate::run_body`
+//! holds every finished body to 3′), the gate's certificate continued to the
 //! volume through [`gated`] — a number, or a bracket where the
 //! schedule cannot reach the reporting target at this ε) — minus the
 //! mesh/STL/STEP export lanes: they are not in the K sweep's corpus
@@ -46,7 +46,7 @@
 use std::io::Write as _;
 
 use pncad::geom_core::k_stats::{self, Probe, SampleOutcome};
-use pncad::topo::{Body, ContactRecords, MassMeasurement, Stop};
+use pncad::topo::{AtRestBody, Body, ContactRecords, MassMeasurement, Stop};
 
 use crate::{
     az, bodies, bool_bodies, bossplate, bracket, crosslap, curvedcut, cutaway, heatsink,
@@ -55,11 +55,11 @@ use crate::{
 use pncad::geom_core::Tol;
 
 /// One probed body: label, body, declared contacts if it is a boolean
-/// result (selects the 3′ gate, exactly as in `run_body`).
+/// result (selects the 3′ gate).
 type ProbeBody = (String, Body<Probe>, Option<ContactRecords>);
 
-fn plain(name: &str, b: Body<Probe>) -> ProbeBody {
-    (name.to_string(), b, None)
+fn plain(name: &str, b: AtRestBody<Probe>) -> ProbeBody {
+    (name.to_string(), b.into_body(), None)
 }
 
 fn seamed(name: &str, bb: pncad::topo::BooleanBody<Probe>) -> ProbeBody {
@@ -267,15 +267,7 @@ pub fn run(out: Option<String>, tol: Tol) {
         t,
         u,
         "bossplate",
-        || {
-            // Routed the way the stop routes it (`crate::declares_no_contacts`).
-            let bb = bossplate::build::<Probe>(tol);
-            vec![if crate::declares_no_contacts(bb.contacts()) {
-                plain("bossplate", bb.body.into_body())
-            } else {
-                seamed("bossplate", bb)
-            }]
-        },
+        || vec![seamed("bossplate", bossplate::build::<Probe>(tol))],
         tol,
     );
     sweep(
@@ -463,7 +455,7 @@ impl<T> Gated for T where T: pncad::geom_core::CertifiedBounds + pncad::topo::Ce
 
 /// The tier-3 or tier-3′ gate a body that is not at rest passes — 3′
 /// with the op's contact records for a boolean result, plain tier 3
-/// otherwise (on contact-free bodies the two agree) — continued to the
+/// otherwise — continued to the
 /// number where the quadrature can reach it: the same gates the tour's
 /// finish runs, at the K sweep's scalar.
 fn gated<T: Gated>(
