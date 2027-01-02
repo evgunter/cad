@@ -9,6 +9,9 @@ test_utils::gated_to![
     "crates/geom-brep/src/screw_stand.rs",
     "crates/topo/src/cover.rs",
     "crates/topo/src/splitting/",
+    "crates/sweep/tests/a_part_beside_a_thread.rs",
+    "crates/sweep/tests/screw_walls_cut_square.rs",
+    "crates/sweep/tests/sections_swept_along_a_screw.rs",
 ];
 
 use core::f64::consts::TAU;
@@ -17,8 +20,9 @@ use geom_core::Vec3;
 use test_utils::fuzz;
 use topo::{AtRestBody, SplitError, SplitPart, SplitReduceError, SplitResult};
 
+use super::a_part_beside_a_thread::reach;
 use super::screw_walls_cut_square::{Pose, made};
-use super::sections_swept_along_a_screw::{DEPTH, P, R, m6_climb, tol};
+use super::sections_swept_along_a_screw::{P, R, m6_climb, tol};
 
 const START: (f64, f64) = (0.1 * P, 1.0);
 
@@ -98,22 +102,6 @@ fn a_plane_past_an_end_of_a_thread_splits_nothing_off() {
     }
 }
 
-/// How far from the axis the thread of `turns` climbs reaches at the azimuth
-/// `by` and height `h`.
-fn reach(by: f64, h: f64) -> f64 {
-    let phase = ((h - START.0) / P - by / TAU).rem_euclid(1.0);
-    let down = if phase <= 0.125 {
-        0.0
-    } else if phase <= 0.4375 {
-        (phase - 0.125) / 0.3125
-    } else if phase <= 0.6875 {
-        1.0
-    } else {
-        (1.0 - phase) / 0.3125
-    };
-    R - DEPTH * down
-}
-
 /// **A plane is never said to miss a thread that it cuts.** Planes turned
 /// anyhow are set a known gap past the farthest of the thread's own points, or
 /// short of it, of a net over its two ends and its crest's corners that the
@@ -134,7 +122,7 @@ fn a_plane_that_cuts_a_thread_is_never_said_to_miss_it() {
         });
         for (by, h) in rims.into_iter().chain(corners) {
             if (0.0..=high).contains(&h) {
-                let r = reach(by, h);
+                let r = reach(START, by, h);
                 of_it.push(pose.u * (r * by.cos()) + pose.v * (r * by.sin()) + pose.w * h);
             }
         }

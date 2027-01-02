@@ -37,7 +37,7 @@ square through the thread either cuts or has a row of its own.
 
 ## Closed
 
-The gate and the finish ask the wall (`splitting::classify::screw_side`), and a
+The gate and the finish ask the wall (`splitting::classify::off_a_screw`), and a
 plane past a thread's end, by 14 µm, a hair past the band or flush with it,
 leaves the whole on one side (`crates/sweep/tests/a_split_beside_a_threads_end.rs`).
 

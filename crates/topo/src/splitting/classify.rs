@@ -44,7 +44,7 @@ geom_core::decisions! {
 /// scalar, met with the face's own support along the normal), less that
 /// reading's own error, is not definitely on one side of the plane
 /// ([`reach_clears`]), nor, where it is a screw's wall, is the wall by its own
-/// stand to the plane ([`screw_side`]). Behind a reach that clears, the face has no
+/// stand to the plane ([`off_a_screw`]). Behind a reach that clears, the face has no
 /// vertex on or across the plane, no edge crossing it and no section
 /// through it, so every later stage carries it through whole. The
 /// reach is the face's STORED locus, so an `Approx` face clears by its
@@ -82,7 +82,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
         let kind = surface.kind();
         if !armed(kind)
             && !reach_clears(body, face_key, plane, band)
-            && screw_side(body, face_key, plane, near, band).is_none()
+            && off_a_screw(body, face_key, plane, near, band).is_none()
         {
             return Err(SplitReduceError::CurvedBooleanUnsupported {
                 face: face_key,
@@ -126,7 +126,7 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
 }
 
 /// How near a plane may come to a screw's wall that is on one side of it
-/// ([`screw_side`]).
+/// ([`off_a_screw`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::splitting) enum Near {
     /// Past the band.
@@ -135,26 +135,27 @@ pub(in crate::splitting) enum Near {
     AtAnEnd,
 }
 
-/// **The side of the plane that a screw's wall is on, all of it**: by its own
+/// **How far from the plane, with its sign, the middle of a screw's wall is
+/// that is all on one side of it**: by its own
 /// stand to the plane ([`geom_brep::screw_stand::screw_stand`]), which charges it
 /// with what its net is known to be off and not with a pad that holds for any
 /// kind. A plane square to the axis is read against the heights that the face
 /// keeps, so one where a cut took the rest of the wall off passes too. `None`
 /// for any other face, and where the plane cuts the wall or nothing tells.
 ///
-/// The axis is on the same side as the wall and farther off, so the side is
-/// that of its middle.
+/// The axis is on the same side as the wall and farther off, so the wall's side
+/// is that of the middle of its axis.
 ///
 /// # Panics
 ///
 /// As [`crate::cover::boundary_cover`].
-fn screw_side<T: geom_brep::ScalarLanes>(
+fn off_a_screw<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     plane: &SplitPlane<T>,
     near: Near,
     band: Band,
-) -> Option<PlaneSide> {
+) -> Option<T> {
     use geom_brep::screw_stand::{Heights, ScrewStand, screw_parts, screw_stand};
     let view = body.proven_face(face);
     let surface = view.surface().ok()?;
@@ -178,12 +179,24 @@ fn screw_side<T: geom_brep::ScalarLanes>(
         }
     }
     let middle = from + up * ((low + high) * T::from_f64(0.5));
-    let off = (middle - plane.origin).dot(plane.normal.get());
-    match decide(SplitClassifyRead::ScrewSide, Margin::of(off), band).ok()? {
-        Sign::Positive => Some(PlaneSide::Above),
-        Sign::Negative => Some(PlaneSide::Below),
-        Sign::Zero => None,
-    }
+    Some((middle - plane.origin).dot(plane.normal.get()))
+}
+
+/// Whether `face` is a screw's wall that is all on `side` of the plane
+/// ([`off_a_screw`]). `On` holds none.
+fn screw_on<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    plane: &SplitPlane<T>,
+    (side, near): (PlaneSide, Near),
+    band: Band,
+) -> bool {
+    let off = off_a_screw(body, face, plane, near, band).and_then(|off| match side {
+        PlaneSide::Above => Some(off),
+        PlaneSide::Below => Some(-off),
+        PlaneSide::On => None,
+    });
+    off.is_some_and(|off| shown_apart(SplitClassifyRead::ScrewSide, DistanceFloor::of(off), band))
 }
 
 /// Whether the plane certainly misses `face`: the gap between the plane and
@@ -211,7 +224,7 @@ pub(super) fn reach_clears<T: geom_brep::ScalarLanes>(
 
 /// Whether the plane certainly misses `face` on `side`, the face lying
 /// wholly there: [`reach_clears`] read toward that side alone, or, of a screw's
-/// wall, its own stand to the plane ([`screw_side`]). `On` clears nothing.
+/// wall, its own stand to the plane ([`screw_on`]). `On` clears nothing.
 ///
 /// # Panics
 ///
@@ -234,7 +247,7 @@ pub(super) fn reach_clears_on<T: geom_brep::ScalarLanes>(
             DistanceFloor::of(gap),
             band,
         )
-    }) || screw_side(body, face, plane, Near::Off, band) == Some(side)
+    }) || screw_on(body, face, plane, (side, Near::Off), band)
 }
 
 /// `face`'s gaps from the plane above and below it, each less
@@ -327,7 +340,7 @@ pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
         }
         let clear = |face| {
             reach_clears_on(body, face, plane, side, band)
-                || screw_side(body, face, plane, Near::AtAnEnd, band) == Some(side)
+                || screw_on(body, face, plane, (side, Near::AtAnEnd), band)
         };
         // question-mark: not-a-search — a bound that ran out refuses the split,
         // which must not go on as for a body shown on both sides.
