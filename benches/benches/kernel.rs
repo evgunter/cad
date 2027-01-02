@@ -202,8 +202,7 @@ fn lens_loft(width: f64) -> pncad::topo::AtRestBody<f64> {
     let tol = run_tol();
     let section = |half: f64| -> Vec<ProfileLoop<f64>> {
         let arc = |q: f64, p: Point2<f64>| Via { q: p2(0.0, q), p };
-        let ridge = Open
-            .at(p2(half, 0.0))
+        let ridge = start(p2(half, 0.0))
             .arc_to(arc(0.03, p2(-half, 0.0)), tol)
             .expect("the ridge arc");
         let keel = Via {
