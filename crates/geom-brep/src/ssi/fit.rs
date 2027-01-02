@@ -315,9 +315,9 @@ impl Followed {
             .chain(breaks.iter().copied())
             .chain(ends(1.0))
             .collect();
-        let sites = crate::carrier_image::greville(&knots, degree);
         let knots = KnotVector::clamped(knots, degree)
             .map_err(|e| geom::FitError::Assembly(geom_core::spline::Built::new(e)))?;
+        let sites: Vec<f64> = knots.greville_abscissae().collect();
         let points: Vec<Point3<f64>> = sites.iter().map(|&t| self.dense.eval(t)).collect();
         let on = geom::Collocation::on(&sites, knots)?;
         Ok(Fitted::open(NurbsCurve3::<f64>::interpolate_on(

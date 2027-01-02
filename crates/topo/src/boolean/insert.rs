@@ -1929,7 +1929,7 @@ fn tied_held<T: Decide>(
 }
 
 /// How two cuts lie round a vertex orbit ([`cut_order`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
 enum CutOrder {
     /// In two entries, or apart within one, by their directions
     /// ([`walks_after`]) or, where those tie, by the other solid's edge
@@ -2201,7 +2201,7 @@ fn flankers_of<T: Decide>(
 
 /// How one direction turns from another walking a convex sector forward
 /// ([`walks_after`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 enum Walk {
     /// Off its line: `Negative` where it lies after the other.
     Off(NonzeroSign),
@@ -2221,10 +2221,10 @@ impl Walk {
 
 /// The reading that put two directions of one entry along one line
 /// ([`walks_after`]): what a caller that needs them apart refuses with.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug)]
 enum Tie {
     /// A plane sector's: the star's order's.
-    Star(geom_core::decision::Escalation<crate::star::GermOrderRead>),
+    Star(crate::star::OneLine),
     /// A cone's fan's, under `InsertRead::SharedCutOrder`.
     Fan(geom_core::Decided),
 }
@@ -2233,7 +2233,7 @@ impl Tie {
     /// The refusal of the tie, as the sectors' coincidence it is.
     fn refusal(self, band: Band) -> BooleanError {
         match self {
-            Self::Star(tie) => tie.into(),
+            Self::Star(line) => line.refuse().into(),
             Self::Fan(read) => geom_core::k_stats::gate_rejection(
                 InsertRead::SharedCutOrder,
                 read,
@@ -2280,7 +2280,7 @@ fn walks_after<T: Decide>(
     Ok(
         match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)? {
             crate::star::Turn::Off(sign) => Walk::Off(sign),
-            crate::star::Turn::Along(tie) => Walk::Along(Tie::Star(tie)),
+            crate::star::Turn::OnOneLine(line) => Walk::Along(Tie::Star(line)),
         },
     )
 }
@@ -4145,9 +4145,11 @@ mod tests {
                     "{what}, the other way"
                 );
                 let short = [sector(100.0 * band.zero())];
-                assert_eq!(
-                    cut_order(&short, p, q, band).unwrap(),
-                    CutOrder::Apart(by_direction == Sign::Negative),
+                assert!(
+                    matches!(
+                        cut_order(&short, p, q, band).unwrap(),
+                        CutOrder::Apart(first) if first == (by_direction == Sign::Negative)
+                    ),
                     "{what}, tied"
                 );
                 let alone = |c: Cut<f64>| Cut::beside_none(0, c.line);
