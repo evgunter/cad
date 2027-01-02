@@ -9494,6 +9494,8 @@ fn arc_hits<T: Decide + crate::props::AtRestPolicy>(
         // alone, and one there may stand within its heights. Against a
         // circle a far crossing is never the nearest: a pole in the face is
         // a vertex of it, and comes before the far half.
+        // question-mark: not-a-search — every crossing of the arc is a hit or
+        // none by its own reading, and the nearest is picked over them all.
         if !at_pole
             && half
                 .meridian
@@ -9888,8 +9890,6 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 half: hd, edge: ed, ..
             } in lp.cycle_loop().edges()
             {
-                // question-mark: not-a-search — the nearest hit on each side is
-                // picked over every arc's hits, so each arc is needed.
                 hits.extend(arc_hits(body, on, (hd, ed), &half, &refuse, band)?);
             }
         }
