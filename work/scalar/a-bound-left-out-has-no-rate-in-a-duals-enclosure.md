@@ -23,7 +23,7 @@ part of the band (`Stretch::slack`,
 `crates/geom-brep/src/props/curved/spheroid/carried.rs`). The review of PR
 12425 found six rates in some 4,000 outside their enclosure, by up to 3e-11 of
 the face's size at ε = 1e-9. Those six were of a meridian read about a plane
-that was not its own, and that PR cures them: none of some 14,000 stands
+that was not its own, and that PR cures them: none of some 20,000 stands
 outside after it. What is left is the strip's own rate, of an edge that is no
 plane section of its spheroid beside the parameter's value, as a parallel
 stated as a circle whose plane leans. No face was found that shows it.
