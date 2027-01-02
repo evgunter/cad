@@ -980,11 +980,65 @@ fn an_instances_copy_of_an_imported_cell_is_named_under_its_mark() {
         let here = inlined.node_map[&there];
         assert_eq!(inlined.file_map[&file], file_id(&inlined.doc, here));
         assert_ne!(inlined.file_map[&file], file);
-        let painted: Vec<_> = (inlined.doc.appearance().iter())
-            .map(|(key, _)| (key.name.node, said_cell(&key.name).file))
+        let painted: Vec<_> = (inlined.doc.appearance().keys())
+            .map(|key| (key.name.node, said_cell(&key.name).file))
             .collect();
         assert_eq!(painted, [(here, inlined.file_map[&file])]);
     }
+}
+
+/// **An inline leaves a host's own files as they are**, in a name that holds
+/// a cell of the host's and one of the part's: an edge where a cut by the
+/// host's import meets the instance. The part's takes its new id, and the edge
+/// has that name still. Red if the host's file were given another id.
+#[test]
+fn an_inline_keeps_the_hosts_own_file_in_a_name_that_holds_both() {
+    use crate::fixture::resolver::{PartStore, with_resolver};
+    let (part, there) = fixture::insert(empty("part"), import(CUBE));
+    let (part, _) = fixture::place(part, there);
+    let theirs = file_id(&part, there);
+    let mut store = PartStore::default();
+    let doc_ref = store.insert(fixture::assemble_world_copies(part), Tol::witness());
+    let opts = with_resolver(store.clone());
+    let (doc, at) = fixture::insert_pinned(empty("host"), fixture::mated_instance(doc_ref), &opts);
+    let (doc, own) = fixture::insert(doc, import(CUBE));
+    let ours = file_id(&doc, own);
+    let (doc, tool) =
+        fixture::in_world(doc, own, &editor_core::test_support::shift([0.5, 0.5, 0.5]));
+    let (doc, cut) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: at.into(),
+            tool: tool.into(),
+        },
+    );
+    let both = |ev: &_, files: [FileId; 2]| {
+        names(ev, cut, EntityKind::Edge).into_iter().find(|name| {
+            let text = serde_json::to_string(name).expect("encodes");
+            (files.iter()).all(|f| text.contains(&serde_json::to_string(f).expect("encodes")))
+        })
+    };
+    let ev = fixture::run(&doc, &opts);
+    let met = both(&ev, [ours, theirs]).expect("an edge where the two meet");
+    let (doc, rounded) = fixture::insert(
+        doc,
+        Node::Fillet {
+            radius: len(0.0625),
+            selection: Operand::select(Operand::output(cut, 0), vec![met]),
+        },
+    );
+    let out = editor_core::inline(
+        &doc,
+        at,
+        &(std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("inlines: {e}"));
+    assert_eq!(file_id(&out.doc, own), ours);
+    let ev = eval(&out.doc);
+    assert!(both(&ev, [ours, out.file_map[&theirs]]).is_some());
+    // The fillet finds its edge by the name that the inline wrote.
+    assert!(faces_of(&ev, rounded) > faces_of(&ev, cut));
 }
 
 /// **An imported face or edge that an operation divides is a parent like any
