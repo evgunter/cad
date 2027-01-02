@@ -1577,8 +1577,12 @@ fn a_row_of_one_axis_is_said_in_the_one_order_that_reads() {
         crate::fixture::band(),
     )
     .expect("a literal axis");
-    let (doc, post) = crate::fixture::in_world(doc, post, &geom_core::RigidMotion::identity());
-    let (doc, ring) = crate::fixture::in_world(doc, ring, &lean);
+    let (doc, post) = crate::fixture::in_world(
+        doc,
+        Operand::output(post, 0),
+        &geom_core::RigidMotion::identity(),
+    );
+    let (doc, ring) = crate::fixture::in_world(doc, Operand::output(ring, 0), &lean);
     let ev = run(&doc);
     let wall = (post, face_of_kind(&ev, post, S::Cylinder));
     let torus = (ring, face_of_kind(&ev, ring, S::Torus));
