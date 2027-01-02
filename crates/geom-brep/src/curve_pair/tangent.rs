@@ -66,18 +66,6 @@ pub(super) fn meeting<T: geom::StoresFoot>(
     band: Band,
 ) -> Meeting<T> {
     let kind = super::kind::of((a, b), root, (on_a, on_b), band);
-    let inside = |[s, t]: [T; 2], [margin_a, margin_b]: [geom_core::MarginDiag; 2]| {
-        (
-            Hit::On {
-                t: s,
-                margin: margin_a,
-            },
-            Hit::On {
-                t,
-                margin: margin_b,
-            },
-        )
-    };
     let (on_a, on_b) = match (root, on_a, on_b) {
         (Root::Own, ..) => {
             return Meeting {
@@ -88,15 +76,15 @@ pub(super) fn meeting<T: geom::StoresFoot>(
             };
         }
         (_, Hit::End(_), Hit::End(_)) => (on_a, on_b),
-        (_, Hit::On { t, margin }, Hit::End(end)) => {
+        (_, Hit::On { t, .. }, Hit::End(end)) => {
             let t = beside_a_point(a, t, b.carrier().eval(b.at(Hit::End(end))));
-            (Hit::On { t, margin }, on_b)
+            (on_a.moved_to(t), on_b)
         }
-        (_, Hit::End(end), Hit::On { t, margin }) => {
+        (_, Hit::End(end), Hit::On { t, .. }) => {
             let t = beside_a_point(b, t, a.carrier().eval(a.at(Hit::End(end))));
-            (on_a, Hit::On { t, margin })
+            (on_a, on_b.moved_to(t))
         }
-        (_, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+        (_, Hit::On { t: s, .. }, Hit::On { t, .. }) => {
             let step = |[s, t]: [T; 2]| match root {
                 Root::Contact(Parting { normal: n, .. }) => contact(a, b, (s, t), n),
                 Root::Crossing => crossing(a, b, (s, t)).0,
@@ -105,10 +93,8 @@ pub(super) fn meeting<T: geom::StoresFoot>(
                 }
                 Root::Own => unreachable!("answered above, as it moves"),
             };
-            inside(
-                T::found([s, t].map(Real::without_tangent), step),
-                [margin, m],
-            )
+            let [s, t] = T::found([s, t].map(Real::without_tangent), step);
+            (on_a.moved_to(s), on_b.moved_to(t))
         }
     };
     // The point is the first curve's there, so it moves as that does.

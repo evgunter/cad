@@ -106,7 +106,7 @@ fn the_canonical_door_writes_the_stored_form_verbatim() {
     assert!(
         validated
             .as_ref()
-            .is_ok_and(|v| v.loops()[0].segments().len() == 1),
+            .is_ok_and(|v| v.regions()[0].outer().segments().len() == 1),
         "a one-segment circle validates as one segment (D1's full turn), got {validated:?}"
     );
 }

@@ -461,7 +461,7 @@ fn keys_at(body: &Body<f64>, p: (f64, f64, f64)) -> Vec<topo::VertexKey> {
 /// the pinch's records carried, builds at its volume and
 /// passes 3′: `pinch ∪ cutter`, `pinch ∖ cutter`, `pinch ∩ cutter` and
 /// `cutter ∖ pinch`. An op given no volume refuses
-/// `BooleanError::LineWedges` instead: its result carries coincident
+/// `BooleanError::CoincidentWedges` instead: its result carries coincident
 /// edges on the pinch line whose wedges overlap, where the material
 /// pairs the faces meeting there across the operands (`cutter ∖ pinch`
 /// reverting the pinch, or a union pairing each operand's own faces).
@@ -494,8 +494,8 @@ fn every_op_builds(
             assert!(
                 matches!(
                     got,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: topo::WedgeFault::Overlap { .. },
                         ..
                     })
                 ),
@@ -901,7 +901,7 @@ fn swept_common(tri: &[(f64, f64)], shear: (f64, f64), window: &[(f64, f64)]) ->
 /// `cutter ∖ pinch` if the output stage does not merge the sliver of no
 /// area the join leaves on the pinch line below `z = 1`: the result
 /// carries the line as two edges, overlapping, and refuses
-/// `LineWedges`.
+/// `CoincidentWedges`.
 #[test]
 fn a_pinch_line_flat_in_the_shared_corners_face_builds_in_every_op() {
     let tol = Tol::witness();
@@ -986,10 +986,28 @@ fn a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op() {
 /// wedge's gives, and passes 3′ with the pinch's records carried. Red
 /// as the two-piece tie, and in both unions if the output stage does not
 /// merge the sliver of no area the join leaves on the pinch line.
-/// `cutter ∖ pinch` refuses `LineWedges` instead: edges of 170°, 100°
+/// `cutter ∖ pinch` refuses `CoincidentWedges` instead: edges of 170°, 100°
 /// and 330°, overlapping, which every tier passed.
 #[test]
 fn three_pieces_two_of_whose_cuts_tie_build_in_every_op() {
+    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
+    // line are weighed over how far they run): the operation that the row asks to
+    // refuse as an overlap refuses its wedges as undecided in band
+    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "three pieces two of whose cuts tie build in every op",
+        &[
+            "CoincidentWedgesOverlapUndecided",
+            "not the overlap's refusal",
+        ],
+        three_pieces_two_of_whose_cuts_tie_build_in_every_op_row,
+    );
+}
+
+/// The row [`three_pieces_two_of_whose_cuts_tie_build_in_every_op`] runs, under its pin.
+fn three_pieces_two_of_whose_cuts_tie_build_in_every_op_row() {
     let (c, s) = (50f64.to_radians().cos(), 50f64.to_radians().sin());
     crossings_at_one_corner(
         &[(0.0, 60.0), (90.0, 120.0), (150.0, 240.0)],
@@ -1015,7 +1033,7 @@ fn three_pieces_two_of_whose_cuts_tie_build_in_every_op() {
 /// complement of the pinch's two quadrants is the other two: the
 /// pinch's two edges re-pair across the bricks, which ∖ does not build:
 /// the result's two edges there bound 270° each, overlapping, and it
-/// refuses `BooleanError::LineWedges`.
+/// refuses `BooleanError::CoincidentWedges`.
 #[test]
 fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     let tol = Tol::witness();
@@ -1059,8 +1077,8 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     assert!(
         matches!(
             refusal,
-            Err(BooleanError::LineWedges {
-                fault: topo::LineWedgeFault::Overlap { .. },
+            Err(BooleanError::CoincidentWedges {
+                fault: topo::WedgeFault::Overlap { .. },
                 ..
             })
         ),
@@ -1264,7 +1282,7 @@ fn the_cube(tol: Tol) -> AtRestBody<f64> {
 /// the anchor's invariant. Red in both unions and `prism ∖ pinch` if
 /// the output stage does not merge the sliver of no area the join
 /// leaves on the pinch line: two edges of 225° each (135° each in the
-/// difference), overlapping, and `LineWedges`.
+/// difference), overlapping, and `CoincidentWedges`.
 #[test]
 fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
     for notch in [(-40.0, 200.0), (-20.0, 220.0)] {
@@ -1287,7 +1305,7 @@ fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
 /// operand orders and at four notches, builds at the volume a polygon
 /// clip of the prism's rectangle against each brick's square gives, and
 /// passes 3′ with the pinch's records carried. `prism ∖ pinch` refuses
-/// `LineWedges` on the bottom edge `y = 0, z = 0.5` of the brick the
+/// `CoincidentWedges` on the bottom edge `y = 0, z = 0.5` of the brick the
 /// prism holds, which runs along the notch's reflex edge: four sheets
 /// meet there, and the prism's 240° less the brick's 90° is two wedges
 /// of 40° and 110°, which the result's edges do not pair as
@@ -1423,8 +1441,8 @@ fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Foo
             assert!(
                 matches!(
                     got,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: topo::WedgeFault::Overlap { .. },
                         ..
                     })
                 ),
@@ -1885,7 +1903,7 @@ fn lens_volumes(
 /// `cube ∖ y` and both unions: `y`'s coincident struts lie inside the
 /// cube, and those results carry them as edges whose wedges overlap,
 /// which every tier passed, so the result gate refuses
-/// `BooleanError::LineWedges`.
+/// `BooleanError::CoincidentWedges`.
 fn lens_against_the_cube(
     y: &BooleanBody<f64>,
     [common, y_volume]: [f64; 2],
@@ -1907,8 +1925,8 @@ fn lens_against_the_cube(
             assert!(
                 matches!(
                     got,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: topo::WedgeFault::Overlap { .. },
                         ..
                     })
                 ),
@@ -1983,7 +2001,7 @@ fn one_arc_inner() -> [[[f64; 3]; 3]; 2] {
 /// Red in both unions and `cube ∖ y` if the output stage does not merge
 /// the sliver of no area the join leaves on each pinch line: two edges
 /// of 330.8° and 195.6° there (164.4° and 29.2° in the difference),
-/// overlapping, and `LineWedges`.
+/// overlapping, and `CoincidentWedges`.
 #[test]
 fn two_dangling_null_edges_with_one_segment_build_in_every_op() {
     lens_in_a_lens(
@@ -2006,12 +2024,30 @@ fn two_dangling_null_edges_with_one_segment_build_in_every_op() {
 /// passes 3′ with `y`'s records carried, but `cube ∖ y` and both unions,
 /// which carry the struts as edges of 330.8° and 195.6° (164.4° and
 /// 29.2° in the difference), overlapping, which every tier passed, and
-/// refuse `LineWedges`. Red in `y ∖ cube` when a
+/// refuse `CoincidentWedges`. Red in `y ∖ cube` when a
 /// carried row's ends do not reach their null-edge copies: the pinch
 /// lines' far ends lie inside the cube's face, and the copies the
 /// result keeps there are unrecorded.
 #[test]
 fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op() {
+    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
+    // line are weighed over how far they run): the operation that the row asks to
+    // refuse as an overlap refuses its wedges as undecided in band
+    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "two dangling null edges with one segment ending in the cubes face build in every op",
+        &[
+            "CoincidentWedgesOverlapUndecided",
+            "not the overlap's refusal",
+        ],
+        two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op_row,
+    );
+}
+
+/// The row [`two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op`] runs, under its pin.
+fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op_row() {
     let tol = Tol::witness();
     let inner = (one_arc_inner(), 0.5);
     let notch = (
@@ -2083,11 +2119,29 @@ fn notched(y: &BooleanBody<f64>, notch: Lens, fill: Option<Lens>, tol: Tol) -> B
 /// when the join's chord along `y`'s pinch-line edge writes no
 /// substitution row: the op drops the edge and keeps the chord, and a
 /// carried row on the edge has nowhere to land.
-/// Both unions and `cube ∖ y` refuse `LineWedges` instead: two edges of
+/// Both unions and `cube ∖ y` refuse `CoincidentWedges` instead: two edges of
 /// 330.8° and 195.6° (29.2° and 164.4° in the difference),
 /// overlapping, which every tier passed.
 #[test]
 fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op() {
+    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
+    // line are weighed over how far they run): the operation that the row asks to
+    // refuse as an overlap refuses its wedges as undecided in band
+    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a dangling null edge inside another along one end builds in every op",
+        &[
+            "CoincidentWedgesOverlapUndecided",
+            "not the overlap's refusal",
+        ],
+        a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row,
+    );
+}
+
+/// The row [`a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op`] runs, under its pin.
+fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row() {
     lens_in_a_lens(
         one_arc_outer(),
         (

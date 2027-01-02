@@ -1,6 +1,5 @@
 //! Two opposed faces at rest whose outlines hold arcs are found as one
-//! pair, though the region walk reads no arc: a point certified inside both
-//! proves the area they share.
+//! pair, by the area that they share.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
@@ -31,24 +30,13 @@ fn records_its_seat(what: &str, done: &topo::Censused<f64>) {
     );
 }
 
-/// Two bars that rest across each other hold the pair of faces. Where a round
-/// wall of one comes to a side of the other, at a point of its rim, the seat
-/// is still the one contact found, and nothing is recorded: no reading clears
-/// that wall and that side.
+/// Two bars that rest across each other hold the pair of faces, and are clean
+/// with it: where a round wall of one comes to a side of the other, at a point
+/// of its rim, the seat's plane lies between the two.
 #[test]
 fn two_bodies_at_rest_over_an_arc_hold_one_pair() {
     for (what, a, b) in SEATS {
-        let done = bars(a, b);
-        // The one with no arc beside where two sides meet.
-        if what == "far ends round, flush sides" {
-            records_its_seat(what, &done);
-            continue;
-        }
-        assert_eq!(done.body.records().rows().len(), 0, "{what}");
-        let seats = (done.findings.iter())
-            .filter(|e| matches!(e, topo::ValidationError::UnrecordedContact { .. }))
-            .count();
-        assert_eq!(seats, 1, "{what}: {:?}", done.findings);
+        records_its_seat(what, &bars(a, b));
     }
 }
 
@@ -74,7 +62,8 @@ fn a_join_of_a_round_boss_and_its_plate_records_the_pair_of_faces() {
 /// A recorded pair whose area does not read is refused with the region
 /// door's own refusal, and not as stale: not certified is not apart. The
 /// boss overhangs the plate's edge but for a lens five times the tolerance
-/// deep, too shallow to hold a point clear of both outlines.
+/// deep, whose width is in the band, and which is too shallow to hold a point
+/// clear of both outlines.
 #[test]
 fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     let square: Outline = &[
@@ -104,11 +93,10 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     assert!(
         refused.iter().any(|e| matches!(
             e,
-            topo::ValidationError::CensusUnsupported {
-                subject: topo::CensusSubject::FacePair(a, b),
-                cause: topo::CensusUnsupportedCause::ChartRegion(
-                    topo::ChartRegionError::NonPlanarTrim { .. }
-                ),
+            topo::ValidationError::CensusEscalated {
+                a: topo::EntityId::Face(a),
+                b: topo::EntityId::Face(b),
+                ..
             } if [*a, *b] == [x, y] || [*a, *b] == [y, x]
         )),
         "a lens this shallow is read, so the row has no unread pair: {refused:?}"

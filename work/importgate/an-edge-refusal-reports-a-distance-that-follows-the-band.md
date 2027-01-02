@@ -95,7 +95,5 @@ spline is reported by its distance from it.
   ε 1e-9. It reads back with its census and volume, and is the test
   `two_united_crossing_rods_read_back`.
 
-At a band wide beside the edge the march can still refuse at the edge's own
-end, and a loop running along the ball's boundary still reports the band's
-edge as its length:
-`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`.
+A loop that runs along the boundary of every ball it is read over
+(`geom_brep::section_domain`) still reports the band's edge as its length.
