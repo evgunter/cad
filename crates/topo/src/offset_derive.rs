@@ -2022,8 +2022,8 @@ pub const fn solves_root(surface: &Surface<f64>, carrier: &Curve3<f64>) -> bool 
 /// readings of a transverse root (its residual, its bracket's sign, its
 /// slope). None of them is a root the kernel read as the corner's and
 /// admitted, so a reader of a vertex's root takes it as fixing nothing
-/// there. A touch that it proves is [`CornerVerdict::Graze`], which fixes
-/// nothing either. Only the analytic arm's escalation is the outer `Err`.
+/// there. A touch that it proves, no root being nearer the seed, is
+/// [`CornerVerdict::Graze`], which fixes nothing either. Only the analytic arm's escalation is the outer `Err`.
 ///
 /// # Errors
 ///
@@ -3246,8 +3246,10 @@ pub(crate) fn plane_spline_root(
             Some((travel, (seed.min(stop), seed.max(stop))))
         }
     };
-    let on_the_walk =
-        |&(lo, hi): &(f64, f64)| walk.is_none_or(|(_, (from, to))| hi > from && lo < to);
+    let on_the_walk = |window: &(f64, f64)| {
+        walk.is_none_or(|(_, (from, to))| window.1 > from && window.0 < to)
+            && !read.touch_beyond(window, seed, nearest.map(|(v, _)| v))
+    };
     if let Some(inner) = read.unread_inside(on_the_walk) {
         return read.unread(inner);
     }
