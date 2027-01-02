@@ -322,7 +322,11 @@ fn fillet_arc(steps: &[Step<f64>], step: usize) -> Result<[Point2<f64>; 2], Path
                 .iter()
                 .position(|piece| piece.step == step && piece.role == PieceRole::Arc)
                 .expect("a fillet draws its arc");
-            let from = path.legs().nth(arc - 1).map_or(path.start(), |leg| leg.to);
+            // An exact fit draws no run in.
+            let from = match arc.checked_sub(1) {
+                Some(before) => path.legs().nth(before).unwrap().to,
+                None => path.start(),
+            };
             Ok([from, path.legs().nth(arc).unwrap().to])
         }
         Err(e) => match e.kind {
@@ -420,7 +424,11 @@ fn the_side_names_the_corner_for_every_pair() {
             _ => (2, circle(&mut r), circle(&mut r)),
         };
         let turn = |y: f64| (arrival.heading(y) - incoming.heading(y)).sin();
-        if turn(h).abs() < 0.2 {
+        // Neither nearly tangent nor nearly doubling back: at the least
+        // tolerance a fillet of almost half a turn is refused
+        // (`Gate::FilletHalfTurn`).
+        let back = (arrival.heading(h) - incoming.heading(h)).cos();
+        if turn(h).abs() < 0.2 || back < -0.5 {
             continue;
         }
         // The whole drawing, turned and carried off.
@@ -481,6 +489,9 @@ fn the_side_names_the_corner_for_every_pair() {
                     }
                     continue;
                 }
+                // One that bends by no more than the tolerance tells from its
+                // side is undecided at its own corner.
+                Err(PathError::Escalated { .. }) => continue,
                 Err(e) => e,
             };
             refusals[kind] += 1;
