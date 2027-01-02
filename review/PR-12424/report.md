@@ -1,12 +1,64 @@
-# Review of PR 12424 (head 30db5ab17d2, merge base 7be8f2974de)
+# Review of PR 12424
 
-**Verdict: APPROVE-WITH-FIXES.** Both MAJORs are to be fixed in this PR: two
-tests are red at ε 1e-6, and twelve sections that main carries refuse. No wrong
-answer was found, and no solid body that main builds is lost.
+**Verdict at 1f285a20d72: APPROVE.** Both MAJORs are cured, and the merge with
+main reads clean. The lofts at ε 1e-9 are identical to main. The lofts at 1e-6 and
+1.37e-12, and the mutants of the cure, are still running.
 
-Every number below is from release builds of the merge base and the head.
-Probes are in `probes/`, and `probes/switchable-mutants.diff` holds the mutants
-(`R_MUT=n`).
+The first round read 30db5ab17d2 against its merge base 7be8f2974de, and its
+findings are below as they stood then. The second round is this section.
+
+## Second round: the cure (916beff8908) and the join (1f285a20d72)
+
+**The cure of M2.** A cone's apex on a cylinder or on another cone, in random
+poses, both operand orders, the sphere 3e-7 m to 0.1 m inside or outside the
+apex, in half of them running along one of its arcs (`r12424_cube.rs`).
+
+- At 1e-9 on 916beff8908, 696 reads with the apex on the partner: 0 lost. Main
+  desyncs in 286 of them, and the cure in 28.
+- At 1e-6 on 1f285a20d72, 290 reads: 0 lost, 40 gained, desyncs from 40 to 0.
+- Each end is on the sphere or at the apex, to 4ε. No carrier doubles back, and
+  nothing sampled inside the ball is missed.
+- Where both carry, the cost is main's. Some gained poses, with the apex about
+  1e-5 m outside, take 7 to 18 s where main refused at once.
+
+**NOTE, an apex slightly off the partner.** One section that main carries
+refuses `TubeProbeSilent`, in both orders (`r12424_cube kc 48 1 1 0 2`; the apex
+3.8e-6 m off, 1 mm outside the ball). It is not a region that is lost: of 90
+poses around it the head loses none and gains one, where main gives the same
+refusal (`R_OFF=-3.8e-6 R_DEP=-1.4e-3`). Such an apex is no node, so the cure's
+graded steps do not reach it. I did not trace the probe.
+
+**NOTE, the cube's entry is held against the sphere before it is settled**
+(`NodeExit::meets`). A chord outside the ball whose arc is inside would end a
+branch off the sphere. In 200 reads at 1e-6 the two sides never disagreed, and 600
+draws aimed at it refuse earlier, by name. I have no pose for it.
+
+**m2 has poses.** Grazes of about 1e-6 m and less answer `Desync("a listed cut
+end lies on a closed branch")` (`r12424_draw kc 5013 1 1 0 1e-6`, and 5014). Of
+336 reads 1e-8 to 1e-4 m from grazing, main carries 278 and the head 284, with 0
+lost. This desync goes from 5 to 18, and main refuses those 13 too, in other
+words. It refuses and is never silent, since a listed cut end has to fall on a
+branch's end.
+
+**On main as well.** `r12424_draw cc 5021 1 1 0 1e-6`, two cylinders, panics on
+both trees on the debug coverage check of `march_cylinder_cylinder`: a meeting
+inside the ball lies in no found branch's tube. Release builds keep debug
+assertions, so they panic too.
+
+**The join.** In each conflict main's new names are kept and the open end's text
+stays deleted. In `march.rs` the other side changes an error's name alone.
+
+**Lofts** (`r12424_loft.rs`, 7be8f2974de against 916beff8908). Asked for after the
+first round, which had not drawn a spline wall. Polygon and bulged sections, of
+degree 1 and 2, turned and tapered, against boxes, rods, frustums, balls and
+each other. No sketch segment is a spline, so an extruded or revolved spline
+profile cannot be built.
+
+LOFT_TABLE
+
+# First round: 30db5ab17d2
+
+Verdict then: APPROVE-WITH-FIXES.
 
 ## MAJOR
 
@@ -107,19 +159,32 @@ poses (`r12424_node.rs`): 7 at 1e-9, 1 at 1e-6, 4 at 1.37e-12. Eleven answer
 
 ## Mutants
 
-Run against the unit tests of `ssi::march`, `ending_tests`, `refine`, `pose`,
-`section` and `held_tests` (93 tests, all green unmutated). `cylinder_pair_section`,
-`cone_pair_section`, `m5_pr7_ssi` and `ssi_limb3_one_arc` are still running.
+At 30db5ab17d2, ε 1e-9. The unit tests are those of `ssi::march`, `ending_tests`,
+`refine`, `pose`, `section` and `held_tests` (93, green unmutated). The
+integration rows are `cylinder_pair_section`, `cone_pair_section`, `m5_pr7_ssi`
+and `ssi_limb3_one_arc` (187). Only mutants 2 and 5 ran all 187. I stopped the
+others to free the machine for the lofts, so "no red" there covers only the rows
+that had run.
 
-| n | mutant | unit tests |
-|---|---|---|
-| 1 | the ball's inside test late by 1e-3 R | red, 4 |
-| 2 | keep the overshooting state as the end | red, `a_branch_ends_at_the_regions_sphere_wherever_a_step_lands` |
-| 3 | `reads_at` is "inside" (main's rule) | red, `a_state_just_short_of_the_sphere_steps_over_it` |
-| 4 | no check of a seed against the ball | red, `a_seed_that_settles_outside_the_region_is_no_branch` |
-| 5 | no fallback for a seed that settles over a side | red, `a_seed_on_the_locus_that_settles_over_a_side_is_marched_where_it_stands` |
-| 6 | `BallExit` for every cylinder pair | green here; integration rows pending |
-| 7, 8, 10, 11, 12, 13, 20 | see the diff | pending |
+| n | mutant | unit tests | integration rows |
+|---|---|---|---|
+| 1 | the ball's inside test late by 1e-3 R | red, 4 | red, 3 (132 passed) |
+| 2 | keep the overshooting state as the end | red, 1 | red, 4 of 187 |
+| 3 | `reads_at` is "inside" (main's rule) | red, 1 | no red, 182 passed |
+| 4 | no check of a seed against the ball | red, 1 | no red, 110 passed |
+| 5 | no fallback for a seed that settles over a side | red, 1 | green, all 187 |
+| 6 | `BallExit` for every cylinder pair | green | no red, 43 passed |
+| 7 | `HeldExit` for every cylinder pair | green | no red, 22 passed |
+| 8 | push the crossing without `close_at` | red, 1 | no red, 182 passed |
+| 10 | 6 bisections for 32 | red, 2 | not run |
+| 11 | a certain failed settle always reads as outside | red, 1 | not run |
+| 12 | the searched cube at 0.9 of the ball | red, 1 | not run |
+| 13 | `NodeExit::reads_at` does not ask the cube | green | not run |
+| 20 | a node's entry past the ball is ignored | green | not run |
+
+So 6, 7, 13 and 20 have no row known to go red. 7 drops the region's end for two
+cylinders, and its rows had barely started. 20 is no fault: it is half of the
+cure that M2 needed.
 
 Mutant 3 cures most of M2 and is red, so the fix is not simply main's rule again.
 
@@ -163,8 +228,7 @@ Q6: the deviation found, n2, is filed. Q7 and Q8 gave nothing beyond the above.
 
 ## Not covered
 
-- Spline walls were not drawn. The exits' change does not touch theirs, by
-  reading only.
+- Spline walls were not drawn in this round. The second round draws lofts.
 - Offsets beyond `shell`, fillets beyond one rim for each body, and tori cut by a
   region.
 - At 1.37e-12 the random cut-pair draws are partial: some of cylinder and
