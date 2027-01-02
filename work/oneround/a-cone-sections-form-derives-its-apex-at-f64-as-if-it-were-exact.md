@@ -2,8 +2,9 @@
 id: a-cone-sections-form-derives-its-apex-at-f64-as-if-it-were-exact
 kind: issue
 title: a cone section's form takes the apex of a cone held at a circle as derived at f64, and misses its bound there
-status: open
+status: closed
 opened: 2026-12-30
+closed: 2027-01-02
 priority: P1
 ---
 
@@ -17,3 +18,9 @@ priority: P1
 ## Done when
 
 A row draws sections of cones held at circles and at their apexes, and at `f64` the form is within its bound of the exact one for each.
+
+## Closed 2027-01-02 (`oneround/cone-sections-about-the-held-point`)
+
+`conic_cone_form` is written about the held point and asks for no apex: `Q = cos²α·ρ² − a²`, `a` the axial part. `conic_cone_residual`, `conic_form_sup` and the conic door read the cone as it is held. The length that the form is divided by is a bound on `ρ cos α + |a|` and no longer the reach from the apex, so the floor of a level circle is `1/√2` on every cone, where on a slender one it was the slope.
+
+Rows: `pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound` and `ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart` draw each cone at its apex and at a circle. `a_conics_form_stands_between_its_floor_and_the_residual` holds the two bounds on the residual.

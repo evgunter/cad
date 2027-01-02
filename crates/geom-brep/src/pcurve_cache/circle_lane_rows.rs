@@ -19,6 +19,7 @@ use test_utils::fuzz;
 
 use super::harmonic_sup_rows::{band, covers, sampled_residual, zero};
 use super::*;
+use crate::curve_face::conic_oracle::held_up;
 
 /// A class reading in band: the geometric mean of the band's two
 /// thresholds, in metres.
@@ -701,29 +702,21 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
 /// **Whether a cone section's form holds the exact form within its own
 /// bound** at 64 parameters round the turn: `implicit::conic_cone_form`'s
 /// value times its `per`, against the exact rational
-/// `cos²α·|⊥q|² − sin²α·(q·â)²` of the stored inputs, `q = C(θ) − apex`
+/// `cos²α·(|⊥q|² − (r + k·(q·â))²)` of the stored inputs, `q = C(θ) − held`
 /// summed from the stored centre with the scalar's own `(cos θ, sin θ)`
-/// read as exact (`v = n × u` exactly), and `cos²α = 1/(1 + k²)`,
-/// `sin²α = k²·cos²α` of the stored slope `k`, rational in it. Returned with
+/// read as exact (`v = n × u` exactly), and `cos²α = 1/(1 + k²)`
+/// of the stored slope `k`, rational in it. Returned with
 /// the widest bound read.
 pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) -> (bool, f64) {
     use crate::exact_q::Q;
     let Surface::Cone(cone) = *surface else {
         unreachable!("a cone row")
     };
-    let slope = cone.slope();
-    let (apex, axis) = (cone.apex(), cone.axis());
+    let (held, axis) = (cone.held_point(), cone.axis());
     let Some(conic) = carrier.conic() else {
         unreachable!("a circle row")
     };
-    let h = crate::implicit::conic_cone_form(
-        conic,
-        geom::Line {
-            origin: apex,
-            dir: geom::stated_direction(axis),
-        },
-        slope,
-    );
+    let h = crate::implicit::conic_cone_form(conic, &cone);
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
     let ax = q3(axis);
@@ -737,22 +730,20 @@ pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) ->
     };
     let d = q_sub(
         &q3(frame.origin() - Point3::origin()),
-        &q3(apex - Point3::origin()),
+        &q3(held - Point3::origin()),
     );
     let u = q3(frame.u_ref());
     let v = q_cross(&q3(frame.axis()), &u);
-    let k = Q::of(slope.get());
-    let k2 = k.mul(&k);
-    let cc = Q::of(1.0).div(&Q::of(1.0).add(&k2));
-    let ss = k2.mul(&cc);
+    let (k, r) = (Q::of(cone.slope().get()), Q::of(cone.radius()));
+    let cc = Q::of(1.0).div(&Q::of(1.0).add(&k.mul(&k)));
     form_values_within(&h, |c, s| {
         let q: Q3 = core::array::from_fn(|i| {
             d[i].add(&Q::of(a).mul(&u[i]).mul(&c))
                 .add(&Q::of(b).mul(&v[i]).mul(&s))
         });
         let (w, hh) = (perp(&q), q_dot(&q, &ax));
-        let (wall, height) = (q_dot(&w, &w), hh.mul(&hh));
-        vec![cc.mul(&wall).sub(&ss.mul(&height))]
+        let radius = r.add(&k.mul(&hh));
+        vec![cc.mul(&q_dot(&w, &w).sub(&radius.mul(&radius)))]
     })
 }
 
@@ -790,7 +781,10 @@ fn form_values_within(
 /// and 600 draws of its coefficient search on PR 6485 (needle, wide and
 /// middling cones, the apex at the origin or up to `1e5` off it,
 /// sections at heights `1e-4` to `1e3` of either nappe, level or tilted
-/// up to `1e-2`; a draw tilted past a wide cone's opening is skipped).
+/// up to `1e-2`; a draw tilted past a wide cone's opening is skipped),
+/// each against its cone held at the apex and at a circle
+/// ([`CIRCLES_UP`]). Red from a circle where the form stands about the
+/// derived apex, whose rounding its bound does not hold.
 /// `curve_face::conic_quadric` reads this form and its bounds, so the
 /// row is its too.
 #[test]
@@ -843,14 +837,21 @@ fn a_cone_sections_form_stays_within_its_bound() {
             ));
         }
     }
-    for (what, surface, carrier) in rows {
-        let (within, charge) = cone_form_within(&surface, &carrier);
-        assert!(
-            within,
-            "{what}: the form is off the exact one past its bound (widest {charge:e})"
-        );
+    for (i, (what, surface, carrier)) in rows.into_iter().enumerate() {
+        let up = CIRCLES_UP[i % CIRCLES_UP.len()];
+        for (hold, surface) in [("apex", surface.clone()), ("circle", held_up(&surface, up))] {
+            let (within, charge) = cone_form_within(&surface, &carrier);
+            assert!(
+                within,
+                "{what}, held at its {hold}: the form is off the exact one past its bound \
+                 (widest {charge:e})"
+            );
+        }
     }
 }
+
+/// How far above its apex a form row holds its cone again, in turn.
+pub(super) const CIRCLES_UP: [f64; 3] = [0.07, 1.3, 240.0];
 
 /// The verifier's needle (the row above): its `f64` projected envelope
 /// covers its 50-digit distance from the cone, `2.7234227197864185e-12`

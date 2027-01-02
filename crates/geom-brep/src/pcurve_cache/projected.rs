@@ -419,6 +419,27 @@ impl<T: Real> ProjectedChart<T> {
         }
     }
 
+    /// The chart with every number through `f`, its nappe kept.
+    pub(super) fn map<U: Real>(self, f: impl Fn(T) -> U) -> ProjectedChart<U> {
+        match self {
+            Self::Plane => ProjectedChart::Plane,
+            Self::Cylinder => ProjectedChart::Cylinder,
+            Self::Cone {
+                sin,
+                cos,
+                radius,
+                nappe,
+            } => ProjectedChart::Cone {
+                sin: f(sin),
+                cos: f(cos),
+                radius: f(radius),
+                nappe,
+            },
+            Self::Sphere => ProjectedChart::Sphere,
+            Self::Torus { major } => ProjectedChart::Torus { major: f(major) },
+        }
+    }
+
     /// The locus a part is read against: a cone chart's stored nappe,
     /// and every other chart's whole carrier.
     pub(crate) fn locus(&self) -> Locus {
@@ -1141,23 +1162,7 @@ impl<T: Real> ProjectedImage<T> {
         let f = |x: T| w.of(x);
         let v3 = |v: Vec3<T>| Vec3::new(f(v.x), f(v.y), f(v.z));
         ProjectedImage {
-            chart: match self.chart {
-                ProjectedChart::Plane => ProjectedChart::Plane,
-                ProjectedChart::Cylinder => ProjectedChart::Cylinder,
-                ProjectedChart::Cone {
-                    sin,
-                    cos,
-                    radius,
-                    nappe,
-                } => ProjectedChart::Cone {
-                    sin: f(sin),
-                    cos: f(cos),
-                    radius: f(radius),
-                    nappe,
-                },
-                ProjectedChart::Sphere => ProjectedChart::Sphere,
-                ProjectedChart::Torus { major } => ProjectedChart::Torus { major: f(major) },
-            },
+            chart: self.chart.map(f),
             carrier: match &self.carrier {
                 FramedCarrier::Net(n) => {
                     FramedCarrier::Net(Arc::new(geom_core::scalar_map::MapScalar::walked(&**n, w)))

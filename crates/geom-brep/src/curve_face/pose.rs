@@ -2732,10 +2732,7 @@ fn conic_quadric<T: ScalarLanes>(
         }
         QuadricHarmonics::Lane { h, cone } => {
             if let &geom::Surface::Cone(cone) = surface {
-                let (apex, axis) = (cone.apex(), cone.axis_unit());
-                if let Some(through) =
-                    conic_apex(span, &conic, (apex, axis, cone.slope()), &h, band)?
-                {
+                if let Some(through) = conic_apex(span, &conic, &cone, &h, band)? {
                     return Ok(through);
                 }
             }
@@ -2778,8 +2775,7 @@ pub(crate) fn quadric_harmonics<T: Decide>(
             },
         ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
         (_, &geom::Surface::Cone(cone)) => {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, cone.slope()));
+            let h = crate::conic_cone_form(conic, &cone);
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
@@ -2840,7 +2836,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
             Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
         (_, &geom::Surface::Cone(cone)) => {
-            let h = door::cone_form(&conic, (cone.apex(), cone.axis_unit(), cone.slope()));
+            let h = crate::conic_cone_form(&conic, &cone);
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
@@ -3143,13 +3139,14 @@ fn extreme_graze<T: Real>(
 fn conic_apex<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn geom::Conic<T>,
-    cone: (Point3<T>, geom_core::UnitVec3<T>, geom::ConeSlope<T>),
+    cone: &geom::Cone<T>,
     h: &crate::ConicForm<T>,
     band: Band,
 ) -> Result<Option<Pose<T>>, PoseRefusal> {
     let mid = geom::mid_param(span.params().0, span.params().1);
-    let theta_a = conic.azimuth(cone.0).near(mid);
-    let off_apex = conic.point_at(theta_a) - cone.0;
+    let apex = cone.apex();
+    let theta_a = conic.azimuth(apex).near(mid);
+    let off_apex = conic.point_at(theta_a) - apex;
     match decide(EdgeFacePose::ConicApex, Margin::norm3(off_apex), band)
         .map_err(|e| PoseRefusal::in_band(PoseRung::Apex)(e.erased()))?
     {
@@ -3164,7 +3161,7 @@ fn conic_apex<T: Decide>(
     ) {
         Ok(Sign::Zero) => Ok(Some(Pose::Through(Singular {
             at: theta_a,
-            point: cone.0,
+            point: apex,
             spread: spread_phi,
         }))),
         Err(diag) => Err(PoseRefusal::InBand {

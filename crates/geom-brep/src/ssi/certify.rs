@@ -5779,7 +5779,6 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             .into_iter()
             .find_map(|(cone, partner)| {
                 let apex = super::enclose::cone_apex(cone)?;
-                let apex = Box3::between(apex, apex);
                 (reach(apex, end) <= seed && on_partner(partner, apex))
                     .then_some((cone, partner, apex))
             });
@@ -10841,7 +10840,8 @@ mod node_cube_rows {
     /// ([`super::OneArcRefusal::NodeUnclaimed`]'s reading). Red where the
     /// partner's value at the apex goes unread: that plane's gradient
     /// claims the cube as the other's does; and red where an unclaimed
-    /// cube is read as the node's.
+    /// cube is read as the node's. The cone is read held at its apex and at
+    /// a circle.
     #[test]
     fn an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it() {
         use super::{CoverBase, CubeEnd, cube_ends};
@@ -10872,29 +10872,32 @@ mod node_cube_rows {
             2e-4 < widest,
             "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
         );
-        let through = cube_ends(&base, (&cone, &plane(0.0)), (band, 1.0));
-        assert!(
-            matches!(through, [CubeEnd::Arc, CubeEnd::Node(_)]),
-            "against a plane through the apex: {through:?}"
-        );
-        let off = cube_ends(&base, (&cone, &plane(1e-4)), (band, 1.0));
-        assert_eq!(off, [CubeEnd::Arc; 2], "against a plane off the apex");
-        assert_eq!(
-            cube_ends(&base, (&plane(1e-4), &cone), (band, 1.0)),
-            [CubeEnd::Arc; 2],
-            "the same, either way round"
-        );
-        let touch = Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        };
-        assert_eq!(
-            cube_ends(&base, (&cone, &touch), (band, 1.0)),
-            [
-                CubeEnd::Arc,
-                CubeEnd::Unclaimed(super::CubeNode::Apex, widest)
-            ],
-            "against a plane touching the cone at its apex alone"
-        );
+        let held = crate::curve_face::conic_oracle::held_up(&cone, 0.8);
+        for cone in [&cone, &held] {
+            let through = cube_ends(&base, (cone, &plane(0.0)), (band, 1.0));
+            assert!(
+                matches!(through, [CubeEnd::Arc, CubeEnd::Node(_)]),
+                "against a plane through the apex: {through:?}"
+            );
+            let off = cube_ends(&base, (cone, &plane(1e-4)), (band, 1.0));
+            assert_eq!(off, [CubeEnd::Arc; 2], "against a plane off the apex");
+            assert_eq!(
+                cube_ends(&base, (&plane(1e-4), cone), (band, 1.0)),
+                [CubeEnd::Arc; 2],
+                "the same, either way round"
+            );
+            let touch = Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            };
+            assert_eq!(
+                cube_ends(&base, (cone, &touch), (band, 1.0)),
+                [
+                    CubeEnd::Arc,
+                    CubeEnd::Unclaimed(super::CubeNode::Apex, widest)
+                ],
+                "against a plane touching the cone at its apex alone"
+            );
+        }
     }
 
     /// **A chain's end at a crossing tangency is the node's only where

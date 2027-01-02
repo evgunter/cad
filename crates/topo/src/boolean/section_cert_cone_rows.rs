@@ -29,11 +29,28 @@ use geom::Surface;
 use geom_core::{Point3, Tol, Vec3};
 
 /// The classification with the cone as `F`, after checking that the
-/// cone as `G` gives the same one with its roles exchanged.
+/// cone as `G` gives the same one with its roles exchanged, and that the
+/// cone held at a circle near its apex or far up its axis gives it too,
+/// its points to a rounding of that circle's place.
 fn both(cone: &Surface<f64>, partner: &Surface<f64>) -> Section<f64> {
     let s = classify(cone, partner);
-    let t = classify(partner, cone);
-    match (&s, &t) {
+    same(&s, &classify(partner, cone), true, 0.0);
+    for up in [0.75, 40.0] {
+        let held = geom_brep::curve_face::conic_oracle::held_up(cone, up);
+        same(&s, &classify(&held, partner), false, 1e-12);
+    }
+    s
+}
+
+/// `t` is `s`, its roles exchanged where `swapped`, each of its points
+/// within `near` of `s`'s.
+fn same(s: &Section<f64>, t: &Section<f64>, swapped: bool, near: f64) {
+    let what = if swapped {
+        "both ways"
+    } else {
+        "from a circle"
+    };
+    match (s, t) {
         (
             Section::Components {
                 parts: a,
@@ -44,30 +61,34 @@ fn both(cone: &Surface<f64>, partner: &Surface<f64>) -> Section<f64> {
                 single: sb,
             },
         ) => {
-            assert_eq!(sa, sb, "single, both ways");
-            assert_eq!(a.len(), b.len(), "the count, both ways");
+            assert_eq!(sa, sb, "single, {what}");
+            assert_eq!(a.len(), b.len(), "the count, {what}");
             for (x, y) in a.iter().zip(b) {
+                let (f, g) = if swapped {
+                    (y.essential_g, y.essential_f)
+                } else {
+                    (y.essential_f, y.essential_g)
+                };
                 assert_eq!(
                     (x.unbounded, x.essential_f, x.essential_g),
-                    (y.unbounded, y.essential_g, y.essential_f),
-                    "a component's flags, both ways"
+                    (y.unbounded, f, g),
+                    "a component's flags, {what}"
                 );
-                assert_eq!(
-                    x.witness.map(|w| [w.x, w.y, w.z]),
-                    y.witness.map(|w| [w.x, w.y, w.z]),
-                    "a component's witness, both ways"
-                );
+                let one = match (x.witness, y.witness) {
+                    (Some(x), Some(y)) => (x - y).norm() <= near,
+                    (x, y) => x.is_none() && y.is_none(),
+                };
+                assert!(one, "a component's witness, {what}: {x:?} against {y:?}");
             }
         }
         (Section::Tangent(a), Section::Tangent(b)) => assert_eq!(a, b),
         (Section::Touch(a), Section::Touch(b)) => {
-            assert_eq!(a.name, b.name, "the touch's row, both ways");
-            assert_eq!((a.at - b.at).norm(), 0.0, "the touch's point, both ways");
+            assert_eq!(a.name, b.name, "the touch's row, {what}");
+            assert!((a.at - b.at).norm() <= near, "the touch's point, {what}");
         }
         (Section::Intractable, Section::Intractable) => {}
-        _ => panic!("the two orders disagree: {s:?} against {t:?}"),
+        _ => panic!("two readings disagree, {what}: {s:?} against {t:?}"),
     }
-    s
 }
 
 /// Every component's witness lies on both carriers.

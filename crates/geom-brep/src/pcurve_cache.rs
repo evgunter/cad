@@ -4434,28 +4434,9 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
     // knots and weights, each through the certified enclosure of its
     // value (a lift: every point is kept).
     let lift = |n: &NurbsCurve3<T>| geom_core::scalar_map::Reads::read_brackets(n);
-    let chart = match image.chart {
-        ProjectedChart::Plane => ProjectedChart::Plane,
-        ProjectedChart::Cylinder => ProjectedChart::Cylinder,
-        ProjectedChart::Sphere => ProjectedChart::Sphere,
-        ProjectedChart::Cone {
-            sin,
-            cos,
-            radius,
-            nappe,
-        } => ProjectedChart::Cone {
-            sin: cross(sin),
-            cos: cross(cos),
-            radius: cross(radius),
-            nappe,
-        },
-        ProjectedChart::Torus { major } => ProjectedChart::Torus {
-            major: cross(major),
-        },
-    };
     let lifted_net = Arc::new(lift(net));
     let lifted = ProjectedImage {
-        chart,
+        chart: image.chart.map(cross),
         carrier: FramedCarrier::Net(Arc::clone(&lifted_net)),
         breaks: image.breaks.clone(),
         azimuth: image.azimuth.clone(),

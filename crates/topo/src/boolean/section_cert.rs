@@ -495,6 +495,7 @@
 
 use crate::boolean::fan::FanRead;
 use geom_core::UnitVec3;
+use geom_core::canonical_form::{ConeShape, cone_axial};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use crate::contain::FaceContainment;
@@ -1077,23 +1078,29 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
         unreachable!("a cone × torus pose holds its cone as a cone")
     };
     let [big_r, r] = ring.radii();
-    // In the meridian half-plane about the apex, each nappe's generator
-    // is a line through it at `α` from the axis; the tube circle, centred
-    // `(R, z)`, lies in `ρ > 0`, which only the nappe's own half of the
-    // line reaches.
-    let (s, co) = cone.slope().sin_cos();
-    let z = (ring.center() - cone.apex()).dot(cone.axis().normalize());
+    // In the meridian half-plane `(ρ, z)`, `z` from the held point, each
+    // nappe's generator is the line `ρ cos α = ±(z sin α + r cos α)`; the
+    // tube circle, centred `(R, z)`, lies in `ρ > 0`, which only the
+    // nappe's own half of the line reaches.
+    let (sin, cos) = cone.slope().sin_cos();
+    let shape = ConeShape {
+        radius: cone.radius(),
+        sin,
+        cos,
+    };
+    let z = (ring.center() - cone.held_point()).dot(cone.axis().normalize());
+    let axial = cone_axial(shape, z);
     match signs_across(
         [
             (
                 SectionCertRead::TorusConeOpening,
                 SectionCertRead::TorusConeOpeningFloor,
-                r - (big_r * co - z * s).abs(),
+                r - (big_r * cos - axial).abs(),
             ),
             (
                 SectionCertRead::TorusConeMirror,
                 SectionCertRead::TorusConeMirrorFloor,
-                r - (big_r * co + z * s).abs(),
+                r - (big_r * cos + axial).abs(),
             ),
         ],
         slack,
@@ -1289,31 +1296,29 @@ fn cone_pair<T: Decide>(
     }
 }
 
-/// A cone's carrier, read once: apex, unit axis, slope `tan α` and
-/// `(sin α, cos α)`, and the unit seam direction square to the axis.
+/// A cone's carrier, read once: the cone as it is held, its unit axis and
+/// `(sin α, cos α)`, and its apex for a pose that is about the apex. A
+/// point of the wall is read from where the cone is held.
 struct Cone<T: Real> {
+    held: geom::Cone<T>,
     apex: Point3<T>,
     a: UnitVec3<T>,
-    slope: geom::ConeSlope<T>,
     sc: (T, T),
-    u_ref: Vec3<T>,
 }
 
 impl<T: geom_core::spline::SpanLocate> Cone<T> {
-    /// `cone`, read off its own frame.
-    fn new(cone: geom::Cone<T>) -> Self {
-        let slope = cone.slope();
+    /// `held`, read off its own frame.
+    fn new(held: geom::Cone<T>) -> Self {
         Self {
-            apex: cone.apex(),
-            a: cone.axis_unit(),
-            slope,
-            sc: slope.sin_cos(),
-            u_ref: cone.u_ref(),
+            held,
+            apex: held.apex(),
+            a: held.axis_unit(),
+            sc: held.slope().sin_cos(),
         }
     }
 
     /// The unit direction of the generator line at the radial direction
-    /// `r` (unit, `⊥ a`): `t > 0` along it is the `v > 0` nappe.
+    /// `r` (unit, `⊥ a`): along it the nappe that opens along the axis.
     fn generator(&self, r: Vec3<T>) -> Vec3<T> {
         let (s, c) = self.sc;
         self.a.get() * c + r * s
@@ -1321,15 +1326,7 @@ impl<T: geom_core::spline::SpanLocate> Cone<T> {
 
     /// A point's signed distance from the double carrier, in metres.
     fn elevation(&self, p: Point3<T>) -> T {
-        geom_brep::implicit::elevation_from_apex(
-            geom::Line {
-                origin: self.apex,
-                dir: self.a,
-            },
-            self.slope,
-            None,
-            p,
-        )
+        geom_brep::cone_elevation(&self.held, None, p)
     }
 }
 
@@ -1376,7 +1373,7 @@ fn cone_cone<T: Decide>(
         };
         let mut lines = 0;
         for axes in [axes, axes.second_turned()] {
-            let m = geom_brep::cone_cone_apex_meeting(axes, (one.slope, two.slope));
+            let m = geom_brep::cone_cone_apex_meeting(axes, (one.held.slope(), two.held.slope()));
             match sign_as(
                 SectionCertRead::ConePairCommonRulings,
                 Margin::levered(m.disc, lever),
@@ -1413,7 +1410,7 @@ fn cone_cone<T: Decide>(
         let lever = ball
             .twice_lever_from(one.apex)
             .max(ball.twice_lever_from(two.apex));
-        let gap = one.slope.cosine_squares_less(two.slope);
+        let gap = one.held.slope().cosine_squares_less(two.held.slope());
         match sign_as(
             SectionCertRead::ConePairAperture,
             Margin::levered(gap, lever),
@@ -1445,7 +1442,7 @@ fn cone_plane_pair<T: Decide>(
     band: Band,
 ) -> Section<T> {
     let delta = one.apex - two.apex;
-    let w = one.a.get() * one.a.get().dot(delta) - delta * one.slope.squares().1;
+    let w = one.a.get() * one.a.get().dot(delta) - delta * one.held.slope().squares().1;
     let mid = two.apex + delta * T::from_f64(0.5);
     match cone_plane(one, mid, w.normalize(), reach, band) {
         Section::Components { parts, single } => Section::Components {
@@ -1531,16 +1528,16 @@ fn cone_plane<T: Decide>(
                 band,
             ) {
                 Some(Sign::Positive) => across / width,
-                Some(Sign::Zero) => cone.u_ref,
+                Some(Sign::Zero) => cone.held.u_ref(),
                 _ => return Section::Tangent(SectionCertRead::ConePlaneMeridian.erased()),
             };
-            let g = cone.generator(r);
-            let t = (p0 - cone.apex).dot(facing) / g.dot(facing);
+            let (base, g) = (cone.held.ruling_base(r), cone.generator(r));
+            let t = (p0 - base).dot(facing) / g.dot(facing);
             Section::Components {
                 parts: vec![Component::closed_form(
                     false,
                     [true, false],
-                    Some(cone.apex + g * t),
+                    Some(base + g * t),
                 )],
                 single: true,
             }
@@ -1577,29 +1574,35 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
         Ok([out]) => out,
         Err(tan) => return tan.into(),
     };
-    let (across, offset) = perp_to(delta, cone.a.get());
+    let (across, offset) = perp_to(cone.held.held_point() - cs, cone.a.get());
     let r = match sign_as(SectionCertRead::ConeSphereAxis, Margin::of(offset), band) {
         Some(Sign::Positive) => across / offset,
-        Some(Sign::Zero) => cone.u_ref,
+        Some(Sign::Zero) => cone.held.u_ref(),
         _ => return Section::Tangent(SectionCertRead::ConeSphereAxis.erased()),
     };
-    let (hi, lo) = (cone.generator(r), cone.generator(-r));
-    // The line `w`'s `b`, and its roots `−b ± √(ρ² − d²)` with `d` the
-    // line's distance from the centre.
-    let roots = |w: Vec3<T>| {
-        let b = delta.dot(w);
-        let d = (delta - w * b).norm();
+    // The extreme line at the radial `r`: its `b`, its distance `d` from
+    // the centre and its two points on the sphere, `±√(ρ² − d²)` along it
+    // from its foot under the centre, which is formed from where the line
+    // passes the held circle.
+    let line = |r: Vec3<T>| {
+        let (base, w) = (cone.held.ruling_base(r), cone.generator(r));
+        let along = (cs - base).dot(w);
+        let d = (cs - base - w * along).norm();
         let half = ((rho - d) * (rho + d)).sqrt();
-        (b, d, [-b - half, -b + half])
+        (
+            delta.dot(w),
+            d,
+            [along - half, along + half].map(|t| base + w * t),
+        )
     };
-    let part = |w: Vec3<T>, t: T, essential: bool| {
-        Component::closed_form(false, [essential, false], Some(cone.apex + w * t))
+    let part = |at: Point3<T>, essential: bool| {
+        Component::closed_form(false, [essential, false], Some(at))
     };
-    let (b_hi, d_hi, t_hi) = roots(hi);
-    let (b_lo, d_lo, t_lo) = roots(lo);
+    let (b_hi, d_hi, hi) = line(r);
+    let (b_lo, d_lo, lo) = line(-r);
     if !apex_out {
         return Section::Components {
-            parts: vec![part(hi, t_hi[1], true), part(hi, t_hi[0], true)],
+            parts: vec![part(hi[1], true), part(hi[0], true)],
             single: false,
         };
     }
@@ -1625,9 +1628,9 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
     // Nappe `+`: `w₊` on it means every generator is; `w₋` alone, an arc.
     match (on_hi == Some(true), on_lo == Some(true)) {
         (true, true) => {
-            parts.extend([part(hi, t_hi[0], true), part(hi, t_hi[1], true)]);
+            parts.extend([part(hi[0], true), part(hi[1], true)]);
         }
-        (false, true) => parts.push(part(lo, t_lo[1], false)),
+        (false, true) => parts.push(part(lo[1], false)),
         (false, false) => {}
         (true, false) => return Section::Tangent(SectionCertRead::ConeSphereGenerator.erased()),
     }
@@ -1635,9 +1638,9 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
     // generator line does; `w₊`'s alone, an arc.
     match (on_lo == Some(false), on_hi == Some(false)) {
         (true, true) => {
-            parts.extend([part(lo, t_lo[0], true), part(lo, t_lo[1], true)]);
+            parts.extend([part(lo[0], true), part(lo[1], true)]);
         }
-        (false, true) => parts.push(part(hi, t_hi[0], false)),
+        (false, true) => parts.push(part(hi[0], false)),
         (false, false) => {}
         (true, false) => return Section::Tangent(SectionCertRead::ConeSphereGenerator.erased()),
     }

@@ -4267,7 +4267,7 @@ pub(crate) fn march_cone_ruled(
         // the certificate's widest, two apex rows at ε 1e-6 refuse their
         // seeds (work/sectcone/an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only.md).
         (crate::pair_section::ConeStance::Node { .. }, false, _) => vec![march::NodeCube::bare(
-            enclose::cone_apex(ruled.0).ok_or(wrong)?,
+            enclose::cone_apex(ruled.0).ok_or(wrong)?.center(),
             half,
         )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),

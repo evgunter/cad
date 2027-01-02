@@ -86,7 +86,7 @@ use std::rc::Rc;
 
 use geom::{NurbsSurface, Surface, SurfaceWindow};
 use geom_core::Bounds;
-use geom_core::canonical_form::{Unweighted, cone, torus_by_centre};
+use geom_core::canonical_form::{ConeShape, Unweighted, cone, cone_axial, torus_by_centre};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{
     certified_hi, certified_lo, cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup,
@@ -368,8 +368,8 @@ pub(super) fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
 /// ([`mean_value_met`]): the direct form treats `A²` and `4R²ρ²` as
 /// independent and is about `2R/r` wider. Refused where `A`'s enclosure
 /// is not positive (a spindle or horn torus near its axis). On the cone
-/// it is the double cone's elevation `g = ρ cos α − |h| sin α`
-/// ([`Elevation`]), limb 1's own residual, enclosed the torus's way and
+/// it is the double cone's elevation `g = ρ cos α − |a|`, `a` the axial
+/// part ([`Elevation`]), limb 1's own residual, enclosed the torus's way and
 /// refused off [`Elevation`]'s gate (a box reaching the axis or the
 /// apex's plane). [`Surface::Nurbs`] has no implicit form at all.
 ///
@@ -411,7 +411,7 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
-        Surface::Cone(cone) => ConeReading::over(b, cone.apex(), cone.axis(), cone.slope())
+        Surface::Cone(cone) => ConeReading::over(b, &HeldCone::of(&cone))
             .elevation()
             .unwrap_or_else(Interval::refused),
         // `Approx` with the no-enclosure group: the implicit forms this
@@ -443,8 +443,8 @@ pub(crate) fn implicit_reach<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) 
 /// An enclosure over `b` of a function with the sign of `surface`'s
 /// implicit form at every point: [`implicit_enclosure`]'s own, and on a
 /// cone box off [`Elevation`]'s gate the quadric
-/// `Q = cos²α·ρ² − sin²α·h²`, whose sign is the double cone's exactly
-/// (`Q = g·(ρ cos α + |h| sin α)`, the second factor positive off the
+/// `Q = cos²α·ρ² − a²`, whose sign is the double cone's exactly
+/// (`Q = g·(ρ cos α + |a|)`, the second factor positive off the
 /// apex, where both vanish). A reader of the sign alone, an exclusion,
 /// reads this one: refused on a box straddling the apex's plane, the
 /// elevation would hold a cell far from the cone unexcluded at every
@@ -454,7 +454,7 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     b: Box3,
 ) -> Interval {
     match *surface {
-        Surface::Cone(cone) => match ConeReading::over(b, cone.apex(), cone.axis(), cone.slope()) {
+        Surface::Cone(cone) => match ConeReading::over(b, &HeldCone::of(&cone)) {
             ConeReading::Gated(g) => g,
             ConeReading::Off(parts) => parts.quadric(),
         },
@@ -631,8 +631,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
         Surface::Cone(cone) => {
-            let angle = cone_sin_cos(cone.slope());
-            let parts = ConeParts::over(b, cone.apex(), cone.axis(), angle);
+            let parts = ConeParts::over(b, &HeldCone::of(&cone));
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
         Surface::Spheroid { .. }
@@ -642,11 +641,15 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
     }
 }
 
-/// A cone's apex, where `s` is a cone: the point its node end reads
-/// (`super::certify`'s `cube_ends`, `super::march_cone_ruled`).
-pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
+/// **A box that holds a cone's apex**, where `s` is a cone: what its node
+/// end reads (`super::certify`'s `cube_ends`), and the march aims at the
+/// middle of (`super::march_cone_ruled`). A cone held at its apex has the
+/// stored point's own box. One held at a circle has its apex wherever
+/// the stored numbers put it ([`HeldCone::apex`]), so a claim about the
+/// apex has to hold over all of the box.
+pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Box3> {
     match s {
-        Surface::Cone(cone) => Some(cone.apex()),
+        Surface::Cone(cone) => Some(HeldCone::of(cone).apex()),
         _ => None,
     }
 }
@@ -655,23 +658,28 @@ pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>>
 /// `partner` meet tangentially** (C2's node end at a cone's apex): `true`
 /// where it is proved, `false` wherever it is not.
 ///
-/// The double cone is `Q(q) = cos²α·|w|² − sin²α·h² = 0` of
-/// `q = p − apex`, with `h = â·q` and `w = q − âh` read off the stored
-/// axis `â` as every cone enclosure here reads it ([`ConeParts`]), so
-/// `Q = qᵀMq` with `M = cos²α·I − k·ââᵀ`, `k = cos²α·(2 − |â|²) + sin²α`
-/// (`k = 1` for a unit axis), and `∇Q = 2Mq` vanishes at the apex alone
-/// where `M` is invertible: its eigenvalues are `cos²α` across `â` and
-/// `d = cos²α − k|â|²` along it (`−sin²α` for a unit axis). At a point
-/// `q ≠ 0` of both surfaces where they are tangent, `Mq = λg` with `g`
-/// the partner's gradient there and `λ ≠ 0`, so `q = λM⁻¹g`, and
-/// `Q = λ²·gᵀM⁻¹g = 0`. By Sherman–Morrison
-/// `cos²α·d·gᵀM⁻¹g = d|g|² + k(â·g)²`, so where
-/// `t = k(â·g)² + d|g|²` is negative over the partner's gradient
-/// enclosure on the cube, with `cos²α > 0` and `d < 0`, no point of the
-/// cube but the apex is a tangency, and none is a singular point of
+/// The double cone is `Q = cos²α·|w|² − a² = 0` ([`ConeParts`]) along the
+/// unit axis `û` ([`HeldCone`]). For `q` the offset from the apex,
+/// `held − û·r·cot α`, the radial vector is `w = q − û(û·q)` and the axial
+/// part `a = (û·q)·sin α`, both because `û` is a unit, so `Q = qᵀMq` with
+/// `M = cos²α·I − ûûᵀ`, and `∇Q = 2Mq` vanishes at the apex alone where
+/// `M` is invertible: its eigenvalues are `cos²α` across `û` and `−sin²α`
+/// along it. At a point `q ≠ 0` of both surfaces where they are tangent,
+/// `Mq = λg` with `g` the partner's gradient there and `λ ≠ 0`, so
+/// `q = λM⁻¹g`, and `Q = λ²·gᵀM⁻¹g = 0`. By Sherman–Morrison
+/// `−cos²α·sin²α·gᵀM⁻¹g = (û·g)² − sin²α·|g|²`, so where
+/// `t = (û·g)² − sin²α·|g|²` is negative over the partner's gradient
+/// enclosure on the cube, with `cos²α` and `sin²α` positive, no point of
+/// the cube but the apex is a tangency, and none is a singular point of
 /// either surface (`g = 0` makes `t` zero). At the apex itself `t < 0`
 /// is the cone's form indefinite on the partner's tangent plane: the
 /// apex is a node, not a touch.
+///
+/// Nothing here reads where the apex is, so the claim is one for a cone
+/// held at its apex and at any circle; that the apex lies in the cube is
+/// the caller's to hold, over [`cone_apex`]'s whole box. `t` is read
+/// over every unit vector in the axis's enclosure, and the cone's own is
+/// one of them.
 pub(crate) fn apex_alone<T: CertifiedBounds>(
     cone: &Surface<T>,
     partner: &Surface<T>,
@@ -680,15 +688,54 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     let Surface::Cone(cone) = *cone else {
         return false;
     };
-    let (sin, cos) = cone_sin_cos(cone.slope());
-    let axis = constv(cone.axis());
-    let a2 = norm_sq(&axis);
-    let c2 = cos.sqr();
-    let k = c2 * (Interval::point(2.0) - a2) + sin.sqr();
-    let d = c2 - k * a2;
+    let HeldCone { axis, shape, .. } = HeldCone::of(&cone);
+    let (s2, c2) = (shape.sin.sqr(), shape.cos.sqr());
     let g = implicit_gradient_enclosure(partner, cube);
-    let t = k * dot(&axis, &g).sqr() + d * norm_sq(&g);
-    certified_lo(c2) > 0.0 && certified_hi(d) < 0.0 && certified_hi(t) < 0.0
+    let t = dot(&axis, &g).sqr() - s2 * norm_sq(&g);
+    certified_lo(c2) > 0.0 && certified_lo(s2) > 0.0 && certified_hi(t) < 0.0
+}
+
+/// **A cone as the certified readers take it**: the point it is held at,
+/// its axis, and its radius there with its half-angle's sine and cosine.
+///
+/// The axis is an enclosure of the unit vector along the stored one,
+/// `â/|â|`, and not the stored one as it stands: `f64` holds a unit
+/// vector to a rounding, and the quadric along a vector that is not a
+/// unit has no point where its value and its gradient both vanish once
+/// it is held at a circle. Along a unit it has one, the apex, wherever it
+/// is held ([`apex_alone`]).
+#[derive(Clone, Copy)]
+pub(super) struct HeldCone {
+    /// The held point.
+    pub(super) at: [Interval; 3],
+    /// The unit axis.
+    pub(super) axis: [Interval; 3],
+    /// The radius at the held point, and the half-angle's sine and cosine.
+    pub(super) shape: ConeShape<Interval>,
+    /// `r·cot α`, the apex's depth below the held point.
+    depth: Interval,
+}
+
+impl HeldCone {
+    pub(super) fn of<T: CertifiedBounds>(cone: &geom::Cone<T>) -> Self {
+        let held = cone.held_point();
+        let (sin, cos) = cone_sin_cos(cone.slope());
+        let radius = Interval::from_certified(cone.radius());
+        let axis = constv(cone.axis());
+        let length = norm_sq(&axis).sqrt();
+        Self {
+            at: [held.x, held.y, held.z].map(Interval::from_certified),
+            axis: axis.map(|a| a / length),
+            shape: ConeShape { radius, sin, cos },
+            depth: radius / Interval::from_certified(cone.slope().get()),
+        }
+    }
+
+    /// The box of the apex, `held − û·r·cot α`.
+    fn apex(&self) -> Box3 {
+        let [x, y, z] = core::array::from_fn(|i| self.at[i] - self.axis[i] * self.depth);
+        Box3 { x, y, z }
+    }
 }
 
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
@@ -702,12 +749,15 @@ pub(super) fn cone_sin_cos<T: CertifiedBounds>(slope: geom::ConeSlope<T>) -> (In
     crate::implicit::cone_sin_cos(slope, Interval::from_certified)
 }
 
-/// A cone's parts over a box: `h = q·â` and `w = q − âh` of
-/// `q = p − apex` ([`axial_split`]), the axis, and the angle's
-/// `(sin α, cos α)` ([`cone_sin_cos`]).
+/// A cone's parts over a box: of `q = p − held`, the axial part
+/// `a = (q·û)·sin α + r·cos α` ([`cone_axial`]) and the radial vector
+/// `w = q − û(q·û)` ([`axial_split`]), with the axis and the angle's
+/// `(sin α, cos α)`. The axial part vanishes on the apex's plane alone
+/// and has the sign of the nappe, and no reader here asks where the apex
+/// is to form it.
 #[derive(Clone, Copy)]
 struct ConeParts {
-    h: Interval,
+    axial: Interval,
     w: [Interval; 3],
     axis: [Interval; 3],
     sin: Interval,
@@ -715,31 +765,30 @@ struct ConeParts {
 }
 
 impl ConeParts {
-    fn over<T: CertifiedBounds>(
+    fn over(
         b: Box3,
-        apex: Point3<T>,
-        axis: Vec3<T>,
-        (sin, cos): (Interval, Interval),
+        &HeldCone {
+            at, axis, shape, ..
+        }: &HeldCone,
     ) -> Self {
-        let axis = constv(axis);
-        let (h, w) = axial_split(&subp(b, apex), &axis);
+        let (h, w) = axial_split(&[b.x - at[0], b.y - at[1], b.z - at[2]], &axis);
         Self {
-            h,
+            axial: cone_axial(shape, h),
             w,
             axis,
-            sin,
-            cos,
+            sin: shape.sin,
+            cos: shape.cos,
         }
     }
 
-    /// `Q = cos²α·|w|² − sin²α·h²`, the double cone's quadric, which
+    /// `Q = cos²α·|w|² − a²`, the double cone's quadric, which
     /// certifies over every box of a cone whose data certify: it divides
     /// by nothing.
     fn quadric(&self) -> Interval {
         let OverBox(quadric) = cone(
             self.cos.sqr(),
             &OverBox(norm_sq(&self.w)),
-            &OverBox(self.sin.sqr() * self.h.sqr()),
+            &OverBox(self.axial.sqr()),
         );
         quadric
     }
@@ -753,19 +802,12 @@ enum ConeReading {
 }
 
 impl ConeReading {
-    /// The cone at `apex` along `axis` over `b`, its angle taken once
-    /// for the box and its centre.
-    fn over<T: CertifiedBounds>(
-        b: Box3,
-        apex: Point3<T>,
-        axis: Vec3<T>,
-        slope: geom::ConeSlope<T>,
-    ) -> Self {
-        let angle = cone_sin_cos(slope);
-        let parts = ConeParts::over(b, apex, axis, angle);
+    /// `cone` over `b`.
+    fn over(b: Box3, cone: &HeldCone) -> Self {
+        let parts = ConeParts::over(b, cone);
         match Elevation::gate(parts) {
             Some(over) => Self::Gated(mean_value_met(b, &over, |mid| {
-                Elevation::gate(ConeParts::over(mid, apex, axis, angle))
+                Elevation::gate(ConeParts::over(mid, cone))
             })),
             None => Self::Off(parts),
         }
@@ -781,11 +823,11 @@ impl ConeReading {
 
 /// The double cone's elevation over a box on its gate.
 ///
-/// **The gate.** It exists only where `h`'s enclosure and `|w|`'s
-/// exclude zero. Over such a box `g = ρ cos α − σh sin α` with the one
-/// sign `σ` of `h`, a smooth function whose zero set is the double
-/// cone's part in the box: only the nappe `σ` names meets it. Without
-/// the gate on `h` a box near the apex holds points of both nappes
+/// **The gate.** It exists only where the axial part's enclosure and
+/// `|w|`'s exclude zero. Over such a box `g = ρ cos α − σa` with the one
+/// sign `σ` of the axial part `a`, a smooth function whose zero set is the
+/// double cone's part in the box: only the nappe `σ` names meets it.
+/// Without the gate on `a` a box near the apex holds points of both nappes
 /// without reaching the axis, and a proof of one solution of one
 /// nappe's system would stand where the other nappe passes through the
 /// box. The gate on `|w|` names the axis, where `ρ` has no derivative.
@@ -797,16 +839,16 @@ impl ConeReading {
 struct Elevation {
     parts: ConeParts,
     rho: Interval,
-    /// `σ`, the sign of `h`.
+    /// `σ`, the sign of the axial part.
     sigma: f64,
 }
 
 impl Elevation {
     fn gate(parts: ConeParts) -> Option<Self> {
-        let h = parts.h.ends()?;
-        let sigma = if h.lo() > 0.0 {
+        let axial = parts.axial.ends()?;
+        let sigma = if axial.lo() > 0.0 {
             1.0
-        } else if h.hi() < 0.0 {
+        } else if axial.hi() < 0.0 {
             -1.0
         } else {
             return None;
@@ -824,24 +866,19 @@ impl Elevation {
 }
 
 impl MeanValue for Elevation {
-    /// `g = ρ cos α − σh sin α`.
+    /// `g = ρ cos α − σa`.
     fn residual(&self) -> Interval {
         let p = &self.parts;
-        self.rho * p.cos - Interval::point(self.sigma) * p.h * p.sin
+        self.rho * p.cos - Interval::point(self.sigma) * p.axial
     }
 
-    /// `∇g = cos α·∇ρ − σ sin α·â`, with `∇ρ = (w − â·h(1 − |â|²))/ρ`
-    /// exact for an `f64` axis that is not exactly unit (the cylinder
-    /// arm's reason), grouped by the radial vector and the axis as one
-    /// scalar enclosure times one vector each. No row can see the
-    /// `|â|²` term: for an axis normalized in `f64` it is a few ulps of
-    /// `h`, and the `f64` oracle (`implicit_gradient`) reads the axis as
-    /// unit, so it is held by its derivation, not by a test.
+    /// `∇g = cos α·w/ρ − σ sin α·û`, grouped by the radial vector and the
+    /// axis as one scalar enclosure times one vector each. `∇ρ = w/ρ`
+    /// because the axis is a unit ([`HeldCone`]).
     fn gradient(&self) -> [Interval; 3] {
         let p = &self.parts;
         let k = p.cos / self.rho;
-        let along = -(k * p.h * (Interval::point(1.0) - norm_sq(&p.axis)))
-            - Interval::point(self.sigma) * p.sin;
+        let along = Interval::point(-self.sigma) * p.sin;
         [0, 1, 2].map(|i| k * p.w[i] + p.axis[i] * along)
     }
 }
@@ -3711,6 +3748,7 @@ pub(super) mod tests {
     fn win((u0, u1, v0, v1): (f64, f64, f64, f64)) -> UvWindow {
         UvWindow::new(u0, u1, v0, v1).expect("an ordered window")
     }
+    use crate::curve_face::conic_oracle::held_up;
     use crate::implicit::{implicit_gradient, implicit_residual};
 
     fn sphere() -> Surface<f64> {
@@ -6817,8 +6855,10 @@ pub(super) mod tests {
     /// gate**: the fuzz's floor, as a static witness. A tilted cone, each
     /// nappe, from beside the apex (a slant of `10⁻³`) to ten metres out,
     /// a narrow and a wide angle, each box a tenth of its slant: every one
-    /// certifies `g` and `∇g`, and holds at its points. Red under an arm
-    /// that refuses every box, which the fuzz alone would pass.
+    /// certifies `g` and `∇g`, and holds at its points, the cone held at
+    /// its apex and at two circles. Red under an arm
+    /// that refuses every box, which the fuzz alone would pass, and under
+    /// a gate that reads the height from where the cone is held.
     #[test]
     fn the_cone_enclosures_certify_and_hold_on_fixed_boxes() {
         let axis = Vec3::new(0.3, -0.5, 0.81).normalize();
@@ -6829,15 +6869,19 @@ pub(super) mod tests {
             Vec3::new(-0.4, 0.5, -0.3),
             Vec3::new(0.0, 0.0, 0.45),
         ];
-        for alpha in [0.1, 1.3] {
+        let cones = [0.1, 1.3].into_iter().flat_map(|alpha| {
             let c = cone([apex.x, apex.y, apex.z], [axis.x, axis.y, axis.z], alpha);
+            let up = [0.9, 30.0].map(|h| held_up(&c, h));
+            [c].into_iter().chain(up).map(move |c| (alpha, c))
+        });
+        for (alpha, c) in cones {
             for sigma in [1.0, -1.0] {
                 for slant in [1e-3, 1.0, 10.0] {
                     let on =
                         apex + axis * (sigma * slant * alpha.cos()) + out * (slant * alpha.sin());
                     let r = 0.1 * slant * alpha.sin().min(alpha.cos());
                     let interior = interior.map(|d| d * r);
-                    let case = format!("α {alpha}, nappe {sigma}, slant {slant}");
+                    let case = format!("{c:?}, nappe {sigma}, slant {slant}");
                     assert!(
                         cone_box_reads(&c, apex, (on, r), &interior, &case),
                         "{case}: a box clear of the gate does not certify"
@@ -7093,8 +7137,126 @@ pub(super) mod tests {
         );
     }
 
+    /// `cos²α·(|w|² − (r + k·h)²)` of the stored cone at `p`, exactly but
+    /// for the axis's length: `h = q·â/|â|` and `|w|² = |q|² − h²`, the
+    /// reciprocal length summed to the square of its `10⁻¹⁶` excess, so
+    /// off by some `10⁻⁴⁸` of its terms.
+    pub(in crate::ssi) fn exact_quadric(
+        cone: &geom::Cone<f64>,
+        p: Point3<f64>,
+    ) -> crate::exact_q::Q {
+        use crate::exact_q::Q;
+        let (held, a) = (cone.held_point(), cone.axis());
+        let q = [(p.x, held.x), (p.y, held.y), (p.z, held.z)].map(|(p, o)| Q::of(p).sub(&Q::of(o)));
+        let a = [a.x, a.y, a.z].map(Q::of);
+        let dot =
+            |u: &[Q; 3], v: &[Q; 3]| u[0].mul(&v[0]).add(&u[1].mul(&v[1])).add(&u[2].mul(&v[2]));
+        let h = dot(&q, &a).mul(&over_length(&a));
+        let (k, r) = (Q::of(cone.slope().get()), Q::of(cone.radius()));
+        let radius = r.add(&k.mul(&h));
+        dot(&q, &q)
+            .sub(&h.mul(&h))
+            .sub(&radius.mul(&radius))
+            .div(&Q::of(1.0).add(&k.mul(&k)))
+    }
+
+    /// `1/|a|` of a vector within a few roundings of a unit: with
+    /// `|a|² = 1 + d`, `1 − d/2 + 3d²/8`.
+    fn over_length(a: &[crate::exact_q::Q; 3]) -> crate::exact_q::Q {
+        use crate::exact_q::Q;
+        let one = Q::of(1.0);
+        let d = a.iter().fold(Q::of(-1.0), |sum, x| sum.add(&x.mul(x)));
+        one.sub(&d.mul(&Q::of(0.5)))
+            .add(&d.mul(&d).mul(&Q::of(0.375)))
+    }
+
+    /// `n` cones, needles to near-flat, held at the apex or at a circle a
+    /// centimetre to ten metres in radius, up to a kilometre off the
+    /// origin, and with each a point beside its wall.
+    pub(in crate::ssi) fn drawn_cones(n: usize) -> Vec<(geom::Cone<f64>, Point3<f64>)> {
+        use test_utils::fuzz;
+        let mut g = fuzz::start("ssi::enclose::drawn_cones");
+        (0..fuzz::scaled(n))
+            .map(|_| {
+                let mut free = || crate::curve_face::conic_oracle::unit(|lo, hi| g.range(lo, hi));
+                let (axis, off) = (free(), free());
+                let frame = geom::Frame::new(
+                    Point3::origin() + off * g.log_uniform(1e-2, 1e3),
+                    axis,
+                    axis.orthonormal_basis().0,
+                );
+                let slope = geom::ConeSlope::fixture(match g.below(3) {
+                    0 => g.log_uniform(1e-6, 0.05),
+                    1 => g.log_uniform(20.0, 1e4),
+                    _ => g.range(0.05, 4.0),
+                });
+                let cone = if g.below(3) == 0 {
+                    geom::Cone::at_apex(frame, slope)
+                } else {
+                    let r = g.log_uniform(1e-2, 10.0);
+                    let r = geom::Radius::fixture(r, geom_core::Tol::witness());
+                    geom::Cone::at_circle(frame, r, slope)
+                };
+                let (u, h) = (g.range(0.0, 6.0), g.range(-3.0, 3.0));
+                let radial = frame.u_ref() * u.cos() + frame.v_ref() * u.sin();
+                let rho = cone.radius_at(h) * (1.0 + g.range(-1.0, 1.0) * 1e-9);
+                (cone, frame.origin() + frame.axis() * h + radial * rho)
+            })
+            .collect()
+    }
+
+    /// **The quadric at a point holds the exact quadric of the cone along
+    /// its unit axis, wherever the cone is held** ([`ConeParts::quadric`],
+    /// [`exact_quadric`]), at a point beside each of [`drawn_cones`]'
+    /// walls, where it all but vanishes. Red where the apex of a cone held
+    /// at a circle is derived at `f64` and read as exact, and where the
+    /// stored axis is read as the unit.
+    #[test]
+    fn a_cones_quadric_holds_the_exact_one_wherever_it_is_held() {
+        for (cone, p) in drawn_cones(2000) {
+            let got = ConeParts::over(Box3::between(p, p), &HeldCone::of(&cone)).quadric();
+            assert!(
+                exact_quadric(&cone, p).within(got.lo(), got.hi()),
+                "{got:?} misses the exact quadric of {cone:?} at {p:?} — {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+
+    /// **The box of a cone's apex holds `held − û·r/k`** ([`cone_apex`]),
+    /// its axis the unit one, and is the stored point itself where that is
+    /// where the cone is held. Red under the apex derived at `f64`, which
+    /// is one point and not that one.
+    #[test]
+    fn the_box_of_a_cones_apex_holds_it_and_is_the_stored_point_at_the_apex() {
+        use crate::exact_q::Q;
+        for (cone, _) in drawn_cones(500) {
+            let got = cone_apex(&Surface::Cone(cone)).unwrap();
+            let got = [got.x, got.y, got.z];
+            let (held, a) = (cone.held_point(), cone.axis());
+            let held = [held.x, held.y, held.z];
+            if matches!(cone.hold(), geom::ConeHold::Apex) {
+                let ends = got.map(|i| (i.lo(), i.hi()));
+                assert_eq!(ends, held.map(|x| (x, x)), "{cone:?}");
+                continue;
+            }
+            let a = [a.x, a.y, a.z].map(Q::of);
+            let depth = Q::of(cone.radius())
+                .div(&Q::of(cone.slope().get()))
+                .mul(&over_length(&a));
+            for ((got, held), a) in got.iter().zip(held).zip(&a) {
+                assert!(
+                    Q::of(held).sub(&a.mul(&depth)).within(got.lo(), got.hi()),
+                    "{got:?} misses the apex of {cone:?} — {}",
+                    test_utils::fuzz::replay()
+                );
+            }
+        }
+    }
+
     /// **The apex claims its cube only as a node, the cube's one
-    /// tangency** ([`apex_alone`]). A cone of half-angle 0.5 at the
+    /// tangency** ([`apex_alone`]), the cone held at its apex and at a
+    /// circle. A cone of half-angle 0.5 at the
     /// origin about `z`: the plane `x = 0` through the apex, steeper than
     /// the cone, cuts it in two rulings, a node (claimed, over a cube
     /// small and large); the plane `z = 0` square to the axis meets it at
@@ -7109,33 +7271,35 @@ pub(super) mod tests {
     #[test]
     fn the_apex_claims_its_cube_only_as_the_nodes_one_tangency() {
         let alpha: f64 = 0.5;
-        let k = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], alpha);
-        let cube = |h: f64| {
-            let i = Interval::from_bounds(-h, h);
-            Box3 { x: i, y: i, z: i }
-        };
-        let o = [0.0, 0.0, 0.0];
-        let steep = plane(o, [1.0, 0.0, 0.0]);
-        assert!(apex_alone(&k, &steep, cube(1e-6)));
-        assert!(apex_alone(&k, &steep, cube(10.0)));
-        assert!(!apex_alone(&k, &plane(o, [0.0, 0.0, 1.0]), cube(1e-6)));
-        let tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin()]);
-        assert!(!apex_alone(&k, &tangent, cube(1e-6)));
-        let near_tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin() * 0.999]);
-        assert!(
-            apex_alone(&k, &near_tangent, cube(1e-6)),
-            "FIXTURE: a plane past the critical cone"
-        );
-        let ball = Surface::Sphere {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 1.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        };
-        assert!(apex_alone(&k, &ball, cube(1e-6)));
-        assert!(!apex_alone(&k, &ball, cube(1.0)));
+        let apex = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], alpha);
+        for k in [held_up(&apex, 0.8), apex] {
+            let cube = |h: f64| {
+                let i = Interval::from_bounds(-h, h);
+                Box3 { x: i, y: i, z: i }
+            };
+            let o = [0.0, 0.0, 0.0];
+            let steep = plane(o, [1.0, 0.0, 0.0]);
+            assert!(apex_alone(&k, &steep, cube(1e-6)));
+            assert!(apex_alone(&k, &steep, cube(10.0)));
+            assert!(!apex_alone(&k, &plane(o, [0.0, 0.0, 1.0]), cube(1e-6)));
+            let tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin()]);
+            assert!(!apex_alone(&k, &tangent, cube(1e-6)));
+            let near_tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin() * 0.999]);
+            assert!(
+                apex_alone(&k, &near_tangent, cube(1e-6)),
+                "FIXTURE: a plane past the critical cone"
+            );
+            let ball = Surface::Sphere {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 1.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            };
+            assert!(apex_alone(&k, &ball, cube(1e-6)));
+            assert!(!apex_alone(&k, &ball, cube(1.0)));
+        }
     }
 
     /// **The M6-2 seam requires the certified door.**
