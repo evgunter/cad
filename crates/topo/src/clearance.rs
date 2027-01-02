@@ -225,7 +225,7 @@ use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
-use crate::nearest_points::nearest_to_origin;
+use crate::nearest_points::{Step, nearest_to_origin};
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
@@ -9651,11 +9651,16 @@ fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
             .copied()
             .min_by(|p, q| at(p).total_cmp(&at(q)))
     };
-    let nearest = nearest_to_origin(*a.first()? - *b.first()?, NEAREST_STEPS, |nearest| {
-        let next = least_along(a, nearest)? - least_along(b, -nearest)?;
-        let no_nearer = (nearest - next).dot(nearest) <= NEAREST_SHARE * nearest.dot(nearest);
-        (!no_nearer).then_some(next)
-    });
+    let nearest = nearest_to_origin(
+        *a.first()? - *b.first()?,
+        NEAREST_STEPS,
+        Step::Nearer,
+        |nearest| {
+            let next = least_along(a, nearest)? - least_along(b, -nearest)?;
+            let no_nearer = (nearest - next).dot(nearest) <= NEAREST_SHARE * nearest.dot(nearest);
+            (!no_nearer).then_some(next)
+        },
+    );
     (nearest.dot(nearest) > 0.0).then_some(nearest)
 }
 

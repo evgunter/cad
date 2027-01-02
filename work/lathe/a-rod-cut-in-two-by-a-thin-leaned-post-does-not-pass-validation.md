@@ -116,7 +116,9 @@ two faces' own supports (`separating::parted_between`), in the one reading of a 
 
 **The iteration as proposed above did not do.** Stepping to the nearest point of a segment, it
 parted case 29 by the fifth step, and case 6 not after 64: the direction it had was still
-8 mm short of parting a gap of 5.6. It closes in a zigzag between two slivers. The points that hold the last nearest one are
-kept instead, up to four of them, and each step goes to the nearest point of their hull: in a
-prototype over sampled faces, two a metre across and a micrometre apart part within twelve
-steps. Sixteen are taken.
+8 mm short of parting a gap of 5.6. It closes in a zigzag between two slivers. The points that bear the last nearest one are kept
+instead, three at most, and each step goes to the nearest point of their hull with the new
+one (`crates/topo/src/nearest_points.rs`, which the clearance engine's walk shares). In a
+prototype, 300 turned pairs each of a wall over a plate and of two walls, a metre across and
+down to 10 nm apart, all part within 24 steps, which is what is taken. Two such walls less
+than a microradian from parallel can take more.

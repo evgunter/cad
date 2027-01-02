@@ -43,7 +43,7 @@ use geom_core::{Band, Decide, DistanceFloor, Margin, Point3, Real, Sign, UnitVec
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
-use crate::nearest_points::nearest_to_origin;
+use crate::nearest_points::{Step, nearest_to_origin};
 use crate::validate::{decide, shown_apart};
 
 geom_core::decisions! {
@@ -503,7 +503,7 @@ pub(crate) fn parted_by<T: Decide>(
 
 /// How many directions [`between`] looks along.
 // work-bound: construction — every step is taken, and which direction is proposed turns on how many
-const STEPS: usize = 16;
+const STEPS: usize = 24;
 
 /// **Whether a direction read off the two items' own supports parts them**
 /// ([`between`]), for a pair that no direction of theirs parts: `held` is each
@@ -547,8 +547,8 @@ pub(crate) fn parted_between<T: Decide>(
 /// vector `start` between a point of each. The two supports along a direction
 /// are reached at two points, and the vector between those is the walk's next.
 ///
-/// Nothing a step comes to is a proof, so the walk ends on none: it ends after
-/// [`STEPS`], or where no step is left to take. `None` for a start of no length,
+/// Nothing a step comes to is a proof, and no tolerance ends the walk: it ends
+/// after [`STEPS`], or where no step is left to take. `None` for a start of no length,
 /// or one whose first step is no number.
 ///
 /// **The other order is the mirror**: `between((y, x), -start, from)` looks along
@@ -560,7 +560,7 @@ fn between(
 ) -> Option<Vec3<f64>> {
     let from = Point3::origin() + from;
     let mut widest: Option<(f64, Vec3<f64>)> = None;
-    nearest_to_origin(start, STEPS, |z| {
+    nearest_to_origin(start, STEPS, Step::Borne, |z| {
         let (d, length) = z.direction_and_length();
         if length == 0.0 {
             return None;
@@ -573,7 +573,8 @@ fn between(
         if widest.is_none_or(|(most, _)| gap > most) {
             widest = Some((gap, d));
         }
-        Some(across)
+        // A gap as wide as the vector is long is the widest there is.
+        (gap < length).then_some(across)
     });
     widest.map(|(_, d)| d)
 }
@@ -1372,12 +1373,12 @@ mod tests {
     }
 
     /// **The steps taken are enough for two faces a metre across**, whichever way
-    /// they are turned: clear by thirty of the band's zeros, or a tenth of a
-    /// micrometre where that is less, they part. Red at ten steps.
+    /// they are turned: a micrometre past the pads and the band they part. Red at
+    /// ten steps, and where the walk stops at a step that reads no nearer.
     #[test]
     fn a_direction_is_found_for_two_wide_faces_that_nearly_touch() {
-        let zero = Band::linear(Tol::witness()).unwrap().zero();
-        let gap = (30.0 * zero).max(1e-7);
+        let band = Band::linear(Tol::witness()).unwrap();
+        let gap = 1e-6 + 2.0 * crate::boxes::sweep_pad(band) + 2.0 * band.escalate();
         for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
             for turned in 0..24 {
                 let pair = touching::<f64>(lies, gap, 0.26 * f64::from(turned), 0.0);

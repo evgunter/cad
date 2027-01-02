@@ -173,7 +173,7 @@ fn in_quadrilateral(
     toward: Point3<Interval>,
 ) -> Option<(f64, Point3<Interval>)> {
     let toward = toward.map(mid_of);
-    let (to, shares) = nearest_of_simplex(&corners.map(|c| c.map(mid_of) - toward))?;
+    let (to, shares) = nearest_of_simplex(&corners.map(|c| c.map(mid_of) - toward), None)?;
     let mut shares = shares.into_iter();
     let (first, mut sum) = shares.next()?;
     let point = shares.fold(corners[first], |p, (k, share)| {
