@@ -2790,13 +2790,10 @@ fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
     let base = CoverBase::of(net);
     let nodes = cube_ends(&base, pair, (band, widest));
     limb_three((widest, extent), band, |radius| {
-        Ok(probe_tube_analytic(
-            &base,
-            pair,
-            (radius, nodes),
-            (searched, ends, band.zero()),
+        Ok(
+            probe_tube_analytic(&base, pair, (radius, nodes), (searched, ends, band.zero()))
+                .map(|(rung, _)| rung),
         )
-        .map(|(rung, _)| rung))
     })
 }
 
