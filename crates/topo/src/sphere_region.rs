@@ -2457,3 +2457,192 @@ mod sphere_region_spline_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 #[path = "sphere_stand_rows.rs"]
 mod sphere_stand_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod zz_order_probe {
+    use super::*;
+    use crate::entity::{EdgeKey, LoopKey};
+    use slotmap::KeyData;
+    use std::collections::BTreeMap;
+
+    #[derive(Clone, Copy, Debug)]
+    struct Plane { m: Vec3<f64>, c: f64, u: Vec3<f64> }
+    impl Plane {
+        /// The circle through `q` along `d`, its plane leant by `lean`.
+        fn through(q: Vec3<f64>, d: Vec3<f64>, lean: f64) -> Self {
+            let g = q.cross(d).normalize();
+            let m = (g * lean.cos() + q * lean.sin()).normalize();
+            let c = m.dot(q);
+            Self { m, c, u: (q - m * c).normalize() }
+        }
+        fn rad(&self) -> f64 { (1.0 - self.c * self.c).sqrt() }
+        fn at(&self, t: f64) -> Vec3<f64> {
+            self.m * self.c + (self.u * t.cos() + self.m.cross(self.u) * t.sin()) * self.rad()
+        }
+        fn par(&self, x: Vec3<f64>) -> f64 {
+            x.dot(self.m.cross(self.u)).atan2(x.dot(self.u))
+        }
+        fn side(&self, x: Vec3<f64>) -> f64 { self.m.dot(x) - self.c }
+        fn edge(&self, a: f64, b: f64, key: u64) -> RegionEdge<f64> {
+            let (t0, t1, forward) = if a < b { (a, b, true) } else { (b, a, false) };
+            RegionEdge {
+                edge: EdgeKey::from(KeyData::from_ffi(key)),
+                r#loop: LoopKey::default(),
+                cycle: 0,
+                carrier: geom::Curve3::circle(
+                    Point3::origin() + self.m * self.c, self.m,
+                    geom_core::Size::fixture(self.rad()), self.u),
+                t0, t1,
+                turn: crate::region::fixture_turn(t0, t1),
+                forward, slit: false, covered: Default::default(),
+            }
+        }
+    }
+
+    #[test]
+    fn zz_order() {
+        let mut rng = test_utils::fuzz::start("zz_order");
+        let mut seen: BTreeMap<String, [usize; 6]> = BTreeMap::new();
+        let surface = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let mut wrongs = 0;
+        let mut shapes = 0;
+        let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
+        let mut order: BTreeMap<String, [usize; 3]> = BTreeMap::new();
+        for eps in [1e-6, 1e-9, 1.37e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for small in [false, true] {
+                for slope in [1e-6, 1e-5, 1e-4, 1e-3, 1e-1] {
+                    for sep in [0.3, 1.0, 2.0, 5.0, 10.0, 20.0, 100.0, 1e4] {
+                        for _ in 0..test_utils::fuzz::scaled(200) {
+                            let mut unit = || loop {
+                                let v = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+                                if v.norm() > 0.2 && v.norm() < 1.0 { break v.normalize(); }
+                            };
+                            let p = unit();
+                            let along = unit();
+                            let along = (along - p * along.dot(p)).normalize();
+                            let leg = Plane::through(p, along, if small { rng.range(0.2, 0.9) } else { 0.0 });
+                            let a0 = rng.range(0.2, 0.8);
+                            let heading = |t: f64| (leg.m.cross(leg.u) * t.cos() - leg.u * t.sin()).normalize();
+                            let sign = [1.0, -1.0][rng.below(2)];
+                            let ta = a0 + sign * sep * eps / leg.rad();
+                            let qa = leg.at(ta).normalize();
+                            let qb = leg.at(a0).normalize();
+                            let ha = heading(ta);
+                            let wa = qa.cross(ha);
+                            let up = [1.0, -1.0][rng.below(2)];
+                            let da = (ha + wa * (up * slope)).normalize();
+                            // As bent as the leg, or by a drawn bend.
+                            let lean = if rng.below(2) == 0 { leg.c.asin() } else { rng.range(-0.8, 0.8) };
+                            let a = Plane::through(qa, da, lean);
+                            let hb = heading(a0);
+                            let beta = rng.range(0.3, core::f64::consts::PI - 0.3);
+                            let b = Plane::through(qb, hb * beta.cos() + qb.cross(hb) * beta.sin(), 0.0);
+                            // The corner: both planes and the sphere, from qb.
+                            let mut v = qb;
+                            for _ in 0..8 {
+                                let (fa, fb, fs) = (a.side(v), b.side(v), (v.dot(v) - 1.0) / 2.0);
+                                let (n1, n2, n3) = (a.m, b.m, v);
+                                let det = n1.dot(n2.cross(n3));
+                                v = v - (n2.cross(n3) * fa + n3.cross(n1) * fb + n1.cross(n2) * fs) / det;
+                            }
+                            let v = v.normalize();
+                            let (va, vb) = (a.par(v), b.par(v));
+                            let (la, lb) = (rng.range(0.05, 1.0), rng.range(0.05, 1.0));
+                            let (sa, sb) = ([1.0, -1.0][rng.below(2)], [1.0, -1.0][rng.below(2)]);
+                            let (wa_t, xb_t) = (va + sa * la, vb + sb * lb);
+                            let (w, x) = (a.at(wa_t).normalize(), b.at(xb_t).normalize());
+                            let cp = Plane::through(w, (x - w * x.dot(w)).normalize(), 0.0);
+                            let ang = cp.par(x);
+                            let edges = vec![a.edge(va, wa_t, 1), cp.edge(0.0, ang, 2), b.edge(xb_t, vb, 3)];
+                            let clear = a.side(p).abs().min(b.side(p).abs()).min(cp.side(p).abs());
+                            if clear < 50.0 * eps { continue; }
+                            // A bent side whose bulge leaves the other two sides is no triangle.
+                            let probe = (0..=32).all(|k| {
+                                let y = a.at(va + (wa_t - va) * f64::from(k) / 32.0);
+                                cp.side(y) * cp.side(v) >= -1e-9 && (k == 0 || b.side(y) * b.side(w) >= -1e-9)
+                            });
+                            if !probe || a.side(x).abs() < 1e-3 || b.side(w).abs() < 1e-3 { continue; }
+                            let inside = a.side(p) * a.side(x) > 0.0 && b.side(p) * b.side(w) > 0.0 && cp.side(p) * cp.side(v) > 0.0;
+                            let round = (w - v).cross(x - v).dot(v) > 0.0;
+                            // Where the edge is bent the chord's turn is not the corner's.
+                            let turn = {
+                                let tw = a.at(va + sa * 1e-4) - v;
+                                let tx = b.at(vb + sb * 1e-4) - v;
+                                tw.cross(tx).dot(v) > 0.0
+                            };
+                            if round != turn { continue; }
+                            // The boundary's turns about `p`, seen along `p`: independent of the planes' sides.
+                            let (e1, e2) = p.orthonormal_basis();
+                            let mut round_p = 0.0;
+                            let mut mean = Vec3::new(0.0, 0.0, 0.0);
+                            let mut last: Option<f64> = None;
+                            for (pl, from, to) in [(&a, va, wa_t), (&cp, 0.0, ang), (&b, xb_t, vb)] {
+                                for k in 0..=8000 {
+                                    let y = pl.at(from + (to - from) * f64::from(k) / 8000.0);
+                                    mean = mean + y;
+                                    let az = y.dot(p.cross(e1)).atan2(y.dot(e1));
+                                    let _ = e2;
+                                    if let Some(l) = last {
+                                        let mut d = az - l;
+                                        if d > core::f64::consts::PI { d -= core::f64::consts::TAU }
+                                        if d < -core::f64::consts::PI { d += core::f64::consts::TAU }
+                                        round_p += d;
+                                    }
+                                    last = Some(az);
+                                }
+                            }
+                            if clear < 1e-6 || mean.dot(p) < 0.0 { continue; }
+                            let wound = round_p.abs() > 3.0;
+                            if wound != inside { shapes += 1; }
+                            let want = wound == round;
+                            let charted = Charted::record(Default::default(), &surface);
+                            let region = SphereFaceRegion::on(charted, geom_brep::FaceSense::ALONG, edges);
+                            let foot = QueryFoot::read(&surface, Point3::origin() + p, band);
+                            let course = if small {
+                                let pole = QueryFoot::read(&surface, Point3::origin() + leg.m, band);
+                                SurfaceCurve::about(&region.charted, pole.uv(), foot.uv(), true).unwrap().starting_at(foot.at()).unwrap()
+                            } else {
+                                SurfaceCurve::great_circle(&region.charted, foot.uv(), along).unwrap().starting_at(foot.at()).unwrap()
+                            };
+                            let run = Leg::whole(Round::on(course));
+                            let key = format!("{eps:>8e} {} slope {slope:e} sep {sep:>6}", if small { "small" } else { "great" });
+                            let tally = seen.entry(key.clone()).or_default();
+                            // How the shallow edge's crossing and the steep one's are read.
+                            let ends = [0, 2].map(|k| region::meetings_alone(&region, &region.edges[k], &run, band)
+                                .map(|(l, u)| (l.iter().map(|l| l.2).collect::<Vec<_>>(), u.len())));
+                            let places = [0, 2].map(|k| region::meetings_alone(&region, &region.edges[k], &run, band).ok()
+                                .and_then(|(l, _)| l.iter().map(|l| leg.par(l.0.into_parts().0 - Point3::origin()))
+                                    .min_by(|x, y| (x - a0).abs().total_cmp(&(y - a0).abs()))));
+                            if let [Some(x), Some(y)] = places && (x - ta).abs() < 1e-2 && (y - a0).abs() < 1e-2 {
+                                let o = order.entry(format!("{eps:e}")).or_default();
+                                o[0] += 1;
+                                if (x - y) * (ta - a0) < 0.0 { o[1] += 1; if let Ok((l, _)) = &ends[0] && l.iter().all(|e| !*e) { o[2] += 1;
+                                    println!("REV {key}: lean {} beta {beta:.3} off {:.3} eps, got a {:.3} eps from a0 (true {:.3}), b {:.3} eps, corner from a0 {:.3} eps, off leg {:.3} eps, ends {ends:?}, places {:?}, read {:?} want {want}", a.c, 0.0,
+                                        (x - a0) * leg.rad() / eps, (ta - a0) * leg.rad() / eps, (y - a0) * leg.rad() / eps, (v - qb).norm() / eps, leg.side(v) / eps,
+                                        [0, 2].map(|k| region::meetings_alone(&region, &region.edges[k], &run, band).map(|(l, u)| (l.iter().map(|l| ((leg.par(l.0.into_parts().0 - Point3::origin()) - a0) * leg.rad() / eps, l.1, l.2, l.0.into_parts().1)).collect::<Vec<_>>(), u.len()))),
+                                        region::read_leg(&region, &run, band)); } }
+                            }
+                            if let Ok((l, _)) = &ends[0] { if l.iter().any(|e| *e) { tally[3] += 1 } else if !l.is_empty() { tally[4] += 1 } else { tally[5] += 1 } }
+                            match region::read_leg(&region, &run, band) {
+                                Ok(got) if got == want => tally[0] += 1,
+                                Ok(_) => {
+                                    tally[1] += 1;
+                                    wrongs += 1;
+                                    if wrongs < 12 { println!("WRONG {key}: want {want} p {p:?} leg {leg:?} a {a:?} {va} {wa_t} b {b:?} {xb_t} {vb} v {v:?} w {w:?} x {x:?} ends {ends:?}"); }
+                                }
+                                Err(why) => { tally[2] += 1; *reasons.entry(format!("{why:?}").chars().take(40).collect()).or_default() += 1 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("OP shapes the planes misjudge: {shapes}, wrong {wrongs}"); println!("OP both met, order reversed, and the shallow one inside its edge: {order:?}"); println!("OP asides {reasons:?}"); println!("OP key: right wrong aside | shallow edge: at an end, inside, none");
+        for (k, v) in seen { println!("OP {k}: {v:?}"); }
+    }
+}

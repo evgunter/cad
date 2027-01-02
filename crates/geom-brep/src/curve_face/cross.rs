@@ -2814,6 +2814,13 @@ pub(super) fn place_past<T: Decide>(
                 };
                 inside.push((on_copy(t, at), OnSpan::End(end), carrier.eval(t), index, t));
             }
+            Ok(RootPlace::Joined(_))
+                if std::env::var_os("ZZ_MUT2").is_some()
+                    && geom_core::k_stats::steer(CrossRead::EndReach, Margin::of(t - t0), "F93") == geom_core::k_stats::Pick::Positive
+                    && geom_core::k_stats::steer(CrossRead::EndReach, Margin::of(t1 - t), "F93") == geom_core::k_stats::Pick::Positive =>
+            {
+                inside.push((t, OnSpan::Inside, carrier.eval(t), index, t));
+            }
             Ok(RootPlace::Joined(joins)) => {
                 for (end, run) in joins.ends() {
                     // The run reaches as far as any candidate's does, each

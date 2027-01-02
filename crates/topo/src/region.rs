@@ -1860,12 +1860,12 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             // at most, so the root's sine is `1/√2` of it or more.
             met.along.push_reaching(
                 spread.place,
-                spread.image,
+                if sideless && std::env::var_os("ZZ_MUT").is_some() { None } else { spread.image },
                 Ok(Hit {
                     heading: values.course.heading(y),
                     face_side: door.outward_value(y).cross(edge.traversal_value(t)),
                 }),
-                sideless,
+                sideless && std::env::var_os("ZZ_MUT").is_none(),
             );
             offered = true;
         }

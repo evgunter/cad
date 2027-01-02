@@ -2037,3 +2037,45 @@ fn a_partner_along_part_of_the_keel_unites_with_the_slit_in_either_order() {
         }
     }
 }
+
+#[test]
+fn zz_two_rings() {
+    let tol = t();
+    let eps = geom_core::Band::linear(tol).unwrap().zero();
+    for pose in poses().iter() {
+        let low = prism(pose, "low", &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], (0.0, 1.0), &|z, x, y| [x, y, z]);
+        let high = prism(pose, "high", &[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)], (-0.3, 1.2), &|z, x, y| [x, y, z]);
+        let x = match topo::union(&low, &high, tol) {
+            Ok(BooleanResult::Body(x)) => x.body,
+            other => { println!("TR {}: lumps {:?}", pose.label, other.err().map(|e| e.kind())); continue; }
+        };
+        for beta in [0.3_f64, 0.8, 1.2, 2.2] {
+            for s in [1e-2, 1e-4, 1e-5, 1e-6, 3e-7, 1e-7, 1e-8_f64] {
+                let (sb, cb) = beta.sin_cos();
+                let mid = 0.437_f64;
+                let y = prism(pose, "partner", &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)], (0.0, 4.0), &|a, c, h| {
+                    let n = h + s * c;
+                    [1.0 + a * cb + n * sb, mid + c, 1.0 - a * sb + n * cb]
+                });
+                let m = pose.at([1.0, mid, 1.0]);
+                let vol = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("v", b, tol).volume;
+                let (vx, vy) = (vol(&x), vol(&y));
+                let mut vs = Vec::new();
+                for (op, r) in [("or", topo::union(&x, &y, tol)), ("and", intersect(&x, &y, tol)), ("x-y", subtract(&x, &y, tol)), ("y-x", subtract(&y, &x, tol)), ("ro", topo::union(&y, &x, tol))] {
+                    let line = match r {
+                        Ok(BooleanResult::Body(r)) => {
+                            vs.push((op, vol(&r.body)));
+let near: Vec<_> = r.body.vertex_points().map(|(_, p)| p).filter(|p| (*p - m).norm() < 1e-2).collect();
+                            let spread = near.iter().flat_map(|p| near.iter().map(move |q| (*p - *q).norm())).fold(0.0, f64::max);
+                            format!("body, {} near, {:.2} eps apart, tier 3 {:?}, 3' {:?}", near.len(), spread / eps, validate_geometric(&r.body, tol).map_err(|e| format!("{e:?}").chars().take(150).collect::<String>()), validate_pseudomanifold(&r.body, r.contacts(), tol).map_err(|e| format!("{e:?}").chars().take(150).collect::<String>()))
+                        }
+                        Ok(_) => "empty".to_owned(),
+                        Err(e) => format!("refused {:?}", e.kind()),
+                    };
+                    println!("TR {} beta {beta} s {s:e} {op}: {line}", pose.label);
+                }
+                println!("TR   vx {vx} vy {vy} {vs:?}");
+            }
+        }
+    }
+}
