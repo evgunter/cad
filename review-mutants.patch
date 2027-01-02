@@ -39,10 +39,18 @@ index 6ce925b0f..c19196817 100644
              frame: self.of.screw.frame,
              at,
 diff --git a/crates/sweep/src/screw.rs b/crates/sweep/src/screw.rs
-index 0efaa8d8e..b08f9bb35 100644
+index 66d1bb944..ea59ebfdf 100644
 --- a/crates/sweep/src/screw.rs
 +++ b/crates/sweep/src/screw.rs
-@@ -844,7 +844,7 @@ impl<T: Decide> Stood<T> {
+@@ -820,6 +820,7 @@ impl<T: Decide> Stood<T> {
+             return None;
+         }
+         let radius = about.r(s.a);
++        let radius = if geom_core::review_mutant("round-off") && T::from_f64(0.5).structure_ends().is_some_and(|_| core::any::type_name::<T>() != "f64") { radius + T::from_f64(2.0 * tol.eps()) } else { radius };
+         let radius = geom::Radius::new(radius, band).ok()?;
+         // The flat section of a point that rises is turned back by its rise.
+         let rises = about.axis.get().dot(self.frame.axis()) * (about.axial(s.b) - about.axial(s.a));
+@@ -844,7 +845,7 @@ impl<T: Decide> Stood<T> {
          (0..n)
              .map(|j| {
                  let alone = rounds[(j + 1) % n].is_none() && rounds[(j + n - 1) % n].is_none();
@@ -51,24 +59,16 @@ index 0efaa8d8e..b08f9bb35 100644
              })
              .collect()
      }
-@@ -906,14 +906,14 @@ fn runs_along<T: Decide>(
-     };
-     let [ax, ay, bx, by, dx, dy] = middles.map(|(at, _)| at);
-     let reach = ax.hypot(ay).max(bx.hypot(by)) + (bx - ax).hypot(by - ay);
--    let allowed = ROUNDINGS * 0.5 * f64::EPSILON * reach;
-+    let allowed = ROUNDINGS * if geom_core::review_mutant("lean-loose") { 1000.0 } else if geom_core::review_mutant("lean-tight") { 0.1 } else { 1.0 } * 0.5 * f64::EPSILON * reach;
-     let along = dx.hypot(dy);
-     // The whole of what the lean may be, which the edge beside is charged.
-     let most = over.1.max(-over.0);
+@@ -926,7 +927,7 @@ fn runs_along<T: Decide>(
      allowed <= 0.01 * eps
          && most <= 0.01 * eps * along
          && at.0.max(-at.1) <= allowed * along
--        && over.1 - over.0 <= 8.0 * allowed * along
-+        && over.1 - over.0 <= if geom_core::review_mutant("wide-loose") { 1.0e6 } else if geom_core::review_mutant("wide-tight") { 1.0 } else { 8.0 } * allowed * along
+-        && over.1 - over.0 <= INTERVAL_ROUNDINGS * allowed * along
++        && over.1 - over.0 <= if geom_core::review_mutant("wide-loose") { 1.0e6 } else if geom_core::review_mutant("wide-8") { 8.0 } else { INTERVAL_ROUNDINGS } * allowed * along
  }
  
  /// How a section stands to the axis, as [`walls_apart`] reads it.
-@@ -1661,7 +1661,7 @@ fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
+@@ -1674,7 +1675,7 @@ fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
      if !(each.is_finite() && each > 0.0) {
          return Vec::new();
      }
@@ -77,7 +77,7 @@ index 0efaa8d8e..b08f9bb35 100644
      // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
      // where on its edge a cut stands, chosen at f64
      cuts.take_while(|at| at + 0.5 * each <= 1.0)
-@@ -1973,3 +1973,76 @@ mod tests {
+@@ -2039,3 +2040,100 @@ mod tests {
          }
      }
  }
@@ -132,7 +132,7 @@ index 0efaa8d8e..b08f9bb35 100644
 +                    if !says(&y) { miss_i += 1; if ex.is_empty() { ex = format!("at an interval, angle {angle}, side {sec:?}, moved {far:?}"); } }
 +                }
 +            }
-+            println!("@ lean {name} | of {count}: most lean {most:.2} roundings of 6, not taken {miss}; interval: widest {most_w:.2} allowances of 8, not taken {miss_i} {ex}");
++            println!("@ lean {name} | of {count}: most lean {most:.2} roundings of 6, not taken {miss}; interval: widest {most_w:.2} allowances of 16, not taken {miss_i} {ex}");
 +        }
 +    }
 +    /// Sides that lean by so many allowances, on top of the rounding.
@@ -151,6 +151,30 @@ index 0efaa8d8e..b08f9bb35 100644
 +                if says(&side(Interval::from_f64(a), Interval::from_f64(a), sec, held, (0.0, 0.0), false)) { iv += 1; }
 +            }
 +            println!("@ leans by {by} allowances | taken of {n}: f64 {f}, interval {iv}; the most that one taken leans {worst:.1} u of its reach");
++        }
++    }
++
++    #[test]
++    fn review_boxes() {
++        let mut g = R(0xABCD_EF01_2345_6789);
++        for eps in [1.0e-6, 1.0e-9, 1.37e-12] {
++            let (mut taken, mut worst, mut worst_turn, mut slant) = (0, 0.0f64, 0.0f64, 0.0f64);
++            for _ in 0..300_000 {
++                let size = 10f64.powf(g.r(-4.0, 3.0)); let l = size * 10f64.powf(g.r(-4.0, 1.0)); let h = g.r(-1.0, 1.0) * size; let a = g.r(-3.2, 3.2);
++                let d = 10f64.powf(g.r(-17.0, -11.0)); let by = size * 10f64.powf(g.r(-17.0, -11.0)); let which = g.n();
++                let box_of = |x: f64, d: f64| Interval::from_bounds(x - d, x + d);
++                let f = Interval::from_f64;
++                // the side turned alone, the axis alone, both, or one end moved
++                let (a1, a2) = if which < 0.25 { (box_of(a, d), f(a)) } else if which < 0.5 { (f(a), box_of(a, d)) } else if which < 0.75 { (box_of(a, d), box_of(a, d)) } else { (f(a), f(a)) };
++                let ((p, mut q), ax) = side(a1, a2, (size, h, h + l), 0.0, (0.0, 0.0), false);
++                if which >= 0.75 { q = Point2::new(q.x + box_of(0.0, by), q.y); }
++                if !runs_along((p, q), ax, eps) { continue; }
++                taken += 1;
++                let o = ((q.x - p.x) * ax.y - (q.y - p.y) * ax.x).ends().unwrap();
++                let most = o.hi().max(-o.lo()); worst = worst.max(most / eps); slant = slant.max(most / l);
++                if which < 0.75 { worst_turn = worst_turn.max(d); }
++            }
++            println!("@ boxes {eps:e} | taken {taken} of 300000; the most one may lean {worst:.3e} of the tolerance; the widest half box of an angle {worst_turn:.2e}");
 +        }
 +    }
 +}
@@ -180,7 +204,7 @@ index 7a093cb70..f69e468e7 100644
      ConeNappeRead, JunctionRead, ReduceUnraisedRead, TouchSheetsRead, VertexFaceRead,
  };
 diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
-index 3b99dbae2..739c5733a 100644
+index 5b3f20ff9..3d04fbf1f 100644
 --- a/crates/topo/src/boolean/reduce.rs
 +++ b/crates/topo/src/boolean/reduce.rs
 @@ -1195,11 +1195,12 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
@@ -197,14 +221,12 @@ index 3b99dbae2..739c5733a 100644
      let band = Band::new(near, band.escalate() * PAST_THE_BAND)?;
      let off = geom::plane_offset(through.0, through.1, p);
      let Err(undecided) =
-@@ -1208,13 +1209,20 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
-         return Ok(false);
+@@ -1209,13 +1210,18 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
      };
-     // The farthest along the edge that a plane in the band crosses it.
+     // How far along the edge, by its tangent at the vertex, a plane in the band
+     // crosses it.
 -    let crossing = band.escalate() / rise;
 +    let crossing = if geom_core::review_mutant("clear-eps") { band.escalate() } else { band.escalate() / rise };
-+    if geom_core::review_mutant("clear-always") { return Ok(true); }
-+    if geom_core::review_mutant("clear-told") { return Err(BooleanError::reading(undecided, read)); }
      if !comes_within((y, face), (p - through.1 * off, through.1), crossing) {
          return Ok(true);
      }
@@ -219,15 +241,6 @@ index 3b99dbae2..739c5733a 100644
  /// Whether the region of plane `face` of `y` is not shown to stand farther
  /// than `reach` from `foot`, a point of its plane, whose normal is `normal`:
  /// `foot` is off the region and no boundary of it is that near. A `reach` that
-@@ -2370,7 +2378,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
-         Some(SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace) => {
-             let mut hit = false;
-             for (end, clear) in [(u, pu), (v, pv)].into_iter().zip(clear) {
--                if clear {
-+                if clear && !geom_core::review_mutant("clear-read") {
-                     continue;
-                 }
-                 hit |= read_on_plane(
 diff --git a/crates/topo/src/one_record.rs b/crates/topo/src/one_record.rs
 index 5b65182bd..dfbe674ba 100644
 --- a/crates/topo/src/one_record.rs

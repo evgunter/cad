@@ -215,3 +215,50 @@ fn mend_clear() {
         }
     });
 }
+
+/// The same thread, turned in its sketch by an angle added up in intervals (its crest a fit) and at `f64` (a cylinder): cut alike, and asked of the same points.
+#[test]
+fn last_lanes() {
+    use geom_core::{Decide, Interval, Real};
+    use topo::test_support::Finishing as _;
+    let (r0, p) = (3.0e-3, 1.0e-3); let low = r0 - 0.541_265_877e-3;
+    fn thread<T: Decide + topo::AtRestPolicy>(angle: T, r0: f64, low: f64, p: f64) -> sweep::ScrewSwept<T> {
+        let (sin, cos) = angle.sin_cos();
+        let at = |(r, h): (f64, f64)| { let (r, h) = (T::from_f64(r), T::from_f64(h * p)); Point2::new(cos * r - sin * h, sin * r + cos * h) };
+        let mut path = profile::start(at((r0, 0.0))).line_to(at((r0, 0.125)), tol()).unwrap();
+        for to in [(low, 0.4375), (low, 0.6875), (r0, 1.0)] { path = path.line_to(at(to), tol()).unwrap(); }
+        let outline = path.end(tol()).unwrap().chain;
+        let section = ScrewSection::Around { outline: &outline, plane: SketchPlane::zx(), axis: RevolveAxis { origin: p2(0.0, 0.0).map(T::from_f64), dir: Vec2::new(T::zero() - sin, cos) } };
+        screw_sweep(section, T::from_f64(p), ScrewExtent::Turns(T::from_f64(1.3)), tol()).unwrap_or_else(|e| panic!("{e}"))
+    }
+    macro_rules! lane { ($t:ty, $nm:expr, $angle:expr) => {{
+        let swept = thread::<$t>($angle, r0, low, p);
+        let cyl = swept.walls.iter().flatten().flatten().filter(|&&f| matches!(swept.body.face_surface(f).unwrap(), geom::Surface::Cylinder { .. })).count();
+        let body = swept.body.finished($nm, tol());
+        let f = |x: f64| <$t>::from_f64(x);
+        let (sn, cs) = (-2.447_000_726_673_077_8f64).sin_cos();
+        let (w, u) = (Vec3::new(cs, 0.0, -sn), Vec3::new(sn, 0.0, cs)); let v = w.cross(u);
+        let g = |p: Vec3<f64>| Vec3::new(f(p.x), f(p.y), f(p.z));
+        let o = w * (0.7 * p); let plane = sweep::test_support::sketch_from_axes(Point3::new(f(o.x), f(o.y), f(o.z)), g(u), g(v), tol());
+        let sq = |a: f64| ConstructedProfile::new(plane, vec![{ let q = |x: f64, y: f64| Point2::new(f(x), f(y)); profile::start(q(-a, -a)).line_to(q(a, -a), tol()).unwrap().line_to(q(a, a), tol()).unwrap().line_to(q(-a, a), tol()).unwrap().line_to(profile::Start, tol()).unwrap().into() }]).validate(tol()).unwrap();
+        let plate = sweep::extrude(&sq(5e-3), Extrusion::straight(f(3.0 * p), ExtrudeSide::Along), tol()).unwrap().body.finished("plate", tol());
+        let mut out = vec![];
+        for (nm, r) in [("cut", topo::subtract(&body, &plate, tol())), ("shared", topo::intersect(&body, &plate, tol()))] {
+            out.push((nm, match r { Ok(BooleanResult::Body(b)) => { let m = topo::mass_properties(&b.body.finished(nm, tol()), tol(), topo::test_support::resolution(tol().eps())).unwrap().enclosure.enclosure(); format!("{:?}", m.volume.unwrap().pair()) } Ok(_) => "empty".into(), Err(e) => format!("refused {}", short(e)) }));
+        }
+        let band = Band::linear(tol()).unwrap(); let mut says = vec![];
+        for (r, h) in [(r0 - 20.0 * tol().eps(), 0.05), (r0 + 20.0 * tol().eps(), 0.05), (low - 20.0 * tol().eps(), 0.5), (low + 20.0 * tol().eps(), 0.5), (r0, 0.05)] { for k in 0..7 {
+            let th = 0.3 + 0.9 * k as f64; for s in [1.0, -1.0] { let z = s * (h + th / TAU) * p;
+            says.push(match topo::point_in_solid(&body, { let q = u * (r * th.cos()) + v * (r * th.sin()) + w * (z.rem_euclid(p) + 0.1 * p); Point3::new(f(q.x), f(q.y), f(q.z)) }, band, tol()) { Ok(x) => format!("{x:?}"), Err(_) => "refused".into() }); } } }
+        println!("@ lane {} cylinders {cyl} inside {} outside {} {out:?}", $nm, says.iter().filter(|x| *x == "Inside" || *x == "In").count(), says.iter().filter(|x| x.starts_with("Out")).count());
+        says
+    }} }
+    let angle = -2.447_000_726_673_077_8f64; let step = Interval::from_f64(0.01 * angle);
+    let a = lane!(f64, "f64", angle);
+    let b = lane!(Interval, "added up", (0..100).fold(Interval::zero(), |s, _| s + step));
+    let c = lane!(Interval, "written", Interval::from_f64(angle));
+    for (nm, x) in [("added up", b), ("written", c)] {
+        let ex = a.iter().zip(&x).filter(|(a, x)| a != x && *a != "refused" && *x != "refused").count(); let re = a.iter().zip(&x).filter(|(a, x)| a != x).count();
+        println!("@ lane points {nm} against f64: of {} exclude each other {ex}, differ by a refusal {}", a.len(), re - ex);
+    }
+}

@@ -1,3 +1,32 @@
+# Third reading, of the delta f207d9305fb..9e4f5e87497
+
+## Verdict: MERGEABLE, for this delta
+
+The reds of the second reading are green on the unmodified head at all three tolerances: 25 of 25 tests at each of 1e-9, 1e-6 and 1.37e-12 (every caller of `measures` and `as_wide_as_charged`, the shank, neck and bolt rows, the vertex rows and the new ones). The rest of the suites was not run. Two notes, both on comments.
+
+1. **An interval's width: holds.**
+   - No side is taken whose lean shows: `runs_along` also asks that all the lean may be is at most 0.01 of the tolerance (`sweep/src/screw.rs:927`), whatever the 16 allows. Of 300 000 boxes a tolerance, the most that a taken side may lean is 0.0099 of it at 1e-9, 0.0100 at 1.37e-12 and 0.00008 at 1e-6.
+   - With 16, no side turned by an angle known to a point, by one product or by one sum is missed, of 100 000 each. Degrees by way of an interval's own π miss 2 in 100 (19 allowances), which the doc covers as an angle made in many steps.
+   - Two lanes: one thread of 1.3 turns, a cylinder at `f64` and a fit at `Interval`, asked of 70 points 20 tolerances either side of the crest and the root and on the crest, at 1e-9 and 1e-6. None exclude each other; 6 and 3 differ by a refusal at `Interval`. The cut by a plane that I tried refuses at `Interval` for the cylinder and the fit alike, so there is no second answer to compare there.
+   - **NOTE** (`:873`): "a box of a parameter that turns the side by more than some 1e-14 is wider than this" is true of the side and not of the axis turned alone. Beside a side of length L at distance s the box may be some 1e-14·s/L, and half-boxes of 1e-11 were taken. The 0.01 still bounds it.
+2. **The widths: derived.** Each part is in `geom-brep/src/props/quad/rotational.rs`: the area pad e·M at the density r, and `chart_term_pad`'s half ribbon e·L/2 and 3/2·e·M at |c| summed by coordinates. A third of both, either way, is the formula. At 1e-9 the nine widths I read are 1.0013 to 1.0088 of it, over charges from 0.09 to 0.46 of the tolerance over the area and with the leaning axis that broke 1.35. The upper limit is `Settle::Resolution`'s own meter, width(flux)/(3·area) at most the tolerance.
+3. **What they can do at the other tolerances: nearly all, and they say half.**
+   - 1e-6: the charge is under a thousandth of what is asked, and nothing finer than the tolerance may be asked, so no width can tell there.
+   - 1.37e-12: the lower limit reads nothing of the pad either. The quadrature's excess is 2.5 to 29 times the charge, so the rows stay green with no pad at all.
+   - **NOTE** (`sections_swept_along_a_screw.rs:189-192`, `a_threads_crest_is_a_cylinder.rs:457`): "Red where" holds at 1e-9 alone. The doc says that the upper limit is not read below 1e-9, and not that the lower tells nothing there, nor anything of 1e-6. One sentence would do, naming the `helix_edge` row, which is red without the pad at all three (second reading). A larger budget might bring 1.37e-12 within reach; I did not try it.
+4. **The new rows can each fail.**
+
+| Row | Red under |
+|---|---|
+| `a_side_runs_along_its_axis_where_its_angle_is_known_to_an_interval` | 8 in place of 16 |
+| `a_crest_of_either_form_is_one_body` | a million in place of 16; the cylinder's radius 2 tolerances off at `Interval` |
+| `a_washer_is_asked_as_far_out_as_the_edge_could_cross_it` | the band not read over the climb |
+| The widths, at 1e-9 | no pad, no helix's part, pad ×10 |
+
+Mutants are in `review-mutants.patch`, remade for this head; `last_lanes` is in `mend_probe.rs`.
+
+---
+
 # Second reading, of four mends, at f207d9305fb
 
 Asked of the operand order, when a side runs along the axis, the thread's vertex, and the rows on volume and widths; nothing else was read. "Clean" below is the head's own sources with the four screw test files built as one binary.
