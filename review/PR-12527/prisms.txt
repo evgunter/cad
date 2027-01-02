@@ -1,0 +1,112 @@
+out2-b0.3-L2-f0 | main read, volume off by -3e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504200501189614 m (step_import::Reading::EdgeOnDescription), p
+out2-b0.3-L2-f1 | main read, volume off by 2e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504200501189614 m (step_import::Reading::EdgeOnDescription), p
+out1-b0.3-L2-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b0.3-L2-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+in1-b0.3-L2-f0 | main read, volume off by -3e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L2-f1 | main read, volume off by 2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L2-f0 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+in2-b0.3-L2-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out2-b0.3-L3-f0 | main read, volume off by 2e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504200324477745 m (step_import::Reading::EdgeOnDescription), p
+out2-b0.3-L3-f1 | main read, volume off by -1e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504200324477745 m (step_import::Reading::EdgeOnDescription), p
+out1-b0.3-L3-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b0.3-L3-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+in1-b0.3-L3-f0 | main read, volume off by 4e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L3-f1 | main read, volume off by 0e+00 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L3-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in2-b0.3-L3-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out2-b0.3-L5-f0 | main read, volume off by -1e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504199970982143 m (step_import::Reading::EdgeOnDescription), p
+out2-b0.3-L5-f1 | main read, volume off by -2e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504199970982143 m (step_import::Reading::EdgeOnDescription), p
+out1-b0.3-L5-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b0.3-L5-f1 | main read, volume off by -3e-16 | head read, volume off by -3e-16
+in1-b0.3-L5-f0 | main read, volume off by -2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L5-f1 | main read, volume off by 4e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L5-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in2-b0.3-L5-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out2-b0.3-L7-f0 | main read, volume off by -4e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504199617485511 m (step_import::Reading::EdgeOnDescription), p
+out2-b0.3-L7-f1 | main read, volume off by 0e+00 | head refused: entity #42: the file's statements miss each other by at least 0.8504199617485511 m (step_import::Reading::EdgeOnDescription), p
+out1-b0.3-L7-f0 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+out1-b0.3-L7-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in1-b0.3-L7-f0 | main read, volume off by 0e+00 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L7-f1 | main read, volume off by 0e+00 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L7-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in2-b0.3-L7-f1 | main read, volume off by -4e-16 | head read, volume off by -4e-16
+out2-b0.3-L9-f0 | main read, volume off by 4e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504199264126259 m (step_import::Reading::EdgeOnDescription), p
+out2-b0.3-L9-f1 | main read, volume off by 4e-16 | head refused: entity #42: the file's statements miss each other by at least 0.8504199264126259 m (step_import::Reading::EdgeOnDescription), p
+out1-b0.3-L9-f0 | main read, volume off by -6e-16 | head read, volume off by -6e-16
+out1-b0.3-L9-f1 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in1-b0.3-L9-f0 | main read, volume off by -2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L9-f1 | main read, volume off by 2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L9-f0 | main read, volume off by -4e-16 | head read, volume off by -4e-16
+in2-b0.3-L9-f1 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+out2-b0.3-L15-f0 | main read, volume off by 2e-16 | head refused: entity #22: the distance 2.969230239037503e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+out2-b0.3-L15-f1 | main read, volume off by 2e-16 | head refused: entity #22: the distance 2.969230239037503e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+out1-b0.3-L15-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+out1-b0.3-L15-f1 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in1-b0.3-L15-f0 | main read, volume off by 2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L15-f1 | main read, volume off by -3e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L15-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in2-b0.3-L15-f1 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+out2-b0.3-L1000-f0 | main read, volume off by -1e-16 | head refused: entity #22: the distance 2.969230239037503e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+out2-b0.3-L1000-f1 | main read, volume off by -2e-16 | head refused: entity #22: the distance 2.969230239037503e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+out1-b0.3-L1000-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b0.3-L1000-f1 | main read, volume off by -3e-16 | head read, volume off by -3e-16
+in1-b0.3-L1000-f0 | main read, volume off by -2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in1-b0.3-L1000-f1 | main read, volume off by 2e-16 | head refused: entity #24: the distance 2.969230228243731e-7 m (step_import::Reading::VertexToOtherPass) reads as none at the band the file is
+in2-b0.3-L1000-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in2-b0.3-L1000-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out2-b2-L2-f0 | main read, volume off by -3e-16 | head read, volume off by -3e-16
+out2-b2-L2-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out1-b2-L2-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b2-L2-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in1-b2-L2-f0 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+in1-b2-L2-f1 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in2-b2-L2-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in2-b2-L2-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out2-b2-L3-f0 | main read, volume off by 9e-16 | head read, volume off by 9e-16
+out2-b2-L3-f1 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+out1-b2-L3-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+out1-b2-L3-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in1-b2-L3-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in1-b2-L3-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+in2-b2-L3-f0 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+in2-b2-L3-f1 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+out2-b2-L5-f0 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out2-b2-L5-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b2-L5-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+out1-b2-L5-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in1-b2-L5-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in1-b2-L5-f1 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in2-b2-L5-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in2-b2-L5-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out2-b2-L7-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out2-b2-L7-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out1-b2-L7-f0 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out1-b2-L7-f1 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+in1-b2-L7-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in1-b2-L7-f1 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+in2-b2-L7-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in2-b2-L7-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out2-b2-L9-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+out2-b2-L9-f1 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+out1-b2-L9-f0 | main read, volume off by -3e-16 | head read, volume off by -3e-16
+out1-b2-L9-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+in1-b2-L9-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in1-b2-L9-f1 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in2-b2-L9-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in2-b2-L9-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out2-b2-L15-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+out2-b2-L15-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b2-L15-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b2-L15-f1 | main read, volume off by -3e-16 | head read, volume off by -3e-16
+in1-b2-L15-f0 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+in1-b2-L15-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in2-b2-L15-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in2-b2-L15-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+out2-b2-L1000-f0 | main read, volume off by -2e-16 | head read, volume off by -2e-16
+out2-b2-L1000-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b2-L1000-f0 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+out1-b2-L1000-f1 | main read, volume off by 0e+00 | head read, volume off by 0e+00
+in1-b2-L1000-f0 | main read, volume off by -1e-16 | head read, volume off by -1e-16
+in1-b2-L1000-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16
+in2-b2-L1000-f0 | main read, volume off by 4e-16 | head read, volume off by 4e-16
+in2-b2-L1000-f1 | main read, volume off by 2e-16 | head read, volume off by 2e-16

@@ -1,0 +1,18 @@
+0 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.10s | 
+1 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.21s | 
+2 test result: FAILED. 6 passed; 3 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.09s | a_spline_that_goes_over_itself_is_run_once a_vertex_at_a_crossing_refuses_unless_one_run_is_left a_vertex_in_the_band_of_a_second_pass_refuses 
+3 test result: FAILED. 5 passed; 4 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.05s | a_cusp_and_a_closed_curves_start_are_one_pass a_spline_edge_covers_the_part_its_vertices_stand_on a_spline_edge_its_vertices_do_not_place_refuses_typed a_spline_that_goes_over_itself_is_run_once 
+4 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.08s | 
+5 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.13s | 
+6 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.13s | 
+7 test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.12s | a_vertex_at_a_crossing_refuses_unless_one_run_is_left 
+8 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.13s | 
+9 test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.09s | a_vertex_at_a_crossing_refuses_unless_one_run_is_left 
+10 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.10s | 
+11 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.11s | 
+12 test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.11s | a_vertex_at_a_crossing_refuses_unless_one_run_is_left a_vertex_in_the_band_of_a_second_pass_refuses 
+13 test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.10s | a_vertex_at_a_crossing_refuses_unless_one_run_is_left a_vertex_in_the_band_of_a_second_pass_refuses 
+14 test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.08s | a_vertex_in_the_band_of_a_second_pass_refuses 
+15 test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.11s | a_vertex_at_a_crossing_refuses_unless_one_run_is_left 
+16 test result: FAILED. 6 passed; 3 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.03s | a_spline_that_goes_over_itself_is_run_once a_vertex_at_a_crossing_refuses_unless_one_run_is_left a_vertex_in_the_band_of_a_second_pass_refuses 
+DONE

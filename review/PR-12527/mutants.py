@@ -1,0 +1,18 @@
+p='crates/step-import/src/geometry.rs';t=open(p).read()
+def r(a,b):
+    global t; assert t.count(a)==1,(t.count(a),a); t=t.replace(a,b)
+r("    let mut left = true;\n","    let mut left = true;\n    let near = if mu(1) { file.band().zero() } else { near };\n")
+r("                Some(last) if !left => last.1 = hi,","                Some(last) if mu(2) || (!left && !mu(3)) => last.1 = hi,")
+r("            let within = piece.control().iter().all(|q| q.distance(p) <= near);","            let within = piece.control().iter().all(|q| q.distance(p) <= near) || (mu(4) && hi - lo < 0.01);")
+r("last.over.1 >= hi =>","last.over.1 >= hi && !mu(5) =>")
+r("passes.len() < 2 || t.to_bits() == own.to_bits()","passes.len() < 2 || (t.to_bits() == own.to_bits() && !mu(6))")
+r("loops || (a.at < b.at && a.over.1 < b.at)","(loops && !mu(8)) || (a.at < b.at && (mu(7) || a.over.1 < b.at)) || mu(9)")
+r("at_p(found.upper).then_some(","(at_p(found.upper) || mu(10)).then_some(")
+r("if (lo..=hi).contains(&at) {","if mu(11) || (lo..=hi).contains(&at) {")
+r("let vertex = if of_start {","let vertex = if of_start != mu(12) {")
+r("if let Some(second) = places.get(1) {","if let Some(second) = places.get(1).filter(|_| !mu(13)) {")
+r("return Err((of_start, second.off));","return Err((of_start, if mu(14) { places[0].off } else { second.off }));")
+r("run.unwrap_or((t0, t1))\n    };","if mu(15) { (t0, t1) } else { run.unwrap_or((t0, t1)) }\n    };")
+r("        least.max(-most).max(0.0)\n","        if mu(16) { least.max(-most) } else { least.max(-most).max(0.0) }\n")
+t+='\nfn mu(k: u32) -> bool {\n    std::env::var("RVMUT").is_ok_and(|v| v == k.to_string())\n}\n'
+open(p,'w').write(t)
