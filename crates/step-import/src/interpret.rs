@@ -178,6 +178,10 @@ geom_core::decisions! {
         /// stated on, lies on that spline, read at the file's band: Zero cuts
         /// the edge's part of it there.
         VertexOnSpline,
+        /// How far an edge's vertex stands off the other place where the edge's
+        /// spline passes it: Zero leaves open which pass the edge runs from or
+        /// to (`geometry::spline_trim`).
+        VertexToOtherPass,
         /// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
         /// point's distance from the sphere must read Zero.
         VertexLoopOnSphere,

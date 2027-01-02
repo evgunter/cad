@@ -79,6 +79,12 @@ pub(crate) struct Covered {
 /// off its vertex: the domain's end where the vertex stands there at the
 /// file's band, and otherwise the vertex's nearest point on the curve.
 ///
+/// A curve can [pass](passes) a vertex twice, where it crosses itself or turns
+/// back beside itself, and which pass is the edge's is then the file's to say.
+/// The edge runs forward, so on an open curve only a pass of the start before a
+/// pass of the end is a run of it. Where one run is left it is taken, and where
+/// more are, the vertex refuses.
+///
 /// The build's `spline_end_param` places an edge's ends on a spline too, and
 /// is another question: there the kernel built both the curve and the vertex,
 /// so the run's band reads them, either domain end may be an end's, and a
@@ -105,6 +111,8 @@ pub(crate) struct Covered {
 ///
 /// - a vertex stands off the curve ([`Reading::VertexOnSpline`]), by a
 ///   distance proved ([`geom::NearestFound`]);
+/// - a vertex stands where the curve passes it twice, and the edge could run
+///   from or to either pass ([`Reading::VertexToOtherPass`], at the vertex);
 /// - the end's point does not lie past the start's on an open curve, so the
 ///   edge runs against it ([`StepImportError::Topology`]);
 /// - the search for a nearest point spends its work
@@ -112,9 +120,10 @@ pub(crate) struct Covered {
 pub(crate) fn spline_trim(
     id: u64,
     n: &std::sync::Arc<geom::NurbsCurve3<f64>>,
-    (p_start, p_end, closed): (Point3<f64>, Point3<f64>, bool),
+    [(start, p_start), (end, p_end)]: [(u64, Point3<f64>); 2],
     file: FileBand,
 ) -> Result<Covered, StepImportError> {
+    let closed = start == end;
     let (lo, hi) = n.domain();
     let at_end = |a: Point3<f64>, b: Point3<f64>| {
         file.read(Reading::AtPrintedDomainEnd, a.distance(b)) == Read::Zero
@@ -133,9 +142,10 @@ pub(crate) fn spline_trim(
     };
     let printed = Curve3::Nurbs(std::sync::Arc::clone(n));
     let ends = passes(n, p_end, file);
-    let run = passes(n, p_start, file)
-        .into_iter()
-        .flat_map(|a| ends.iter().map(move |&b| (a, b)))
+    let starts = passes(n, p_start, file);
+    let run = starts
+        .iter()
+        .flat_map(|a| ends.iter().map(move |b| (a.at, b.at)))
         .chain([(t0, t1)])
         .filter(|(a, b)| a < b)
         .min_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)));
@@ -148,53 +158,162 @@ pub(crate) fn spline_trim(
         return Ok(Covered { trim, once });
     }
     let all_of = |trim| Covered { trim, once: trim };
+    let loops = at_end(n.eval(lo), n.eval(hi));
+    let (t0, t1) = if closed {
+        (t0, t1)
+    } else {
+        // A vertex that stands at its own end of the domain keeps that end.
+        let from = choices(&starts, t0, (lo, loops.then_some((lo, hi))));
+        let to = choices(&ends, t1, (hi, loops.then_some((lo, hi))));
+        let run = one_run(&from, &to, loops).map_err(|(of_start, gap)| {
+            let vertex = if of_start { start } else { end };
+            file.refused(vertex, file.touching(Reading::VertexToOtherPass, gap))
+        })?;
+        run.unwrap_or((t0, t1))
+    };
     if t0 < t1 {
         return Ok(all_of((t0, t1)));
     }
-    if at_end(n.eval(lo), n.eval(hi)) {
+    if loops {
         return Ok(all_of((lo, hi)));
     }
     Err(StepImportError::Topology {
         id,
         what: "an edge whose end lies at or before its start on the spline it is stated on: \
-               the edge runs against its own curve, or a vertex of it stands where the curve \
-               passes twice. Recourse: re-export the file",
+               the edge runs against its own curve. Recourse: re-export the file",
     })
 }
 
-/// **Where `n` passes `p`** at the file's band, one parameter a pass, read
-/// from every stop of the walk ([`crate::chart::walk`]) that is no further
-/// from `p` than the stops beside it. Two of them are one pass where the curve
-/// halfway between them is at `p` too: named twice, a pass of a closed curve's
-/// vertex would be a run from itself to itself, the shortest there is.
+/// One pass of a curve by a point ([`passes`]).
+#[derive(Clone, Copy, Debug)]
+struct Pass {
+    /// The parameter of the curve's nearest point to it there.
+    at: f64,
+    /// How far that point stands off it, in metres.
+    off: f64,
+    /// The stretch of the curve about it that was read as this pass.
+    over: (f64, f64),
+}
+
+/// **Where `n` passes `p`** at the file's band, ascending.
 ///
-/// It is a reading and no certificate: a pass that the walk steps over is not
-/// found, and the edge is then its stretch between its vertices' nearest points.
-fn passes(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, file: FileBand) -> Vec<f64> {
-    let on = |t| geom_brep::stopped_foot::foot_on(t, file.band(), Reading::SplineFoot);
-    let whole = Curve3::Nurbs(std::sync::Arc::new(n.clone()));
-    let walk = crate::chart::walk(&whole, n.domain());
-    let off: Vec<f64> = walk.iter().map(|&t| n.eval(t).distance(p)).collect();
-    let mut found: Vec<f64> = Vec::new();
-    for (k, &t) in walk.iter().enumerate() {
-        let beside = [k.checked_sub(1), Some(k + 1)];
-        let mut beside = beside.into_iter().flatten().filter_map(|k| off.get(k));
-        if !beside.all(|&other| off[k] <= other) {
-            continue;
-        }
-        let Ok(foot) = on(n.project_from_seed(p, t)) else {
-            continue;
-        };
-        let t = foot.iterate().t;
-        let one_pass = found.last().is_some_and(|&last| {
-            let between = n.eval(geom::mid_param(last, t)).distance(p);
-            file.read(Reading::SplineFoot, between) == Read::Zero
-        });
-        if !one_pass {
-            found.push(t);
+/// Two stretches of the curve at `p` are two passes where the curve between them
+/// leaves `p` by more than the band's escalation. Where it does not, they are
+/// one, a cusp among them: no choice between them moves the edge by more than
+/// that.
+///
+/// The curve is halved down to pieces that each stand wholly off `p`, or wholly
+/// within the escalation of it, both read off the piece's control points, whose
+/// hull holds it. A piece that is neither is longer than the band, so the
+/// halving ends, and no stretch at `p` is stepped over.
+fn passes(n: &std::sync::Arc<geom::NurbsCurve3<f64>>, p: Point3<f64>, file: FileBand) -> Vec<Pass> {
+    let at_p = |gap: f64| file.read(Reading::VertexOnSpline, gap) == Read::Zero;
+    let near = file.band().escalate();
+    // The stretches within the escalation, each run together with the last
+    // where the curve between has not left `p`.
+    let mut by: Vec<(f64, f64)> = Vec::new();
+    let mut left = true;
+    let mut ahead = vec![n.as_ref().clone()];
+    while let Some(piece) = ahead.pop() {
+        let (lo, hi) = piece.domain();
+        let middle = geom::mid_param(lo, hi);
+        if at_p(box_gap(piece.control(), p)) {
+            let within = piece.control().iter().all(|q| q.distance(p) <= near);
+            if !within && let Ok((first, second)) = piece.split_at(middle) {
+                ahead.extend([second, first]);
+                continue;
+            }
+            match by.last_mut() {
+                Some(last) if !left => last.1 = hi,
+                _ => by.push((lo, hi)),
+            }
+            left = false;
+        } else {
+            left |= [lo, middle, hi]
+                .iter()
+                .any(|&t| n.eval(t).distance(p) > near);
         }
     }
-    found
+    let whole = Curve3::Nurbs(std::sync::Arc::clone(n));
+    by.into_iter()
+        .filter_map(|(lo, hi)| {
+            let found = geom::NearestOn::over(&whole, (lo, hi)).nearest(
+                crate::build::included(p),
+                None,
+                file.band().zero() / 64.0,
+                &mut crate::stand_off::tubes(),
+            );
+            let foot = n.project_from_seed(p, found.t);
+            let foot = geom_brep::stopped_foot::foot_on(foot, file.band(), Reading::SplineFoot);
+            let at = foot.map_or(found.t, |foot| foot.iterate().t);
+            let at = if (lo..=hi).contains(&at) { at } else { found.t };
+            at_p(found.upper).then_some(Pass {
+                at,
+                off: found.upper,
+                over: (lo, hi),
+            })
+        })
+        .collect()
+}
+
+/// How far `p` stands off the box of `points`, which no point of their hull is
+/// nearer than.
+fn box_gap(points: &[Point3<f64>], p: Point3<f64>) -> f64 {
+    let p = p.to_array();
+    let off = |k: usize| {
+        let along = points.iter().map(|q| q.to_array()[k] - p[k]);
+        let (least, most) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x), hi.max(x))
+        });
+        least.max(-most).max(0.0)
+    };
+    geom_core::Vec3::new(off(0), off(1), off(2)).norm()
+}
+
+/// **Where an edge's vertex may stand on its curve**: each of its `passes`, or
+/// `t` alone, where the curve passes it once or `t` is the vertex's `own` end of
+/// the domain. The two ends of a closed curve's domain, `seam`, are one place,
+/// and a pass through it is counted once.
+fn choices(passes: &[Pass], t: f64, (own, seam): (f64, Option<(f64, f64)>)) -> Vec<Pass> {
+    let passes = match (seam, passes) {
+        (Some((lo, hi)), [rest @ .., last])
+            if rest.first().is_some_and(|first| first.over.0 <= lo) && last.over.1 >= hi =>
+        {
+            rest
+        }
+        _ => passes,
+    };
+    if passes.len() < 2 || t.to_bits() == own.to_bits() {
+        return vec![Pass {
+            at: t,
+            off: 0.0,
+            over: (t, t),
+        }];
+    }
+    passes.to_vec()
+}
+
+/// **The one run from a pass of `from` to another of `to`** ([`choices`]), or
+/// `None` where none runs forward. An edge of a curve that `loops` may run on
+/// through its start, so there every pair is a run.
+///
+/// # Errors
+///
+/// Where more than one run is left: whether it is the start that has more than
+/// one pass among them, and how far its vertex stands off the second nearest.
+fn one_run(from: &[Pass], to: &[Pass], loops: bool) -> Result<Option<(f64, f64)>, (bool, f64)> {
+    let runs = |a: &Pass, b: &Pass| loops || (a.at < b.at && a.over.1 < b.at);
+    let starts = from.iter().filter(|a| to.iter().any(|b| runs(a, b)));
+    let ends = to.iter().filter(|b| from.iter().any(|a| runs(a, b)));
+    let mut of = [starts.collect::<Vec<_>>(), ends.collect()];
+    for (of_start, places) in [true, false].into_iter().zip(&mut of) {
+        places.sort_by(|a, b| a.off.total_cmp(&b.off));
+        if let Some(second) = places.get(1) {
+            return Err((of_start, second.off));
+        }
+    }
+    let [starts, ends] = of;
+    Ok(starts.first().zip(ends.first()).map(|(a, b)| (a.at, b.at)))
 }
 
 /// The parameter of `p`'s nearest point on `n`, refused where `p` stands
@@ -372,24 +491,123 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Point3, Vec3};
 
-    /// **A pass between two stops of the walk is one pass**, where both are as
-    /// near to the point.
+    /// The cubic Bézier curve of `control`, over the domain `[0, 1]`, that climbs
+    /// by `climb` along `z` as it goes.
+    fn bezier(control: [(f64, f64); 4], climb: f64) -> std::sync::Arc<geom::NurbsCurve3<f64>> {
+        let knots = [[0.0; 4], [1.0; 4]].concat();
+        let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+        let heights = [0.0, 1.0, 2.0, 3.0].map(|k| climb * k / 3.0);
+        let control = control.into_iter().zip(heights);
+        let control = control.map(|((x, y), z)| Point3::new(x, y, z)).collect();
+        let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+        std::sync::Arc::new(net)
+    }
+
+    /// Which vertex [`spline_trim`] refuses for standing on two passes, and how
+    /// far off the second it stands.
+    fn on_two_passes(
+        n: &std::sync::Arc<geom::NurbsCurve3<f64>>,
+        ends: [(u64, Point3<f64>); 2],
+    ) -> (u64, f64) {
+        match spline_trim(9, n, ends, FileBand::test(1e-6)) {
+            Err(StepImportError::Interpretation {
+                id,
+                refusal:
+                    Refusal::Touching {
+                        reading: Reading::VertexToOtherPass,
+                        gap,
+                        ..
+                    },
+                ..
+            }) => (id, gap),
+            other => panic!("a vertex on two passes: {other:?}"),
+        }
+    }
+
+    /// A curve that comes back over itself once, `climb` being how far it climbs
+    /// over its whole length, and the parameters `a` and `1 - a` where it does.
+    fn looped(climb: f64) -> (std::sync::Arc<geom::NurbsCurve3<f64>>, f64) {
+        let control = [(0.0, 0.0), (3.0, 2.0), (-2.0, 2.0), (1.0, 0.0)];
+        let n = bezier(control, climb);
+        // The curve is its own mirror image about its middle.
+        let apart = |t: f64| n.eval(1.0 - t).x - n.eval(t).x;
+        let (mut lo, mut hi) = (0.01, 0.49);
+        for _ in 0..100 {
+            let middle = geom::mid_param(lo, hi);
+            if apart(middle) * apart(lo) > 0.0 {
+                lo = middle;
+            } else {
+                hi = middle;
+            }
+        }
+        (n, lo)
+    }
+
+    /// **A vertex where the curve crosses itself is on two passes of it**, and
+    /// refuses where the edge could run from or to either. Where the other end
+    /// leaves one run, the edge is that run: the loop itself, between two
+    /// vertices at the crossing, or a part of it that ends there.
     #[test]
-    fn a_pass_between_two_stops_is_named_once() {
-        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-        let ends = [0.0, 1.0].map(|x| Point3::new(x, 0.0, 0.0));
-        let line = geom::NurbsCurve3::new(knots, ends.to_vec(), vec![1.0; 2]).unwrap();
-        let whole = Curve3::Nurbs(std::sync::Arc::new(line.clone()));
-        let walk = crate::chart::walk(&whole, line.domain());
-        let [a, b] = [walk[1], walk[2]];
-        let middle = geom::mid_param(a, b);
-        let p = line.eval(middle);
-        assert_eq!(line.eval(a).distance(p), line.eval(b).distance(p));
-        let found = super::passes(&line, p, FileBand::test(1e-9));
-        assert!(
-            matches!(found[..], [t] if (t - middle).abs() < 1e-9),
-            "{found:?}"
-        );
+    fn a_vertex_at_a_crossing_refuses_unless_one_run_is_left() {
+        let (n, a) = looped(0.0);
+        let b = 1.0 - a;
+        assert!(n.eval(a).distance(n.eval(b)) < 1e-12 && n.eval(a).distance(n.eval(0.5)) > 0.1);
+        for (from, to) in [(a, b), (0.45, b), (a, 0.55)] {
+            let ends = [(1, n.eval(from)), (2, n.eval(to))];
+            let got = spline_trim(9, &n, ends, FileBand::test(1e-6)).unwrap().trim;
+            let off = (got.0 - from).abs().max((got.1 - to).abs());
+            assert!(off < 1e-7, "{from} to {to}: {got:?}");
+        }
+        // Each of these could take the loop in too, or leave it out.
+        for (from, to, on) in [(0.1 * a, a, 2), (b, 1.0 - 0.1 * a, 1)] {
+            let (vertex, gap) = on_two_passes(&n, [(1, n.eval(from)), (2, n.eval(to))]);
+            assert_eq!(vertex, on);
+            assert!(gap < 1e-9, "{gap}");
+        }
+    }
+
+    /// **A vertex within the band of two passes that run by each other refuses**,
+    /// though it stands on one of them as printed. Where the other is past the
+    /// band the vertex is on the one.
+    #[test]
+    fn a_vertex_in_the_band_of_a_second_pass_refuses() {
+        for (apart, refuses) in [(5e-7, true), (5e-6, false)] {
+            let (_, a) = looped(0.0);
+            let (n, _) = looped(apart / (1.0 - 2.0 * a));
+            let ends = [(1, n.eval(0.1 * a)), (2, n.eval(a))];
+            if refuses {
+                let (vertex, gap) = on_two_passes(&n, ends);
+                assert_eq!(vertex, 2);
+                assert!((gap - apart).abs() < 1e-8, "{gap}");
+            } else {
+                let got = spline_trim(9, &n, ends, FileBand::test(1e-6)).unwrap().trim;
+                assert!((got.1 - a).abs() < 1e-7, "{got:?}");
+            }
+        }
+    }
+
+    /// **A cusp is one pass of a vertex at it**, and so is the start of a closed
+    /// curve, whose two ends are one place.
+    #[test]
+    fn a_cusp_and_a_closed_curves_start_are_one_pass() {
+        let file = FileBand::test(1e-6);
+        let cusp = bezier([(0.0, 0.0), (1.0, 1.0), (0.0, 1.0), (1.0, 0.0)], 0.0);
+        assert!(cusp.deriv(0.5).norm() < 1e-12, "a cusp");
+        for (from, to) in [(0.5, 1.0), (0.0, 0.5), (0.5, 0.8)] {
+            let ends = [(1, cusp.eval(from)), (2, cusp.eval(to))];
+            let got = spline_trim(9, &cusp, ends, file).unwrap().trim;
+            // A point at the cusp is within ε of it for a stretch of its root.
+            let off = (got.0 - from).abs().max((got.1 - to).abs());
+            assert!(off < 2e-3, "{from} to {to}: {got:?}");
+        }
+        let ring = arc(true);
+        for off in [0.0, 1e-7, 9e-7, 1.1e-6, 3e-6] {
+            for (from, to) in [(off, 1.5), (4.0 - off, 1.5), (1.5, off), (1.5, 4.0 - off)] {
+                let ends = [(1, ring.eval(from)), (2, ring.eval(to))];
+                let got = spline_trim(9, &ring, ends, file);
+                assert!(got.is_ok(), "{from} to {to}: {got:?}");
+            }
+        }
     }
 
     /// **A whole turn or more is told from a curve that goes over itself.**
@@ -425,7 +643,8 @@ mod tests {
             (&ring, (0.0, 7.0), false, (0.0, 3.0)),
             (&ring, (3.0, 1.0), false, (3.0, 5.0)),
         ] {
-            let ends = (carrier.eval(from), carrier.eval(to), closed);
+            let end = if closed { 1 } else { 2 };
+            let ends = [(1, carrier.eval(from)), (end, carrier.eval(to))];
             let got = spline_trim(1, carrier, ends, file).unwrap();
             let off = |turn: f64| {
                 let by = |got: f64, want: f64| (got - want - turn).abs();
@@ -548,7 +767,7 @@ mod tests {
     fn a_spline_edge_covers_the_part_its_vertices_stand_on() {
         let n = arc(false);
         for (t0, t1) in [(0.0, 1.0), (0.25, 0.75), (0.0, 0.5), (0.5, 1.0)] {
-            let ends = (n.eval(t0), n.eval(t1), false);
+            let ends = [(1, n.eval(t0)), (2, n.eval(t1))];
             let (a, b) = spline_trim(1, &n, ends, file()).unwrap().trim;
             assert!(
                 (a - t0).abs() < 1e-8 && (b - t1).abs() < 1e-8,
@@ -559,7 +778,7 @@ mod tests {
         }
         // A vertex at the end at the file's band is the end, though a point
         // further in is nearer to it.
-        let ends = (n.eval(3e-7), n.eval(1.0 - 3e-7), false);
+        let ends = [(1, n.eval(3e-7)), (2, n.eval(1.0 - 3e-7))];
         let near = spline_trim(1, &n, ends, file()).unwrap().trim;
         assert_eq!(near, n.domain(), "each vertex half the band off its end");
     }
@@ -574,7 +793,7 @@ mod tests {
     fn a_spline_edge_its_vertices_do_not_place_refuses_typed() {
         let n = arc(false);
         let off = n.eval(0.5) + Vec3::new(0.0, 0.0, 1e-3);
-        match spline_trim(7, &n, (n.eval(0.0), off, false), file()) {
+        match spline_trim(7, &n, [(1, n.eval(0.0)), (2, off)], file()) {
             Err(StepImportError::Interpretation {
                 id: 7,
                 refusal:
@@ -590,14 +809,14 @@ mod tests {
             ),
             other => panic!("a vertex off its curve: {other:?}"),
         }
-        match spline_trim(8, &n, (n.eval(0.75), n.eval(0.25), false), file()) {
+        match spline_trim(8, &n, [(1, n.eval(0.75)), (2, n.eval(0.25))], file()) {
             Err(StepImportError::Topology { id: 8, what }) => {
                 assert!(what.contains("runs against its own curve"), "{what}");
             }
             other => panic!("an edge run backward: {other:?}"),
         }
         let ring = arc(true);
-        let across = spline_trim(9, &ring, (ring.eval(3.5), ring.eval(0.5), false), file());
+        let across = spline_trim(9, &ring, [(1, ring.eval(3.5)), (2, ring.eval(0.5))], file());
         assert_eq!(
             across.unwrap().trim,
             ring.domain(),

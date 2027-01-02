@@ -2,8 +2,9 @@
 id: a-vertex-in-the-band-of-two-passes-of-its-spline-takes-the-nearer
 kind: issue
 title: "import: an edge's vertex within the file's band of two passes of its spline takes the nearer one and says nothing"
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 ---
@@ -43,3 +44,22 @@ two vertices would read as ambiguous.
 A vertex that the file's band places on two passes refuses, naming the vertex
 and ε_in, with rows for a crossing, a hairpin, a cusp (one pass) and a closed
 spline with a vertex beside its start (one pass).
+
+## Closed
+
+`geometry::passes` finds every stretch of the curve at the vertex, by halving the curve
+down to pieces that its control points hold off the vertex or within the band's
+escalation of it. Two stretches are two passes where the curve between leaves the vertex
+by more than that escalation, so a cusp is one, and so is a closed curve's start. A
+vertex at its own end of the domain keeps that end.
+
+The edge runs forward, so where the other vertex leaves one run that run is taken: an
+edge round the loop, between two vertices at the crossing, is read as that loop. Where more are
+left the vertex refuses, as `Touching` under `VertexToOtherPass`. Rows in
+`crates/step-import/src/geometry.rs`: a crossing, two passes side by side, a cusp, and a
+closed curve's start.
+
+**What stays as it was.** An edge on one vertex is the whole of its curve. A hairpin
+whose two sides lie within the band along the whole edge is a curve that goes over
+itself (`runs_again`), and is handed on whole. And a second pass that lies in the band,
+past its zero, is not refused.

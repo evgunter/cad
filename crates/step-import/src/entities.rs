@@ -1808,7 +1808,7 @@ impl Within<'_, '_> {
         let ends = vertices.get(&e.start).zip(vertices.get(&e.end));
         let once = match (&e.carrier, ends) {
             (Curve3::Nurbs(n), Some((&start, &end))) => {
-                let ends = (start, end, e.start == e.end);
+                let ends = [(e.start, start), (e.end, end)];
                 let read = geometry::spline_trim(id, n, ends, self.budget());
                 read.ok().map(|covered| covered.once)
             }
@@ -2483,7 +2483,7 @@ impl Within<'_, '_> {
         let carrier = self.curve(id, curve_id)?;
         let (t0, t1) = match &carrier {
             Curve3::Nurbs(n) if start != end => {
-                geometry::spline_trim(id, n, (p_start, p_end, false), self.budget())?.trim
+                geometry::spline_trim(id, n, [(start, p_start), (end, p_end)], self.budget())?.trim
             }
             _ => geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?,
         };

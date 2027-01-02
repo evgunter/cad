@@ -285,3 +285,88 @@ fn a_printed_curve_off_its_walls_refuses() {
     let refused = read(&pushed).map(|_| ()).unwrap_err();
     assert!(refused.contains("EdgeOnDescription"), "{refused}");
 }
+
+/// Two rods crossing, the [`WIDE`] one about `y` and one of radius `r` at
+/// `degrees` to it, each way they are cut or joined.
+fn of_each_operation(r: f64, degrees: f64) -> Vec<(&'static str, AtRestBody<f64>)> {
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        degrees.to_radians(),
+    );
+    let turn = geom_core::test_support::rigid(&turn, tol());
+    let across = at_rest(&topo::transform_rigid(&rod(r), &turn).unwrap());
+    let wide = rod(WIDE);
+    [
+        ("their union", topo::union(&wide, &across, tol())),
+        (
+            "the wide less the other",
+            topo::subtract(&wide, &across, tol()),
+        ),
+        (
+            "the other less the wide",
+            topo::subtract(&across, &wide, tol()),
+        ),
+        ("what they share", topo::intersect(&wide, &across, tol())),
+    ]
+    .into_iter()
+    .map(|(what, made)| match made.unwrap() {
+        BooleanResult::Body(made) => (what, made.body),
+        other => panic!("{what}: a body, not {other:?}"),
+    })
+    .collect()
+}
+
+/// `native` back from its own export, as many cells as it went out with, and
+/// how many findings the import has of it.
+fn comes_back(what: &str, native: &AtRestBody<f64>) -> usize {
+    let text = exported(native);
+    let (body, findings) = match import_step(&text, &ImportOptions::default(), tol()) {
+        Ok(StepImport::Solid { body, findings, .. }) => (body, findings),
+        Ok(other) => panic!("{what}: one body, not {other:?}"),
+        Err(e) => panic!("{what}: {}", e.render()),
+    };
+    let cells = |b: &Body<f64>| {
+        [
+            b.solids().count(),
+            b.faces().count(),
+            b.edges().count(),
+            b.vertices().count(),
+        ]
+    };
+    assert_eq!(cells(&body), cells(native), "{what}");
+    for finding in &findings {
+        let (a, b) = topo::census_finding_solids(&body, finding).unwrap();
+        assert_ne!(a, b, "{what}: {finding:?}");
+    }
+    findings.len()
+}
+
+/// **Every result of two rods of nearly one radius comes back**, as the
+/// cells it went out with.
+#[test]
+fn every_result_of_rods_of_nearly_one_radius_comes_back() {
+    for r in [0.499, 0.4999] {
+        for (what, native) in of_each_operation(r, 90.0) {
+            let what = format!("{what}, r {r}");
+            assert_eq!(comes_back(&what, &native), 0, "{what}: nothing found");
+        }
+    }
+}
+
+/// **A rod cut by a rod of its own radius comes back as its two pieces.** They
+/// touch at two points, which the file cannot say, so the import reports what
+/// it finds between the two and refuses nothing. The union and what the two
+/// share are one piece each, with nothing to report.
+#[test]
+fn a_rod_cut_by_a_rod_of_its_own_radius_comes_back() {
+    for degrees in [90.0, 45.0] {
+        for (what, native) in of_each_operation(WIDE, degrees) {
+            let what = format!("{what}, at {degrees}");
+            let found = comes_back(&what, &native);
+            let pieces = if what.contains("less") { 2 } else { 1 };
+            assert_eq!(native.solids().count(), pieces, "{what}");
+            assert_eq!(found > 0, pieces == 2, "{what}: {found} found");
+        }
+    }
+}
