@@ -887,21 +887,21 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     WallCostly(crate::patch_bound::TooCostly),
-    /// A screw's wall that several loops bound, as a cut that took a window
-    /// out of it leaves, where they are not shown to be rows and columns that
-    /// bound one region: an outer loop, and holes in it that keep clear of it
-    /// and of each other. The wall is then not measured from its flat section,
-    /// and no other lane reads a net of its degree.
+    /// A screw's wall that several loops bound, where they are not shown to
+    /// be rows and columns that bound one region: an outer loop, and holes in
+    /// it that keep clear of it and of each other. The wall is then not
+    /// measured from its flat section, and no other lane reads a net of its
+    /// degree. No cut is known that leaves one.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     ScrewWallHoled,
 }
 
 impl PropsError {
-    /// What [`Self::ScrewWallHoled`] says, and the way through it names.
+    /// What [`Self::ScrewWallHoled`] says, and how it ends.
     pub const SCREW_WALL_HOLED: (&'static str, &'static str) = (
-        "a cut left a hole in a screw's wall, and the kernel cannot measure what is left of the wall",
-        "Recourse: run the cut on past an end of the screw, so that the hole opens there",
+        "a screw's wall has a hole in it, and its edges are not shown to bound one region",
+        geom_core::NOT_YET_ENDING,
     );
 }
 

@@ -1311,7 +1311,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
         _ => None,
     };
     let Some(patch) = patch else {
-        if let Some((screw, turn)) = stepped_wall(body, (surface, payload), loops, centre)? {
+        if let Some((screw, turn)) = screw_wall(body, (surface, payload), loops, centre)? {
             return Ok(screw
                 .rounds::<T>(band, accept)?
                 .map_bounds(|b| FaceCutBounds {
@@ -1379,7 +1379,7 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
         )?;
         (read, patch.turn)
     } else if let Some((screw, turn)) =
-        stepped_wall(body, (surface, payload), core::slice::from_ref(one), centre)?
+        screw_wall(body, (surface, payload), core::slice::from_ref(one), centre)?
     {
         (screw.cells(), turn)
     } else {
@@ -1472,14 +1472,15 @@ impl<T: Decide + Bounds + CertifiedEnclosure> IsoWalk<T> {
     }
 }
 
-/// [`IsoWalk`] of a face's outer loop; `None` where a net image (fitted or
-/// general) bounds it, or it passes the seam of its closed chart.
+/// [`IsoWalk`] of the loop `edges`, `hes` its half-edges: a face's outer loop
+/// or a ring. `None` where a net image (fitted or general) bounds it, or it
+/// passes the seam of its closed chart.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 fn iso_walk<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
-    outer: &[LoopEdge<T>],
+    edges: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
 ) -> Result<Option<IsoWalk<T>>, PropsError> {
     if hes
@@ -1492,7 +1493,7 @@ fn iso_walk<T: Decide + Bounds + CertifiedEnclosure>(
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
     let mut strips = 0.0f64;
     let mut perimeter = 0.0f64;
-    for (le, he) in outer.iter().zip(hes) {
+    for (le, he) in edges.iter().zip(hes) {
         let cache = body.pcurve(*he).ok_or(PropsError::QuadratureUnsupported {
             what: "NURBS face half-edge carries no stored pcurve cache — the \
                        loft assembly mints them; a body that lost its caches must \
@@ -1572,7 +1573,7 @@ fn iso_walk<T: Decide + Bounds + CertifiedEnclosure>(
 /// edges stray from those lines is the pads' to hold, of every loop.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-fn stepped_wall<T: Decide + Bounds + CertifiedEnclosure>(
+fn screw_wall<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
     loops: &[super::FlatLoop<T>],
@@ -1598,7 +1599,7 @@ fn stepped_wall<T: Decide + Bounds + CertifiedEnclosure>(
     let parts: Vec<_> = (parts.iter())
         .map(|&(taken, rect)| (taken, rect.corners()))
         .collect();
-    let patch = quad::ScrewPatch::stepped(&net, &parts, perimeter.mag(), defect.mag(), centre);
+    let patch = quad::ScrewPatch::of_parts(&net, &parts, perimeter.mag(), defect.mag(), centre);
     Ok(patch.map(|p| (p, turn)))
 }
 
@@ -1719,14 +1720,13 @@ fn region_parts(loops: &[Vec<Side>]) -> Option<(Vec<(bool, ChartRect)>, Turn)> {
     if holes().any(|of| holes().any(|inner| inner != of && holds(of, inner))) {
         return None;
     }
-    let (_, turn) = lowest_row(&loops[outer])?;
+    // The outer loop's lowest row is below every hole.
+    let (base, turn) = lowest_row(&loops[outer])?;
     for hole in holes() {
         if lowest_row(&loops[hole])?.1 == turn {
             return None;
         }
     }
-    // The outer loop's lowest row is below every hole.
-    let (base, _) = lowest_row(&loops[outer])?;
     let with = match turn {
         Turn::CounterClockwise => Way::WithChannel,
         Turn::Clockwise => Way::AgainstChannel,
@@ -4944,6 +4944,161 @@ mod region_parts_rows {
             }
         }
         assert!(region_parts(&[]).is_none());
+    }
+
+    /// A loop's corners on the lattice that the drawn loops stand on.
+    type Steps = Vec<(usize, usize)>;
+    /// How many cells of the lattice are in a row, and in a column.
+    const CELLS: usize = 5;
+
+    /// What `loops` bound, read cell by cell and with nothing of
+    /// [`region_parts`]: how many cells, and the way the loops run round
+    /// them. `None` where the boundary passes one lattice point twice, a cell
+    /// is wound other than once or not at all, or the cells wound fall apart.
+    fn by_cells(loops: &[Steps]) -> Option<(usize, Turn)> {
+        let mut passed = [[false; CELLS + 1]; CELLS + 1];
+        let mut wound = [[0_i32; CELLS]; CELLS];
+        for corners in loops {
+            for (k, &(mut u, mut v)) in corners.iter().enumerate() {
+                let to = corners[(k + 1) % corners.len()];
+                while (u, v) != to {
+                    if core::mem::replace(&mut passed[u][v], true) {
+                        return None;
+                    }
+                    let (was, by) = (v, to.1.cmp(&v) as i32);
+                    u = u.saturating_add_signed(to.0.cmp(&u) as isize);
+                    v = v.saturating_add_signed(by as isize);
+                    // A step up has the cells before it on its left.
+                    if by != 0 {
+                        for column in &mut wound[..u] {
+                            column[was.min(v)] += by;
+                        }
+                    }
+                }
+            }
+        }
+        let cells = || (0..CELLS).flat_map(|u| (0..CELLS).map(move |v| (u, v)));
+        let first = cells().find(|&(u, v)| wound[u][v] != 0)?;
+        let way = wound[first.0][first.1];
+        let count = cells().filter(|&(u, v)| wound[u][v] != 0).count();
+        if way.abs() != 1 || cells().any(|(u, v)| ![0, way].contains(&wound[u][v])) {
+            return None;
+        }
+        let (mut open, mut met) = (vec![first], 0);
+        wound[first.0][first.1] = 0;
+        while let Some((u, v)) = open.pop() {
+            met += 1;
+            let beside = [
+                (u + 1, v),
+                (u.wrapping_sub(1), v),
+                (u, v + 1),
+                (u, v.wrapping_sub(1)),
+            ];
+            for (u, v) in beside {
+                if u < CELLS && v < CELLS && wound[u][v] != 0 {
+                    wound[u][v] = 0;
+                    open.push((u, v));
+                }
+            }
+        }
+        let turn = if way > 0 {
+            Turn::CounterClockwise
+        } else {
+            Turn::Clockwise
+        };
+        (met == count).then_some((count, turn))
+    }
+
+    /// The boundary of `cells`, each loop with them on its left. Where four
+    /// cells meet at a point and two are in, a loop takes either way on.
+    fn bounds(cells: [[bool; CELLS]; CELLS], draws: &mut test_utils::fuzz::Rng) -> Vec<Steps> {
+        let held = |u: usize, v: usize| u < CELLS && v < CELLS && cells[u][v];
+        let mut steps: std::collections::BTreeMap<(usize, usize), Steps> = Default::default();
+        for (u, v) in (0..CELLS).flat_map(|u| (0..CELLS).map(move |v| (u, v))) {
+            if !held(u, v) {
+                continue;
+            }
+            for (open, from, to) in [
+                (!held(u, v.wrapping_sub(1)), (u, v), (u + 1, v)),
+                (!held(u + 1, v), (u + 1, v), (u + 1, v + 1)),
+                (!held(u, v + 1), (u + 1, v + 1), (u, v + 1)),
+                (!held(u.wrapping_sub(1), v), (u, v + 1), (u, v)),
+            ] {
+                if open {
+                    steps.entry(from).or_default().push(to);
+                }
+            }
+        }
+        let mut loops = Vec::new();
+        while let Some((&from, _)) = steps.iter().find(|(_, to)| !to.is_empty()) {
+            let (mut at, mut path) = (from, Vec::new());
+            loop {
+                path.push(at);
+                let on = steps.get_mut(&at).expect("a boundary goes on");
+                at = on.swap_remove(draws.below(on.len()));
+                if at == from {
+                    break;
+                }
+            }
+            let n = path.len();
+            let turns = |&k: &usize| {
+                let (a, b) = (path[(k + n - 1) % n], path[(k + 1) % n]);
+                a.0 != b.0 && a.1 != b.1
+            };
+            loops.push((0..n).filter(turns).map(|k| path[k]).collect());
+        }
+        loops
+    }
+
+    /// **The parts are what the cells say, and there are none where the cells
+    /// say that the loops bound no one region**: the boundary of drawn cells,
+    /// as it is or with a loop left out, turned round or set down beside it.
+    ///
+    /// *Red where* a loop's corner over another's, a hole beside a hole or a
+    /// notch that runs round one is read wrong: the fixed shapes above are few.
+    #[test]
+    fn drawn_loops_are_summed_as_their_cells_are_counted() {
+        let mut draws = test_utils::fuzz::start("region_parts_rows::drawn_loops");
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let full = draws.below(4) + 2;
+            let cells = core::array::from_fn(|_| core::array::from_fn(|_| draws.below(6) < full));
+            let mut loops = bounds(cells, &mut draws);
+            if loops.is_empty() {
+                continue;
+            }
+            let (one, other) = (draws.below(loops.len()), draws.below(loops.len()));
+            loops.swap(one, other);
+            match draws.below(6) {
+                0 => drop(loops.swap_remove(one)),
+                1 => loops[one].reverse(),
+                2 => loops.iter_mut().for_each(|corners| corners.reverse()),
+                3 => {
+                    let mut ends = || {
+                        let lo = draws.below(CELLS);
+                        (lo, lo + 1 + draws.below(CELLS - lo))
+                    };
+                    let (u, v) = (ends(), ends());
+                    let mut beside = vec![(u.0, v.0), (u.1, v.0), (u.1, v.1), (u.0, v.1)];
+                    if draws.below(2) == 0 {
+                        beside.reverse();
+                    }
+                    loops.push(beside);
+                }
+                _ => {}
+            }
+            #[allow(clippy::cast_precision_loss)] // a few cells
+            let corners: Vec<Corners> = (loops.iter())
+                .map(|steps| steps.iter().map(|&(u, v)| (u as f64, v as f64)).collect())
+                .collect();
+            #[allow(clippy::cast_precision_loss)]
+            let want = by_cells(&loops).map(|(count, turn)| (count as f64, turn));
+            assert_eq!(
+                summed(&corners),
+                want,
+                "{loops:?} {}",
+                test_utils::fuzz::replay()
+            );
+        }
     }
 }
 

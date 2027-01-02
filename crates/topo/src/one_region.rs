@@ -26,9 +26,14 @@
 //!   of which is placed refuses as undecided where a reading was in band
 //!   ([`ValidationError::CycleSideUndecided`], D4 ¶1), and is exempt
 //!   otherwise.
-//! - **A spline face** is read whole, and by no door: by the proof its
-//!   volume rests on ([`crate::spline_trim::loops::loops_bound_a_region`]), so the
-//!   two never differ. It shows the loops wound apart, every two of them
+//! - **A spline face** is read whole, and by no door
+//!   ([`crate::spline_trim::loops::loops_bound_a_region`]). The volume of a
+//!   trimmed spline face rests on the same proof, so there the two never
+//!   differ. A screw's wall of rows and columns is measured by a proof of its
+//!   own (`quad_lane`'s `region_parts`), which finds the outline by what holds
+//!   what and asks nothing of the band: a wall whose outline is recorded as a
+//!   ring, or two of whose loops stand within the band, has a volume and is
+//!   refused here. This proof shows the loops wound apart, every two of them
 //!   apart along their whole length, and every ring in the outer loop and
 //!   in no other ring, and names the first that is not shown. Loops not
 //!   shown apart need not cross
@@ -151,8 +156,8 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
 }
 
 /// **A spline face's loops, where they do not bound one region of it**:
-/// the finding of [`crate::spline_trim::loops::loops_bound_a_region`], the
-/// proof the face's volume rests on too, so the two never differ. `None`
+/// the finding of [`crate::spline_trim::loops::loops_bound_a_region`], whose
+/// relation to the face's volume the module docs say. `None`
 /// where they do, where the face has no reading to ask (the module docs),
 /// and where `found` holds the pair's contact already.
 fn spline_region_error<T: Decide>(
@@ -224,6 +229,17 @@ fn loops_finding<T: Decide>(
                 .map_or(unread(ring), |source| sides(ring, outer, source)),
         ),
         L::Unplaced(P::Shifts { ring } | P::Copies { ring }) => (Some([outer, ring]), unread(ring)),
+        // Nothing here rests on the volume, which a screw's wall has with no
+        // such reading. Check 6 (`chart_side`) reads the same lifts and the
+        // same chains, of every loop, and refuses the face for one that does
+        // not lift, and for each gap of a chart or a chain but two. (A loop
+        // that winds the chart it may read: that wall has no volume either,
+        // `trim_sides`.) `Pending`, a surface or a curve not there yet, is
+        // check 1's.
+        // `NoCells` is asked by it only to close a joint: the chart of a
+        // trimmed face has its volume refused for it, and a screw's wall is
+        // never without cells, its net being read as its screw's only at one
+        // degree, on simple knots and under one weight (`ScrewNet::read`).
         L::Unplaced(
             P::Gap(_)
             | P::OuterOpen { .. }
