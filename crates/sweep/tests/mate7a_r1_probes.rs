@@ -514,7 +514,7 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
         section.tangency().is_none() && section.counted().is_some_and(|c| !c.is_empty()),
         "a transverse gap, its components listed"
     );
-    let got = geom_brep::torus_torus_ssi(&stem, &arch, section.pose().domain(), band);
+    let got = geom_brep::torus_torus_ssi(&stem, &arch, band);
     assert!(
         matches!(&got, Err(geom_brep::SsiError::CellBudget { .. })),
         "the door's stop on the lily's pair: {:?}",

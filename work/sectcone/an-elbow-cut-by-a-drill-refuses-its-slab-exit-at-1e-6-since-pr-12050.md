@@ -2,10 +2,13 @@
 id: an-elbow-cut-by-a-drill-refuses-its-slab-exit-at-1e-6-since-pr-12050
 kind: issue
 title: At ε 1e-6 an elbow cut across its joint by a drill refuses its section's slab exit, since PR 12050
-status: open
+status: closed
 opened: 2026-12-30
 priority: P2
 cost: M
+closed: 2027-01-02
+pr: 12424
+branch: importgate/region-bounds-the-search
 ---
 
 
@@ -36,3 +39,9 @@ Read whether this pair's own region should end there, or the exit be read agains
 another of its edges, so the elbow cuts at 1e-6 as at the other ε. A fix takes the
 pin out. Pinned at 1e-6 from
 `work/green/main-red-fifty-six-new-nightly-rows-and-the-teapot-at-ea04d42367.md`.
+
+## Closed
+
+With PR 12424 a march ends where its curve crosses the region's sphere, and decides
+no margin there, so the elbow is cut and drilled at 1e-6 as at the other ε. The
+pin is out.

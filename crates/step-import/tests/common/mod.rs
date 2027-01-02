@@ -159,8 +159,7 @@ pub fn own_import_options() -> step_import::ImportOptions {
 }
 
 /// `body` written to STEP and read back. `None` at a coarse ε where the
-/// import cannot tell an edge's end from a step of its section's march, or
-/// how a short edge's section runs beside its end
+/// import cannot tell how a short edge's section runs beside its end
 /// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
 pub fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     let tol = Tol::witness();
@@ -171,11 +170,7 @@ pub fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>>
         Ok(other) => panic!("{label}: no solid, {other:?}"),
         Err(e) => {
             let said = e.render();
-            let undecided = [
-                "has gone past the edge's own end is undecided",
-                "how the edge's two surfaces meet is undecided",
-            ];
-            let undecided = undecided.iter().any(|words| said.contains(words));
+            let undecided = said.contains("how the edge's two surfaces meet is undecided");
             assert!(
                 undecided && tol.eps() > 1e-7,
                 "{label}: it reads back, got {said}"

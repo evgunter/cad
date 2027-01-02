@@ -2,8 +2,9 @@
 id: ssi-r3-slab-is-not-geometry
 kind: issue
 title: ssi: the ℝ³ lane ends an open branch at the caller's slab, which is not geometry, so slab-face flushes and slab-corner touches are artefacts of the box
-status: dispatched
+status: closed
 opened: 2026-10-02
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: ssi/region-bounds-the-search
@@ -103,3 +104,22 @@ ends there, on a spline's rectangle, or at a node. So no door takes a box
 from its caller. What is left is a build: the domain is derived from the
 pose and the region, a pair whose ball holds its section can meet no
 boundary at all, and C3's *Not yet* on the caller's box goes with it.
+
+## Closed, 2026-12-26
+
+No door in space takes a box. A search reads the ball its pose gives
+(`PairPose::ball`), and `ssi/march.rs` has one exit per case:
+
+- `HeldExit`, for a pair whose own ball holds its section. It has no
+  boundary to meet, so its branches cannot end `Cut` by type.
+- `BallExit`, for a pair the operation's region cuts (cylinder ×
+  cylinder, cone × cylinder, cone × cone).
+
+`SlabExit`, `SlabEnd`, `TraceUnresolved`, `PairPose::domain` and the
+carry's desync on a branch that met the box are gone. The cube a search
+divides into cells is still there, a hundredth of the radius outside the
+ball, and ends no branch. The final chord reads `ends::close_at`.
+
+No production path could meet the box before: the section value marched
+over a cube outside its pose's ball. The public doors could, and only
+tests called them.
