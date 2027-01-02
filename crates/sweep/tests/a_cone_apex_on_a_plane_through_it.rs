@@ -829,3 +829,149 @@ fn a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form() {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(non_snake_case)]
+mod lane_mut {
+    #[test]
+    fn mut__none__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__none__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall()
+    {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__apex_regardless__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__apex_regardless__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__march_no_window__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__march_no_window__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__window_both_ends__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__window_both_ends__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__near_halved__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__near_halved__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__hi_dropped__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__hi_dropped__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__lo_dropped__a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
+    }
+    #[test]
+    fn mut__lo_dropped__a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
+    }
+}

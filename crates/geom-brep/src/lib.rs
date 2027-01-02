@@ -481,3 +481,17 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+/// Lane probe switch (PR 12227 fix pass): never merged.
+#[doc(hidden)]
+pub fn lane_mutant(name: &str) -> bool {
+    LANE.lock().is_ok_and(|v| v.split(',').any(|m| m == name))
+}
+static LANE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+/// Lane probe switch's setter: never merged.
+#[doc(hidden)]
+pub fn set_lane_mutant(names: &str) {
+    if let Ok(mut v) = LANE.lock() {
+        *v = names.to_owned();
+    }
+}

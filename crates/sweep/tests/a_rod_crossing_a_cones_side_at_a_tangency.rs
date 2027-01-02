@@ -1190,3 +1190,79 @@ fn a_ball_on_the_cones_axis_builds_in_every_order() {
     };
     every_order("the coaxial ball", &pose, &|_, _| Want::Builds, tol);
 }
+
+#[cfg(test)]
+#[allow(non_snake_case)]
+mod lane_mut {
+    #[test]
+    fn mut__none__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band()
+    {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__apex_regardless__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__march_no_window__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__window_both_ends__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__near_halved__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__hi_dropped__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+    #[test]
+    fn mut__lo_dropped__a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
+    }
+}

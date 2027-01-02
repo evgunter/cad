@@ -263,7 +263,8 @@ impl<T: Decide> Over<T> {
         Self {
             ball: reach.ball(),
             domain,
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (matches!(reach, Reach::Region(_)) && !crate::lane_mutant("cover-as-ball"))
+                .then(|| reach.clone()),
         }
     }
 
@@ -273,7 +274,9 @@ impl<T: Decide> Over<T> {
         Self {
             ball,
             domain: ball.into(),
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| matches!(r, Reach::Region(_)) && !crate::lane_mutant("cover-as-ball"))
+                .cloned(),
         }
     }
 
@@ -317,6 +320,24 @@ impl<T: Decide> Over<T> {
     /// as it was before a cover was read. A choice of listing
     /// ([`super::SectionChoice::Listing`]).
     fn excludes_apex(&self, apex: Point3<T>, axis: Vec3<T>, band: Band) -> bool {
+        let outside = || {
+            super::cylinders::placement(super::cylinders::Occupant::point(apex), self.domain, band)
+                == RegionPlacement::Outside
+        };
+        if crate::lane_mutant("apex-regardless") {
+            return self.cover.is_some() && outside();
+        }
+        if crate::lane_mutant("stance-by-nearest") {
+            if outside() {
+                return true;
+            }
+            let Some(Reach::Region(cover)) = &self.cover else {
+                return false;
+            };
+            let near = cover.nearest_from(&geom::cover::Site::Point(apex));
+            return super::SectionChoice::Listing.by_length(near, band)
+                == geom_core::k_stats::Pick::Positive;
+        }
         if self.cover.is_none() {
             return false;
         }
@@ -368,8 +389,19 @@ impl<T: Decide> Over<T> {
     /// refuses its seed there, `SsiError::SeedInNode`).
     fn window(&self, apex: Point3<T>, axis: Vec3<T>, band: Band) -> Option<Window<T>> {
         let [lo, hi] = self.stations(apex, axis, band)?;
-        let applied = |s: Station<T>| (s.apex_past || s.at_apex).then_some(s.at);
-        let (lo, hi) = (applied(lo), applied(hi));
+        let applied = |s: Station<T>| {
+            if crate::lane_mutant("window-both-ends") {
+                return Some(s.at);
+            }
+            if s.apex_past && crate::lane_mutant("near-halved") {
+                return Some(s.at * T::from_f64(0.5));
+            }
+            (s.apex_past || s.at_apex).then_some(s.at)
+        };
+        let (lo, hi) = (
+            applied(lo).filter(|_| !(lo.apex_past && crate::lane_mutant("lo-dropped"))),
+            applied(hi).filter(|_| !(hi.apex_past && crate::lane_mutant("hi-dropped"))),
+        );
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
             dir: axis,
@@ -609,7 +641,9 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: region
+            .window(cone.apex, cone.axis, band)
+            .filter(|_| !crate::lane_mutant("no-window-sweep")),
     }
 }
 
@@ -812,7 +846,15 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, Over::cut(ball, region), band))
+        Some(Self::decide_read(
+            a,
+            b,
+            Over::cut(
+                ball,
+                region.filter(|_| !crate::lane_mutant("cone-sphere-ball")),
+            ),
+            band,
+        ))
     }
 
     fn decide_read(
@@ -878,7 +920,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && !crate::lane_mutant("node-keeps-window") {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -2473,6 +2515,225 @@ mod cover_rows {
                 section.as_ref().is_ok_and(|s| !s.nodes().is_empty()),
                 "{over}: the section builds with its node: {section:?}"
             );
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(non_snake_case)]
+    mod lane_mut {
+        #[test]
+        fn mut__none__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__none__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__none__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__cone_ruled_operation__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("cone-ruled-operation");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__cone_ruled_operation__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("cone-ruled-operation");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__cone_ruled_operation__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node()
+         {
+            crate::set_lane_mutant("cone-ruled-operation");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__cone_sphere_ball__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("cone-sphere-ball");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__cone_sphere_ball__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("cone-sphere-ball");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__cone_sphere_ball__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("cone-sphere-ball");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__cover_as_ball__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("cover-as-ball");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__cover_as_ball__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("cover-as-ball");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__cover_as_ball__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("cover-as-ball");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__apex_regardless__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("apex-regardless");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__apex_regardless__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("apex-regardless");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__apex_regardless__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("apex-regardless");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__no_window_sweep__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("no-window-sweep");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__no_window_sweep__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("no-window-sweep");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__no_window_sweep__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("no-window-sweep");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__march_no_window__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("march-no-window");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__march_no_window__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("march-no-window");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__march_no_window__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("march-no-window");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__coverage_no_window__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("coverage-no-window");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__coverage_no_window__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("coverage-no-window");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__coverage_no_window__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node()
+        {
+            crate::set_lane_mutant("coverage-no-window");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__node_keeps_window__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("node-keeps-window");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__node_keeps_window__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("node-keeps-window");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__node_keeps_window__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node()
+        {
+            crate::set_lane_mutant("node-keeps-window");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__window_both_ends__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("window-both-ends");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__window_both_ends__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("window-both-ends");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__window_both_ends__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("window-both-ends");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__stance_by_nearest__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("stance-by-nearest");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__stance_by_nearest__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("stance-by-nearest");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__stance_by_nearest__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node()
+        {
+            crate::set_lane_mutant("stance-by-nearest");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__near_halved__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("near-halved");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__near_halved__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("near-halved");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__near_halved__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("near-halved");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__hi_dropped__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("hi-dropped");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__hi_dropped__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("hi-dropped");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__hi_dropped__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("hi-dropped");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
+        }
+        #[test]
+        fn mut__lo_dropped__a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
+            crate::set_lane_mutant("lo-dropped");
+            super::a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+        }
+        #[test]
+        fn mut__lo_dropped__an_apex_the_cover_stands_clear_of_is_not_read() {
+            crate::set_lane_mutant("lo-dropped");
+            super::an_apex_the_cover_stands_clear_of_is_not_read();
+        }
+        #[test]
+        fn mut__lo_dropped__a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node() {
+            crate::set_lane_mutant("lo-dropped");
+            super::a_cover_beside_the_apex_whose_window_reaches_it_reads_its_node();
         }
     }
 }
