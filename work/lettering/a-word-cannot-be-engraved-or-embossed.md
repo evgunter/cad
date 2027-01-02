@@ -2,11 +2,12 @@
 id: a-word-cannot-be-engraved-or-embossed
 kind: issue
 title: no text: a word cannot be engraved or embossed from a font
-status: open
+status: parked
 opened: 2026-12-23
 priority: P0
 cost: H
 refs: [a-word-sketched-as-one-profile-refuses-multiple-outer-loops, a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it]
+blocked_on: [a-letter-of-curves-is-drawn-as-its-font-states-it, the-viewer-writes-text-in-a-sketch]
 ---
 
 There is no text verb. A label is made by drawing each letter's outline
