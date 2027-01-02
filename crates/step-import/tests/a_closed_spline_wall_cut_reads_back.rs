@@ -40,7 +40,7 @@ fn round_wall() -> Body<f64> {
 fn reads_back(what: &str, native: &Body<f64>) {
     let native = at_rest(native);
     let text = step_export::step_string(&native, &step_export::StepOptions::default(), tol());
-    let back = match import_step(&text.unwrap(), &ImportOptions::default(), tol()) {
+    let back = match import_step(text.unwrap(), &ImportOptions::default(), tol()) {
         Ok(StepImport::Solid { body, .. }) => at_rest(&body.into_body()),
         Ok(other) => panic!("{what}: one solid: {other:?}"),
         Err(e) => panic!("{what}: {}", e.render()),
@@ -59,20 +59,29 @@ fn reads_back(what: &str, native: &Body<f64>) {
     );
 }
 
+/// The round wall cut by a brick over `x`, whose two sides leave an upright edge
+/// each, reads back.
+fn upright_cut(x: (f64, f64)) {
+    let b = brick(x, (-0.13, 0.17), (0.3, 0.6), tol());
+    let cut = one(topo::intersect(
+        &at_rest(&round_wall()),
+        &at_rest(&b),
+        tol(),
+    ));
+    reads_back("cut upright", &cut);
+}
+
 /// **A plane along the axis of a round spline wall holds two of its rows, and
-/// the edge is the one it is printed on**: a pocket across the wall's seam and
-/// one on its far side, each with two upright edges.
+/// the edge is the one it is printed on**: here on the side away from the seam.
 #[test]
 fn an_upright_cut_of_a_round_spline_wall_reads_back() {
-    for (what, x) in [("far side", (-1.5, -0.5)), ("across the seam", (0.5, 1.5))] {
-        let b = brick(x, (-0.13, 0.17), (0.3, 0.6), tol());
-        let cut = one(topo::intersect(
-            &at_rest(&round_wall()),
-            &at_rest(&b),
-            tol(),
-        ));
-        reads_back(what, &cut);
-    }
+    upright_cut((-1.5, -0.5));
+}
+
+/// The same across the wall's seam.
+#[test]
+fn an_upright_cut_across_a_round_spline_walls_seam_reads_back() {
+    upright_cut((0.5, 1.5));
 }
 
 /// **A level edge ends on a round spline wall's seam from the side that it

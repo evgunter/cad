@@ -43,7 +43,8 @@ defect.
 ## Closed
 
 Both files import, each with its counts and its volume
-(`an_upright_cut_of_a_round_spline_wall_reads_back`). Of several rows that the plane
+(`an_upright_cut_of_a_round_spline_wall_reads_back`, and
+`an_upright_cut_across_a_round_spline_walls_seam_reads_back`). Of several rows that the plane
 holds, `level_row` takes the one shown to pass nearest the edge's middle, by the rule
 that tells the branches of a closed-form section apart (`shown_nearest`), and two as
 near as each other still refuse. A face that is moved onto such a plane reads its
