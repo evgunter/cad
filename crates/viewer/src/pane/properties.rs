@@ -6,7 +6,8 @@
 use eframe::egui;
 use pncad::document::{
     BoundShape, Claim, Dimension, Doc, Evaluation, Formula, FreeVar, HeldNodes, MateRef, Node,
-    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, ThreadName, VarId,
+    VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -24,6 +25,7 @@ use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue, VariableRow};
 use crate::session::{
     NamingEntry, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName,
 };
+use crate::sizes::{LengthEntry, LengthReads, LengthRow, SizeRow, SizeTo, ThreadsOf, ThreadsRow};
 use crate::theme::Theme;
 use crate::tools::{Edited, ToolKind};
 use crate::widgets::{
@@ -78,11 +80,37 @@ const COPIES_LISTED: usize = 4;
 pub(crate) const VARIABLE_EDITED_BELOW: &str =
     "its value is edited on its row in the Variables pane";
 
-/// What the inspector says of a selected table of threads or thread's
-/// size, which no field of the window edits
-/// (`work/newverbs/the-viewer-authors-a-table-of-threads-and-a-size.md`).
-pub(crate) const VARIABLE_EDITED_BY_A_SCRIPT: &str =
-    "no field here edits it, and a script can redefine it";
+/// What the inspector says of a selected table of threads, whose rows the
+/// Variables pane lists and no field of the window edits.
+pub(crate) const TABLE_EDITED_BY_A_SCRIPT: &str =
+    "its threads are listed in the Variables pane, and a script can redefine it";
+
+/// What the door that opens the form for a new thread's size says.
+pub(crate) const NEW_SIZE: &str = "New thread size…";
+
+/// What that form's commit says.
+pub(crate) const NEW_SIZE_COMMIT: &str = "Create size";
+
+/// That form's name field.
+const NEW_SIZE_FIELD: &str = "new_size_name";
+
+/// What a table's rows are folded under.
+pub(crate) const THREADS_OF_A_TABLE: &str = "Its threads";
+
+/// How tall the list of a table's threads opens, in points: the coarse
+/// table whole.
+const SIZES_TALL: f32 = 640.0;
+
+/// A size's choice that is no row of its table.
+pub(crate) const WRITTEN_OUT: &str = "written out";
+
+/// What [`WRITTEN_OUT`] does.
+const WRITTEN_OUT_HOVER: &str =
+    "its diameter and pitch as numbers of its own, which start at the ones it has";
+
+/// Why [`WRITTEN_OUT`] is withheld.
+const WRITTEN_OUT_WAITS: &str =
+    "its table does not have it, so it has no diameter or pitch to write out";
 
 /// What the folded display section is headed.
 pub(crate) const DISPLAY: &str = "Display";
@@ -253,10 +281,7 @@ impl ViewerBehavior<'_> {
                 if standing.live() {
                     let kind = self.session.doc().var(*var).map(pncad::document::Var::kind);
                     ui.weak(match kind {
-                        Some(
-                            pncad::document::VarKind::ThreadTable
-                            | pncad::document::VarKind::ThreadSize,
-                        ) => VARIABLE_EDITED_BY_A_SCRIPT,
+                        Some(pncad::document::VarKind::ThreadTable) => TABLE_EDITED_BY_A_SCRIPT,
                         _ => VARIABLE_EDITED_BELOW,
                     });
                 }
@@ -345,14 +370,238 @@ impl ViewerBehavior<'_> {
         for row in crate::props::source_rows(self.session.doc()) {
             self.source_row_ui(ui, &row);
         }
-        for row in crate::props::threads_rows(self.session.doc()) {
-            let said = format!("{} = {}", crate::nodes::spelled_var(&row.label), row.said);
-            if crate::widgets::message_link(ui, said).clicked() {
-                self.ops
-                    .push(SessionOp::Follow(Selection::Variable(row.var)));
+        // The tables last: one that is open is long, and is never edited.
+        let mut threads = crate::sizes::threads_rows(self.session.doc());
+        threads.sort_by_key(|row| matches!(row.of, ThreadsOf::Table { .. }));
+        for row in threads {
+            ui.scope_builder(row_scope(row.var), |ui| self.threads_row_ui(ui, &row));
+        }
+        if self.drafts.new_variable_open || self.drafts.new_size_open {
+            self.add_variable_ui(ui);
+            self.add_size_ui(ui);
+            return;
+        }
+        // The two doors on one line, so the pane keeps its height.
+        crate::widgets::row(ui, |ui| {
+            if form_door(ui, NEW_VARIABLE, &mut self.drafts.new_variable_open) {
+                crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_VARIABLE_FIELD));
+            }
+            if form_door(ui, NEW_SIZE, &mut self.drafts.new_size_open) {
+                crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_SIZE_FIELD));
+            }
+        });
+    }
+
+    /// **The row of a table of threads or of a size**: its name, which
+    /// selects it, then a table's rows behind a fold, or what a size is
+    /// and can be.
+    fn threads_row_ui(&mut self, ui: &mut egui::Ui, row: &ThreadsRow) {
+        let name = crate::nodes::spelled_var(&row.label);
+        let follow = SessionOp::Follow(Selection::Variable(row.var));
+        match &row.of {
+            ThreadsOf::Table { source, rows } => {
+                if crate::widgets::message_link(ui, format!("{name} = {}", row.said)).clicked() {
+                    self.ops.push(follow);
+                }
+                crate::widgets::fold(ui, THREADS_OF_A_TABLE)
+                    .id_salt(("threads", row.var.full().to_string()))
+                    .show(ui, |ui| {
+                        crate::widgets::message(ui, source.as_str());
+                        for row in rows {
+                            crate::widgets::message(ui, row.said.as_str());
+                        }
+                    });
+            }
+            ThreadsOf::Size(size) => {
+                crate::widgets::row(ui, |ui| {
+                    if crate::widgets::message_link(ui, format!("{name} =")).clicked() {
+                        self.ops.push(follow);
+                    }
+                    self.size_choice_ui(ui, row.var, size);
+                });
+                crate::widgets::message(ui, size.after.as_str());
+                for length in &size.written {
+                    self.size_length_ui(ui, row.var, length);
+                }
             }
         }
-        self.add_variable_ui(ui);
+    }
+
+    /// **What a size is, as a choice**: a row of its table, or
+    /// [`WRITTEN_OUT`], which keeps the lengths it has and gives them
+    /// fields.
+    fn size_choice_ui(&mut self, ui: &mut egui::Ui, var: VarId, size: &SizeRow) {
+        let shown = size.row.as_ref().map_or(WRITTEN_OUT, ThreadName::as_str);
+        let salt = ("size", var.full().to_string());
+        let mut to = None;
+        let combo = crate::widgets::combo(ui, salt, shown, UNIT_PICKER_WIDTH);
+        crate::widgets::tall_list(ui, combo, SIZES_TALL, |ui| {
+            for offered in &size.offered {
+                let held = size.row.as_ref() == Some(&offered.name);
+                if ui.selectable_label(held, offered.said.as_str()).clicked() {
+                    to = Some(SizeTo::Row(offered.name.clone()));
+                }
+            }
+            // A name that its table lacks has no lengths to write out.
+            let has = (size.row.as_ref())
+                .is_none_or(|row| size.offered.iter().any(|offered| offered.name == *row));
+            let option = ui
+                .add_enabled_ui(has, |ui| {
+                    ui.selectable_label(size.row.is_none(), WRITTEN_OUT)
+                })
+                .inner
+                .on_hover_text(WRITTEN_OUT_HOVER)
+                .on_disabled_hover_text(WRITTEN_OUT_WAITS);
+            if option.clicked() {
+                to = Some(SizeTo::WrittenOut);
+            }
+        });
+        if let Some(to) = to {
+            self.ops.push(SessionOp::SetThreadSize { var, to });
+        }
+    }
+
+    /// The field of one length of the size `var`, which is written out,
+    /// and under it why the text that stands in it was refused.
+    fn size_length_ui(&mut self, ui: &mut egui::Ui, var: VarId, length: &LengthRow) {
+        let which = length.which;
+        let entry = move |by| SessionOp::SetThreadSize {
+            var,
+            to: SizeTo::Length { which, by },
+        };
+        let at = EntryField::SizeLength { var, which };
+        if let Some(text) = self.drafts.reenter(&at) {
+            self.ops.push(entry(LengthEntry::Text(text)));
+        }
+        let notation = *self.notation;
+        // A number is dragged as the variable that holds it; a drag over a
+        // formula is refused at the size.
+        let (shown, dragged) = match &length.reads {
+            LengthReads::Number(row) => (variable_showing(row, notation), row.var),
+            LengthReads::Formula(row) => (defined_showing(row, notation), var),
+        };
+        let standing = self.drafts.standing(&at).map(str::to_owned);
+        let mut shown = FieldShowing {
+            name: Some(which.word().to_owned()),
+            unit: shown.writing.unit.map(|unit| unit.symbol()),
+            ..shown
+        };
+        if let Some(text) = &standing {
+            shown = FieldShowing {
+                expression: None,
+                text: Some(text.clone()),
+                source: None,
+                standing: true,
+                ..shown
+            };
+        }
+        let field = crate::widgets::row(ui, |ui| {
+            let room = left_after(ui, &[]);
+            value_field_ops(
+                ui,
+                None,
+                FieldShowing {
+                    room: FieldRoom::Left(room),
+                    ..shown
+                },
+                value_gesture(ValueGestureName::Variable(dragged)),
+                FieldVocabulary {
+                    number: move |value: SlotValue| entry(LengthEntry::Number(value.as_f64())),
+                    text: move |text| entry(LengthEntry::Text(text)),
+                },
+                self.ops,
+            )
+        })
+        .inner;
+        if let Some(text) = standing {
+            let refused = self.session.size_text_refusal(var, which, &text);
+            let refused = refused.map(|refused| standing_words(&refused, Dimension::Length));
+            standing_note(ui, &self.theme, refused);
+            if crate::widgets::escape::take_for_refused_text(
+                ui.ctx(),
+                field.as_ref().map(|field| field.id),
+            ) {
+                self.drafts.release(&at);
+            }
+        }
+    }
+
+    /// **`New thread size…` declares a size** as one
+    /// [`SessionOp::DeclareThreadSize`]: its name, and the row that it is
+    /// of a table the document holds, or of the coarse table, which comes
+    /// with it where the document holds none.
+    fn add_size_ui(&mut self, ui: &mut egui::Ui) {
+        let was_open = self.drafts.new_size_open;
+        if !form_door(ui, NEW_SIZE, &mut self.drafts.new_size_open) {
+            return;
+        }
+        if !was_open {
+            crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_SIZE_FIELD));
+        }
+        let doc = self.session.committed_doc();
+        let tables = crate::sizes::tables_offered(doc);
+        // One of a table that is gone is picked no longer.
+        let offered = |(table, row): &(Option<VarId>, ThreadName)| {
+            let of = tables.iter().find(|offered| offered.table == *table);
+            of.is_some_and(|of| of.rows.iter().any(|offered| offered.name == *row))
+        };
+        self.drafts.new_size_row = self.drafts.new_size_row.take().filter(offered);
+        let entered = crate::widgets::row(ui, |ui| {
+            let field = crate::widgets::door_field(
+                ui,
+                egui::TextEdit::singleline(&mut self.drafts.new_size_name)
+                    .hint_text("name")
+                    .desired_width(90.0),
+                egui::Id::new(NEW_SIZE_FIELD),
+            );
+            let picked = &mut self.drafts.new_size_row;
+            let shown = (picked.as_ref())
+                .map_or("size", |(_, row)| row.as_str())
+                .to_owned();
+            let combo = crate::widgets::combo(ui, "new_size", &shown, UNIT_PICKER_WIDTH);
+            crate::widgets::tall_list(ui, combo, SIZES_TALL, |ui| {
+                for of in &tables {
+                    ui.weak(of.label.as_str());
+                    for row in &of.rows {
+                        let this = Some((of.table, row.name.clone()));
+                        ui.selectable_value(picked, this, row.said.as_str());
+                    }
+                }
+            });
+            crate::widgets::entered(ui, &field)
+        })
+        .inner;
+        let typed = self.drafts.new_size_name.trim();
+        let gate = match VarName::new(typed) {
+            Err(_) if typed.is_empty() => Err(("name the size".to_owned(), Tone::Advisory)),
+            Err(fault) => Err((fault.to_string(), Tone::Actionable)),
+            Ok(name) if doc.var_named(name.as_str()).is_some() => Err((
+                format!("the document already has a variable {name}"),
+                Tone::Actionable,
+            )),
+            Ok(name) => match self.drafts.new_size_row.clone() {
+                Some(row) => Ok((name, row)),
+                None => Err(("pick a size first".to_owned(), Tone::Advisory)),
+            },
+        };
+        if let Err((words, tone)) = &gate {
+            crate::widgets::message_toned(ui, words, &self.theme, *tone);
+        }
+        let closing = commit_row(
+            ui,
+            NEW_SIZE_COMMIT,
+            gate.as_ref().err().map(|(words, _)| words.as_str()),
+            |_| {},
+        );
+        if closing.cancel.clicked() {
+            self.drafts.close_new_size();
+        }
+        if (closing.commit || entered)
+            && let Ok((name, (table, row))) = gate
+        {
+            self.ops
+                .push(SessionOp::DeclareThreadSize { name, table, row });
+        }
     }
 
     /// **What edits `node`**, as one value ([`EditSurface`]): the
@@ -1091,6 +1340,11 @@ impl ViewerBehavior<'_> {
                     }),
                 }
             }
+            EntryField::SizeLength { var, which } => {
+                let expr = doc.var(*var)?.def().size()?.size().written(*which)?;
+                let written = doc.written(expr);
+                Some(formula(&written, Dimension::Length))
+            }
             EntryField::Placed { placement, field } => {
                 let editor = self.placing(*placement)?;
                 match field {
@@ -1147,6 +1401,11 @@ impl ViewerBehavior<'_> {
             }),
             EntryField::Variable(var) => Some(NamingEntry::Variable {
                 var: *var,
+                text: text.clone(),
+            }),
+            EntryField::SizeLength { var, which } => Some(NamingEntry::SizeLength {
+                var: *var,
+                which: *which,
                 text: text.clone(),
             }),
             EntryField::Placed { placement, field } => {

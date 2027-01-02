@@ -198,6 +198,16 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
 - **New variable…** asks for a name and a dimension, and **Create
   variable**, or Enter, then makes it at zero and puts the cursor in its
   value.
+- **A thread's size is a choice among its table's rows**
+  (`docs/DESIGN.md` `[variables.threads]`): `screw = [ M6 ]`, with the
+  diameter and the pitch that it gives. Another row is one step, and what
+  reads `screw.diameter` or `screw.pitch` follows it. **written out** keeps
+  the two lengths and gives each a field, which takes a number or a
+  formula.
+- **New thread size…** asks for a name and a size. In a document with no
+  table of threads the ISO metric coarse one comes with it, in the same
+  step. A table's row opens to its threads and their source, and no field
+  edits them.
 - **A formula that names an undeclared variable is refused, and offers to
   make it.** Taking the offer makes the variable and enters the formula,
   as one undo step. A variable of the field's own dimension starts at
@@ -612,6 +622,7 @@ changes the rule above.
 | `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::drive::drag_rate` | a measurement, run by hand: the pictures that a drag draws, and how long the last one takes |
+| `app::drive::sizes` | tests of a thread's size made and changed through the window |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |

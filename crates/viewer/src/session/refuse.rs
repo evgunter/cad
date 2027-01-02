@@ -1216,6 +1216,9 @@ impl Refusal {
                     | EditError::DefinitionUnknownVarName { .. }
                     | EditError::DefinitionUnresolvedVar { .. }
                     | EditError::DefinitionVarKind { .. }
+                    | EditError::Dimension(
+                        pncad::document::DimensionError::ThreadLengthOther { .. }
+                    )
             ),
             _ => false,
         }

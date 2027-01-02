@@ -30,6 +30,7 @@ use crate::session::author::{PartSelectSpec, PatternRuleSpec};
 use crate::session::range::RangeTarget;
 use crate::session::refuse::Refusal;
 use crate::session::select::{FaceSelection, Hovered, Selection};
+use crate::sizes::SizeTo;
 
 /// **Which save door a [`SessionOp::SaveAnyway`] repeats.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,6 +276,25 @@ pub enum SessionOp {
         var: VarId,
         /// What was typed.
         text: String,
+    },
+    /// **Make a thread's size another row of its table, or write it out**
+    /// (`DocEdit::DefineVar`): one action, and every length that reads the
+    /// size follows it.
+    SetThreadSize {
+        /// The size.
+        var: VarId,
+        /// What it becomes.
+        to: SizeTo,
+    },
+    /// **Declare a thread's size**, a row of a table, and the ISO metric
+    /// coarse table with it where `table` is `None`: one action.
+    DeclareThreadSize {
+        /// The size's name.
+        name: VarName,
+        /// The table, which the document holds.
+        table: Option<VarId>,
+        /// The row.
+        row: pncad::document::ThreadName,
     },
     /// Declare a NEW document variable — the panel's create
     /// affordance, committing exactly one `DocEdit::DeclareVar`.
@@ -1835,6 +1855,15 @@ pub enum NamingEntry {
         /// What was typed.
         text: String,
     },
+    /// A text at a length of a thread's size ([`SessionOp::SetThreadSize`]).
+    SizeLength {
+        /// The size.
+        var: VarId,
+        /// The length typed over.
+        which: pncad::document::ThreadLength,
+        /// What was typed.
+        text: String,
+    },
     /// The placement editor's draft with the text in it
     /// ([`SessionOp::SetBundle`]).
     Bundle {
@@ -1946,6 +1975,8 @@ impl SessionOp {
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
+            | Self::SetThreadSize { .. }
+            | Self::DeclareThreadSize { .. }
             | Self::DeclareVar { .. }
             | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
@@ -2042,6 +2073,8 @@ impl SessionOp {
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
+            | Self::SetThreadSize { .. }
+            | Self::DeclareThreadSize { .. }
             | Self::DeclareVar { .. }
             | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
@@ -2312,6 +2345,8 @@ impl SessionOp {
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
+            | Self::SetThreadSize { .. }
+            | Self::DeclareThreadSize { .. }
             | Self::DeclareVar { .. }
             | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
@@ -2479,6 +2514,8 @@ impl SessionOp {
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
+            | Self::SetThreadSize { .. }
+            | Self::DeclareThreadSize { .. }
             | Self::DeclareVar { .. }
             | Self::DeclareInto { .. }
             | Self::RenameVar { .. }
@@ -2603,6 +2640,8 @@ impl SessionOp {
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
+            | Self::SetThreadSize { .. }
+            | Self::DeclareThreadSize { .. }
             | Self::DeclareVar { .. }
             | Self::DeclareInto { .. }
             | Self::RenameVar { .. }

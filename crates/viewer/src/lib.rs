@@ -124,6 +124,7 @@ pub mod seatclass;
 pub mod seats;
 pub mod session;
 pub mod shelltool;
+pub mod sizes;
 pub mod sketch;
 pub mod spaces;
 pub mod theme;

@@ -90,13 +90,14 @@
 use crate::common;
 use pncad::document::Formula;
 use viewer::session::BooleanSpec;
+use viewer::sizes::SizeTo;
 
 use std::collections::BTreeSet;
 
 use common::len;
 use pncad::document::{
     Dimension, Doc, DocEdit, DocumentId, FreeVar, Node, ProfileProgram, RecipeNodeId, SlotId,
-    VarId, VarName,
+    ThreadName, VarId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{EntityKind, MM, StableName};
@@ -115,7 +116,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 94;
+const OP_COUNT: usize = 96;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -206,6 +207,15 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::SetVariableText {
             var,
             text: "5 mm".to_owned(),
+        },
+        SessionOp::SetThreadSize {
+            var,
+            to: SizeTo::WrittenOut,
+        },
+        SessionOp::DeclareThreadSize {
+            name: param.clone(),
+            table: None,
+            row: ThreadName::new("M6").expect("a name"),
         },
         SessionOp::DeclareVar {
             name: param.clone(),
@@ -688,6 +698,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // and both fenced for `SetVariable`'s reason.
         SessionOp::SetVariableUnit { .. } => (42, false),
         SessionOp::SetVariableText { .. } => (43, false),
+        SessionOp::SetThreadSize { .. } => (94, false),
+        SessionOp::DeclareThreadSize { .. } => (95, false),
         // One more insert door, fenced with every other one: it
         // commits to the history, which is what a drag has to be
         // protected from.
@@ -1270,6 +1282,8 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
+        | SessionOp::SetThreadSize { .. }
+        | SessionOp::DeclareThreadSize { .. }
         | SessionOp::DeclareVar { .. }
         | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
