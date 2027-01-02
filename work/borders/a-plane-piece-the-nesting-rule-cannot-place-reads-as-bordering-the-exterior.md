@@ -19,9 +19,10 @@ recorded it in a ring (`SplitNaming::islands`, filled by
 reach the exterior reading wrongly:
 
 - **An outline the nesting rule cannot place.** `section_loops::nest`
-  counts an enclosure that it cannot decide (an outline edge on a spiric
-  or NURBS carrier, or a reading in the band) as no enclosure. So an
-  island in such a ring has no row, and it reads as bordering the
+  leaves an outline unplaced where it cannot decide whether some ring
+  holds it (an outline edge on a spiric
+  or NURBS carrier, or a reading in the band). So an
+  island beside such a ring has no row, and it reads as bordering the
   exterior. The exterior then divides wherever there are two pieces, so
   the island and every outer piece cite their outer walls. That spelling
   is coarser than the rule's, not another face's, but it renames when

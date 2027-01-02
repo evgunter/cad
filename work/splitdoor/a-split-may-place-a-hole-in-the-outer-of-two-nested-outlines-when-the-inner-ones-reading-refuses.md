@@ -2,8 +2,9 @@
 id: a-split-may-place-a-hole-in-the-outer-of-two-nested-outlines-when-the-inner-ones-reading-refuses
 kind: issue
 title: A split places a hole in the outer of two nested outlines, without a word, where the reading against the inner one is refused
-status: open
+status: closed
 opened: 2027-01-02
+closed: 2027-01-02
 priority: P2
 cost: E
 ---
@@ -32,3 +33,11 @@ must come back in `unplaced`, and today it comes back in `A`'s region.
 
 Done when a hole with any refused reading against an outline that may hold it is
 left unplaced, or its caller refuses by that reading, and the row above holds it.
+
+## Closed (2027-01-02)
+
+Reproduced as the row describes, by a side of `h` in the band of a side of `B`: `h` came back in `A`'s region.
+Now `section_loops::holds` answers that an outline holds the hole, that it does not, or that it is not decided,
+and one outline that is not decided leaves the hole unplaced. A point of the hole decided outside an outline
+still says that it is not held, whatever the rest of the reading left open. Held by
+`a_hole_not_read_against_the_inner_outline_is_not_placed_in_the_outer`.
