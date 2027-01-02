@@ -18,7 +18,7 @@ CAD_FUZZ_SEED=0xafe6f71329bf1561 CAD_FUZZ_EFFORT=8 cargo test -p geom-brep --lib
   a_wild_crossing_is_refused_or_its_bound_holds
 ```
 
-It is red at the default ε. At effort 1 the same seed is green: the case is
+It is red at the default ε, on main at e0adbc45957 too. At effort 1 the same seed is green: the case is
 past the first twelve. 42 runs at other seeds, each of effort 8, were green.
 The review of PR 12440 saw it red once in a full run and did not keep the
 seed, so that may be another case.
