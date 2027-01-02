@@ -123,6 +123,15 @@ fn main() {
         chords.push(TrimChord { a: end(s), b: end(e), piece: Some(piece), forward, env: Interval::from_f64(0.0) });
         chords.push(iso(e, (e.0, 0.0)));
         chords.retain(|c| c.piece.is_some() || !(c.a.0.ends() == c.b.0.ends() && c.a.1.ends() == c.b.1.ends()));
+        // The member that the oracle reads: `RV_MEMBER` 0 low, 1 high, 2 in turn, 3 drawn.
+        let ws0 = ws.clone();
+        if let Some(half) = env("RV_BOXW").map(|x| x.parse::<f64>().unwrap() * (1.0 - 1e-12)) {
+            let which: usize = env("RV_MEMBER").map_or(3, |x| x.parse().unwrap());
+            for i in 0..nu {
+                let k = match which { 0 => -1.0, 1 => 1.0, 2 => if i % 2 == 0 { -1.0 } else { 1.0 }, _ => d.of(-1.0, 1.0) };
+                for j in 0..nv { ws[i * nv + j] = ws0[i * nv + j] * (1.0 + k * half) }
+            }
+        }
         let f = |v: &[f64]| v.iter().map(|x| format!("{:x}", x.to_bits())).collect::<Vec<_>>().join(",");
         let flat = |v: &[(f64, f64)]| f(&v.iter().flat_map(|x| [x.0, x.1]).collect::<Vec<_>>());
         if env("RV_NET").map_or(true, |x| x != "0") {
@@ -130,8 +139,11 @@ fn main() {
         }
         let (ku, kv) = (KnotVector::clamped(ku, p).unwrap(), KnotVector::clamped(kv, q).unwrap());
         let held: Vec<[Interval; 3]> = pts.iter().map(|x| x.map(Interval::from_f64)).collect();
-        let weights: Vec<Interval> = ws.iter().map(|&x| Interval::from_f64(x)).collect();
+        // `RV_BOXW`: weights this wide, which the carrier says stand still along `v`.
+        let half: f64 = env("RV_BOXW").map_or(0.0, |x| x.parse().unwrap());
+        let weights: Vec<Interval> = ws0.iter().map(|&x| if half > 0.0 { Interval::from_bounds(x * (1.0 - half), x * (1.0 + half)) } else { Interval::from_f64(x) }).collect();
         let net = PatchNet::enclosed(&ku, &kv, &held, &weights).unwrap();
+        let net = if half > 0.0 { net.with_constant_weights(geom::ConstantAlong { u: false, v: true }) } else { net };
         let t = std::time::Instant::now();
         let mut rounds = vec![];
         let run = trimmed_patch_face_rounds::<f64>(&net, &[&chords], band, RoundWindow { first: 0, last, budget }, None, &mut |b, _| {

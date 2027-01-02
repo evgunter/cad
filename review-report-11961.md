@@ -192,3 +192,29 @@ panel read at its own `v` can go without.
 run that the body names (52238475742) was cancelled, as the one before it. The PR stands
 at `5377f717ba` now, with main merged in, which brings walls of interval weights to the arcs
 (next section).
+
+### On `5377f717ba`, against main at its merge base `e7f7c1bc3d`
+
+**A wall of interval weights: holds (seen).** Weights 1e-6, 1e-3 and 0.05 of themselves wide, said
+to stand still along `v`, 13 kinds of cut, against the oracle at single members, all low, all
+high, in turn and drawn: 267 of 468 read, no miss, curves past degree 8 (chords)
+among them. The other 201 refuse at the area's quotient, nearly all at 0.05; main refuses the
+same ones on the 77 I paired. *Read:* each member's weights stand still along `v`, so
+`H/w³` is its column, and both arms enclose it.
+- **NOTE (seen).** The arcs are then up to 2.7 times wider than main's chords at their best, at
+  their floor: a product's coefficients are bounded over a whole span.
+- **My earlier word is out of date.** I wrote that lofts of arcs refuse at `Interval` and
+  `Sym<Interval>`. They build now that main is in, so m2 of `review-report-11816.md` is reached by
+  a body: a round loft whose height is a box reads a volume 3.0 to 4.9 times as wide as
+  the box's own, and stops at `Floor`. That holds, and is not this PR's. I did not measure the
+  rounds it replaced there.
+
+**Time against main (seen).** Volume alone, each pair in turn, three times:
+- ε 1e-9: knotted walls and loops 0.12 to 0.84 of main's (14 bodies); random cuts 0.75 in the
+  middle, and of the five slowest, repeated, one over 1.2: 1.27, 28 ms.
+- ε 1e-6: cuts along the axis of walls of 4 to 16 sections 1.02 to 1.38, the worst 0.4 s on 1.0;
+  random cuts 0.98 in the middle, and of the seven slowest, repeated, one over 1.2: 1.21.
+
+So a body pays over 1.2 times in a few cases and never by half, and is answered more narrowly.
+
+**Verdict: APPROVE-WITH-FIXES**, for m4 and a row that holds the box of `sup|f|`.
