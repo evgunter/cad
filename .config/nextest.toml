@@ -1059,7 +1059,7 @@ failure-output = "immediate-final"
 #    1.2 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy
 #    1.0 s  editor-core::all an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out
 #    0.8 s  editor-core::all an_edges_turn_is_its_angle_of_material::fillets_and_a_ball
-#    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_unread_seams_are_like_its_read_ones
+#    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_seams_all_read_convex
 #    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::pocket_boss_void_and_a_mirror
 #    0.4 s  editor-core::all an_edges_turn_is_its_angle_of_material::an_edge_parted_at_a_vertex
 # What is lit, and what can be picked again (a cloud session's box, one at a time,
@@ -8267,7 +8267,7 @@ not (
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::fillets_and_a_ball)) |
-  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_unread_seams_are_like_its_read_ones)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_seams_all_read_convex)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::pocket_boss_void_and_a_mirror)) |
   (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::an_edge_parted_at_a_vertex)) |
   (binary_id(sweep::all) & (test(=a_corner_walls_slices_stay_simple::a_cones_mesh_stays_within_its_chordal_tolerance) | test(=a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume) | test(=a_corner_walls_slices_stay_simple::an_arc_of_any_width_runs_to_one_corner) | test(=a_corner_walls_slices_stay_simple::a_pinned_corner_stands_beside_corner_walls_elsewhere) | test(=a_corner_walls_slices_stay_simple::two_ends_at_the_band_share_a_point_stand_apart_or_refuse) | test(=a_corner_walls_slices_stay_simple::two_orders_between_two_points_each_are_settled_at_a_point_of_one) | test(=a_corner_walls_slices_stay_simple::a_loft_whose_walls_cross_builds_and_says_nothing))) |

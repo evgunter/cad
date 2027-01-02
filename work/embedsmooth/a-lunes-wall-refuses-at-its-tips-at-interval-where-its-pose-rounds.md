@@ -4,6 +4,8 @@ kind: issue
 title: A lune's curved wall refuses CollapsedChart at its tip at Interval in three of five poses, where f64 holds it
 status: open
 opened: 2026-12-25
+priority: P1
+cost: M
 ---
 
 `sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval` (`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs`), first asked when a loft with an arc in it builds at `Interval`. Pinned red at every ε; seen at the default ε, local, 2026-12-25.
@@ -21,3 +23,5 @@ The same three poses refuse for the pinned corner at `Interval`, on another arm 
 Done when the lune is embedded in all five poses at `Interval` and the pin is out.
 
 **A loft with a wall that comes to a point is refused so too** (2026-12-29, PR 12116): a square under a triangle, one side of the square going to a corner of it, with the loft's axis leaning by 0.7. Its point is a bracket at `Interval`. Upright, it is embedded at both scalars, and leaning at `f64` (`crates/sweep/tests/a_lofts_wall_that_comes_to_a_point.rs`).
+
+**The contact reader lacks the same fact** (2026-12-30). It divides the vanishing factor out of a wall's direction at a side that is one point (`PosedRow::ways`, `crates/geom-brep/src/contact.rs`), and asks for single numbers as `spline_ends` does. So a posed wall's rims at `Interval` stay unread where `f64` reads them, and with an unread edge refused at rest `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval` is red at every ε. Once the net states that a side is one point, that reader has to ask for the statement too.

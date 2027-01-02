@@ -19,6 +19,7 @@ use profile::{ProfileLoop, SketchPlane};
 use sweep::{Lofted, loft_body};
 
 use sweep::test_support::PINNED_SQUARE as SQUARE;
+use topo::FinishedBody as _;
 
 fn square() -> Vec<ProfileLoop<f64>> {
     sweep::test_support::pinned_square()
@@ -437,6 +438,62 @@ fn a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab() {
         measured(&stacked),
         cylinder + lune,
         1e-9,
+    );
+}
+
+/// **A wall tangent to its cap at the pinned corner alone turns convex along
+/// the rim.** The second half disc is turned outward in the first's plane
+/// about the corner, then tilted about its own tangent there. The tangent
+/// stays in the plane, so the wall leaves the corner along the cap and rises
+/// off it everywhere past the corner. The limit's tangency closes the crease
+/// at that end and takes nothing from the rest of the rim.
+#[test]
+fn a_wall_tangent_to_its_cap_at_the_pinned_corner_alone_turns_convex() {
+    let (outward, tilt) = (-0.3_f64, 0.6);
+    let half = vec![bulge_loop(vec![
+        (Point2::new(-2.0, 0.0), 0.0),
+        (Point2::new(0.0, 0.0), 1.0),
+    ])];
+    let corner = [0.0; 3];
+    let tangent = [-outward.sin(), outward.cos(), 0.0];
+    let second = turn(corner, tangent, tilt) * turn(corner, [0.0, 0.0, 1.0], outward);
+    // The angle the wall leaves the first plane at, a turn of `s` along the
+    // arc from the corner: the wall is ruled between the two arcs.
+    let leaves = |s: f64| {
+        let on = Point3::new(s.cos() - 1.0, s.sin(), 0.0);
+        let ruling = second.transform_point(on) - on;
+        ruling.z.atan2(ruling.x * s.cos() + ruling.y * s.sin())
+    };
+    assert!(leaves(1e-4).abs() < 1e-3, "tangent at the corner");
+    assert!(leaves(1.0) > 0.1, "off the cap along the rim");
+
+    let l = build(
+        "a wall tangent at the corner",
+        &[half.clone(), half],
+        &[Affine3::identity(), second],
+        1,
+    );
+    holds("its volume", measured(&l), divergence_volume(&l), 1e-9);
+    let point = |v| {
+        *l.body
+            .get_point(l.body.get_vertex(v).unwrap().point)
+            .unwrap()
+    };
+    let near = |p: Point3<f64>, x: f64, y: f64| p.distance(Point3::new(x, y, 0.0)) < 1e-9;
+    let rims: Vec<_> = l
+        .body
+        .edges()
+        .filter(|&(edge, _)| {
+            let (a, b) = l.body.edge_vertices(edge).unwrap();
+            let (a, b) = (point(a), point(b));
+            (near(a, 0.0, 0.0) && near(b, -1.0, 1.0)) || (near(b, 0.0, 0.0) && near(a, -1.0, 1.0))
+        })
+        .map(|(edge, _)| l.body.edge_class(edge))
+        .collect();
+    assert_eq!(
+        rims,
+        [Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex))],
+        "the rim from the corner"
     );
 }
 

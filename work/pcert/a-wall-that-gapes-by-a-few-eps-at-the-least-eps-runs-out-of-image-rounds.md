@@ -25,3 +25,5 @@ pose, and lets that refusal pass at the least ε alone.
 
 The section lists at every ε, and the row asks it of the gap with no
 exception.
+
+**2026-12-30: the row is red at 1e-9 on main** (`f8bad2875f1`, local, opt level 1), where it asks for a reading and gets another refusal: `a gap reads whole: Escalated(SectionMargin { … predicate: "geom_brep::MarchRead::ClosureReturn" })`, with a margin of 3.000000026e-9 between the zero band at 1e-9 and the escalation at 1e-8. The gap is 3 ε, so the march's return is in the band. What moved it was not looked into.

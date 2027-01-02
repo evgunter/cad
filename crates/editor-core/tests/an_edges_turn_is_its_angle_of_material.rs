@@ -11,7 +11,7 @@ use editor_core::{
     Axis3, Bodies, BodyRead, EdgeTurn, EdgeTurnSet, EntityKind, EvalOptions, Evaluation, Formula,
     GeomPred, LoftMatch, LoftSection, LoopProgram, NamePat, Node, Operand, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    SelectRefusal, Selector, StableName, StationMove, SurfaceKindSet, TurnUnread, select_where,
+    SelectRefusal, Selector, StableName, StationMove, SurfaceKindSet, select_where,
 };
 use geom::SurfaceKind;
 use geom_core::{Point3, Tol, Vec3};
@@ -478,12 +478,11 @@ fn an_edge_parted_at_a_vertex() {
     assert_eq!(n, [15, 0, 1]);
 }
 
-/// **A loft that wraps a hexagon to an octagon has seams with no kept
-/// class, and neither kinds nor role part them from the seams that have
-/// one.** So the turn refuses with those kinds ahead of it as without them,
-/// counting the other, and answers for the rims alone.
+/// **Every seam of a loft that wraps a hexagon to an octagon reads convex**,
+/// those where a wall comes to a point beside another that lies nearly flat to
+/// it included, so a selection of the loft's sharp edges is answered.
 #[test]
-fn a_wrapped_lofts_unread_seams_are_like_its_read_ones() {
+fn a_wrapped_lofts_seams_all_read_convex() {
     let ring = |n: u32, r: f64| {
         let at = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(n);
         let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), r * at(k).sin())).collect();
@@ -497,26 +496,22 @@ fn a_wrapped_lofts_unread_seams_are_like_its_read_ones() {
     let seams = GeomPred::AdjacentKinds(just(SurfaceKind::Nurbs), just(SurfaceKind::Nurbs));
     let rims = GeomPred::AdjacentKinds(just(SurfaceKind::Plane), just(SurfaceKind::Nurbs));
 
-    let mut turns = [0; 2];
-    for name in ask(&ev, loft, std::slice::from_ref(&seams)).unwrap() {
+    let named = ask(&ev, loft, std::slice::from_ref(&seams)).unwrap();
+    assert_eq!(named.len(), 14);
+    for name in named {
         assert!(matches!(name.path[0], RoleSeg::LoftSeam(_)), "{name:?}");
         let EntityKey::Edge(e) = entities(table.lookup(&name).unwrap())[0].key else {
             panic!("an edge");
         };
-        match topo::query::edge_turn(&*body, e) {
-            Ok(EdgeTurn::Convex) => turns[0] += 1,
-            Err(TurnUnread::Unclassed) => turns[1] += 1,
-            other => panic!("{name:?} reads {other:?}"),
-        }
+        let turn = topo::query::edge_turn(&*body, e);
+        assert_eq!(turn, Ok(EdgeTurn::Convex), "{name:?}");
     }
-    assert_eq!(turns, [12, 2], "seams read convex, and unread");
-
     let sharp = turning(&[EdgeTurn::Convex, EdgeTurn::Concave]);
-    for atoms in [vec![sharp.clone()], vec![seams, sharp.clone()]] {
-        match ask(&ev, loft, &atoms) {
-            Err(SelectRefusal::TurnUnread { others: 1, .. }) => {}
-            other => panic!("{atoms:?}: {other:?}"),
-        }
+    for (atoms, count) in [
+        (vec![sharp.clone()], 28),
+        (vec![seams, sharp.clone()], 14),
+        (vec![rims, sharp], 14),
+    ] {
+        assert_eq!(ask(&ev, loft, &atoms).unwrap().len(), count, "{atoms:?}");
     }
-    assert_eq!(ask(&ev, loft, &[rims, sharp]).unwrap().len(), 14);
 }

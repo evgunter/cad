@@ -34,7 +34,7 @@ use crate::EdgeEnd;
 use crate::dihedral::decide_magnitude;
 
 use super::{
-    Along, AlongFaces, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH,
+    Along, AlongFaces, AtAPoint, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH,
     EdgeSpans, HeldImage, Piece, PieceRead, PosedRow, classify, explore, norm_bounds, round_cover,
     row_pieces, sine_factor, touch,
 };
@@ -205,7 +205,7 @@ fn cover<T: Decide>(
             span,
             band,
         ),
-        _ => row_pieces(faces, carrier, span, band),
+        _ => row_pieces(faces, carrier, span, AtAPoint::AsItStands, band),
     }
 }
 

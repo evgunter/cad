@@ -646,8 +646,21 @@ impl<T: Real> Bern<T> {
         }))
     }
 
-    /// The form over `x` at [`End::Start`], over `1 − x` at [`End::Finish`],
-    /// its coefficient at that end taken for zero ([`Sides::first`]).
+    /// **The form over `x` at [`End::Start`], over `1 − x` at
+    /// [`End::Finish`]**, its coefficient at that end taken for zero. The
+    /// caller says why it is: because the control points there are one point
+    /// ([`PosedRow::ways`]), and then the quotient is exact, or because it is
+    /// less than the band ([`Sides::first`]).
+    ///
+    /// Of a chart's direction `D` across its row it is `D` times a number that
+    /// is positive at every point of the span but the end, so a sine formed
+    /// with it is the one formed with `D` there. At the end `D` is zero and has
+    /// no direction, and the quotient's value is the limit of the directions
+    /// up to it.
+    ///
+    /// In Bernstein form `x·Bᵢⁿ⁻¹(x) = (i + 1)/n · Bᵢ₊₁ⁿ(x)`, so its
+    /// coefficients are the form's own but the one at the end, each over that
+    /// factor.
     fn over_end(&self, end: End) -> Self {
         let n = self.degree();
         let over = |i: usize| self.0[i] * T::integer(n);
@@ -3364,9 +3377,10 @@ impl<T: Decide> Posed<T> {
     }
 }
 
-/// A span's sine, with the forms over its norms above and below, and
-/// the squares of the numerators those norms are of: the row's
-/// derivative `tangent` and each chart's normal along it.
+/// A span's sine, with the forms over its norms above and below
+/// ([`PosedRow::ways`]), and the squares of the row's derivative, `tangent`,
+/// and of each chart's normal along it, which say how far each goes
+/// ([`Regular::about`]).
 struct Forms<T> {
     sine: Bern<T>,
     up: Vec<Bern<T>>,
@@ -3501,6 +3515,19 @@ impl<T: Real> Bend<T> {
     }
 }
 
+/// **What a wall's sine is read of at an end where the wall is one point**
+/// ([`PosedRow::ways`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AtAPoint {
+    /// The limit of its directions, for the class of a whole edge.
+    Limit,
+    /// Its direction there as it stands, which is zero, for where a crease
+    /// changes sign ([`change`]). A lean there has no bound, so a fold beside
+    /// the point is told however narrow the wall is
+    /// (`crates/sweep/README.md`, "Beside a vertex").
+    AsItStands,
+}
+
 /// **A wall's row, run along the edge**: its chart posed so the row is
 /// its `v`-start ([`Posed`]) and its `u` increases with the edge's
 /// parameter.
@@ -3514,6 +3541,23 @@ struct PosedRow<T: Real> {
     /// numerator over the row's weight squared. How the row itself runs is
     /// not kept, since it is never read as the edge's (module docs).
     leaves: Vec<BVec<T>>,
+    /// **The way the wall leaves the edge**, over each of the row's knot
+    /// spans, for a sine, which asks no length of it: `leaves`, but where a side of
+    /// the chart that ends the row is one point, over the factor that vanishes
+    /// there ([`Bern::over_end`]). At that end the next row's point is the
+    /// row's own, so `leaves` is zero there as the wall is stated, and the
+    /// norm that a sine is over would be bounded off zero on no piece that
+    /// holds the end.
+    ///
+    /// A side is one point where its control points are one stored point
+    /// ([`collapsed_sides`](crate::chart_singularity::collapsed_sides)), with
+    /// no band, and that point is one number in every coordinate: a wide box
+    /// written twice is one stored point, and its two members need not be
+    /// one, so nothing vanishes of their difference. No side is a point at a
+    /// dual, which has no reading of one stored point.
+    /// *Not yet* read: a side whose points lie an ulp apart
+    /// (`work/embedsmooth/a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner.md`).
+    ways: Vec<BVec<T>>,
     /// The row's weight over each of its knot spans.
     weights: Vec<Bern<T>>,
     /// The row's weight times the next one's, over each of its knot spans.
@@ -3614,7 +3658,8 @@ impl<T: Decide> PosedRow<T> {
             .map(|((a0, w0), (a1, w1))| {
                 Some(bvec_minus(&bvec_times(a1, w0)?, &bvec_times(a0, w1)?))
             })
-            .collect::<Option<_>>()?;
+            .collect::<Option<Vec<_>>>()?;
+        let ways = Self::ways(&row.chart, &leaves);
         let weight_products = on
             .iter()
             .zip(&next)
@@ -3625,9 +3670,42 @@ impl<T: Decide> PosedRow<T> {
             run,
             breaks,
             leaves,
+            ways,
             weights: on.into_iter().map(|(_, w)| w).collect(),
             weight_products,
         }))
+    }
+
+    /// The row with its [`ways`](Self::ways) as `at_a_point` says.
+    fn read(self, at_a_point: AtAPoint) -> Self {
+        let ways = match at_a_point {
+            AtAPoint::Limit => self.ways,
+            AtAPoint::AsItStands => self.leaves.clone(),
+        };
+        Self { ways, ..self }
+    }
+
+    /// [`Self::ways`] of the `leaves` across the `v`-start row of `chart`.
+    fn ways(chart: &geom::NurbsSurface<T>, leaves: &[BVec<T>]) -> Vec<BVec<T>> {
+        use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+        let points = crate::chart_singularity::collapsed_sides(chart);
+        let is_point = |end| {
+            let side = ChartSide {
+                fixed: ChartAxis::U,
+                end,
+            };
+            points.iter().any(|&(at, p)| {
+                at == side && [p.x, p.y, p.z].iter().all(|c| c.point_value().is_some())
+            })
+        };
+        let mut ways = leaves.to_vec();
+        if let (true, Some(first)) = (is_point(ChartEnd::Low), ways.first_mut()) {
+            *first = first.each_ref().map(|c| c.over_end(End::Start));
+        }
+        if let (true, Some(last)) = (is_point(ChartEnd::High), ways.last_mut()) {
+            *last = last.each_ref().map(|c| c.over_end(End::Finish));
+        }
+        ways
     }
 
     /// **How many of the row's `D`s the chart's rate across it comes to over
@@ -4311,6 +4389,7 @@ pub(crate) fn net_cover<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [Wall<'_, T>; 2],
     carrier: &Curve3<T>,
     span: (T, T),
+    at_a_point: AtAPoint,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let (HeldImage(image_plus), HeldImage(image_minus)) = (image_plus, image_minus);
@@ -4333,6 +4412,7 @@ pub(crate) fn net_cover<T: Decide>(
     if !(edge.takes(&plus.run) && edge.takes(&minus.run)) {
         return None;
     }
+    let (plus, minus) = (plus.read(at_a_point), minus.read(at_a_point));
     Some(net_pieces(&edge, &plus, Partner::Row(&minus), span, band))
 }
 
@@ -4397,6 +4477,7 @@ pub(crate) fn plane_cover<T: Decide>(
     plane_plus: bool,
     carrier: &Curve3<T>,
     span: (T, T),
+    at_a_point: AtAPoint,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let (edge, row) = match row_along(wall, carrier, span, band)? {
@@ -4408,6 +4489,7 @@ pub(crate) fn plane_cover<T: Decide>(
         origin: Vec3::new(origin.x, origin.y, origin.z),
         plus: plane_plus,
     };
+    let row = row.read(at_a_point);
     Some(net_pieces(&edge, &row, partner, span, band))
 }
 
@@ -4441,6 +4523,7 @@ fn round_cover<T: Decide>(
         field,
         plus,
     };
+    let row = row.read(AtAPoint::AsItStands);
     Some(net_pieces(&edge, &row, partner, span, band))
 }
 
@@ -4529,25 +4612,32 @@ fn net_pieces<T: Decide>(
             let over = [weight, products[k].clone()];
             Along::chart(normal, over, row.widths(), row.row.flips)
         };
-        let leaves = |k: usize| {
-            let row = rows[k];
-            stretch.restrict_vec(k + 1, &row.leaves[stretch.parts[k + 1].span])
+        let on = |k: usize, spans: &[BVec<T>]| {
+            stretch.restrict_vec(k + 1, &spans[stretch.parts[k + 1].span])
+        };
+        // Each wall's normal about the edge, whose length says how far the
+        // wall leaves it; and the way it leaves with that way's own normal,
+        // which the sine is between and over.
+        let wall = |k: usize| {
+            let normal = bvec_cross(along, &on(k, &rows[k].leaves))?;
+            let way = on(k, &rows[k].ways);
+            let about = bvec_cross(along, &way)?;
+            Some((normal, way, about))
         };
         // `None` past the degree a product is exact at.
         let formed = || -> Option<Forms<T>> {
-            let d_plus = leaves(0);
-            let n_plus = bvec_cross(along, &d_plus)?;
+            let (n_plus, way_plus, about_plus) = wall(0)?;
             let tangent = bvec_dot(along, along)?;
             let normal = bvec_dot(&n_plus, &n_plus)?;
+            let over_plus = bvec_dot(&about_plus, &about_plus)?;
             Some(match &partner {
                 Partner::Row(_) => {
-                    let d_minus = leaves(1);
-                    let n_minus = bvec_cross(along, &d_minus)?;
+                    let (n_minus, way_minus, about_minus) = wall(1)?;
                     let other = bvec_dot(&n_minus, &n_minus)?;
                     Forms {
-                        sine: bvec_dot(along, &bvec_cross(&d_plus, &d_minus)?)?,
+                        sine: bvec_dot(along, &bvec_cross(&way_plus, &way_minus)?)?,
                         up: vec![tangent.clone()],
-                        down: vec![normal.clone(), other.clone()],
+                        down: vec![over_plus, bvec_dot(&about_minus, &about_minus)?],
                         tangent,
                         normals: vec![normal, other],
                         along: (
@@ -4561,9 +4651,9 @@ fn net_pieces<T: Decide>(
                     plus: plane_plus,
                     ..
                 } => Forms {
-                    sine: bvec_dot(&bvec_cross(&n_plus, &bvec_const(*n))?, along)?,
+                    sine: bvec_dot(&bvec_cross(&about_plus, &bvec_const(*n))?, along)?,
                     up: Vec::new(),
-                    down: vec![normal.clone(), tangent.clone()],
+                    down: vec![over_plus, tangent.clone()],
                     tangent,
                     normals: vec![normal],
                     along: (
@@ -4809,7 +4899,7 @@ fn identity_over<T: Decide>(
         };
         return Some(cover.and_then(|cover| decide_cover(cover, arms, Some(faces), band)));
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, AtAPoint::Limit, band)?;
     Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
 }
 
@@ -4881,7 +4971,7 @@ pub(crate) fn sides_along<T: Decide>(
     if conic_reaches([plus, minus], carrier) {
         return None;
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, AtAPoint::Limit, band)?;
     Some(cover.and_then(|cover| {
         let last = cover.iter().map(|p| p.origin).max();
         let first = cover
@@ -4915,9 +5005,8 @@ struct Sides<T> {
 
 impl<T: Decide> Sides<T> {
     /// A first cut's, each chart's normal divided at an end of the edge
-    /// (`at`) by the order it vanishes to there, [`END_ORDERS`] at most: in Bernstein form
-    /// `x·Bᵢⁿ⁻¹(x) = (i + 1)/n · Bᵢ₊₁ⁿ(x)`, so the quotient's coefficients are
-    /// the form's own, but the one at the end, each over that factor.
+    /// (`at`) by the order it vanishes to there, [`END_ORDERS`] at most
+    /// ([`Bern::over_end`]).
     ///
     /// **What a division leaves out is the coefficient at the end**, and it is
     /// taken for zero where the most that it takes the chart from the edge,
@@ -5228,6 +5317,7 @@ fn row_pieces<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
+    at_a_point: AtAPoint,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let plane = |face: &Surface<T>| match face {
@@ -5236,14 +5326,16 @@ fn row_pieces<T: Decide>(
     };
     match (plane(plus), plane(minus)) {
         (None, Some(plane)) => {
-            plane_cover(wall(plus, image_plus)?, plane, false, carrier, span, band)
+            let wall = wall(plus, image_plus)?;
+            plane_cover(wall, plane, false, carrier, span, at_a_point, band)
         }
         (Some(plane), None) => {
-            plane_cover(wall(minus, image_minus)?, plane, true, carrier, span, band)
+            let wall = wall(minus, image_minus)?;
+            plane_cover(wall, plane, true, carrier, span, at_a_point, band)
         }
         _ => {
             let walls = [wall(plus, image_plus)?, wall(minus, image_minus)?];
-            net_cover(walls, carrier, span, band)
+            net_cover(walls, carrier, span, at_a_point, band)
         }
     }
 }
@@ -5264,6 +5356,8 @@ mod tests {
     // Marked here too: the gates read a file as test code by its own `mod`.
     #[cfg(test)]
     mod arc_rim_rows;
+    #[cfg(test)]
+    mod pointed_rows;
     #[cfg(test)]
     mod sides_rows;
     #[cfg(test)]
