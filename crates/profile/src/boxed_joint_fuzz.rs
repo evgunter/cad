@@ -524,7 +524,7 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
         let kind = left % 3;
         // Half of the smooth joints are stored where they are: their roots are the joint's
         // by the numbers alone.
-        let exact = kind == 0 && left % 2 == 0;
+        let exact = kind == 0 && left.is_multiple_of(2);
         let any_arc = |rng: &mut fuzz::Rng, at: f64| {
             let mut miss = || {
                 let off = [0.0, 0.5, 0.95][rng.below(3)];
