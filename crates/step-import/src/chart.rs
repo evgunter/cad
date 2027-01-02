@@ -762,6 +762,36 @@ pub(crate) struct Inferred {
     pub(crate) ruled_out: Vec<bool>,
 }
 
+/// **A cone seen along its axis**: each of its points and curves as it stands
+/// in the plane across the axis at the apex.
+pub(crate) struct AlongTheAxis {
+    apex: Point3<f64>,
+    axis: geom_core::Vec3<f64>,
+}
+
+impl AlongTheAxis {
+    /// Of `surface`, where it is a cone.
+    pub(crate) fn of(surface: &Surface<f64>) -> Option<Self> {
+        let Surface::Cone(cone) = surface else {
+            return None;
+        };
+        Some(Self {
+            apex: cone.apex(),
+            axis: cone.axis(),
+        })
+    }
+
+    /// How far `p` stands from the apex along the axis.
+    fn height(&self, p: Point3<f64>) -> f64 {
+        (p - self.apex).dot(self.axis)
+    }
+
+    /// `p` as it is seen.
+    pub(crate) fn point(&self, p: Point3<f64>) -> Point3<f64> {
+        p - self.axis * self.height(p)
+    }
+}
+
 /// **Which of `rings` is the outer bound of a cone's face, read on the
 /// cone seen along its axis**, in the plane across it at the apex. One
 /// nappe, its apex with it, stands over that plane one point to a point,
@@ -772,6 +802,10 @@ pub(crate) struct Inferred {
 /// A rim is an arc there, which the chart has straight, so a ring close by
 /// one is read only as well as the rim is sampled. `rings` are best finer
 /// than [`infer_outer`]'s, and are asked second.
+///
+/// `seen` is each of them as [`AlongTheAxis`] sees it, each side with the
+/// length of what is seen: on a narrow cone that is a small share of the
+/// boundary's own, and a bound on the boundary's says little of it.
 ///
 /// **What it finds is the outer bound, and what it refuses is no finding
 /// against a bound that the file states outer**: a refusal can be the
@@ -787,50 +821,34 @@ pub(crate) struct Inferred {
 /// two may be a band's rims.
 pub(crate) fn outer_along_the_axis(
     surface: &Surface<f64>,
-    rings: &[Ring],
+    (rings, seen): (&[Ring], &[Ring]),
     file: FileBand,
 ) -> Result<Inferred, OuternessRefusal> {
-    let Surface::Cone(cone) = surface else {
+    let (Surface::Cone(cone), Some(along)) = (surface, AlongTheAxis::of(surface)) else {
         return Err(OuternessRefusal::UnsupportedChart);
     };
     let band = file.band();
-    let (apex, axis) = (cone.apex(), cone.axis());
     let mut nappe = None;
-    let mut seen = Vec::with_capacity(rings.len());
     for ring in rings {
         let mut side = None;
-        let mut heights = Vec::with_capacity(ring.points.len());
         for &p in &ring.points {
             let read = surface.chart_point(p, band);
             let read = read.map_err(|_| OuternessRefusal::UnsupportedChart)?;
-            let up = (p - apex).dot(axis);
+            let up = along.height(p);
             if !read.singular && *side.get_or_insert(up > 0.0) != (up > 0.0) {
                 return Err(OuternessRefusal::ThroughPole);
             }
-            heights.push(up);
         }
         if let Some(side) = side
             && *nappe.get_or_insert(side) != side
         {
             return Err(OuternessRefusal::NoUniqueOuter);
         }
-        // A way of length `arc` that climbs by `rise` has a shadow no longer
-        // than the leg beside `rise` in a right triangle on `arc`.
-        let n = heights.len();
-        seen.push(Ring {
-            points: (0..n).map(|k| ring.points[k] - axis * heights[k]).collect(),
-            arcs: (0..n)
-                .map(|k| {
-                    let (arc, rise) = (ring.arcs[k], heights[(k + 1) % n] - heights[k]);
-                    geom_core::Real::sqrt(((arc - rise) * (arc + rise)).max(0.0))
-                })
-                .collect(),
-        });
     }
     let plane = Surface::Plane {
-        frame: cone.held_frame().with_origin(apex),
+        frame: cone.held_frame().with_origin(along.apex),
     };
-    let read = infer_outer(&plane, &seen, file)?;
+    let read = infer_outer(&plane, seen, file)?;
     // A winding that does not read is taken as one: two samples over a quarter
     // turn apart have the apex within half the line between them.
     let winds =
@@ -1894,7 +1912,8 @@ mod review_outerness {
     #[test]
     fn a_cones_bounds_are_read_through_its_apex() {
         use super::{
-            OuternessRefusal, outer_along_the_axis, tests::infer_outer, tests::ring as sides,
+            AlongTheAxis, OuternessRefusal, outer_along_the_axis, tests::infer_outer,
+            tests::ring as sides,
         };
         let cone = Surface::Cone(geom::Cone::at_apex(
             geom::Frame::new(
@@ -1933,7 +1952,13 @@ mod review_outerness {
         let file = crate::interpret::FileBand::new(1e-10, Tol::witness()).unwrap();
         let read = |rings: &[Vec<Point3<f64>>]| {
             let rings: Vec<_> = rings.iter().map(|at| sides(at)).collect();
-            outer_along_the_axis(&cone, &rings, file).map(|read| read.outer)
+            let along = AlongTheAxis::of(&cone).unwrap();
+            let seen = |ring: &super::Ring| {
+                let points = ring.points.iter().map(|&p| along.point(p));
+                sides(&points.collect::<Vec<_>>())
+            };
+            let seen: Vec<_> = rings.iter().map(seen).collect();
+            outer_along_the_axis(&cone, (&rings, &seen), file).map(|read| read.outer)
         };
 
         let (a, b) = (half.clone(), hole(0.5, 1.0));
