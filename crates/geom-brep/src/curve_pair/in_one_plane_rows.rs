@@ -3141,8 +3141,9 @@ fn a_boxed_corner_of_an_ellipse_arc_is_answered_by_its_spans() {
             (met, by_spans)
         })
     }
-    for heights in [[0.6, 0.8], [0.6, 1.0], [1.0, 0.6], [1.0, 1.0]] {
-        let an_ellipse = [heights != [1.0, 1.0], heights[0] != 1.0];
+    for heights in [[0.6, 0.8], [0.6, 1.0], [1.0, 0.6], [1.0, 1.0], [0.6, 0.6]] {
+        // Two halves of one curve are the carriers' to say.
+        let an_ellipse = [heights[0] != heights[1], heights[0] != 1.0];
         let at_a_point = answered::<f64>(heights).map(|(_, by_spans)| by_spans);
         let over = answered::<Interval>(heights).map(|(_, by_spans)| by_spans);
         assert_eq!(at_a_point, [false, false], "{heights:?} at a point");
