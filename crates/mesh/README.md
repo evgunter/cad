@@ -186,6 +186,12 @@ a boundary has a chord point where it crosses one. *Not yet*: a trim edge
 close beside a crease can leave it no point inside
 (`work/tesslane/a-trim-edge-close-beside-a-crease-leaves-it-no-mesh-point.md`).
 
+**A spline wall is bounded once for its numbers, and not once a mesh.**
+The cell bounds that size and certify it depend on the chart alone, and
+on a rational wall they cost far more than the triangles do. So
+`geom_brep::patch_bound::chart_sups` holds them for the process, keyed by
+the chart's own bits, and an edit pays only for the walls it changed.
+
 **A wall may name the chart that it is laid on.** A lattice's two
 directions are its chart's, and each pays for how the wall bends along it.
 A thread's flank is straight, but along neither direction of its fit's

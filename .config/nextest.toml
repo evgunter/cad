@@ -718,6 +718,8 @@ failure-output = "immediate-final"
 #    1 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule
 #   0.3 s  editor-core::all review_10701_b::review_the_threads_counts_are_the_serial_walks
 #   0.3 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first
+# Two pairs of lofts joined and meshed, to count the walls bounded (this box, dev, alone):
+#    6.6 s  mesh::all a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed
 # Lofts split by a plane across their spline walls, both halves meshed and measured
 # (this box, numeric crates at opt 1, alone), and one through the verb:
 #   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
@@ -2271,6 +2273,11 @@ failure-output = "immediate-final"
 #    0.265 s topo ring_path::graze_rows::a_graze_at_a_smooth_vertex_never_decides_a_wrong_parity
 #    0.263 s topo sector_shape::tests::the_rungs_are_decided_in_one_place
 #    0.483 s topo::all a_turned_side_leaves_another_record::members_that_answer_differently_hold_different_records
+# A chart's sups against its whole cells', fixed charts and twelve drawn
+# (this box, dev, beside other builds):
+#    0.4 s   geom-brep patch_bound::tests::a_chart_is_bounded_once_for_its_numbers
+#    7.7 s   geom-brep patch_bound::tests::a_charts_sups_are_its_cells
+#    9.9 s   geom-brep patch_bound::sups_fuzz::a_drawn_charts_sups_are_its_cells
 # A projected net's speed bound against the chart map's derivative, 120
 # drawn nets on six charts (a local release run):
 #   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
@@ -7513,6 +7520,7 @@ not (
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh::all) & test(=m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta)) |
+  (binary_id(mesh::all) & test(=a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed)) |
   (binary_id(mesh::all) & (test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_on_a_line_of_its_bound_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_below) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_above) | test(=a_cut_beside_a_bound_cell_meshes::a_loft_cut_at_its_own_knot_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_strip_at_each_end_and_one_along_part_of_a_wall_mesh) | test(=a_cut_beside_a_bound_cell_meshes::a_lattice_past_the_cap_refuses_typed))) |
   (binary_id(mesh::all) & (test(=a_threads_mesh_runs_along_its_flank::a_cut_thread_closes_against_what_cuts_it) | test(=a_threads_mesh_runs_along_its_flank::a_flank_closes_against_a_rounded_root) | test(=a_threads_mesh_runs_along_its_flank::a_square_wires_spring_is_meshed_along_its_walls) | test(=a_threads_mesh_runs_along_its_flank::a_tolerance_under_what_the_fit_is_off_by_is_refused) | test(=a_threads_mesh_runs_along_its_flank::a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_few_for_each_turn) | test(=a_threads_mesh_runs_along_its_flank::a_threads_mesh_is_within_delta_where_it_is_measured) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_well_shaped))) |
   (binary_id(mesh::all) & (test(=a_filleted_rods_cap_meshes::a_filleted_tee_meshes) | test(=a_filleted_rods_cap_meshes::a_filleted_rod_meshes_whole_and_pierced))) |
@@ -8039,6 +8047,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::placed_rows::a_touch_of_the_others_plane_is_held_to_its_spread)) |
   (binary_id(geom-brep) & test(=patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members)) |
+  (binary_id(geom-brep) & (test(=patch_bound::tests::a_charts_sups_are_its_cells) | test(=patch_bound::tests::a_chart_is_bounded_once_for_its_numbers) | test(=patch_bound::sups_fuzz::a_drawn_charts_sups_are_its_cells))) |
   (binary_id(geom-brep) & (test(=edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut) | test(=edge_wedge::tests::carry_rows::a_box_of_walls_turning_together_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_box_about_a_walls_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_narrow_box_about_a_smooth_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::an_interval_at_a_point_records_as_its_number) | test(=edge_wedge::tests::carry_rows::a_box_of_a_rims_seam_answers_as_every_member))) |
   (binary_id(geom-brep) & (test(=edge_wedge::tests::a_wall_of_many_spans_that_turns_over_in_one_is_no_seam) | test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
