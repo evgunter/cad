@@ -1965,7 +1965,11 @@ pub(crate) fn error_count(n: usize) -> String {
 ///
 /// `mid` is the curve's mid-parameter point, which is what selects the
 /// ruling/nappe on the kinds whose chart normal varies with position.
-type Transported<T> = Option<(Curve3<T>, Option<Vec3<T>>)>;
+type Transported<T> = Option<Image<T>>;
+
+/// A transported carrier, and the translation that it is where it is one
+/// ([`Transported`]).
+type Image<T> = (Curve3<T>, Option<Vec3<T>>);
 
 /// **A moved circle's radius, decided before it is minted**
 /// (`ReplaceFaceRead::MovedRadius`, the size itself in metres): the pose question
@@ -4309,77 +4313,100 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
     let description = curve.description().clone();
     untilted(edge, &description)?;
     let stored = curve.stored_carrier();
-    if let Some((carrier, delta)) = carried_alike(edge, stored, (t0, t1), (a, b), band, tol)? {
-        // Both charts move, so an image in either has slid within it and
-        // is derived afresh from the moved carrier.
-        let carried =
-            |mc| crate::offset_restate::carried_record(mc, delta, (&carrier, t0, t1), edge, band);
-        let description = crate::offset_restate::restate(
-            description,
-            curve.authority(),
-            [(a.old_key, true), (b.old_key, true)],
-            true,
-            (&carrier, t0, t1),
-            carried,
-            |declared| {
-                crate::offset_restate::re_ask_on_pair(
-                    edge,
-                    [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
-                    &carrier,
-                    (t0, t1),
-                    reach,
-                    declared,
-                    band,
-                )
-            },
-            || {
-                crate::offset_restate::re_ask_chart(
-                    edge,
-                    [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
-                    &carrier,
-                    (t0, t1),
-                    reach,
-                    band,
-                )
-            },
-        )?;
-        return Ok(EdgePlan {
-            edge,
-            spec: EdgeCurveSpec {
-                description,
-                carrier: geom_brep::StatedCurve::new(carrier.clone()),
-                param_start: t0,
-                param_end: t1,
-            },
-            start,
-            end,
-            ends: Some((carrier.eval(t0), carrier.eval(t1))),
-            hold: None,
-            sides,
-            refused: None,
-            plane_cone: None,
-            read_over: None,
-            follows: Follows::TheEdge,
-        });
-    }
-    let extent = geom_brep::edge_extent_inf(old, t0, t1);
-    derive_edge(
-        (
+    let image = carried_alike(edge, stored, (t0, t1), (a, b), band, tol)?;
+    let derived = || {
+        let extent = geom_brep::edge_extent_inf(old, t0, t1);
+        derive_edge(
             (
-                edge,
-                crate::edge_wedge::states_or_reads_tangent(body, edge, band),
+                (
+                    edge,
+                    crate::edge_wedge::states_or_reads_tangent(body, edge, band),
+                ),
+                start,
+                end,
+                sides,
             ),
-            start,
-            end,
-            sides,
-        ),
-        (curve.carrier(), &description, (t0, t1)),
-        over,
-        (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
-        (extent, reach),
-        band,
-        (marches, slots),
-    )
+            (curve.carrier(), &description, (t0, t1)),
+            over,
+            (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
+            (extent, reach),
+            band,
+            (marches, slots),
+        )
+    };
+    let (carrier, delta) = match image {
+        None => return derived(),
+        Some((image, Alike::One)) => image,
+        Some((image, Alike::Beside)) => {
+            let why =
+                "the planes give no section, and the image is the edge to what its corners ask";
+            match geom_core::k_stats::step(why, derived, Result::is_err) {
+                Ok(plan) => return Ok(plan),
+                Err(_) => image,
+            }
+        }
+    };
+    // Both charts move, so an image in either has slid within it and
+    // is derived afresh from the moved carrier.
+    let carried =
+        |mc| crate::offset_restate::carried_record(mc, delta, (&carrier, t0, t1), edge, band);
+    let description = crate::offset_restate::restate(
+        description,
+        curve.authority(),
+        [(a.old_key, true), (b.old_key, true)],
+        true,
+        (&carrier, t0, t1),
+        carried,
+        |declared| {
+            crate::offset_restate::re_ask_on_pair(
+                edge,
+                [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
+                &carrier,
+                (t0, t1),
+                reach,
+                declared,
+                band,
+            )
+        },
+        || {
+            crate::offset_restate::re_ask_chart(
+                edge,
+                [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
+                &carrier,
+                (t0, t1),
+                reach,
+                band,
+            )
+        },
+    )?;
+    Ok(EdgePlan {
+        edge,
+        spec: EdgeCurveSpec {
+            description,
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
+            param_start: t0,
+            param_end: t1,
+        },
+        start,
+        end,
+        ends: Some((carrier.eval(t0), carrier.eval(t1))),
+        hold: None,
+        sides,
+        refused: None,
+        plane_cone: None,
+        read_over: None,
+        follows: Follows::TheEdge,
+    })
+}
+
+/// How near each other an edge's two images are ([`carried_alike`]).
+enum Alike {
+    /// One curve, to ε: the edge.
+    One,
+    /// Two lines between two planes, past ε apart and within twice that. The
+    /// planes' section is the edge, and the image stands in only where they
+    /// have none to give.
+    Beside,
 }
 
 /// The edge's image under both sides' offset actions, where the two
@@ -4401,9 +4428,10 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
 ///
-/// **Between two planes** the section serves as well, where they are not one
-/// plane, so a line there is carried only where its two images are one as its
-/// certificate will read it, and no gap refuses it.
+/// **Between two planes** a straight edge is asked less: whether its two images
+/// are one as its certificate will read it ([`Alike::One`]), or no further than
+/// twice that apart ([`Alike::Beside`]). Past that the section is the edge, and
+/// no gap refuses it.
 ///
 /// One question, [`ReplaceFaceRead::CarriedAlike`]. The image comes back off
 /// the record, and says no more than that there is one: its reader goes on with
@@ -4415,21 +4443,32 @@ fn carried_alike<T: Decide>(
     sides: (&MovedChart<'_, T>, &MovedChart<'_, T>),
     band: Band,
     tol: Tol,
-) -> Result<Transported<T>, ReplaceFaceError<T>> {
+) -> Result<Option<(Image<T>, Alike)>, ReplaceFaceError<T>> {
     if let (Surface::Plane { frame: a }, Surface::Plane { frame: b }, Curve3::Line(_)) =
         (&sides.0.old_surface, &sides.1.old_surface, old)
     {
         let [by, other] = [a.axis() * sides.0.d, b.axis() * sides.1.d];
-        let one = geom_core::k_stats::step(
-            "the image and the section are each the edge, to what its certificate asks",
-            || crate::offset_together::passes((by - other).norm(), band),
-            |_| true,
-        );
-        return Ok(one.then(|| (translate_curve(old, by), Some(by))));
+        let gap = (by - other).norm();
+        let within = |gap| {
+            geom_core::k_stats::step(
+                "the image and the section are each the edge, to what its certificate asks",
+                || crate::offset_together::passes(gap, band),
+                |_| true,
+            )
+        };
+        let one = within(gap);
+        let image = (one || within(gap - T::from_f64(tol.eps()))).then(|| {
+            let alike = if one { Alike::One } else { Alike::Beside };
+            ((translate_curve(old, by), Some(by)), alike)
+        });
+        return Ok(image);
     }
     ask_found(
         ReplaceFaceRead::CarriedAlike,
-        || image_alike(edge, old, span, sides, band, tol),
+        || {
+            let image = image_alike(edge, old, span, sides, band, tol)?;
+            Ok(image.map(|image| (image, Alike::One)))
+        },
         |e| crate::ray_walk::ending_of(ReplaceFaceError::refusal(e)),
     )
 }
