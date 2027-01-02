@@ -332,11 +332,14 @@ lead into its material, which lie in each of its faces, and which run
 along its edges. It is the same however many vertices stand at the point,
 and no direction that the kernel chose has a part in it. Today a face's
 part of a link is a set of arcs, each from one of the face's edges to the
-next. *Not yet in the operations*, which read a face by its corner at one
-vertex
+next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
+corners by a face's arcs, but classes an edge there by the face's corner at
+one vertex
 (`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
-and cut a corner of half a turn or more
-(`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
+and refuses a crossing that runs between two vertices
+(`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
+Both the Boolean and the split cut a corner of half a turn or more
+(`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
 one, and nothing downstream gates it again. What a finish has shown is a
@@ -359,7 +362,7 @@ a `⊔`'s result is finished by the operation that consumes it
 ### One reading per question `[one-way.readings]`
 
 Every decision the kernel takes about geometric carriers is a *reading*:
-of one carrier and a point (its residual, distance, foot and chart
+of one carrier and a point (its distance, side, foot and chart
 coordinates); of a carrier pair's *pose* (apart, coincident ±, coaxial,
 parallel axes, point touch, line tangent, generic, in band); or of a
 pair *outcome* (the section's carrier, C5; its components and their
@@ -373,6 +376,13 @@ its own. A consumer serving fewer pairs matches on the reading's answer
 and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
+
+**A point is placed against a carrier by its distance to the locus that
+the carrier stores**: on it by a proven upper bound on that distance, off
+it by a proven lower bound. An implicit residual is a proxy for the
+distance ([intrinsic.meaning]), so it serves to find roots and decides
+nothing. *Not yet*
+(`work/honeone/point-to-carrier-distance-is-spelled-seven-times.md`).
 
 **Over the region where the answer is used** `[one-way.region]`: a fact
 about two carriers is read over the points that its answer is used for,
@@ -776,10 +786,10 @@ yet:* a volume's answer still carries the area, and no question asks for one
   open for the same reason, and the door offers none.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
-  budget refuses that. The kernel's own questions each state a constant,
-  times the call's work factor. What a measurement spends depends on what
-  it asks and on the geometry, never on how its surface is cut into faces
-  or how finely a trim curve was fitted.
+  budget refuses that. The kernel's own questions draw on the
+  kernel's one amount ([failure]). What a measurement spends depends on
+  what it asks and on the geometry, never on how its surface is cut into
+  faces or how finely a trim curve was fitted.
 - **It returns the narrowest enclosure reached and why it stopped.** A
   deciding predicate still undecided there is the one quadrature
   refusal, which carries the enclosure. Where the budget stopped it while
@@ -986,11 +996,9 @@ promises, and holds the tier before it.
      loops as stored and a chart-free one the surface boundary; none
      reads a turn at a wrap tip. Whether a point lies in a face is read
      by the point-in-face doors alone, on the face's edge curves. *Not
-     yet:* two cycles that meet where neither has a vertex pass tier 3 on
-     a spiric, spline or periodic edge
-     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-     and on any edge off the plane, on a spline chart only on a face the
-     region arm exempts (`crates/topo/src/one_region.rs` lists them)
+     yet:* two cycles that meet where neither has a vertex pass tier 3
+     off the plane, on a spline chart only on a face the region arm
+     exempts (`crates/topo/src/one_region.rs` lists them)
      (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
@@ -1052,11 +1060,6 @@ tier 3 kept takes the bundle, never the bare body.
   operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
   decides its pieces' overlaps again
   (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
-  a blend refuses where another piece rests on the blended one within its
-  fill
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
-  a draft refuses where the material it adds overlaps another piece
-  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
   and nothing quiets an overlap of added material
   (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
@@ -1297,7 +1300,11 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the three less usual ones:
+a curve kind that exists. The locus is one sheet, in one piece with its
+singular points taken out, so a face's surface alone says which sheet it
+is on: a cone is one half of the double cone. *Not yet*: a stored cone is
+both halves (`work/honeone/cone-nappe-is-decided-in-five-places.md`).
+Hence the three less usual kinds:
 
 - a **spheroid** is a sphere stretched along one axis; a revolve mints it
   from an ellipse arc centred on its axis with a principal direction
@@ -1305,8 +1312,7 @@ a curve kind that exists. Hence the three less usual ones:
 - an **elliptic cylinder** is a cylinder whose section square to its
   rulings is an ellipse; an extrusion mints it from an ellipse arc, and
   from a circular arc swept along a direction that leans out of the
-  sketch's normal (*Not yet*:
-  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
+  sketch's normal;
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
 
@@ -1551,9 +1557,7 @@ suits the slot. How variables are stored is
     author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*: a
-    slant over a profile that holds an arc,
-    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
+    the profile's axes, both `0` for a straight extrude.
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
@@ -1599,7 +1603,7 @@ read, so a pose or a selection is not one, and a body comes through an
 instance. *Today's kinds* are a `Font` and a `ThreadTable`.
 The program ships some such documents, the standard tables among them,
 and a document that reads one builds without a folder. *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`,
 `work/newverbs/a-thread-cannot-be-authored.md`).
 
 **Text.** `[variables.text]` A string means what its font says it means,
@@ -1620,7 +1624,7 @@ Turing-complete stays out of a document ([recipe]).
 
 A letter's outline is built as the font states it and never fitted
 ([surfaces]). *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`).
 
 **Threads.** `[variables.threads]` A thread's size refers to a table, and
 the table's numbers stand there and nowhere else in the document. So M6
@@ -1661,7 +1665,8 @@ placement's alone.
   plane forgets motion in the plane, an axis slide and spin along
   itself. A **flag** is a plane, a line in it and the side of the line
   its face lies on, and forgets slide along the line: a face with one of
-  its edges, or a plane cut by a plane. A **pivot** is an axis with a
+  its edges, a plane cut by a plane, or an axis with a direction across it,
+  whose plane holds the axis and faces that way. A **pivot** is an axis with a
   point on it, and forgets spin: a circular edge, a cone, a torus, or a
   face with a vertex. There is a kind for each subgroup that is the
   symmetry of something a cell determines, alone or with one cell
@@ -1675,10 +1680,18 @@ placement's alone.
   variable.
 - **A finer pose is built from a coarser one and one more pose.** The
   first is held whole, and the second says only what the first leaves
-  open. Today's means is the cut, by a plane or an axis that crosses what
-  it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
-  axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross.
+  open. So it is read as the kind that says just that, and what else it
+  says is a fact of the part's shape, which the finer pose does not state.
+  Beside an axis that is held, a face says which way the part faces: it is
+  read as a direction, and not for how far it stands from the axis. Today's
+  means are two. *Where* the second meets the first: a plane cut by a plane
+  is a flag, a plane cut by an axis or an axis cut by a plane is a pivot, and
+  a flag cut by a plane or an axis is a frame. And *which way* a direction
+  points across an axis, which ends the turn about it: an axis taken with one
+  is a flag whose line is the axis, and a pivot taken with one is a frame.
+  Either refuses where the second says nothing of what is open.
+  *Not yet*: a flag cut by an axis, and either use of a direction
+  (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is
@@ -1758,8 +1771,10 @@ a number is.
 - **Only an act of the person writes the drawing**: drawing, dragging,
   changing the relations, or asking for it. A changed value does not, and
   no evaluation does. After such an act the drawing holds solved numbers.
-  It is the one place where a document stores what could be computed,
-  since nothing else says which solution its author accepted.
+- **A document stores what could be computed only as such a witness**,
+  where nothing else says which of several answers its author accepted:
+  today a drawing, and a pick of one of the places that a name fits
+  (`crates/editor-core/src/names/README.md`, N2).
 
 **The solve is part of evaluation.** `[sketches.solve]` It is
 deterministic ([determinism]) and its answer is numbers that pass through
@@ -1772,10 +1787,10 @@ proof.
 *From:* [intent.statements], [pure-model], [one-way].
 
 A node is an operation: it reads variables and defines the variables its
-signature states, a fixed list of named, typed ports set by its variant.
-A split defines two bodies, a revolve its body and its axis, an
-assertion none. A mate or a value is a constraint of a placement, not an
-operation.
+signature states, a fixed list of named, typed ports set by its variant,
+and for a sweep by its motion. A split defines two bodies, a revolve or a
+sweep along a screw its body and its axis, an assertion none. A mate or a
+value is a constraint of a placement, not an operation.
 
 **Reading is the only dependency.** Nothing consumes anything, so an
 operand stays a first-class value after a boolean reads it.
@@ -2268,7 +2283,10 @@ one space ([placement.spaces]).
 - **A shell's role is read from outside it**: off a ray aimed at one of
   its faces, and off the certified sign of its volume where no ray
   reads. A ray that meets an edge within the band counts half a crossing
-  for each face the edge bounds ([verdicts]). It refuses only on two
+  for each face the edge bounds ([verdicts]). *Not yet:* it reads nothing
+  where one of those faces crosses it past the band from the edge
+  (`work/attempts/a-ray-that-meets-an-edge-refuses-where-one-face-crosses-its-carrier-past-the-band.md`).
+  It refuses only on two
   faces that do not meet whose crossings lie in band of each other, and
   one that meets a corner or a wedge reads nothing. The volume's sign is
   certified by its enclosure alone, so how thin a result is gets judged
@@ -2463,12 +2481,19 @@ happened. Read a *firing* panic as evidence of a bug, never a panic in
 the source as a defect to remove. A check that fails on the kernel's own
 result reports a bug even though some input triggered it.
 
-**Every traversal is bounded: never a hang.** A kernel question that
-refines until it resolves states one bound on its work, its **cap**, in
-its own unit, named on its design page ([tolerance.measure]). Bounds on
-what it holds or how fine it reads may stand beside it. A question that
-ends neither answered nor with its reading wholly in the band says which
-of two things stopped it:
+**Every search ends: never a hang.** A limit on work belongs where the
+length of the work cannot be told from its input. Such work is a
+**search**: it refines, or goes on trying, until something settles. A
+**question** is a search that runs inside no other, with all that it asks
+on the way, and it has one limit on its work, its **cap**. A loop that
+asks questions, and whose length the input does not fix, is itself a
+search. Work whose amount the input fixes has no limit, such as reading
+each face once, and nor has the number of questions that a model raises,
+so a model is not refused because there is much of it. (One question may
+be about a whole body, as whether it passes through itself is, and a
+large enough body can still reach that cap.) A question that ends neither
+answered nor with its reading wholly in the band says which of two things
+stopped it:
 
 - **A cap was reached**: the allowed work ran out while refining still
   narrowed the question, so more work may answer it. The refusal names
@@ -2482,14 +2507,41 @@ of two things stopped it:
 built from what a capped search had reached, and nothing is built
 differently because it was capped. So raising a cap can turn a refusal
 into an answer or narrow an enclosure, and can do nothing else. A bound
-whose spending picks a value, a route or a construction is part of the
-construction, and is no cap: its docs say so, and no work factor scales
-it. For the same reason a question may be refused for what others spent
-before it, so questions may draw on one shared cap. Today's means: each
-cap is a constant of its own question, times one work factor, which the
-call states and the document does not record.
-*Not yet:* the offset surface's fit is the one question whose caps read
-the factor and whose refusal says that a cap was reached. The other caps
+whose spending picks a value, a route or a construction, or sends a
+search on another way, is part of the construction, and is no cap: its
+docs say so, it is a constant in that search's own steps, and no work
+factor scales it. So a spent cap ends the operation, as a stop does, and
+nothing goes on another way because of it.
+
+**Whoever asks a question states its cap.** The kernel states one amount
+for every question that it asks itself, times one work factor, which the
+call states and the document does not record. A caller who asks for a
+measurement states that question's own ([tolerance.measure]), and no
+factor reaches it. Two questions share no cap, so none is refused for
+another's work.
+
+**Work is counted where it is done, in one unit**, so that no search can
+leave out what it does and a cap stands for time, to about an order of
+magnitude. It is a count and never a clock, so whether a question is
+answered does not depend on the machine. It depends on the question alone:
+a result kept from before is charged once in a question, known by its
+content, at what it costs from nothing.
+
+**How long a run may take is its caller's to say**, by stopping it or by
+stating a total of work. Either leaves the run unfinished and refuses
+nothing ([engineering], Cancelation).
+
+*Today's means:* one for an operation on intervals, two for a test of a
+number against the tolerance, and at least one for each round of a search;
+4 billion for a question of the kernel's own, which is about 100 seconds
+on the machine that it was measured on.
+
+*Not yet:* each cap is still a constant of its own, in its search's own
+steps. A stop is heard only between a document's nodes
+(`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`),
+and no caller can state a total. The offset surface's fit is the one
+question whose caps read the factor and whose refusal says that a cap was
+reached. The other caps
 are constants: some refuse by a name of their own, and some leave a
 question undecided for the caller to refuse or to read another way. Some
 of them can still move an answer once spent, or may:

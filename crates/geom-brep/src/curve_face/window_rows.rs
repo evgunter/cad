@@ -498,7 +498,8 @@ fn a_walk_with_a_window_skips_its_parity_check() {
 /// carries a rounding bound of `1e-6`, so each root's slack is about
 /// `1.2e-6` rad, past the zero band. Each root's window holds it and is
 /// a few slacks wide, far inside its piece (`π/8`). Red where the slack
-/// window is widened to the piece or the span.
+/// window is widened to the piece or the span, and where a slack, which is
+/// measured at a root and encloses none, is taken for a bracket.
 #[test]
 fn a_refused_root_slack_is_a_window_over_the_slack() {
     let eps = 1e-9;
@@ -539,6 +540,10 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
             hi - lo < 1e-5,
             "the window {:?} is the slack's, not the piece's",
             (lo, hi)
+        );
+        assert!(
+            refused.clone().left().bracketed().is_err(),
+            "the slack about {want} is no bracket"
         );
     }
 }
@@ -653,7 +658,8 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
 /// ([`super::conic_oracle::settled_outside`]): stated distances along a
 /// carrier at `ε = 1e-5` (no end in the band's gap, so the carrier's
 /// points are not read), and stated meetings. A meeting a hundred `ε`
-/// of arc from its shallow root passes. Refused: one a stretch past the
+/// of arc from its shallow root passes, and so does a touch in the band,
+/// whether two roots stand on it or none. Refused: one a stretch past the
 /// band from its root, two for one root, one in band where nothing
 /// crosses, and an end's whose run to its root leaves the band; and a
 /// root met by nothing, unless a window holds it.
@@ -724,6 +730,49 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
             why,
         );
     }
+
+    // A touch in the band: on two roots `0.5 ε` past the surface between,
+    // and on none. Two roots `2 ε` past it between are two crossings, and a
+    // touch at one of them leaves the other unmet.
+    let touch = |t: f64| super::Meeting {
+        kind: super::MeetingKind::Touch { arc: (0.0, 2.0) },
+        ..meeting(t, Inside)
+    };
+    let dip = |deep: f64| move |t: f64| deep * eps * (1.0 - ((t - 1.0) / 0.1).powi(2));
+    let met = |t: f64, roots: &[f64], deep: f64| {
+        settled_outside(&[touch(t)], &[], (roots, dip(deep)), &unit, (0.0, 2.0), b)
+    };
+    met(1.0, &[0.9, 1.1], 0.5).unwrap();
+    settled_outside(&[touch(1.0)], &[], (&[], graze), &unit, (0.0, 2.0), b).unwrap();
+    refused(
+        "a touch for two roots 2 ε past the surface between",
+        met(0.9, &[0.9, 1.1], 2.0),
+        "is not met",
+    );
+    // At an end, a touch with no root under it holds the end, and not where
+    // the run from it to the end leaves the band.
+    let held = |from: f64| {
+        let at_start = super::Meeting {
+            on_span: End(SpanEnd::Start),
+            ..touch(1.0)
+        };
+        settled_outside(&[at_start], &[], (&[], graze), &unit, (from, 2.0), b)
+    };
+    held(1.001).unwrap();
+    refused("a touch whose end is off the surface", held(1.01), "m off");
+    let crossing = meeting(0.9, Inside);
+    for pair in [
+        [touch(1.0), touch(0.95)],
+        [touch(1.0), crossing],
+        [crossing, touch(1.0)],
+    ] {
+        refused(
+            "two meetings on one run within ε",
+            settled_outside(&pair, &[], (&[0.9, 1.1], dip(0.5)), &unit, (0.0, 2.0), b),
+            "counted twice",
+        );
+    }
+    refused("a touch 2 ε off", met(1.0, &[0.9, 1.1], 2.0), "m off");
 
     // The start on the surface, the root it is joined to at `3`, a
     // hundred `ε` off between.
