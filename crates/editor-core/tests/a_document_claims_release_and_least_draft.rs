@@ -489,17 +489,8 @@ fn a_release_that_is_not_decided_is_no_pass() {
     };
     let said = editor_core::spoken::spoken_by(&verdict, &doc).to_string();
     for why in [against, with] {
-        // The reason is about two faces or one, and each is named.
-        let about = match &why.why {
-            topo::Unproven::Several { faces } => faces.to_vec(),
-            topo::Unproven::Unread { face, .. }
-            | topo::Unproven::Unsettled { face }
-            | topo::Unproven::NotConvex { face }
-            | topo::Unproven::Uncounted { face } => vec![*face],
-            topo::Unproven::Together => Vec::new(),
-        };
         let named: Vec<_> = why.faces.iter().map(|face| face.key).collect();
-        assert_eq!(named, about);
+        assert_eq!(named, why.why.faces());
         let face = editor_core::spoken::spoken_by(&why.faces[0], &doc).to_string();
         assert!(said.contains(&face), "{said} names {face}");
     }

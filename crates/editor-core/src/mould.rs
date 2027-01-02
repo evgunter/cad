@@ -200,14 +200,7 @@ impl<T: topo::AtRestPolicy + Bounds> ClaimedBody<'_, T> {
     }
 
     fn unproven(&self, why: Unproven) -> ReleaseUnproven {
-        let faces = match &why {
-            Unproven::Unread { face, .. }
-            | Unproven::Unsettled { face }
-            | Unproven::NotConvex { face }
-            | Unproven::Uncounted { face } => vec![self.face(*face)],
-            Unproven::Several { faces } => faces.iter().map(|&f| self.face(f)).collect(),
-            Unproven::Together => Vec::new(),
-        };
+        let faces = why.faces().into_iter().map(|key| self.face(key)).collect();
         ReleaseUnproven { why, faces }
     }
 

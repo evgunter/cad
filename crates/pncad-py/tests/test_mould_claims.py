@@ -131,8 +131,10 @@ class TestTruth(unittest.TestCase):
 
     def test_a_clearance(self):
         doc = Doc()
-        a, b = block(doc), block(doc)
-        claim = doc.insert(Node.clearance(a, b, at_least=doc.parse_formula("1 mm")))
+        body = block(doc)
+        first, second, *_ = walls(doc, body)
+        bound = doc.parse_formula("1 mm")
+        claim = doc.insert(Node.clearance((body, first), (body, second), at_least=bound))
         self.refuses(verdict(doc, claim), "Refused")
 
 
