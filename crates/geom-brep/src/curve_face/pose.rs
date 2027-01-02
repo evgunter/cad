@@ -2881,12 +2881,59 @@ fn lane<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     match lane_first_as(EdgeFacePose::SecondHarmonic, h, band) {
-        Ok(Some(first)) => first_harmonic(span, on, conic, first, cone, surface, band),
+        Ok(Some(first)) => {
+            let turn = || first_harmonic(span, on, conic, first, cone, surface, band);
+            if matches!(surface, geom::Surface::Cone(_)) {
+                lies_past_the_gap(span, surface, band, turn)
+            } else {
+                turn()
+            }
+        }
         Ok(None) => Ok(Pose::Isolated(Form(Formed::Ladder))),
         Err(_) => {
             Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder))))
         }
     }
+}
+
+/// **`turn`'s reading of a conic's whole turn on a cone, or the span's own
+/// where that is in the gap** ([`first_harmonic`]): a turn whose constant or
+/// whose extreme the band does not settle says nothing of a span that keeps
+/// off that extreme, so the within-band reader is asked about the span.
+///
+/// It is asked only there, past a refusal, so no answer of `turn`'s changes:
+/// what the reader holds within the band is `Lies`, by its own certificate, and
+/// anything else of its leaves `turn`'s refusal as it was, its stretch with it.
+fn lies_past_the_gap<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+    turn: impl FnOnce() -> Result<Pose<T>, Refused<T>>,
+) -> Result<Pose<T>, Refused<T>> {
+    let turn = k_stats::sealed(turn);
+    let in_gap = matches!(
+        turn.look(),
+        Err(Refused {
+            why: PoseRefusal::InBand {
+                rung: PoseRung::Coaxial | PoseRung::Extreme,
+                ..
+            },
+            ..
+        })
+    );
+    if !in_gap {
+        return turn.splice();
+    }
+    let on_the_span = k_stats::sealed(|| unless_lies(span, surface, band));
+    if let &Ok(Some(Pose::Lies(margin))) = on_the_span.look() {
+        let _read = on_the_span.splice();
+        let _in_gap = turn.stepped(
+            "the reader holds the span within the band, whatever the rest of the turn does",
+        );
+        return Ok(Pose::Lies(margin));
+    }
+    let _not_shown = on_the_span.stepped("the refusal rests on the turn's reading, in the gap");
+    turn.splice()
 }
 
 /// **The lane choice's reading** ([`lane`]), `A₂` decided as
