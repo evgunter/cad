@@ -334,6 +334,13 @@ fn drawn(rng: &mut fuzz::Rng, small: f64) -> (Body<f64>, String) {
         over = p;
         bars_of = (X, (-c, c), X, ends(rng, c));
     }
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let jitter = |rng: &mut fuzz::Rng, (x, y): (f64, f64)| {
+        let r = (x * x + y * y).sqrt();
+        let d = rng.range(-0.97, 0.97) * eps / r;
+        (x + d * x, y + d * y)
+    };
+    let over: Vec<(f64, f64)> = over.into_iter().map(|p| jitter(rng, p)).collect();
     let said = format!("{what} a={a:e} b={b:e} c={c:e} {bars_of:?} {over:?} {map:?}");
     let body = built(
         [
@@ -365,6 +372,10 @@ fn probe_drawn() {
         };
         let (sites, records) = all_on_record(&body);
         let found = checked(&body, &records);
+        let took = placed(&body);
+        *count
+            .entry(format!("PLACED in band: {}", took.min(9)))
+            .or_default() += 1;
         let mut k: Vec<String> = found
             .iter()
             .map(|e| {
@@ -416,4 +427,39 @@ fn probe_drawn() {
         eprintln!("{n:6} {k}");
     }
     panic!("counted");
+}
+
+/// How many edge-face crossings of the two bars are placed in the band and
+/// left to a touch.
+fn placed(body: &Body<f64>) -> usize {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let geo = snapshot(body);
+    let mut n = 0;
+    for e in &geo.edges {
+        for f in &geo.faces {
+            if census_entity_solid(body, EntityId::Edge(e.key))
+                == census_entity_solid(body, EntityId::Face(f.key))
+            {
+                continue;
+            }
+            let r = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
+            if r[0] * r[1] >= 0.0 || r.iter().any(|r| r.abs() < band.escalate()) {
+                continue;
+            }
+            let Some(Some(t)) = pierce_span(e, f, r, band, &mut Vec::<Indeterminate>::new()) else {
+                continue;
+            };
+            let q = e.p0 + e.dir.get() * (t * e.len);
+            let (face, normal) = f.plane();
+            let mut no = PairFindings::stand_in();
+            if matches!(
+                contfp(body, face, normal, q, band),
+                Err(ContainError::Escalated { .. })
+            ) && meets_boundary_on_plane(body, &geo, e, f, band, &mut no)
+            {
+                n += 1;
+            }
+        }
+    }
+    n
 }
