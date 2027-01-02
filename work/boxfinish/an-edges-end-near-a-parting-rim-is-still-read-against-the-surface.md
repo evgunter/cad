@@ -65,4 +65,4 @@ Every `win`, `drill` and `dimple` pose that can be set up builds in all six oper
 with its closed form's volume.
 
 What a cut this near still leaves open is another reader's
-(`work/boxfinish/a-short-edge-off-a-rim-has-its-side-read-at-its-far-vertex.md`).
+(`work/pointlink/a-short-edge-off-a-rim-has-its-side-read-at-its-far-vertex.md`).

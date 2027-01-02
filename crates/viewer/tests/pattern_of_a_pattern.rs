@@ -225,7 +225,11 @@ fn what_reads_the_inner_family_stays() {
     let whole = Spell::all(BodyRead::plain(Operand::Node(family)));
     let (doc, all) = common::inserted(&doc, union(vec![whole]), tol);
     let (doc, copied) = common::inserted(&doc, common::world_place(all.into()), tol);
-    let shell = Node::shell(member(2), len(0.002), vec![cap(CapEnd::End)]);
+    let shell = Node::shell(
+        member(2),
+        len(0.002),
+        crate::common::flat(vec![cap(CapEnd::End)]),
+    );
     let (doc, shell) = common::inserted(&doc, shell, tol);
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
@@ -684,7 +688,7 @@ fn a_grid_of_changed_copies_follows_what_the_list_held() {
     let at = |i: i64| viewer::combine::member_read(made, &[i]);
     let whole = BodyRead::plain(Operand::from(made));
     let less = Spell::less(whole, vec![vec![Formula::count(1)]]);
-    let shell = Node::shell(at(1), len(0.002), Vec::new());
+    let shell = Node::shell(at(1), len(0.002), None);
     let (doc, shell) = common::inserted(session.committed_doc(), shell, tol);
     let alone = Spell::One(BodyRead::plain(Operand::from(shell)));
     let shelled = 4.0 - 1.6 * 1.6 * 0.6;
@@ -878,7 +882,7 @@ fn a_grid_brings_a_list_the_copies_of_what_it_held() {
         )
     };
     let alone = |node: RecipeNodeId| Spell::One(BodyRead::plain(Operand::from(node)));
-    let (doc, shell) = common::inserted(doc, Node::shell(at(1), len(0.002), Vec::new()), tol);
+    let (doc, shell) = common::inserted(doc, Node::shell(at(1), len(0.002), None), tol);
     let (doc, loose) = common::world_copy(&doc, raw, tol);
     let doc = common::drawn::pinned(doc, loose, &common::drawn::translated([0.0, 0.3, 0.0]));
     let one = 4.0;
@@ -972,7 +976,7 @@ fn a_later_count_brings_in_the_copies_of_what_each_list_held() {
         Spell::less(whole, vec![vec![Formula::count(i)]])
     };
     let doc = session.committed_doc();
-    let (doc, shell) = common::inserted(doc, Node::shell(at(1), len(0.002), Vec::new()), tol);
+    let (doc, shell) = common::inserted(doc, Node::shell(at(1), len(0.002), None), tol);
     let one = 4.0;
     let shelled = one - 1.6 * 1.6 * 0.6;
     let stands = Spell::One(BodyRead::plain(Operand::from(shell)));

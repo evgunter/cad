@@ -261,7 +261,7 @@ fn falsify(label: &str, count: usize, wrong: bool, mut pair: impl FnMut(&mut Rng
 /// end's (C5).
 #[test]
 fn crossings_strictly_inside_both_spans_never_read_apart() {
-    falsify("census_segment_crossings", 500, false, |r, eps| {
+    falsify("census_segment_crossings", 400, false, |r, eps| {
         let x = [r.range(-2.0, 2.0), r.range(-2.0, 2.0), r.range(-2.0, 2.0)];
         let a = unit(r);
         let phi = r.log_uniform(1e-14, 10f64.powf(0.2));

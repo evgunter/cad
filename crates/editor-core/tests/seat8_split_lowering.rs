@@ -170,8 +170,10 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // `Stand::Family`); fed `instances` instead, the old pin holds.
         // Re-cut at PR 10682, as cut_cylinder above.
         ("part_select", 0xa843_3aea_ea96_de44),
-        // Re-cut at PR 10682, as cut_cylinder above.
-        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
+        // Re-cut at PR 10682, as cut_cylinder above, and at PR 10868: the
+        // revolve's four lines between a cap and a round wall state the row
+        // that the two share, where they stored a witness.
+        ("kitchen_sink", 0xcdb0_2ba7_e0eb_7b7d),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()

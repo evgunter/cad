@@ -1,7 +1,7 @@
 //! Rows of the within-band reader ([`super::read`]) and of the pose's
 //! `Lies`, which is the reader's.
 
-#![allow(clippy::unwrap_used, clippy::print_stdout)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 
 use crate::within_band::WithinBandRead;
 use geom::{Curve3, Surface};
@@ -39,6 +39,44 @@ fn villarceau(o: Point3<f64>, big: f64, small: f64) -> Curve3<f64> {
         geom_core::Size::fixture(big),
         u,
     )
+}
+
+/// **A closed form and a line's two ends answer *within* by a pass, and the
+/// enclosure by its bound** ([`BandReading::Within`]'s `off`). A circle, a line
+/// and a cubic stand 0.6 of the band over a plane they are parallel to. The
+/// first two are read by a closed form and by the line's ends, and would be
+/// hidden from a sum by a number that is less; the cubic has neither, and its
+/// bound is no less than where it stands. Red if a closed form hands on a
+/// number, or if the enclosure's is dropped.
+#[test]
+fn a_closed_form_hands_on_no_distance() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let plane = Surface::Plane { frame: fr(o, z, x) };
+    let over = o + z * (0.6 * eps);
+    let off = |c: &Curve3<f64>| match read(c, (0.0, 1.0), &plane, Limb2Locus::Face, band) {
+        Ok(BandReading::Within { off, .. }) => off,
+        got => panic!("within: {got:?}"),
+    };
+    let circle = Curve3::circle(over, z, geom_core::Size::fixture(1.0), x);
+    let line = Curve3::line(over, geom_core::UnitVec3::along(x));
+    for (c, name) in [(&circle, "a circle"), (&line, "a line")] {
+        assert_eq!(off(c), crate::OffBy::Pass, "{name}");
+    }
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap(),
+        [(0.0, 0.0), (0.3, 0.4), (0.7, 0.4), (1.0, 0.0)]
+            .map(|(a, b)| over + Vec3::new(a, b, 0.0))
+            .to_vec(),
+        vec![1.0; 4],
+    )
+    .unwrap();
+    let crate::OffBy::Bound(b) = off(&Curve3::Nurbs(std::sync::Arc::new(net))) else {
+        panic!("the enclosure bounds a cubic")
+    };
+    assert!((0.6 * eps..=eps).contains(&b.metres()), "{b:?}");
 }
 
 /// **What *within* bounds is a distance** ([`super::distance_within`]). A
@@ -403,12 +441,18 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[], &[]],
         ),
         // Three kilometres out, the ring's meridian is under the
-        // carrier's own width there and above the band, and neither
-        // stage reads it; at `Interval` neither reads its outer equator.
+        // carrier's own width there and above the band, so its enclosure
+        // alone refuses (below). The closed form keeps it, at `f64` and at
+        // `Interval`, since ONEROUND PR 11570 took the meridian deviation's
+        // hand rounding charge off (it holds the admission floor, at 2.3 of
+        // its 32·u·D); at `Interval` neither stage reads the outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE]],
-            [&[MERIDIAN], &[OUT, MERIDIAN]],
+            [
+                &[OUT, IN, MERIDIAN, SMALL, SPHERE],
+                &[IN, MERIDIAN, SMALL, SPHERE],
+            ],
+            [&[], &[OUT]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
@@ -491,8 +535,9 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             assert_eq!(found[1][at], neither[at], "{tag}: read by neither");
         }
     }
-    // The 450 m ring's meridian three kilometres out, read by neither:
-    // limb 2's bound there is under the carrier's own width.
+    // The 450 m ring's meridian three kilometres out, which the enclosure
+    // alone does not read: limb 2's bound there is under the carrier's own
+    // width.
     let far = needed(Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
     let (_, c, s, p) = far.iter().find(|row| row.0 == "torus × meridian").unwrap();
     let alone = enclosure(c, *p, s, band);

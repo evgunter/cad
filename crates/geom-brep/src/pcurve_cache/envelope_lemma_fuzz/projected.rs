@@ -608,6 +608,7 @@ fn the_distance_floor_is_below_the_distance_and_meets_it() {
                         let rho = h.abs() * sin / cos;
                         (
                             Meters::Cone {
+                                radius: iv(0.0),
                                 sin: iv(sin),
                                 cos: iv(cos),
                                 locus: crate::pcurve_cache::projected::Locus::Nappe(Nappe::Opening),
@@ -2027,6 +2028,7 @@ fn each_conversion_reads_its_stated_floors() {
             rho_lo,
             rho_hi: rho_lo + 0.5,
             z,
+            share: 1.0,
             meters: f64::NAN,
             floors: (0.0, 0.0),
             signed: (f64::NAN, f64::NAN),
@@ -2949,6 +2951,7 @@ fn the_signed_divisor_is_the_factor_of_the_signed_distance() {
     let (big, small, alpha) = (1.0f64, 0.2f64, 0.5f64);
     let (sin, cos) = alpha.sin_cos();
     let cone = |nappe| Meters::Cone {
+        radius: iv(0.0),
         sin: iv(sin),
         cos: iv(cos),
         locus: Locus::Nappe(nappe),
@@ -3053,6 +3056,7 @@ fn the_signed_divisor_is_the_factor_of_the_signed_distance() {
     );
     assert!(
         Meters::Cone {
+            radius: iv(0.0),
             sin: iv(sin),
             cos: iv(cos),
             locus: Locus::Carrier,
@@ -3075,6 +3079,7 @@ fn two_hulls_share_parts_only_over_one_partition() {
         rho_lo: 1.0,
         rho_hi: 1.0,
         z: (0.0, 0.0),
+        share: 1.0,
         meters: 0.0,
         floors: (0.0, 0.0),
         signed: (0.0, 0.0),

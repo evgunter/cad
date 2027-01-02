@@ -9,7 +9,7 @@ cost: M
 ---
 
 `climb_agreeing::<T, …>` (`crates/geom-core/src/ladder.rs`) answers past any kept
-rung at a point `T`, a poisoned margin apart. Over boxes that is wrong where a
+rung at a point `T`, whatever it was kept on. Over boxes that is wrong where a
 rung's readings straddle the band: another member may decide them the other way.
 Which rule holds is read from `T`, so a caller that names a point `T` and reads
 over boxes would certify past an open rung.
