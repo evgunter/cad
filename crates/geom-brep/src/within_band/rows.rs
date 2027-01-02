@@ -454,11 +454,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // its 32·u·D); at `Interval` neither stage reads the outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [
-                &[OUT, IN, MERIDIAN, SMALL, SPHERE],
-                &[IN, MERIDIAN, SMALL, SPHERE],
-            ],
-            [&[], &[OUT]],
+            [&[OUT, IN, MERIDIAN, SMALL, SPHERE], &[IN, MERIDIAN, SMALL]],
+            [&[], &[OUT, SPHERE]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),

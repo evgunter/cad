@@ -38,7 +38,7 @@ A unit gets its own row when it is dispatched, or when its band is P0 or P1.
 | unit | sites | cost | band | waits on |
 |---|---|---|---|---|
 | U1 a cone's ruling sweep | 9 | H | P0 | nothing: `a-cones-rulings-are-measured-from-its-apex-so-a-slanted-hole-through-a-drafted-boss-is-refused` |
-| U2 a conic against a plane, wall or sphere, squared over `2r` | 35 | H | P1 | nothing: `a-conic-against-a-wall-or-a-sphere-is-decided-by-a-squared-form-over-twice-the-radius` |
+| U2 a conic against a wall or sphere, squared over `2r` | 30 left of 35 | H | P2 | U3, U5 and U6, which read what is left: see below |
 | U3 a conic against a cone, and the running point | 21 | H | P2 | U8, for `running_point`; see below for the cone's stored form |
 | U4 a line against a cone | 4 | H | P1 | `a-line-against-a-cone-forms-its-quadratic-from-the-apex`; see below |
 | U5 the conic form's supremum on a projected row | 3 | M | P2 | U2 |
@@ -63,6 +63,14 @@ U2's rows. For the rest nothing was seen, and only U3 and U9 were asked.
 
 ## What each unit's lane needs
 
+- **U2** is built, and closed 5 sites: `implicit::circle_sphere_harmonic`. The
+  other 30 were counted to it by what they are, and each is still read by
+  another unit's family. `geom::curves::conic::polynomial`'s 24 go with the
+  last of U3 (the cone's form), U5 and U6. `implicit::quadric_form` goes with
+  U5, whose supremum is its one reader. `curve_face::circle_roots`'
+  `FirstHarmonic::noise` and `curve_face::pose`'s `lane_first_as` go with U3.
+  `pose`'s three `Graze.form` charge nothing, and go with
+  `a-graze-carries-its-form-and-noise-as-two-fields`.
 - **U3.** `curve_face::conic_quadric` (`deflated`, `apex_spread`), `implicit`
   (`running_offset`, `conic_cone_residual`), `geom`'s `cone_slope`
   (`running_sin_cos`) and `curves::conic` (12, the running point and its

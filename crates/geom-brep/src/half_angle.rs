@@ -911,6 +911,12 @@ impl Left {
         }
     }
 
+    /// The window narrowed by a reading of its own, `open`, which is what it
+    /// is refused on. It keeps to the side that the whole of it did.
+    pub(crate) fn resting_on(self, open: Wanting) -> Self {
+        Self { open, ..self }
+    }
+
     /// One window over what two held: a side only where both keep to it.
     pub(crate) fn then(self, later: Self) -> Self {
         Self {

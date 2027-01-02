@@ -257,8 +257,8 @@ impl ConicQuadricRefusal {
 /// rows' reading, a test reader since the sweep reads [`super::cross()`]:
 /// the pose ([`super::pose()`]), then the method
 /// ([`conic_quadric_method`]), mapped back. `Lies` is
-/// [`CircleRoots::On`], `Apart` [`CircleRoots::Miss`], a graze (its
-/// curvature in band too) [`Unsettled::Tangency`], a carrier through a
+/// [`CircleRoots::On`], `Apart` [`CircleRoots::Miss`], a touch whose run
+/// meets the span [`Unsettled::Tangency`], a carrier through a
 /// cone's apex the apex's double root with the deflated form's roots, an
 /// apex in band [`Unsettled::AtApex`], and a pose meter that refused
 /// [`Unsettled::Meter`].
@@ -439,9 +439,9 @@ fn settled<T: Decide>(
         match held {
             None => walked.windows.push((window, of, left)),
             Some(Turned::Clear) => {}
-            Some(Turned::Gap { why, run }) => {
+            Some(Turned::Gap { why, open, run }) => {
                 let gap = WindowOf::Stretch(MeetFault::Touch(why));
-                walked.windows.push((run, gap, left));
+                walked.windows.push((run, gap, left.resting_on(open)));
             }
             Some(Turned::Touch { at, ends, run }) => walked.propose(
                 at,

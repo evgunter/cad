@@ -103,6 +103,9 @@ geom_core::decisions! {
         Coaxial,
         /// The residual's constant is zero.
         Constant,
+        /// A conic stands past the band's zero to one side of a surface, its
+        /// whole turn round.
+        PastTheZero,
         /// Which side of the face the residual's extremes lie on.
         Extreme,
         /// A conic passes through the cone's apex.
@@ -2742,6 +2745,12 @@ fn conic_quadric<T: ScalarLanes>(
 /// turn ([`round_the_turn_as`]), lying on it over the span, or the walk's,
 /// which finds its crossings and its touches alike
 /// (`super::conic_quadric::settled`).
+///
+/// A span whose farthest point reads in the band's gap is not read on the
+/// surface, and it may still cross or touch it: the walk reads which, and
+/// refuses where it cannot. Where the whole turn stands past the zero to one
+/// side, no point of the span is on the surface and none is clear of it, and the
+/// span refuses in the gap.
 fn conic_round<T: ScalarLanes>(
     span: &Span<'_, T>,
     conic: &dyn geom::Conic<T>,
@@ -2751,7 +2760,30 @@ fn conic_round<T: ScalarLanes>(
     if let Some(Constant::Apart) = round_the_turn_as(EdgeFacePose::Constant, conic, surface, band) {
         return Ok(Pose::Apart);
     }
-    Ok(unless_lies(span, surface, band)?.unwrap_or_else(ladder))
+    let to_one_side = || {
+        let of = crate::conic_distance::Surface::of(surface)?;
+        let (lo, hi) = crate::conic_distance::ConicDistance::new(conic, of).round_the_turn()?;
+        let zero = band.zero_width().at::<T>();
+        let past = |x: T| {
+            let past = k_stats::prove(EdgeFacePose::PastTheZero, Margin::of(x - zero));
+            matches!(past, Ok(Sign::Positive))
+        };
+        Some(past(lo) || past(-hi))
+    };
+    let walked = |read: &Result<Option<Pose<T>>, PoseRefusal>| {
+        let why = "it picks which reader refuses the span";
+        matches!(read, Err(PoseRefusal::InBand { .. }))
+            && k_stats::step(why, to_one_side, |_| true) != Some(true)
+    };
+    let lies = k_stats::step(
+        "the answer rests on the walk, where the span reads in the gap",
+        || unless_lies(span, surface, band),
+        walked,
+    );
+    if walked(&lies) {
+        return Ok(ladder());
+    }
+    Ok(lies?.unwrap_or_else(ladder))
 }
 
 /// **A conic's distance from a sphere or a round wall read as one value round

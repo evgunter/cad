@@ -60,10 +60,14 @@ pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) 
     let between = |a: T, b: T| {
         let c = geom_core::mid_param(a, b);
         let ahead = |x: T, y: T| {
-            matches!(
-                geom_core::k_stats::param_order(PieceRead::SignChangeOrder, y, x),
-                Ok(Sign::Positive)
-            )
+            // An order that is not proved ends the halving, and the bracket
+            // stands on the sides that were.
+            let order = geom_core::k_stats::step(
+                "the bracket rests on the sides read, and not on where it stopped",
+                || geom_core::k_stats::param_order(PieceRead::SignChangeOrder, y, x),
+                Result::is_err,
+            );
+            matches!(order, Ok(Sign::Positive))
         };
         (ahead(a, c) && ahead(c, b)).then_some(c)
     };

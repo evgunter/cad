@@ -67,11 +67,16 @@ fn of_flare<T: crate::ScalarLanes, R>(
 
 type Crossed<T> = Result<Crossings<T>, CrossRefusal<T>>;
 
-/// The walk's own names on `log`, and its window's place's, decided or open.
+/// The walk's own names on `log`, and its window's place's, decided or open, and
+/// its turning point's where it is open.
 fn walks(log: &Recorded) -> Vec<String> {
     let said = log.verdicts.iter().map(|v| v.predicate.to_string());
+    let turns = open(log)
+        .into_iter()
+        .filter(|name| name.contains("TurnedRead::TurningPoint"));
     said.chain(open(log))
         .filter(|name| name.contains("::Sub") || name.contains("WindowRead::Gap"))
+        .chain(turns)
         .collect()
 }
 
@@ -195,15 +200,17 @@ fn the_cull_stays_beside_a_near_miss() {
 }
 
 /// **A refusal on the window leaves what the walk went without**, one reading
-/// for its one window. The same span read whole: the touch is on it. Red where
-/// a refusal drops its window's readings, and where each cut tried is its own.
+/// for its one window: the wall drawn back three zero bands, so that the circle
+/// turns in the gap. Red where a refusal drops its window's readings, and where
+/// each cut tried is its own.
 #[test]
 fn a_refusal_on_the_window_rests_on_the_walk() {
     fn hold<T: crate::ScalarLanes>(lane: &str) {
-        let (got, log): (Crossed<T>, _) =
-            of_flare(T::from_f64(0.0), (0.0, FRAC_PI_3), |span, wall| {
-                cross(span, wall, band())
-            });
+        let (got, log): (Crossed<T>, _) = of_flare(
+            T::from_f64(-3.0 * band().zero()),
+            (0.0, FRAC_PI_3),
+            |span, wall| cross(span, wall, band()),
+        );
         assert!(
             got.is_err_and(|r| r.windows.len() == 1),
             "{lane}: one window"
@@ -219,7 +226,8 @@ fn a_refusal_on_the_window_rests_on_the_walk() {
 /// from. Red where reading past the windows drops them whatever comes of it.
 #[test]
 fn a_departure_that_refuses_rests_on_the_walk() {
-    let (got, log) = of_flare(0.0, (0.0, FRAC_PI_3), |span, wall| {
+    let back = -3.0 * band().zero();
+    let (got, log) = of_flare(back, (0.0, FRAC_PI_3), |span, wall| {
         departure(super::CrossRead::Apart, span, SpanEnd::Start, wall, band())
     });
     assert!(got.is_err(), "no meeting at the start: {got:?}");
@@ -416,10 +424,11 @@ fn a_refusal_of_the_turn_leaves_the_walk_open() {
 }
 
 /// **What a crossing's bracket left undecided stays only where the reader's
-/// outcome is not of the whole window, and a touch's stays whatever the outcome
-/// is**: the window about the touch, whose ends are read on one side, rests on its
-/// walk as `cross` does, at a point box too. A member's crossing is placed, and
-/// leaves nothing. Red where every window is taken for a bracket.
+/// outcome is not of the whole window, and a near miss's stays whatever the
+/// outcome is**: the window about a turn in the gap, whose ends are read on one
+/// side, rests on its walk as `cross` does, at a point box too. A member's
+/// crossing is placed, and so is a touch, and they leave nothing. Red where every
+/// window is taken for a bracket.
 #[test]
 fn only_a_brackets_readings_go_with_the_outcome() {
     fn read<T: crate::ScalarLanes>(d: T, of_whole_windows: bool) -> (bool, usize) {
@@ -434,8 +443,12 @@ fn only_a_brackets_readings_go_with_the_outcome() {
         let at = format!("of the whole window: {of_whole}");
         assert_eq!(read(about(0.1, 1e-6), of_whole), (false, crossing), "{at}");
         assert_eq!(read(0.1, of_whole), (true, 0), "a crossing placed, {at}");
-        assert_eq!(read(about(0.0, 0.0), of_whole), (false, 1), "a touch, {at}");
-        assert_eq!(read(0.0, of_whole), (false, 1), "a member's touch, {at}");
+        assert_eq!(read(about(0.0, 0.0), of_whole), (true, 0), "a touch, {at}");
+        assert_eq!(read(0.0, of_whole), (true, 0), "a member's touch, {at}");
+        let near = -3.0 * band().zero();
+        // The ball cull's beside the window's.
+        assert_eq!(read(about(near, 0.0), of_whole), (false, 2), "near, {at}");
+        assert_eq!(read(near, of_whole), (false, 2), "a member near, {at}");
     }
 }
 

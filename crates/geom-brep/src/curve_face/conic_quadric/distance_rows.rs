@@ -245,7 +245,7 @@ fn a_conic_within_a_few_bands_of_a_wall_is_answered_truly() {
     let mut rng = fuzz::start("conic_quadric::few_bands");
     let (mut swings, mut pairs) = (Tally::default(), Tally::default());
     for eps in EPS {
-        for k in 0..fuzz::scaled(40) {
+        for k in 0..fuzz::scaled(100) {
             let r = rng.log_uniform(0.05, 5.0);
             let axis = unit(|lo, hi| rng.range(lo, hi));
             let across = axis.orthonormal_basis().0;

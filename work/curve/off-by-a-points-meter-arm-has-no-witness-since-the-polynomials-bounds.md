@@ -30,3 +30,7 @@ now. Whoever gives the arm a witness owes it a bound on the residual it
 actually reads, or retires the arm.
 
 Banded 2026-12-24 (tracker clean-up): P3, an arm no row reaches.
+
+Since 2027-01-02 the arm serves a cone alone: a conic's pose against a sphere or
+a round wall has no noise meter. So the witness owed is a conic beside a cone,
+and the arm retires with unit U3 of `site-rounding-charges-owed-a-re-posing`.

@@ -44,7 +44,7 @@ use super::{ConicDistance, Surface};
 use crate::piece::{Side, sign_change};
 use geom::Conic;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{Wanting, decide, prove, step};
 use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
 
 geom_core::decisions! {
@@ -93,23 +93,32 @@ pub(crate) enum Turned<T> {
     Gap {
         /// Its reading.
         why: Indeterminate,
+        /// The same, off the record until a refusal rests on it.
+        open: Wanting,
         /// The run about it within the band's escalation.
         run: (T, T),
     },
 }
 
-/// A proved sign, for a search that goes on past one that is not proved.
+/// A sign read on the way, which leaves nothing where it is not proved: a
+/// search goes on past it, and the answer rests on the signs that are.
+fn read<T: Decide>(name: TurnedRead, x: T) -> Result<Sign, Indeterminate> {
+    step(
+        "the search goes on past a sign that is not proved",
+        || prove(name, Margin::sign_of(x)).map_err(Escalation::erased),
+        Result::is_err,
+    )
+}
+
+/// A proved sign.
 fn proved<T: Decide>(name: TurnedRead, x: T) -> Option<Sign> {
-    prove(name, Margin::sign_of(x)).ok()
+    read(name, x).ok()
 }
 
 /// The side of a change that `x` proves a parameter to be on, `start` the sign
 /// where the bracket starts.
 fn side<T: Decide>(name: TurnedRead, x: T, start: Sign) -> Side {
-    Side::of(
-        prove(name, Margin::sign_of(x)).map_err(Escalation::erased),
-        start,
-    )
+    Side::of(read(name, x), start)
 }
 
 /// What a cell of the window is shown to do over its whole length, each by
@@ -237,35 +246,41 @@ pub(crate) fn turned<T: Decide>(
             sign_change(&|t| past(t, Sign::Negative), (at, r)).1,
         )
     };
-    Some(
-        match decide(TurnedRead::TurningPoint, Margin::of(off(at)), band) {
-            Ok(Sign::Positive) => Turned::Clear,
-            Ok(Sign::Zero) => Turned::Touch {
-                at,
-                ends,
-                run: run(band.zero_width().at::<T>()),
-            },
-            Ok(Sign::Negative) => {
-                let inside = if bend == Sign::Positive {
-                    Sign::Negative
-                } else {
-                    Sign::Positive
-                };
-                let end = |t: T| match decide(TurnedRead::WindowEnd, Margin::of(off(t)), band) {
-                    Ok(Sign::Positive) => Some(true),
-                    Ok(Sign::Negative) => Some(false),
-                    Ok(Sign::Zero) | Err(_) => None,
-                };
-                let (before, after) = (end(l)?, end(r)?);
-                Turned::Across([
-                    before.then_some(((l, bend), at)),
-                    after.then_some(((at, inside), r)),
-                ])
-            }
-            Err(why) => Turned::Gap {
-                why: why.erased(),
-                run: run(band.escalate_width().at::<T>()),
-            },
+    let turning = step(
+        "the refused window carries it, and puts it on the record where it is rested on",
+        || decide(TurnedRead::TurningPoint, Margin::of(off(at)), band).map_err(Escalation::erased),
+        Result::is_err,
+    );
+    let mut open = Wanting::default();
+    open.note_undecided(&turning);
+    Some(match turning {
+        Ok(Sign::Positive) => Turned::Clear,
+        Ok(Sign::Zero) => Turned::Touch {
+            at,
+            ends,
+            run: run(band.zero_width().at::<T>()),
         },
-    )
+        Ok(Sign::Negative) => {
+            let inside = if bend == Sign::Positive {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            };
+            let end = |t: T| match decide(TurnedRead::WindowEnd, Margin::of(off(t)), band) {
+                Ok(Sign::Positive) => Some(true),
+                Ok(Sign::Negative) => Some(false),
+                Ok(Sign::Zero) | Err(_) => None,
+            };
+            let (before, after) = (end(l)?, end(r)?);
+            Turned::Across([
+                before.then_some(((l, bend), at)),
+                after.then_some(((at, inside), r)),
+            ])
+        }
+        Err(why) => Turned::Gap {
+            why,
+            open,
+            run: run(band.escalate_width().at::<T>()),
+        },
+    })
 }

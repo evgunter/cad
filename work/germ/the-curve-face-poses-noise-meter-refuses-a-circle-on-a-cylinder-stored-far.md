@@ -2,8 +2,9 @@
 id: the-curve-face-poses-noise-meter-refuses-a-circle-on-a-cylinder-stored-far
 kind: issue
 title: The curve × face pose's noise meter refuses a circle on a cylinder only because the wall's origin is stored 1 km off
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2027-01-02
 priority: P2
 cost: M
 ---
@@ -46,3 +47,10 @@ The pose read in a frame local to the carrier, so its noise meter does
 not read the stored origin's offset, with the far-rod row as its row.
 When that lands, `off_by_a_point` retires: a `Meter` refusal is then
 `Unread` again.
+
+## Closed 2027-01-02 (ONEROUND, `oneround/conic-distance-pose`)
+
+A conic's pose against a sphere or a round wall is read from its distance, about
+a point of the axis beside the conic, and carries no noise meter. `slit`'s
+`off_by_a_point` keeps its arm for a cone alone
+(`off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds`).

@@ -803,6 +803,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Noise
             | R::Coaxial
             | R::Constant
+            | R::PastTheZero
             | R::Extreme
             | R::ConicApex
             | R::ConicApexSpread

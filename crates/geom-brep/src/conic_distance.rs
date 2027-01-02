@@ -306,19 +306,32 @@ pub(crate) struct ConicDistance<'a, T: geom_core::Real> {
 impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `conic`'s distance from `surface`, with its amplitudes.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the centre's offset from the surface's anchor, which the harmonics are stated about: no point of the conic gives it better"
+    )]
     pub(crate) fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
         let perp = |x: Vec3<T>| surface.off_axis(x);
         // The conjugate semi-diameters at the parameter's zero and a quarter
         // turn on: the conic is `C₀ + cos θ·first + sin θ·second`.
         let (big_a, big_b) = conic.semi_diameters();
-        // The centre's offset, read off the conic's point at `θ = 0`,
-        // `C₀ + first`.
-        let e = perp(conic.point_at(T::zero()) - surface.anchor() - big_a);
+        // The centre's offset. A conic held on its arc derives its centre, and
+        // that rounds at the semi-axes' own scale, as the point at `θ = 0` less
+        // `first` does. Where the centre is stored, that point's two roundings
+        // at the coordinates' scale would be more than an enclosure can spare.
+        let e = perp(conic.center() - surface.anchor());
         let (alpha, beta) = (perp(big_a), perp(big_b));
-        let (na, nb) = (alpha.norm(), beta.norm());
+        // Whole, as against a sphere, they are square to each other and as
+        // long as the semi-axes, which the conic stores.
+        let (na, nb, lean) = if let Surface::Sphere(..) = surface {
+            let (a, b) = conic.semi_axes();
+            (a.abs(), b.abs(), T::zero())
+        } else {
+            (alpha.norm(), beta.norm(), alpha.dot(beta))
+        };
         let half = T::from_f64(0.5);
         let a1 = T::from_f64(2.0) * hypot(e.dot(alpha), e.dot(beta));
-        let a2 = hypot((na - nb) * (na + nb) * half, alpha.dot(beta));
+        let a2 = hypot((na - nb) * (na + nb) * half, lean);
         // `X′`'s and `X″`'s top length: the larger eigenvalue of the Gram
         // matrix of `α` and `β`, `(|α|² + |β|²)/2 + A₂`.
         let mean_square = (na.powi(2) + nb.powi(2)) * half;
