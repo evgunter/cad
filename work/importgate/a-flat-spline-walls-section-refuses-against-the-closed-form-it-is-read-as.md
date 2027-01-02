@@ -68,16 +68,25 @@ closed-form section in `analytic_pair`, it is the edge in its own right if:
    below the escalation of the file's band (10 ε_in today). The built curve is the
    section itself, so its points within r are on that one arc. `own_piece` needs a
    second tube there, because its built curve is a fit;
-3. `cover_each_other` then holds at d: neither curve runs past the other or back.
+3. `cover_each_other` then holds at d: neither curve runs on past the other's ends
+   or leaves out a stretch of it. It compares the two as sets of points, so a print
+   that goes back along its own arc and on again is read, as on main, and the edge
+   built is the arc.
 
 The built edge stays the exact closed form, certified at ε. The move d is reported.
+
+**"Both surfaces" are the ones that import reads.** A flat spline wall is read as a
+plane that it lies within ε_in of, and the edge is held to that plane. So an edge can
+stand up to 2 ε_in from the spline wall that the file states. Main holds an edge near
+its closed form so too.
 
 **What wrong body it could let in, and what stops it.**
 
 | wrong body | stopped by |
 |---|---|
 | the edge on another branch of the section near by | the tube: one arc, and d < r |
-| the other arc between the same ends, or an edge run back or twice | 3 |
+| the other arc between the same ends | the finished body's check |
+| an edge run round again or three times | 3 |
 | a print off a surface by more than ε_in | 1 |
 | an edge moved far, where the surfaces nearly touch | the cap on d, so below a sine of about 0.1 it may still refuse |
 
@@ -89,9 +98,10 @@ The built edge stays the exact closed form, certified at ε. The move d is repor
   countersunk family it brings back none.
 - It brings back the body at ε 1e-6 above (d = 1.36 ε, r = 4.9e-3 m).
 - False statements on an edge of bodies 3, 57 and 66: a print bent by 0.5 or 0.9
-  uncertainties imports, and most of those refused before. By 1.5 or more, stepped
-  back, repeated or with a stretch skipped, it refuses, and so does an end moved by 1.5
-  or more.
+  uncertainties imports, and most of those refused before. By 1.5 or more,
+  repeated or with a stretch skipped, it refuses, and so does an end moved by 1.5 or
+  more. One stepped back refuses where the step is at its middle, where its sense is
+  read, and elsewhere it can be read, with the right body.
 
 Two branches of a conic nearer than 10 ε_in are never told by d: no tube can
 certify under about 8 ε_in (`SSI_TUBE_RUNGS`' floor), so 8 ε_in apart the edge is
