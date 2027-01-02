@@ -140,12 +140,12 @@ impl Text {
         Ok(Self(d::TextEntry {
             text: match string {
                 StringArg::Var(var) => read(var),
-                StringArg::String(string) => d::Operand::Text(string.into()),
+                StringArg::String(string) => d::TextDecl::from(string).into(),
             },
             font: match font {
-                Some(FontArg::Font(font)) => d::Operand::Font(font.0),
+                Some(FontArg::Font(font)) => font.0.into(),
                 Some(FontArg::Var(var)) => read(var),
-                None => d::Operand::Font(d::Font::straight()),
+                None => d::Font::straight().into(),
             },
             height: height.formula(py, d::Dimension::Length)?,
             at: pair(at, d::Dimension::Length, [0.0, 0.0])?,

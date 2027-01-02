@@ -54,7 +54,7 @@ fn text(y: f64) -> TextEntry<Formula> {
     let number = |v| Formula::literal(v, Dimension::Scalar).expect("a number");
     TextEntry {
         text: Operand::Name(word()),
-        font: Operand::Font(Font::straight()),
+        font: Font::straight().into(),
         height: len(HEIGHT),
         at: [len(0.0), len(y)],
         along: [number(1.0), number(0.0)],
