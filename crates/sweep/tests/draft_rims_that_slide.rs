@@ -168,15 +168,15 @@ fn a_small_angle_drafts_a_holed_wall_at_interval() {
 /// **A turn as small as ε drafts a holed wall too.** The new edge's corner, or
 /// its far side, is then within ε of the rim of the ball that its section was
 /// read over, and which side of it is no question of the wall's.
-fn angles_about_epsilon<T: Lane>() {
+fn angles_about_epsilon<T: Lane>(bores: &[(f64, [f64; 3], [f64; 3])]) {
     let cube = || boxed::<T>((0.0, 4.0), (0.0, 4.0), (0.0, 4.0));
     let eps = tol().eps();
-    for (r, from, to) in [
-        (0.7, [5.0, 2.0, 2.0], [-3.0, 2.0, 2.0]),
-        (0.01, [5.0, 2.0, 2.3], [-3.0, 2.0, -0.1]),
-    ] {
-        let run = f64::hypot(from[0] - to[0], from[2] - to[2]);
-        // Both bores meet the wall at `z = 2`, 1 above the pivot.
+    for &(r, from, to) in bores {
+        let run = (0..3)
+            .map(|k| (from[k] - to[k]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        // Every bore meets the wall at `z = 2`, 1 above the pivot.
         let mouth = PI * r * r * run / (from[0] - to[0]);
         let held = |angle: f64| 64.0 - mouth * 4.0 - (16.0 - mouth) * angle;
         let operand = at_rest::<T>(less(cube(), bar(from, to, r)));
@@ -189,14 +189,26 @@ fn angles_about_epsilon<T: Lane>() {
     }
 }
 
-#[test]
-fn an_angle_about_epsilon_drafts_a_holed_wall() {
-    angles_about_epsilon::<f64>();
-}
+/// A wide bore square to the wall.
+const WIDE: (f64, [f64; 3], [f64; 3]) = (0.7, [5.0, 2.0, 2.0], [-3.0, 2.0, 2.0]);
+/// Thin ones that lean. The first has its corners at the far ends of its rim,
+/// and the second has them beside the near sides, so that the far ends are
+/// past them.
+const THIN: [(f64, [f64; 3], [f64; 3]); 2] = [
+    (0.01, [5.0, 2.0, 2.3], [-3.0, 2.0, -0.1]),
+    (0.01, [5.0, 2.01, 2.3], [-3.0, 1.93, -0.1]),
+];
 
 #[test]
+fn an_angle_about_epsilon_drafts_a_holed_wall() {
+    angles_about_epsilon::<f64>(&[WIDE, THIN[0], THIN[1]]);
+}
+
+/// The thin ones' edges do not certify at the least ε, where their enclosure
+/// is as wide as ε is.
+#[test]
 fn an_angle_about_epsilon_drafts_a_holed_wall_at_interval() {
-    angles_about_epsilon::<geom_core::Interval>();
+    angles_about_epsilon::<geom_core::Interval>(&[WIDE]);
 }
 
 /// **A rim that moves past its own width keeps its sense**: small pockets

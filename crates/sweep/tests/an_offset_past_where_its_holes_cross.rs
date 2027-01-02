@@ -54,12 +54,16 @@ const ROUND: [geom::SurfaceKind; 2] = [geom::SurfaceKind::Cylinder; 2];
 
 /// A square pocket in the top and a slot in the `x = 4` side, both of flat
 /// faces alone, and the pocket's floor moved from `z = 1.5` to `to`. The slot
-/// starts at `y = from`, with its top at `z = 1`, and the pocket ends at
-/// `y = 2`.
-fn a_pocket_sunk_beside_a_slot<T: Lane>(from: f64, to: f64) -> Result<(), ReplaceFaceError<T>> {
+/// starts at `x` and at `y = from`, with its top at `z = 1`, and the pocket ends
+/// at `x = 3.5` and `y = 2`.
+fn a_pocket_sunk_beside_a_slot<T: Lane>(
+    x: f64,
+    from: f64,
+    to: f64,
+) -> Result<(), ReplaceFaceError<T>> {
     let part: Body<T> = less(
         less(block(), boxed((2.0, 3.5), (1.0, 2.0), (1.5, 3.0))),
-        boxed((3.0, 5.0), (from, 2.8), (0.5, 1.0)),
+        boxed((x, 5.0), (from, 2.8), (0.5, 1.0)),
     );
     let floor = facing::<T>(&part, [0.0, 0.0, 1.0], [2.0, 1.0, 1.5]);
     let mut out = part.clone();
@@ -70,19 +74,26 @@ fn a_pocket_sunk_beside_a_slot<T: Lane>(from: f64, to: f64) -> Result<(), Replac
 /// **Two flat faces refuse only where they are shown to overlap.** A pocket
 /// sunk into a slot refuses, and so does one that ends on the slot's own side and
 /// shares a part of it. Where it comes within a few ε of the slot, from
-/// above or by its end, whether they meet is not decided, and it is served.
+/// above or by its end, whether they meet is not decided, and it is served. So is a pocket that
+/// touches the slot at one corner.
 fn flat_faces_that_come_close<T: Lane>() {
     let near = 3.0 * tol().eps();
     for (from, to) in [(1.9, 0.9), (1.5, 0.7), (2.0, 0.9)] {
-        let refused = a_pocket_sunk_beside_a_slot::<T>(from, to).expect_err("they cross");
+        let refused = a_pocket_sunk_beside_a_slot::<T>(3.0, from, to).expect_err("they cross");
         assert!(
             matches!(refused, ReplaceFaceError::MovedFacesMeet { .. }),
             "{from}, {to}: {refused:?}"
         );
     }
-    for (from, to) in [(1.9, 1.2), (1.9, 1.0 + near), (2.1, 0.9), (2.0 - near, 0.9)] {
-        a_pocket_sunk_beside_a_slot::<T>(from, to)
-            .unwrap_or_else(|e| panic!("{from}, {to}: {e}\n{e:?}"));
+    for (x, from, to) in [
+        (3.0, 1.9, 1.2),
+        (3.0, 1.9, 1.0 + near),
+        (3.0, 2.1, 0.9),
+        (3.0, 2.0 - near, 0.9),
+        (3.5, 2.0, 1.0),
+    ] {
+        a_pocket_sunk_beside_a_slot::<T>(x, from, to)
+            .unwrap_or_else(|e| panic!("{x}, {from}, {to}: {e}\n{e:?}"));
     }
 }
 

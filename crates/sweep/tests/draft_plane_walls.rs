@@ -1326,7 +1326,13 @@ fn a_wall_that_leans_to_within_epsilon_of_a_slot_is_undecided() {
     assert!(matches!(draft(-0.05), Err(DraftError::Interfere { .. })));
     let near = draft(0.3 * tol().eps() / lean);
     assert!(
-        matches!(near, Err(DraftError::InterferenceUncertified { .. })),
+        matches!(
+            near,
+            Err(DraftError::Undecided {
+                question: DraftQuestion::Interference,
+                ..
+            })
+        ),
         "{near:?}"
     );
 }
