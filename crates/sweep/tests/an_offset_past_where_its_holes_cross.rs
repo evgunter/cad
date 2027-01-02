@@ -7,6 +7,7 @@
 
 use core::f64::consts::PI;
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Vec3, WorkAllowance};
 use sweep::test_support::crossed_run::rod_of_arcs;
 use sweep::test_support::keyed_shaft::{Shaft, keyway};
