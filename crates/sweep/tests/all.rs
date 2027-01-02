@@ -501,6 +501,8 @@ mod a_spline_edge_lying_in_a_face;
 mod a_spline_seam_on_a_round_wall_is_cut;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
 mod a_split_and_reminted_loft_holds_its_volume;
+#[path = "a_split_beside_a_threads_end.rs"]
+mod a_split_beside_a_threads_end;
 #[path = "a_split_corner_off_a_merged_faces_plane.rs"]
 mod a_split_corner_off_a_merged_faces_plane;
 #[path = "a_split_edge_joins_back_on_its_carrier.rs"]

@@ -2,7 +2,8 @@
 id: a-split-reads-a-screws-wall-by-its-box
 kind: issue
 title: A split plane just past a thread's end refuses, and one square through a thread has no arm
-status: dispatched
+status: closed
+closed: 2027-01-02
 opened: 2026-12-24
 priority: P1
 cost: M
@@ -33,3 +34,15 @@ plane.
 The gate and the finish ask `screw_stand` of a screw's wall, the plane 14 µm
 past the end splits nothing off and says so as for any other body, and one
 square through the thread either cuts or has a row of its own.
+
+## Closed
+
+The gate and the finish ask the wall (`splitting::classify::off_a_screw`), and a
+plane past a thread's end, by 14 µm, a hair past the band or flush with it,
+leaves the whole on one side (`crates/sweep/tests/a_split_beside_a_threads_end.rs`).
+
+The refusal came at a tolerance of 1e-6 alone, and not from a loose cover: the
+cover is exact at a square end, and the gate took 12 ε off every gap for a kind
+whose error is not derived, and asked 10 ε more of the band. At 1e-9 the plane
+14 µm off passed. One square through the thread is
+`a-plane-square-through-a-thread-has-no-arm-in-a-split`.

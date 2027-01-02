@@ -1189,7 +1189,7 @@ pub(in crate::splitting) fn carrier_gate_and_sides<T: geom_brep::ScalarLanes>(
     tol: Tol,
 ) -> Result<(SecondaryMap<VertexKey, PlaneSide>, Vec<VertexKey>), SplitReduceError> {
     let band = geom_core::Band::linear(tol)?;
-    classify::carrier_gate(body, plane, band)?;
+    classify::carrier_gate(body, plane, classify::Near::Off, band)?;
     classify::classify_vertices(body, plane, band).map(|(sides, on, _)| (sides, on))
 }
 
@@ -1232,12 +1232,13 @@ pub(in crate::splitting) fn reduce<T: geom_core::Decide + crate::props::AtRestPo
     let mut reduced = operand.clone();
     let mut body = reduced.begin_surgery();
 
-    classify::carrier_gate(&body, plane, band)?;
+    classify::carrier_gate(&body, plane, classify::Near::AtAnEnd, band)?;
     let offsets = classify::vertex_offsets(&body, plane, band)?;
     if let Some(side) = classify::on_one_side(&body, plane, &offsets, band)? {
         body.sweep_and_close();
         return Ok(SplitReduction::uncut(reduced, plane, side, offsets));
     }
+    classify::carrier_gate(&body, plane, classify::Near::Off, band)?;
     let tips = crate::sector_shape::SlitTips::of(&body);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
         classify::classify_vertices_margined(&body, plane, offsets, &tips, band)?;
