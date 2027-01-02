@@ -350,7 +350,7 @@ impl<T: Decide> Stretch<T> {
             require_zero(RimRead::Fit, Margin::of(off), band, Premise::OnSurface)?;
             let image = self.image(conic);
             let round = Round::of(&image, self.center, image.radius());
-            self.read_as(e, &round, T::zero())
+            self.read_as(e, &image, &round, T::zero())
         };
         let mut carried = Vec::with_capacity(loops.len());
         for lp in loops {
