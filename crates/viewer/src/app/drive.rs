@@ -343,8 +343,10 @@ fn painted(
         let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
         root.events.push(egui::ViewportEvent::Close);
     }
-    // What eframe's own loop does before each pass.
+    // What eframe's own loop does before each pass, and what it then
+    // reads as a request to close.
     eframe::App::raw_input_hook(app, ctx, &mut input);
+    let asked = input.viewport().close_requested();
     let mut plain = PlainView::default();
     let output = ctx.run_ui(input, |ui| {
         eframe::App::logic(app, ui.ctx(), frame);
@@ -355,7 +357,7 @@ fn painted(
         let root = output.viewport_output.get(&egui::ViewportId::ROOT);
         root.is_some_and(|root| root.commands.contains(command))
     };
-    close.closed |= close.asked && !told(&egui::ViewportCommand::CancelClose);
+    close.closed |= asked && !told(&egui::ViewportCommand::CancelClose);
     close.asked = told(&egui::ViewportCommand::Close);
     let viewport = output
         .shapes
@@ -865,6 +867,7 @@ impl Driver {
         root.minimized = Some(true);
         root.events.push(egui::ViewportEvent::Close);
         eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
+        let asked = input.viewport().close_requested();
         let output = self.ctx.run_logic(&input, |ctx| {
             eframe::App::logic(&mut self.app, ctx, &mut self.frame);
         });
@@ -872,7 +875,7 @@ impl Driver {
             let root = output.viewport_commands.get(&egui::ViewportId::ROOT);
             root.is_some_and(|commands| commands.contains(command))
         };
-        self.close.closed |= !told(&egui::ViewportCommand::CancelClose);
+        self.close.closed |= asked && !told(&egui::ViewportCommand::CancelClose);
         let up = told(&egui::ViewportCommand::Minimized(false));
         if up {
             self.settle()?;

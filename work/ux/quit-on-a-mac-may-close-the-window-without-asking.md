@@ -2,11 +2,14 @@
 id: quit-on-a-mac-may-close-the-window-without-asking
 kind: issue
 title: Quit (⌘Q) on macOS may end the app without asking about unsaved work
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 refs: [9887]
+closed: 2027-01-02
+pr: 12553
+branch: ux/quit-asks-on-mac
 ---
 
 Found by the second read of PR 9887, from the source; **not run**: it needs a
@@ -37,3 +40,17 @@ Still open in the source: the native start in `crates/viewer/src/app.rs` sets
 WSL, and `with_default_menu` is nowhere in `crates/viewer/src`. The option
 holds one builder, and the Linux one is compiled out on a Mac, so the two do
 not collide.
+
+## Closed (2027-01-02)
+
+The native start on macOS turns winit's default menu off
+(`with_default_menu(false)` in `crates/viewer/src/app.rs`, `run`), and
+`ViewerApp::quit_by_keys` (`crates/viewer/src/app/leave.rs`) reads ⌘Q as a
+request to close the window, ahead of everything else between frames, so it
+is answered by `answer_close` as the close button is. Hide and Hide Others
+are given up on purpose, and the README says so. Tested by a driven row on
+Linux with egui told it is on a Mac
+(`leaving::driven::quit_on_a_mac_asks_as_the_close_button_does`). **Not run
+on a Mac**: whether ⌘Q reaches the window as a key once the menu is off, and
+how the menu bar looks without it. The Dock's Quit still goes by
+`terminate:`, filed as `quit-from-the-dock-may-end-the-app-without-asking`.
