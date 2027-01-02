@@ -769,7 +769,7 @@ fn rim<T: Decide>(
 /// together, `∫ρ|du| ≤ Q` and `∫|du| ≤ N`:
 ///
 /// - away from the apex, where `ρ` stays over `ρ₀₁ − 8s`, `Q` and `N` are
-///   `s` times its length over that and `2s` over it;
+///   `s` times its length over that and twice `y` and its path over it;
 /// - on a face that holds the apex, `N` is a whole turn, a half for each
 ///   straight part, and `Q` is the integral of a secant, which passes the
 ///   axis at some `b ≤ s` and is at most `2b·ln(2ρ/b)`, under
@@ -807,6 +807,19 @@ fn segment<T: Decide>(
     let (xi_p, xi_q) = (along(&p), along(&q));
 
     let turned = k.dot(p.across.cross(step));
+    // Each end's part across `m̂`, and what its distance from the axis is past
+    // its part along it: `y²/(ρ + ξ)`, where a difference of the two would be
+    // their rounding.
+    let aside = (turned.abs() / long).min(p.radius + q.radius);
+    let past = |at: &Placed<T>, xi: T| {
+        xi.select_le_zero(
+            at.radius - xi,
+            aside.powi(2) / (at.radius + xi).max(nothing),
+        )
+        .max(T::zero())
+        .min(at.radius * n(2.0))
+    };
+    let bent = past(&p, xi_p) + past(&q, xi_q);
     let area = if holds_apex {
         turned * half / sin_a
     } else {
@@ -816,20 +829,18 @@ fn segment<T: Decide>(
     };
     // Its stand at each end along `m̂`, where the distance from the axis
     // runs straight.
-    let stands = p.stand + q.stand - (p.radius - xi_p + q.radius - xi_q) * cos_a;
+    let stands = p.stand + q.stand - bent * cos_a;
     let climb = step.dot(k) * cos_a + (xi_q - xi_p) * sin_a;
     let lean = -frame.foot_radius * sine * stands * half * climb;
 
-    let bent = (p.radius - xi_p).max(T::zero()) + (q.radius - xi_q).max(T::zero());
     let stand = p.stand.abs() + q.stand.abs() + bent * cos_a + path;
-    let aside = (turned.abs() / long).min(p.radius + q.radius);
     let s = stand + bent + aside + path;
     let length = step.norm() + path;
     let (swept, turn) = if holds_apex {
         (s * n(80.0) + (long + length) * n(ULP), T::tau())
     } else {
         let clear = (p.radius.min(q.radius) - s * n(8.0)).max(nothing);
-        (s * (length + long) / clear, s * long / clear.powi(2))
+        (s * (length + long) / clear, (aside + path) * n(2.0) / clear)
     };
     let most = p.level.abs().max(q.level.abs()) + s;
     let cot = cos_a / sin_a;

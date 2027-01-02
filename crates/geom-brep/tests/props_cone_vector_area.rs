@@ -24,7 +24,7 @@ use geom::{Curve3, Surface};
 use geom_brep::props::{
     LoopEdge, MaterialSign, PropsError, boundary_material_sign_loops, curved_face_loops,
 };
-use geom_core::Sign;
+use geom_core::{Point3, Sign, Vec3};
 
 const ALPHA: f64 = 0.5;
 const APEX: (f64, f64, f64) = (0.2, -0.1, -1.0);
@@ -957,37 +957,53 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });
-        // The slack is the reference's own rounding.
+        // The slack is the reference's own rounding. Each ruling sweeps the
+        // area its stored points turn it by, and a millimetre wall a metre
+        // from the origin has its points to an ulp of that metre: 1.7e-12 of
+        // its area.
         let slack = 16.0 * f64::EPSILON * area;
         assert!(
             got.area.lo() <= area + slack
                 && area - slack <= got.area.hi()
-                && got.area.hi() - got.area.lo() <= 1e-12 * area,
+                && got.area.hi() - got.area.lo() <= 4e-12 * area,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval area {:?} misses {area:e}",
             got.area
         );
     }
 }
 
-/// The area of the [`wall_on`] a record holds, off its two rims as stored:
-/// their centres round at the coordinates' reach, so it is not the one the
-/// wall was asked for. Each centre less the apex is of the wall's size and
-/// loses nothing, and its slant is read by height on a cone no flatter than
-/// 45° and by radius on a flatter one, as a face's is.
+/// The area of the [`wall_on`] a record holds: its cone's out to the foot of
+/// each point of its stored boundary, `−∮½ sin α·v² du`, each edge and each
+/// chord from one's end to the next's start read about the apex. Their points
+/// round at the coordinates' reach, so it is not the one the wall was asked
+/// for. Every integrand is constant to that rounding, so Simpson's rule on it
+/// is exact.
 fn stored_wall_area(cone: &Surface<f64>, edges: &[LoopEdge<f64>]) -> f64 {
     let Surface::Cone(cone) = cone else {
         unreachable!("a wall's surface is a cone")
     };
-    let (s, c) = cone.slope().sin_cos();
-    let mut slants = edges.iter().filter_map(|e| match &e.carrier {
-        Curve3::Circle(rim) if s <= c => {
-            Some((rim.frame().origin() - cone.apex()).dot(cone.axis()) / c)
-        }
-        Curve3::Circle(rim) => Some(rim.radius() / s),
-        _ => None,
-    });
-    let (v0, v1) = (slants.next().unwrap(), slants.next().unwrap());
-    s * (v1 - v0) * (v1 + v0) / 2.0
+    let (k, (s, c)) = (cone.axis(), cone.slope().sin_cos());
+    let about: Vec<LoopEdge<f64>> = edges.iter().map(|e| e.carried(cone.apex())).collect();
+    let part = |at: Point3<f64>, d: Vec3<f64>| {
+        let p = at - Point3::origin();
+        let z = p.dot(k);
+        let across = p - k * z;
+        let rho = across.norm();
+        0.5 * s * (z * c + rho * s).powi(2) * k.dot(across.cross(d)) / rho.powi(2)
+    };
+    let mut area = 0.0;
+    for (e, after) in about.iter().zip(about.iter().cycle().skip(1)) {
+        let (from, to) = if e.forward {
+            (e.t0, e.t1)
+        } else {
+            (e.t1, e.t0)
+        };
+        let read = |t: f64| part(e.carrier.eval(t), e.carrier.deriv(t));
+        area -= (to - from) / 6.0 * (read(from) + 4.0 * read(0.5 * (from + to)) + read(to));
+        let (end, next) = (e.traversal_ends().1, after.traversal_start());
+        area -= part(end, next - end);
+    }
+    area
 }
 
 /// **The material sign refuses what the flux lane refuses**: the gate
