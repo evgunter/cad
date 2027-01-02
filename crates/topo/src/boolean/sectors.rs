@@ -4703,7 +4703,9 @@ pub(super) enum InBandDeparture {
 /// **The side code of an edge leaving a vertex against a face through
 /// it** ([`geom_brep::curve_face::carrier_distance::departure`]): the
 /// side of the face's carrier the edge leaves to past its meeting with
-/// it, against the face's outward normal there. `None` where the
+/// it, against the face's outward normal there. Of a screw's wall, which has
+/// no such distance, a curve round its axis reads it off the wall's section
+/// ([`geom_brep::screw_stand::screw_departure`]). `None` where the
 /// carrier has no distance the departure reads.
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &BoundCurve<T, PartnerFace>,
@@ -4715,6 +4717,17 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, departure};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
     let read = SectorPairRead::FaceDeparture;
+    if surface.screw().is_some() {
+        let along = geom_brep::screw_stand::screw_departure(
+            read,
+            &span,
+            edge.from,
+            surface,
+            normal.vec(),
+            band,
+        );
+        return Ok(along.map(|along| if along { SideCode::Out } else { SideCode::In }));
+    }
     let leaves = match departure(read, &span, edge.from, surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {

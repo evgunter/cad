@@ -23,14 +23,14 @@
 //! (`topo`'s operand gate).
 
 use geom::surfaces::screw::SweptByScrew;
-use geom::surfaces::screw_fit::{ColumnsUnshown, ScrewNet};
+use geom::surfaces::screw_fit::{ColumnsUnshown, RoundRun, ScrewNet};
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::lift::InclusionTarget;
 use geom_core::period::Period;
 use geom_core::{
-    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SpanLocate as _,
+    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::curve_pair::Span;
@@ -388,6 +388,109 @@ fn ray<T: Decide>(frame: &geom::Frame<T>, edge: &geom::Curve3<T>, span: (T, T)) 
     let turn = Period::<f64>::angle();
     let by = turn.near(b, a) - a;
     (by.abs() < ON_A_RAY * turn.length()).then_some(a)
+}
+
+/// **Which side of `wall`, a screw's, an edge goes to past its end `from`,
+/// a point of the wall**: whether along `outward`, the wall's normal there that
+/// the caller names, or against it. For an edge that keeps one distance from
+/// the axis, a circle about it or a ruling beside it, which is what a cylinder
+/// about the axis has; `None` for any other.
+///
+/// The wall's section says it ([`ScrewNet::leaves`]), and the edge is shown to
+/// get past the band off the wall, over every turn of it, before it meets it
+/// again or ends: that is decided under `name`. No bend of the wall is charged,
+/// so the slant that the edge leaves at does not matter but in how far off it
+/// gets. `None` too where none of that is shown, which says nothing of the
+/// side.
+///
+/// Until it leaves, the edge may run on the wall for a little, its end being no
+/// nearer the meeting than the two were decided to be: all of that is within
+/// the band's zero.
+#[must_use]
+pub fn screw_departure<N: geom_core::Names, T: Decide<Value: Decide>>(
+    name: N,
+    span: &Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    wall: &Surface<T>,
+    outward: Vec3<T::Value>,
+    band: Band,
+) -> Option<bool> {
+    let approx = wall.approx()?;
+    let (stated, net) = (approx.screw()?, approx.screw_net()?);
+    let run = round_run(stated, span, from)?;
+    let outward = Vec3::new(
+        held(outward.x)?,
+        held(outward.y)?,
+        held(outward.z)?,
+    );
+    let left = net.leaves(&run, outward, band.zero())?;
+    // Undecided is an answer here, and leaves the side to another reading.
+    let off = decide(name, Margin::<T>::at_least(left.off), band);
+    off.is_ok_and(|s| s == Sign::Positive).then_some(left.along)
+}
+
+/// What a number holds.
+fn held<T: Decide>(x: T) -> Option<Interval> {
+    x.structure_ends().map(Interval::from)
+}
+
+/// The edge as the screw's axis sees it ([`screw_departure`]).
+fn round_run<T: Decide>(
+    stated: &SweptByScrew<T>,
+    span: &Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+) -> Option<RoundRun> {
+    let point = |p: Point3<T>| Some(Point3::new(held(p.x)?, held(p.y)?, held(p.z)?));
+    let vec = |v: Vec3<T>| Some(Vec3::new(held(v.x)?, held(v.y)?, held(v.z)?));
+    let (t0, t1) = span.params();
+    let (start, stop) = match from {
+        crate::curve_pair::SpanEnd::Start => (t0, t1),
+        crate::curve_pair::SpanEnd::Stop => (t1, t0),
+    };
+    let frame = &stated.screw.frame;
+    let (origin, axis) = (point(frame.origin())?, vec(frame.axis())?);
+    let (rate, by) = (held(stated.screw.rate())?, held(stop)? - held(start)?);
+    let at = point(span.carrier().eval(start))?;
+    let two = Interval::integer(2);
+    match span.carrier() {
+        // Off the axis by `c` and leaning by the sine `s`, its points are off
+        // the radius by `c + rs` and off their heights by `2rs`, and turn about
+        // the axis by `2c/r + s` and its rate by the heights more or less.
+        Curve3::Circle(circle) => {
+            let (normal, radius) = (vec(circle.axis())?, held(circle.radius())?);
+            let off = (point(circle.frame().origin())? - origin).cross(axis).norm();
+            let lean = radius * normal.cross(axis).norm();
+            let stray = off * Interval::integer(3)
+                + lean * two * (Interval::one() + radius * rate.abs());
+            let way = normal.dot(axis);
+            let by = if certified_lo(way) > 0.0 {
+                by
+            } else if certified_hi(way) < 0.0 {
+                -by
+            } else {
+                return None;
+            };
+            Some(RoundRun {
+                from: at,
+                radius,
+                by,
+                stray: certified_hi(stray),
+            })
+        }
+        // A ruling stands still about the axis, and its image turns back as
+        // it climbs.
+        Curve3::Line(line) => {
+            let dir = vec(line.dir.get())?;
+            let lean = by.abs() * dir.cross(axis).norm();
+            Some(RoundRun {
+                from: at,
+                radius: (at - origin).cross(axis).norm(),
+                by: -(rate * by * dir.dot(axis)),
+                stray: certified_hi(lean * two),
+            })
+        }
+        Curve3::Ellipse(_) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
+    }
 }
 
 /// The farthest that a screw's axis stands from a cylinder's, over the

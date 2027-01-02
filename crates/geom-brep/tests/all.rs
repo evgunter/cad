@@ -72,6 +72,8 @@ mod a_duals_edge_door_reads_no_stated_image;
 mod a_far_sections_chart_image_is_read_from_its_stored_point;
 #[path = "a_line_crosses_a_spheroid.rs"]
 mod a_line_crosses_a_spheroid;
+#[path = "a_curve_round_a_screw_leaves_its_wall.rs"]
+mod a_curve_round_a_screw_leaves_its_wall;
 #[path = "a_line_meets_a_screws_wall_in_its_section.rs"]
 mod a_line_meets_a_screws_wall_in_its_section;
 #[path = "a_line_meets_a_spline_chart_where_newtons_method_does.rs"]

@@ -53,7 +53,7 @@ impl ScrewNet {
     }
 
     /// The spans of the flat section, in order.
-    fn section_spans(&self) -> Vec<SectionSpan> {
+    pub(super) fn section_spans(&self) -> Vec<SectionSpan> {
         let (p, knots) = (DEGREE, self.knots());
         let held = points(&knots);
         (p..knots.len() - p - 1)
@@ -141,6 +141,12 @@ pub struct RadiusColumn {
     /// about its axis at, over the part of the wall about the column that
     /// may meet it.
     pub across: f64,
+    /// Whether the section climbs from the axis with `u` all along that part,
+    /// or falls toward it.
+    pub rising: bool,
+    /// That part: past it on either side the wall is off the radius, or its
+    /// chart ends.
+    pub over: (f64, f64),
     /// Where that part runs to an end of the chart: whether to the high
     /// one, and how far past the radius the wall ends there, in metres
     /// (negative where it stops short of it).
@@ -165,7 +171,7 @@ struct Against {
 }
 
 /// One span of the flat section.
-struct SectionSpan {
+pub(super) struct SectionSpan {
     /// Its middle, on the chart.
     mid: Interval,
     /// Its ends, about the middle.
@@ -177,16 +183,39 @@ struct SectionSpan {
 }
 
 /// What the flat section does over a part of a span.
-struct SectionPart {
+pub(super) struct SectionPart {
     /// Its distance from the axis.
     from_axis: Interval,
     /// Half the rate of that distance's square, for a unit of `u`.
     outward: Interval,
     /// How fast it runs.
-    speed: Interval,
+    pub(super) speed: Interval,
 }
 
 impl SectionSpan {
+    /// Its ends, about its middle.
+    pub(super) fn ends(&self) -> (Interval, Interval) {
+        self.over
+    }
+
+    /// The section over what the span holds of `(lo, hi)`, on the chart;
+    /// `None` where that is nothing.
+    pub(super) fn between(&self, (lo, hi): (f64, f64)) -> Option<SectionPart> {
+        let (from, to) = (
+            (point(lo) - self.mid).max(self.over.0),
+            (point(hi) - self.mid).min(self.over.1),
+        );
+        (certified_lo(from) <= certified_hi(to)).then(|| self.over((from, to)))
+    }
+
+    /// A ball that holds the section over `(lo, hi)`, about the span's middle.
+    pub(super) fn ball(&self, (lo, hi): (Interval, Interval)) -> (super::C<Interval>, f64) {
+        let over = lo + (hi - lo) * Interval::from_bounds(0.0, 1.0);
+        let slope = at(&self.slope, over);
+        let reach = point(super::size(slope)) * (hi - lo).abs() / point(2.0);
+        (at(&self.at, mid_param(lo, hi)), certified_hi(reach))
+    }
+
     /// The section over `(lo, hi)`, about the span's middle. The square of the
     /// distance is read about the part's middle, since its slope is nearly
     /// nothing where the section runs round the axis.
@@ -265,7 +294,17 @@ fn column_of(
         (false, true) => Some((true, after.middle()?)),
         (false, false) => None,
     };
-    (across.is_finite() && across > 0.0).then_some(RadiusColumn { u, across, end })
+    let over = (
+        certified_lo(place(first.span, first.over.0)).max(start.middle()?),
+        certified_hi(place(last.span, last.over.1)).min(stop.middle()?),
+    );
+    (across.is_finite() && across > 0.0).then_some(RadiusColumn {
+        u,
+        across,
+        rising: *rising,
+        over,
+        end,
+    })
 }
 
 impl ScrewNet {

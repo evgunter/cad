@@ -59,6 +59,7 @@
 
 mod bend;
 mod contact;
+mod leave;
 mod line;
 mod measure;
 mod span;
@@ -69,6 +70,7 @@ use core::num::NonZeroUsize;
 use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
+pub use leave::{RoundRun, WallLeft};
 pub use span::WallStretch;
 pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
 pub use straight::StraightWall;
@@ -984,6 +986,8 @@ pub struct ScrewNet {
     radii: OnceLock<Option<WallRadii>>,
     /// [`Self::bend`]'s answer.
     bend: OnceLock<Option<f64>>,
+    /// [`Self::hull_sup`]'s answer.
+    hull: OnceLock<Option<f64>>,
     /// The section's spans as a line is read against them ([`line`](mod@line)).
     parts: OnceLock<Option<Vec<line::Part>>>,
 }
@@ -1057,6 +1061,7 @@ impl ScrewNet {
             radii: OnceLock::new(),
             bend: OnceLock::new(),
             parts: OnceLock::new(),
+            hull: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,
@@ -1070,6 +1075,15 @@ impl ScrewNet {
 }
 
 impl ScrewNet {
+    /// The most that the stored wall is off the screw that it states
+    /// ([`ScrewCertificate::hull_sup`]), in metres. `None` where a number that
+    /// it needs is not finite.
+    fn hull_sup(&self) -> Option<f64> {
+        *self
+            .hull
+            .get_or_init(|| self.strays().ok().map(|c| c.hull_sup))
+    }
+
     /// How far the net is from the screw that it is read against, by part
     /// (module docs, "The certificate"), whatever the run's ε.
     ///

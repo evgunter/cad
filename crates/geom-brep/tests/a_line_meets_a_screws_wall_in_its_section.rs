@@ -40,7 +40,7 @@ fn any_way(rng: &mut Rng) -> Vec3<f64> {
 /// A wall of `turns` turns of a screw of either hand about any axis: a
 /// flank or a crest beside the axis' plane, an arc of a wire, or a segment
 /// square to the axis that may cross it.
-fn any_wall(rng: &mut Rng, turns: f64) -> (Surface<f64>, SweptByScrew<f64>) {
+pub(crate) fn any_wall(rng: &mut Rng, turns: f64) -> (Surface<f64>, SweptByScrew<f64>) {
     let axis = any_way(rng);
     let (out, _) = axis.orthonormal_basis();
     let place = Point3::origin() + any_way(rng) * rng.range(0.0, 0.05);
