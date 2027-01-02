@@ -827,9 +827,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// digest its failure prints. Where ids alone should have moved, the
 /// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0xbdea_28a7_d3b7_fc3c),
-    ("1e-6", 0xab6d_352b_7a9d_ffc9),
-    ("least", 0xb84a_3117_d69f_1728),
+    ("1e-9", 0x4cc5_244d_fa4e_ed66),
+    ("1e-6", 0x9261_9c0b_0bf8_e50a),
+    ("least", 0xaf0d_320b_5891_1e93),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -885,6 +885,9 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// bytes a profile's ids are minted from. All that the digest feeds was
 /// dumped on both sides at 1e-9: with the ids struck out, every line is
 /// the same, listed in another order.
+///
+/// RE-PINNED when a step's point came to be one variable, which mints an id
+/// and moves every id after it.
 ///
 /// RE-PINNED when an instance came to mark every name of its copy: the
 /// marks are fed, and an edit that writes one moves the ids after it. All

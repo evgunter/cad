@@ -240,10 +240,12 @@ pub fn relations(
     let seats = doc
         .operand_reads(node)
         .into_iter()
+        .filter(|read| !of_a_step(read.seat))
         .map(|read| read_row(doc, held, &read, files));
     let read_by = index
         .read_by(node)
         .iter()
+        .filter(|&&(_, seat)| !of_a_step(seat))
         .filter_map(|&(reader, seat)| {
             Some(RelationRow {
                 seat: Seat::of(doc.node(reader)?, seat),
@@ -256,6 +258,12 @@ pub fn relations(
         reads: part.into_iter().chain(seats).collect(),
         read_by,
     }
+}
+
+/// Whether `seat` is a step's point: the profile editor shows it, by its
+/// numbers, and it relates the profile to no other node.
+const fn of_a_step(seat: OperandSlot) -> bool {
+    matches!(seat, OperandSlot::Point { .. })
 }
 
 /// **One read, as its row says it**: each node it reaches — the world
@@ -288,7 +296,7 @@ fn read_row(
             Some(Pose2Def::Moved { axis, .. }) => {
                 Related::plain(format!("starts from the profile's {}", axis.label()))
             }
-            Some(Pose2Def::Along { .. }) => Related::plain(UNDRAWN),
+            Some(Pose2Def::Along { .. } | Pose2Def::Written { .. }) => Related::plain(UNDRAWN),
             None if read.own_copy => Related::plain(OWN_COPY),
             None => Related::plain(DELETED),
         });

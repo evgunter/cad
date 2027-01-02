@@ -89,6 +89,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Decide, Sign};
 
+use crate::Node;
 use crate::appearance::{AppearanceLoss, AppearanceLossCause, AppearanceMap};
 use crate::diff::NodeChange;
 use crate::doc::Doc;
@@ -98,7 +99,7 @@ use crate::names::{
     fragment_tail_start, locator_seg, name_free_seg,
 };
 use crate::node::{RecipeNodeId, SlotId};
-use crate::program::ProfileProgram;
+use crate::program::{ProfileProgram, SlotPayload};
 use crate::spoken::{Said, Speaker};
 use crate::witness::WitnessBifurcation;
 use geom_core::Tol;
@@ -3401,9 +3402,9 @@ fn recipe_edit_change(
     None
 }
 
-/// Whether two payloads differ ONLY in continuous slot expressions
-/// (checked by copying the new continuous exprs over the old payload
-/// and comparing bitwise — total, no per-variant knowledge).
+/// Whether two payloads differ ONLY in continuous slot expressions and
+/// the points a program's steps read (checked by copying the new ones
+/// over the old payload and comparing bitwise).
 fn continuous_only_change(
     old: &crate::node::Node<ProfileProgram>,
     new: &crate::node::Node<ProfileProgram>,
@@ -3417,6 +3418,20 @@ fn continuous_only_change(
             return false; // slot sets disagree: structural change
         };
         *dst = *src;
+    }
+    if let (Node::Profile(dst) | Node::Path(dst), Node::Profile(src) | Node::Path(src)) =
+        (&mut patched, new)
+    {
+        let points: BTreeMap<_, _> = src
+            .read_rows()
+            .into_iter()
+            .filter(|(seat, _)| matches!(seat, crate::OperandSlot::Point { .. }))
+            .collect();
+        for (seat, dst) in dst.read_rows_mut() {
+            if let Some(&&src) = points.get(&seat) {
+                *dst = src;
+            }
+        }
     }
     patched.bit_eq(new)
 }
@@ -3433,6 +3448,56 @@ mod tests {
     use topo::{EdgeKey, FaceKey, VertexKey};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
+
+    /// **A point written again is a value moved, and a step that joins a
+    /// point, or a loop more, is not**: the program reads another
+    /// variable, and what it draws changes by the point's numbers alone.
+    #[test]
+    fn a_point_written_again_is_a_continuous_change() {
+        use crate::{DocEdit, Formula, LoopProgram};
+        let tol = geom_core::Tol::witness();
+        let length = |v| Formula::literal(v, crate::Dimension::Length).expect("finite");
+        let circle = |x: f64| LoopProgram::Circle {
+            centre: [x, 0.0].map(|v| length(v)).into(),
+            radius: length(1.0),
+        };
+        let doc = Doc::<ProfileProgram>::empty_derived("a_point_written_again", tol);
+        let written: crate::AuthoredNode = Node::Profile(ProfileProgram {
+            loops: vec![circle(0.0).into()],
+            ids: Vec::new(),
+            on: None,
+        });
+        let edit = DocEdit::InsertNode {
+            node: Box::new(written),
+            fresh: Vec::new(),
+        };
+        let made = crate::apply(&doc, &edit, tol).expect("inserted");
+        let node = made.record.minted.expect("a profile");
+        let was = made.doc.node(node).expect("held").clone();
+        let ids = match &was {
+            Node::Profile(program) => program.ids.clone(),
+            other => panic!("{other:?}"),
+        };
+        let kept: Vec<Vec<_>> = (ids.iter())
+            .map(|loop_| loop_.iter().copied().map(Some).collect())
+            .collect();
+        let again = |loops: Vec<LoopProgram<Formula>>, ids| {
+            let edit = DocEdit::SetProgram {
+                node,
+                loops: loops.into_iter().map(Into::into).collect(),
+                ids,
+                fresh: Vec::new(),
+            };
+            let made = crate::apply(&made.doc, &edit, tol).expect("written again");
+            made.doc.node(node).expect("held").clone()
+        };
+        let moved = again(vec![circle(3.0)], kept.clone());
+        assert!(moved != was, "it reads another point");
+        assert!(continuous_only_change(&was, &moved));
+        let more = [kept, vec![vec![None]]].concat();
+        let more = again(vec![circle(3.0), circle(9.0)], more);
+        assert!(!continuous_only_change(&was, &more));
+    }
 
     fn face(node: u64, seg: u32) -> StableName {
         StableName {

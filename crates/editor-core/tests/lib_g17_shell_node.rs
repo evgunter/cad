@@ -827,10 +827,10 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(fixture::len2([0.25, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.375]))),
-        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.25, 0.375]))),
+        ProgramStep::Start(fixture::len2([0.25, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.375]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.25, 0.375]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
@@ -1475,7 +1475,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
     use fixture::{ang, len, len2};
     let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let round = |r, n, phase: f64| LoopProgram::CircleSplit {
-        centre: len2([0.0, 0.0]),
+        centre: len2([0.0, 0.0]).into(),
         radius: len(r),
         n,
         phase: ang(phase.to_radians()),

@@ -92,10 +92,10 @@ fn wedge(doc: ProfileDoc, n: u64, far: Far) -> (ProfileDoc, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start([f("ri"), zero()]),
-                    ProgramStep::LineTo(ProgramTarget::Point([f("ro"), zero()])),
-                    ProgramStep::LineTo(ProgramTarget::Point(at("ro"))),
-                    ProgramStep::LineTo(ProgramTarget::Point(at("ri"))),
+                    ProgramStep::Start([f("ri"), zero()].into()),
+                    ProgramStep::LineTo(ProgramTarget::Point([f("ro"), zero()].into())),
+                    ProgramStep::LineTo(ProgramTarget::Point(at("ro").into())),
+                    ProgramStep::LineTo(ProgramTarget::Point(at("ri").into())),
                     ProgramStep::LineTo(ProgramTarget::Start),
                 ])
                 .into(),
@@ -347,10 +347,10 @@ fn two_wedges(near: &str, spin: impl Fn(&ProfileDoc) -> Formula) -> Vec<Seat> {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Chain(vec![
-                        ProgramStep::Start(ray("ri", near)),
-                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", near))),
-                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", far))),
-                        ProgramStep::LineTo(ProgramTarget::Point(ray("ri", far))),
+                        ProgramStep::Start(ray("ri", near).into()),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", near).into())),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", far).into())),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ri", far).into())),
                         ProgramStep::LineTo(ProgramTarget::Start),
                     ])
                     .into(),
@@ -431,15 +431,17 @@ fn a_rectangle_on_a_table_polygon() -> Vec<Seat> {
     let zero = || Formula::zero(Dimension::Length);
     let loops = [
         LoopProgram::Rectangle {
-            centre: [f("w / 2"), zero()],
+            centre: [f("w / 2"), zero()].into(),
             width: f("w"),
             height: f("h"),
         },
         LoopProgram::Chain(vec![
-            ProgramStep::Start([zero(), f("0 * h - h / 2 - t")]),
-            ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2 - t")])),
-            ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2")])),
-            ProgramStep::LineTo(ProgramTarget::Point([zero(), f("0 * h - h / 2")])),
+            ProgramStep::Start([zero(), f("0 * h - h / 2 - t")].into()),
+            ProgramStep::LineTo(ProgramTarget::Point(
+                [f("v"), f("0 * h - h / 2 - t")].into(),
+            )),
+            ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2")].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([zero(), f("0 * h - h / 2")].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]),
     ];
@@ -524,10 +526,10 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
     // is off, else rising `w` over each span along one line.
     let quad = |x0: Formula, x1: Formula, y0: &str, y1: &str| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start([x0.clone(), zero()]),
-            ProgramStep::LineTo(ProgramTarget::Point([x1.clone(), zero()])),
-            ProgramStep::LineTo(ProgramTarget::Point([x1, f(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Point([x0, f(y0)])),
+            ProgramStep::Start([x0.clone(), zero()].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([x1.clone(), zero()].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([x1, f(y1)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([x0, f(y0)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };

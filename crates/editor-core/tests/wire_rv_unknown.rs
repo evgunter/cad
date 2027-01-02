@@ -97,7 +97,7 @@ fn an_arc_onto_without_its_direction_refuses_typed() {
         ),
         (
             format!(r#"{{"Point":[{x},{y}]}}"#),
-            "invalid type: map, expected an array of length 2",
+            "invalid type: map, expected an id",
         ),
     ] {
         let steps = format!(r#"{{"ArcOnto":{target}}},{director}"#);

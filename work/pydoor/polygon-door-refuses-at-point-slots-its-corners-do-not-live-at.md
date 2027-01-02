@@ -37,3 +37,7 @@ dimension would still come from `SlotId::dimension()`, as it does now.
 Nothing tests the door's refusal past corner 0.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+- 2027-01-02 — the roles are now `StepArg::Coordinate` of `PointArg::Point`
+  (was `PointX`/`PointY`) and of `PointArg::Target` (was
+  `TargetX`/`TargetY`). The finding is unchanged.

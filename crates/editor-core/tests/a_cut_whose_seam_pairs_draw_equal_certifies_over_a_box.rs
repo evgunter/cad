@@ -84,19 +84,19 @@ fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
 /// The L whose inner corner is filleted by `radius`, its wall at `x = wall`:
 /// the two straight runs that meet the fillet draw equal at `s = 0`.
 fn filleted(wall: C, radius: C) -> LoopProgram<Formula> {
-    let to = |x: C, y: C| ProgramStep::LineTo(ProgramTarget::Point([at(x), at(y)]));
+    let to = |x: C, y: C| ProgramStep::LineTo(ProgramTarget::Point([at(x), at(y)].into()));
     let toward = |dx, dy| ProgramStep::Toward {
         dx: scl(dx),
         dy: scl(dy),
     };
     LoopProgram::Chain(vec![
-        ProgramStep::Start([at(k(0.0)), at(k(0.0))]),
+        ProgramStep::Start([at(k(0.0)), at(k(0.0))].into()),
         to(k(2.0), k(0.0)),
         to(k(2.0), k(1.0)),
         toward(-1.0, 0.0),
         ProgramStep::Fillet(at(radius)),
         toward(0.0, 1.0),
-        ProgramStep::FarEndTo([at(wall), at(k(2.0))]),
+        ProgramStep::FarEndTo([at(wall), at(k(2.0))].into()),
         to(k(0.0), k(2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])

@@ -72,6 +72,7 @@ pub const fn class(seat: OperandSlot) -> SeatClass {
         | OperandSlot::Outline => SeatClass::Shape,
         OperandSlot::Axis
         | OperandSlot::AxisLine
+        | OperandSlot::Point { .. }
         | OperandSlot::Frame
         | OperandSlot::Face
         | OperandSlot::Traced(_)

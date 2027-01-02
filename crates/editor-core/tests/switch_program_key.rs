@@ -15,8 +15,8 @@ use crate::fixture::{ang, len, len2, scl};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopEntry, LoopProgram, Node,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SlotId,
-    StepArg, VarName, eval::ContentKey, parse_formula,
+    PointArg, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    SlotId, StepArg, VarName, eval::ContentKey, parse_formula,
 };
 use geom_core::Tol;
 
@@ -95,9 +95,7 @@ fn reprogrammed(doc: &ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> ProfileDoc 
 /// different spelling, D6.)
 fn respelled(doc: &ProfileDoc, arg: StepArg, expr: Formula) -> ProfileDoc {
     let slots: Vec<SlotId> = doc
-        .node(profile(doc))
-        .expect("the profile is the first node")
-        .own_slots()
+        .slots(profile(doc))
         .into_iter()
         .filter(|s| matches!(*s, SlotId::Profile { arg: a, .. } if a == arg))
         .collect();
@@ -140,12 +138,12 @@ fn loop_structure_never_aliases_data() {
 fn a_written_coordinate_keys_the_profile() {
     let one = 1.0_f64;
     for (target, arg) in [
-        (ProgramTarget::AtX(len(one)), StepArg::TargetX),
-        (ProgramTarget::AtY(len(one)), StepArg::TargetY),
+        (ProgramTarget::AtX(len(one)), PointArg::Target.x()),
+        (ProgramTarget::AtY(len(one)), PointArg::Target.y()),
     ] {
         let doc = doc_with(vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(1.0),
@@ -202,7 +200,7 @@ fn resolved_values_feed_the_key() {
                 node: Box::new(Node::Profile(ProfileProgram {
                     loops: vec![
                         LoopProgram::Circle {
-                            centre: [len(0.0), len(0.0)],
+                            centre: [len(0.0), len(0.0)].into(),
                             radius: Formula::named(VarName::from_static("r"), Dimension::Length),
                         }
                         .into(),
@@ -259,7 +257,8 @@ fn a_carrier_centre_respelled_keys_identically() {
                             centre: [
                                 Formula::named(VarName::from_static("cx"), Dimension::Length),
                                 len(0.0),
-                            ],
+                            ]
+                            .into(),
                             radius: len(0.5),
                         }
                         .into(),
@@ -273,7 +272,7 @@ fn a_carrier_centre_respelled_keys_identically() {
         )
         .unwrap()
         .doc;
-    let literal = respelled(&parameterized, StepArg::CenterX, len(1.0));
+    let literal = respelled(&parameterized, PointArg::Center.x(), len(1.0));
     assert_eq!(
         key_of(&parameterized),
         key_of(&literal),
@@ -286,7 +285,7 @@ fn a_carrier_centre_respelled_keys_identically() {
 /// leg.
 fn one_arc_chain(radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -368,13 +367,13 @@ fn a_chain_arcs_radius_feeds_the_key() {
 fn a_straight_chain_respelled_keys_identically() {
     let straight = |length: Formula| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
             },
             ProgramStep::Line(length),
-            ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(3.0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(3.0)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
@@ -401,7 +400,7 @@ fn display_units_never_enter_the_key() {
     let make = |r: Formula| {
         doc_with(vec![
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: r,
             }
             .into(),
@@ -422,8 +421,8 @@ fn step_structure_moves_the_key() {
     let with = |bind| {
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
                 bind,
                 ProgramStep::Line(len(1.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),

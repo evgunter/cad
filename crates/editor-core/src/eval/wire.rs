@@ -2319,6 +2319,7 @@ fn turned_axis<T: topo::AtRestPolicy + Decide>(
         });
     };
     Ok(match line {
+        Pose2Def::Written { .. } => unreachable!("a revolve's seat reads no point"),
         Pose2Def::Along { piece } => {
             let gone = || NodeErrorKind::AxisPiece {
                 piece: piece.clone(),

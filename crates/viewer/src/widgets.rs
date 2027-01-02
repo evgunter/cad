@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are forty-four — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-five — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -31,8 +31,7 @@
 //! [`number_text`] and [`number_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
-//! [`install_number_formatter`], which writes a style; `twin`, which
-//! picks a fused step's arrival role; [`value_gesture`] and
+//! [`install_number_formatter`], which writes a style; [`value_gesture`] and
 //! [`free_move_gesture`],
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
@@ -74,7 +73,7 @@ pub(crate) mod tabbing;
 pub(crate) mod typing;
 
 use eframe::egui;
-use pncad::document::{Dimension, RecipeNodeId, StepArg};
+use pncad::document::{Dimension, PointArg, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget, Direction, SpecForms,
@@ -2839,13 +2838,6 @@ fn number_arg(
     args.field(ui, row, arg, name, value);
 }
 
-/// The incoming spec's role, or the arrival spec's twin of it — a
-/// fused step's second spec carries roles of its own
-/// ([`StepArg::Target2X`]).
-fn twin(second: bool, incoming: StepArg, arrival: StepArg) -> StepArg {
-    if second { arrival } else { incoming }
-}
-
 /// **A path verb's target**: an authored point, the entry vertex
 /// (which CLOSES the loop), or the entry vertex with the seam's
 /// tangent joint declared.
@@ -2868,8 +2860,8 @@ pub(crate) fn target_fields(
 ) {
     let before = target.kind();
     let coordinates = [
-        twin(second, StepArg::TargetX, StepArg::Target2X),
-        twin(second, StepArg::TargetY, StepArg::Target2Y),
+        PointArg::Target.of_spec(second).x(),
+        PointArg::Target.of_spec(second).y(),
     ];
     let holds = |option: TargetKind| match option {
         TargetKind::Point => coordinates.to_vec(),
@@ -2935,7 +2927,7 @@ fn directed_target_fields(
     (args, row): (&mut dyn ArgDoors, usize),
     target: &mut DirectedTarget<f64>,
 ) {
-    let (x, y) = (StepArg::TargetX, StepArg::TargetY);
+    let (x, y) = (PointArg::Target.x(), PointArg::Target.y());
     let writes = |toward: bool| {
         if toward {
             vec![StepArg::DirX, StepArg::DirY]
@@ -3185,7 +3177,7 @@ pub(crate) fn arc_fields(
         *spec = fresh(mode);
     }
     let targets = targets.as_ref();
-    let carrier = twin(second, StepArg::CarrierRadius, StepArg::CarrierRadius2);
+    let carrier = StepArg::CarrierRadius.of_spec(second);
     match spec {
         ArcData::Radius { r, side } => {
             number_arg(ui, args, row, carrier, &radius, r);
@@ -3193,14 +3185,14 @@ pub(crate) fn arc_fields(
         }
         ArcData::Bulge { target, b } => {
             target_fields(ui, salt, (&mut *args, row, second), targets, target);
-            let bulge = twin(second, StepArg::Bulge, StepArg::Bulge2);
+            let bulge = StepArg::Bulge.of_spec(second);
             number_arg(ui, args, row, bulge, "bulge", b);
         }
         ArcData::Via { q, target } => {
             ui.label("via");
             let via = (
-                twin(second, StepArg::ViaX, StepArg::Via2X),
-                twin(second, StepArg::ViaY, StepArg::Via2Y),
+                PointArg::Via.of_spec(second).x(),
+                PointArg::Via.of_spec(second).y(),
             );
             point_args(ui, args, row, via, q);
             target_fields(ui, salt, (args, row, second), targets, target);
@@ -3208,8 +3200,8 @@ pub(crate) fn arc_fields(
         ArcData::Center { c, winding, target } => {
             ui.label("centre");
             let centre = (
-                twin(second, StepArg::CenterX, StepArg::Center2X),
-                twin(second, StepArg::CenterY, StepArg::Center2Y),
+                PointArg::Center.of_spec(second).x(),
+                PointArg::Center.of_spec(second).y(),
             );
             point_args(ui, args, row, centre, c);
             winding_picker(ui, salt, winding);
@@ -3218,13 +3210,13 @@ pub(crate) fn arc_fields(
         ArcData::Sweep { r, side, angle } => {
             number_arg(ui, args, row, carrier, &radius, r);
             side_picker(ui, salt, side);
-            let sweep = twin(second, StepArg::SweepVal, StepArg::SweepVal2);
+            let sweep = StepArg::SweepVal.of_spec(second);
             number_arg(ui, args, row, sweep, "sweep", angle);
         }
         ArcData::ArcLen { r, side, len } => {
             number_arg(ui, args, row, carrier, &radius, r);
             side_picker(ui, salt, side);
-            let len_arg = twin(second, StepArg::ArcLenVal, StepArg::ArcLenVal2);
+            let len_arg = StepArg::ArcLenVal.of_spec(second);
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
         ArcData::End { target } => {
@@ -3336,8 +3328,8 @@ pub(crate) fn path_step_fields(
     // Length — because what a number MEANS is the thing a row has to
     // say, and a shared arm can only give two different quantities one
     // name.
-    const POINT: (StepArg, StepArg) = (StepArg::PointX, StepArg::PointY);
-    const CENTRE: (StepArg, StepArg) = (StepArg::CenterX, StepArg::CenterY);
+    const POINT: (StepArg, StepArg) = (PointArg::Point.x(), PointArg::Point.y());
+    const CENTRE: (StepArg, StepArg) = (PointArg::Center.x(), PointArg::Center.y());
     match step {
         Step::Start(point) | Step::At(point) => point_args(ui, args, row, POINT, point),
         Step::FarEndTo(point) => {
@@ -3355,8 +3347,8 @@ pub(crate) fn path_step_fields(
             let before = *axis;
             // The coordinate of the leg's end that is written.
             let written = |axis| match axis {
-                CoordinateAxis::X => StepArg::TargetX,
-                CoordinateAxis::Y => StepArg::TargetY,
+                CoordinateAxis::X => PointArg::Target.x(),
+                CoordinateAxis::Y => PointArg::Target.y(),
             };
             arg_picker(
                 ui,
@@ -4130,7 +4122,6 @@ mod roster_tests {
             "number_field",
             "unit_choices",
             "install_number_formatter",
-            "twin",
             "value_gesture",
             "free_move_gesture",
             "drag_ops",

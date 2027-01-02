@@ -407,7 +407,7 @@ fn a_tangent_arc_leaving_the_trace_proves() {
         .into_iter()
         .map(|s| match s {
             ProgramStep::LineTo(ProgramTarget::AtX(_)) => ProgramStep::ArcTo(ProgramArcData::End {
-                target: ProgramTarget::Point(len2([1.0, 1.0])),
+                target: ProgramTarget::Point(len2([1.0, 1.0]).into()),
             }),
             s => s,
         })
@@ -422,7 +422,7 @@ fn a_tangent_arc_leaving_the_trace_proves() {
 /// to a coordinate along the heading is.
 #[test]
 fn a_leg_aimed_at_written_data_is_unproven() {
-    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()));
     let onto = |last: ProgramStep<Formula>| {
         boss_steps()
             .into_iter()
@@ -442,7 +442,7 @@ fn a_leg_aimed_at_written_data_is_unproven() {
     for target in [ProgramTarget::Start, ProgramTarget::StartArriving] {
         // The side after the start runs on along the close only where
         // the arrival is declared.
-        let mut steps = vec![ProgramStep::Start(len2([1.0, RADIUS]))];
+        let mut steps = vec![ProgramStep::Start(len2([1.0, RADIUS]).into())];
         if target == ProgramTarget::StartArriving {
             steps.push(to(1.5, RADIUS));
             steps.push(to(1.5, -0.25));
@@ -473,7 +473,7 @@ fn an_arc_aimed_at_written_data_is_unproven() {
     let sweep = core::f64::consts::FRAC_PI_3;
     let up = RADIUS + 1.0;
     let at = |turned: f64| len2([turned.sin(), up - turned.cos()]);
-    let target = ProgramTarget::Point(at(sweep));
+    let target = ProgramTarget::Point(at(sweep).into());
     let along = drawn(ProgramArcData::End {
         target: target.clone(),
     });
@@ -484,11 +484,11 @@ fn an_arc_aimed_at_written_data_is_unproven() {
             b: scl((sweep / 4.0).tan()),
         },
         ProgramArcData::Via {
-            q: at(sweep / 2.0),
+            q: at(sweep / 2.0).into(),
             target: target.clone(),
         },
         ProgramArcData::Center {
-            c: len2([0.0, up]),
+            c: len2([0.0, up]).into(),
             winding: profile::ArcSweep::Ccw,
             target,
         },
@@ -577,7 +577,7 @@ fn a_boss_traced_on_one_cylinder_is_unproven_against_its_image() {
                 ProgramStep::LineTo(ProgramTarget::AtX(len(FAR)))
             }
             ProgramStep::LineTo(ProgramTarget::Point(_)) => {
-                ProgramStep::LineTo(ProgramTarget::Point(len2([FAR, -0.25])))
+                ProgramStep::LineTo(ProgramTarget::Point(len2([FAR, -0.25]).into()))
             }
             s => s,
         })
@@ -615,13 +615,13 @@ fn a_boss_on_a_revolved_band_is_unproven() {
         },
     );
     let t = Formula::named(VarName::new("t").expect("a name"), Dimension::Length);
-    let point = |x: Formula, y: f64| ProgramTarget::Point([x, len(y)]);
+    let point = |x: Formula, y: f64| ProgramTarget::Point([x, len(y)].into());
     let (doc, half) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start(len2([0.0, 0.0])),
+                    ProgramStep::Start(len2([0.0, 0.0]).into()),
                     ProgramStep::LineTo(point(len(RADIUS), 0.0)),
                     ProgramStep::LineTo(point(
                         Formula::add(len(RADIUS), t).expect("a length"),
@@ -686,9 +686,9 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start(len2([0.0, -R])),
+                    ProgramStep::Start(len2([0.0, -R]).into()),
                     ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-                        target: ProgramTarget::Point(len2([0.0, R])),
+                        target: ProgramTarget::Point(len2([0.0, R]).into()),
                         b: scl(1.0),
                     }),
                     ProgramStep::LineTo(ProgramTarget::Start),
@@ -718,7 +718,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
         Tol::witness(),
     );
     let steps = vec![
-        ProgramStep::Start(len2([0.0, -0.25])),
+        ProgramStep::Start(len2([0.0, -0.25]).into()),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -731,7 +731,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
             sense: TraceSense::Against,
         },
         ProgramStep::LineTo(ProgramTarget::AtX(len(2.0))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, -0.25]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, -0.25]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     let (doc, boss) = boss_tracing(doc, frame, read_off(sphere, shell), steps);

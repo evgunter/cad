@@ -63,20 +63,20 @@ fn lpt(x: f64, y: f64) -> [Formula; 2] {
     [len(x), len(y)]
 }
 fn line_to(x: f64, y: f64) -> ProgramStep<Formula> {
-    ProgramStep::LineTo(ProgramTarget::Point(lpt(x, y)))
+    ProgramStep::LineTo(ProgramTarget::Point(lpt(x, y).into()))
 }
 
 /// The lid's meridian, bored to radius `bore` — `0.0` is the scene's
 /// solid lid, [`R_VENT`] its annular twin.
 fn lid_meridian(bore: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(lpt(bore, LID_BASE)),
+        ProgramStep::Start(lpt(bore, LID_BASE).into()),
         line_to(R_FLANGE, LID_BASE),
         line_to(R_NECK, Y_FLANGE),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: lpt(0.0, DOME_C),
+            c: lpt(0.0, DOME_C).into(),
             winding: ArcSweep::Ccw,
-            target: ProgramTarget::Point(lpt(R_KNOB, Y_KNOB)),
+            target: ProgramTarget::Point(lpt(R_KNOB, Y_KNOB).into()),
         }),
         line_to(R_KNOB, Y_TOP),
         line_to(bore, Y_TOP),

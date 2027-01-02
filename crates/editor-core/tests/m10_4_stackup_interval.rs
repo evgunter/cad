@@ -281,7 +281,7 @@ fn plate_spaced(
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: [len(cx), len(0.0)],
+                    centre: [len(cx), len(0.0)].into(),
                     radius: param("hole_r", Dimension::Length),
                 }
                 .into(),
@@ -1736,7 +1736,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
                 .expect("finite corners")
                 .into(),
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(0.5),
             }
             .into(),
@@ -1752,7 +1752,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     let pin_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [len(0.1), len(0.0)],
+                centre: [len(0.1), len(0.0)].into(),
                 radius: param("r", Dimension::Length),
             }
             .into(),
@@ -1859,19 +1859,16 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                        param("w", Dimension::Length),
-                        len(0.0),
-                    ])),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                        param("w", Dimension::Length),
-                        len(1.0),
-                    ])),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                        len(0.0),
-                        len(1.0),
-                    ])),
+                    editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                        [param("w", Dimension::Length), len(0.0)].into(),
+                    )),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                        [param("w", Dimension::Length), len(1.0)].into(),
+                    )),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                        [len(0.0), len(1.0)].into(),
+                    )),
                     editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
                 ])
                 .into(),

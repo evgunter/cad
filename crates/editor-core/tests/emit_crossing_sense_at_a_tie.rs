@@ -215,7 +215,7 @@ fn extruded(
         let target = if k == last {
             ProgramTarget::Start
         } else {
-            ProgramTarget::Point(at(k + 1))
+            ProgramTarget::Point(at(k + 1).into())
         };
         if bulge == 0.0 {
             ProgramStep::LineTo(target)
@@ -224,7 +224,7 @@ fn extruded(
             ProgramStep::ArcTo(ProgramArcData::Bulge { target, b })
         }
     });
-    let chain = core::iter::once(ProgramStep::Start(at(0))).chain(sides);
+    let chain = core::iter::once(ProgramStep::Start(at(0).into())).chain(sides);
     let profile = ProfileProgram {
         loops: vec![LoopProgram::Chain(chain.collect()).into()],
         ids: Vec::new(),

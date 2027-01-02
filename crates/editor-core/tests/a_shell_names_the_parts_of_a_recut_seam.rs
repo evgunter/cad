@@ -41,7 +41,7 @@ fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [Recip
         })
     };
     let round = LoopProgram::CircleSplit {
-        centre: len2([0.0, 0.0]),
+        centre: len2([0.0, 0.0]).into(),
         radius: len(ROD),
         n: arcs,
         phase: ang(phase.to_radians()),
@@ -233,7 +233,7 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
     let mut r = corpus::Recorder::new();
     let rod = |r: &mut corpus::Recorder, radius, phase: f64, long, on| {
         let round = LoopProgram::CircleSplit {
-            centre: len2([0.0, 0.0]),
+            centre: len2([0.0, 0.0]).into(),
             radius: len(radius),
             n: 2,
             phase: ang(phase.to_radians()),
@@ -360,7 +360,7 @@ fn a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts() {
             })
         };
     let round = LoopProgram::CircleSplit {
-        centre: len2([0.0, 0.0]),
+        centre: len2([0.0, 0.0]).into(),
         radius: len(ROD),
         n: 2,
         phase: ang(20.0_f64.to_radians()),

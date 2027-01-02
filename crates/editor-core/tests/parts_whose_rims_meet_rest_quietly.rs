@@ -38,11 +38,11 @@ use Loop::{Circle, Halves, Rounded, Sides};
 fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
     let of = |l: &Loop| match *l {
         Circle((x, y), r) => LoopProgram::Circle {
-            centre: len2([x, y]),
+            centre: len2([x, y]).into(),
             radius: len(r),
         },
         Halves((x, y), r, from) => LoopProgram::CircleSplit {
-            centre: len2([x, y]),
+            centre: len2([x, y]).into(),
             radius: len(r),
             n: 2,
             phase: ang(from),
@@ -51,10 +51,10 @@ fn program(loops: &[Loop]) -> ProfileProgram<Formula> {
         Sides(corners) => {
             let ends = corners.iter().skip(1).map(|&(x, y, _)| Some((x, y)));
             let legs = corners.iter().zip(ends.chain([None]));
-            let start = ProgramStep::Start(len2([corners[0].0, corners[0].1]));
+            let start = ProgramStep::Start(len2([corners[0].0, corners[0].1]).into());
             let legs = legs.map(|(&(.., bulge), to)| {
                 let to = to.map_or(ProgramTarget::Start, |(x, y)| {
-                    ProgramTarget::Point(len2([x, y]))
+                    ProgramTarget::Point(len2([x, y]).into())
                 });
                 if bulge == 0.0 {
                     ProgramStep::LineTo(to)
@@ -506,7 +506,7 @@ fn chain(steps: Vec<ProgramStep<Formula>>) -> ProfileProgram<Formula> {
 }
 
 fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 /// A quarter round to `(x, y)`, tangent to what comes before it and after.
@@ -525,7 +525,7 @@ fn round_to(x: f64, y: f64) -> [ProgramStep<Formula>; 3] {
 /// `x`.
 fn puck(doc: ProfileDoc, side: Side) -> (ProfileDoc, RecipeNodeId) {
     let mut steps = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(point(0.0, 1.0)),
     ];
     match side {
@@ -558,7 +558,7 @@ fn notched(doc: ProfileDoc, side: Side) -> (ProfileDoc, RecipeNodeId) {
     // Drawn from the side, so its own `y` is the world's `z`, and its length
     // runs down the world's `y`.
     let mut steps = vec![
-        ProgramStep::Start(len2([if side == Side::Round { -0.5 } else { 0.0 }, -1.0])),
+        ProgramStep::Start(len2([if side == Side::Round { -0.5 } else { 0.0 }, -1.0]).into()),
         ProgramStep::LineTo(point(3.0, -1.0)),
         ProgramStep::LineTo(point(3.0, 0.0)),
         ProgramStep::LineTo(point(0.0, 0.0)),

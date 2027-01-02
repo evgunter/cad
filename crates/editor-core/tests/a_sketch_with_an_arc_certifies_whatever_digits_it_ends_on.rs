@@ -33,13 +33,13 @@ fn document(end: f64, bulge: f64, half: f64) -> ProfileDoc {
     });
     let name = VarName::from_static("s");
     let (doc, _) = step(doc, DocEdit::DeclareVar { name, def });
-    let line = |x, y| ProgramStep::LineTo(ProgramTarget::Point(slid(x, y)));
+    let line = |x, y| ProgramStep::LineTo(ProgramTarget::Point(slid(x, y).into()));
     let arc = ProgramStep::ArcTo(ProgramArcData::Bulge {
-        target: ProgramTarget::Point(slid(end, 3.0)),
+        target: ProgramTarget::Point(slid(end, 3.0).into()),
         b: scl(bulge),
     });
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start(slid(0.0, 0.0)),
+        ProgramStep::Start(slid(0.0, 0.0).into()),
         line(3.0, 0.0),
         line(3.0, end),
         arc,

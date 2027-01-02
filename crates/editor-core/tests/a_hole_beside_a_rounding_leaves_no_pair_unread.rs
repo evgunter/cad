@@ -36,7 +36,7 @@ fn turned(r: &mut Recorder, steps: Vec<Step<Formula>>, [x, z]: [f64; 2]) -> Reci
 }
 
 fn to(x: f64, y: f64) -> Step<Formula> {
-    Step::LineTo(ProgramTarget::Point([len(x), len(y)]))
+    Step::LineTo(ProgramTarget::Point([len(x), len(y)].into()))
 }
 
 fn toward(dx: f64, dy: f64) -> Step<Formula> {
@@ -66,19 +66,19 @@ fn drilled(half: f64, hole: f64, off: f64) -> Recorder {
     });
     let under = Formula::neg(Formula::named(name, Dimension::Length)).unwrap();
     let flange = vec![
-        Step::Start([len(0.0), under.clone()]),
-        Step::LineTo(ProgramTarget::Point([len(3.0), under])),
+        Step::Start([len(0.0), under.clone()].into()),
+        Step::LineTo(ProgramTarget::Point([len(3.0), under].into())),
         to(3.0, 0.0),
         toward(-1.0, 0.0),
         Step::Fillet(len(0.5)),
         toward(0.0, 1.0),
-        Step::FarEndTo([len(1.0), len(2.0)]),
+        Step::FarEndTo([len(1.0), len(2.0)].into()),
         to(0.0, 2.0),
         Step::LineTo(ProgramTarget::Start),
     ];
     let flange = turned(&mut r, flange, [0.0; 2]);
     let pin = vec![
-        Step::Start([len(0.0), len(-2.0)]),
+        Step::Start([len(0.0), len(-2.0)].into()),
         to(hole, -2.0),
         to(hole, 1.0),
         to(0.0, 1.0),

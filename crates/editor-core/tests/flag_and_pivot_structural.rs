@@ -67,9 +67,9 @@ const FLUSH_BY_VALUE: &str = "SameOriented unproven";
 /// first, extruded by 1: its bottom, and the wall that rises from the
 /// bottom's far end.
 fn side_view(doc: ProfileDoc, corner: Formula, long: f64) -> (ProfileDoc, RecipeNodeId) {
-    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)].into()));
     let steps = vec![
-        ProgramStep::Start([len(2.0 - long), len(0.0)]),
+        ProgramStep::Start([len(2.0 - long), len(0.0)].into()),
         ProgramStep::Angle(Formula::zero(editor_core::Dimension::Angle)),
         ProgramStep::Line(len(long)),
         ProgramStep::Turn(corner),
@@ -207,9 +207,9 @@ fn a_flush_seat_by_a_flag_mate_carries_no_finding() {
 #[test]
 fn a_wall_against_a_fence_is_one_with_it() {
     let quarter = || Formula::turn_over(4).expect("a quarter turn");
-    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)].into()));
     let steps = vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         to(4.0, 0.0),
         to(4.0, 1.0),
         ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
@@ -367,7 +367,7 @@ fn a_part_cut_later_keeps_what_its_flag_states() {
 /// whatever its numbers.
 fn square_box(doc: ProfileDoc, [x, y, z]: [f64; 3]) -> (ProfileDoc, RecipeNodeId) {
     let program = LoopProgram::Rectangle {
-        centre: [len(x / 2.0), len(y / 2.0)],
+        centre: [len(x / 2.0), len(y / 2.0)].into(),
         width: len(x),
         height: len(y),
     };
@@ -482,7 +482,7 @@ fn two_blocks_on_one_flag_are_one_wall() {
         let two = Formula::ratio(2, 1).expect("two");
         let middle = Formula::add(back.clone(), front.clone()).expect("a length");
         let program = LoopProgram::Rectangle {
-            centre: [len(1.0), Formula::div(middle, two).expect("a length")],
+            centre: [len(1.0), Formula::div(middle, two).expect("a length")].into(),
             width: len(2.0),
             height: Formula::sub(back.clone(), front).expect("a length"),
         };
@@ -493,9 +493,9 @@ fn two_blocks_on_one_flag_are_one_wall() {
     let rows = said(&row(doc, [body, other]));
     assert_eq!(rows, [3, 2], "backs a front apart");
 
-    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)].into()));
     let steps = vec![
-        ProgramStep::Start([len(2.0), len(1.5)]),
+        ProgramStep::Start([len(2.0), len(1.5)].into()),
         ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
         ProgramStep::Line(len(2.0)),
         to(0.0, 0.0),
@@ -512,12 +512,12 @@ fn two_blocks_on_one_flag_are_one_wall() {
 /// underside is drawn from `grip.0` to `grip.1`.
 fn bolt(doc: ProfileDoc, shaft: &Formula, grip: [Formula; 2]) -> (ProfileDoc, RecipeNodeId) {
     let to = |x: &Formula, y: &Formula| {
-        ProgramStep::LineTo(ProgramTarget::Point([x.clone(), y.clone()]))
+        ProgramStep::LineTo(ProgramTarget::Point([x.clone(), y.clone()].into()))
     };
     let (zero, head) = (Formula::zero(editor_core::Dimension::Length), len(0.9));
     let [inner, outer] = grip;
     let steps = vec![
-        ProgramStep::Start([zero.clone(), len(-2.0)]),
+        ProgramStep::Start([zero.clone(), len(-2.0)].into()),
         to(shaft, &len(-2.0)),
         to(shaft, &inner),
         to(&head, &outer),
@@ -542,7 +542,7 @@ fn plate(doc: ProfileDoc, bore: &Formula) -> (ProfileDoc, RecipeNodeId) {
     let mut loops = fixture::desc(vec![outline]).loops;
     loops.push(
         LoopProgram::Circle {
-            centre: [len(2.0), len(1.5)],
+            centre: [len(2.0), len(1.5)].into(),
             radius: bore.clone(),
         }
         .into(),
@@ -602,7 +602,13 @@ fn a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding() {
         let centre = [centre, one()];
         extruded(
             doc,
-            vec![LoopProgram::Circle { centre, radius }.into()],
+            vec![
+                LoopProgram::Circle {
+                    centre: centre.into(),
+                    radius,
+                }
+                .into(),
+            ],
             len(deep),
         )
     };

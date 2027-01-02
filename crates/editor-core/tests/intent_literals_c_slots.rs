@@ -284,7 +284,7 @@ fn corner_x() -> SlotId {
     SlotId::Profile {
         loop_: 0,
         step: 0,
-        arg: editor_core::StepArg::PointX,
+        arg: editor_core::PointArg::Point.x(),
     }
 }
 

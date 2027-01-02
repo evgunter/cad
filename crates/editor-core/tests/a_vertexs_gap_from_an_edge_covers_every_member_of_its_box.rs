@@ -58,9 +58,9 @@ fn an_assertion_on_a_vertexs_gap_does_not_hold_over_a_box_whose_member_violates_
             distribution: Some(Distribution::Uniform { lo: -h, hi: h }),
         }),
     });
-    let to = |x: f64, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([len(x), y]));
+    let to = |x: f64, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([len(x), y].into()));
     let slab = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         to(-4.0, s()),
         to(-4.0, len(-1.0)),
         to(0.0, len(-1.0)),

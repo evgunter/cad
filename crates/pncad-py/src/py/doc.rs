@@ -3388,8 +3388,8 @@ impl Node {
                 arg,
             };
             Ok([
-                slot_expr(py2, at(d::StepArg::PointX), &p.0)?,
-                slot_expr(py2, at(d::StepArg::PointY), &p.1)?,
+                slot_expr(py2, at(d::PointArg::Point.x()), &p.0)?,
+                slot_expr(py2, at(d::PointArg::Point.y()), &p.1)?,
             ])
         };
         let corners = points
@@ -4713,6 +4713,15 @@ impl VarDecl {
         Self(d::VarDecl::Source(body.read()))
     }
 
+    /// **A point of a profile** by its two coordinates, each a length: a
+    /// `Point2` variable. Declared under a name, it is how several steps
+    /// of one profile share one point, and redefining it moves them all.
+    #[staticmethod]
+    fn point2(py: Python<'_>, x: super::expr::SlotArg, y: super::expr::SlotArg) -> PyResult<Self> {
+        let length = |at: super::expr::SlotArg| at.formula(py, d::Dimension::Length);
+        Ok(Self(d::VarDecl::Point2([length(x)?, length(y)?])))
+    }
+
     /// **A table of threads** (DESIGN `[variables.threads]`), whose sizes
     /// (`thread_size`) refer to its rows.
     #[staticmethod]
@@ -4808,6 +4817,10 @@ impl VarDecl {
                         format!("VarDecl.index({count}, after={})", d::unparse(w, &|_| None))
                     }
                 }
+            }
+            d::VarDecl::Point2(at) => {
+                let [x, y] = at.each_ref().map(|along| d::unparse(along, &|_| None));
+                format!("VarDecl.point2({x}, {y})")
             }
             d::VarDecl::Text(text) => format!("VarDecl.text({:?})", text.chars),
             d::VarDecl::Font(font) => format!("VarDecl.font({})", font.file.hash()),

@@ -58,8 +58,9 @@ pub enum Operand {
     /// definition's kind ([`crate::VarDef::Pose`]) and the seat reads
     /// it, as a selection authored at a seat is minted there.
     Pose(Box<crate::pose::PoseDef<Operand, crate::Formula>>),
-    /// **A line of the profile defined at this seat**, minted there as a
-    /// pose is ([`crate::VarDef::Pose2`]): what a revolve turns about.
+    /// **A line or a point of the profile defined at this seat**, minted
+    /// there as a pose is ([`crate::VarDef::Pose2`]): what a revolve turns
+    /// about, or a step's point.
     Pose2(Box<crate::pose2::Pose2Def<crate::Formula>>),
     /// **A pick authored at this seat** (D10 `[placement.placement]`):
     /// one piece of the copy `placement` reads, by the path `of` to the
@@ -99,6 +100,14 @@ impl From<crate::pose2::Pose2Def<crate::Formula>> for Operand {
     }
 }
 
+/// **A point written as its two coordinates**, defined at the seat that
+/// reads it ([`crate::Pose2Def::Written`]).
+impl From<[crate::Formula; 2]> for Operand {
+    fn from(at: [crate::Formula; 2]) -> Self {
+        crate::pose2::Pose2Def::from(at).into()
+    }
+}
+
 impl From<&RecipeNodeId> for Operand {
     fn from(node: &RecipeNodeId) -> Self {
         Self::Node(*node)
@@ -110,6 +119,16 @@ impl Operand {
     #[must_use]
     pub fn output(node: RecipeNodeId, port: u8) -> Self {
         Self::Output { node, port }
+    }
+
+    /// **The two coordinates of a point written in place**; `None` for
+    /// every other read, one of a variable that holds a point included.
+    #[must_use]
+    pub fn written_point(&self) -> Option<&[crate::Formula; 2]> {
+        match self {
+            Self::Pose2(def) => def.written(),
+            _ => None,
+        }
     }
 
     /// The names this operand authors a selection of, its body's
@@ -137,8 +156,8 @@ impl Operand {
         }
     }
 
-    /// **This operand with every name `scope` lowers lowered in a line's
-    /// numbers** ([`crate::Formula::lower_held`]), any other operand as it
+    /// **This operand with every name `scope` lowers lowered in a 2-D
+    /// definition's numbers** ([`crate::Formula::lower_held`]), any other operand as it
     /// is.
     pub(crate) fn lower_held(
         &self,
@@ -249,6 +268,16 @@ pub enum OperandSlot {
     /// The line, in its section's coordinates, that a revolve or a screw
     /// turns about.
     AxisLine,
+    /// **A point argument of a step** of a profile's or a path's program,
+    /// or of a whole loop (at step 0): one read of a `Point2`.
+    Point {
+        /// The loop's index in the program.
+        loop_: u32,
+        /// The step's index within the loop.
+        step: u32,
+        /// Which of the step's points.
+        arg: crate::node::PointArg,
+    },
     /// The frame a tube is built in or a profile is drawn on: the one
     /// operand kind a field of each reads, so one slot.
     Frame,
@@ -359,6 +388,10 @@ impl OperandSlot {
             Self::Path => "path".to_owned(),
             Self::Outline => "outline".to_owned(),
             Self::Axis | Self::AxisLine => "axis".to_owned(),
+            Self::Point { loop_, step, arg } => {
+                let at = profile::ReadAs::Loops.step_at(loop_, step);
+                format!("{at} · {}", arg.label())
+            }
             Self::Frame => "frame".to_owned(),
             Self::Target => "target".to_owned(),
             Self::Selection => "selection".to_owned(),
@@ -400,6 +433,7 @@ impl OperandSlot {
             Self::Path | Self::Outline => SlotKind::Is(VarKind::Path),
             Self::Axis => SlotKind::Is(VarKind::Axis),
             Self::AxisLine => SlotKind::Is(VarKind::Axis2),
+            Self::Point { .. } => SlotKind::Is(VarKind::Point2),
             Self::Frame => SlotKind::Is(VarKind::Frame),
             Self::Tool | Self::Plane | Self::Neutral => SlotKind::Is(VarKind::Plane),
             Self::Target
@@ -431,6 +465,22 @@ impl OperandSlot {
 }
 
 impl OperandSlot {
+    /// **The address of the number `at` of the 2-D definition read at
+    /// this seat**, `None` where the seat reads none that holds one.
+    /// [`crate::SlotId::definition_number`] is its inverse.
+    #[must_use]
+    pub fn number(self, at: crate::pose2::Pose2Number) -> Option<crate::SlotId> {
+        use crate::pose2::Pose2Number;
+        match (self, at) {
+            (Self::AxisLine, Pose2Number::Move(moved)) => Some(crate::SlotId::AxisLine(moved)),
+            (Self::Point { loop_, step, arg }, Pose2Number::Coordinate(along)) => {
+                let arg = crate::StepArg::Coordinate { point: arg, along };
+                Some(crate::SlotId::Profile { loop_, step, arg })
+            }
+            _ => None,
+        }
+    }
+
     /// The word that agrees with the field's label ([`Self::label`]) as a
     /// sentence's subject: `one` for a label that names one thing, `many`
     /// for one that names several.

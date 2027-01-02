@@ -50,10 +50,10 @@ fn square(s: f64) -> pncad::document::AuthoredNode {
     Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start([len(0.0), len(0.0)]),
-                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+                ProgramStep::Start([len(0.0), len(0.0)].into()),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)].into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])
             .into(),
@@ -170,6 +170,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Direction,
             VarKind::Axis,
             VarKind::Axis2,
+            VarKind::Point2,
             VarKind::Plane,
             VarKind::Pivot,
             VarKind::Flag,
@@ -195,6 +196,7 @@ fn var_kind_tags_are_stable() {
             "direction",
             "axis",
             "axis_line",
+            "sketch_point",
             "plane",
             "pivot",
             "flag",
@@ -4503,6 +4505,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                 matches!(
                     word,
                     "program"
+                        | "point"
                         | "station_slide"
                         | "strut_fraction"
                         | "station_spin"
@@ -6124,10 +6127,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 22,
+        literals: 23,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the twenty-two words, and the scalar kinds against `dimension_tag`",
+            holds: "the twenty-three words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

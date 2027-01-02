@@ -219,6 +219,19 @@ fn unheld_at<T>(
     (mapped, seen)
 }
 
+/// `read` with `f` over each coordinate of a point written in place.
+fn in_points(
+    read: &editor_core::Operand,
+    f: &mut dyn FnMut(&Formula) -> Result<Formula, ()>,
+) -> Result<editor_core::Operand, ()> {
+    Ok(match read {
+        editor_core::Operand::Pose2(def) => {
+            editor_core::Operand::Pose2(Box::new(def.try_map(&mut |_, e| f(e))?))
+        }
+        read => read.clone(),
+    })
+}
+
 /// The variant a node is, for the coverage count.
 fn kind_of(node: &AuthoredNode) -> String {
     let debug = format!("{node:?}");
@@ -341,10 +354,11 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             let mut at = 0;
             loop {
                 let (mutated, seen) = unheld_at(form, at, |f| {
+                    let f = core::cell::RefCell::new(f);
                     node.try_map_slots(
                         |p, g, r| p.try_map_slots(&mut |e| g(e), r),
-                        &mut |e| f(e),
-                        &mut |_, read| Ok(read.clone()),
+                        &mut |e| (f.borrow_mut())(e),
+                        &mut |_, read| in_points(read, *f.borrow_mut()),
                     )
                 });
                 if at >= seen {
@@ -378,9 +392,15 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             let mut at = 0;
             loop {
                 let (mutated, seen) = unheld_at(form, at, |f| {
+                    let f = core::cell::RefCell::new(f);
                     loops
                         .iter()
-                        .map(|lp| lp.try_map_slots(&mut |e| f(e), &mut |read| Ok(read.clone())))
+                        .enumerate()
+                        .map(|(li, lp)| {
+                            lp.try_map_slots(li, &mut |e| (f.borrow_mut())(e), &mut |_, read| {
+                                in_points(read, *f.borrow_mut())
+                            })
+                        })
                         .collect::<Result<Vec<_>, _>>()
                 });
                 if at >= seen {

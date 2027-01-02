@@ -300,6 +300,111 @@ pub enum Axis3 {
     Z,
 }
 
+/// **Which of a step's points an argument is**
+/// ([`crate::OperandSlot::Point`]): named by what the point is in the
+/// verb's vocabulary, as [`StepArg`] names a number.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum PointArg {
+    /// An authored on-path point (`start`, `at`, the far-end `to`).
+    Point,
+    /// Where a leg runs to (`line_to`, `ellipse_to`, `arc_onto` and the
+    /// arc modes with an endpoint).
+    Target,
+    /// A `Via` mode's through-point.
+    Via,
+    /// A carrier's centre (the `Center` mode, `circle`, `circle_split`),
+    /// an ellipse's, or a `rectangle`'s.
+    Center,
+    /// Where a fused step's arrival spec runs to: a fused step carries
+    /// two specs, so the arrival's roles are distinct.
+    Target2,
+    /// The arrival spec's through-point.
+    Via2,
+    /// The arrival spec's carrier centre.
+    Center2,
+}
+
+impl PointArg {
+    /// The address of its x.
+    #[must_use]
+    pub const fn x(self) -> StepArg {
+        StepArg::Coordinate {
+            point: self,
+            along: crate::SketchAxis::X,
+        }
+    }
+
+    /// The address of its y.
+    #[must_use]
+    pub const fn y(self) -> StepArg {
+        StepArg::Coordinate {
+            point: self,
+            along: crate::SketchAxis::Y,
+        }
+    }
+
+    /// [`StepArg::other_spec`], for a point argument.
+    #[must_use]
+    pub const fn other_spec(self) -> Option<(bool, Self)> {
+        Some(match self {
+            Self::Target => (false, Self::Target2),
+            Self::Via => (false, Self::Via2),
+            Self::Center => (false, Self::Center2),
+            Self::Target2 => (true, Self::Target),
+            Self::Via2 => (true, Self::Via),
+            Self::Center2 => (true, Self::Center),
+            Self::Point => return None,
+        })
+    }
+
+    /// [`StepArg::of_spec`], for a point argument.
+    #[must_use]
+    pub const fn of_spec(self, arrival: bool) -> Self {
+        match self.other_spec() {
+            Some((at, other)) if at != arrival => other,
+            _ => self,
+        }
+    }
+
+    /// The point as a reader says it.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::Target => "target",
+            Self::Via => "via",
+            Self::Center => "centre",
+            Self::Target2 => "arrival target",
+            Self::Via2 => "arrival via",
+            Self::Center2 => "arrival centre",
+        }
+    }
+
+    /// [`Self::label`] and a coordinate's letter.
+    #[must_use]
+    pub fn coordinate_label(self, along: crate::SketchAxis) -> &'static str {
+        use crate::SketchAxis::{X, Y};
+        match (self, along) {
+            (Self::Point, X) => "point x",
+            (Self::Point, Y) => "point y",
+            (Self::Target, X) => "target x",
+            (Self::Target, Y) => "target y",
+            (Self::Via, X) => "via x",
+            (Self::Via, Y) => "via y",
+            (Self::Center, X) => "centre x",
+            (Self::Center, Y) => "centre y",
+            (Self::Target2, X) => "arrival target x",
+            (Self::Target2, Y) => "arrival target y",
+            (Self::Via2, X) => "arrival via x",
+            (Self::Via2, Y) => "arrival via y",
+            (Self::Center2, X) => "arrival centre x",
+            (Self::Center2, Y) => "arrival centre y",
+        }
+    }
+}
+
 /// A profile-program step's ARGUMENT ROLE — the closed per-verb enum
 /// that, with a loop and step index, addresses one expression inside a
 /// [`crate::ProfileProgram`] (LIB-SWITCH §4c, VQ3). Roles are named by
@@ -309,26 +414,18 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
-    /// far-end `to`).
-    PointX,
-    /// That point's y.
-    PointY,
-    /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
-    /// `ellipse_to`, `arc_onto` — the `Point` target
-    /// form).
-    TargetX,
-    /// That target's y.
-    TargetY,
-    /// A `Via` mode's through-point x.
-    ViaX,
-    /// That through-point's y.
-    ViaY,
-    /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), an ellipse's, or a `rectangle`'s centre's.
-    CenterX,
-    /// That centre's y.
-    CenterY,
+    /// **One coordinate of a point argument**, in one of two places. Of a
+    /// step that reads the point it is a number of the point's definition
+    /// ([`crate::Pose2Def::Written`], read at [`crate::OperandSlot::Point`]).
+    /// Of a leg that writes one coordinate of its end alone
+    /// ([`crate::ProgramTarget::AtX`], [`crate::ProgramTarget::AtY`]) it
+    /// is the step's own number.
+    Coordinate {
+        /// Which of the step's points.
+        point: PointArg,
+        /// Which coordinate.
+        along: crate::SketchAxis,
+    },
     /// A `toward` director's x component (Scalar — ratio only), or
     /// another written direction's, the same: `ellipse_to`'s `along`,
     /// `ellipse`'s, or the one `arc_onto`'s target arrives along.
@@ -354,20 +451,6 @@ pub enum StepArg {
     SweepVal,
     /// **§2c** an `ArcLen` spec's arc length.
     ArcLenVal,
-    /// **§2c** a fused step's ARRIVAL-spec carrier centre x (the spec₂
-    /// role twin — a fused step carries two specs, so the arrival's
-    /// roles are distinct).
-    Center2X,
-    /// That centre's y.
-    Center2Y,
-    /// The arrival spec's through-point x.
-    Via2X,
-    /// That through-point's y.
-    Via2Y,
-    /// The arrival spec's target x.
-    Target2X,
-    /// That target's y.
-    Target2Y,
     /// The arrival spec's carrier radius.
     CarrierRadius2,
     /// The arrival spec's swept central angle.
@@ -404,6 +487,49 @@ pub enum StepArg {
 }
 
 impl StepArg {
+    /// **This argument of a fused step's other arc spec**, and whether
+    /// this one is the arrival's: a fused step carries two specs, so each
+    /// argument that a spec can write has a role in either. `None` for an
+    /// argument that no spec writes.
+    ///
+    /// Every role that a spec has, has its other, including those whose
+    /// modes are not arrival modes (§2c: `family::ArrivalSpec` is
+    /// implemented for `Radius`, `Via` and `Center` alone, so no recording
+    /// surface can put a `Bulge`, `Sweep`, `ArcLen` or `End` in second
+    /// position). A hand-built step may carry one: without a role of its
+    /// own, such a spec's argument would share the incoming spec's, which
+    /// addresses the incoming argument twice and the arrival's not at all.
+    #[must_use]
+    pub const fn other_spec(self) -> Option<(bool, Self)> {
+        Some(match self {
+            Self::Coordinate { point, along } => {
+                let Some((arrival, point)) = point.other_spec() else {
+                    return None;
+                };
+                (arrival, Self::Coordinate { point, along })
+            }
+            Self::CarrierRadius => (false, Self::CarrierRadius2),
+            Self::Bulge => (false, Self::Bulge2),
+            Self::SweepVal => (false, Self::SweepVal2),
+            Self::ArcLenVal => (false, Self::ArcLenVal2),
+            Self::CarrierRadius2 => (true, Self::CarrierRadius),
+            Self::Bulge2 => (true, Self::Bulge),
+            Self::SweepVal2 => (true, Self::SweepVal),
+            Self::ArcLenVal2 => (true, Self::ArcLenVal),
+            _ => return None,
+        })
+    }
+
+    /// **This argument at the arrival spec's role, or at the incoming
+    /// spec's** ([`Self::other_spec`]); itself where no spec writes it.
+    #[must_use]
+    pub const fn of_spec(self, arrival: bool) -> Self {
+        match self.other_spec() {
+            Some((at, other)) if at != arrival => other,
+            _ => self,
+        }
+    }
+
     /// A prose label — the one spelling a user-facing rendering uses,
     /// so a step argument never reaches a reader as `Debug`.
     ///
@@ -415,14 +541,7 @@ impl StepArg {
     /// bare `2`.
     pub fn label(self) -> &'static str {
         match self {
-            Self::PointX => "point x",
-            Self::PointY => "point y",
-            Self::TargetX => "target x",
-            Self::TargetY => "target y",
-            Self::ViaX => "via x",
-            Self::ViaY => "via y",
-            Self::CenterX => "centre x",
-            Self::CenterY => "centre y",
+            Self::Coordinate { point, along } => point.coordinate_label(along),
             Self::DirX => "direction x",
             Self::DirY => "direction y",
             Self::AngleVal => "angle",
@@ -434,12 +553,6 @@ impl StepArg {
             Self::CarrierRadius => "carrier radius",
             Self::SweepVal => "sweep",
             Self::ArcLenVal => "arc length",
-            Self::Center2X => "arrival centre x",
-            Self::Center2Y => "arrival centre y",
-            Self::Via2X => "arrival via x",
-            Self::Via2Y => "arrival via y",
-            Self::Target2X => "arrival target x",
-            Self::Target2Y => "arrival target y",
             Self::CarrierRadius2 => "arrival carrier radius",
             Self::SweepVal2 => "arrival sweep",
             Self::ArcLenVal2 => "arrival arc length",
@@ -458,24 +571,11 @@ impl StepArg {
     /// bulge, director components and stretch Scalar — ratio only).
     pub fn dimension(self) -> Dimension {
         match self {
-            Self::PointX
-            | Self::PointY
-            | Self::TargetX
-            | Self::TargetY
-            | Self::ViaX
-            | Self::ViaY
-            | Self::CenterX
-            | Self::CenterY
+            Self::Coordinate { .. }
             | Self::Length
             | Self::Radius
             | Self::CarrierRadius
             | Self::ArcLenVal
-            | Self::Center2X
-            | Self::Center2Y
-            | Self::Via2X
-            | Self::Via2Y
-            | Self::Target2X
-            | Self::Target2Y
             | Self::CarrierRadius2
             | Self::ArcLenVal2
             | Self::SemiAlong
@@ -510,14 +610,7 @@ impl StepArg {
     pub fn is_radius(self) -> bool {
         match self {
             Self::Radius | Self::CarrierRadius | Self::CarrierRadius2 => true,
-            Self::PointX
-            | Self::PointY
-            | Self::TargetX
-            | Self::TargetY
-            | Self::ViaX
-            | Self::ViaY
-            | Self::CenterX
-            | Self::CenterY
+            Self::Coordinate { .. }
             | Self::DirX
             | Self::DirY
             | Self::AngleVal
@@ -527,12 +620,6 @@ impl StepArg {
             | Self::Phase
             | Self::SweepVal
             | Self::ArcLenVal
-            | Self::Center2X
-            | Self::Center2Y
-            | Self::Via2X
-            | Self::Via2Y
-            | Self::Target2X
-            | Self::Target2Y
             | Self::SweepVal2
             | Self::ArcLenVal2
             | Self::Bulge2
@@ -956,6 +1043,33 @@ impl SlotId {
 }
 
 impl SlotId {
+    /// **The number of a 2-D definition this addresses**, as the seat
+    /// reading the definition and which number: the inverse of
+    /// [`crate::OperandSlot::number`]. `None` for a slot that holds its
+    /// own. A leg that writes one coordinate of its end alone has the
+    /// address of a point's coordinate and reads no point, so whether the
+    /// seat is there is the node's to say ([`crate::Doc::slot`]).
+    #[must_use]
+    pub fn definition_number(self) -> Option<(crate::OperandSlot, crate::pose2::Pose2Number)> {
+        use crate::pose2::Pose2Number;
+        match self {
+            Self::AxisLine(moved) => Some((crate::OperandSlot::AxisLine, Pose2Number::Move(moved))),
+            Self::Profile {
+                loop_,
+                step,
+                arg: StepArg::Coordinate { point, along },
+            } => Some((
+                crate::OperandSlot::Point {
+                    loop_,
+                    step,
+                    arg: point,
+                },
+                Pose2Number::Coordinate(along),
+            )),
+            _ => None,
+        }
+    }
+
     /// The word that agrees with the slot's label as a sentence's subject
     /// ([`crate::OperandSlot::agree`]).
     #[must_use]
@@ -1459,7 +1573,6 @@ macro_rules! row_readers {
         }
     };
 }
-pub(crate) use row_readers;
 
 /// The expression a slot table's rows pair with `key`, `None` when no
 /// row names it — the one lookup every slot and role table is read
@@ -1527,7 +1640,7 @@ pub enum ScrewStance<R = crate::VarId, S = crate::VarId> {
     Beside {
         /// The axis, a line in the profile's coordinates that is no piece
         /// of the profile ([`crate::OperandSlot::AxisLine`],
-        /// [`crate::LineFault::OwnPiece`]).
+        /// [`crate::Pose2Fault::OwnPiece`]).
         axis: R,
     },
     /// An open outline, a [`crate::VarKind::Path`], in a plane that holds
@@ -1536,7 +1649,7 @@ pub enum ScrewStance<R = crate::VarId, S = crate::VarId> {
     Around {
         /// The axis, the outline's own x or y axis, moved
         /// ([`crate::OperandSlot::AxisLine`]): a piece of the outline
-        /// would lie on it ([`crate::LineFault::OwnPiece`]).
+        /// would lie on it ([`crate::Pose2Fault::OwnPiece`]).
         axis: R,
     },
     /// A closed profile in the plane square to the axis, which crosses
@@ -5261,15 +5374,15 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()].into()),
                     ProgramStep::Line(zero()),
-                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()].into())),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
                 ])
                 .into(),
                 LoopProgram::Circle {
-                    centre: [zero(), zero()],
+                    centre: [zero(), zero()].into(),
                     radius: zero(),
                 }
                 .into(),

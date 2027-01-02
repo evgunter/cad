@@ -123,7 +123,7 @@ pub(crate) fn rectangle(
     height: Formula,
 ) -> LoopProgram<Formula> {
     LoopProgram::Rectangle {
-        centre,
+        centre: centre.into(),
         width,
         height,
     }
@@ -131,7 +131,7 @@ pub(crate) fn rectangle(
 
 pub(crate) fn circle(centre: [f64; 2], radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: centre.map(len),
+        centre: centre.map(len).into(),
         radius,
     }
 }
@@ -573,11 +573,11 @@ fn stadium(within: f64) -> Fixture {
     let (doc, wide) = var(doc, "D", 2.0, within);
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(long.clone()),
         ProgramStep::Tangent,
-        end(ProgramTarget::Point([long.clone(), wide])),
+        end(ProgramTarget::Point([long.clone(), wide].into())),
         ProgramStep::Tangent,
         ProgramStep::Line(long),
         ProgramStep::Tangent,

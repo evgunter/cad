@@ -175,7 +175,7 @@ fn ear_outline() -> Chain {
             TraceSense::Against,
         )
         .line_to(ProgramTarget::AtX(len(EAR_R)))
-        .line_to(ProgramTarget::Point([len(EAR_R), len(PIN_Y)]))
+        .line_to(ProgramTarget::Point([len(EAR_R), len(PIN_Y)].into()))
         .tangent()
         .arc_about(
             [Formula::zero(Dimension::Length), len(PIN_Y)],
@@ -234,7 +234,8 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         centre: [
             Formula::zero(Dimension::Length),
             Formula::div(named("foot"), Formula::scalar(2.0)?)?,
-        ],
+        ]
+        .into(),
         width: len(2.0 * FOOT_X),
         height: named("foot"),
     };

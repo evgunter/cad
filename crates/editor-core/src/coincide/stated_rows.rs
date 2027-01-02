@@ -151,13 +151,13 @@ fn parts(mut doc: ProfileDoc) -> (ProfileDoc, Vec<Part>) {
     for square in [true, false] {
         let program = if square {
             LoopProgram::Rectangle {
-                centre: [len(1.0), len(0.75)],
+                centre: [len(1.0), len(0.75)].into(),
                 width: len(2.0),
                 height: len(1.5),
             }
         } else {
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(0.5),
             }
         };

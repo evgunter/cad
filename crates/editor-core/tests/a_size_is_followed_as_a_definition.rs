@@ -227,7 +227,7 @@ fn a_written_size_that_reads_another_variable_rebuilds_its_reader() {
     let drawn = ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [mm(0.0), mm(0.0)],
+                centre: [mm(0.0), mm(0.0)].into(),
                 radius: length("screw", ThreadLength::Diameter),
             }
             .into(),

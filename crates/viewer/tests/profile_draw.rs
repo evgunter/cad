@@ -141,7 +141,8 @@ fn a_profile_refused_before_any_leg_stands_in_as_its_centre() {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
-                    ],
+                    ]
+                    .into(),
                     radius: Formula::named(r.clone(), Dimension::Length),
                 }
                 .into(),
@@ -363,7 +364,8 @@ fn a_profile_reading_a_deleted_variable_stands_in() {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
-                    ],
+                    ]
+                    .into(),
                     radius: Formula::named(r.clone(), Dimension::Length),
                 }
                 .into(),
@@ -418,7 +420,8 @@ fn a_hole_refused_at_its_one_step_lights_a_place() {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
-                    ],
+                    ]
+                    .into(),
                     radius: Formula::named(r.clone(), Dimension::Length),
                 }
                 .into(),
@@ -597,7 +600,8 @@ fn a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
                     centre: [
                         Formula::zero(Dimension::Length),
                         Formula::zero(Dimension::Length),
-                    ],
+                    ]
+                    .into(),
                     radius: Formula::named(r.clone(), Dimension::Length),
                 }
                 .into(),

@@ -702,7 +702,7 @@ fn pipe() -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let circle = |radius: f64| LoopProgram::CircleSplit {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(radius),
         n: 2,
         phase: Formula::zero(Dimension::Angle),

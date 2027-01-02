@@ -46,7 +46,7 @@ fn solid(
 /// `z` and one of 0.05 along `y` at `z = 0.3`, from the first out to `y = 1`.
 fn bored_block() -> (ProfileDoc, RecipeNodeId) {
     let disc = |r| LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(r),
     };
     let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];

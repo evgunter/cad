@@ -497,7 +497,7 @@ fn along(
     steps: Vec<ProgramStep<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let start = [
-        ProgramStep::Start(fixture::len2([0.0, 0.0])),
+        ProgramStep::Start(fixture::len2([0.0, 0.0]).into()),
         ProgramStep::Angle(fixture::ang(0.0)),
     ];
     let (doc, path) = insert(
@@ -561,7 +561,7 @@ fn discs() -> (ProfileDoc, RecipeNodeId, editor_core::VarId, RecipeNodeId) {
             loops: vec![LoopEntry::Each {
                 index: Formula::var(k, editor_core::Dimension::Count),
                 body: LoopProgram::Circle {
-                    centre: [across, len(0.0)],
+                    centre: [across, len(0.0)].into(),
                     radius: len(1.0),
                 },
             }],
@@ -639,7 +639,7 @@ fn block_at_a_variable(x: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             loops: vec![
                 LoopProgram::rectangle(0.0, 0.0, 4.0, 4.0).unwrap().into(),
                 LoopProgram::Rectangle {
-                    centre: [Formula::var(at, editor_core::Dimension::Length), len(0.0)],
+                    centre: [Formula::var(at, editor_core::Dimension::Length), len(0.0)].into(),
                     width: len(1.0),
                     height: len(1.0),
                 }
@@ -753,7 +753,7 @@ fn a_path_sweeps_refusal_counts_the_loops_as_written() {
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(fixture::len2([4.0, 2.0])),
+            target: ProgramTarget::Point(fixture::len2([4.0, 2.0]).into()),
         }),
     ];
     let (doc, sweep) = along(doc, profile, bend);

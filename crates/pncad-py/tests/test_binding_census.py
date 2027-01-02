@@ -1187,9 +1187,9 @@ BOUND_AS = {
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
     "StepIdFault": "EditError.inner_variant",
-    # `LineFault` is what `EditError::AxisLine` carries, and its arms
+    # `Pose2Fault` is what `EditError::AxisLine` carries, and its arms
     # cross at the carrier's second word.
-    "LineFault": "EditError.inner_variant",
+    "Pose2Fault": "EditError.inner_variant",
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
@@ -1234,6 +1234,15 @@ BOUND_AS = {
     "DrawnPiece": "Pose2Def.piece",
     "SketchAxis": "Pose2Def.axis",
     "LineMove": "EditError.slot",
+    # A number of a line's or a point's definition, named at the seat
+    # that reads it: a line's by the moves above, a point's by the words
+    # of its coordinate (`center_x`).
+    "Pose2Number": "EditError.slot",
+    # Which of a step's points an address names, the same way.
+    "PointArg": "EditError.slot",
+    # What `EditError::PointElsewhere` says of a point read in two
+    # profiles' coordinates.
+    "PointElsewhere": "EditError.variant",
     # `MetaVersionError` is the same row one arm over, and it arrives
     # by the same reading failing. It was `NOT_CARRIED` under "the
     # curated face is a different shape", qualified: it is a nested
@@ -3393,6 +3402,10 @@ NOT_BOUND = {
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     "LoopEntry": INTERIOR,
+    # One argument of a loop, and the walk that lists them: Python
+    # addresses an argument by its slot's word and never holds a program.
+    "ArgRow": INTERIOR,
+    "SlotPayload": INTERIOR,
     # A loop of the face a profile is drawn on, and which one a refusal
     # says it is. No Python door writes one yet
     # (`work/pydoor/a-faces-loop-has-no-python-spelling.md`).
@@ -4251,6 +4264,9 @@ NOT_BOUND = {
 #: reach what that member is about, at that spelling. Not the same shape, not
 #: the same receiver, and nothing about semantics.
 MEMBERS_BOUND_AS = {
+    # A point's two written numbers: `Pose2Def` is a line, and a point is
+    # declared.
+    "Pose2Def::Written": "VarDecl.point2",
     # --- a thread's size, one class whose attributes say which arm ---
     "ThreadSize::Row": "ThreadSize.name",
     "ThreadSize::Written": ("ThreadSize.diameter", "ThreadSize.pitch"),

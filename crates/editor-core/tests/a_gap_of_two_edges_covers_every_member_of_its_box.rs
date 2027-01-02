@@ -84,9 +84,9 @@ fn an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it_row()
     });
     let corners = vec![(0.0, 0.0), (-2.0, 0.0), (-2.0, -2.0), (0.0, -2.0)];
     let block = extrude(&mut r, LoopProgram::polygon(corners).unwrap(), 10.0);
-    let to = |x: Formula, y: f64| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)]));
+    let to = |x: Formula, y: f64| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)].into()));
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-0.1), len(0.0)]),
+        ProgramStep::Start([len(-0.1), len(0.0)].into()),
         to(Formula::add(len(-0.1), s()).unwrap(), 1.0),
         to(len(-0.6), 0.5),
         ProgramStep::LineTo(ProgramTarget::Start),

@@ -62,15 +62,15 @@ fn shafted(op: Op, within: f64) -> ProfileDoc {
             slide: editor_core::straight(),
         })
         .into();
-    let line = |at| ProgramStep::LineTo(ProgramTarget::Point(len2(at)));
+    let line = |at| ProgramStep::LineTo(ProgramTarget::Point(len2(at).into()));
     let part = revolved(
         &mut r,
         vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
             line([0.2, 0.0]),
             line([0.2, 1.0]),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([0.3, 1.6])),
+                target: ProgramTarget::Point(len2([0.3, 1.6]).into()),
                 b: scl(0.1),
             }),
             line([0.0, 1.6]),

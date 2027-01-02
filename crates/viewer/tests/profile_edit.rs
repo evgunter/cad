@@ -20,8 +20,8 @@ use crate::common;
 use common::{session_insert, shape};
 use pncad::document::{Dimension, Doc, FreeVar, VarName};
 use pncad::document::{
-    DocEdit, Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, StepArg, StepId, apply,
+    DocEdit, Formula, LoopEntry, LoopProgram, Node, PointArg, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId, StepId, VarId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind};
@@ -381,7 +381,7 @@ fn a_moved_number_is_one_edit_and_undoes() {
         step,
         arg,
     };
-    let (moved, unmoved) = (at(1, StepArg::TargetX), at(2, StepArg::TargetX));
+    let (moved, unmoved) = (at(1, PointArg::Target.x()), at(2, PointArg::Target.x()));
     let authored_unit = committed_expr(&session, profile, unmoved).display_unit();
     assert_ne!(
         authored_unit.map(|unit| unit.symbol()),
@@ -539,7 +539,7 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     let driven = SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let out = session.perform(SessionOp::SetSlotExpression {
         node: profile,
@@ -548,11 +548,7 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     let committed = |session: &DocSession| -> Vec<LoopEntry<Formula>> {
-        program(session, profile)
-            .loops
-            .iter()
-            .map(LoopEntry::authored)
-            .collect()
+        sketch::written_program(session.committed_doc(), program(session, profile)).loops
     };
     let written = |loops: Vec<LoopEntry<Formula>>, slot: SlotId, value: f64| {
         let mut probe = Node::Profile(ProfileProgram {
@@ -571,7 +567,7 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     let other = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let loops = written(committed(&session), other, 0.015);
     let out = session.perform(edit_of(&session, profile, loops));
@@ -617,7 +613,7 @@ fn a_driven_argument_loads_as_its_expression() {
     let slot = SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let out = session.perform(SessionOp::SetSlotExpression {
         node: profile,
@@ -630,11 +626,11 @@ fn a_driven_argument_loads_as_its_expression() {
     let driven = |step: &HeldStep| {
         step.args()
             .into_iter()
-            .find(|(arg, _)| *arg == StepArg::TargetX)
+            .find(|(arg, _)| *arg == PointArg::Target.x())
             .is_some_and(|(_, formula)| formula.literal_value().is_none())
     };
     assert!(driven(corner), "held as its expression");
-    let reading = |arg| (arg == StepArg::TargetX).then_some(0.013);
+    let reading = |arg| (arg == PointArg::Target.x()).then_some(0.013);
     let view = corner
         .step(&reading, Tol::witness())
         .expect("a view beside its reading");
@@ -649,7 +645,7 @@ fn a_driven_argument_loads_as_its_expression() {
     assert!(
         matches!(
             corner.step(&|_| None, Tol::witness()),
-            Err(HeldStepFault::Unread(StepArg::TargetX))
+            Err(HeldStepFault::Unread(arg)) if arg == PointArg::Target.x()
         ),
         "with no reading there is no number to view"
     );
@@ -675,7 +671,7 @@ fn a_typed_zero_is_held_as_a_number() {
     let slot = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     };
     let out = session.perform(SessionOp::SetSlotExpression {
         node: profile,
@@ -693,7 +689,7 @@ fn a_typed_zero_is_held_as_a_number() {
         let (_, formula) = step
             .args()
             .into_iter()
-            .find(|(arg, _)| *arg == StepArg::TargetY)
+            .find(|(arg, _)| *arg == PointArg::Target.y())
             .expect("a corner has a y");
         formula
     };
@@ -731,11 +727,11 @@ fn a_typed_zero_is_held_as_a_number() {
 fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let len = common::len;
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
         ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let mut session = session(Tol::witness());
@@ -792,7 +788,7 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let far_y = SlotId::Profile {
         loop_: 0,
         step: 3,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     };
     assert_eq!(
         committed_expr(&session, profile, far_y).literal_value(),
@@ -861,7 +857,7 @@ fn a_move_whose_first_argument_alone_crosses_still_lands() {
         slot: SlotId::Profile {
             loop_: 0,
             step: 0,
-            arg: StepArg::PointX,
+            arg: PointArg::Point.x(),
         },
         value: common::len(0.02).into(),
         fresh: Vec::new(),
@@ -932,7 +928,7 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
         slot: SlotId::Profile {
             loop_: 0,
             step: 2,
-            arg: StepArg::TargetY,
+            arg: PointArg::Target.y(),
         },
         value: viewer::props::SlotValue::of(Dimension::Length, 0.02)
             .expect("a finite length is a value"),
@@ -954,4 +950,170 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
         out.refusal
     );
     assert!(session.committed_doc().bit_eq(&between));
+}
+
+/// Where a bored profile's one point is.
+const BORED_AT: [f64; 2] = [0.001, -0.002];
+
+fn circle(centre: [f64; 2], radius: f64) -> Step<f64> {
+    Step::Circle {
+        centre: Point2::from_array(centre),
+        radius,
+    }
+}
+
+/// A profile of two circles about one point named `c`, the bore the
+/// second: its session, the profile and the point, whose x is named
+/// `x` where `named_x` asks.
+fn bored(named_x: bool) -> (DocSession, RecipeNodeId, VarId) {
+    use pncad::document::{Operand, VarDecl};
+    let tol = Tol::witness();
+    let written = templated(
+        &[vec![circle(BORED_AT, 0.01)], vec![circle(BORED_AT, 0.004)]],
+        Notation::CANONICAL,
+    );
+    let LoopEntry::Drawn(LoopProgram::Circle { centre, .. }) = &written[0] else {
+        panic!("a circle");
+    };
+    let point = centre.written_point().expect("written in place").clone();
+    let name = VarName::from_static("c");
+    let doc = apply(
+        &Doc::empty_derived("profile-edit", tol),
+        &DocEdit::DeclareVar {
+            name: name.clone(),
+            def: VarDecl::Point2(point),
+        },
+        tol,
+    )
+    .expect("declared")
+    .doc;
+    let loops = written.into_iter().map(|lp| match lp {
+        LoopEntry::Drawn(LoopProgram::Circle { radius, .. }) => {
+            LoopEntry::from(LoopProgram::Circle {
+                centre: Operand::Name(name.clone()),
+                radius,
+            })
+        }
+        other => panic!("a circle: {other:?}"),
+    });
+    let inserted = apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(Node::Profile(ProfileProgram {
+                loops: loops.collect(),
+                ids: Vec::new(),
+                on: None,
+            })),
+            fresh: Vec::new(),
+        },
+        tol,
+    )
+    .expect("inserted");
+    let profile = inserted.record.minted.expect("a profile");
+    let c = inserted.doc.var_named("c").expect("declared");
+    let mut doc = inserted.doc;
+    if named_x {
+        let edit = DocEdit::RenameVar {
+            var: doc.definition_reads(c)[0].into(),
+            name: Some(VarName::from_static("x")),
+        };
+        doc = apply(&doc, &edit, tol).expect("named").doc;
+    }
+    let session = DocSession::inline(doc, tol);
+    (session, profile, c)
+}
+
+/// The variables that a bored profile's two circles read for centres.
+fn centres(session: &DocSession, profile: RecipeNodeId) -> [Option<VarId>; 2] {
+    [0, 1].map(|loop_| {
+        let seat = pncad::document::OperandSlot::Point {
+            loop_,
+            step: 0,
+            arg: PointArg::Center,
+        };
+        let doc = session.committed_doc();
+        doc.slot(profile, SlotId::Operand(seat))
+    })
+}
+
+/// A bored profile's second circle as the editor holds it.
+fn bore(session: &DocSession, profile: RecipeNodeId) -> ([f64; 2], f64) {
+    match viewed(&held(session, profile))[1].as_slice() {
+        [Step::Circle { centre, radius }] => ([centre.x, centre.y], *radius),
+        other => panic!("a circle: {other:?}"),
+    }
+}
+
+/// The bore drawn again in the path editor.
+fn redraw(session: &mut DocSession, profile: RecipeNodeId, to: Step<f64>) {
+    let mut steps = held(session, profile);
+    set(&mut steps, (1, 0), to, Notation::CANONICAL);
+    let out = session.perform(edit_of(session, profile, lowered(&steps)));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+}
+
+/// **Two circles about one named point open in the editor by its
+/// numbers, and an edit elsewhere in the step keeps them on it**: the
+/// bore's radius is changed, and both circles still read `c`.
+#[test]
+fn a_step_that_reads_a_named_point_keeps_it() {
+    let (mut session, profile, c) = bored(false);
+    assert_eq!(centres(&session, profile), [Some(c); 2]);
+    assert_eq!(bore(&session, profile), (BORED_AT, 0.004));
+    redraw(&mut session, profile, circle(BORED_AT, 0.005));
+    assert_eq!(bore(&session, profile), (BORED_AT, 0.005));
+    let read = centres(&session, profile);
+    assert_eq!(read, [Some(c); 2], "both still read the point");
+}
+
+/// **A step moved off a named point takes a point of its own**, whichever
+/// of the two coordinates moved and however many steps read the point:
+/// the named one stays where it was, with its numbers, and the other
+/// reader with it.
+#[test]
+fn a_step_moved_off_a_named_point_leaves_it_where_it_was() {
+    let [x, y] = BORED_AT;
+    for to in [[0.003, y], [x, 0.003], [0.003, 0.003]] {
+        for readers in [2, 1] {
+            let (mut session, profile, c) = bored(false);
+            if readers == 1 {
+                // The other circle leaves the point first.
+                let mut steps = held(&session, profile);
+                set(
+                    &mut steps,
+                    (0, 0),
+                    circle([0.0, 0.0], 0.01),
+                    Notation::CANONICAL,
+                );
+                let out = session.perform(edit_of(&session, profile, lowered(&steps)));
+                assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            }
+            let was = session.committed_doc().definition_reads(c);
+            let [other, _] = centres(&session, profile);
+            assert_eq!(other == Some(c), readers == 2);
+
+            redraw(&mut session, profile, circle(to, 0.004));
+            assert_eq!(bore(&session, profile), (to, 0.004));
+            let [still, moved] = centres(&session, profile);
+            assert_eq!(still, other, "{to:?}: the other circle reads what it read");
+            assert_ne!(moved, Some(c), "{to:?}: the bore reads its own");
+            let doc = session.committed_doc();
+            assert_eq!(doc.var_named("c"), Some(c));
+            assert_eq!(doc.definition_reads(c), was, "{to:?}: c's own numbers");
+        }
+    }
+}
+
+/// **A coordinate that reads a named length keeps reading it** when the
+/// step leaves the point and moves the other coordinate alone.
+#[test]
+fn a_coordinate_keeps_the_name_it_reads_when_the_other_moves() {
+    let (mut session, profile, c) = bored(true);
+    let x = session.committed_doc().definition_reads(c)[0];
+    redraw(&mut session, profile, circle([BORED_AT[0], 0.003], 0.004));
+    let [_, moved] = centres(&session, profile);
+    let moved = moved.expect("a point");
+    assert_ne!(moved, c);
+    let doc = session.committed_doc();
+    assert_eq!(doc.definition_reads(moved)[0], x, "the named x");
 }

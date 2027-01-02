@@ -79,7 +79,7 @@ fn prism(
 
 fn plate(tag: &str) -> (ProfileDoc, RecipeNodeId, Vec<StableName>) {
     let outline = LoopProgram::Rectangle {
-        centre: [mm(40.0), mm(25.0)],
+        centre: [mm(40.0), mm(25.0)].into(),
         width: mm(80.0),
         height: mm(50.0),
     };
@@ -158,7 +158,7 @@ fn a_blend_refused_at_one_member_of_a_family_states_a_size() {
 #[test]
 fn half_a_rim_is_told_to_take_the_whole_at_every_size() {
     let disc = LoopProgram::Circle {
-        centre: [mm(0.0), mm(0.0)],
+        centre: [mm(0.0), mm(0.0)].into(),
         radius: mm(10.0),
     };
     let (doc, boss, rim) = prism("remedy-disc", disc, 20.0, "RimEdge(End");
@@ -183,7 +183,7 @@ fn half_a_rim_is_told_to_take_the_whole_at_every_size() {
 #[test]
 fn a_chamfer_ten_times_its_disc_states_a_size() {
     let disc = LoopProgram::Circle {
-        centre: [mm(0.0), mm(0.0)],
+        centre: [mm(0.0), mm(0.0)].into(),
         radius: mm(10.0),
     };
     let (doc, boss, rim) = prism("remedy-far", disc, 20.0, "RimEdge(End");

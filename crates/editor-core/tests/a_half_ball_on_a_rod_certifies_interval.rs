@@ -77,13 +77,13 @@ fn joined(half: f64, turn: Option<f64>) -> ProfileDoc {
             by: ang(by),
         })),
     };
-    let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to));
+    let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to.into()));
     let far = || Formula::named(name.clone(), Dimension::Length);
     let (doc, rod) = turned(
         doc,
         frame,
         vec![
-            ProgramStep::Start([len(0.0), far()]),
+            ProgramStep::Start([len(0.0), far()].into()),
             line([len(1.0), far()]),
             line(len2([1.0, 0.0])),
             line(len2([0.0, 0.0])),
@@ -94,10 +94,10 @@ fn joined(half: f64, turn: Option<f64>) -> ProfileDoc {
         doc,
         frame,
         vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
             line(len2([1.0, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([0.0, 1.0])),
+                target: ProgramTarget::Point(len2([0.0, 1.0]).into()),
                 b: scl((core::f64::consts::PI / 8.0).tan()),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),

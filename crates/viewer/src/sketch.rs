@@ -54,11 +54,11 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, FaceLoop, Formula, LoopEntry, LoopProgram, Node,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
-    TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
-    WrittenPlace, resolve_written_loops,
+    Dimension, DimensionError, Doc, Evaluation, Expr, FaceLoop, Formula, LoopEntry, LoopProgram,
+    Node, Operand, OperandSlot, PointArg, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId, SlotPayload,
+    StepArg, StepId, StepShape, SweepMotion, TraceCrossing, TracePassage, TraceSense, ValuePayload,
+    WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -711,13 +711,7 @@ impl HeldStep {
         noted: &dyn Fn(StepArg) -> Option<UnitDef>,
     ) -> Result<Self, RecordedProgramError> {
         let was = self.node();
-        let over = |arg| {
-            was.expr(SlotId::Profile {
-                loop_: 0,
-                step: 0,
-                arg: shared_role(self.shape()?.verb(), step.verb(), arg)?,
-            })
-        };
+        let over = |arg| written_at(&was, shared_role(self.shape()?.verb(), step.verb(), arg)?);
         let shown = |arg| {
             over(arg)
                 .and_then(Formula::display_unit)
@@ -757,13 +751,7 @@ impl HeldStep {
             if !keeps(arg) {
                 continue;
             }
-            let held = shared_role(verbs.0, verbs.1, arg).and_then(|arg| {
-                was.expr(SlotId::Profile {
-                    loop_: 0,
-                    step: 0,
-                    arg,
-                })
-            });
+            let held = shared_role(verbs.0, verbs.1, arg).and_then(|arg| written_at(&was, arg));
             if let Some(written) = held.and_then(|held| now.with_arg(arg, held.clone())) {
                 now = written;
             }
@@ -1011,14 +999,32 @@ pub fn held_rows(written: &ProfileProgram<Formula>) -> Vec<Vec<HeldStep>> {
 /// and compares against: a value moved since the load (a `SetVarValue`
 /// on an argument's anonymous variable) moves it, where the stored
 /// program, which reads that variable by id, stays put.
+///
+/// A named point is written by its numbers, which are what a step's
+/// fields hold. A step edited elsewhere keeps the point it reads
+/// (`session::carry_unmoved`).
 #[must_use]
 pub fn written_program(
     doc: &Doc<ProfileProgram>,
     program: &ProfileProgram,
 ) -> ProfileProgram<Formula> {
-    let Node::Profile(written) = Node::Profile(program.clone()).written(doc) else {
+    let Node::Profile(mut written) = Node::Profile(program.clone()).written(doc) else {
         unreachable!("a profile node is written as a profile node")
     };
+    for (seat, read) in written.read_rows_mut() {
+        let (OperandSlot::Point { .. }, &mut Operand::Var(point)) = (seat, &mut *read) else {
+            continue;
+        };
+        if let Some(at) = doc
+            .var(point)
+            .and_then(|held| held.def().pose2()?.written())
+        {
+            *read =
+                Operand::from(at.map(|number| {
+                    Formula::from(doc.written(&Expr::var(number, Dimension::Length)))
+                }));
+        }
+    }
     written
 }
 
@@ -1213,7 +1219,8 @@ pub(crate) fn corner_arcs(
     let owners = picture.loops.first()?.legs()?;
     let unit = |arg| authored_unit(&held, arg, notation);
     let written_in = Notation {
-        length: (unit(StepArg::TargetX).and_then(UnitDef::as_length)).unwrap_or(notation.length),
+        length: (unit(PointArg::Target.x()).and_then(UnitDef::as_length))
+            .unwrap_or(notation.length),
         angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
     };
     let driven = |(_, formula): &(_, Formula)| formula.literal_or_zero().is_none();
@@ -3909,32 +3916,12 @@ fn shared_leg(was: Verb, now: Verb, nth: usize) -> Option<usize> {
         .or_else(|| (from.len() == 1 && to.len() == 1).then_some(0))
 }
 
-/// **Whether an argument of a leg is written at the arrival's roles**
-/// ([`leg_places`]), and the role that is the same argument's at the
-/// other; `None` for an argument that no leg has at both.
-fn leg_role(arg: StepArg) -> Option<(bool, StepArg)> {
-    Some(match arg {
-        StepArg::TargetX => (false, StepArg::Target2X),
-        StepArg::TargetY => (false, StepArg::Target2Y),
-        StepArg::ViaX => (false, StepArg::Via2X),
-        StepArg::ViaY => (false, StepArg::Via2Y),
-        StepArg::CenterX => (false, StepArg::Center2X),
-        StepArg::CenterY => (false, StepArg::Center2Y),
-        StepArg::CarrierRadius => (false, StepArg::CarrierRadius2),
-        StepArg::SweepVal => (false, StepArg::SweepVal2),
-        StepArg::ArcLenVal => (false, StepArg::ArcLenVal2),
-        StepArg::Bulge => (false, StepArg::Bulge2),
-        StepArg::Target2X => (true, StepArg::TargetX),
-        StepArg::Target2Y => (true, StepArg::TargetY),
-        StepArg::Via2X => (true, StepArg::ViaX),
-        StepArg::Via2Y => (true, StepArg::ViaY),
-        StepArg::Center2X => (true, StepArg::CenterX),
-        StepArg::Center2Y => (true, StepArg::CenterY),
-        StepArg::CarrierRadius2 => (true, StepArg::CarrierRadius),
-        StepArg::SweepVal2 => (true, StepArg::SweepVal),
-        StepArg::ArcLenVal2 => (true, StepArg::ArcLenVal),
-        StepArg::Bulge2 => (true, StepArg::Bulge),
-        _ => return None,
+/// **The formula that the held step `node` writes at `arg`.**
+fn written_at(node: &Node<ProfileProgram<Formula>, Formula>, arg: StepArg) -> Option<&Formula> {
+    node.expr(SlotId::Profile {
+        loop_: 0,
+        step: 0,
+        arg,
     })
 }
 
@@ -3955,7 +3942,7 @@ fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
         return None;
     }
     // No leg's.
-    let Some((arrival, twin)) = leg_role(arg) else {
+    let Some((arrival, twin)) = arg.other_spec() else {
         return Some(arg);
     };
     // A whole loop's centre is of no leg either.
@@ -4104,10 +4091,14 @@ enum Kept {
 
 impl Kept {
     fn of(arg: StepArg) -> Self {
-        match (arg, leg_role(arg)) {
-            (StepArg::TargetX | StepArg::TargetY | StepArg::Target2X | StepArg::Target2Y, _) => {
-                Self::End
-            }
+        match (arg, arg.other_spec()) {
+            (
+                StepArg::Coordinate {
+                    point: PointArg::Target | PointArg::Target2,
+                    ..
+                },
+                _,
+            ) => Self::End,
             (_, Some(_)) => Self::Shape,
             (_, None) => Self::Own,
         }
@@ -4202,7 +4193,7 @@ impl<'a> Shared<'a> {
 
     /// Which leg of the step has `arg`.
     fn leg_of(&self, arg: StepArg) -> Option<usize> {
-        let (arrival, _) = leg_role(arg)?;
+        let (arrival, _) = arg.other_spec()?;
         (leg_places(self.now).iter()).position(|&(_, second)| second == arrival)
     }
 
@@ -7073,7 +7064,7 @@ mod tests {
     /// new form cannot build with it**, and then no other number does.
     #[test]
     fn a_kept_number_gives_way_only_where_the_step_cannot_build_with_it() {
-        use super::{Standing, StepArg};
+        use super::{PointArg, Standing};
         use pncad::geom_core::ArcSweep;
         let tol = Tol::witness();
         let p = |x, y| Point2::new(x, y);
@@ -7132,8 +7123,8 @@ mod tests {
         // A coordinate that an expression drives stays, and the other gives
         // way only where that builds.
         for (arg, moved) in [
-            (StepArg::CenterY, [0.01, 0.004]),
-            (StepArg::CenterX, unlevel.to_array()),
+            (PointArg::Center.y(), [0.01, 0.004]),
+            (PointArg::Center.x(), unlevel.to_array()),
         ] {
             let was = super::Was {
                 step: &about(unlevel, end),

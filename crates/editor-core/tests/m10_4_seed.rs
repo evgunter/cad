@@ -187,10 +187,10 @@ fn width_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
         def: editor_core::VarDecl::Free(continuous(w)),
     });
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(0.0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(1.0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(0.0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(1.0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
@@ -502,7 +502,9 @@ fn the_memo_never_serves_one_parameters_pass_to_another() {
         .iter()
         .copied()
         .filter(|&id| match doc.node(id) {
-            Some(Node::Profile(p)) => doc.var_named("hole_r").is_some_and(|v| p.reads(v)),
+            Some(Node::Profile(_)) => doc.var_named("hole_r").is_some_and(|v| {
+                (doc.slots(id).into_iter()).any(|slot| doc.slot(id, slot) == Some(v))
+            }),
             _ => false,
         })
         .flat_map(|id| corpus::cone(&doc, id))

@@ -118,7 +118,7 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
     // The plate, its top on the sketch's plane: one outline, and one
     // slot for each `k`.
     let outline = LoopProgram::Rectangle {
-        centre: [formula("length / 2")?, formula("width / 2")?],
+        centre: [formula("length / 2")?, formula("width / 2")?].into(),
         width: formula("length")?,
         height: formula("width")?,
     };
@@ -138,7 +138,8 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
         centre: [
             Formula::zero(Dimension::Length),
             Formula::zero(Dimension::Length),
-        ],
+        ]
+        .into(),
         radius: formula("peg_diameter / 2")?,
     };
     let peg = prism(&mut rec, [foot], formula("peg_height")?)?;
@@ -188,15 +189,15 @@ fn slot(scope: &BTreeMap<VarName, Dimension>) -> Result<LoopProgram<Formula>, Pa
     let low = formula("rim + slot_width / 2")?;
     let high = formula("width - rim - slot_width / 2")?;
     Ok(Chain::start(right.clone(), low.clone())
-        .line_to(ProgramTarget::Point([right, high.clone()]))
+        .line_to(ProgramTarget::Point([right, high.clone()].into()))
         .tangent()
         .arc_about(
             [middle.clone(), high.clone()],
             ArcSweep::Ccw,
-            ProgramTarget::Point([left.clone(), high]),
+            ProgramTarget::Point([left.clone(), high].into()),
         )
         .tangent()
-        .line_to(ProgramTarget::Point([left, low.clone()]))
+        .line_to(ProgramTarget::Point([left, low.clone()].into()))
         .tangent()
         .arc_about([middle, low], ArcSweep::Ccw, ProgramTarget::StartArriving)
         .into_loop())

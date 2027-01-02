@@ -23,7 +23,12 @@ const HALF: f64 = 1e-3;
 #[test]
 fn a_round_a_millimetre_either_way_certifies_whole() {
     let back = [len(1.0), len(3.0)];
-    certifies(scl(-3.0), scl(3.0), vec![ProgramStep::FarEndTo(back)], 1.0);
+    certifies(
+        scl(-3.0),
+        scl(3.0),
+        vec![ProgramStep::FarEndTo(back.into())],
+        1.0,
+    );
 }
 
 /// **So does one no shorter in radius than its walls reach**: the round's
@@ -36,8 +41,8 @@ fn beside_short_walls(k: f64) {
     let flat = ((k * radius).powi(2) - (high / 2.0_f64).powi(2)).sqrt();
     let corner = flat + radius * std::f64::consts::FRAC_PI_8.tan();
     let steps = vec![
-        ProgramStep::FarEndTo([len(corner + 1.2), len(1.2)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.2)])),
+        ProgramStep::FarEndTo([len(corner + 1.2), len(1.2)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.2)].into())),
     ];
     certifies(scl(1.0), scl(1.0), steps, high);
 }
@@ -77,7 +82,7 @@ fn certifies(dx: Formula, dy: Formula, then: Vec<ProgramStep<Formula>>, high: f6
     });
     let radius = Formula::add(len(0.5), Formula::named(s, Dimension::Length)).unwrap();
     let mut steps = vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),

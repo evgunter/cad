@@ -516,11 +516,11 @@ fn a_lunes_outline_is_drawn_through_its_cusp() {
     let doc = ProfileDoc::empty_derived("own-loop-lune", Tol::witness());
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::Start([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)].into()),
         ProgramStep::Angle(ang(-FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(FRAC_PI_2)),
-        end(ProgramTarget::Point([len(0.0), len(0.0)])),
+        end(ProgramTarget::Point([len(0.0), len(0.0)].into())),
         ProgramStep::Cusp,
         end(ProgramTarget::Start),
     ];

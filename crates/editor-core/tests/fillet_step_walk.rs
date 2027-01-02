@@ -56,7 +56,7 @@ fn insert(steps: Vec<ProgramStep<editor_core::Formula>>) -> Result<(), ProgramRe
 }
 
 fn pt(x: f64, y: f64) -> ProgramStep<editor_core::Formula> {
-    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))
+    ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]).into()))
 }
 
 fn fillet() -> ProgramStep<editor_core::Formula> {
@@ -75,7 +75,7 @@ fn toward(dx: f64, dy: f64) -> ProgramStep<editor_core::Formula> {
 }
 
 fn far_end(x: f64, y: f64) -> ProgramStep<editor_core::Formula> {
-    ProgramStep::FarEndTo([len(x), len(y)])
+    ProgramStep::FarEndTo([len(x), len(y)].into())
 }
 
 /// The sentence of a refusal the lattice admits and the geometry does
@@ -136,7 +136,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     //    leg to round.
     let (step, state, verb, said) = lattice(
         "fillet at the start",
-        vec![ProgramStep::Start([len(-W), len(0.0)]), fillet()],
+        vec![ProgramStep::Start([len(-W), len(0.0)].into()), fillet()],
     );
     assert_eq!(
         (step, state, verb),
@@ -156,7 +156,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (step, state, verb, said) = lattice(
         "fillet off a leg's end",
         vec![
-            ProgramStep::Start([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)].into()),
             pt(-W, H - 2.0 * R),
             fillet(),
         ],
@@ -176,7 +176,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (step, state, verb, said) = lattice(
         "line_to after the fillet",
         vec![
-            ProgramStep::Start([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)].into()),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -197,7 +197,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (step, state, verb, said) = lattice(
         "line after the arrival's direction",
         vec![
-            ProgramStep::Start([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)].into()),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -220,7 +220,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (_, state, _, said) = lattice(
         "line_to Start after the last fillet",
         vec![
-            ProgramStep::Start([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)].into()),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -241,7 +241,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (_, state, verb, said) = lattice(
         "unclosed after the last fillet",
         vec![
-            ProgramStep::Start([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)].into()),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -261,7 +261,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     //    into it has to stop short of it.
     let pad = |incoming_end: f64, arrival_end: f64| {
         let mut steps = vec![
-            ProgramStep::Start([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)].into()),
             pt(-W, incoming_end),
         ];
         steps.extend([on(), fillet(), toward(1.0, 0.0), far_end(arrival_end, H)]);

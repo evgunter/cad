@@ -35,7 +35,10 @@ fn extruded(r: &mut Recorder, loops: Vec<LoopEntry<Formula>>) -> RecipeNodeId {
 }
 
 fn circle_at(centre: [Formula; 2], radius: Formula) -> LoopProgram<Formula> {
-    LoopProgram::Circle { centre, radius }
+    LoopProgram::Circle {
+        centre: centre.into(),
+        radius,
+    }
 }
 
 /// The axis of the bore.

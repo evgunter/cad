@@ -203,12 +203,12 @@ fn a_fillets_rims_are_smooth() {
 fn lip() -> LoopProgram<Formula> {
     let quarter = std::f64::consts::FRAC_PI_2;
     LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)].into()),
         ProgramStep::Angle(ang(-quarter)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(quarter)),
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+            target: ProgramTarget::Point([len(0.0), len(0.0)].into()),
         }),
         ProgramStep::Cusp,
         ProgramStep::ArcTo(ProgramArcData::End {

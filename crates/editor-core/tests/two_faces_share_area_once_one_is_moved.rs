@@ -21,7 +21,7 @@ const DOWN: [f64; 3] = [0.0, 0.0, -1.0];
 fn plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
     let hole = LoopProgram::Circle {
-        centre: [fixture::len(2.0), fixture::len(2.0)],
+        centre: [fixture::len(2.0), fixture::len(2.0)].into(),
         radius: fixture::len(1.5),
     };
     let profile = Node::Profile(ProfileProgram {

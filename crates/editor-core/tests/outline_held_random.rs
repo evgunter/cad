@@ -318,7 +318,7 @@ impl Base {
             .collect();
         loops.extend((shape.circles.iter()).map(|&centre| {
             LoopEntry::Drawn(LoopProgram::CircleSplit {
-                centre: len2(centre),
+                centre: len2(centre).into(),
                 radius: len(1.0),
                 n: 3,
                 phase: ang(0.0),

@@ -285,7 +285,7 @@ fn holed_slab() -> ProfileDoc {
                 .unwrap()
                 .into(),
             LoopProgram::Circle {
-                centre: [crate::fixture::len(1.0), crate::fixture::len(1.0)],
+                centre: [crate::fixture::len(1.0), crate::fixture::len(1.0)].into(),
                 radius: crate::fixture::len(0.25),
             }
             .into(),

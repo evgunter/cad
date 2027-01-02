@@ -242,16 +242,14 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
         def: editor_core::VarDecl::Free(continuous(Dimension::Length, 2.0, None)),
     });
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([
-            param("w", Dimension::Length),
-            len(0.0),
-        ])),
-        ProgramStep::LineTo(ProgramTarget::Point([
-            param("w", Dimension::Length),
-            len(1.0),
-        ])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point(
+            [param("w", Dimension::Length), len(0.0)].into(),
+        )),
+        ProgramStep::LineTo(ProgramTarget::Point(
+            [param("w", Dimension::Length), len(1.0)].into(),
+        )),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
@@ -350,7 +348,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
                 .expect("finite corners")
                 .into(),
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(0.5),
             }
             .into(),
@@ -366,7 +364,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let pin_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [len(0.1), len(0.0)],
+                centre: [len(0.1), len(0.0)].into(),
                 radius: param("r", Dimension::Length),
             }
             .into(),
@@ -488,16 +486,14 @@ fn loft() -> (ProfileDoc, VarId) {
     });
     let section = |z: f64| {
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([
-                param("w", Dimension::Length),
-                len(0.0),
-            ])),
-            ProgramStep::LineTo(ProgramTarget::Point([
-                param("w", Dimension::Length),
-                len(1.0),
-            ])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point(
+                [param("w", Dimension::Length), len(0.0)].into(),
+            )),
+            ProgramStep::LineTo(ProgramTarget::Point(
+                [param("w", Dimension::Length), len(1.0)].into(),
+            )),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         (chain, z)

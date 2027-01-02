@@ -218,7 +218,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
                 .expect("finite plate corners")
                 .into(),
             LoopProgram::Circle {
-                centre: [len(1.0), len(1.0)],
+                centre: [len(1.0), len(1.0)].into(),
                 radius: param("hole_r"),
             }
             .into(),

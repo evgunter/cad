@@ -125,7 +125,7 @@ impl Chain {
     #[must_use]
     pub fn start(x: Formula, y: Formula) -> Self {
         Self {
-            steps: vec![ProgramStep::Start([x, y])],
+            steps: vec![ProgramStep::Start([x, y].into())],
         }
     }
 
@@ -179,7 +179,7 @@ impl Chain {
         target: ProgramTarget<Formula>,
     ) -> Self {
         self.then(ProgramStep::ArcTo(ProgramArcData::Center {
-            c: centre,
+            c: centre.into(),
             winding,
             target,
         }))

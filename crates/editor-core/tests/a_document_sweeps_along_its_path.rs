@@ -183,7 +183,7 @@ fn swept(
     steps: Vec<ProgramStep<editor_core::Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let mut chain = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);
@@ -295,7 +295,7 @@ fn a_right_turn_bends_away_from_the_heading() {
             ProgramStep::Line(len(2.0)),
             ProgramStep::Tangent,
             ProgramStep::ArcTo(ProgramArcData::End {
-                target: ProgramTarget::Point(len2([5.0, -3.0])),
+                target: ProgramTarget::Point(len2([5.0, -3.0]).into()),
             }),
             ProgramStep::Tangent,
             ProgramStep::Line(len(2.0)),
@@ -326,7 +326,7 @@ fn an_arc_within_tolerance_turns_no_sweep() {
             ProgramStep::Line(len(4.0)),
             ProgramStep::Tangent,
             ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([4.0, 0.5 * Tol::witness().eps()])),
+                target: ProgramTarget::Point(len2([4.0, 0.5 * Tol::witness().eps()]).into()),
                 b: scl((FRAC_PI_2 / 4.0).tan()),
             }),
             ProgramStep::Tangent,
@@ -359,11 +359,11 @@ fn an_ellipse_arc_refuses_typed() {
         vec![
             ProgramStep::Line(len(1.0)),
             ProgramStep::EllipseTo {
-                c: len2([3.0, 0.0]),
+                c: len2([3.0, 0.0]).into(),
                 along: [scl(0.0), scl(1.0)],
                 factor: scl(2.0),
                 winding: profile::ArcSweep::Cw,
-                target: ProgramTarget::Point(len2([3.0, 4.0])),
+                target: ProgramTarget::Point(len2([3.0, 4.0]).into()),
             },
         ],
     );
@@ -397,11 +397,11 @@ fn a_round_ellipse_arc_sweeps_as_a_circles() {
                 ProgramStep::Line(len(1.0)),
                 ProgramStep::Tangent,
                 ProgramStep::EllipseTo {
-                    c: len2([1.0, 3.0]),
+                    c: len2([1.0, 3.0]).into(),
                     along: [scl(1.0), scl(0.0)],
                     factor: scl(factor),
                     winding: profile::ArcSweep::Ccw,
-                    target: ProgramTarget::Point(len2([1.0 + 3.0 * factor, 3.0])),
+                    target: ProgramTarget::Point(len2([1.0 + 3.0 * factor, 3.0]).into()),
                 },
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(1.0)),
@@ -459,11 +459,11 @@ fn a_run_after_a_round_leg_ends_where_it_was_drawn() {
                 ProgramStep::Line(len(1.0)),
                 ProgramStep::Tangent,
                 ProgramStep::EllipseTo {
-                    c: len2([1.0, 1.0]),
+                    c: len2([1.0, 1.0]).into(),
                     along: [scl(1.0), scl(0.0)],
                     factor: scl(factor),
                     winding: profile::ArcSweep::Ccw,
-                    target: ProgramTarget::Point(len2(bend)),
+                    target: ProgramTarget::Point(len2(bend).into()),
                 },
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(run)),
@@ -542,17 +542,17 @@ fn a_wide_sections_corner_after_a_round_leg_is_where_it_was_drawn() {
                 ProgramStep::Line(len(1.0)),
                 ProgramStep::Tangent,
                 ProgramStep::EllipseTo {
-                    c: len2([1.0, 1.0]),
+                    c: len2([1.0, 1.0]).into(),
                     along: [scl(1.0), scl(0.0)],
                     factor: scl(factor),
                     winding: profile::ArcSweep::Ccw,
-                    target: ProgramTarget::Point(len2(bend)),
+                    target: ProgramTarget::Point(len2(bend).into()),
                 },
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(run)),
                 ProgramStep::Tangent,
                 ProgramStep::ArcTo(ProgramArcData::End {
-                    target: ProgramTarget::Point(len2(end)),
+                    target: ProgramTarget::Point(len2(end).into()),
                 }),
             ],
         );
@@ -591,7 +591,7 @@ fn a_cusp_refuses_typed() {
             ProgramStep::Line(len(1.0)),
             ProgramStep::Cusp,
             ProgramStep::ArcTo(ProgramArcData::End {
-                target: ProgramTarget::Point(len2([-1.0, 2.0])),
+                target: ProgramTarget::Point(len2([-1.0, 2.0]).into()),
             }),
         ],
     );

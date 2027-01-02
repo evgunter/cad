@@ -54,7 +54,7 @@ fn minus(doc: ProfileDoc, from: RecipeNodeId, tool: RecipeNodeId) -> (ProfileDoc
 /// A round rod about the z axis, from z 0.
 fn rod(doc: ProfileDoc, radius: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
     let outline = LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(radius),
     };
     let profile = Node::Profile(ProfileProgram {

@@ -21,7 +21,7 @@ const OVERLAP: &str = " overlap, bounded by ";
 
 fn circle(at: [f64; 2], r: f64) -> LoopProgram<editor_core::Formula> {
     LoopProgram::Circle {
-        centre: at.map(len),
+        centre: at.map(len).into(),
         radius: len(r),
     }
 }
@@ -29,7 +29,7 @@ fn circle(at: [f64; 2], r: f64) -> LoopProgram<editor_core::Formula> {
 /// The rectangle from `lo` to `hi`.
 fn rect(lo: [f64; 2], hi: [f64; 2]) -> LoopProgram<editor_core::Formula> {
     LoopProgram::Rectangle {
-        centre: [len(0.5 * (lo[0] + hi[0])), len(0.5 * (lo[1] + hi[1]))],
+        centre: [len(0.5 * (lo[0] + hi[0])), len(0.5 * (lo[1] + hi[1]))].into(),
         width: len(hi[0] - lo[0]),
         height: len(hi[1] - lo[1]),
     }

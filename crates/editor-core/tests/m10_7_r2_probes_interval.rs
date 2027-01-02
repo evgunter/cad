@@ -100,9 +100,9 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     }
 
     // The L, with a PARAMETRIC fillet at its inner corner — the arc.
-    let pt = |x: Formula, y: Formula| ProgramTarget::Point([x, y]);
+    let pt = |x: Formula, y: Formula| ProgramTarget::Point([x, y].into());
     let bracket_loop = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::LineTo(pt(plen("arm"), len(0.0))),
         ProgramStep::LineTo(pt(plen("arm"), len(1.0e-3))),
         ProgramStep::Toward {
@@ -114,7 +114,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
             dx: scl(0.0),
             dy: scl(1.0),
         },
-        ProgramStep::FarEndTo([len(1.0e-3), len(3.0e-3)]),
+        ProgramStep::FarEndTo([len(1.0e-3), len(3.0e-3)].into()),
         ProgramStep::LineTo(pt(len(0.0), len(3.0e-3))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -135,7 +135,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
         let profile = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: [len(x), len(0.5e-3)],
+                    centre: [len(x), len(0.5e-3)].into(),
                     radius: plen(radius),
                 }
                 .into(),

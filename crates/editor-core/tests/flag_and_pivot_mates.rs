@@ -64,7 +64,7 @@ pub(crate) fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNo
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
+                    centre: [len(0.0), len(0.0)].into(),
                     radius: len(r),
                 }
                 .into(),
@@ -444,7 +444,7 @@ fn a_cone_and_a_torus_each_give_a_pivot() {
     let tube = ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [len(2.25), len(0.7)],
+                centre: [len(2.25), len(0.7)].into(),
                 radius: len(0.5),
             }
             .into(),
@@ -790,7 +790,7 @@ pub(crate) fn bolted(name: &str) -> Bolted {
     let mut program = fixture::desc(vec![vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)]]);
     program.loops.push(
         LoopProgram::Circle {
-            centre: [len(HOLE[0]), len(HOLE[1])],
+            centre: [len(HOLE[0]), len(HOLE[1])].into(),
             radius: len(0.5),
         }
         .into(),

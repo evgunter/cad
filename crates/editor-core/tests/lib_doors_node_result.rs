@@ -26,10 +26,10 @@ fn square(o: f64, s: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start([len(o), len(o)]),
-                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
+                ProgramStep::Start([len(o), len(o)].into()),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)].into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])
             .into(),

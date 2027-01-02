@@ -63,19 +63,22 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
         }),
     });
     let wall = || Formula::named(radius.clone(), Dimension::Length);
-    let line = |x: Formula, y: f64| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)]));
+    let line = |x: Formula, y: f64| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)].into()));
     let turn = core::f64::consts::FRAC_PI_3;
     let (out, up) = (0.5 * (1.0 - turn.cos()), 0.5 * turn.sin());
     let flare = turned(
         &mut r,
         vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             line(wall(), 0.0),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point([
-                    Formula::add(wall(), len(out)).expect("two lengths"),
-                    len(up),
-                ]),
+                target: ProgramTarget::Point(
+                    [
+                        Formula::add(wall(), len(out)).expect("two lengths"),
+                        len(up),
+                    ]
+                    .into(),
+                ),
                 b: scl(-(turn / 4.0).tan()),
             }),
             line(len(0.0), up),
@@ -85,7 +88,7 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
     let rod = turned(
         &mut r,
         vec![
-            ProgramStep::Start([len(0.0), len(-2.0)]),
+            ProgramStep::Start([len(0.0), len(-2.0)].into()),
             line(wall(), -2.0),
             line(wall(), 0.0),
             line(len(0.0), 0.0),

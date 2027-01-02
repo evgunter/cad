@@ -106,7 +106,7 @@ impl Scene {
         let mut profile = crate::fixture::desc(vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]]);
         profile.loops = vec![
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(r),
             }
             .into(),

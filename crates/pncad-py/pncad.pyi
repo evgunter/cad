@@ -3699,9 +3699,9 @@ class Var:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "pivot",
-        "flag", "frame"), a profile's line ("axis_line"), a shape's
-        ("body", "bodies", "profile", "path"), a space's ("space"), or
-        "text" and "font".
+        "flag", "frame"), a profile's line ("axis_line") or point
+        ("sketch_point"), a shape's ("body", "bodies", "profile",
+        "path"), a space's ("space"), or "text" and "font".
         None for a handle read where the document held no such
         variable."""
     def __eq__(self, other: object) -> bool: ...
@@ -4449,6 +4449,11 @@ class VarDecl:
         Declared under a name, several placements share it
         (`Doc.place(bracket, …)`); redefining it re-points every placement
         reading it."""
+    @staticmethod
+    def point2(x: _LengthArg, y: _LengthArg) -> VarDecl:
+        """A point of a profile by its two coordinates, each a length.
+        Declared under a name, it is how several steps of one profile
+        share one point, and redefining it moves them all."""
     @staticmethod
     def threads(table: ThreadTable) -> VarDecl:
         """A TABLE OF THREADS (`[variables.threads]`), whose rows the

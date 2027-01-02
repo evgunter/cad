@@ -601,6 +601,7 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Outline => "outline",
         S::Axis => "axis",
         S::AxisLine => "axis_line",
+        S::Point { .. } => "point",
         S::Frame => "frame",
         S::Target => "target",
         S::Selection => "selection",
@@ -643,10 +644,10 @@ pub fn least_draft_refusal_tag(refusal: &pncad::document::LeastDraftRefusal) -> 
     }
 }
 
-/// The stable tag for why a revolve or a screw cannot turn about a line
-/// (`LineFault`).
-pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
-    use pncad::document::LineFault as F;
+/// The stable tag for what is wrong with a line or a point of a profile
+/// (`Pose2Fault`).
+pub fn pose2_fault_tag(fault: &pncad::document::Pose2Fault) -> &'static str {
+    use pncad::document::Pose2Fault as F;
     match fault {
         F::OtherCoordinates { .. } => "other_coordinates",
         F::OwnPiece { .. } => "own_piece",
@@ -688,6 +689,8 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::SelectionNameKind { .. } => "selection_name_kind",
         EditError::PoseShape { .. } => "pose_shape",
         EditError::AxisLine { .. } => "axis_line",
+        EditError::PointElsewhere { .. } => "point_elsewhere",
+        EditError::PointCoordinate { .. } => "point_coordinate",
         EditError::IndexedRead { .. } => "indexed_read",
         EditError::SetMembersOnNonList { .. } => "set_members_on_non_list",
         EditError::SetLoftSectionsOnNonLoft { .. } => "set_loft_sections_on_non_loft",
@@ -1372,7 +1375,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
-        EditError::AxisLine { fault, .. } => Some(line_fault_tag(fault)),
+        EditError::AxisLine { fault, .. } => Some(pose2_fault_tag(fault)),
         EditError::IndexedRead { fault, .. } => Some(input_fault_tag(fault)),
         EditError::SetMembersOnNonList { .. } => None,
         EditError::SetLoftSectionsOnNonLoft { .. } => None,
@@ -1430,6 +1433,8 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::DefinitionTooLarge { .. } => None,
         EditError::DefinitionUnknownVarName { .. } => None,
         EditError::DefinitionUnresolvedVar { .. } => None,
+        EditError::PointElsewhere { .. } => None,
+        EditError::PointCoordinate { .. } => None,
         EditError::DefinitionVarKind { .. } => None,
         EditError::VarValueKindMismatch { .. } => None,
         EditError::VarCountHasNoUnit { .. } => None,
@@ -2612,8 +2617,9 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::SelectionShape { .. } => "selection_shape",
         SnapshotError::SelectionBody { .. } => "selection_body",
         SnapshotError::PoseShape { .. } => "pose_shape",
-        SnapshotError::LineShape { .. } => "line_shape",
+        SnapshotError::Pose2Shape { .. } => "pose2_shape",
         SnapshotError::AxisLine { .. } => "axis_line",
+        SnapshotError::PointElsewhere { .. } => "point_elsewhere",
         SnapshotError::ReadCycle { .. } => "read_cycle",
         SnapshotError::WitnessSite { .. } => "witness_site",
         SnapshotError::WitnessOnMissingNode { .. } => "witness_on_missing_node",

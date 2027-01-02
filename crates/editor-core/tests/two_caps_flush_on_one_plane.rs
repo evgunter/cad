@@ -50,7 +50,7 @@ fn plate_and_pin_of(depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, plate) = extruded(
         doc,
         LoopProgram::Rectangle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             width: len(0.01),
             height: len(0.01),
         },
@@ -59,7 +59,7 @@ fn plate_and_pin_of(depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, pin) = extruded(
         doc,
         LoopProgram::Circle {
-            centre: [len(-0.003), len(0.0)],
+            centre: [len(-0.003), len(0.0)].into(),
             radius: len(0.001),
         },
         depth,

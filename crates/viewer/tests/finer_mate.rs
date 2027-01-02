@@ -1406,18 +1406,18 @@ fn floor_with_a_post(round: bool, end: f64) -> Scene {
     use pncad::document::{ProgramArcData, ProgramStep, ProgramTarget};
     beside_the_block(&move |[x, y]| {
         let at = |a: f64, b: f64| [len(x + a), len(y + b)];
-        let line = |a, b| ProgramStep::LineTo(ProgramTarget::Point(at(a, b)));
+        let line = |a, b| ProgramStep::LineTo(ProgramTarget::Point(at(a, b).into()));
         let mut steps = vec![
-            ProgramStep::Start(at(-0.05, -0.02)),
+            ProgramStep::Start(at(-0.05, -0.02).into()),
             line(end, -0.02),
             line(end, FLOOR),
             line(0.0, FLOOR),
         ];
         if round {
             steps.push(ProgramStep::ArcTo(ProgramArcData::Center {
-                c: at(-0.02, FLOOR),
+                c: at(-0.02, FLOOR).into(),
                 winding: pncad::prelude::ArcSweep::Ccw,
-                target: ProgramTarget::Point(at(-0.04, FLOOR)),
+                target: ProgramTarget::Point(at(-0.04, FLOOR).into()),
             }));
         } else {
             steps.extend([line(0.0, 0.01), line(-0.04, 0.01), line(-0.04, FLOOR)]);

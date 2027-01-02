@@ -660,7 +660,7 @@ fn a_consumer_drives_a_two_parameter_document_at_four_widths() {
                     .expect("finite plate corners")
                     .into(),
                 LoopProgram::Circle {
-                    centre: [len(1.0), len(1.0)],
+                    centre: [len(1.0), len(1.0)].into(),
                     radius: Formula::named(name("hole_r"), Dimension::Length),
                 }
                 .into(),

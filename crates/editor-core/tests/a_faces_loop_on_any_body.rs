@@ -186,7 +186,7 @@ fn turned(bored: bool) -> Turned {
     let (doc, half) = if bored {
         let (doc, x) = var(doc, "x", 0.9, NARROW);
         let section = LoopProgram::Rectangle {
-            centre: [x, len(1.0)],
+            centre: [x, len(1.0)].into(),
             width: len(0.2),
             height: len(2.0),
         };
@@ -194,7 +194,7 @@ fn turned(bored: bool) -> Turned {
     } else {
         let (doc, d) = var(doc, "d", 2.0, NARROW);
         let section = LoopProgram::Rectangle {
-            centre: [len(0.5), len(1.0)],
+            centre: [len(0.5), len(1.0)].into(),
             width: len(1.0),
             height: d,
         };
@@ -287,12 +287,12 @@ fn a_turned_parts_ends_lend_their_closed_circles() {
 /// A path that runs 1 straight and then a quarter turn of radius 3.
 fn a_bent_path(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     let chain = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(1.0)),
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(len2([4.0, 3.0])),
+            target: ProgramTarget::Point(len2([4.0, 3.0]).into()),
         }),
     ];
     let program = ProfileProgram {
@@ -816,11 +816,11 @@ fn every_planar_face_of_a_body_lends_its_loops() {
 fn a_lune_drawn_to_its_cusp(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::Start(len2([0.0, 2.0])),
+        ProgramStep::Start(len2([0.0, 2.0]).into()),
         ProgramStep::Angle(ang(0.0)),
-        end(ProgramTarget::Point(len2([0.0, 0.0]))),
+        end(ProgramTarget::Point(len2([0.0, 0.0]).into())),
         ProgramStep::Cusp,
-        end(ProgramTarget::Point(len2([0.0, 4.0]))),
+        end(ProgramTarget::Point(len2([0.0, 4.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     extruded(doc, vec![LoopProgram::Chain(chain).into()], len(1.0))
@@ -846,10 +846,10 @@ fn a_wall_over_a_lofts_arcs_says_them_in_name_order() {
     let doc = ProfileDoc::empty_derived("own-loop-arcs", Tol::witness());
     let flatted = |doc, r: f64| {
         let chain = vec![
-            ProgramStep::Start(len2([-0.6 * r, -0.8 * r])),
+            ProgramStep::Start(len2([-0.6 * r, -0.8 * r]).into()),
             ProgramStep::Angle(ang(-0.6f64.atan2(0.8))),
             ProgramStep::ArcTo(ProgramArcData::End {
-                target: ProgramTarget::Point(len2([-0.6 * r, 0.8 * r])),
+                target: ProgramTarget::Point(len2([-0.6 * r, 0.8 * r]).into()),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
         ];
@@ -890,7 +890,7 @@ fn a_corner_beside_a_joined_side_is_offered() {
     let (doc, long) = var(doc, "long", 1.6, NARROW);
     let (doc, mid) = var(doc, "mid", 0.0, NARROW);
     let key = LoopProgram::Rectangle {
-        centre: [mid, len(0.0)],
+        centre: [mid, len(0.0)].into(),
         width: long,
         height: len(0.3),
     };

@@ -69,7 +69,7 @@ fn barred_die() -> (ProfileDoc, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: [len(0.262), len(0.512)],
+                    centre: [len(0.262), len(0.512)].into(),
                     radius: len(A),
                 }
                 .into(),

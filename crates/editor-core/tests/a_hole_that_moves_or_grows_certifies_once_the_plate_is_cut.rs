@@ -109,7 +109,7 @@ fn pocketed_plate() -> ProfileDoc {
     ]);
     let corner = extruded(&mut r, vec![corner.into()], 0.5);
     let disc = LoopProgram::Circle {
-        centre: [slid(1.0), len(1.0)],
+        centre: [slid(1.0), len(1.0)].into(),
         radius: len(1.005),
     };
     let disc = extruded(&mut r, vec![disc.into()], 2.0);
@@ -186,7 +186,7 @@ fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut_row() {
         [slid(1.0), len(2.0)],
     ]);
     let round = |x, r| LoopProgram::Circle {
-        centre: [x, len(1.5)],
+        centre: [x, len(1.5)].into(),
         radius: r,
     };
     for (what, hole) in [
@@ -195,7 +195,7 @@ fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut_row() {
         (
             "a round hole that moves and grows",
             LoopProgram::Circle {
-                centre: [slid(1.0), slid(1.5)],
+                centre: [slid(1.0), slid(1.5)].into(),
                 radius: slid(0.4),
             },
         ),

@@ -36,7 +36,7 @@ fn joined(radius: f64, half: f64) -> ProfileDoc {
     });
     let mut disc = || {
         let circle = LoopProgram::Circle {
-            centre: len2([0.0, 0.0]),
+            centre: len2([0.0, 0.0]).into(),
             radius: Formula::named(name.clone(), Dimension::Length),
         };
         r.insert(Node::Profile(ProfileProgram {

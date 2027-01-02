@@ -135,14 +135,14 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
         ])
     };
     // A slot between `x = s` and `x = 2 + s`, its ends half circles.
-    let point = |x: C, y: f64| ProgramTarget::Point([at(x), len(y)]);
+    let point = |x: C, y: f64| ProgramTarget::Point([at(x), len(y)].into());
     let toward = |dx, dy| ProgramStep::Toward {
         dx: scl(dx),
         dy: scl(dy),
     };
     let bow = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::Start([at(s(1.0)), len(0.5)]),
+        ProgramStep::Start([at(s(1.0)), len(0.5)].into()),
         toward(1.0, 0.0),
         ProgramStep::Line(len(2.5)),
         ProgramStep::Tangent,
@@ -198,7 +198,7 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
             vec![
                 notched().into(),
                 LoopProgram::Circle {
-                    centre: [len(1.0), at(s(1.6))],
+                    centre: [len(1.0), at(s(1.6))].into(),
                     radius: len(0.4),
                 }
                 .into(),
@@ -283,7 +283,7 @@ fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
 #[test]
 fn a_sketch_with_an_ellipse_arc_certifies_whole() {
     let outline = LoopProgram::Ellipse {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         along: [scl(1.0), scl(0.0)],
         a: at(s(2.0)),
         b: len(1.0),
@@ -300,17 +300,17 @@ fn a_sketch_with_an_ellipse_arc_certifies_whole() {
 /// clear leaves that on the record.
 #[test]
 fn a_half_ellipse_on_leaning_walls_certifies_whole() {
-    let to = |x: C, y: C| ProgramStep::LineTo(ProgramTarget::Point([at(x), at(y)]));
+    let to = |x: C, y: C| ProgramStep::LineTo(ProgramTarget::Point([at(x), at(y)].into()));
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-2.5), at(s(-1.0))]),
+        ProgramStep::Start([len(-2.5), at(s(-1.0))].into()),
         to(k(2.5), s(-1.0)),
         to(k(2.0), k(0.0)),
         ProgramStep::EllipseTo {
-            c: [len(0.0), len(0.0)],
+            c: [len(0.0), len(0.0)].into(),
             along: [scl(1.0), scl(0.0)],
             factor: scl(2.0),
             winding: geom_core::ArcSweep::Ccw,
-            target: ProgramTarget::Point([len(-2.0), len(0.0)]),
+            target: ProgramTarget::Point([len(-2.0), len(0.0)].into()),
         },
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);

@@ -103,9 +103,12 @@
 //!
 //! A pose is such a variable, read by the slot that reads it, and so is
 //! each pose and number it is defined over; a selection under a pose is
-//! not, and crosses with its body. No door declares a pose, so one
-//! crosses as a selection does: written again at its first carried
-//! reader, its faces re-selected on the carried bodies and its numbers
+//! not, and crosses with its body. A point of a profile reads numbers
+//! alone, so a named one is declared as a named number is, before its
+//! readers, and every seat that read it reads the one declared; an
+//! unnamed one is written again at its one reader. No door declares a
+//! pose, so one crosses as a selection does: written again at its first
+//! carried reader, its faces re-selected on the carried bodies and its numbers
 //! read as the target holds them, and named there as it was named. A
 //! named number a pose on one side and a node on the other read refuses
 //! [`SplitError::UncutVarReference`]. A named pose read on both sides
@@ -966,8 +969,8 @@ fn remap_with_selects(
     // A line crosses as the one an earlier reader carried, or written
     // again: its piece at the step the carried profile's insert minted,
     // its numbers re-pointed at the variables the target holds.
-    let relined = |slot, var, line: &crate::Pose2Def| {
-        let formula = |at: crate::LineMove, &scalar: &VarId| {
+    let rewritten_pose2 = |slot, var, line: &crate::Pose2Def| {
+        let formula = |at: crate::Pose2Number, &scalar: &VarId| {
             let written = doc_written(source, scalar, at.dimension());
             mapped(slot, var, written)
         };
@@ -994,7 +997,7 @@ fn remap_with_selects(
         if let Some(line) = pose2_def(source, var) {
             let operand = match vars.map.get(&var) {
                 Some(&held) => crate::Operand::Var(held),
-                None => relined(slot, var, line)?,
+                None => rewritten_pose2(slot, var, line)?,
             };
             selects.insert(var, operand);
             continue;
@@ -2604,6 +2607,8 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SelectionNameKind { .. }
             | EditError::PoseShape { .. }
             | EditError::AxisLine { .. }
+            | EditError::PointElsewhere { .. }
+            | EditError::PointCoordinate { .. }
             | EditError::IndexedRead { .. }
             | EditError::SetMembersOnNonList { .. }
             | EditError::SetLoftSectionsOnNonLoft { .. }
@@ -3619,8 +3624,21 @@ impl<'s> VarCarry<'s> {
             VarDef::Source(_) => {
                 unreachable!("a source crosses with its reader, minted by the target's insert")
             }
-            VarDef::Pose2(_) => {
-                unreachable!("a line crosses with its reader, minted by the target's insert")
+            // A point's coordinates are written in its declaration, the
+            // unnamed ones in place.
+            VarDef::Pose2(def) => {
+                let Some(at) = def.written() else {
+                    unreachable!("a line crosses with its reader, minted by the target's insert")
+                };
+                VarDecl::Point2(at.map(|number| {
+                    doc_written(self.source, number, Dimension::Length)
+                        .substitute_vars(&mut |read| Some(self.reader(anonymous, read)))
+                        .unwrap_or_else(|fault| {
+                            unreachable!(
+                                "a reader re-pointed at its own kind keeps every dimension: {fault}"
+                            )
+                        })
+                }))
             }
             VarDef::Pose(_) => {
                 unreachable!("a pose crosses with its reader, minted by the target's insert")
@@ -3673,14 +3691,17 @@ impl<'s> VarCarry<'s> {
     /// **The named variable `var` declared in the target** as `name`:
     /// its definition re-pointed, an anonymous variable it reads
     /// carried in a fresh table — through a free declare of its kind,
-    /// then the definition, since a declare carries no table.
+    /// then the definition, since a declare carries no table. A point's
+    /// coordinates are written in its declaration and need none.
     fn declare(
         &mut self,
         target: &mut Recording<'_, ProfileProgram>,
         var: VarId,
         name: VarName,
     ) -> Result<VarId, EditError> {
-        let carried = self.table(self.source.definition_reads(var));
+        let point = pose2_def(self.source, var).is_some();
+        let reads = (!point).then(|| self.source.definition_reads(var));
+        let carried = self.table(reads.into_iter().flatten());
         let decl = self.decl(&carried.anonymous, var);
         let minted = if carried.anonymous.is_empty() {
             target.declare(name, decl)?
@@ -4583,15 +4604,12 @@ pub fn split(
     // The named variables that move, declared in the PARENT's
     // definition order — its declaration order, a definition after what
     // it reads — so the part lists them as the parent's author did. An
-    // anonymous one, and a pose, crosses with the first carried edit
-    // that reads it (`VarCarry`).
+    // anonymous one crosses with the carried edit that reads it
+    // (`VarCarry`), and a pose, a line or a source with the first.
     let mut vars = VarCarry::new(doc);
-    for id in doc.definition_order().into_iter().filter(|id| {
-        moving.contains(id)
-            && pose_def(doc, *id).is_none()
-            && pose2_def(doc, *id).is_none()
-            && doc.source(*id).is_none()
-    }) {
+    for id in (doc.definition_order().into_iter())
+        .filter(|&id| moving.contains(&id) && !crosses_with_a_reader(doc, id))
+    {
         if let Some(name) = doc.var_name(id) {
             vars.declare(&mut part, id, name.clone())
                 .map_err(part_refused)?;
@@ -5285,7 +5303,18 @@ fn rewritten_pose_with<P, E>(
     }
 }
 
-/// `var`'s definition, where `doc` holds it as a line of a profile.
+/// Whether the named variable `var` crosses with its first carried
+/// reader and is not declared ahead of them: a pose, a line of a profile
+/// and a source, which read what a node defines. A point of a profile
+/// reads numbers alone, so it is declared as they are.
+fn crosses_with_a_reader<P>(doc: &Doc<P>, var: VarId) -> bool {
+    pose_def(doc, var).is_some()
+        || doc.source(var).is_some()
+        || pose2_def(doc, var).is_some_and(|def| def.written().is_none())
+}
+
+/// `var`'s definition, where `doc` holds it as a line or a point of a
+/// profile.
 fn pose2_def<P>(doc: &Doc<P>, var: VarId) -> Option<&crate::Pose2Def> {
     doc.var(var).and_then(|held| held.def().pose2())
 }
@@ -5457,8 +5486,9 @@ pub fn inline(
         .unwrap_or_else(|| unreachable!("a space defines its space"));
     // Every part variable crosses as an id the host mints, never one
     // it holds: a named one declared here, refusing a name the host
-    // holds whatever either's value; an anonymous one, and a pose,
-    // with the first spliced edit that reads it (`VarCarry`).
+    // holds whatever either's value; an anonymous one with the spliced
+    // edit that reads it (`VarCarry`), and a pose, a line or a source
+    // with the first.
     let mut vars = VarCarry::new(&part);
     let read: BTreeSet<VarId> = part
         .ids()
@@ -5474,8 +5504,8 @@ pub fn inline(
             return Err(InlineError::VarNameConflict { name: name.clone() });
         }
         // An output crosses with its node (`carry`), and a source, a pick,
-        // a selection or a pose with its first reader, or by a seat of its
-        // own once the nodes have.
+        // a selection, a pose or a line with its first reader, or by a seat
+        // of its own once the nodes have.
         if part.var(id).is_some_and(|var| var.def().output().is_some())
             || part.source(id).is_some()
             || part.pick(id).is_some()
@@ -5484,7 +5514,8 @@ pub fn inline(
         {
             continue;
         }
-        if pose2_def(&part, id).is_some() {
+        if crosses_with_a_reader(&part, id) {
+            // A line nothing reads has no edit to cross in.
             if !read.contains(&id) {
                 return Err(InlineError::UnreadInPart {
                     var: part.spoken_var(id),

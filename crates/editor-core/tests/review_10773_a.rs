@@ -172,9 +172,9 @@ fn chained(mated: bool) -> ProfileDoc {
     use editor_core::{Dimension, ProgramStep, ProgramTarget};
     let two = |[x, y]: [f64; 2]| [len(x), len(y)];
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
-        let to = |x, y| ProgramTarget::Point(two([x, y]));
+        let to = |x, y| ProgramTarget::Point(two([x, y]).into());
         vec![
-            ProgramStep::Start(two([inner, lo])),
+            ProgramStep::Start(two([inner, lo]).into()),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),

@@ -83,6 +83,10 @@ pub enum VarKind {
     /// profile's own coordinates: a 2-D pose, which holds no place in a
     /// space ([`VarDef::Pose2`]).
     Axis2,
+    /// **A point of a profile** (DESIGN `[variables.poses]`), in its
+    /// profile's own coordinates, as a line of one is
+    /// ([`VarDef::Pose2`]).
+    Point2,
     /// One body.
     Body,
     /// An ordered list of bodies, whose length is a `Count`.
@@ -141,6 +145,7 @@ impl VarKind {
             | Self::Flag
             | Self::Frame
             | Self::Axis2
+            | Self::Point2
             | Self::Body
             | Self::Bodies
             | Self::Profile
@@ -183,6 +188,7 @@ impl VarKind {
             | Self::Flag
             | Self::Frame
             | Self::Axis2
+            | Self::Point2
             | Self::Body
             | Self::Bodies
             | Self::Profile
@@ -217,6 +223,7 @@ impl VarKind {
             | Self::Scalar
             | Self::Count
             | Self::Axis2
+            | Self::Point2
             | Self::Body
             | Self::Bodies
             | Self::Profile
@@ -273,6 +280,7 @@ impl core::fmt::Display for VarKind {
                 Self::Flag => "flag",
                 Self::Frame => "frame",
                 Self::Axis2 => "line of a profile",
+                Self::Point2 => "point of a profile",
                 Self::Body => "body",
                 Self::Bodies => "list of bodies",
                 Self::Profile => "profile",
@@ -339,7 +347,8 @@ pub enum VarDef {
     /// a flip its read's.
     Pose(crate::pose::PoseDef),
     /// **A 2-D pose definition** (DESIGN `[variables.poses]`): a line of
-    /// a profile, an `Axis2` ([`crate::pose2::Pose2Def`]).
+    /// a profile, an `Axis2`, or a point of one, a `Point2`
+    /// ([`crate::pose2::Pose2Def`]).
     Pose2(crate::pose2::Pose2Def),
     /// **A pick** (D10 `[placement.placement]`): one piece of a copy,
     /// a `Body`.
@@ -1099,6 +1108,9 @@ pub enum VarDecl {
     },
     /// **A source** ([`VarDef::Source`]): a read of one body.
     Source(crate::BodyRead<crate::Formula>),
+    /// **A point of a profile**, by its two coordinates
+    /// ([`crate::Pose2Def::Written`]).
+    Point2([crate::Formula; 2]),
     /// **A table of threads** ([`VarDef::Threads`]).
     Threads(crate::threads::ThreadTable),
     /// **A thread's size** ([`VarDef::Size`]).
@@ -1153,6 +1165,7 @@ impl VarDecl {
             Self::Defined(expr) => VarKind::from(expr.dim()),
             Self::Index { .. } => VarKind::Count,
             Self::Source(_) => VarKind::Body,
+            Self::Point2(_) => VarKind::Point2,
             Self::Threads(_) => VarKind::ThreadTable,
             Self::Size { .. } => VarKind::ThreadSize,
             Self::Text(_) => VarKind::Text,
@@ -1235,6 +1248,9 @@ impl VarDecl {
                     .map(|at| crate::Formula::var(at, Dimension::Count))
                     .collect(),
             })),
+            VarDef::Pose2(crate::pose2::Pose2Def::Written { at }) => Some(Self::Point2(
+                at.map(|x| crate::Formula::var(x, Dimension::Length)),
+            )),
             VarDef::Threads(table) => Some(Self::Threads(table)),
             VarDef::Size(def) => {
                 let authored =

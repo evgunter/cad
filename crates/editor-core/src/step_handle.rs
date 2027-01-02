@@ -111,7 +111,7 @@ pub fn shape_of_recorded<T: geom_core::Real>(step: &Step<T>) -> StepShape {
 }
 
 /// A program step, values erased.
-pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
+pub(crate) fn shape_of_program<S: crate::expr::Slot>(step: &ProgramStep<S>) -> StepShape {
     use profile::StepForm as F;
     match step {
         ProgramStep::Start(_) => F::Start,
@@ -211,7 +211,7 @@ pub fn step_kernel(shape: StepShape) -> profile::StepForm {
     }
 }
 
-fn target_of_program<S>(t: &ProgramTarget<S>) -> TargetShape {
+fn target_of_program<S: crate::expr::Slot>(t: &ProgramTarget<S>) -> TargetShape {
     match t {
         ProgramTarget::Point(_) => TargetShape::Point,
         ProgramTarget::Start => TargetShape::Start,
@@ -222,7 +222,7 @@ fn target_of_program<S>(t: &ProgramTarget<S>) -> TargetShape {
     }
 }
 
-fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
+fn arc_of_program<S: crate::expr::Slot>(spec: &ProgramArcData<S>) -> ArcShape {
     use profile::ArcForm as A;
     match spec {
         ProgramArcData::Radius { side, .. } => A::Radius(*side),
@@ -237,7 +237,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
     }
 }
 
-impl<S> LoopProgram<S> {
+impl<S: crate::expr::Slot> LoopProgram<S> {
     /// **This loop's program, values erased**: one [`StepShape`] per
     /// authored step, in program order.
     #[must_use]
@@ -281,7 +281,10 @@ impl AuthoredStep {
 
     /// Step `index` of `program`, or `None` past its end.
     #[must_use]
-    pub fn of_program<S>(program: &LoopProgram<S>, index: usize) -> Option<Self> {
+    pub fn of_program<S: crate::expr::Slot>(
+        program: &LoopProgram<S>,
+        index: usize,
+    ) -> Option<Self> {
         let mut prefix = program.shape();
         if index >= prefix.len() {
             return None;

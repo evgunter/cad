@@ -232,9 +232,9 @@ fn sphere(
     cz: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(-r)]),
+        ProgramStep::Start([len(0.0), len(-r)].into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(0.0), len(r)]),
+            target: ProgramTarget::Point([len(0.0), len(r)].into()),
             b: scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -285,7 +285,7 @@ fn cylinder(
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Circle {
-                        centre: [len(cx), len(cy)],
+                        centre: [len(cx), len(cy)].into(),
                         radius: len(r),
                     }
                     .into(),
@@ -741,7 +741,7 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
+                        centre: [len(0.0), len(0.0)].into(),
                         radius: len(0.001),
                     }
                     .into(),

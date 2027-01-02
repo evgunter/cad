@@ -512,11 +512,11 @@ const FLAT_TO_ROUND: [Box3; 2] = [
 
 fn half_disc(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     let arc = ProgramArcData::Bulge {
-        target: ProgramTarget::Point(len2([0.0, 5.0])),
+        target: ProgramTarget::Point(len2([0.0, 5.0]).into()),
         b: scl(1.0),
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -5.0])),
+        ProgramStep::Start(len2([0.0, -5.0]).into()),
         ProgramStep::ArcTo(arc),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);

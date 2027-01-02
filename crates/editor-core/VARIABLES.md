@@ -36,7 +36,8 @@ resolved.
 - The kind is fixed at minting: a new kind is a new variable.
 - `def` is `Free { value, unit, distribution }`, `Defined(Expr)`, or a
   read or construction: `Output { node, port }`, `Select { body, names
-  }`, `Source(body)`, a `Pose`, a `Pick`, an `Index`. A `Count` holds an
+  }`, `Source(body)`, a `Pose`, a `Pose2` (a line or a point of a
+  profile), a `Pick`, an `Index`. A `Count` holds an
   exact integer, and may be a binder's index. A `Text(string)` and a
   `Font(reader, file)` are free too (DESIGN `[variables.text]`):
   - a text has a minted id for each of its characters, and an edit of it

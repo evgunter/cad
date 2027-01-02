@@ -31,11 +31,11 @@ fn joined() -> ProfileDoc {
             }),
         }),
     });
-    let line = |to| ProgramStep::LineTo(ProgramTarget::Point(len2(to)));
+    let line = |to| ProgramStep::LineTo(ProgramTarget::Point(len2(to).into()));
     let rod = revolved(
         &mut r,
         vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
             line([1.0, 0.5]),
             line([1.0, 2.5]),
             line([0.0, 3.0]),

@@ -18,10 +18,10 @@ use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId, Resolution,
-    ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
-    names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef, resolve::apply_with_names,
-    resolve::rebind_suggestions,
+    CapEnd, Dimension, DocEdit, EntityKind, Evaluation, Formula, NameTable, Node, ProfileDoc,
+    RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
+    StableName, names::Entry, names::Qualifier, program::SlotPayload, resolve::Diagnosis,
+    resolve::RecipeEditRef, resolve::apply_with_names, resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -73,8 +73,7 @@ fn twin(doc: ProfileDoc, extrude: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     };
     let mut doc = doc;
     for id in [profile, extrude] {
-        let slots = doc.node(id).expect("held").own_slots();
-        for slot in slots {
+        for slot in doc.slots(id) {
             let var = doc.slot(id, slot).expect("a slot reads a variable");
             if doc.var_name(var).is_none() {
                 let name = editor_core::VarName::new(format!("twin_{}", doc.var_names().len()))
@@ -93,6 +92,16 @@ fn twin(doc: ProfileDoc, extrude: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let mut node = authored(&doc, profile);
     if let Node::Profile(program) = &mut node {
         program.ids = Vec::new();
+        // The twin is in its own coordinates, so it writes its own
+        // points, of the original's numbers.
+        for (_, read) in program.read_rows_mut() {
+            let editor_core::Operand::Var(point) = *read else {
+                panic!("a stored read is a variable: {read:?}")
+            };
+            if let Some(at) = doc.var(point).and_then(|v| v.def().pose2()?.written()) {
+                *read = at.map(|n| Formula::var(n, Dimension::Length)).into();
+            }
+        }
     }
     let (doc, profile) = insert(doc, node);
     let mut node = authored(&doc, extrude);

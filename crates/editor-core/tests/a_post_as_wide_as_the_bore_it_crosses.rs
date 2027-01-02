@@ -24,7 +24,7 @@ const BORE: f64 = 0.5;
 fn rod(doc: ProfileDoc, degrees: f64, from: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
     let (s, c) = degrees.to_radians().sin_cos();
     let circle = LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(BORE),
     };
     let up = axes_at([0.0, 0.0, from], [c, s, 0.0], [-s, c, 0.0]);

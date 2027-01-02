@@ -273,7 +273,8 @@ fn distributed_plate() -> ProfileDoc {
                 centre: [
                     Formula::neg(hs.clone()).expect("a shallow negation"),
                     len(0.0),
-                ],
+                ]
+                .into(),
                 radius: Formula::named(name("hole_a_r"), Dimension::Length),
             }
             .into(),
@@ -289,7 +290,7 @@ fn distributed_plate() -> ProfileDoc {
     let hole_b_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [hs, len(0.0)],
+                centre: [hs, len(0.0)].into(),
                 radius: Formula::named(name("hole_b_r"), Dimension::Length),
             }
             .into(),

@@ -362,9 +362,9 @@ fn fillets_and_a_ball() {
     });
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(-0.3)]),
+        ProgramStep::Start([len(0.0), len(-0.3)].into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(0.0), len(0.3)]),
+            target: ProgramTarget::Point([len(0.0), len(0.3)].into()),
             b: scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),

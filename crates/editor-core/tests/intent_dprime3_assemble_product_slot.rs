@@ -1532,7 +1532,7 @@ fn a_copy_of_a_joined_tool_is_named_in_every_order() {
 #[test]
 fn parts_stacked_on_one_round_rim_are_cut_as_their_union() {
     let round = || editor_core::LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(0.3),
     };
     for drilled in [false, true] {

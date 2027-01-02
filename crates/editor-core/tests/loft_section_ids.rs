@@ -679,9 +679,9 @@ fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
     let half_disc = |r: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start(fixture::len2([r, 0.0])),
+            ProgramStep::Start(fixture::len2([r, 0.0]).into()),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(fixture::len2([-r, 0.0])),
+                target: ProgramTarget::Point(fixture::len2([-r, 0.0]).into()),
                 b: fixture::scl(1.0),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),

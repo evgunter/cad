@@ -137,10 +137,10 @@ fn every_point_of_a_cube_answers() {
 fn keyhole() -> LoopProgram<Formula> {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(-0.6, -0.8)),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(0.6, -0.8))),
+        ProgramStep::Start(pt(-0.6, -0.8).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.6, -0.8).into())),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(0.0, 0.0),
+            c: pt(0.0, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
             target: ProgramTarget::Start,
         }),
@@ -196,12 +196,12 @@ fn a_round_entity_reaches_past_its_corners() {
 
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let quarter = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, 0.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0))),
+        ProgramStep::Start(pt(0.0, 0.0).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0).into())),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: pt(0.0, 0.0),
+            c: pt(0.0, 0.0).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(pt(0.0, 1.0)),
+            target: ProgramTarget::Point(pt(0.0, 1.0).into()),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);

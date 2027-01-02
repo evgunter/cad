@@ -18,7 +18,7 @@ use geom_core::Tol;
 
 fn circle() -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(1.0),
     }
 }
@@ -26,10 +26,10 @@ fn circle() -> LoopProgram<Formula> {
 /// The rectangle `[0, width] × [0, 1]`.
 fn rect(width: Formula) -> LoopProgram<Formula> {
     let at = |x: Formula, y: f64| {
-        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)].into()))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -151,13 +151,12 @@ fn a_loft_of_arcs_over_their_own_box_certifies() {
     let segment = || {
         let w = Formula::named(VarName::from_static("w"), Dimension::Length);
         LoopProgram::Chain(vec![
-            editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                len(8.0),
-                len(0.0),
-            ])),
+            editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                [len(8.0), len(0.0)].into(),
+            )),
             editor_core::ProgramStep::ArcTo(editor_core::ProgramArcData::Via {
-                q: [len(4.0), w],
+                q: [len(4.0), w].into(),
                 target: editor_core::ProgramTarget::Start,
             }),
         ])

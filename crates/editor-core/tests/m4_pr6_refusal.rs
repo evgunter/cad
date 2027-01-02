@@ -493,31 +493,45 @@ fn program_structure_doors_refuse_typed_at_load() {
     let mut v: serde_json::Value = serde_json::from_str(body).expect("body parses");
     // Retype the circle's centre-x literal
     // as an Angle. The Expr door accepts an Angle literal per se; the
-    // shared validator's DIMENSION WALK refuses it in the CenterX role.
+    // point the circle reads is defined by two lengths and refuses it.
     // The UNIT moves with the dim: since v20 a literal names its
     // notation, so leaving `"m"` beside an `Angle` dim would be caught
     // one door earlier as a display-unit mismatch, and this row is
-    // about the SLOT's role dimension, not the literal's own coherence.
+    // about the NUMBER's role, not the literal's own coherence.
     crate::wire::retype_slot_var(
         &mut v,
         |v| {
-            &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"][0]["Drawn"]["Circle"]
-                ["centre"][0]
+            let loops = &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"];
+            crate::wire::coordinate(v, &loops[0]["Drawn"]["Circle"]["centre"], 0)
         },
         "Angle",
         "rad",
     );
     let mangled = format!("{header}\n{}\n", serde_json::to_string_pretty(&v).unwrap());
-    // A program slot is a slot like any other, so the document-wide
-    // slot read walk decides it: the variable's kind against the
-    // dimension the address reads it at.
+    // A coordinate is a number of the point's definition, so the check of
+    // the definition decides it, at the point.
+    let Some(Node::Profile(program)) = doc.node(circle) else {
+        panic!("the profile")
+    };
+    let editor_core::LoopEntry::Drawn(editor_core::LoopProgram::Circle { centre: point, .. }) =
+        program.loops[0]
+    else {
+        panic!("a circle")
+    };
     match load(&mangled, Tol::witness()) {
-        Err(PersistError::Snapshot(editor_core::SnapshotError::SlotVarKind {
-            node,
-            found: editor_core::VarKind::Angle,
-            expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
-            ..
-        })) => assert_eq!(node.id(), circle),
+        Err(PersistError::Snapshot(editor_core::SnapshotError::Pose2Shape { var, fault })) => {
+            assert!(
+                matches!(
+                    &fault,
+                    editor_core::Pose2Fault::Scalar {
+                        found: Some(editor_core::VarKind::Angle),
+                        ..
+                    }
+                ),
+                "{fault:?}"
+            );
+            assert_eq!(var.id(), point, "the point the circle reads");
+        }
         other => panic!("wrong-dimension role must refuse typed at load, got {other:?}"),
     }
     // The unmangled file loads and the program survives bit-exactly.

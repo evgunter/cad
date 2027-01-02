@@ -53,17 +53,17 @@ fn bell() -> Vec<ProgramStep<Formula>> {
     let (out, up) = (0.5 * (1.0 - turn.cos()), 0.5 * turn.sin());
     vec![
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([1.0 + out, up])),
+            target: ProgramTarget::Point(len2([1.0 + out, up]).into()),
             b: scl(-(turn / 4.0).tan()),
         }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, up]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, up]).into())),
     ]
 }
 
 /// A half ball of the rod's radius, from the rim to the axis.
 fn half_ball() -> Vec<ProgramStep<Formula>> {
     vec![ProgramStep::ArcTo(ProgramArcData::Bulge {
-        target: ProgramTarget::Point(len2([0.0, 1.0])),
+        target: ProgramTarget::Point(len2([0.0, 1.0]).into()),
         b: scl((core::f64::consts::FRAC_PI_8).tan()),
     })]
 }
@@ -91,20 +91,23 @@ fn joined(half: f64, tip: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeI
     let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
     let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
     let frame = doc.output(datum, 0).expect("a datum defines its frame");
-    let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to));
+    let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to.into()));
     let far = || Formula::named(name.clone(), Dimension::Length);
     let (doc, rod) = turned(
         doc,
         frame,
         vec![
-            ProgramStep::Start([len(0.0), far()]),
+            ProgramStep::Start([len(0.0), far()].into()),
             line([len(1.0), far()]),
             line(len2([1.0, 0.0])),
             line(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
     );
-    let mut steps = vec![ProgramStep::Start(len2([0.0, 0.0])), line(len2([1.0, 0.0]))];
+    let mut steps = vec![
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        line(len2([1.0, 0.0])),
+    ];
     steps.extend(tip);
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     let (doc, tip) = turned(doc, frame, steps);

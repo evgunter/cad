@@ -74,15 +74,15 @@ pub const SEG_MOUTH: u32 = 3;
 /// The meridian as a program (module docs).
 pub fn meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]).into())),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: len2([0.0, Y_BELLY_C]),
+            c: len2([0.0, Y_BELLY_C]).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(len2([R_NECK, Y_MOUTH])),
+            target: ProgramTarget::Point(len2([R_NECK, Y_MOUTH]).into()),
         }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, Y_MOUTH]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, Y_MOUTH]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])
 }
@@ -157,13 +157,13 @@ pub const SEG_CAP: u32 = 2;
 /// The capped vessel's meridian: the foot under a pole-touching cap.
 pub fn capped_meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]).into())),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: len2([0.0, Y_CAP_C]),
+            c: len2([0.0, Y_CAP_C]).into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point(len2([0.0, Y_POLE])),
+            target: ProgramTarget::Point(len2([0.0, Y_POLE]).into()),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])

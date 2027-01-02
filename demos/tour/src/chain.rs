@@ -694,7 +694,7 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
     let pin_r = radius("pin_r", PIN_RADIUS);
 
     let circle = |x: f64, radius: &Formula| LoopProgram::Circle {
-        centre: [len(x), Formula::zero(Dimension::Length)],
+        centre: [len(x), Formula::zero(Dimension::Length)].into(),
         radius: radius.clone(),
     };
     let outline =

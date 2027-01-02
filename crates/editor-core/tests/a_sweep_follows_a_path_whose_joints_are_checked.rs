@@ -50,7 +50,7 @@ fn slack() -> f64 {
 }
 
 fn to(p: Point2<f64>) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([p.x, p.y]))
+    ProgramTarget::Point(len2([p.x, p.y]).into())
 }
 
 fn unit(angle: f64) -> Vec2<f64> {
@@ -94,7 +94,7 @@ impl Arc {
     fn via(self) -> ProgramStep<Formula> {
         let q = self.at(0.5);
         ProgramStep::ArcTo(ProgramArcData::Via {
-            q: len2([q.x, q.y]),
+            q: len2([q.x, q.y]).into(),
             target: to(self.end()),
         })
     }
@@ -102,7 +102,7 @@ impl Arc {
     fn center(self) -> ProgramStep<Formula> {
         let c = self.centre();
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: len2([c.x, c.y]),
+            c: len2([c.x, c.y]).into(),
             winding: if self.sweep > 0.0 {
                 ArcSweep::Ccw
             } else {
@@ -200,7 +200,7 @@ fn off<T: AnyEvaluate>(steps: Steps) -> Result<f64, String> {
 /// before the long leg, tangent to what they end on.
 fn between(steps: Steps) -> Steps {
     let mut all = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
     ];
@@ -256,7 +256,7 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
     let base = Point2::new(2.0, 0.0);
     let end_at = |x: f64, y: f64| {
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(len2([x, y])),
+            target: ProgramTarget::Point(len2([x, y]).into()),
         })
     };
     let arc = tilted(base, 0.0);
@@ -282,7 +282,7 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
             "a line to a point off the ray",
             between(vec![
                 ProgramStep::Tangent,
-                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0 + short(), slack()]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0 + short(), slack()]).into())),
             ]),
             2.0,
         ),
@@ -296,7 +296,7 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
             between(vec![
                 ProgramStep::Tangent,
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([2.0 + short(), slack()])),
+                    target: ProgramTarget::Point(len2([2.0 + short(), slack()]).into()),
                     b: scl(0.0),
                 }),
             ]),
@@ -336,7 +336,7 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
         (
             "a tilted arc leaving the entry",
             vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 ProgramStep::Angle(ang(0.0)),
                 tilted(Point2::origin(), 0.0).bulge(),
                 ProgramStep::Tangent,
@@ -347,9 +347,9 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
         (
             "an arc onto a direction that its chord runs along",
             vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 ProgramStep::ArcOnto(ProgramDirectedTarget::Point {
-                    p: len2([short(), slack()]),
+                    p: len2([short(), slack()]).into(),
                     dir: ProgramDirection::Angle(ang(0.0)),
                 }),
                 ProgramStep::Tangent,
@@ -402,7 +402,7 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
             ProgramStep::FilletArc {
                 radius: len(short()),
                 spec: ProgramArcData::Center {
-                    c: len2([c.x, c.y]),
+                    c: len2([c.x, c.y]).into(),
                     winding: ArcSweep::Ccw,
                     target: to(past.end()),
                 },

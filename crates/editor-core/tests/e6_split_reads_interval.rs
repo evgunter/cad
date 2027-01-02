@@ -52,10 +52,10 @@ fn declare(r: &mut Recorder, name: &'static str, nominal: f64, half: f64) {
 /// The rectangle `[0, width] × [0, 1]`.
 fn rect(width: Formula) -> LoopProgram<Formula> {
     let at = |x: Formula, y: f64| {
-        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)].into()))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -105,10 +105,10 @@ fn knotted_loft(r: &mut Recorder) -> RecipeNodeId {
 /// [`knotted_loft`] with its second section slid `by`.
 fn knotted_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
     let at = |x: f64, y: f64| {
-        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), len(y)]))
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), len(y)].into()))
     };
     let square = LoopProgram::Chain(vec![
-        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
         at(1.0, 0.0),
         at(1.0, 1.0),
         at(0.0, 1.0),

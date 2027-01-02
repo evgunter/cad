@@ -277,7 +277,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let disc_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: plen("outer_r"),
             }
             .into(),
@@ -293,7 +293,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [plen("offset"), len(0.0)],
+                centre: [plen("offset"), len(0.0)].into(),
                 radius: plen("bore_r"),
             }
             .into(),

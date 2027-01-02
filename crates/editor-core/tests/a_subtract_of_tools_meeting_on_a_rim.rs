@@ -44,7 +44,7 @@ fn insert(
 
 fn circle(x: f64, r: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(x), len(0.0)],
+        centre: [len(x), len(0.0)].into(),
         radius: len(r),
     }
 }

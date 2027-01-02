@@ -36,8 +36,8 @@ fn moved(r: &mut Recorder, at: f64, half: f64) -> Formula {
 /// The closed outline through `corners`.
 fn outline(corners: Vec<[Formula; 2]>) -> LoopProgram<Formula> {
     let mut corners = corners.into_iter();
-    let mut steps = vec![ProgramStep::Start(corners.next().expect("a corner"))];
-    steps.extend(corners.map(|c| ProgramStep::LineTo(ProgramTarget::Point(c))));
+    let mut steps = vec![ProgramStep::Start(corners.next().expect("a corner").into())];
+    steps.extend(corners.map(|c| ProgramStep::LineTo(ProgramTarget::Point(c.into()))));
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     LoopProgram::Chain(steps)
 }
@@ -130,7 +130,7 @@ fn a_shelled_rod_certifies_whole() {
     let radius = moved(&mut r, 0.5, half);
     let zero = Formula::zero(Dimension::Length);
     let circle = LoopProgram::Circle {
-        centre: [zero.clone(), zero],
+        centre: [zero.clone(), zero].into(),
         radius,
     };
     let drawn = profile(&mut r, vec![circle]);

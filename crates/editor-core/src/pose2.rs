@@ -1,19 +1,28 @@
-//! **A line of a profile** (DESIGN `[variables.poses]`, PATHS-DESIGN
-//! §1b): the definition of an `Axis2` variable
+//! **A line or a point of a profile** (DESIGN `[variables.poses]`,
+//! PATHS-DESIGN §1b): the definition of an `Axis2` or a `Point2` variable
 //! ([`crate::VarDef::Pose2`]), in its profile's own coordinates.
 //!
-//! It is one of two things: the line along a straight piece, which
+//! A line is one of two things: the line along a straight piece, which
 //! follows the piece, or the profile's x or y axis moved by two slides
 //! and a spin. A revolve reads one whole ([`crate::Node::Revolve`]), and
 //! so does a screw whose axis is in its section's plane
-//! ([`crate::ScrewStance`]).
+//! ([`crate::ScrewStance`]). A point is written, as two `Length`s, and a
+//! step of a profile or a path reads one whole
+//! ([`crate::OperandSlot::Point`]).
 //!
-//! A line is scoped to its coordinates: one profile's, which every
-//! profile drawn on the same frame shares and no other does. It is
+//! Either is scoped to its coordinates: one profile's, which every
+//! profile drawn on the same frame shares and no other does. A path
+//! shares its coordinates with nothing else, so a point that one of its
+//! steps reads is read by its own steps alone. Either is
 //! stored with no profile: a piece names its own by its step's id, and
-//! an axis is that of the profile its reader reads. [`Doc::line_fault`]
-//! is the one check of such a line against the section turned about it,
-//! asked at the edit door and at the load door.
+//! an axis or a written point is that of the profiles its readers are
+//! in. [`Doc::line_fault`] is the one check of a line against the section
+//! turned about it, and [`Doc::first_point_fault`] of every point two
+//! profiles read, each asked at the edit door and at the load door.
+//!
+//! **A definition's numbers are addressed at each reader** and held once,
+//! by the definition ([`Doc::definition_number`]): writing one at any
+//! reader moves them all.
 
 use crate::doc::Doc;
 use crate::expr::Dimension;
@@ -45,6 +54,12 @@ pub enum Pose2Def<S = VarId> {
         /// The turn (Angle).
         spin: S,
     },
+    /// **A point written by its coordinates**, along the profile's x and
+    /// y axes (Length).
+    Written {
+        /// Its x and its y.
+        at: [S; 2],
+    },
 }
 
 /// One of a profile's own two axes.
@@ -67,6 +82,18 @@ impl SketchAxis {
             Self::Y => "y axis",
         }
     }
+
+    /// The axis's letter.
+    #[must_use]
+    pub fn letter(self) -> &'static str {
+        match self {
+            Self::X => "x",
+            Self::Y => "y",
+        }
+    }
+
+    /// Both axes, x first.
+    pub const ALL: [Self; 2] = [Self::X, Self::Y];
 }
 
 /// **One piece an author drew**, by what made it: the arm
@@ -124,7 +151,7 @@ impl DrawnPiece {
 }
 
 /// **One move of a line of a profile** ([`Pose2Def::Moved`]), the
-/// address of its number: a slot of the node turning about the line
+/// address of its number at the node turning about the line
 /// ([`crate::SlotId::AxisLine`]).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -162,6 +189,43 @@ impl LineMove {
     }
 }
 
+/// **Which number of a 2-D definition** ([`Pose2Def::scalars`]). A
+/// reader's address for it is [`crate::OperandSlot::number`]'s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Pose2Number {
+    /// A move of an axis ([`Pose2Def::Moved`]).
+    Move(LineMove),
+    /// A written point's coordinate along the axis
+    /// ([`Pose2Def::Written`]).
+    Coordinate(SketchAxis),
+}
+
+impl Pose2Number {
+    /// The dimension it is read at.
+    #[must_use]
+    pub fn dimension(self) -> Dimension {
+        match self {
+            Self::Move(moved) => moved.dimension(),
+            Self::Coordinate(_) => Dimension::Length,
+        }
+    }
+
+    /// The number as a reader says it, of the definition holding it.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Move(moved) => moved.label(),
+            Self::Coordinate(along) => along.letter(),
+        }
+    }
+}
+
+impl<S> From<[S; 2]> for Pose2Def<S> {
+    fn from(at: [S; 2]) -> Self {
+        Self::Written { at }
+    }
+}
+
 impl<S> Pose2Def<S> {
     /// The line along `piece`.
     #[must_use]
@@ -180,40 +244,66 @@ impl<S> Pose2Def<S> {
     pub fn kind(&self) -> crate::VarKind {
         match self {
             Self::Along { .. } | Self::Moved { .. } => crate::VarKind::Axis2,
+            Self::Written { .. } => crate::VarKind::Point2,
         }
     }
 
-    /// The piece it reads, for a line along one.
+    /// The piece it reads, if it reads one.
     #[must_use]
     pub fn piece(&self) -> Option<&DrawnPiece> {
         match self {
             Self::Along { piece } => Some(piece),
-            Self::Moved { .. } => None,
+            Self::Moved { .. } | Self::Written { .. } => None,
         }
     }
 
-    /// Every number it holds, in [`LineMove::ALL`]'s order; none for a
-    /// line along a piece.
+    /// Every number it holds, in the order a reader lists them; none for
+    /// a definition that reads a piece.
     #[must_use]
-    pub fn scalars(&self) -> Vec<(LineMove, &S)> {
+    pub fn scalars(&self) -> Vec<(Pose2Number, &S)> {
         match self {
             Self::Along { .. } => Vec::new(),
             Self::Moved { slides, spin, .. } => LineMove::ALL
                 .into_iter()
+                .map(Pose2Number::Move)
                 .zip(slides.iter().chain([spin]))
+                .collect(),
+            Self::Written { at } => SketchAxis::ALL
+                .into_iter()
+                .map(Pose2Number::Coordinate)
+                .zip(at)
                 .collect(),
         }
     }
 
-    /// The number at `at`, writable; `None` for a line along a piece.
-    pub(crate) fn scalar_mut(&mut self, at: LineMove) -> Option<&mut S> {
+    /// [`Self::scalars`], exclusive.
+    pub(crate) fn scalars_mut(&mut self) -> Vec<(Pose2Number, &mut S)> {
         match self {
-            Self::Along { .. } => None,
-            Self::Moved { slides, spin, .. } => Some(match at {
-                LineMove::SlideX => &mut slides[0],
-                LineMove::SlideY => &mut slides[1],
-                LineMove::Spin => spin,
-            }),
+            Self::Along { .. } => Vec::new(),
+            Self::Moved { slides, spin, .. } => LineMove::ALL
+                .into_iter()
+                .map(Pose2Number::Move)
+                .zip(slides.iter_mut().chain([spin]))
+                .collect(),
+            Self::Written { at } => SketchAxis::ALL
+                .into_iter()
+                .map(Pose2Number::Coordinate)
+                .zip(at)
+                .collect(),
+        }
+    }
+
+    /// The number at `at`, writable; `None` for one it does not hold.
+    pub(crate) fn scalar_mut(&mut self, at: Pose2Number) -> Option<&mut S> {
+        crate::node::find_row(self.scalars_mut(), at)
+    }
+
+    /// The two coordinates of a written point; `None` for anything else.
+    #[must_use]
+    pub fn written(&self) -> Option<&[S; 2]> {
+        match self {
+            Self::Written { at } => Some(at),
+            Self::Along { .. } | Self::Moved { .. } => None,
         }
     }
 
@@ -225,7 +315,7 @@ impl<S> Pose2Def<S> {
     /// `f`'s first refusal.
     pub fn try_map<S2, E>(
         &self,
-        f: &mut impl FnMut(LineMove, &S) -> Result<S2, E>,
+        f: &mut impl FnMut(Pose2Number, &S) -> Result<S2, E>,
     ) -> Result<Pose2Def<S2>, E> {
         Ok(match self {
             Self::Along { piece } => Pose2Def::Along {
@@ -237,17 +327,27 @@ impl<S> Pose2Def<S> {
                 spin,
             } => Pose2Def::Moved {
                 axis: *axis,
-                slides: [f(LineMove::SlideX, x)?, f(LineMove::SlideY, y)?],
-                spin: f(LineMove::Spin, spin)?,
+                slides: [
+                    f(Pose2Number::Move(LineMove::SlideX), x)?,
+                    f(Pose2Number::Move(LineMove::SlideY), y)?,
+                ],
+                spin: f(Pose2Number::Move(LineMove::Spin), spin)?,
+            },
+            Self::Written { at: [x, y] } => Pose2Def::Written {
+                at: [
+                    f(Pose2Number::Coordinate(SketchAxis::X), x)?,
+                    f(Pose2Number::Coordinate(SketchAxis::Y), y)?,
+                ],
             },
         })
     }
 }
 
-/// **Why a line is no axis of the node turning about it**, decided from the
-/// document alone ([`Doc::line_fault`]).
+/// **Why a line or a point of a profile is not one a document may hold, or
+/// a line no axis of the node turning about it**, decided from the
+/// document alone ([`Doc::pose2_shape_fault`], [`Doc::line_fault`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LineFault {
+pub enum Pose2Fault {
     /// The line is of a profile in other coordinates than the section the
     /// node turns: neither that section nor one drawn on its frame.
     OtherCoordinates {
@@ -275,12 +375,12 @@ pub enum LineFault {
         /// The step.
         step: StepId,
     },
-    /// A move's variable is of another kind than the move's number, or
-    /// the document's mint log does not hold it (a file's fault, never a
+    /// A number's variable is of another kind than the number, or the
+    /// document's mint log does not hold it (a file's fault, never a
     /// door's).
     Scalar {
-        /// The move.
-        at: LineMove,
+        /// The number.
+        at: Pose2Number,
         /// The variable.
         var: VarId,
         /// Its kind, `None` where the log does not hold it.
@@ -303,12 +403,25 @@ pub enum LineReader {
     ScrewAround,
 }
 
-impl LineFault {
+impl Pose2Fault {
     /// What to do about it for `reader`, where the fault itself says no
     /// way out.
     pub(crate) fn recourse(&self, reader: LineReader) -> &'static str {
         match (self, reader) {
-            (Self::Scalar { .. }, _) => "write the slides as lengths and the spin as an angle",
+            (
+                Self::Scalar {
+                    at: Pose2Number::Move(_),
+                    ..
+                },
+                _,
+            ) => "write the slides as lengths and the spin as an angle",
+            (
+                Self::Scalar {
+                    at: Pose2Number::Coordinate(_),
+                    ..
+                },
+                _,
+            ) => COORDINATE_RECOURSE,
             (_, LineReader::ScrewAround) => {
                 "turn about the outline's own x or y axis, moved clear of it"
             }
@@ -331,7 +444,7 @@ impl LineFault {
     }
 }
 
-impl crate::Say for LineFault {
+impl crate::Say for Pose2Fault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::OtherCoordinates { of } => crate::say!(
@@ -380,23 +493,108 @@ impl crate::Say for LineFault {
 }
 
 /// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
-impl core::fmt::Display for LineFault {
+impl core::fmt::Display for Pose2Fault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
+/// What to do about a point's coordinate that is not a length.
+pub(crate) const COORDINATE_RECOURSE: &str = "write a point's coordinates as lengths";
+
+/// **A point read in two sets of coordinates**
+/// ([`Doc::first_point_fault`]): a `Point2` is scoped to its coordinates,
+/// so its readers are steps of one profile or path, or of profiles drawn
+/// on one frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointElsewhere {
+    /// The later reader, in document order.
+    pub node: RecipeNodeId,
+    /// The seat it reads the point at.
+    pub slot: crate::OperandSlot,
+    /// The point.
+    pub var: VarId,
+    /// The first reader, in other coordinates.
+    pub of: RecipeNodeId,
+}
+
 impl<P: ProfilePayload> Doc<P> {
-    /// **What is wrong with the line `def` whoever reads it**: a piece of
-    /// a step the document never minted, or a move holding another kind
-    /// than its number's. A variable or a step the document minted and no
+    /// **The number of a 2-D definition that `slot` addresses at `node`**:
+    /// the definition's variable, and which number of it, as the node
+    /// reads it now. The one map from a reader's address to the number,
+    /// for a line's and a point's alike; [`crate::OperandSlot::number`]
+    /// is its inverse. `None` for any other slot, and where the seat's
+    /// definition holds no such number.
+    pub(crate) fn definition_number(
+        &self,
+        node: &Node<P>,
+        slot: crate::SlotId,
+    ) -> Option<(VarId, Pose2Number)> {
+        let (seat, number) = slot.definition_number()?;
+        let (_, read) = node
+            .operand_rows()
+            .into_iter()
+            .find(|&(there, _)| there == seat)?;
+        let def = self.var(read)?.def().pose2()?;
+        def.scalars()
+            .into_iter()
+            .any(|(there, _)| there == number)
+            .then_some((read, number))
+    }
+
+    /// The numbers of the 2-D definition `read`, each at its address at
+    /// `seat`; none where `read` is no such definition.
+    pub(crate) fn numbers_at(
+        &self,
+        seat: crate::OperandSlot,
+        read: VarId,
+    ) -> impl Iterator<Item = (crate::SlotId, &VarId)> {
+        self.var(read)
+            .and_then(|held| held.def().pose2())
+            .into_iter()
+            .flat_map(Pose2Def::scalars)
+            .filter_map(move |(at, var)| Some((seat.number(at)?, var)))
+    }
+
+    /// **The first point read in coordinates that are not its own**, in
+    /// document order: one that a step reads in a profile or path whose
+    /// coordinates an earlier reader's are not
+    /// ([`Self::share_coordinates`]).
+    pub(crate) fn first_point_fault(&self) -> Option<PointElsewhere> {
+        let mut read_in: std::collections::BTreeMap<VarId, RecipeNodeId> =
+            std::collections::BTreeMap::new();
+        for (&node, held) in self.nodes.iter() {
+            if !matches!(held, Node::Profile(_) | Node::Path(_)) {
+                continue;
+            }
+            for (slot, var) in held.operand_rows() {
+                if !matches!(slot, crate::OperandSlot::Point { .. }) {
+                    continue;
+                }
+                let of = *read_in.entry(var).or_insert(node);
+                if !self.share_coordinates(of, node) {
+                    return Some(PointElsewhere {
+                        node,
+                        slot,
+                        var,
+                        of,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// **What is wrong with the definition `def` whoever reads it**: a piece of
+    /// a step the document never minted, or a number holding another kind
+    /// than its own. A variable or a step the document minted and no
     /// longer holds is legal: its reader is unresolved, refused at
     /// evaluation (VR7).
-    pub(crate) fn line_shape_fault(&self, def: &Pose2Def) -> Option<LineFault> {
+    pub(crate) fn pose2_shape_fault(&self, def: &Pose2Def) -> Option<Pose2Fault> {
         if let Some(piece) = def.piece()
             && !self.mint.has_step(piece.step)
         {
-            return Some(LineFault::Unminted { step: piece.step });
+            return Some(Pose2Fault::Unminted { step: piece.step });
         }
         def.scalars().into_iter().find_map(|(at, &var)| {
             let found = match self.var(var) {
@@ -404,7 +602,7 @@ impl<P: ProfilePayload> Doc<P> {
                 held => held.map(crate::Var::kind),
             };
             let holds = found.is_some_and(|kind| kind.dimension() == Some(at.dimension()));
-            (!holds).then_some(LineFault::Scalar { at, var, found })
+            (!holds).then_some(Pose2Fault::Scalar { at, var, found })
         })
     }
 
@@ -420,7 +618,7 @@ impl<P: ProfilePayload> Doc<P> {
     /// ([`Self::share_coordinates`]): a piece is of the profile holding
     /// its step, and an axis is of the profiles the line's readers read,
     /// which all share theirs.
-    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<LineFault> {
+    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<Pose2Fault> {
         let (section, axis) = node.turned()?;
         let (_, line) = self.axis_line(node)?;
         let turned = self.operation_of(section)?;
@@ -435,14 +633,14 @@ impl<P: ProfilePayload> Doc<P> {
                     self.operation_of(section)
                         .filter(|&of| !self.share_coordinates(of, turned))
                 })?;
-            return Some(LineFault::OtherCoordinates { of });
+            return Some(Pose2Fault::OtherCoordinates { of });
         };
         let of = self.profile_of_step(piece.step)?;
         if !self.share_coordinates(of, turned) {
-            return Some(LineFault::OtherCoordinates { of });
+            return Some(Pose2Fault::OtherCoordinates { of });
         }
         if of == turned && node.line_reader() != Some(LineReader::Revolve) {
-            return Some(LineFault::OwnPiece {
+            return Some(Pose2Fault::OwnPiece {
                 piece: piece.clone(),
             });
         }
@@ -451,10 +649,10 @@ impl<P: ProfilePayload> Doc<P> {
         };
         // A program that draws nothing is refused as a program.
         match payload.partition().ok()?.straight(piece) {
-            None => Some(LineFault::NoSuchPiece {
+            None => Some(Pose2Fault::NoSuchPiece {
                 piece: piece.clone(),
             }),
-            Some(false) => Some(LineFault::Arc {
+            Some(false) => Some(Pose2Fault::Arc {
                 piece: piece.clone(),
             }),
             Some(true) => None,
@@ -462,9 +660,10 @@ impl<P: ProfilePayload> Doc<P> {
     }
 
     /// **Whether the profiles `a` and `b` are in one set of 2-D
-    /// coordinates**: one profile, or two drawn on one frame. A free
-    /// profile shares its coordinates with no other.
-    fn share_coordinates(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
+    /// coordinates**: one profile or path, or two profiles drawn on one
+    /// frame. A free profile shares its coordinates with no other, and
+    /// neither does a path.
+    pub(crate) fn share_coordinates(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
         let frame = |id| {
             self.nodes
                 .get(&id)?
@@ -483,7 +682,7 @@ impl<P: ProfilePayload> Doc<P> {
 
     /// The first node whose line can be no axis of its section
     /// ([`Self::line_fault`]), and how it reads the line.
-    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineReader, LineFault)> {
+    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineReader, Pose2Fault)> {
         self.nodes
             .iter()
             .find_map(|(&id, node)| Some((id, node.line_reader()?, self.line_fault(id, node)?)))

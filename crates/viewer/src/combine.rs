@@ -1398,6 +1398,9 @@ impl Repicking {
             // A revolve's line is picked by the tool that picks it for a
             // new one (`crate::axispick::AxisTool`).
             O::AxisLine => None,
+            // A step's point is written with its step, by the profile
+            // editor.
+            O::Point { .. } => None,
             // No node's operand rows hold these.
             O::Input | O::Of | O::Axis | O::Face => None,
         }

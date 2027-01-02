@@ -91,12 +91,12 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
         ])
     } else {
         use editor_core::{ProgramArcData, ProgramStep as Step, ProgramTarget as Target};
-        let to = |x: f64, y: f64| Step::LineTo(Target::Point([len(x), len(y)]));
+        let to = |x: f64, y: f64| Step::LineTo(Target::Point([len(x), len(y)].into()));
         LoopProgram::Chain(vec![
-            Step::Start([len(0.0), len(0.0)]),
-            Step::LineTo(Target::Point(v)),
+            Step::Start([len(0.0), len(0.0)].into()),
+            Step::LineTo(Target::Point(v.into())),
             Step::ArcTo(ProgramArcData::Bulge {
-                target: Target::Point([len(4.0), len(1.0)]),
+                target: Target::Point([len(4.0), len(1.0)].into()),
                 b: Formula::scalar(spread.bulge).unwrap(),
             }),
             to(4.0, 2.0),

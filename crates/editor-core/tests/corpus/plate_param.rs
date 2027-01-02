@@ -61,7 +61,7 @@ pub fn hole_radius() -> Formula {
 /// One hole loop: a circle whose radius is the shared parameter.
 pub fn hole_loop(centre: (f64, f64)) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(centre.0), len(centre.1)],
+        centre: [len(centre.0), len(centre.1)].into(),
         radius: hole_radius(),
     }
 }
@@ -72,10 +72,10 @@ pub fn hole_loop(centre: (f64, f64)) -> LoopProgram<Formula> {
 pub fn outline() -> LoopProgram<Formula> {
     let (x0, x1, y0, y1) = PLATE;
     LoopProgram::Chain(vec![
-        ProgramStep::Start([len(x0), len(y0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
+        ProgramStep::Start([len(x0), len(y0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])
 }

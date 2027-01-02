@@ -68,7 +68,7 @@ fn world_torus(doc: Doc<ProfileProgram>, tol: Tol) -> (Doc<ProfileProgram>, Reci
         SessionOp::AddProfile {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: [common::len(0.02), Formula::zero(Dimension::Length)],
+                    centre: [common::len(0.02), Formula::zero(Dimension::Length)].into(),
                     radius: common::len(0.005),
                 }
                 .into(),

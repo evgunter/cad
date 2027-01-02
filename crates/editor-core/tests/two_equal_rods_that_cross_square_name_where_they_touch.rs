@@ -93,7 +93,7 @@ fn rods((z_turn, y_turn): (f64, f64)) -> Rods {
         let mut profile = fixture::desc(Vec::new());
         profile.loops = vec![
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: length(radius),
             }
             .into(),
@@ -204,9 +204,9 @@ fn prism(
 fn halved(s: &Rods, z_turn: f64) -> (ProfileDoc, RecipeNodeId) {
     let half = |from: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([from, 0.0])),
+            ProgramStep::Start(len2([from, 0.0]).into()),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([-from, 0.0])),
+                target: ProgramTarget::Point(len2([-from, 0.0]).into()),
                 b: scl(1.0),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
@@ -267,7 +267,7 @@ fn no_step_of_a_turn_moves_a_name_to_the_other_point() {
     for y_turn in [0.0, 45.0] {
         let s = rods((0.0, y_turn));
         let arcs = LoopProgram::CircleSplit {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: len(R),
             n: 3,
             phase: editor_core::test_support::ang(0.0),

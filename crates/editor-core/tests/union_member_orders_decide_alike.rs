@@ -678,7 +678,7 @@ fn a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order
 fn round_post_between(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let (doc, wall) = block(doc, (0.0, 4.0), (0.0, 4.0), 3.0);
     let disc = LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(1.0),
     };
     let mut profile = desc(Vec::new());

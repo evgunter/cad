@@ -47,7 +47,7 @@ fn parts(degrees: f64) -> (ProfileDoc, [RecipeNodeId; 3]) {
     let upright = axes_at([0.0; 3], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let (doc, ball) = in_world(doc, Operand::output(body, 0), &upright);
     let circle = LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(BORE),
     };
     let up = axes_at([0.0, 0.0, -1.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);

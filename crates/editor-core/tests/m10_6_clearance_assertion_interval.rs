@@ -910,7 +910,7 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius,
             }
             .into(),

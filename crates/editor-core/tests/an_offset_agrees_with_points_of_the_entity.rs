@@ -293,9 +293,9 @@ fn prim(doc: ProfileDoc, p: Prim) -> (ProfileDoc, RecipeNodeId) {
         Ball(r) => turn(
             doc,
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, -r])),
+                ProgramStep::Start(len2([0.0, -r]).into()),
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, r])),
+                    target: ProgramTarget::Point(len2([0.0, r]).into()),
                     b: scl(1.0),
                 }),
                 ProgramStep::LineTo(ProgramTarget::Start),

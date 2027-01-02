@@ -13,8 +13,8 @@ use std::f64::consts::{PI, TAU};
 use editor_core::{
     AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     LineMove, LoopProgram, MeridianEnd, Node, NodeErrorKind, Operand, OperandSlot, PieceRole,
-    Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    RoleSeg, ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg,
+    PointArg, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg, ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName,
     SweepMotion, ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
@@ -32,9 +32,11 @@ fn empty() -> ProfileDoc {
 }
 
 fn program(points: &[(f64, f64)], closed: bool) -> ProfileProgram<Formula> {
-    let mut steps = vec![ProgramStep::Start(len2([points[0].0, points[0].1]))];
+    let mut steps = vec![ProgramStep::Start(len2([points[0].0, points[0].1]).into())];
     for &(x, y) in &points[1..] {
-        steps.push(ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]))));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Point(
+            len2([x, y]).into(),
+        )));
     }
     if closed {
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
@@ -593,7 +595,7 @@ fn a_screw_of_a_section_on_a_frame_turns_about_an_axis_in_it() {
 fn only_a_screws_walls_are_read_about_its_axis() {
     use editor_core::coincide::{Construction, Map, Origin, axis_of};
     let circle = LoopProgram::Circle {
-        centre: len2([5.0e-3, 0.0]),
+        centre: len2([5.0e-3, 0.0]).into(),
         radius: len(0.5e-3),
     };
     let round = ProfileProgram {
@@ -945,7 +947,7 @@ fn an_edit_of_the_outline_builds_the_rod_again() {
     let height = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     };
     let after = set(&s.doc, s.section, height, len(0.15 * P));
     rebuilt("the crest", &prior, &after, s.screw);
@@ -998,7 +1000,7 @@ fn an_axis_along_a_drawn_leg_follows_it() {
     let prior = eval(&doc);
     holds("about the leg", &prior, at, P * P * TAU * 5.0e-3 * 0.25);
     let mut moved = doc.clone();
-    for (step, arg) in [(0, StepArg::PointX), (1, StepArg::TargetX)] {
+    for (step, arg) in [(0, PointArg::Point.x()), (1, PointArg::Target.x())] {
         let slot = SlotId::Profile {
             loop_: 0,
             step,
@@ -1024,7 +1026,7 @@ fn along(s: &Swept, at: usize) -> Operand {
 /// which shares its coordinates with none, is not.
 #[test]
 fn a_line_that_is_no_axis_of_a_screw_is_told_the_way_through() {
-    use editor_core::LineFault;
+    use editor_core::Pose2Fault;
     let (wire, outline) = (spring(2.0 * P, 0.25), rod(0.25));
     let line = |s: &Swept, axis: Operand| {
         let (stance, climb) = match s.doc.node(s.section) {
@@ -1066,7 +1068,7 @@ fn a_line_that_is_no_axis_of_a_screw_is_told_the_way_through() {
             matches!(
                 &own,
                 EditError::AxisLine {
-                    fault: LineFault::OwnPiece { .. },
+                    fault: Pose2Fault::OwnPiece { .. },
                     ..
                 }
             ),
@@ -1097,7 +1099,7 @@ fn a_line_that_is_no_axis_of_a_screw_is_told_the_way_through() {
     };
     let e = line(&there, axis).expect_err("in other coordinates");
     assert!(
-        matches!(&e, EditError::AxisLine { fault: LineFault::OtherCoordinates { of }, .. } if *of == other),
+        matches!(&e, EditError::AxisLine { fault: Pose2Fault::OtherCoordinates { of }, .. } if *of == other),
         "{e:?}"
     );
     let said = e.to_string();
@@ -1244,7 +1246,7 @@ fn a_rods_corners_are_its_outlines_wound_onto_its_caps() {
 #[test]
 fn a_round_wires_halves_are_walls_of_their_own() {
     let circle = LoopProgram::Circle {
-        centre: len2([5.0e-3, 0.0]),
+        centre: len2([5.0e-3, 0.0]).into(),
         radius: len(0.5e-3),
     };
     let wire = ProfileProgram {
@@ -1692,9 +1694,9 @@ fn a_segment_too_short_for_its_wall_is_told_to_be_longer() {
     // The first segment runs `first` along x from (3, 0), and the next
     // leaves it square, so that the profile reads the corner.
     let swept = |bulge: Option<f64>, first: f64, rest: &[(f64, f64)], closed: bool| {
-        let near = ProgramTarget::Point(len2([R + first, 0.0]));
+        let near = ProgramTarget::Point(len2([R + first, 0.0]).into());
         let mut steps = vec![
-            ProgramStep::Start(len2([R, 0.0])),
+            ProgramStep::Start(len2([R, 0.0]).into()),
             match bulge {
                 None => ProgramStep::LineTo(near),
                 Some(b) => ProgramStep::ArcTo(ProgramArcData::Bulge {
@@ -1703,10 +1705,9 @@ fn a_segment_too_short_for_its_wall_is_told_to_be_longer() {
                 }),
             },
         ];
-        steps
-            .extend(rest.iter().map(|&(x, y)| {
-                ProgramStep::LineTo(ProgramTarget::Point(len2([R + x * P, y * P])))
-            }));
+        steps.extend(rest.iter().map(|&(x, y)| {
+            ProgramStep::LineTo(ProgramTarget::Point(len2([R + x * P, y * P]).into()))
+        }));
         if closed {
             steps.push(ProgramStep::LineTo(ProgramTarget::Start));
         }

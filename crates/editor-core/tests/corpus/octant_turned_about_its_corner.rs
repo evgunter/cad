@@ -39,8 +39,8 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
         loops: vec![
             editor_core::LoopProgram::Chain(vec![
-                ProgramStep::Start([zero(), zero()]),
-                ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
+                ProgramStep::Start([zero(), zero()].into()),
+                ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()].into())),
                 ProgramStep::Angle(quarter()),
                 ProgramStep::ArcTo(ProgramArcData::Sweep {
                     r: read(ball),

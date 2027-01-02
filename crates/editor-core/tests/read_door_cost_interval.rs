@@ -46,7 +46,7 @@ fn three_parameter_plate(half: f64) -> ProfileDoc {
                     .expect("finite plate corners")
                     .into(),
                 LoopProgram::Circle {
-                    centre: [p("hole_x"), len(1.0)],
+                    centre: [p("hole_x"), len(1.0)].into(),
                     radius: p("hole_r"),
                 }
                 .into(),
@@ -148,7 +148,7 @@ fn many_parameter_plate(holes: usize, half: f64, chained: bool) -> ProfileDoc {
             .expect("finite plate corners"),
     ];
     loops.extend((0..holes).map(|i| LoopProgram::Circle {
-        centre: [x(i), p("y", i)],
+        centre: [x(i), p("y", i)].into(),
         radius: p("r", i),
     }));
     let (doc, prof) = insert(

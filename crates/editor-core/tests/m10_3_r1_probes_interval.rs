@@ -482,7 +482,7 @@ fn evidence_only_e2e_consumer_walk() {
                     .expect("finite plate corners")
                     .into(),
                 LoopProgram::Circle {
-                    centre: [len(1.0), len(1.0)],
+                    centre: [len(1.0), len(1.0)].into(),
                     radius: Formula::named(name("hole_r"), Dimension::Length),
                 }
                 .into(),

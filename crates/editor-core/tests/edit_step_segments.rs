@@ -1862,7 +1862,7 @@ fn arc_prism(
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Vec<Formula>) {
     let mut exprs = Vec::new();
     let mut steps = vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Toward {
             dx: fixture::scl(1.0),
             dy: fixture::scl(0.0),
@@ -2045,7 +2045,7 @@ fn a_carrier_loop_is_answered_at_every_edge() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::CircleSplit {
-                    centre: [len(0.0), len(0.0)],
+                    centre: [len(0.0), len(0.0)].into(),
                     radius: radius.clone(),
                     n: 3,
                     phase: fixture::ang(0.3),
@@ -2104,7 +2104,7 @@ fn a_step_with_several_radii_answers_each_of_them() {
     };
     let fillet = len(0.5);
     let fused = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Line(len(1.0)),
         ProgramStep::ArcFilletArc {
             spec: spec(),
@@ -2164,9 +2164,9 @@ fn span(r: &Records, step: usize) -> profile::StepSpan {
 fn a_fillets_radius_reaches_its_arcs_wall() {
     let radius = len(0.5);
     let filleted = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]).into())),
         ProgramStep::Toward {
             dx: fixture::scl(-1.0),
             dy: fixture::scl(0.0),
@@ -2176,8 +2176,8 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
             dx: fixture::scl(0.0),
             dy: fixture::scl(1.0),
         },
-        ProgramStep::FarEndTo(len2([1.0, 3.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 3.0]))),
+        ProgramStep::FarEndTo(len2([1.0, 3.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 3.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     assert_eq!(
@@ -2273,8 +2273,8 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
     let h = 2.0_f64.sqrt();
     let radius = len(0.5);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 2.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
+        ProgramStep::Start(len2([0.0, 2.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]).into())),
         ProgramStep::Toward {
             dx: fixture::scl(2.0),
             dy: fixture::scl(0.0),
@@ -2282,7 +2282,7 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
         ProgramStep::FilletArc {
             radius: radius.clone(),
             spec: ProgramArcData::Via {
-                q: len2([h, h]),
+                q: len2([h, h]).into(),
                 target: ProgramTarget::Start,
             },
         },
@@ -2544,7 +2544,7 @@ fn rotated_arc_prism(
     let r2 = len(0.25);
     let pt = |x: f64, y: f64| [len(x), len(y * s)];
     let steps = vec![
-        ProgramStep::Start(pt(2.0, 2.0)),
+        ProgramStep::Start(pt(2.0, 2.0).into()),
         ProgramStep::Toward {
             dx: fixture::scl(1.0),
             dy: fixture::scl(0.0),
@@ -2564,9 +2564,9 @@ fn rotated_arc_prism(
             side,
             angle: fixture::ang(core::f64::consts::FRAC_PI_2),
         }),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 5.0))),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0))),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(2.0, 0.0))),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 5.0).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(2.0, 0.0).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     let doc = ProfileDoc::empty_derived(id, tol());
@@ -2772,7 +2772,7 @@ fn every_attached_radius_was_keyed_first() {
 /// it.
 fn keyed_but_never_attached() -> ProfileDoc {
     let program = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([2.0, -1.0])),
+        ProgramStep::Start(len2([2.0, -1.0]).into()),
         ProgramStep::Toward {
             dx: fixture::scl(0.0),
             dy: fixture::scl(1.0),
@@ -2790,9 +2790,9 @@ fn keyed_but_never_attached() -> ProfileDoc {
             dx: fixture::scl(-1.0),
             dy: fixture::scl(0.0),
         },
-        ProgramStep::At(len2([-1.0, 1.0])),
+        ProgramStep::At(len2([-1.0, 1.0]).into()),
         ProgramStep::Line(len(1.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([-2.0, -1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-2.0, -1.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let doc = ProfileDoc::empty_derived("segment-radii-zero-fit", tol());
@@ -2827,9 +2827,9 @@ fn keyed_but_never_attached() -> ProfileDoc {
 fn a_fillet_cannot_be_a_loops_closing_corner() {
     let head = |closer: ProgramStep<Formula>| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 3.0]))),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 3.0]).into())),
             ProgramStep::Toward {
                 dx: fixture::scl(-1.0),
                 dy: fixture::scl(0.0),
@@ -2885,12 +2885,12 @@ fn a_fillet_cannot_be_a_loops_closing_corner() {
 #[test]
 fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
     let bulge = || ProgramArcData::Bulge {
-        target: ProgramTarget::Point([len(1.0), len(1.0)]),
+        target: ProgramTarget::Point([len(1.0), len(1.0)].into()),
         b: fixture::scl(0.4),
     };
     let radius = len(0.5);
     let fused = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Line(len(1.0)),
         ProgramStep::ArcFillet {
             spec: bulge(),
@@ -2904,7 +2904,7 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
          multi-radius filter does not reach it"
     );
     let three = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Line(len(1.0)),
         ProgramStep::ArcFilletArc {
             spec: bulge(),
@@ -2936,10 +2936,10 @@ fn a_fused_step_over_a_radius_less_spec_holds_one_radius() {
 fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
     let radius = len(0.2);
     let program = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::ArcFillet {
             spec: ProgramArcData::Bulge {
-                target: ProgramTarget::Point([len(3.0), len(0.0)]),
+                target: ProgramTarget::Point([len(3.0), len(0.0)].into()),
                 b: fixture::scl(0.2),
             },
             radius: radius.clone(),
@@ -2948,8 +2948,8 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
             dx: fixture::scl(0.0),
             dy: fixture::scl(1.0),
         },
-        ProgramStep::FarEndTo([len(3.3), len(4.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(4.0)])),
+        ProgramStep::FarEndTo([len(3.3), len(4.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(4.0)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     assert_eq!(
@@ -3041,7 +3041,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
     let side = profile::ArcSide::Left;
     let (carrier, fillet, carrier2) = (len(2.0), len(0.25), len(3.0));
     let program = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(fixture::ang(0.0)),
         ProgramStep::Line(len(4.0)),
         ProgramStep::Tangent,
@@ -3057,7 +3057,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
                 side,
             },
         },
-        ProgramStep::At(len2([2.0, 6.0])),
+        ProgramStep::At(len2([2.0, 6.0]).into()),
         ProgramStep::Toward {
             dx: fixture::scl(-1.0),
             dy: fixture::scl(0.0),
@@ -3149,7 +3149,7 @@ fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
     let pt = |x: f64, y: f64| [len(x), len(y * s)];
     let radius = len(0.5);
     let steps = vec![
-        ProgramStep::Start(pt(2.0, 2.0)),
+        ProgramStep::Start(pt(2.0, 2.0).into()),
         ProgramStep::Toward {
             dx: fixture::scl(1.0),
             dy: fixture::scl(0.0),
@@ -3161,10 +3161,10 @@ fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
             dx: fixture::scl(0.0),
             dy: fixture::scl(s),
         },
-        ProgramStep::FarEndTo(pt(5.0, 5.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 6.0))),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0))),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(2.0, 0.0))),
+        ProgramStep::FarEndTo(pt(5.0, 5.0).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 6.0).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(2.0, 0.0).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     (
@@ -3251,8 +3251,8 @@ fn a_reversed_via_closes_fillet_arc_reaches_its_wall() {
     let h = 2.0_f64.sqrt();
     let radius = len(0.5);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, 2.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0))),
+        ProgramStep::Start(pt(0.0, 2.0).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.0, 0.0).into())),
         ProgramStep::Toward {
             dx: fixture::scl(2.0 * s),
             dy: fixture::scl(0.0),
@@ -3260,7 +3260,7 @@ fn a_reversed_via_closes_fillet_arc_reaches_its_wall() {
         ProgramStep::FilletArc {
             radius: radius.clone(),
             spec: ProgramArcData::Via {
-                q: pt(h, h),
+                q: pt(h, h).into(),
                 target: ProgramTarget::Start,
             },
         },
@@ -3321,8 +3321,8 @@ fn an_exact_fit_closing_fillet_arc_reaches_its_wall() {
     let radius = len(0.5);
     let tp = (2.0_f64.sqrt() * 4.0 / 3.0, 2.0 / 3.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([tp.0, tp.1])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
+        ProgramStep::Start(len2([tp.0, tp.1]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]).into())),
         ProgramStep::Toward {
             dx: fixture::scl(2.0),
             dy: fixture::scl(0.0),
@@ -3330,7 +3330,7 @@ fn an_exact_fit_closing_fillet_arc_reaches_its_wall() {
         ProgramStep::FilletArc {
             radius: radius.clone(),
             spec: ProgramArcData::Center {
-                c: len2([0.0, 0.0]),
+                c: len2([0.0, 0.0]).into(),
                 winding: profile::ArcSweep::Ccw,
                 target: ProgramTarget::Start,
             },
@@ -3384,7 +3384,7 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
     let fillet = len(0.25);
     let carrier = len(3.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(fixture::ang(0.0)),
         ProgramStep::Line(len(4.0)),
         ProgramStep::Tangent,
@@ -3395,7 +3395,7 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
                 side: profile::ArcSide::Left,
             },
         },
-        ProgramStep::At(len2([2.0, 5.0])),
+        ProgramStep::At(len2([2.0, 5.0]).into()),
         ProgramStep::Toward {
             dx: fixture::scl(-1.0),
             dy: fixture::scl(0.0),
@@ -3458,7 +3458,7 @@ fn a_carrier_loops_record_is_checked_at_the_same_doors_a_chains_is() {
         "carrier-record-shape",
         vec![
             LoopProgram::CircleSplit {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(1.0),
                 n: 4,
                 phase: editor_core::Formula::zero(editor_core::Dimension::Angle),
@@ -3547,17 +3547,17 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             side: profile::ArcSide::Left,
         },
         ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+            target: ProgramTarget::Point([len(2.0), len(1.0)].into()),
             b: fixture::scl(0.3),
         },
         ProgramArcData::Via {
-            q: [len(h), len(h)],
-            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+            q: [len(h), len(h)].into(),
+            target: ProgramTarget::Point([len(2.0), len(1.0)].into()),
         },
         ProgramArcData::Center {
-            c: [len(0.0), len(0.0)],
+            c: [len(0.0), len(0.0)].into(),
             winding: profile::ArcSweep::Ccw,
-            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+            target: ProgramTarget::Point([len(2.0), len(1.0)].into()),
         },
         ProgramArcData::Sweep {
             r: len(2.0),
@@ -3570,7 +3570,7 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             len: len(1.5),
         },
         ProgramArcData::End {
-            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+            target: ProgramTarget::Point([len(2.0), len(1.0)].into()),
         },
     ];
     for spec in modes {

@@ -34,7 +34,7 @@ pub(crate) fn cylinder(doc: ProfileDoc, centre: [f64; 2]) -> (ProfileDoc, Recipe
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: centre.map(fixture::len),
+                    centre: centre.map(fixture::len).into(),
                     radius: fixture::len(1.0),
                 }
                 .into(),
@@ -247,7 +247,7 @@ fn a_family_read_whole_reads_every_members_registrations() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Circle {
-                    centre: [fixture::len(0.0), fixture::len(0.0)],
+                    centre: [fixture::len(0.0), fixture::len(0.0)].into(),
                     radius: fixture::len(1.0),
                 }
                 .into(),

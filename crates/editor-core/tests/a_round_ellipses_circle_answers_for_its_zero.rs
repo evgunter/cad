@@ -39,7 +39,8 @@ fn oval(a: Formula, b: Formula) -> LoopProgram<Formula> {
         centre: [
             Formula::zero(Dimension::Length),
             Formula::zero(Dimension::Length),
-        ],
+        ]
+        .into(),
         along: [scl(1.0), scl(0.0)],
         a,
         b,
@@ -51,7 +52,8 @@ fn disc(radius: Formula) -> LoopProgram<Formula> {
         centre: [
             Formula::zero(Dimension::Length),
             Formula::zero(Dimension::Length),
-        ],
+        ]
+        .into(),
         radius,
     }
 }

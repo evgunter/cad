@@ -48,8 +48,8 @@ use crate::fixture;
 use editor_core::{
     CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar, LoftRim,
     LoopEntry, LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole,
-    PieceRun, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    ResolveError, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName,
+    PieceRun, PointArg, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, ResolveError, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName,
     appearance::Attr, appearance::Rgba8, apply, load, save,
 };
 use fixture::{ang, edge_of, ends, fname, insert, len, len2, minted, point, scl, table, tol};
@@ -574,7 +574,7 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
 /// the arc.
 fn fillet_then(tail: Vec<ProgramStep<Formula>>) -> LoopProgram<Formula> {
     let head = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -584,7 +584,7 @@ fn fillet_then(tail: Vec<ProgramStep<Formula>>) -> LoopProgram<Formula> {
             dx: scl(0.0),
             dy: scl(1.0),
         },
-        ProgramStep::At(len2([2.0, 1.0])),
+        ProgramStep::At(len2([2.0, 1.0]).into()),
     ];
     LoopProgram::Chain(head.into_iter().chain(tail).collect())
 }
@@ -601,7 +601,7 @@ fn a_segment_after_a_fillet_is_its_own_steps_piece() {
     let line_after = || {
         fillet_then(vec![
             ProgramStep::Line(len(1.0)),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
@@ -905,11 +905,11 @@ fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
     );
     let nope = Formula::named(VarName::from_static("nope"), Dimension::Length);
     let mut steps = square_steps();
-    steps[1] = ProgramStep::LineTo(ProgramTarget::Point([nope.clone(), len(0.0)]));
+    steps[1] = ProgramStep::LineTo(ProgramTarget::Point([nope.clone(), len(0.0)].into()));
     let slot = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let through_the_slot = apply(
         &doc,
@@ -936,10 +936,10 @@ fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
 /// A unit square, as a chain the rows below reshape.
 fn square_steps() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
 }
@@ -1064,7 +1064,7 @@ fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
     let wire = serde_json::to_string(&edit).expect("serializes");
     assert_eq!(
         wire,
-        r#"{"SetProgram":{"node":"0:0000000000000001","loops":[{"Drawn":{"Circle":{"centre":[{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}},{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}}],"radius":{"Quantity":{"value":1.0,"dim":"Length","unit":"m"}}}}}],"ids":[[null]]}}"#
+        r#"{"SetProgram":{"node":"0:0000000000000001","loops":[{"Drawn":{"Circle":{"centre":{"Pose2":{"Written":{"at":[{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}},{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}}]}}},"radius":{"Quantity":{"value":1.0,"dim":"Length","unit":"m"}}}}}],"ids":[[null]]}}"#
     );
 
     let r = rod("set-program-old-file", &[CREASE]);
@@ -1348,7 +1348,7 @@ fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
 /// segments; at `r = 0.3` they emit and it draws FIVE.
 fn filleted_square(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1358,8 +1358,8 @@ fn filleted_square(r: f64) -> LoopProgram<Formula> {
             dx: scl(0.0),
             dy: scl(1.0),
         },
-        ProgramStep::FarEndTo(len2([2.0, 2.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+        ProgramStep::FarEndTo(len2([2.0, 2.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])
 }
@@ -1435,7 +1435,7 @@ fn square_and_driven_hole(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeI
         vec![
             LoopProgram::Chain(square_steps()).into(),
             LoopProgram::Circle {
-                centre: [len(1.0), len(1.0)],
+                centre: [len(1.0), len(1.0)].into(),
                 radius: param_len("hole_r"),
             }
             .into(),
@@ -1531,7 +1531,7 @@ fn a_circle_splits_phase_edit_moves_its_pieces_and_renames_none() {
         "split-phase-moves-pieces",
         vec![
             LoopProgram::CircleSplit {
-                centre: [len(c), len(c)],
+                centre: [len(c), len(c)].into(),
                 radius: len(r),
                 n: 4,
                 phase: ang(0.0),
@@ -1656,9 +1656,9 @@ fn an_outer_and_hole_swap_moves_no_name() {
 #[test]
 fn a_sense_flip_moves_no_name() {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let (doc, profile, ext) = extruded("value-flip-sense", vec![triangle.into()]);
@@ -1671,7 +1671,7 @@ fn a_sense_flip_moves_no_name() {
             slot: SlotId::Profile {
                 loop_: 0,
                 step: 2,
-                arg: StepArg::TargetY,
+                arg: PointArg::Target.y(),
             },
             value: len(-1.0).into(),
             fresh: Vec::new(),
@@ -1785,7 +1785,7 @@ fn a_zero_fit_piece_vanishes_and_comes_back() {
 #[test]
 fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1797,8 +1797,8 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
             dx: scl(0.0),
             dy: scl(1.0),
         },
-        ProgramStep::FarEndTo(len2([2.0, 2.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+        ProgramStep::FarEndTo(len2([2.0, 2.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let (doc, profile, ext) = extruded("vanish-one-segment", vec![chain.into()]);
@@ -1854,14 +1854,14 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
         dx: scl(dx),
         dy: scl(dy),
     };
-    let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), toward(1.0, 0.0)];
+    let mut steps = vec![ProgramStep::Start(p(0.0, 0.0).into()), toward(1.0, 0.0)];
     if filleted {
         steps.extend([
             ProgramStep::Line(len(s)),
             ProgramStep::Tangent,
             ProgramStep::Fillet(len(s * r)),
             toward(0.0, 1.0),
-            ProgramStep::At(p(2.0, r)),
+            ProgramStep::At(p(2.0, r).into()),
             ProgramStep::Line(len(s * (2.0 - r))),
         ]);
     } else {
@@ -1872,7 +1872,7 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
         ]);
     }
     steps.extend([
-        ProgramStep::LineTo(ProgramTarget::Point(p(0.0, 2.0))),
+        ProgramStep::LineTo(ProgramTarget::Point(p(0.0, 2.0).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     LoopProgram::Chain(steps)
@@ -1903,7 +1903,7 @@ fn filleted_to_sharp(old: &[StepId]) -> Vec<Option<StepId>> {
 #[test]
 fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
     let split = |n: u32, r: f64| LoopProgram::CircleSplit {
-        centre: [len(1.0), len(1.0)],
+        centre: [len(1.0), len(1.0)].into(),
         radius: len(r),
         n,
         phase: Formula::zero(Dimension::Angle),
@@ -2028,7 +2028,7 @@ fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
 #[test]
 fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
     let split = |c: f64, r: f64, n: u32| LoopProgram::CircleSplit {
-        centre: [len(c), len(c)],
+        centre: [len(c), len(c)].into(),
         radius: len(r),
         n,
         phase: Formula::zero(Dimension::Angle),
@@ -2115,7 +2115,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
     let (doc, on_third) = shell_on(doc, ext, third.clone());
 
     let mut steps = square_steps();
-    steps[1] = ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0])));
+    steps[1] = ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into()));
     steps.splice(2..2, [ProgramStep::Tangent, ProgramStep::Fillet(len(0.25))]);
     let mut keep = keep_all(&doc, profile);
     keep[0].splice(2..2, [None, None]);
@@ -2140,16 +2140,16 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         profile,
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
                 ProgramStep::Tangent,
                 ProgramStep::Fillet(len(0.25)),
                 ProgramStep::Toward {
                     dx: scl(0.0),
                     dy: scl(1.0),
                 },
-                ProgramStep::FarEndTo(len2([2.0, 2.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+                ProgramStep::FarEndTo(len2([2.0, 2.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])
             .into(),
@@ -2195,7 +2195,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
 fn a_reshaping_from_a_parked_program_strands_a_piece_it_stops_drawing() {
     let doc = declared("shadow-from-parked", "hole_r", 0.3);
     let hole = |n: u32| LoopProgram::CircleSplit {
-        centre: [len(1.0), len(1.0)],
+        centre: [len(1.0), len(1.0)].into(),
         radius: param_len("hole_r"),
         n,
         phase: Formula::zero(Dimension::Angle),
@@ -2293,7 +2293,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
     );
 
     let split = |n: u32| LoopProgram::CircleSplit {
-        centre: [len(1.0), len(1.0)],
+        centre: [len(1.0), len(1.0)].into(),
         radius: len(0.5),
         n,
         phase: Formula::zero(Dimension::Angle),
@@ -2808,16 +2808,19 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
     let LoopProgram::Chain(steps) = corner(filleted) else {
         unreachable!("a corner is a chain")
     };
-    let flip = |p: &[Formula; 2]| [p[1].clone(), p[0].clone()];
+    let flip = |p: &editor_core::Operand| {
+        let [x, y] = p.written_point().expect("a corner writes its points");
+        [y.clone(), x.clone()]
+    };
     LoopProgram::Chain(
         steps
             .into_iter()
             .map(|step| match step {
-                ProgramStep::Start(p) => ProgramStep::Start(flip(&p)),
-                ProgramStep::At(p) => ProgramStep::At(flip(&p)),
+                ProgramStep::Start(p) => ProgramStep::Start(flip(&p).into()),
+                ProgramStep::At(p) => ProgramStep::At(flip(&p).into()),
                 ProgramStep::Toward { dx, dy } => ProgramStep::Toward { dx: dy, dy: dx },
                 ProgramStep::LineTo(ProgramTarget::Point(p)) => {
-                    ProgramStep::LineTo(ProgramTarget::Point(flip(&p)))
+                    ProgramStep::LineTo(ProgramTarget::Point(flip(&p).into()))
                 }
                 other => other,
             })
@@ -2835,7 +2838,7 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         dy: scl(dy),
     };
     let mut steps = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         toward(1.0, 0.0),
         ProgramStep::Line(len(1.0)),
     ];
@@ -2848,7 +2851,7 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         ProgramStep::Line(len(2.0)),
         toward(0.0, 1.0),
         ProgramStep::Line(len(2.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     LoopProgram::Chain(steps)
@@ -2916,8 +2919,8 @@ fn fillet_moved(rise: f64) -> (Vec<LoopEntry<Formula>>, Vec<LoopEntry<Formula>>)
         vec![corner(true).into()],
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
                 ProgramStep::Toward {
                     dx: scl(0.0),
                     dy: scl(1.0),
@@ -2929,7 +2932,7 @@ fn fillet_moved(rise: f64) -> (Vec<LoopEntry<Formula>>, Vec<LoopEntry<Formula>>)
                     dx: scl(-1.0),
                     dy: scl(0.0),
                 },
-                ProgramStep::At(len2([1.5, 2.0])),
+                ProgramStep::At(len2([1.5, 2.0]).into()),
                 ProgramStep::Line(len(1.5)),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])
@@ -3043,7 +3046,7 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
         },
     );
     let split = |n: u32| LoopProgram::CircleSplit {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(1.0),
         n,
         phase: Formula::zero(Dimension::Angle),
@@ -3062,11 +3065,11 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     );
     let bent = |y: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, y]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, y]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
     };
@@ -3094,13 +3097,13 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
         vec![corner(false).into()],
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0]).into()),
                 toward(1.0, 0.0),
                 ProgramStep::Fillet(len(0.5)),
                 toward(0.0, 1.0),
-                ProgramStep::At(len2([2.0, 0.5])),
+                ProgramStep::At(len2([2.0, 0.5]).into()),
                 ProgramStep::Line(len(1.5)),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]).into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])
             .into(),
@@ -3155,7 +3158,7 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
             loops: vec![
                 LoopProgram::Chain(square_steps()).into(),
                 LoopProgram::Circle {
-                    centre: [len(1.0), len(1.0)],
+                    centre: [len(1.0), len(1.0)].into(),
                     radius,
                 }
                 .into(),

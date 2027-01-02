@@ -4115,8 +4115,9 @@ mod tests {
                 .literal_value()
                 .is_some_and(|got| (got - want).abs() < 1e-12)
         };
+        let [x, y] = centre.written_point().expect("written in place");
         assert!(
-            near(&centre[0], 0.05) && near(&centre[1], 0.03) && near(radius, 0.0025),
+            near(x, 0.05) && near(y, 0.03) && near(radius, 0.0025),
             "on the rectangle's centre, a quarter of its height: {:?}",
             loops[1]
         );
@@ -4131,7 +4132,7 @@ mod tests {
     /// while the height and centre keep theirs.
     #[test]
     fn a_rectangle_loop_reopens_as_its_centre_width_and_height() {
-        use pncad::document::{DocEdit, LoopEntry, LoopProgram, SlotId, StepArg};
+        use pncad::document::{DocEdit, LoopEntry, LoopProgram, PointArg, SlotId, StepArg};
 
         let tol = Tol::witness();
         let mut session =
@@ -4253,8 +4254,8 @@ mod tests {
             [
                 StepArg::Width,
                 StepArg::Height,
-                StepArg::CenterX,
-                StepArg::CenterY
+                PointArg::Center.x(),
+                PointArg::Center.y()
             ]
             .map(read),
             [Some(0.04), Some(0.01), Some(0.002), Some(-0.001)],
@@ -4514,7 +4515,7 @@ mod tests {
         pncad::document::SlotId,
     ) {
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, SlotId, StepArg, VarName};
+        use pncad::document::{Dimension, FreeVar, PointArg, SlotId, VarName};
         use pncad::prelude::{EntityKind, ProfileEdgeRef, RoleSeg, StableName};
         use pncad::select::PieceRole;
 
@@ -4589,7 +4590,7 @@ mod tests {
         let driven = SlotId::Profile {
             loop_: 2,
             step: 1,
-            arg: StepArg::TargetX,
+            arg: PointArg::Target.x(),
         };
         for op in [
             SessionOp::DeclareVar {
@@ -4615,7 +4616,7 @@ mod tests {
     /// Red where the new step is written fresh, its end at `w`'s number.
     #[test]
     fn a_changed_verb_keeps_the_variable_a_shared_number_reads() {
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         let tol = Tol::witness();
         let (session, profile, _) = three_loop_plate();
         let mut drafts = Drafts::default();
@@ -4624,7 +4625,7 @@ mod tests {
             .expect("held");
         let end = |edit: &crate::drafts::StepsEdit| -> Vec<_> {
             (edit.loops()[2][1].args().into_iter())
-                .filter(|(arg, _)| matches!(arg, StepArg::TargetX | StepArg::TargetY))
+                .filter(|(arg, _)| [PointArg::Target.x(), PointArg::Target.y()].contains(arg))
                 .collect()
         };
         let was = end(edit);
@@ -5026,10 +5027,10 @@ mod tests {
     #[test]
     fn editing_another_argument_keeps_the_expression() {
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, DocEdit, FreeVar, StepArg, VarName};
+        use pncad::document::{Dimension, DocEdit, FreeVar, PointArg, VarName};
 
         let (mut session, profile) = square_session();
-        let driven = corner(2, StepArg::TargetX);
+        let driven = corner(2, PointArg::Target.x());
         for op in [
             SessionOp::DeclareVar {
                 name: VarName::from_static("w"),
@@ -5068,7 +5069,7 @@ mod tests {
             "the driven argument is still driven"
         );
         assert_eq!(row.source.as_deref(), Some("w"), "by the same expression");
-        let moved = row_of(&session, profile, corner(3, StepArg::TargetY));
+        let moved = row_of(&session, profile, corner(3, PointArg::Target.y()));
         assert_eq!(
             moved
                 .value
@@ -5102,17 +5103,17 @@ mod tests {
     #[test]
     fn the_doors_beside_a_held_formula_judge_the_committed_slot() {
         use crate::session::{RangeTarget, SessionOp};
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
 
         let (mut session, profile) = square_session();
-        let slot = corner(0, StepArg::PointX);
+        let slot = corner(0, PointArg::Point.x());
         let mut drafts = Drafts::default();
         let edit = drafts
             .steps_edit(session.committed_doc(), profile)
             .expect("held");
         edit.write_entry(
             (0, 0),
-            StepArg::PointX,
+            PointArg::Point.x(),
             &crate::drafts::HeldEntry::Text("2 mm * 2".to_owned()),
             session.doc(),
         )
@@ -5188,10 +5189,10 @@ mod tests {
     #[test]
     fn a_moved_kept_argument_keeps_its_slots_unit() {
         use crate::session::SessionOp;
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
 
         let (mut session, profile) = square_session();
-        let slot = corner(1, StepArg::TargetX);
+        let slot = corner(1, PointArg::Target.x());
         let out = session.perform(SessionOp::SetSlotUnit {
             node: profile,
             slots: vec![slot],
@@ -5342,7 +5343,7 @@ mod tests {
     fn the_drawn_outline_follows_what_a_driven_argument_reads() {
         use crate::props::SlotValue;
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, StepArg, VarName};
+        use pncad::document::{Dimension, FreeVar, PointArg, VarName};
 
         let (mut session, profile) = square_session();
         for op in [
@@ -5352,7 +5353,7 @@ mod tests {
             },
             SessionOp::SetSlotExpression {
                 node: profile,
-                slot: corner(2, StepArg::TargetX),
+                slot: corner(2, PointArg::Target.x()),
                 text: "w".to_owned(),
             },
         ] {
@@ -5437,10 +5438,10 @@ mod tests {
     #[test]
     fn a_deleted_driving_variable_leaves_the_other_steps_to_edit() {
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, StepArg, VarName};
+        use pncad::document::{Dimension, FreeVar, PointArg, VarName};
 
         let (mut session, profile) = square_session();
-        let slot = corner(2, StepArg::TargetX);
+        let slot = corner(2, PointArg::Target.x());
         for op in [
             SessionOp::DeclareVar {
                 name: VarName::from_static("w"),
@@ -5696,11 +5697,11 @@ mod tests {
     #[test]
     fn review_6302_unit_door_after_an_edit() {
         use crate::session::SessionOp;
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         let (mut session, profile) = square_session();
         let mut drafts = Drafts::default();
-        let x = corner(1, StepArg::TargetX);
-        let y = corner(1, StepArg::TargetY);
+        let x = corner(1, PointArg::Target.x());
+        let y = corner(1, PointArg::Target.y());
         let m = row_of(&session, profile, x).unit;
         drafts
             .steps_edit(session.committed_doc(), profile)
@@ -5727,8 +5728,8 @@ mod tests {
         eprintln!("review_6302: draft after SetSlotUnit: {kept:?}");
         let (painted, formed) = settle_door(&session, &mut drafts, profile);
         let op = formed.unwrap_or_else(|| panic!("the draft formed nothing: {painted}"));
-        let moved_unit = op_unit_of(&op, 0, 1, StepArg::TargetX);
-        let unmoved_unit = op_unit_of(&op, 0, 1, StepArg::TargetY);
+        let moved_unit = op_unit_of(&op, 0, 1, PointArg::Target.x());
+        let unmoved_unit = op_unit_of(&op, 0, 1, PointArg::Target.y());
         let out = session.perform(op);
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let landed_x = row_of(&session, profile, x).unit;
@@ -5752,7 +5753,7 @@ mod tests {
     /// mm, settled while it is metres (the field shows metres).
     #[test]
     fn review_6302_a_fresh_row_lands_in_the_notation_it_was_made_in() {
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         let (session, profile) = square_session();
         let mut drafts = Drafts::default();
         let mm = Notation {
@@ -5780,10 +5781,10 @@ mod tests {
         let op = formed.expect("the change formed the op");
         eprintln!(
             "review_6302: fresh row made in mm, applied under canonical: {:?}",
-            op_unit_of(&op, 0, 4, StepArg::TargetX)
+            op_unit_of(&op, 0, 4, PointArg::Target.x())
         );
         assert_eq!(
-            op_unit_of(&op, 0, 4, StepArg::TargetX),
+            op_unit_of(&op, 0, 4, PointArg::Target.x()),
             Some(pncad::quantity::MM.def()),
             "a fresh row lands in the unit it was made, and is shown, in"
         );

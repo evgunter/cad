@@ -156,7 +156,7 @@ fn build_doc(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Er
     // and the literal keeps the notation it was authored in.
     let mm = |v: f64| Formula::length_in(v, MM).expect("a length in millimetres");
     let circle = |r_mm: f64| LoopProgram::Circle {
-        centre: [mm(R_MM), Formula::zero(Dimension::Length)],
+        centre: [mm(R_MM), Formula::zero(Dimension::Length)].into(),
         radius: mm(r_mm),
     };
     let empty = Doc::empty_derived("hollow-ring", tol);

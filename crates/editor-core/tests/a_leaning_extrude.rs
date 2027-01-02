@@ -235,7 +235,7 @@ fn disc_slid(doc: ProfileDoc, distance: f64, slide: [Formula; 2]) -> (ProfileDoc
     let disc = Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
-                centre: len2([0.0, 0.0]),
+                centre: len2([0.0, 0.0]).into(),
                 radius: len(0.5),
             }
             .into(),

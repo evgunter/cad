@@ -27,7 +27,7 @@ fn doc(first: ProgramTarget<Formula>) -> (ProfileDoc, RecipeNodeId, RecipeNodeId
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start(len2([0.1, -0.7])),
+                    ProgramStep::Start(len2([0.1, -0.7]).into()),
                     toward(3.0, 0.7),
                     ProgramStep::LineTo(first),
                     toward(-0.3, 1.0),

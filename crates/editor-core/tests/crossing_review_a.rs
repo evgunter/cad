@@ -13,7 +13,7 @@ use geom_core::Tol;
 
 fn arc_to(p: [f64; 2], b: f64) -> ProgramStep<Formula> {
     ProgramStep::ArcTo(ProgramArcData::Bulge {
-        target: ProgramTarget::Point(len2(p)),
+        target: ProgramTarget::Point(len2(p).into()),
         b: scl(b),
     })
 }
@@ -21,7 +21,7 @@ fn arc_to(p: [f64; 2], b: f64) -> ProgramStep<Formula> {
 /// The half disc of radius 5 on `x ≥ 0`.
 fn half_disc() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::Start(len2([0.0, -5.0])),
+        ProgramStep::Start(len2([0.0, -5.0]).into()),
         arc_to([0.0, 5.0], 1.0),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
@@ -35,12 +35,12 @@ fn filleted() -> Vec<ProgramStep<Formula>> {
         dy: scl(dy),
     };
     vec![
-        ProgramStep::Start(len2([-5.0, -5.0])),
+        ProgramStep::Start(len2([-5.0, -5.0]).into()),
         toward(1.0, 0.0),
         ProgramStep::Fillet(len(3.0)),
         toward(0.0, 1.0),
-        ProgramStep::FarEndTo(len2([5.0, 5.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([-5.0, 5.0]))),
+        ProgramStep::FarEndTo(len2([5.0, 5.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-5.0, 5.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
 }

@@ -537,6 +537,8 @@ pub fn axis_said(doc: &Doc<ProfileProgram>, turning: RecipeNodeId) -> Option<Str
                 said
             }
         }
+        // A point is no line, so no revolve reads one as its axis.
+        Pose2Def::Written { .. } => return None,
     })
 }
 
