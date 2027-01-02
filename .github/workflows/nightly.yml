@@ -746,13 +746,12 @@ jobs:
       # Two test binaries that are long to compile and quick to run: 44 of this
       # build's 241 rustc-minutes on 2027-01-02, for tests that take 30 s an eps.
       # At opt 0 they compile in 6 CPU-minutes, and their tests take about twice
-      # as long (work/perf/log.md, 2027-01-02, which has the other candidates).
-      # `app` alone, since its build is the longest and every eps leg waits for
-      # all three. A binary whose tests come to run for minutes belongs at opt 2
-      # again. Through $GITHUB_ENV after rust-cache, for ci.yml's reason; every
-      # cargo step below then agrees and none rebuilds them. The legs keep the
-      # default test stack: these tests pass on it, and a kernel row too deep
-      # for it is to go on failing there.
+      # as long (work/perf/log.md, 2027-01-02). `app` alone, since its build is
+      # the longest and every eps leg waits for all three. Through $GITHUB_ENV
+      # after rust-cache, for ci.yml's reason; every cargo step below then agrees
+      # and none rebuilds them. The legs keep the default test stack, which these
+      # tests pass on at opt 0. One of the two whose tests come to run for
+      # minutes, or overflow here alone, goes back to opt 2.
       - name: two test binaries build at opt-level 0
         if: matrix.shard == 'app'
         run: |
@@ -815,7 +814,7 @@ jobs:
         run: |
           touch "$CAD_OPT0_LOG"
           if ! diff <(tr ' ' '\n' <<< "$CAD_OPT0_ONLY" | sort) <(sed 's/^rewrote //' "$CAD_OPT0_LOG" | sort); then
-            echo "::error::CAD_OPT0_ONLY (<) and the test crates the wrapper built at opt-level 0 (>) differ: a name that is no test crate's source, or one built twice"
+            echo "::error::CAD_OPT0_ONLY (<) and the test crates the wrapper built at opt-level 0 (>) differ: a name that is no test crate's source, one built twice, or a wrapper that did not run"
             exit 1
           fi
       - name: drop the local archive (disk for the steps below)

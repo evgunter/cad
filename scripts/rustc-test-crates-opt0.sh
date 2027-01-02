@@ -55,7 +55,7 @@
 # tests against libraries at the job's own level, and on the stack that job
 # gives them: the nightly's has no RUST_MIN_STACK. CAD_OPT0_LOG gets no `kept`
 # line from a list, and CAD_OPT0_MEMBERS wins where both are set. Cargo does not
-# see this variable either.
+# see this variable, so a changed list needs a clean target directory.
 #
 # CAD_OPT0_MEMBERS=1 builds every workspace member at 0, libraries and
 # profile overrides included, for a job whose tests take seconds and whose
