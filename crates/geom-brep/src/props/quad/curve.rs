@@ -831,25 +831,30 @@ mod tests {
         );
     }
 
-    /// **An arc between two knots a hair apart is read as one off them**: level
-    /// halfway between `v = 0.4` and 5e-14 over it, and from under both to over
-    /// both. What lies below the cell stands still over the hair. Red where it
-    /// is summed through the basis in `y`.
+    /// **An arc between two knots a hair apart is read as one off them**: it
+    /// leans from `v = 0.4` and a third of 5e-14 to two thirds, so that where it
+    /// is in the cell is known to a hundredth of it; and another goes from under
+    /// both knots to over both. What lies below the cell stands still over the
+    /// hair. Red where it is summed through the basis in `y`.
     #[test]
     fn an_arc_between_two_knots_a_hair_apart_is_read_as_one_off_them() {
         let hair = 5e-14;
-        let (ku, kv, control, weights) = bent([1.0, 3.0], &[0.4, 0.4 + hair]);
+        let (ku, kv, mut control, weights) = bent([1.0, 3.0], &[0.4, 0.4 + hair]);
+        // Smooth over the hair, where `bent` takes a step for each knot.
+        for p in &mut control {
+            p[2] = pt(1.0) + pt(0.3) * p[0] * p[1];
+        }
         let net = patch(&ku, &kv, &control, &weights);
         let columns = Columns::of(&net).unwrap();
         let mut panels = 0;
-        let level = line((0.0, 0.4 + hair / 2.0), (1.0, 0.4 + hair / 2.0));
+        let between = line((0.0, 0.4 + hair / 3.0), (1.0, 0.4 + hair / 1.5));
         // In the cell between them, and not on a line beside it.
         let strip = Sups {
             reach: 3.0,
             f: f64::INFINITY,
         };
-        let got = columns.read(&level, strip, &mut panels).unwrap();
-        assert!(got.width() <= 1e-12, "level: {got:?}");
+        let got = columns.read(&between, strip, &mut panels).unwrap();
+        assert!(got.width() <= 1e-12, "between: {got:?}");
         let over = line((0.0, 0.2), (1.0, 0.7));
         let got = columns.along(&over, sups(3.0)).0.unwrap();
         assert!(got.width() <= 1e-11, "over both: {got:?}");
