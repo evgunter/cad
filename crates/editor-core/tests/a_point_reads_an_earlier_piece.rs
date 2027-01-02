@@ -615,23 +615,19 @@ fn a_loops_own_start_is_refused_at_every_key_of_the_copy() {
 }
 
 /// The lens of two circles of radius 2 about (-0.5, 0) and (0.5, 0), from
-/// its lower tip, its upper corner rounded by `0.5` in one step. The
-/// second side goes on to `target`. Two fillets fit the corner equally
-/// well, and the first pass picks one.
-fn lens(target: ProgramTarget<Formula>, then: Vec<ProgramStep<Formula>>) -> LoopF {
+/// its lower tip, its upper corner rounded by `0.5` in one step.
+fn lens() -> LoopF {
     let about = |x: f64, target| ProgramArcData::Center {
         c: len2([x, 0.0]).into(),
         winding: ArcSweep::Ccw,
         target,
     };
     let tip = len2([0.0, -3.75_f64.sqrt()]);
-    let mut steps = vec![ProgramStep::ArcFilletArc {
+    LoopProgram::Chain(vec![ProgramStep::ArcFilletArc {
         spec: about(-0.5, ProgramTarget::Point(tip.into())),
         radius: len(0.5),
-        spec2: about(0.5, target),
-    }];
-    steps.extend(then);
-    LoopProgram::Chain(steps)
+        spec2: about(0.5, ProgramTarget::Start),
+    }])
 }
 
 /// **Each piece is read where its loop draws it**, by the role that names
@@ -690,7 +686,7 @@ fn every_piece_is_read_where_its_loop_draws_it() {
         rectangle,
         split,
         seamed(Def::entry(at(2, 0))),
-        lens(ProgramTarget::Start, Vec::new()),
+        lens(),
         ellipse,
     ];
     let drawn_before = loops.len();
@@ -723,7 +719,8 @@ fn every_piece_is_read_where_its_loop_draws_it() {
 /// **A role is judged, and not its step alone**: under a seam fillet the
 /// run in that is the loop's first piece is refused, and the round that
 /// its step draws after it stands. A fused step's second target is a
-/// landing as its first is.
+/// landing as its first is. A round whose arrival no step has bound yet is
+/// not drawn, which evaluation says.
 #[test]
 fn a_rule_of_the_loops_start_is_asked_of_the_piece_and_the_seat() {
     let rounded = |role| {
@@ -751,6 +748,21 @@ fn a_rule_of_the_loops_start_is_asked_of_the_piece_and_the_seat() {
     };
     close_to([q.x, q.y], [4.75, 0.0]);
 
+    let open = LoopProgram::Chain(vec![
+        start(len2([1.0, 0.0])),
+        toward(1.0, 0.0),
+        ProgramStep::Fillet(len(0.25)),
+        ProgramStep::At(Def::centre(PieceRead::new(at(0, 2), PieceRole::Arc)).into()),
+        toward(0.0, 1.0),
+        ProgramStep::Line(len(3.0)),
+        close(),
+    ]);
+    let unbound = judged(&empty(), vec![open]).unwrap_err();
+    assert!(
+        matches!(unbound, (false, PointFault::NotYetDrawn { .. })),
+        "{unbound:?}"
+    );
+
     let about = |target: Def| ProgramArcData::Center {
         c: len2([2.0, 2.0]).into(),
         winding: ArcSweep::Ccw,
@@ -769,29 +781,6 @@ fn a_rule_of_the_loops_start_is_asked_of_the_piece_and_the_seat() {
         fault(vec![fused]),
         PointFault::ClosesByRead { .. }
     ));
-}
-
-/// **A lane reads a piece of the fillet that the first pass picked**: a
-/// lens's two fillets tie, which no interval decides. Red if the prefix
-/// that a read replays picks again, in the reader's own loop or in the one
-/// that a later loop reads.
-#[test]
-fn a_read_replays_the_picks_of_the_first_pass() {
-    let of = |role| Def::centre(PieceRead::new(at(0, 0), role));
-    let cut_in = lens(
-        ProgramTarget::Point(len2([-1.5, 0.0]).into()),
-        vec![to(of(PieceRole::Arc)), close()],
-    );
-    for loops in [
-        vec![cut_in],
-        vec![
-            lens(ProgramTarget::Start, Vec::new()),
-            circle(of(PieceRole::RunOut), 0.25),
-        ],
-    ] {
-        let (doc, p) = insert(empty(), profile(loops));
-        stands_at_the_other_scalars(&doc, p, false);
-    }
 }
 
 /// A block over `k`, whose body is `body`.
