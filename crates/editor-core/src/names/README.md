@@ -123,9 +123,6 @@ tells apart only what that variable holds.
     does not hear a tool that is moved so that the parts share nothing that
     the name cites
     (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
-    *Not yet* for a face that a split leaves whole and whose edge lies in
-    its plane: in one facing it is named as a piece of itself
-    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through

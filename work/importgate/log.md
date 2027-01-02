@@ -451,3 +451,33 @@ proved to be that branch. Dispatched. Tier: single, full.
   review.
 - **The reds of topo and sweep at 1e-6**: the same 39 on the main before 12424,
   so none is that PR's. The rows that name them are being brought up to date.
+
+## 2027-01-02, 20:40Z — what a rounded file states; five P1 rows closed or in review
+
+- **Merged**: 12472 (the slotted cone), **12479** (a flat spline wall's section,
+  the closed-form rule), **12458** (short steps beside every cone's apex).
+- **In review or fixes**: **12527** (a vertex on two passes of its spline; the two
+  rows on rods of one or nearly one radius), **12540** (upright cuts of a closed
+  spline wall, a level edge that ends on its seam, a vertex beside a fitted knot).
+  Then a rim run there and back.
+- **The design question on rounded files is weighed** and goes to Ev as an `[ev]`
+  PR. Three designers, two rounds; the reports and scripts are on
+  `analysis/design-fork/what-a-rounded-file-states` (it names models, so Ev is not
+  pointed there before answering). What it rests on:
+  - *Prints at small angles.* 26 of 48 files of a flat loft wall drilled at 0.12 to
+    0.3 rad, cut to 7 to 10 digits, refuse at a vertex whose built corner stands
+    1.05 to 4.5 ε_in from its print. Drawn on three surfaces, two of them crossing
+    at θ, prints spread over all the points within ε_in of the three: the corner is
+    past 10 ε_in in 1% at 0.24 rad, 23% at 0.12, 58% at 0.05.
+  - *Corners of four planes.* Wedges stacked on one line, printed to 8 and 7
+    digits: none of ten reads at ε 1e-9. Moved together and least, the planes move
+    at most 2.4e-8 m (ε_in 1e-6) and 3.3e-7 m (1e-5). With the earlier records
+    kept, a plane moves up to 13 m there, and on a cuboctahedron 622 of 1000 file
+    orders ask one plane through four fixed points.
+  - *Pairs.* Of three coaxial records linked in a chain, 4 of 6 file orders refuse
+    by the catalogue's stated rule (by the rule as written, not run in the kernel).
+  - *The cost.* A level face whose corners also hold leaning planes tilts, 2.5 to
+    5 nm in the two drawn at 8 digits. One between upright walls does not.
+- **The brief was wrong in one fact**: it gave the cones' holes as a corner of four.
+  The probable cause is a defect that needs no ruling: a whole loop is cut at the
+  *printed* vertex before its vertex is built (`opened`). It is being traced.
