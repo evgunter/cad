@@ -323,6 +323,9 @@ failure-output = "immediate-final"
 #    1.0 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_cones_opened_seam_is_named_as_the_collars_own
 #   173   s  editor-core::all a_ring_through_a_wall_unites_and_names::a_rings_cap_and_a_block_name_alike_in_both_orders
 #    1.0 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back
+# A keel's rim across a ball's seam, its vertex on the seam (the PR gate's run):
+#    0.66 s  sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face
+#    1.5 s  sweep::all a_rim_vertex_on_a_balls_meridian::a_rims_own_vertex_does_not_change_the_faces_it_divides
 # A donut and a prism that it bulges out of, united in both orders (a 4-core cloud
 # box, opt 0, alone):
 #  141   s  sweep::all a_donut_and_a_prism_unite_in_either_order::a_donut_and_a_prism_unite_in_either_order
@@ -7758,6 +7761,7 @@ not (
   (binary_id(sweep::all) & test(=the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines)) |
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
   (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |
+  (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face) | test(=a_rim_vertex_on_a_balls_meridian::a_rims_own_vertex_does_not_change_the_faces_it_divides))) |
   (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_divides_a_face_with_holes_and_each_goes_to_its_piece) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_parted_second_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_line_divides_a_face_with_holes_and_each_goes_to_its_piece))) |
   (binary_id(sweep::all) & (test(=a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form) | test(=a_curved_keel_on_the_floor_builds_its_slit_form::a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor))) |
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
