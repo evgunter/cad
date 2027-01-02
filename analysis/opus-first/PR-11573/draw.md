@@ -11,3 +11,4 @@ PR 11573, unit `equations-are-solved-along-a-path-from-a-witness-with-a-proof` (
 - Versions served: implementer Opus 5.6, R1 Opus 5.6, R2 Fable 5.2, orchestrator Opus 5.6.
 - Fix pass, 2026-12-26: head f9e0c430f0e; 288,292 tokens, 230 min (as the harness reports them, builds and waits included). Confirming read dispatched on it: a fresh agent with both reports.
 - Confirming read on f9e0c430f0e: APPROVE-WITH-FIXES, three MINORs and a NOTE (`confirming.md`). A second, short fix pass is out.
+- Second fix pass in by 2027-01-02. PR 11573 merged on 2027-01-02 as 735a3a38fad. The experiment had concluded by then, so the unit records no row.
