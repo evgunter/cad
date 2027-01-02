@@ -3833,10 +3833,29 @@ struct Cut<T> {
     laid: bool,
 }
 
-/// Whether two places on the edge are one number, not only one within the
-/// band.
+/// **Whether two places on the edge are one number**, not only one within
+/// the band: the same number, or, where the scalar carries an expression,
+/// one real at every valuation, which the symbolic tier's structural
+/// question answers ([`geom_core::Expression::proves_zero`], ERROR-DESIGN
+/// E12).
+///
+/// The answer chooses how one place is spelled (a breakpoint itself, or the
+/// lesser of two that are one), and where the question proves the two one
+/// real either spelling is that real: the question's licence. Two places
+/// that are one expression reached by two routes are one number at the
+/// nominal and may be a rounding apart once the document's variables move.
+/// Read off their bits alone, the builds at the two valuations would join
+/// them differently, and a margin built on the join would re-value away
+/// from the moved build's
+/// (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+/// Over a box, two equal joints that are one expression are one here too.
 fn one_place<T: Real>(a: T, b: T) -> bool {
-    geom_core::is_exact_zero(a - b)
+    let apart = a - b;
+    geom_core::is_exact_zero(apart)
+        || apart
+            .expression()
+            .and_then(geom_core::Expression::proves_zero)
+            .is_some()
 }
 
 /// The lesser of two places and the greater, each itself where they are one.
