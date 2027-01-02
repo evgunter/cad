@@ -164,6 +164,12 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             }
         }
     }
+    if std::env::var("REVIEW_LOUD").is_ok() {
+        #[allow(clippy::print_stderr)]
+        {
+            eprintln!("changed {changed:?}");
+        }
+    }
     let pad = crate::boxes::sweep_pad(band);
     let mut geometric = None;
     let mut faces: Vec<FaceKey> = staged.face_views().map(|f| f.key()).collect();
@@ -187,9 +193,17 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             // Either shows the pair clear. What the walls swept is one conic's
             // reading, and the loci are read over every loop of both faces, so
             // a plate would be read whole for each of its holes.
-            if stood_apart(staged, moved, [face, beside], band)
-                || crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band)
-            {
+            let loud = std::env::var("REVIEW_LOUD").is_ok();
+            let stood = stood_apart(staged, moved, [face, beside], band);
+            let apart = crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band);
+            if loud {
+                let kind = |f| staged.proven_face(f).expect_described().kind();
+                #[allow(clippy::print_stderr)]
+                {
+                    eprintln!("asked {face:?} {:?}, {beside:?} {:?}: stood {stood}, apart {apart}", kind(face), kind(beside));
+                }
+            }
+            if stood || apart {
                 continue;
             }
             if geometric.is_none() {

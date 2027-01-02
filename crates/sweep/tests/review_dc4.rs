@@ -99,3 +99,94 @@ fn through_a_spline() {
         }
     }
 }
+
+/// The bore's mouth carried wholly past the hole's, so that the two cross behind the wall with
+/// their rims apart.
+#[test]
+#[ignore = "a review probe"]
+fn past_a_spline() {
+    let hole = |q: V| (q[1] - 2.0).hypot(q[2] - 2.0) - 1.0;
+    let round = || rod([-0.5, 2.0, 2.0], [1.0, 0.0, 0.0], 1.0, 6.0);
+    for (what, tool) in [("splines", splined()), ("a cylinder", round())] {
+        let (at, w) = ([3.8, 3.7 + 0.2 * 3.0, 2.0], unit([1.0, -3.0, 0.0]));
+        let body = less(less(boxed([0.0, -2.0, 0.0], [4.0, 6.0, 4.0]), tool.clone()), rod(at, w, 0.2, 8.0));
+        let operand = done(body);
+        let wall = on_plane(&operand, [1.0, 0.0, 0.0], 4.0);
+        let bore = move |q: V| { let p = add(q, at, -1.0); let t = dot(p, w); add(p, w, -t).iter().map(|c| c * c).sum::<f64>().sqrt() - 0.2 + if t < 0.0 { 1e9 } else { 0.0 } };
+        for d in [0.01, 0.7, 1.15, 1.2, 1.3, 1.4] {
+            let mut moved: Body<f64> = { let b: &Body<f64> = &operand; b.clone() };
+            let name = format!("a wall out by {d}, its bore past {what}");
+            println!("{}", match topo::replace_faces_offset(&mut moved, &wall, d, tol(), WorkAllowance::ONE) {
+                Err(e) => short(format!("{name}: {e:?}")),
+                Ok(_) => judge(&name, moved, &|q| -hole(q).min(bore(q)).min(4.0 + d - q[0]), ([3.9, 0.5, 1.6], [4.0 + d + 0.1, 4.0, 2.4])),
+            });
+        }
+        for deg in [-10.0_f64, -30.0, -31.0, -33.0] {
+            let draft = topo::Draft { pull: geom_core::UnitVec3::exact_z(), neutral: topo::NeutralPlane { origin: Point3::new(0.0, 0.0, 0.0), normal: geom_core::UnitVec3::exact_z() }, angle: geom_core::Angle::radians(deg.to_radians()) };
+            println!("a draft by {deg}, its bore past {what}: {}", match topo::draft_faces(&operand, &wall, draft, tol()) { Ok(_) => "SERVED".into(), Err(e) => short(format!("{e:?}")) });
+        }
+    }
+}
+
+/// How the pair of round holes reads by size and lean, and what the engine came to.
+#[test]
+#[ignore = "a review probe"]
+fn past_by_size() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let hits = || [4, 5, 6, 7].map(|i: usize| topo::review_hooks::HITS[i].load(Relaxed));
+    let big: f64 = std::env::var("REVIEW_BIG").ok().and_then(|b| b.parse().ok()).unwrap_or(1.0);
+    for lean in [1.0_f64, 2.0, 3.0, 5.0] {
+        for r in [0.05, 0.1, 0.2, 0.4, 0.8].map(|r| r * big) {
+            let w = unit([1.0, -lean, 0.0]);
+            let half = r * (1.0 + lean * lean).sqrt();
+            let start = big + half * 1.2;
+            let deep = r / lean + 0.1 * big;
+            let at = [4.0 - deep, start + deep * lean, 0.0];
+            let d = (start + big + half * 1.2) / lean;
+            let body = less(less(boxed([0.0, -20.0 * big, -4.0 * big], [4.0, 20.0 * big, 4.0 * big]), rod([-0.5, 0.0, 0.0], [1.0, 0.0, 0.0], big, 40.0)), rod(at, w, r, 60.0 * big));
+            let operand = done(body);
+            let wall = on_plane(&operand, [1.0, 0.0, 0.0], 4.0);
+            let mut moved: Body<f64> = { let b: &Body<f64> = &operand; b.clone() };
+            let was = hits();
+            let said = match topo::replace_faces_offset(&mut moved, &wall, d, tol(), WorkAllowance::ONE) { Err(e) => short(format!("{e:?}")), Ok(_) => if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| done(moved))).is_ok() { "SERVED AND FINISHED".into() } else { "served, unfinished".into() } };
+            let now = hits();
+            println!("lean {lean}, radii {r:.3} and {big}, out {d:.2}: {said}; no facts {}, undecided {} of {}, unfed {}", now[0] - was[0], now[1] - was[1], now[2] - was[2], now[3] - was[3]);
+        }
+    }
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn look() {
+    let (big, lean, r) = (1.0_f64, 3.0_f64, 0.1_f64);
+    let w = unit([1.0, -lean, 0.0]);
+    let half = r * (1.0 + lean * lean).sqrt();
+    let start = big + half * 1.2;
+    let deep = r / lean + 0.1 * big;
+    let at = [4.0 - deep, start + deep * lean, 0.0];
+    let d = (start + big + half * 1.2) / lean;
+    let body = less(less(boxed([0.0, -20.0, -4.0], [4.0, 20.0, 4.0]), rod([-0.5, 0.0, 0.0], [1.0, 0.0, 0.0], big, 40.0)), rod(at, w, r, 60.0));
+    let operand = done(body);
+    let wall = on_plane(&operand, [1.0, 0.0, 0.0], 4.0);
+    let mut moved: Body<f64> = { let b: &Body<f64> = &operand; b.clone() };
+    topo::replace_faces_offset(&mut moved, &wall, d, tol(), WorkAllowance::ONE).unwrap();
+    println!("d {d}, mouth was at y {start}, should be at {}", start - d * lean);
+    for b in [&operand as &Body<f64>, &moved] {
+        for e in b.edge_views() {
+            let Some(c) = e.certified() else { continue };
+            let (t0, t1) = c.params();
+            let p = |t: f64| { let p = c.carrier().eval(t); format!("({:.3} {:.3} {:.3})", p.x, p.y, p.z) };
+            if matches!(c.carrier(), geom::Curve3::Line(_)) { continue; }
+            println!("{:?} {:?} {} {} {}", e.key(), c.carrier().kind(), p(t0), p(0.5 * (t0 + t1)), p(t1));
+        }
+        for (i, (_, f)) in b.faces().enumerate().take(0) { let _ = (i, f); }
+        println!("--");
+    }
+    let b = done(moved);
+    let b: &Body<f64> = &b;
+    for y in [-1.15_f64, -0.9, -0.5, 0.0, 0.5, 0.9, 1.05, 1.2] {
+        let t = (at[1] - y) / lean;
+        let q = [at[0] + t, y, 0.0];
+        println!("on the bore's axis at {q:?}: {:?}", topo::point_in_solid(b, Point3::new(q[0], q[1], q[2]), Band::linear(tol()).unwrap(), tol()));
+    }
+}
