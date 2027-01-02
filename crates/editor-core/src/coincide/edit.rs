@@ -938,6 +938,12 @@ mod tests {
             v_degree: Formula::count(1),
         };
         let (doc, _) = inserted(doc, loft);
+        let import = Node::Import {
+            file: crate::ImportFile::new(&b"no file reads it"[..]),
+            uncertainty: crate::ImportUncertainty::Declared,
+            id: None,
+        };
+        let (doc, _) = inserted(doc, import);
         let declare = DocEdit::DeclareVar {
             name: VarName::from_static("word"),
             def: crate::VarDecl::text("AB"),

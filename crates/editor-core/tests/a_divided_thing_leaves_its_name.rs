@@ -264,12 +264,14 @@ fn a_set_of_an_imported_edge_and_a_flush_one() {
             along_x((1.5, 2.0), 0.0, 1.0),
         ],
     );
-    for name in &names {
+    // The part over the second block alone is named for that block's edge.
+    for name in &names[..2] {
         let [RoleSeg::Merged(set), ..] = name.path.as_slice() else {
             panic!("{name:?}")
         };
-        let cites = |n: &StableName| {
-            matches!(&n.path[0], RoleSeg::From { of, .. } if is_imported(of)) || is_imported(n)
+        let cites = |n: &StableName| match n.path.as_slice() {
+            [RoleSeg::From { of, .. }] => is_imported(of),
+            _ => false,
         };
         assert!(set.iter().any(cites), "{name:?}");
     }
