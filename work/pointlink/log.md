@@ -14,3 +14,12 @@ An orchestrator holds the track. What stands today:
   - `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`. The cause of each scene is traced before anything is built. Tier: single, full, letter M.
 - **`two-boxes-certify-over-a-member-whose-enters-read-has-another-sign` stays behind the P0**, whose change to the same readings its seeds are to be run on.
 - `a-run-between-two-vertices-at-one-point-is-refused` may have no pose left since BORDERS' PR 12180; it is measured again when it opens.
+
+## 2027-01-02 17:35Z — the P0 waits on one head alone
+
+From BOXFINISH's orchestrator:
+
+- **PR 11904 closes unmerged**, so vertex against vertex waits for PR 11970 alone. `arc::common` is on main (checked at a0908562bb8). No record of a shared ray was ever in that PR, so the P0's second part builds its own.
+- **PR 11970 can be stacked on from its next head**, and not from 9077329c3e5, which refuses slanted poses that main builds. The undivided star, `corner_pass::sides_passed` and the arc table did not change.
+- **The scenes of `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it` were lost when a boolean began to divide such a face** (11 of 66 operations gained, 13 lost). PR 11960 builds most of them by leaving the face whole, which is no cure.
+- Two rows come here by a tracker PR of BOXFINISH's.
