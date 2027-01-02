@@ -18,8 +18,7 @@
 //! built, turned about a generic axis, a hundred units out, on non-dyadic
 //! coordinates, mirrored across a generic plane) at both scalars, and is
 //! never read to cross. The lens holds: its torus corners are wedges of
-//! two wall images, read over `u` as one run. The pierced ring holds in
-//! every pose but one (`pierced_holds`):
+//! two wall images, read over `u` as one run. The pierced ring holds too:
 //! its torus is stuck at each reflex corner of a wall image and a
 //! parallel, and the torus's carrier signs the cap's plane there, the
 //! plane's side the spiric's cap image, whose `ψ` against its torus is
@@ -27,14 +26,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::Surface;
 use geom_core::{
     Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
 };
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, taken};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body};
 
 /// The default whole-query budget the document door runs at.
@@ -182,15 +180,6 @@ fn poses<T: Scalar + Real>(body: &AtRestBody<T>) -> Vec<(&'static str, Body<T>)>
     ]
 }
 
-/// The kind of `body`'s surface on face `f`.
-fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
-    match body.face_surface(f) {
-        Ok(Surface::Plane { .. }) => "plane",
-        Ok(Surface::Torus { .. }) => "torus",
-        _ => "other",
-    }
-}
-
 /// **The door's verdict on `body`**, every face against every face.
 fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) -> Embedding {
     let of = topo::geometric(body, tol())
@@ -208,27 +197,7 @@ fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) 
     .verdict
 }
 
-/// **`body` refuses the door on a plane face against the torus**, across
-/// the spiric they share, `Departure`: never embedded, never read to
-/// cross.
-fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
-    let verdict = verdict(what, body);
-    let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
-        panic!("{what}: refuses uncertified: {verdict:?}")
-    };
-    assert_eq!(arm, CertificateArm::Departure, "{what}");
-    let mut kinds = [kind(body, a), kind(body, b)];
-    println!("[torus-wall-corner] {what}: refuses {kinds:?}");
-    kinds.sort_unstable();
-    assert_eq!(
-        kinds,
-        ["plane", "torus"],
-        "{what}: the refused pair is a cap's plane against the torus"
-    );
-}
-
-/// **The pierced ring is embedded, in every pose at both scalars, but
-/// one** ([`pierced_holds`]). Its torus corners are a wall image against
+/// **The pierced ring is embedded, in every pose at both scalars.** Its torus corners are a wall image against
 /// a parallel, reflex on the torus's side, so the torus is stuck there
 /// and the one arm left is its carrier signing the cap's plane, whose
 /// side is the spiric's cap image. Red if that image is read by its
@@ -239,31 +208,14 @@ fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body:
 fn the_pierced_ring_holds_against_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
         let what = format!("the pierced ring {pose} at f64");
-        if pierced_holds("f64", pose) {
-            let v = verdict(&what, &body);
-            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
-        } else {
-            waits_on_the_plane(&what, &body);
-        }
+        let v = verdict(&what, &body);
+        assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
     for (pose, body) in poses(&pierced::<Interval>()) {
         let what = format!("the pierced ring {pose} at Interval");
-        if pierced_holds("Interval", pose) {
-            let v = verdict(&what, &body);
-            assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
-        } else {
-            waits_on_the_plane(&what, &body);
-        }
+        let v = verdict(&what, &body);
+        assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
-}
-
-/// **Where the pierced ring is embedded**: everywhere but turned about
-/// the generic axis at `Interval` at 1e-12, which refuses `Departure` on
-/// a cap's plane against the torus at an exit not traced
-/// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
-fn pierced_holds(scalar: &str, pose: &str) -> bool {
-    let fine = tol().eps() < 1e-9;
-    !(fine && scalar == "Interval" && pose == "turned about a generic axis")
 }
 
 /// **The lens is embedded, in every pose at both scalars.** Its torus

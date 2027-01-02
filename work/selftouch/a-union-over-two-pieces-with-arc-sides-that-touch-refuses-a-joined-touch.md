@@ -4,7 +4,7 @@ kind: issue
 title: A union that joins two pieces of an operand refuses JoinedTouchUnsettled where one of the two has a round side near the other
 status: open
 opened: 2026-12-27
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -22,6 +22,17 @@ refusal's words, and not traced.
 
 The refusal is right as long as the census cannot look. The reader that it lacks is
 `census-cross-solid-curved-pairs-undecidable-on-shell-results` (REACH's, parked).
+
+**Plain unions turn on their order by it** (BORDERS, 2026-12-29, from the runs of PR 11252 on main `8be4fa1db06`).
+Eighteen orders in two sets of drawn unions built on main of 2026-12-26 and refuse since `7c1340ecff5`, which asks the
+question. The other orders of the same parts still build:
+
+- sectors of one rod, 0..100, 80..200 and 150..260 degrees, and a post through them: 6 of 24 orders refuse;
+- the same with 0..100, 100..200 and 150..260 degrees: 6;
+- three quarters of an extruded rod and a post: 6.
+
+An order that brings the parts together before the post never holds two pieces, and so is never asked. So the priority
+is P1 from here on.
 
 ## Done when
 

@@ -115,10 +115,11 @@
 //! canonical form is invariant under input traversal order of every
 //! loop (under test — D9-load-bearing, since recipes replay this) and
 //! keeps each loop's authored start. It is **not** invariant under
-//! reordering the input's loop list: the outer is hoisted first, but
-//! holes keep their discovery (input) order — a D9 recipe replays the
-//! loop order it recorded, so reordering loops is a *different*
-//! recipe, deliberately.
+//! reordering the input's loop list: each region's outer loop comes
+//! before its holes, but regions and holes keep their input order — a
+//! D9 recipe replays the loop order it recorded, so reordering loops is
+//! a *different* recipe, deliberately. What the regions are does not
+//! depend on the order ([`CanonicalStructure::regions`]).
 //!
 //! **An arc's radius is bounded; where a profile lies is not (D4 ¶4).** An
 //! arc whose radius, or longer semi-axis, is past what the kernel reads at the
@@ -169,6 +170,10 @@ mod seg_reach_fuzz;
 extern crate self as profile;
 #[cfg(test)]
 mod plane_differential;
+// Joints over a box as the plane reader has them, in a module of its own for the
+// same reason.
+#[cfg(test)]
+mod boxed_joint_fuzz;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]
@@ -229,7 +234,7 @@ pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,
     LoopCanonical, Piece, PieceRole, ProfileStructure, RECTANGLE_PIECES, RadiusEmission,
-    RadiusRole, ReplayStructure, RoleList, SegmentShape, StepSpan, StructureRefusal,
+    RadiusRole, RegionLoops, ReplayStructure, RoleList, SegmentShape, StepSpan, StructureRefusal,
     StructureRefusalKind, carrier_pieces,
 };
 pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
@@ -239,7 +244,7 @@ pub use validate::{
     ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EllipseCheck,
     EscalationSite, FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason,
     OverrunLegs, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
-    ValidatedSegment, ValueNotAPoint,
+    ValidatedRegion, ValidatedSegment, ValueNotAPoint,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed

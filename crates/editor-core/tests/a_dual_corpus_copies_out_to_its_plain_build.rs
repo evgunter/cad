@@ -34,10 +34,6 @@ use crate::corpus;
 use editor_core::{BooleanValue, Evaluation, Framed, NodeStanding, SplitSide, Stand, ValuePayload};
 use geom_core::{Dual64, Tol};
 
-/// The fields a copy derives again rather than carry
-/// (`topo::copy_out::stored_differences`' names).
-const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
-
 /// The node bodies the corpus builds at both scalars, counted when this
 /// row was written (the 33 corpus documents; the 5735 bodies of the
 /// unit's measurement were every dual test row's, a wider set).
@@ -104,7 +100,7 @@ fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) ->
                 "{name} {id:?}/{slot}: certificates included, the dual copy is not the plain body's own copy: {differ:?}"
             );
             // The same by `Debug`, which does not walk the map under test
-            // (an edge's `Debug` leaves out its reading and locus, which
+            // (an edge's `Debug` leaves out its reading, locus and contact, which
             // the typed comparison above holds).
             assert!(
                 format!("{copy:?}") == format!("{own:?}"),
@@ -112,7 +108,7 @@ fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) ->
             );
             let carried: Vec<_> = topo::copy_out::stored_differences(&own, p.body())
                 .into_iter()
-                .filter(|d| !CERTIFICATE_KIND.iter().any(|kind| d.ends_with(kind)))
+                .filter(|d| !topo::copy_out::is_derived_again(d))
                 .collect();
             assert!(
                 carried.is_empty(),

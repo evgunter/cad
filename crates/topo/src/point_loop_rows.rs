@@ -413,8 +413,7 @@ fn outlined() -> Vec<Outlined> {
     // A quarter of the torus's outer side, a rectangle in its chart, whose
     // cover is short of its carrier's through its chart window.
     let quarter = [(0.0, -0.8), (1.5, -0.8), (1.5, 0.8), (0.0, 0.8)];
-    let (mut body, face) =
-        crate::boolean::section_cert::section_cert_rows::torus_sheet((2.0, 0.5), &quarter);
+    let (mut body, face) = crate::sheet_fixtures::torus_sheet((2.0, 0.5), &quarter);
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     let on = |u: f64, t: f64| {
         let rho = 2.0 + 0.5 * t.cos();

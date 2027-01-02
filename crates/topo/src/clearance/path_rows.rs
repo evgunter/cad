@@ -223,29 +223,53 @@ fn a_path_that_may_bow_to_the_trim_or_crosses_a_stop_is_not_in_the_face() {
     assert!(!runs(&pierced, through[0], through[1]), "through a vertex");
 }
 
-/// **A path stays on one nappe of a cone**: heads down a ruling of a cone's
-/// cap, as built and a hundred-millionth off it, through an apex that no
-/// vertex of the face marks (tier 3 refuses such a body: it is where the
-/// apex is no stop). Each ends at the level past the apex, the cap's nearest
-/// point from there on, and not on the other nappe, which is the carrier's
-/// and not the face's. Red where a path may cross from one nappe to the
-/// other: the heads take all they are asked, 0.4 past the apex.
+/// **A path stays on one nappe of a cone, wherever the cone is held**: heads
+/// down a ruling of a cone's cap, as built and a hundred-millionth off it,
+/// through an apex that no vertex of the face marks (tier 3 refuses such a
+/// body: it is where the apex is no stop). Each ends at the level past the
+/// apex, the cap's nearest point from there on, and not on the other nappe,
+/// which is the carrier's and not the face's. A head that stays short of the
+/// apex runs its length.
+///
+/// The cone is held at its apex, and at circles on both of its nappes, each
+/// within the heads' reach and past it. Red where a path may cross from one
+/// nappe to the other: the heads take all they are asked, 0.4 past the apex.
+/// Red too where a nappe is read as the sign of `v`: from a circle past the
+/// reach they take all, and from one within it the short head is refused.
 #[test]
 fn a_head_through_an_apex_stays_on_the_faces_nappe() {
-    let (body, face) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    use crate::test_support_fixtures::{cone_cap, cone_cap_held};
     let level = head_level(band());
     let along = Vec3::new(0.5f64.sin(), 0.0, 0.5f64.cos());
-    for (slant, tilt) in [(0.5, 0.0), (0.5, 1e-8), (0.1, 0.0)] {
-        let from = Point3::origin() + along * slant;
-        let to = Point3::origin() - along * 0.4 + Vec3::unit_y() * tilt;
-        let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [to.x, to.y, to.z]);
-        let span = (0.0, super::place_mid(length));
-        let got = crate::clearance::head_on(&body, face, &line, span, band())
-            .unwrap()
-            .reached;
+    for held in [0.0, 0.2, 0.8, -0.2, -0.8] {
+        let (body, face) = if held == 0.0 {
+            cone_cap(0.5, 1.0, Tol::witness())
+        } else {
+            cone_cap_held(0.5, 1.0, held, Tol::witness())
+        };
+        let reached = |from: Point3<f64>, to: Point3<f64>| {
+            let (line, (_, length)) = exact_segment([from.x, from.y, from.z], [to.x, to.y, to.z]);
+            let span = (0.0, super::place_mid(length));
+            crate::clearance::head_on(&body, face, &line, span, band())
+                .unwrap()
+                .reached
+        };
+        for (slant, tilt) in [(0.5, 0.0), (0.5, 1e-8), (0.1, 0.0)] {
+            let from = Point3::origin() + along * slant;
+            let to = Point3::origin() - along * 0.4 + Vec3::unit_y() * tilt;
+            let got = reached(from, to);
+            assert!(
+                (0.999 * slant..=slant + 1.001 * level).contains(&got),
+                "held at {held}, from the slant {slant}, {tilt:e} off: {got:e}"
+            );
+        }
+        let short = reached(
+            Point3::origin() + along * 0.5,
+            Point3::origin() + along * 0.05,
+        );
         assert!(
-            (0.999 * slant..=slant + 1.001 * level).contains(&got),
-            "from the slant {slant}, {tilt:e} off: {got:e}"
+            (short - 0.45).abs() <= level,
+            "held at {held}, short of the apex: {short:e}"
         );
     }
 }

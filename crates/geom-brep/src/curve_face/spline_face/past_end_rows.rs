@@ -2,9 +2,9 @@
 //! domain edge: an arc in the plane `x = 1`, which holds the edge `u = 1`
 //! of the flat unit patch, crossing that edge transversally at `θ = π/2`.
 //! The walk reads the carrier [`super::END_REACH`] escalation lengths
-//! past each end, so at a coarse band the crossing sits inside the
-//! window of a span that ends short of it. The offsets scale with the
-//! run's band.
+//! past an end that may be on the chart, and nothing past one that stands
+//! off it, so a span that ends short of the crossing never reads it. The
+//! offsets scale with the run's band.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -113,27 +113,64 @@ fn regression_a_crossing_within_the_band_of_the_end_stays_the_ends() {
     );
 }
 
-/// **A regression record: a crossing nearer the end than the floor still
-/// refuses.** On a span long enough that a box at the floor round the
-/// crossing reaches back over the end, the box straddles the end and
-/// the walk refuses as it does for any box it cannot read. A straddling
-/// box never reaches the band decision, and its carrier enclosure holds
-/// the end's point, so no change to that decision can turn this row
-/// red; [`a_box_past_an_end_settles_only_past_the_band_of_that_ends_point`]
-/// is the row that reads it.
+/// **A crossing nearer the end than the floor is not the span's either.**
+/// The span is long enough that a box at the walk's floor round the
+/// crossing would reach back over the end, and the crossing is on the
+/// chart's edge, where no box isolates it. An end past the band of the
+/// chart is where the walk stops, so it reads no such box, at either end;
+/// one within the band is read past, and refuses.
+///
+/// Red against: the carrier read past every end that no sector holds.
 #[test]
-fn regression_a_crossing_within_a_floor_box_of_the_end_still_refuses() {
-    let gap = 4.0 * band().escalate();
-    let got = crate::NurbsLane::<f64>::certified().chart_meetings(
-        &arc(),
-        short_of_the_crossing(gap, R),
-        &flat(),
-        band(),
-    );
+fn a_crossing_just_past_an_end_off_the_chart_is_not_read() {
+    let read =
+        |span| crate::NurbsLane::<f64>::certified().chart_meetings(&arc(), span, &flat(), band());
+    let (zero, escalate) = (band().zero(), band().escalate());
+    for gap in [1.1 * escalate, 4.0 * escalate, 1e3 * zero] {
+        let short = short_of_the_crossing(gap, R);
+        let past = (PI - short.1, PI - short.0);
+        for (what, span) in [("short of it", short), ("from past it", past)] {
+            let got = read(span);
+            assert!(
+                matches!(&got, Ok(found) if found.is_empty()),
+                "{gap:e} m {what}: {got:?}"
+            );
+        }
+    }
+    let got = read(short_of_the_crossing(2.0 * zero, R));
     assert!(
         matches!(got, Err(SplineFaceRefusal::Unsettled(Unsettled::Floor))),
-        "{gap:e} m short of the crossing: {got:?}"
+        "in the band of the crossing: {got:?}"
     );
+}
+
+/// **A crossing just inside an end that stands off the chart is found**,
+/// with nothing read past that end to isolate it by: the arc moved to the
+/// patch's middle, the span ending, or starting, a little past the crossing.
+#[test]
+fn a_crossing_just_inside_an_end_off_the_chart_is_the_spans() {
+    let middle = Curve3::circle(
+        Point3::new(0.5, 0.5, 0.0),
+        Vec3::unit_x(),
+        geom_core::Size::fixture(R),
+        -Vec3::unit_z(),
+    );
+    for gap in [
+        1.1 * band().escalate(),
+        1e2 * band().zero(),
+        1e3 * band().zero(),
+    ] {
+        let past = FRAC_PI_2 + gap / R;
+        for span in [(past - 1.0, past), (PI - past, PI - past + 1.0)] {
+            let got = crate::NurbsLane::<f64>::certified()
+                .chart_meetings(&middle, span, &flat(), band())
+                .unwrap_or_else(|e| panic!("{gap:e} m, {span:?}: {e:?}"));
+            let [one] = got.as_slice() else {
+                panic!("{gap:e} m, {span:?}: {got:?}");
+            };
+            assert!((one.t - FRAC_PI_2).abs() * R <= band().zero(), "{one:?}");
+        }
+    }
 }
 
 /// **The crossing is read by the span that holds it**: the boundary pass

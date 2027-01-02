@@ -97,7 +97,7 @@ fn route_inventory() {
         (Cylinder, Torus, Rung::General, true),
         (Cylinder, Nurbs, Rung::General, false),
         // The ℝ³ implicit-pair march from the ruling sweep's witnesses
-        // (`ssi::cone_ruled_ssi`); a node's arcs are classified only.
+        // (`PairSection::carry`); a node's arcs are classified only.
         (Cone, Cone, Rung::General, true),
         (Cone, Sphere, Rung::General, true),
         // The ℝ³ implicit-pair march past the pose's apex and gap
@@ -1047,13 +1047,11 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
         // The SSI refuses the SAME pose toward C7 — one adjudication,
         // two doors that agree. Pinned to the tangency door exactly,
         // with its payload, the pose's own reach, decided zero.
-        let domain = geom_brep::ssi::SsiDomain {
-            center: centre,
-            half_extent: 1.5,
+        let scale = geom_brep::ssi::SsiScale {
             extent: 2.0,
             floor_scale: 1.0,
         };
-        let err = geom_brep::ssi::cylinder_sphere_ssi(&cyl, &sph, domain, band())
+        let err = geom_brep::ssi::cylinder_sphere_ssi(&cyl, &sph, scale, band())
             .expect_err("the marcher must refuse a tangency");
         let geom_brep::ssi::SsiError::PairTangent {
             pair: geom_brep::ssi::TangentPair::CylinderSphere,

@@ -5,30 +5,23 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use step_export::{StepOptions, step_string};
-use step_import::{StepImport, import_step};
-use sweep::test_support::slanted_hole::{drilled_at_a_slant, drilled_at_a_slant_volume};
+use sweep::test_support::slanted_hole::SlantedHole;
 
 use crate::common;
 
-/// [`drilled_at_a_slant`] written out, read back and shelled by `t`, against the
+/// [`SlantedHole::crossing`] written out, read back and shelled by `t`, against the
 /// wall's closed volume.
 fn read_back_shells(degrees: f64, hole: f64, t: f64) {
     let tol = Tol::witness();
     let name = format!("{degrees} degrees, a hole of {hole}, by {t}");
-    let body = drilled_at_a_slant(degrees, hole, (0.0, 0.0), tol);
-    let text = step_string(&body, &StepOptions::default(), tol)
-        .unwrap_or_else(|e| panic!("{name}: export: {e:?}"));
-    let back = match import_step(&text, &common::own_import_options(), tol) {
-        Ok(StepImport::Solid { body, .. }) => body,
-        Ok(other) => panic!("{name}: imported as no solid: {other:?}"),
-        Err(e) => panic!("{name}: import: {}", e.render()),
-    };
+    let drilled = SlantedHole::crossing(degrees, hole, (0.0, 0.0));
+    let body = drilled.body(tol);
+    let back = common::read_back(&name, &body);
     let shelled = topo::shell(&back, t, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{name}: shell: {e}"));
     topo::validate_geometric(&shelled.body, tol)
         .unwrap_or_else(|e| panic!("{name}: tier 3 refuses it: {e:?}"));
-    let of = |inset| drilled_at_a_slant_volume(degrees, hole, inset);
+    let of = |inset| drilled.volume(inset);
     let want = of(0.0) - of(t);
     let got = shelled
         .body

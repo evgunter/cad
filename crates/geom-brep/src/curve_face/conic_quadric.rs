@@ -1,5 +1,5 @@
 //! **The conic × quadric root door**: the certified crossings of a
-//! CIRCLE or ELLIPSE carrier with a sphere, a cylinder wall or a cone. It
+//! CIRCLE or ELLIPSE carrier with a sphere, a spheroid, a cylinder wall or a cone. It
 //! reads the residual as the polynomial along the conic from its one home
 //! and hands it to
 //! one of the shared root cores ([`super::circle_roots`]), whose answer
@@ -112,6 +112,20 @@
 //!
 //! The roots are the double cone's. Which of them a cone FACE holds — the
 //! nappe it lies on, then its trim — is the caller's question.
+//!
+//! # Against a spheroid
+//!
+//! [`geom::ToSphere`] maps a spheroid onto the sphere of its lesser radius
+//! and the conic onto one run at its own parameter, so the residual is that
+//! sphere's of the image, of degree two ([`crate::conic_spheroid_form`]),
+//! and the arms are a sphere's. The map draws points together, so as on a
+//! cone the form is at most the distance: a definite sign is the distance's
+//! and a clear margin is a lower bound on it. It may fall short by the ratio
+//! of the radii, the form's floor, so a carrier read on the image is on the
+//! spheroid, and an extreme of the form is a graze of it, once it reads so
+//! through the floor too (`EdgeFacePose::ConeOnSurface`,
+//! `EdgeFacePose::ConeGraze`). The walk is a sphere's of the image
+//! ([`crate::conic_distance`]).
 //!
 //! # Through the apex
 //!
@@ -243,7 +257,7 @@ const LADDER_ROWS: HalfAngleRows<crate::curve_face::conic_quadric::ConicQuadricR
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
 pub(super) const DESYNC: &str = "the conic × quadric door was handed a carrier that is not a \
-     circle or an ellipse or a surface that is not a sphere, a cylinder or a cone";
+     circle or an ellipse or a surface that is not a sphere, a spheroid, a cylinder or a cone";
 
 /// **Why `conic_quadric_roots` (the door rows' reader) refused**: the surface's arm and the
 /// classifying sign it read in the band's escalation gap, or a kernel
@@ -483,7 +497,7 @@ pub(super) struct QuadricLadder<T: Decide> {
 }
 
 /// [`QuadricLadder`] for `conic` against `surface` over `[t0, t1]`, or
-/// `None` when `surface` is neither a sphere nor a cylinder.
+/// `None` when `surface` is no sphere, spheroid or cylinder.
 pub(super) fn quadric_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
@@ -495,6 +509,9 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             crate::conic_cylinder_form(conic, geom::Line { origin, dir: axis }, radius.get())
+        }
+        geom::Surface::Spheroid { frame, radii } => {
+            crate::conic_spheroid_form(conic, (frame.origin(), frame.axis_unit()), radii)
         }
         _ => return None,
     };

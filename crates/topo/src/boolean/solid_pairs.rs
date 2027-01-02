@@ -83,7 +83,7 @@ pub(super) struct SolidPairs<'b, T: AtRestPolicy> {
     /// In the body's order.
     pub(super) solids: Vec<SolidKey>,
     separation: crate::SolidSeparation<'b, T>,
-    records: OperandRecords,
+    pub(super) records: OperandRecords,
     /// The pairs the at-rest census does not clear, each with whether it
     /// decides that the two overlap; read once, when first asked, and every
     /// pair that rests on it leaves what it decided ([`Kept`]).
@@ -173,15 +173,12 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
             .is_some_and(|(x, y)| !x.overlaps(&y))
     }
 
-    /// How the solids at `i` and `j` stand to each other.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::part`].
-    pub(super) fn read(&self, [i, j]: [usize; 2]) -> Result<PairStands, BooleanError> {
+    /// How the solids at `i` and `j` stand to each other, by what is read of
+    /// the two at rest; `None` where that leaves it to their own meet.
+    pub(super) fn at_rest(&self, [i, j]: [usize; 2]) -> Option<PairStands> {
         let pair = [self.solids[i], self.solids[j]];
         if self.separation.certify(pair[0], pair[1]).is_ok() {
-            return Ok(PairStands::Apart);
+            return Some(PairStands::Apart);
         }
         let mut of_the_pair = self
             .census()
@@ -190,13 +187,23 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
             .map(|&(_, overlap)| overlap)
             .peekable();
         if of_the_pair.peek().is_none() {
-            return Ok(PairStands::Touching);
+            return Some(PairStands::Touching);
         }
         if of_the_pair.any(|overlap| overlap) {
-            return Ok(PairStands::Overlapping);
+            return Some(PairStands::Overlapping);
         }
-        if self.separation.part_no_deeper(pair[0], pair[1]) {
-            return Ok(PairStands::Touching);
+        let touching = self.separation.part_no_deeper(pair[0], pair[1]);
+        touching.then_some(PairStands::Touching)
+    }
+
+    /// How the solids at `i` and `j` stand to each other.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::part`].
+    pub(super) fn read(&self, [i, j]: [usize; 2]) -> Result<PairStands, BooleanError> {
+        if let Some(stands) = self.at_rest([i, j]) {
+            return Ok(stands);
         }
         let (p, records_a) = self.part(&[i])?;
         let (q, records_b) = self.part(&[j])?;
@@ -237,7 +244,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
 
     /// **Whether the union of the two solids `pair`, each an operand, ends
     /// without a refusal and records no meeting**
-    /// ([`super::nary::judged_read`]). The census of a finished body reads two
+    /// ([`super::nary::meet_nowhere`]). The census of a finished body reads two
     /// curved faces of two solids no further than their boxes, and a Boolean
     /// reads each face of one operand against the other's. `false` says
     /// nothing: a run that refuses leaves the pair as open as it was.
@@ -259,9 +266,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
         let union = BooleanOp::Union;
         let run = boolean_op_given::<T>(union, &p, &q, &inputs, None, self.strategy, self.tol);
         Ok(match run {
-            Ok(BooleanResult::Body(out)) => {
-                super::nary::judged_read(union, &out) == geom_core::k_stats::CandidateRead::Clear
-            }
+            Ok(BooleanResult::Body(out)) => super::nary::meet_nowhere(union, &out),
             Ok(BooleanResult::Empty) | Err(_) => false,
         })
     }
@@ -393,6 +398,11 @@ impl Links {
     /// `n` places, each a group of its own.
     pub(super) fn new(n: usize) -> Self {
         Self((0..n).collect())
+    }
+
+    /// How many places it holds.
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
     }
 
     /// The least place of `k`'s group.
