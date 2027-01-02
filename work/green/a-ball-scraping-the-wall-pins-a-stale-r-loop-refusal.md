@@ -38,3 +38,5 @@ The row's doc rests on
 The op now builds the right body, so that premise has moved. Re-pin the
 row at the closed form in every op and pose it reads (it may be
 re-pointed rather than kept), and re-read the LATHE row against it.
+
+2027-01-02: the union gives a body at ε 1e-6 too, on main `00023a7daf5` and on `f4e1aa9ab2c`. Its volume was not read there.

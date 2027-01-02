@@ -67,3 +67,8 @@ lengthened by the foot's reach along the section ellipse (`Foot::gap_reading`),
 as the section above suspected, and that reach is wider than the band. It does
 not shrink with psi. The refusal says to move the parts, and the parts meet
 plainly. The reading is shared, so other poses will meet it.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, the first refusal, at β = 79.9°, is on `geom::CarrierRead::Gap`
+(`[0, 4.8e-11]`), and no longer on the straddle.

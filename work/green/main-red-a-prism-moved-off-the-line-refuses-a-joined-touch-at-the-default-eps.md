@@ -30,3 +30,7 @@ of 2026-12-29 at `ea04d4236` does not list it, so it is from that day.
 ## Done
 
 When the row is green at the default ε.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+Red at 1.37e-12 in the same words, on main `00023a7daf5` and on `f4e1aa9ab2c`, the main before PR 12424.

@@ -33,3 +33,5 @@ in the slow set, so no PR's gate runs them.
 **What done is.** Both pass, and a mutant of each (a raw read in another
 production function; a production call of one of the routines) still turns
 it red.
+
+2027-01-02, main `00023a7daf5`: the edge-view scan names a second reader, `crates/sweep/src/blend/cut_parts.rs:114` (`shape`, by `get_curve_geom(`).

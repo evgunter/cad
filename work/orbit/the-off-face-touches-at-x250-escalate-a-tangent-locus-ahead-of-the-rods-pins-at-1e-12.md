@@ -66,3 +66,12 @@ order, so the brick built first and the rod was not reached.
 `assert_every_op` puts its label in the checks on a built body, and not in the
 refusal: `built` (`extent_scan_off_face_tangency.rs`) panics with the op alone.
 Next step for the label: hand it to `built`. The whole-row pin still stands.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, the brick and the ball at ×250 build every op in both orders
+and hold their closed forms, so the whole-row pin on `SphereGap` is stale. The row now
+reaches the rod and is red there: `donut ×2.5e2, rod Union A·B: built across a tangency
+on both faces`, where `ROD_SCAN_STOPS` wants a refusal at the extent scan
+(`work/orbit/a-rod-touching-a-big-donut-off-its-face-stops-at-the-extent-scan-at-1e-12.md`).
+That body's volume is not read there, nor are the rod's other five ops.

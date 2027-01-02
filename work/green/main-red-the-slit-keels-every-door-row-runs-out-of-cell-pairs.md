@@ -137,3 +137,7 @@ three. (SCALAR)
 On main at `bc19e36a7bc`, all three are red in the words above: two a `Sliver` at `SelfGap` over a
 length of 0 to 1.1e-8 near a shared edge, and `the_slit_reads_crossing_its_floor_at_interval` the
 cell-pair budget. So the title's cause is one row's now.
+
+## The same at ε 1e-6 (2027-01-02)
+
+On main `00023a7daf5` and `f4e1aa9ab2c` the three read at 1e-6 as they do at the default ε: two the `Sliver` at `SelfGap`, over a length of 0 to 1.1e-5, and the interval row the cell-pair budget.

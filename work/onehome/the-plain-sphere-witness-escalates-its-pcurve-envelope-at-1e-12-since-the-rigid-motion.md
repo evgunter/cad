@@ -74,3 +74,9 @@ no longer stops any op: `PLAIN_ENVELOPE` was already stale on main
 which escalates its crossed seam's end residual at the crossing's insertion
 (`EndpointEnd`, `[0, 2.139e-12]`), on main as on the branch. The test pins
 that one stop (`SEAM_END`). What is left here is that residual's width.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `b ∖ a` answers at `Interval` too, so the `SEAM_END` pin is
+stale and the test is red. The pin is read ahead of the volume, so the result's volume
+is not checked. If it holds with the pin off, this row can close.

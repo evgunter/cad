@@ -45,3 +45,8 @@ at `opt-level = 2` is a row whose expectation depends on the build's
 optimization, which is its own finding.
 
 2026-12-24 (tracker clean-up): two rows are left, `ellipse_torus::a_torus_crossing_the_rim_builds_every_op` and the standoff split. The two `cert5` rows were re-stated by `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps.md` (closed 2026-12-15), and `walked_and_lifted…` was fixed on 2026-12-04.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, the standoff split is red here too: its pads sum to 1.66e-8,
+past 5.48e-10.

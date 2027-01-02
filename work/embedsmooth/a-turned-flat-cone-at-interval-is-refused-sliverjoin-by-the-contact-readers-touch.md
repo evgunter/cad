@@ -45,3 +45,8 @@ is about a hundred times the true sine, so the width is the turned
 `Interval` reading's, not the geometry's. Not traced to the line that
 widens it.
 
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_flat_cone_on_its_base_holds_in_every_pose`, at `k = 100`, is
+red: a cone is refused `SliverJoin` at `Interval`, its touch over `[0, 5.5e-6]`. So
+`k = 95`, measured at 1e-9, is not enough at this ε.

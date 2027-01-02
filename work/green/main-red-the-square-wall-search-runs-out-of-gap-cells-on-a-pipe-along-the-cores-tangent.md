@@ -47,3 +47,9 @@ The test is green at that seed.
 code): the same family runs out of the same 16384 gap cells at
 `CAD_FUZZ_SEED=0xf758df92580fe65a CAD_FUZZ_EFFORT=1`, 20 s. Its reviewer met the
 test red at `0x8846baf9112c59ab`, not read further.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+Two seeds more, effort 1, each on a pipe along the core's tangent and the same on main `00023a7daf5` and
+on `f4e1aa9ab2c`, the main before PR 12424: `0x897e4271fc54dbba` (1e-9, 1e-6 and 1.37e-12) and `0x525bc3fc70c4ca20` (1e-9 and
+1.37e-12, green at 1e-6).

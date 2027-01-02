@@ -60,3 +60,17 @@ The last column is the nightly of 2026-12-22 (run 50980679397, `3787c9bca9`). "N
 
 **What done is.** Each row green, or pinned at a reading shown right, with a row on the program whose merge moved it.
 - 2026-12-25 (SECTARMS, PR 10478): two more poses of `planes_nearly_along_the_axis_through_a_seam_vertex_split` read the same `Finish EdgeJoin` with that PR, θ 1e-4 for (1, 0) with c 50 and for (-1, 1) with c -50. Main refused them earlier, at a cut of the star's own, and its table pinned that.
+
+- 2027-01-02, ε 1e-6, main `00023a7daf5` and `f4e1aa9ab2c` alike: `a_curved_pair_parting_beside_a_shared_arc::the_difference_holds_in_every_pose_at_f64` is red too, with the `SectionArcTangent` of its interval twin in the table, and no open row named it.
+- The same runs: `a_far_stated_planes_section_reading_is_the_stored_planes` stops otherwise than the table says, at ψ 1e-5, L 100: `CrossingEscalated`, `AxisParallel` in band, margin 9.9999999998e-6 (`geom_brep::EdgeFacePose::PlaneRun`).
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424:
+
+- `review_5956_r2_probes::r2_pit_secants` is red, which no open row says: the 30°
+  pit lands 56 of 63 normals, under the floor of 93%. The seven at γ 1.5707 refuse
+  `Join(SectionUnresolved)`, on an edge end 2.9e-12 to 3.4e-12 off.
+  `r2_cone_on_a_cylinder` in the table above, with the same count, passes.
+- `a_carried_region_at_the_certified_scalar_holds_its_volume` still stops on
+  `SeamUnspanned`, its touch now over `[0, 1.370022e-12]`, just past the band's zero.

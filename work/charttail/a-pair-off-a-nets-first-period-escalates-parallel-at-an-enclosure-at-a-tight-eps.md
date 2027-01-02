@@ -47,3 +47,11 @@ Closing this row does not let `slab_or_drawn`'s fallback to the reading as drawn
 The seam fuzzer met it through the wall's slab, which is drawn longer than the wall. That was `chart_region::seam_fuzz::on_a_net_closed_in_u` at `CAD_FUZZ_SEED=0x93836e512625291a CAD_FUZZ_EFFORT=200`: A on cells `[(33, 43), (47, 6)]`, hairs `[(-1, 0), (-1, 0)]`, and B the whole wall on `[(0, 64), (49, 11)]`, hairs `[(0, 1), (-1, 0)]`, at `Interval` and ε 1e-12. The slab escalated `Parallel` (±1.06e-12) where the pair as drawn answers. `slab_or_drawn` reads the pair as drawn where the slab refuses, so that pair answers. It is pinned as `chart_region::seam_fuzz::a_pair_whose_slab_escalates_on_a_net_is_read_as_drawn`.
 
 `a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps` (slow set) accepts a refusal on a net at `Interval` past ε default for this reason, and names this row.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps`
+is red: a net closed both ways, to the seam, escalates `Parallel` at `Interval`, ±1.79e-12.
+It is the refusal that the test allows a net past its first ε (`net && k > 0`), and at this
+run the first ε is itself the least. The allowance would have to ask how tight ε is, and
+not where it stands in the list.

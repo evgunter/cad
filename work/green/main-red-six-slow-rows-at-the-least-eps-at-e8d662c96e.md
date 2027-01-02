@@ -34,3 +34,14 @@ Not run on main: the file's two narrow-cone rows, which on the unit's head had e
 ## Reproduce
 
 `CAD_TOLERANCE_EPS=$(cat .config/least-eps) cargo nextest run --cargo-profile release -p sweep --ignore-default-filter --no-fail-fast -E 'test(a_rod_crossing_a_cones_side) or test(a_seam_near_a_node_answers_alike)'`
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_rod_crossing_a_cones_side_builds_in_every_order`
+and `a_rod_turned_in_the_tangent_plane_builds_in_every_order` stop earlier and
+on a defect, at their first boolean, `K first, ∪` (the rod along z; the rod at 0.6):
+`JoinDesync { what: "a marched arc's end names another ray than its tube's last box's sector" }`.
+Two siblings in the file are pinned on the same words
+(`work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md`,
+`work/sect/the-rod-by-a-cones-base-rim-desyncs-its-join-at-the-least-eps-since-fitted-spans.md`).
+Not traced. `bisector_nodes`' row reads as in the finding.

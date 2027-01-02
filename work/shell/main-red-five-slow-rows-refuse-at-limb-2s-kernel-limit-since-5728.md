@@ -149,3 +149,13 @@ at 1e-12. This row's other rows are unchanged by that.
 ## One of the four pins dropped (PICKUP, 2026-12-15)
 
 `mesh`'s `perf1_torus_sizing::torus_sizing_sweep_is_sound_tight_and_on_the_ideal` passes at ε 1e-12 on main: nightly 49471364971 read its pin "…at ε = 1e-12, and it passed", and unpinned it passes locally at all three ε on main `8b86c811aa`. Its pin is dropped. The other three sites citing this row (`reach_split_gate_pose.rs`, `reach_split_gate_azimuth.rs`, `operand_gate_support_plates.rs`) were not red in that nightly, so they still stop where pinned, and the row stays open for them.
+
+## The torus plate's pin at 1e-6 dropped (2027-01-02)
+
+`operand_gate_support_plates`'s row passes at ε 1e-6 on main `00023a7daf5` and on `f4e1aa9ab2c`: 1,065 runs, 425 built, 13,074 points sampled, none wrong. No `NoOffsetBound` comes, so its pin at 1e-6 is dropped. Which change cured it was not looked for. Its pin at the least ε stays.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_cut_clear_of_the_face_splits_in_every_pose` is red: its
+posed body is still not finished, but by `Envelope` (`[1.1e-13, 1.372e-12]`, on the
+edge's certificate and on its pcurve's), where the pin has `EnvelopeTerm(Radius)`.

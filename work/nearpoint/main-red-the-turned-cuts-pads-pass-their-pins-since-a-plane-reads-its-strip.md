@@ -56,3 +56,9 @@ If the new cut is right, the row needs a fixture whose region leaves one plane.
 `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` is red on main at
 `1e0d0553fc1`, at ε 1e-9: it is pinned to stop on pads of 4.25e-6 and 4.21e-6,
 and stops on 1.78e-5 and 1.18e-5. PR 11180 is a candidate, not bisected.
+
+## 2027-01-02, at the least ε (IMPORTGATE)
+
+On main `00023a7daf5` and alike on `f4e1aa9ab2c`, the main before PR 12424, `a_region_near_its_shells_point_is_read_about_it_bit_for_bit`
+stops on pads of 2.07e-8 and 1.11e-8, where its pin has 1.57e-7 and 7.84e-8. The four
+others read as above.
