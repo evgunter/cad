@@ -344,7 +344,16 @@ class TestHeatsink(unittest.TestCase):
         self.assertAlmostEqual(slight[0].short.lean.radians, math.radians(1), delta=1e-12)
         overhung = drafted_by(-self.DRAFT)
         self.assertEqual([claim.holds for claim in overhung], [True, False, True])
-        self.assertGreater(overhung[1].undercut.gap.meters, 0)
+        # The line leaves the plate's top beside a fin, and meets the
+        # fin's wall where its lean has come as far out as the line is.
+        undercut = overhung[1].undercut
+        x, y, z = (c.meters for c in undercut.start)
+        along = abs((x - 0.34375 + 0.3125 / 2) % 0.3125 - 0.3125 / 2)
+        out = max(along - 0.1875 / 2, abs(y - 0.5) - 0.75 / 2)
+        lean = math.tan(math.radians(self.DRAFT))
+        self.assertAlmostEqual(z, 0.25, delta=1e-12)
+        self.assertGreater(out, 0)
+        self.assertAlmostEqual(out, undercut.gap.meters * lean, delta=1e-12)
 
 
 class TestImpeller(unittest.TestCase):

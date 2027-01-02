@@ -69,16 +69,16 @@ use std::error::Error;
 use pncad::document::{
     AssertionRelation, Bodies, BodyRead, CancelToken, Claim, Dimension, Doc, DocEdit, DraftVerdict,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    Operand, ProfileProgram, RecipeNodeId, Recording, ReleaseVerdict, SlotId, Spell, TargetAxis,
-    ValuePayload, VarDecl, VarId, VarName, apply, evaluate, parse_formula,
+    Operand, ProfileProgram, RecipeNodeId, Recording, ReleaseVerdict, SiteName, SlotId, Spell,
+    TargetAxis, ValuePayload, VarDecl, VarId, VarName, apply, evaluate, parse_formula,
 };
 // `probe_solids` is the only scene door pinned to the recording scalar
 // (see its note), and it rides the `probe` feature with it.
 #[cfg(feature = "probe")]
 use pncad::geom_core::Probe;
 use pncad::select::{
-    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, select,
-    select_where,
+    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, face_frame,
+    select, select_where,
 };
 
 use pncad::topo::AtRestBody;
@@ -202,7 +202,7 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
 fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
     let empty = Doc::empty_derived("heatsink", tol);
     let mut rec = Recording::start(&empty, tol);
-    let fins = rec.declare(
+    rec.declare(
         VarName::from_static("fins"),
         VarDecl::Free(FreeVar::Count { value: 5 }),
     )?;
@@ -260,9 +260,7 @@ fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
 
     // One fin per value of `k = index(fins)`, fin `k` slid
     // `scalar(k)·PITCH` along the base's x.
-    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
-    // a declared variable has to be told its dimension to be read.
-    let fins = Formula::var(fins, Dimension::Count);
+    let fins = rec.doc().parse_formula("fins")?;
     // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
     // a first index has to name a type for the index it does not come after.
     let k = rec.declare(VarName::from_static("k"), index_def(fins, None::<&VarId>))?;
@@ -370,11 +368,11 @@ fn other_drafts(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
         let doc = apply(&r.doc, &edit, tol).expect("the draft edits").doc;
         let ev = eval(&doc, Some(ev), tol);
         is_one_solid(r, &ev);
-        (draft_verdict(r, &ev), release_verdict(r, &ev))
+        (draft_verdict(r, &ev), release_verdict(r, &ev), ev)
     };
 
     let slight = LEAST_DRAFT / 2.0;
-    let (DraftVerdict::Short(short), ReleaseVerdict::Releases) = drafted_by(slight) else {
+    let (DraftVerdict::Short(short), ReleaseVerdict::Releases, _) = drafted_by(slight) else {
         panic!("fins drafted by {slight} deg are short of {LEAST_DRAFT}, and release")
     };
     let lean = short.lean.to_degrees();
@@ -383,15 +381,31 @@ fn other_drafts(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
         "a wall drafted by {slight} deg is found to lean by {lean}"
     );
 
-    let (DraftVerdict::Drafted, ReleaseVerdict::Undercut(under)) = drafted_by(-DRAFT) else {
+    let (DraftVerdict::Drafted, ReleaseVerdict::Undercut(under), ev) = drafted_by(-DRAFT) else {
         panic!("fins that widen upward have their draft, and hold the part in its mould")
     };
-    // The line leaves by the plate's top and enters a fin's wall, which
-    // stands over the top for its whole height and no more.
-    let top = BASE[2];
+    // The line leaves by the plate's top and enters a wall of a fin. The
+    // wall leans out from the fin's foot on the plate, so a line that
+    // stands so far out from the foot meets it where the lean has come
+    // that far.
+    let SiteName::Named(wall) = &under.enters.cited else {
+        panic!("the face that the line enters has a name: {under:?}")
+    };
+    let wall = face_frame(&ev, r.solid, wall).expect("a fin's wall is a plane");
+    let lean = wall.axis.z.abs().asin();
     assert!(
-        (under.from[2] - top).abs() < 1e-12 && under.gap > 0.0 && under.gap <= FIN[2],
-        "the undercut is between the plate's top and a fin's wall: {under:?}"
+        (lean - DRAFT.to_radians()).abs() < 1e-12,
+        "only a fin's walls lean so, and the line enters one: {under:?}"
+    );
+    let [x, y, z] = under.from;
+    let fin = ((x - FIRST[0]) / PITCH).round();
+    let [along, across] = [x - FIRST[0] - fin * PITCH, y - FIRST[1]].map(f64::abs);
+    let out = (along - FIN[0] / 2.0).max(across - FIN[1] / 2.0);
+    assert!(
+        (z - BASE[2]).abs() < 1e-12
+            && out > 0.0
+            && (out - under.gap * DRAFT.to_radians().tan()).abs() < 1e-12,
+        "the line leaves the plate's top {out} out from a fin's foot: {under:?}"
     );
     println!(
         "   draft edited {DRAFT} -> {slight} deg: the part builds and releases, and a wall leans \
