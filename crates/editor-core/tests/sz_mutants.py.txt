@@ -1,0 +1,75 @@
+# Installs mutants switched by the environment variable MUT; run from the repo root. `git checkout crates/*/src` takes them out.
+import sys
+E="crates/editor-core/src/"
+def sub(f,a,b,n=1):
+    s=open(E+f).read()
+    assert s.count(a)>=1,(f,a)
+    if n==1: assert s.count(a)==1,(f,a,s.count(a))
+    open(E+f,'w').write(s.replace(a,b))
+M='crate::threads::mutant'
+sub('threads.rs','use quantity::WrittenLength;','''use quantity::WrittenLength;
+
+/// Reviewer's: whether the mutant `k` is on.
+pub fn mutant(k: &str) -> bool {
+    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("MUT").ok()).as_deref() == Some(k)
+}''')
+sub('threads.rs','far.sort_by(|(a, _), (b, _)| a.total_cmp(b));','if !mutant("near_unsorted") { far.sort_by(|(a, _), (b, _)| a.total_cmp(b)); }')
+sub('threads.rs','self.rows.iter().find(|row| row.name == *name)','self.rows.iter().find(|row| row.name == *name || (mutant("row_any_case") && row.name.0.eq_ignore_ascii_case(&name.0)) || (mutant("row_prefix") && name.0.starts_with(&row.name.0)))')
+sub('threads.rs','if !(meters.is_finite() && meters > 0.0) {','if !((meters.is_finite() || mutant("infinite_ok")) && (meters > 0.0 || (mutant("diameter_unchecked") && length == ThreadLength::Diameter) || (mutant("negative_ok") && meters < 0.0))) {')
+sub('threads.rs','if text.is_empty() || text.trim() != text {','if text.is_empty() && !mutant("empty_name_ok") || (text.trim() != text && !mutant("name_spaces_ok")) {')
+sub('threads.rs','(14.0, 2.0),','(14.0, if mutant("m14_pitch") { 1.5 } else { 2.0 }),')
+sub('threads.rs','(1.6, 0.35),','(1.6, if mutant("m16_pitch") { 0.4 } else { 0.35 }),')
+sub('threads.rs','Ok(WrittenLength::canonical_in(value, unit))','Ok(WrittenLength::canonical_in(value, if crate::threads::mutant("load_unit_mm") { quantity::MM } else { unit }))')
+sub('threads.rs','''                && expr.dim() != Dimension::Length
+''','''                && expr.dim() != Dimension::Length && !(mutant("diameter_any_dim") && which == ThreadLength::Diameter)
+''')
+sub('threads.rs','''        self == other
+            && pairs''','''        self == other
+            && (mutant("size_eq_not_bits") || pairs''')
+sub('threads.rs','''                (a, b) => a.is_none() && b.is_none(),
+            })''','''                (a, b) => a.is_none() && b.is_none(),
+            }))''')
+sub('param_source.rs','''                out.push(match which {
+                    ThreadLength::Diameter => 0,
+                    ThreadLength::Pitch => 1,
+                });''','''                out.push(match which {
+                    _ if crate::threads::mutant("key_no_length") => 0,
+                    ThreadLength::Diameter => 0,
+                    ThreadLength::Pitch => 1,
+                });''')
+sub('param_source.rs','Some(which) => def.size()?.size().written(which),','Some(which) => if crate::threads::mutant("key_written_by_id") { None } else { def.size()?.size().written(which) },')
+sub('param_source.rs','''        let Some(definition) = defs(at, length) else {
+            return false;''','''        let Some(definition) = defs(at, length) else {
+            if length.is_some() && crate::threads::mutant("row_is_constant") { continue; }
+            return false;''')
+sub('doc.rs','''                env.sizes.remove(&id);
+                env.refused.remove(&id);''','''                if !crate::threads::mutant("size_not_cleared") { env.sizes.remove(&id); }
+                env.refused.remove(&id);''')
+sub('doc.rs','''                return core::iter::once(size.table())
+                    .chain(''','''                return core::iter::once(size.table())
+                    .filter(|_| !crate::threads::mutant("table_not_read"))
+                    .chain(''')
+sub('doc.rs','''                .map_or_else(Vec::new, |v| v.def().exprs());
+            let size''','''                .map_or_else(Vec::new, |v| if crate::threads::mutant("size_not_expanded") && v.def().size().is_some() { Vec::new() } else { v.def().exprs() });
+            let size''')
+sub('doc.rs','crate::expr::ExprKind::Size(size, _) => sizes.get(&**size).copied().unwrap_or(1),','crate::expr::ExprKind::Size(size, _) => if crate::threads::mutant("read_of_size_counts_one") { 1 } else { sizes.get(&**size).copied().unwrap_or(1) },')
+sub('doc.rs','def @ (crate::VarDef::Defined(_) | crate::VarDef::Size(_)) => {','def @ (crate::VarDef::Defined(_) | crate::VarDef::Size(_)) if !(crate::threads::mutant("not_reproduce_skips") && def.size().is_some()) => {')
+sub('repetition.rs',".is_some_and(|v| matches!(v.def(), VarDef::Defined(_) | VarDef::Size(_)))",'.is_some_and(|v| matches!(v.def(), VarDef::Defined(_)) || (matches!(v.def(), VarDef::Size(_)) && !crate::threads::mutant("size_not_bound_per_member")))')
+sub('repetition.rs','''                | VarDef::Source(_)
+                | VarDef::Size(_),
+            ) => {
+                for read in doc.definition_reads(var) {''','''                | VarDef::Source(_)
+                | VarDef::Size(_),
+            ) => {
+                let skip = crate::threads::mutant("size_reaches_no_index") && doc.var(var).is_some_and(|v| v.def().size().is_some());
+                for read in doc.definition_reads(var).into_iter().filter(|_| !skip) {''')
+sub('refactor.rs','VarDecl::size(self.held(def.table()), size)','VarDecl::size(if crate::threads::mutant("carry_keeps_source_table") { def.table() } else { self.held(def.table()) }, size)')
+sub('edit.rs','.and_then(|size| new.read_as(size.table(), VarKind::ThreadTable));','.filter(|_| !crate::threads::mutant("door_table_kind"))\n        .and_then(|size| new.read_as(size.table(), VarKind::ThreadTable));')
+sub('edit.rs','VarDecl::Threads(_) | VarDecl::Size { .. } if name.is_none() => {','VarDecl::Threads(_) | VarDecl::Size { .. } if name.is_none() && !crate::threads::mutant("fresh_unnamed_ok") => {')
+sub('edit.rs','WrittenDef::Defined(_) | WrittenDef::Index(_) | WrittenDef::Size(_)\n                    ),','WrittenDef::Defined(_) | WrittenDef::Index(_)\n                    ) | (matches!(def, WrittenDef::Size(_)) && !crate::threads::mutant("fresh_size_unbounded")),')
+sub('persist/check.rs','.and_then(|size| snapshot.read_as(size.table(), VarKind::ThreadTable));','.filter(|_| !crate::threads::mutant("load_table_kind"))\n            .and_then(|size| snapshot.read_as(size.table(), VarKind::ThreadTable));')
+sub('persist/check.rs','matches!(var.kind(), VarKind::ThreadTable | VarKind::ThreadSize);','matches!(var.kind(), VarKind::ThreadSize) || (matches!(var.kind(), VarKind::ThreadTable) && !crate::threads::mutant("load_unnamed_table_ok"));')
+sub('eval/measure.rs','''        for expr in doc.var(id).map_or_else(Vec::new, |held| held.def().exprs()) {
+            expr.var_reads(&mut reads);''','''        for expr in doc.var(id).map_or_else(Vec::new, |held| if crate::threads::mutant("observe_skips_size") && held.def().size().is_some() { Vec::new() } else { held.def().exprs() }) {
+            expr.var_reads(&mut reads);''')
