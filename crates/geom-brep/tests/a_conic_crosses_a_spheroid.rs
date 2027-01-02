@@ -167,6 +167,44 @@ fn a_conics_crossings_are_the_sign_changes_of_the_form() {
     assert!(fine || met[0] >= 6 && met[2] >= 6 && met[4] >= 2, "{met:?}");
 }
 
+/// **A span that ends where its conic crosses the spheroid meets it at those
+/// ends and nowhere else**: each part of a conic from one of its crossings to
+/// the next, inside the body or outside it.
+#[test]
+fn a_span_that_ends_on_the_wall_meets_it_at_its_ends() {
+    let fine = band().zero() < 1e-10;
+    for (a, c) in RADII {
+        if fine && f64::max(a / c, c / a) > 10.0 {
+            continue;
+        }
+        let s = spheroid((a, c));
+        let f = frame();
+        let centre = f.origin() + (f.u_ref() * 0.8 + f.v_ref() * 0.5) * a + f.axis() * (0.1 * c);
+        let n = Vec3::new(0.3, 0.5, 0.8).normalize();
+        let u = n.cross(Vec3::new(0.1, 0.9, -0.4)).normalize();
+        let small = a.min(c);
+        for r in [(0.7 * small, 0.7 * small), (0.8 * small, 0.5 * small)] {
+            let curve = conic(centre, (n, u), r);
+            let case = format!("({a}, {c}), {r:?}");
+            let Read::At(whole) = read::<f64>(&curve, &s) else {
+                panic!("{case}: no crossing");
+            };
+            assert!(whole.len() >= 2, "{case}: {whole:?}");
+            for (k, &(lo, _)) in whole.iter().enumerate() {
+                let hi = whole.get(k + 1).map_or(whole[0].0 + TAU, |next| next.0);
+                let found = cross(&Span::new(&curve, (lo, hi)), &s, band())
+                    .unwrap_or_else(|e| panic!("{case}: {e:?}"));
+                let at: Vec<f64> = found.meetings.iter().map(|m| m.place.value()).collect();
+                let near = |x: f64, y: f64| (x - y).abs() * small < 10.0 * band().zero();
+                assert!(
+                    at.len() == 2 && near(at[0], lo) && near(at[1], hi),
+                    "{case}: {at:?} on ({lo}, {hi})"
+                );
+            }
+        }
+    }
+}
+
 /// **A circle in a tangent plane touches where it passes the point**: moved
 /// out past `Kε` it clears, moved in past it crosses, and within `ε`
 /// it is read to touch or is refused, and never read on it, clear or crossing.

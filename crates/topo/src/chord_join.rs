@@ -9878,7 +9878,7 @@ mod section_case_pair_tests {
         for radii in [(1.0, 1.5), (1.5, 1.0)] {
             for (lean, want) in [
                 (0.0, SectionEndReading::SquareToAxis),
-                (0.5e-9, SectionEndReading::SquareToAxis),
+                (0.5 * band().zero(), SectionEndReading::SquareToAxis),
                 (1e-3, SectionEndReading::OnPlane),
                 (0.7, SectionEndReading::OnPlane),
             ] {

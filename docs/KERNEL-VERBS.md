@@ -57,14 +57,15 @@ refuses some lofts that would be valid. More stations cure the first.
 
 **Spheroids.** An ellipse arc centred on the axis, with one of its own
 axes along it, revolves to a spheroid. The lily's bud is built from one
-(`demos/tour/src/lily.rs`). Still missing are:
+(`demos/tour/src/lily.rs`). A plane that crosses one cuts it, whichever way
+it leans, and a plane-faced body combines with it under every operation.
+Still missing are:
 
-- a plane's cut
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
+- a plane that only touches one, and a flat face's edge that nicks its
+  wall
+  (`work/ovoid/a-spheroid-meets-a-plane-wherever-a-sphere-does.md`);
 - an offset (so a shell), a blend, and a section with a curved face
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
-- the volume and area of a face with a hole
-  (`work/ovoid/a-spheroid-face-with-a-hole-has-no-measure.md`);
 - reading one back from STEP, which export writes
   (`work/exch/a-surface-of-revolution-is-refused-at-import.md`);
 - the wall of an ellipse arc that is no spheroid: revolved off the axis
