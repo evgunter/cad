@@ -112,3 +112,5 @@ mod zz_prim;
 mod zz_sweep;
 #[path = "a_flared_rod_certifies_over_a_box_on_its_radius.rs"]
 mod a_flared_rod_certifies_over_a_box_on_its_radius;
+#[path = "zz_member.rs"]
+mod zz_member;
