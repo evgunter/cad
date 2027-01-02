@@ -33,7 +33,7 @@ fn insert(p: usize, k: &mut Vec<f64>, c: &mut Vec<(f64, f64)>, t: f64) {
     *c = new;
     k.insert(s + 1, t);
 }
-const KINDS: [&str; 14] = ["one-span", "many-spans", "far-weights", "near-side", "back", "cusp", "multiple-knots", "wall-knots", "along-knot", "high-degree", "dense", "one-weight", "both-ways", "loop"];
+const KINDS: [&str; 17] = ["one-span", "many-spans", "far-weights", "near-side", "back", "cusp", "multiple-knots", "wall-knots", "along-knot", "high-degree", "dense", "one-weight", "both-ways", "loop", "crease-line", "twin-knots", "edge-out"];
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[0].parse().unwrap(), a[1].parse().unwrap());
@@ -48,7 +48,7 @@ fn main() {
     let band = Band::linear(Tol::witness()).unwrap();
     for seed in from..from + n {
         let mut d = Draw(seed.wrapping_mul(0x5851_f42d_4c95_7f2d));
-        let kind = only.unwrap_or((seed % 14) as usize);
+        let kind = only.unwrap_or((seed % 17) as usize);
         let what = KINDS[kind];
         let (p, q) = (dp.unwrap_or(1 + d.pick(4)), dq.unwrap_or(1 + d.pick(3)));
         let mut inner = |d: &mut Draw, p: usize| -> Vec<f64> {
@@ -61,21 +61,29 @@ fn main() {
         if what == "wall-knots" || wall_knots.is_some() { let n = wall_knots.unwrap_or(10 + d.pick(60)); iu = (1..=n).map(|i| i as f64 / (n + 1) as f64).collect(); }
         let level = 0.3 + 0.4 * d.unit();
         if what == "along-knot" { iv = vec![level] }
+        // Along or across a line of the wall by a hair: a crease of full
+        // multiplicity, or two knots a hair apart.
+        let hairy = what == "crease-line" || what == "twin-knots";
+        if what == "crease-line" { iv = vec![level; q] }
+        if what == "twin-knots" { iv = vec![level, level + 10f64.powf(-d.of(3.0, 15.5))] }
         let (ku, kv) = (clamped(p, iu), clamped(q, iv));
         let (nu, nv) = (ku.len() - p - 1, kv.len() - q - 1);
-        let spread = match what { "far-weights" => d.of(1.0, 5.0), "one-weight" => 0.0, _ => d.of(0.0, 0.7) };
+        let spread = match what { "far-weights" => d.of(1.0, 5.0) * env("RV_SPREAD").map_or(1.0, |x| x.parse::<f64>().unwrap()), "crease-line" | "twin-knots" => d.of(0.0, 5.0) * env("RV_SPREAD").map_or(1.0, |x| x.parse::<f64>().unwrap()), "one-weight" => 0.0, _ => d.of(0.0, 0.7) };
         let w: Vec<f64> = (0..nu).map(|_| 10f64.powf(-spread * d.unit())).collect();
-        let (turn, wig) = (d.of(-3.0, 3.0), d.of(0.0, 0.3));
+        let (turn, wig) = (d.of(-3.0, 3.0), if env("RV_SMOOTH").is_some() { 0.0 } else if hairy { d.of(0.3, 3.0) } else { d.of(0.0, 0.3) });
         let far = [d.of(-2.0, 2.0), d.of(-2.0, 2.0), d.of(-2.0, 2.0)];
         let (mut pts, mut ws) = (vec![], vec![]);
         for i in 0..nu { for j in 0..nv {
             let (x, y) = (i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64);
+            // `RV_SMOOTH`: at the knots' means, as an inserted knot leaves them.
+            let mean = |k: &[f64], p: usize, i: usize| k[i + 1..=i + p].iter().sum::<f64>() / p as f64;
+            let (x, y) = if env("RV_SMOOTH").is_some() { (mean(&ku, p, i), mean(&kv, q, j)) } else { (x, y) };
             let t = turn * x;
             pts.push([t.cos() * (1.0 - 0.3 * y) + wig * d.of(-0.3, 0.3) + far[0], t.sin() + wig * d.of(-0.3, 0.3) + far[1], y + wig * d.of(-0.3, 0.3) + far[2]]);
             ws.push(if what == "both-ways" { w[i] * (1.0 + 0.2 * y) } else { w[i] });
         } }
         // The cut, from (1, .) back to (0, .).
-        let deg = match what { "high-degree" => 9 + d.pick(3), _ => 1 + d.pick(5) };
+        let deg = match what { "high-degree" => 9 + d.pick(3), _ => env("RV_DEG").map_or(1 + d.pick(5), |x| x.parse().unwrap()) };
         let spans = match what { "one-span" | "high-degree" => 1, "many-spans" => 2 + d.pick(60), "dense" => 1 + d.pick(6), _ => 1 + d.pick(8) };
         let nc = deg + spans;
         let mut k = clamped(deg, (1..spans).map(|i| (i as f64 + d.of(-0.3, 0.3)) / spans as f64).collect());
@@ -91,6 +99,16 @@ fn main() {
             (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0))
         }).collect();
         if what == "along-knot" && d.pick(2) == 0 { for x in &mut c { x.1 = level } }
+        if hairy {
+            let e = 10f64.powf(-d.of(0.7, 16.0));
+            let way = d.pick(4);
+            for (i, x) in c.iter_mut().enumerate() {
+                let s = i as f64 / (nc - 1) as f64;
+                x.1 = match way { 0 => level, 1 => level + e * d.of(-1.0, 1.0), 2 => level + e * (s - 0.37), _ => level + if s < 0.4 { 0.0 } else { e * (s - 0.4) } }.clamp(0.0, 1.0);
+            }
+        }
+        // Its polynomial leaves the chart where the spline does not.
+        if what == "edge-out" { let e = 10f64.powf(-d.of(0.5, 6.0)); for (i, x) in c.iter_mut().enumerate() { let far = (i as f64 / (nc - 1) as f64 - 0.5).abs(); x.1 = if far < 0.2 { 1.0 } else { 1.0 - e * far } } }
         if what == "near-side" { let e = 10f64.powf(-d.of(1.0, 14.0)); for x in &mut c { x.1 = if d.pick(3) == 0 { 1.0 } else { 1.0 - e * d.unit() } } }
         if what == "cusp" { let at = d.pick(nc.saturating_sub(deg).max(1)); let x = c[at]; for i in 0..=(d.pick(deg + 1)) { let m = (at + i).min(nc - 1); c[m] = x } }
         if what == "dense" { for i in 0..dense { let t = (i as f64 + 0.37) / dense as f64; insert(deg, &mut k, &mut c, t) } }

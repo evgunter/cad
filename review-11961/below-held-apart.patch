@@ -1,0 +1,29 @@
+diff --git a/crates/geom-brep/src/props/quad/curve.rs b/crates/geom-brep/src/props/quad/curve.rs
+index c50bc02b64b..b208f0fd9ca 100644
+--- a/crates/geom-brep/src/props/quad/curve.rs
++++ b/crates/geom-brep/src/props/quad/curve.rs
+@@ -141,7 +141,8 @@ impl Cell {
+         let none = Jet::cst(Interval::zero());
+         let mut h = none;
+         for (i, row) in self.h.chunks_exact(self.along_y).enumerate() {
+-            let inner = (row.iter().zip(&by)).fold(none, |sum, (&c, b)| sum.add(b.scale(c)));
++            let inner = (row.iter().zip(&by).skip(1))
++                .fold(Jet::cst(row[0]), |sum, (&c, b)| sum.add(b.scale(c)));
+             h = h.add(inner.mul(in_x.basis(n, i)));
+         }
+         if let [w] = self.w[..] {
+@@ -259,10 +260,12 @@ impl<'n> Columns<'n> {
+             let mut h = Vec::with_capacity(3 * p * (3 * q + 1));
+             for (row, under) in n.chunks_exact(3 * q).zip(&mut below) {
+                 h.push(*under);
++                let mut above = Interval::zero();
+                 for &c in row {
+-                    *under = *under + c / share;
+-                    h.push(*under);
++                    above = above + c / share;
++                    h.push(above);
+                 }
++                *under = *under + above;
+             }
+             let (in_x, in_y) = (
+                 binomials::<Interval>(3 * p - 1),

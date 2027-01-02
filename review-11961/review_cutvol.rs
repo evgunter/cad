@@ -86,6 +86,7 @@ fn main() {
     let fine: f64 = env("RV_FINE").map_or(1.0, |x| x.parse().unwrap());
     let reps: usize = env("RV_REP").map_or(1, |x| x.parse().unwrap());
     let tol = Tol::witness();
+    if env("RV_MANY").is_some() { return many(tol, fine) }
     if env("RV_LEVEL").is_some() { return level(tol) }
     for seed in from..from + n {
         let mut d = Draw(seed.wrapping_mul(0x5851_f42d_4c95_7f2d));
@@ -170,4 +171,39 @@ fn level(tol: Tol) {
             }
         }
     }
+}
+
+/// Lofts of 4 to 16 sections (a wall of as many knots), cut along, across and
+/// aslant, and drilled by a rod and cut by a ball, which leave loops in a wall: the
+/// time of the volume, the middle of `RV_REP`.
+fn many(tol: Tol, fine: f64) {
+    let reps: usize = std::env::var("RV_REP").map_or(3, |x| x.parse().unwrap());
+    let turn = |q: &topo::AtRestBody<f64>, m: &Affine3<f64>| finished("turned", topo::transform_rigid(q, &geom_core::test_support::rigid(m, tol)).unwrap(), tol);
+    let line = Vec3::new(0.0, 1.0, 0.0);
+    for n in [4usize, 8, 16] { for arcs in [2usize, 5] {
+        let top = 2.0;
+        let zs: Vec<f64> = (0..n).map(|i| top * i as f64 / (n - 1) as f64).collect();
+        let loops: Vec<Vec<ProfileLoop<f64>>> = zs.iter().map(|z| { let k = 1.0 + 0.2 * (3.0 * z).sin(); vec![bulge_loop((0..arcs).map(|i| { let t = 0.4 + TAU * i as f64 / arcs as f64; (Point2::new(k * t.cos(), k * t.sin()), (TAU / arcs as f64 / 4.0).tan()) }).collect())] }).collect();
+        let body = match loft_body::<f64>(&loops, &sweep::test_support::stacked_at(&zs), &LoftMatch::InOrder, 3, tol) { Ok(b) => b.body, Err(e) => { println!("MANY {n} {arcs} LOFT ERR {:.80}", format!("{e:?}")); continue } };
+        let body = finished("loft", body.into_body(), tol);
+        let half = |lean: f64, at: f64| turn(&finished("slab", brick::<f64>((at, 9.0), (-9.0, 9.0), (-9.0, 9.0), tol), tol), &(Affine3::translation(Vec3::new(0.0, 0.0, 1.0)) * Affine3::rotation_about_axis(Point3::origin(), line, lean)));
+        let spun = |c: Vec<((f64, f64), f64)>, at: Vec3<f64>, lean: f64| turn(&finished("spun", sweep::test_support::revolved_about_y(c.into_iter().map(|(p, b)| (Point2::new(p.0, p.1), b)).collect(), sweep::Revolution::Full, tol), tol), &(Affine3::translation(at) * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), lean)));
+        // A rod along `x` into the wall, and a ball across it.
+        let rod = spun(vec![((0.0, 0.0), 0.0), ((0.3, 0.0), 0.0), ((0.3, 3.0), 0.0), ((0.0, 3.0), 0.0)], Vec3::new(0.0, 0.1, 1.05), -PI / 2.0);
+        let ball = spun(vec![((0.0, -0.5), 1.0), ((0.0, 0.5), 0.0)], Vec3::new(1.05, 0.2, 0.9), 0.0);
+        for (what, tool) in [("along", half(0.0, 0.13)), ("across", half(1.45, 0.1)), ("aslant", half(0.7, 0.05)), ("rod", rod), ("ball", ball)] {
+            if std::env::var("RV_ONLY").is_ok_and(|x| !x.contains(what)) { continue }
+            match topo::subtract(&body, &tool, tol) {
+                Ok(o) => {
+                    let Some(o) = o.body() else { continue };
+                    let q = topo::test_support::resolution(1024.0 * tol.eps() / fine);
+                    let (mut ms, mut got) = (vec![], None);
+                    for _ in 0..reps { let t = std::time::Instant::now(); got = Some(topo::mass_properties(&o.body, tol, q)); ms.push(t.elapsed().as_secs_f64() * 1e3) }
+                    ms.sort_by(f64::total_cmp);
+                    println!("MANY {n} {arcs} {what}: {} {:.1}ms", match got.unwrap() { Ok(p) => format!("V {:.12} pad {:.1e} {:?}", p.enclosure.volume, p.enclosure.volume_pad, p.stop), Err(e) => format!("MEASURE ERR {:.80}", format!("{e:?}")) }, ms[ms.len() / 2]);
+                }
+                Err(e) => println!("MANY {n} {arcs} {what}: ERR {:.110}", format!("{e:?}")),
+            }
+        }
+    } }
 }
