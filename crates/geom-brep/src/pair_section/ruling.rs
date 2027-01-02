@@ -4975,6 +4975,49 @@ mod tests {
         );
     }
 
+    /// **Two slender cones' rulings are cleared at the region's own size**: a
+    /// boss of half-angle 0.1° and radius 1 at the origin, and a partner as
+    /// slender about `x`, of radius 0.3 there, their apexes 594 m apart. The
+    /// ruling at the height `y` beside the partner stands `0.3 − |y|` within it
+    /// to a part in a hundred, and the floor on that is under it, of its sign,
+    /// and no less than a twentieth of it.
+    ///
+    /// Mutant, red: the floor over the distance between the apexes alone.
+    #[test]
+    fn a_slender_cones_clearance_is_read_at_the_regions_size() {
+        use super::{Form, Ruled, RuledCone};
+        let slope = geom::ConeSlope::fixture_half_angle(0.1_f64.to_radians());
+        let (radius, rho) = (1.0, 0.3);
+        let apex = Point3::new(0.0, 0.0, -radius / slope.get());
+        let cone = RuledCone {
+            apex,
+            axis: Vec3::unit_z(),
+            n: Vec3::unit_x(),
+            m: Vec3::unit_y(),
+            sc: slope.sin_cos(),
+            circle: (Point3::origin(), radius),
+            partner: Form::cone(
+                geom::Line {
+                    origin: Point3::origin(),
+                    dir: geom_core::UnitVec3::exact_x(),
+                },
+                rho,
+                slope,
+                Point3::new(-rho / slope.get(), 0.0, 0.0),
+            ),
+            lever: ExtentBall::fixture(Point3::origin(), 2.0).lever_from(apex),
+        };
+        for y in [-0.9, -0.5, -0.31, -0.2, 0.0, 0.1, 0.29, 0.4, 0.8] {
+            let clearance = rho - f64::abs(y);
+            let floor = cone.discriminant(&Cell::at(f64::asin(y))).mid();
+            let share = floor / clearance;
+            assert!(
+                (0.05..1.0).contains(&share),
+                "at y = {y} the floor {floor:e} on {clearance}"
+            );
+        }
+    }
+
     /// **An elliptic wall's ceiling is over the ruling's clearance too**: a wall
     /// of 4 to 1 about the line `y = 0, z = 1` along `x`, a hair clear of the
     /// ruling `y = z` near the sharp end of its section, against the distance
