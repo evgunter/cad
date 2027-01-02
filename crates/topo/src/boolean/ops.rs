@@ -1605,15 +1605,13 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 /// An undecided overlap does not ask again: it is the op's escalation. The verdict that
 /// asked stays on the record with the first run's.
 ///
-/// **Where the second run refuses, the first refusal speaks**, and of the second every
-/// reading that it left escalated stands: over a box, a member that decides it may
-/// build. *Not yet:* a question it left open with no escalation
-/// (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`).
+/// **Where the second run refuses, the first refusal speaks**, and of the second what it
+/// left open stands: over a box, a member that decides it may build.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F109), but for every reading it left escalated: the op's answer is then the first run's refusal"
+    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F109), but for what it left open: the op's answer is then the first run's refusal"
 )]
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,

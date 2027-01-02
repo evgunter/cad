@@ -1181,10 +1181,8 @@ how a touch is kept.
   the other, and share no vertex, are parted at each other's ends
   (`boolean/reduce.rs`, `part_in_face`). Where the second run builds, its
   result is the answer. Where it refuses too, the first refusal speaks, and
-  of the second every reading that it left escalated stands on the record,
-  so that a box is split and not refused (`boolean/ops.rs`,
-  `boolean_door`). *Not yet*: a question left open with no escalation
-  (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`).
+  of the second all that it left open stands on the record, so that a box
+  is split and not refused (`boolean/ops.rs`, `boolean_door`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.
