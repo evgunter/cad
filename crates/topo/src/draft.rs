@@ -2447,7 +2447,7 @@ const CLIMB_WEIGHT: f64 = 1_048_576.0;
 /// backwards. **It refuses more than it need**: where a wall passes its
 /// neighbour's plane, the corner goes from the one to the other and a
 /// sound edge climbs the other way too
-/// (`work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
+/// (`work/demould/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
 ///
 /// # Errors
 ///

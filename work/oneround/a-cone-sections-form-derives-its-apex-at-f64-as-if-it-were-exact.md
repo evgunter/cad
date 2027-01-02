@@ -2,9 +2,10 @@
 id: a-cone-sections-form-derives-its-apex-at-f64-as-if-it-were-exact
 kind: issue
 title: a cone section's form takes the apex of a cone held at a circle as derived at f64, and misses its bound there
-status: open
+status: dispatched
 opened: 2026-12-30
 priority: P1
+branch: oneround/cone-sections-about-the-held-point
 ---
 
 
