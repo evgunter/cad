@@ -2,7 +2,7 @@
 id: a-corner-is-divided-by-a-direction-that-the-kernel-draws
 kind: issue
 title: A corner of half a turn or more is cut by a direction that the kernel draws, and the cut decides whether a pose refuses
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P0
 cost: H
@@ -67,7 +67,7 @@ There a corner spans directions that its face does not hold
 | `sectors::within`, `rays_within`, in `insert`'s germs | right: asked of a record that the arcs have kept |
 | `fate::place` | wrong: two corners of the dropped face hold one direction, and it ends in an invariant's error (below) |
 | `fate::beside`, along an edge of a division | right: a straight corner at one edge |
-| `vtxfac::cone_classes` | wrong until its own step; PR 11904 |
+| `vtxfac::cone_classes` | right in an operand that a boolean made, whose corners are each one face's; else the whole corner ([row](an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md)) |
 | `vtxfac`'s `FateEdge`s, where a vertex pierces a face | right: the edges are the corner's own, over a face that holds every direction at the point |
 | `FateCuts::is_substituted` | asks no direction: a set of whole faces |
 | `overlap::corners_meet` | the corner's span, of a body at rest whose edge passes a corner of its own face: it can find two corners to meet that do not. Not traced |

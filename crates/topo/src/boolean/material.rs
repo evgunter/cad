@@ -1498,15 +1498,16 @@ impl Through {
             Cell::Edge(e) => Cell::Edge(self.lies_on(e)),
             Cell::Face(f) => Cell::Face(self.face(f)),
         });
-        for v in &mut out.verdicts {
-            v.b = match self.read(Cell::Face(v.b)) {
-                Some((Cell::Face(f), None, _)) => f,
-                _ => return Err(unread()),
-            };
-        }
         for row in &mut out.coincidences {
             self.respell(row, tool)?;
         }
+        out.respell_face_pairs(|operand, face| match operand {
+            Operand::A => Ok(face),
+            Operand::B => match self.read(Cell::Face(face)) {
+                Some((Cell::Face(f), None, _)) => Ok(f),
+                _ => Err(unread()),
+            },
+        })?;
         out.holdings = held;
         // The parts that the cut read are the material's faces'.
         let discards = &out.naming.discards;

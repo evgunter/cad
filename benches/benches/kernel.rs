@@ -115,13 +115,22 @@ use pncad::tolerance::Tol;
 use std::hint::black_box;
 use std::time::Duration;
 
+/// The run's tolerance; a run whose environment sets one the kernel
+/// refuses stops here, timing nothing.
+fn run_tol() -> Tol {
+    Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    })
+}
+
 /// An axis-aligned rectangle, authored through the PATHS lattice.
 fn rect(x: (f64, f64), y: (f64, f64)) -> ClosedLoop<f64> {
     start(p2(x.0, y.0))
-        .line_to(p2(x.1, y.0), Tol::witness())
-        .and_then(|t| t.line_to(p2(x.1, y.1), Tol::witness()))
-        .and_then(|t| t.line_to(p2(x.0, y.1), Tol::witness()))
-        .and_then(|t| t.line_to(Start, Tol::witness()))
+        .line_to(p2(x.1, y.0), run_tol())
+        .and_then(|t| t.line_to(p2(x.1, y.1), run_tol()))
+        .and_then(|t| t.line_to(p2(x.0, y.1), run_tol()))
+        .and_then(|t| t.line_to(Start, run_tol()))
         .expect("the rectangle authors")
 }
 
@@ -132,7 +141,7 @@ fn washer() -> pncad::topo::AtRestBody<f64> {
     let profile = validated(
         SketchPlane::<f64>::xy(),
         vec![rect((1.0, 2.0), (0.0, 1.0)).into()],
-        Tol::witness(),
+        run_tol(),
     )
     .expect("the washer profile validates");
     revolve(
@@ -142,7 +151,7 @@ fn washer() -> pncad::topo::AtRestBody<f64> {
             dir: v2(0.0, 1.0),
         },
         Revolution::Full,
-        Tol::witness(),
+        run_tol(),
     )
     .expect("the washer revolves")
     .body
@@ -151,12 +160,12 @@ fn washer() -> pncad::topo::AtRestBody<f64> {
 /// An axis-aligned box [x0,x1]x[y0,y1]x[z0,z1], built by extrusion.
 fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3::<f64>(0.0, 0.0, z.0)));
-    let profile = validated(plane, vec![rect(x, y).into()], Tol::witness())
-        .expect("the slab profile validates");
+    let profile =
+        validated(plane, vec![rect(x, y).into()], run_tol()).expect("the slab profile validates");
     extrude(
         &profile,
         Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along),
-        Tol::witness(),
+        run_tol(),
     )
     .expect("the slab extrudes")
     .body
@@ -168,10 +177,10 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
 /// by `mesh::sizing::torus_grid_steps`, whose cost is the torus rows'
 /// subject. 1e-4 is the viewer's δ = 0.1 mm.
 fn torus() -> pncad::topo::AtRestBody<f64> {
-    let circle = pncad::profile::circle(p2(0.30, 0.0), 0.07, Tol::witness())
+    let circle = pncad::profile::circle(p2(0.30, 0.0), 0.07, run_tol())
         .expect("a positive section radius")
         .into();
-    let profile = validated(SketchPlane::<f64>::xy(), vec![circle], Tol::witness())
+    let profile = validated(SketchPlane::<f64>::xy(), vec![circle], run_tol())
         .expect("the torus profile validates");
     revolve(
         &profile,
@@ -180,7 +189,7 @@ fn torus() -> pncad::topo::AtRestBody<f64> {
             dir: v2(0.0, 1.0),
         },
         Revolution::Full,
-        Tol::witness(),
+        run_tol(),
     )
     .expect("the torus revolves")
     .body
@@ -190,7 +199,7 @@ fn torus() -> pncad::topo::AtRestBody<f64> {
 /// its middle, where it is `width` across: two rational walls of six knot
 /// spans each. A leaf blade, or any swept section with a rounded side.
 fn lens_loft(width: f64) -> pncad::topo::AtRestBody<f64> {
-    let tol = Tol::witness();
+    let tol = run_tol();
     let section = |half: f64| -> Vec<ProfileLoop<f64>> {
         let arc = |q: f64, p: Point2<f64>| Via { q: p2(0.0, q), p };
         let ridge = Open
@@ -253,7 +262,7 @@ fn tessellation(c: &mut Criterion) {
         group.measurement_time(Duration::from_secs(measure));
         group.bench_function(format!("washer/{delta:e}"), |b| {
             b.iter(|| {
-                tessellate(black_box(&body), black_box(delta), Tol::witness())
+                tessellate(black_box(&body), black_box(delta), run_tol())
                     .expect("the washer tessellates")
             });
         });
@@ -263,14 +272,14 @@ fn tessellation(c: &mut Criterion) {
         group.measurement_time(Duration::from_secs(measure));
         group.bench_function(format!("torus/{delta:e}"), |b| {
             b.iter(|| {
-                tessellate(black_box(&body), black_box(delta), Tol::witness())
+                tessellate(black_box(&body), black_box(delta), run_tol())
                     .expect("the torus tessellates")
             });
         });
     }
     group.measurement_time(Duration::from_secs(3));
     let mesh = |body: &pncad::topo::AtRestBody<f64>| {
-        tessellate(black_box(body), black_box(1e-3), Tol::witness()).expect("the lens tessellates")
+        tessellate(black_box(body), black_box(1e-3), run_tol()).expect("the lens tessellates")
     };
     // A bound is held under its wall's numbers, so a first tessellation is
     // of a loft whose numbers no iteration has had: each a nanometre wider.
@@ -299,7 +308,7 @@ fn kernel_ops(c: &mut Criterion) {
     let post = slab((0.5, 1.5), (0.5, 1.5), (0.5, 2.0));
     // The boolean's operands, finished once outside the timed loop.
     let finished = |body| {
-        pncad::topo::finish(pncad::topo::Built::of(body), Tol::witness())
+        pncad::topo::finish(pncad::topo::Built::of(body), run_tol())
             .expect("a brick is a finished body")
     };
     let (base, post) = (finished(base), finished(post));
@@ -344,8 +353,7 @@ fn kernel_ops(c: &mut Criterion) {
         group.bench_function(id("validate/tier23_washer"), |b| {
             b.iter(|| {
                 pool.install(|| {
-                    validate_geometric(black_box(&body), Tol::witness())
-                        .expect("the washer certifies")
+                    validate_geometric(black_box(&body), run_tol()).expect("the washer certifies")
                 })
             });
         });
@@ -361,7 +369,7 @@ fn kernel_ops(c: &mut Criterion) {
         group.bench_function(id("mass_props/washer"), |b| {
             b.iter(|| {
                 pool.install(|| {
-                    mass_properties(black_box(&at_rest), Tol::witness(), resolution)
+                    mass_properties(black_box(&at_rest), run_tol(), resolution)
                         .expect("mass properties")
                 })
             });
@@ -373,7 +381,7 @@ fn kernel_ops(c: &mut Criterion) {
         b.iter(|| black_box(slab((0.0, 3.0), (0.0, 2.0), (0.0, 1.0))));
     });
     group.bench_function("boolean/two_bricks", |b| {
-        b.iter(|| union(black_box(&base), black_box(&post), Tol::witness()).expect("the union"));
+        b.iter(|| union(black_box(&base), black_box(&post), run_tol()).expect("the union"));
     });
     group.finish();
 }

@@ -947,6 +947,8 @@ pub mod stretch;
 #[cfg(test)]
 mod clear_run_rows;
 #[cfg(test)]
+mod cone_band_rows;
+#[cfg(test)]
 mod cone_end_rows;
 #[cfg(test)]
 mod cone_run_rows;
@@ -1004,6 +1006,9 @@ pub mod spline_face;
 mod store;
 #[cfg(test)]
 mod store_rows;
+mod torus_place;
+#[cfg(test)]
+mod torus_place_rows;
 #[cfg(test)]
 mod walk_record_rows;
 #[cfg(test)]
