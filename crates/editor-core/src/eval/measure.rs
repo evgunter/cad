@@ -371,11 +371,8 @@ impl<T: Decide> FlatFace<'_, T> {
         // over the centroid's place, whatever the slope of that place. It
         // can be unknown: a circle that stands in for an ellipse gives none
         // for its points.
-        let along = |v: geom_core::Vec3<T>| {
-            v.x.weighed_by(dir.x) * dir.x
-                + v.y.weighed_by(dir.y) * dir.y
-                + v.z.weighed_by(dir.z) * dir.z
-        };
+        let along =
+            |v: geom_core::Vec3<T>| dir.x.weighing(v.x) + dir.y.weighing(v.y) + dir.z.weighing(v.z);
         let beyond = along(self.seat.vec(self.mean.offset));
         let beyond = if beyond.is_bounded() {
             beyond

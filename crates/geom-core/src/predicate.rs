@@ -5417,22 +5417,21 @@ pub trait Decide: SpanLocate {
         self
     }
 
-    /// **This value as a factor of `weight`, its slope dropped where
-    /// `weight` is exactly zero**, so that `weight · x` has the slope that
-    /// the product has there. Where `w` is zero, `(w·x)' = w'·x` for every
-    /// continuous `x`, since `w(h)·x(h)/h` tends to it: `x'` may be unknown,
-    /// unbounded or none at all. A dual's product adds `w·x'`, which is
-    /// unknown wherever `x'` is.
+    /// **`self · x`, whose slope is `self'·x` where `self` is exactly
+    /// zero**. There that is the product's own slope for every continuous
+    /// `x`, since `w(h)·x(h)/h` tends to it: `x'` may be unknown, unbounded
+    /// or none at all. A dual's product adds `w·x'`, which is unknown
+    /// wherever `x'` is. Everywhere else this is `self * x`.
     ///
-    /// The result is for that one product: alone it says of `x` that it does
-    /// not move. An exact zero is [`crate::is_exact_zero`]'s, on the value.
+    /// An exact zero is [`crate::is_exact_zero`]'s, on the value. It is the
+    /// first derivative alone: a dual over a dual would need `2·w'·x'` in
+    /// its second, and there is none.
     ///
-    /// At every scalar with no derivative this is `self`, and at
+    /// At every scalar with no derivative this is the product, and at
     /// [`crate::Sym`] as [`Decide::slope_resting_on`] is.
     #[must_use]
-    fn weighed_by(self, weight: Self) -> Self {
-        let _ = weight;
-        self
+    fn weighing(self, x: Self) -> Self {
+        self * x
     }
 }
 
