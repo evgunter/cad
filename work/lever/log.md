@@ -159,3 +159,18 @@ Append-only. Newest last. Times are `date -u`.
 - 2027-01-02 14:28Z — **The track stands at 74 of 30 points.** The seam to split at is probably lengths, which share no reader with the claims. That waits for the lane's plan, which says how large they are.
 - 2027-01-02 14:42Z — **Lengths: the plan is in** (`analysis/lengths/plan.md` on `lever/lengths`): six PRs, and E3 has a form for every contact row that an assertion says today, if one question is answered. **Order changed to 1, 3, 2, 4, 5, 6**, axes before the rename, since two leaning pins read a wrong 0 without a word. PR 11261 is closed in its favour, and REFS is asked on PR 11359 to land its read of the least and greatest offset.
 - 2027-01-02 14:42Z — **A fork is with three designers**: what an offset is measured from when that is an edge or a vertex. E3 does not say, `[assertions.quiet]` leans on it, and a document's words are hard to change later. Record: `lever-0102` on `analysis/design-fork/lever-0102`. The plan's PR 2 waits for it.
+
+## 2027-01-02, 15:00Z: the edge and the vertex are with Ev (PR 12466)
+
+Three designers weighed what an offset from an edge or a vertex means, in two
+rounds, and agree: nothing is offset from either, and a contact where neither
+cell is a face is `min distance = 0`. The `[ev]` PR asks the two as separate
+questions. The lengths lane had leaned to the wedge of the cell's faces, which
+the PR gives as an alternative. Its PR 1 and its axes go on, and its
+`offset` PR waits for the answer.
+
+Two `[ev]` PRs wait on Ev: 10863 (which faces a cut may merge) and 12466.
+
+Found beside the question, and on the item in that PR: a long edge that leans
+over a small face is denied its contact, like two large faces over a small
+overlap; an edge or a vertex on a cone, a torus or a spline has no form.
