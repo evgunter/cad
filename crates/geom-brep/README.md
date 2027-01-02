@@ -294,6 +294,14 @@ accounting of the whole domain shows that none was missed.
   reads the section near one edge, whose own ball the edge touches, may
   list it over a wider one (`section_domain`), and the levers stay the
   edge's.
+- **A branch that goes once round a closed wall is a loop**, and is
+  closed where it is made, so no reader has to find out that its two
+  ends are one point. Between an equation and a spline it is marched
+  from its crossing on one side of the wall's rectangle to the one on
+  the other side, and fitted as a loop that is smooth through the seam.
+  It winds round the wall, and has no joint. A branch that is not shown to
+  run smoothly through the seam, and every one that crosses it more than
+  once, is listed as arcs joined there (below).
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this

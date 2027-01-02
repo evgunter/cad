@@ -232,7 +232,8 @@ const FOLLOW_HALVINGS: u32 = 16;
 const CROSSING_HALVINGS: u32 = 60;
 
 /// How near a chain's knot, on the unit interval, a break of the path
-/// is that knot's ([`crossing`]).
+/// is that knot's ([`crossing`]), and how near an end of the span a
+/// carrier's knot is that end ([`chain`]).
 const CREASE_SNAP: f64 = 1e-13;
 
 /// **Where and why a wall's image of a carrier stopped**, as every
@@ -1596,7 +1597,10 @@ where
             let raise = degree.checked_sub(net.degree())?;
             for (k, m) in interior(net.knot_values()) {
                 let at = (k - t0) / width;
-                if at > 0.0 && at < 1.0 {
+                // A loop seated beside one of its knots has it a rounding
+                // from an end of the span, and two knots that near solve no
+                // collocation: the end stands for it.
+                if at > CREASE_SNAP && at < 1.0 - CREASE_SNAP {
                     knots.extend(core::iter::repeat_n(at, (m + raise).min(degree)));
                 }
             }

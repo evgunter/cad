@@ -380,62 +380,133 @@ fn across(h: f64, lean: f64) -> Surface<f64> {
     }
 }
 
-/// **A section across a closed wall's seam is joined there**, in either
-/// operand order: a level plane's one arc goes once round, its start and its
-/// end the one point, and a germ at it rides the start one way and the end
-/// the other.
+/// Whether each listed component is a loop.
+fn loops(section: &PairSection<f64>) -> Vec<bool> {
+    let Components::Counted(components) = section.components() else {
+        panic!("a whole reading lists its components");
+    };
+    let is_loop = |shape| matches!(shape, ComponentShape::Loop);
+    components.iter().map(|c| is_loop(c.shape)).collect()
+}
+
+/// **A section that goes once round a closed wall is a loop, and has no
+/// joint**, in either operand order: a site on the seam is a place on it as
+/// any other, and so is one beside the seam, 1.5, 5 and 9 of the band's zero
+/// to either side, at its own foot.
 ///
-/// Red against: joints not listed; the two ends listed the other way round.
+/// Red against: the ring listed as the arc between its crossings of the
+/// seam, whose sites there refuse for which end they are.
 #[test]
-fn a_section_across_the_seam_is_joined_at_it() {
+fn a_section_once_round_a_closed_wall_is_a_loop_with_no_joint() {
     let (p, w) = (across(0.4, 0.0), tube(SIDES, 0.0, 1.0));
+    let e = band().zero();
     for (what, section) in [
         ("the plane first", listed(&p, &w)),
         ("the wall first", listed(&w, &p)),
     ] {
-        assert_eq!(
-            joints(&section),
-            [Ok([(0, SpanEnd::Start), (0, SpanEnd::End)])],
-            "{what}"
-        );
+        assert_eq!(loops(&section), [true], "{what}");
+        assert_eq!(joints(&section), [], "{what}");
         let carried = carried(&section).unwrap_or_else(|e| panic!("{what}: it carries: {e:?}"));
-        let Ok(SiteReading::AtJoint(ends)) = carried.site(pt(1.0, 0.0, 0.4), band()) else {
-            panic!("{what}: the seam's point is read at the joint");
-        };
-        let up = |dir| {
-            let (foot, up) = carried.leaving(&ends, dir, band()).unwrap();
+        for k in [0.0, 1.5, 5.0, 9.0, -1.5, -5.0, -9.0] {
+            let site = pt(1.0, k * e, 0.4);
+            let read = carried.site(site, band());
+            let Ok(SiteReading::OnArc(foot)) = read else {
+                panic!("{what}, {k} zeros off: {read:?}");
+            };
             let on = carried.components()[foot.component].carrier().eval(foot.t);
-            let near = foot.t + if up { 1e-3 } else { -1e-3 };
-            let next = carried.components()[foot.component].carrier().eval(near);
-            assert!(
-                (on - pt(1.0, 0.0, 0.4)).norm() < 1e-6 && (next - on).dot(dir) > 0.0,
-                "{what}: the arc leaves the seam along {dir:?}"
-            );
-            up
-        };
-        assert_ne!(up(Vec3::unit_y()), up(-Vec3::unit_y()), "{what}");
-        assert!(
-            carried.leaving(&ends, Vec3::unit_z(), band()).is_err(),
-            "{what}: no arc leaves along the seam"
-        );
+            assert!((on - site).norm() <= 1.5 * e, "{what}, {k} zeros off");
+        }
     }
 }
 
-/// **A wall closed both ways joins a section on one of its seams across the
-/// other**: the ring's two level circles each cross its `u` seam once.
+/// A closed wall six high about the `z` axis, near the unit cylinder, whose
+/// seam swings round it to either side on the way up: [`ring`] at thirteen
+/// heights, each turned, and smooth across them.
+fn swung() -> Surface<f64> {
+    let (ku, ring) = ring(SIDES);
+    let turns = [0, 1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0].map(|k| 0.4 * f64::from(k));
+    let mut kv = vec![0.0; 3];
+    kv.extend((0..=10).map(|k| f64::from(k) / 10.0));
+    kv.extend([1.0; 3]);
+    let kv = KnotVector::clamped(kv, 3).unwrap();
+    let heights: Vec<f64> = kv.greville_abscissae().map(|v| 6.0 * v).collect();
+    let control: Vec<_> = ring
+        .iter()
+        .flat_map(|&(x, y)| {
+            let at = |(j, turn): (usize, &f64)| {
+                let (s, c) = turn.sin_cos();
+                pt(x * c - y * s, x * s + y * c, heights[j])
+            };
+            turns.iter().enumerate().map(at).collect::<Vec<_>>()
+        })
+        .collect();
+    let weights = vec![1.0; control.len()];
+    Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(ku, kv, control, weights).unwrap(),
+    ))
+}
+
+/// **A section that crosses a closed wall's seam three times on its way round
+/// is three arcs, joined there**, and no arc is taken for the whole of it:
+/// one of them runs from one side of the chart to the other, as a ring does,
+/// between two points of the seam.
 ///
-/// Red against: the ends of a line along a seam not asked.
+/// Red against: a loop certified through two points of the seam. That its
+/// ends are asked to be one point first (`MarchRead::RingReturn`) only spares
+/// the fit: with the question left out the certificate refuses that loop, and
+/// this row stands.
+#[test]
+fn a_section_three_times_over_the_seam_is_three_arcs() {
+    let normal = Vec3::new(0.0, 2.0, 1.0).normalize();
+    let p = Surface::Plane {
+        frame: geom::Frame::new(pt(0.0, 0.0, 3.0), normal, Vec3::unit_x()),
+    };
+    let section = listed(&p, &swung());
+    assert_eq!(loops(&section), [false; 3]);
+    let met: Vec<_> = joints(&section)
+        .into_iter()
+        .map(|j| j.unwrap_or_else(|e| panic!("the arcs are joined: {e:?}")))
+        .collect();
+    assert_eq!(met.len(), 3, "{met:?}");
+    assert!(met.iter().all(|[a, b]| a.0 != b.0), "{met:?}");
+}
+
+/// **A wall closed both ways joins a line along one of its seams across the
+/// other**: of the ring's two level circles the one off the `v` seam is
+/// marched, a loop, and the one on it is the seam's line, whose start and end
+/// are one point of the `u` seam. A germ there rides the start one way and
+/// the end the other.
+///
+/// Red against: the ends of a line along a seam not asked; the two ends
+/// listed the other way round.
 #[test]
 fn a_line_along_one_seam_is_joined_at_the_other() {
     let section = listed(&level(), &torus());
-    let mut joined: Vec<_> = joints(&section)
-        .into_iter()
-        .map(|j| j.unwrap_or_else(|e| panic!("a circle is joined: {e:?}")))
-        .collect();
-    joined.sort_by_key(|ends| ends[0].0);
+    assert_eq!(loops(&section), [true, false]);
     assert_eq!(
-        joined,
-        [0, 1].map(|k| [(k, SpanEnd::Start), (k, SpanEnd::End)])
+        joints(&section),
+        [Ok([(1, SpanEnd::Start), (1, SpanEnd::End)])]
+    );
+    let carried = carried(&section).unwrap_or_else(|e| panic!("it carries: {e:?}"));
+    let at = pt(4.0, 0.0, 0.0);
+    let Ok(SiteReading::AtJoint(ends)) = carried.site(at, band()) else {
+        panic!("the seam's point is read at the joint");
+    };
+    let up = |dir| {
+        let (foot, up) = carried.leaving(&ends, dir, band()).unwrap();
+        let carrier = carried.components()[foot.component].carrier();
+        let near = foot.t + if up { 1e-3 } else { -1e-3 };
+        let (on, next) = (carrier.eval(foot.t), carrier.eval(near));
+        assert!(
+            (on - at).norm() < 1e-6 && (next - on).dot(dir) > 0.0,
+            "the arc leaves the seam along {dir:?}"
+        );
+        up
+    };
+    assert_ne!(up(Vec3::unit_y()), up(-Vec3::unit_y()));
+    assert!(
+        carried.leaving(&ends, Vec3::unit_z(), band()).is_err(),
+        "no arc leaves along the seam"
     );
 }
 
@@ -462,14 +533,15 @@ fn an_open_wall_has_no_joints() {
 
 /// **Only a wall that closes has its loop closed, whichever way round its
 /// chart lies**: a level plane's arc runs once round a tube closed along `v`,
-/// or along `u`, and ends on the seam's two sides, joined where the wall is
-/// closed. Where it gapes by 3 ε the arc has the same two ends, as near each
-/// other in space, and none is joined. Neither is a loop the march closed.
+/// or along `u`, and is a loop where the wall is closed. Where it gapes by
+/// 3 ε the arc ends on the seam's two sides, as near each other in space, and
+/// is neither a loop nor joined.
 ///
 /// Red against: a march asked whether it is back at its seed by its distance
-/// in space alone (the gaping wall refuses `ClosureReturn`).
+/// in space alone (the gaping wall refuses `ClosureReturn`); a ring read
+/// without asking whether the wall closes.
 #[test]
-fn a_loop_round_a_wall_closes_at_its_joint_either_way_round() {
+fn a_loop_round_a_wall_closes_only_where_the_wall_does_either_way_round() {
     let other_way = |w: Surface<f64>| match w {
         Surface::Nurbs(net) => Surface::Nurbs(std::sync::Arc::new(net.transposed())),
         w => panic!("a tube is a net: {w:?}"),
@@ -482,20 +554,10 @@ fn a_loop_round_a_wall_closes_at_its_joint_either_way_round() {
                 Err(SectionError::Spent(_)) if !closes && band().zero() < 1e-11 => continue,
                 read => read.unwrap_or_else(|e| panic!("{what}, open by {gap:e}: {e:?}")),
             };
-            let sides = reaches(&section);
-            assert_eq!(sides.len(), 1, "{what}, open by {gap:e}: one arc");
-            assert_eq!(sides[0].len(), 2, "{what}, open by {gap:e}: {sides:?}");
-            let mut joined: Vec<_> = joints(&section)
-                .into_iter()
-                .flat_map(|j| j.unwrap_or_else(|e| panic!("{what}: joined: {e:?}")))
-                .collect();
-            joined.sort_by_key(|&(_, end)| end == SpanEnd::End);
-            let want: &[_] = if closes {
-                &[(0, SpanEnd::Start), (0, SpanEnd::End)]
-            } else {
-                &[]
-            };
-            assert_eq!(joined, want, "{what}, open by {gap:e}");
+            assert_eq!(loops(&section), [closes], "{what}, open by {gap:e}");
+            let sides = if closes { 0 } else { 2 };
+            assert_eq!(reaches(&section)[0].len(), sides, "{what}, open by {gap:e}");
+            assert_eq!(joints(&section), [], "{what}, open by {gap:e}");
         }
     }
 }
@@ -703,21 +765,20 @@ fn a_site_beside_two_joints_refuses_by_the_nearer() {
 }
 
 /// **A germ beside a joint rides the arc it leaves the joint along, from its
-/// own place on it**, 1.5, 5 and 9 of the band's zero from the joint, on two
-/// arcs and on the one arc that goes once round. Leaving away from the joint
+/// own place on it**, 1.5, 5 and 9 of the band's zero from the joint of two
+/// arcs. Leaving away from the joint
 /// it stands on that arc, and the reading is the site's own foot by the arc's
 /// end there. Leaving toward the joint it stands past that arc's end, and the
 /// reading refuses by its distance from the joint, as one that names no
 /// direction does. A chord's end reads the same ([`EndsAt::foot`]).
 ///
 /// Red against: the arc named by the other direction; a place taken at the
-/// arc's end though it is not decided there; the once-round arc's other end
-/// taken for the one the germ leaves from.
+/// arc's end though it is not decided there.
 #[test]
 fn a_germ_beside_a_joint_stands_on_the_arc_it_leaves_along() {
     let w = tube(SIDES, 0.0, 1.0);
     let e = band().zero();
-    for lean in [0.0, 2.0] {
+    for lean in [2.0, 3.0] {
         let q = pt(1.0, 0.0, 0.4);
         let carried = carried(&listed(&across(0.4, lean), &w)).expect("it carries");
         let along = Vec3::new(0.0, 1.0, -lean).normalize();

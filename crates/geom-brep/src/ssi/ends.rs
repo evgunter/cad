@@ -36,13 +36,20 @@
 //! march refused for want of step is the step's refusal
 //! ([`SsiError::MarchStepInBand`]). Each carries the Hermite's
 //! ([`neither`]).
+//!
+//! **A branch that goes once round a closed wall** has its two crossings on
+//! the two sides that the wall closes across, at one point of space. It is
+//! closed where it is made ([`Ends::rings`], [`BranchEnd::Ring`]): fitted by
+//! the periodic cubic a closed march is fitted by, so no reader of the
+//! section has to know that its ends are one point.
 
 use crate::dihedral::decide_nonzero;
 use crate::ssi::march::MarchRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
+use geom_core::k_stats::one_sided;
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Margin, NonzeroSign, Point2, Vec3};
+use geom_core::{Band, Margin, NonzeroSign, Point2, SizedPass, Vec3};
 
 use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
@@ -606,10 +613,21 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ) -> Result<(Option<usize>, SsiBranch), SsiError> {
         let (far, states) = self.march_from(a, crossings, used)?;
         let end = match far {
-            Far::Crossing(b) => BranchEnd::Rim {
-                from: a.at,
-                to: crossings[b].at,
-            },
+            Far::Crossing(b) => {
+                let (from, to) = (a.at, crossings[b].at);
+                // A ring no periodic cubic fits at the band (a wall a little
+                // creased at its seam, a fit out of steps) is still the arc
+                // between its two crossings, and is certified as that. The
+                // ring's refusal is let go: a certified arc has no place for
+                // it, and where the arc refuses too, its refusal is the one
+                // that says why nothing is listed.
+                if self.rings(&a, &crossings[b], &states)
+                    && let Ok(ring) = self.finish(&states, BranchEnd::Ring { from, to })
+                {
+                    return Ok((Some(b), ring));
+                }
+                BranchEnd::Rim { from, to }
+            }
             Far::Node(k) => BranchEnd::Node {
                 from: BranchTip::Rim(a.at),
                 to: BranchTip::Node(k),
@@ -624,6 +642,68 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             },
             branch,
         ))
+    }
+
+    /// **Whether the arc from crossing `a` to crossing `b` goes once round
+    /// a closed wall** ([`BranchEnd::Ring`]), on the 1×2 lane: the two
+    /// stand on opposite sides of a channel the wall's net closes in
+    /// ([`crate::spline_net_closes`]), and are one point of space
+    /// (`MarchRead::RingReturn`), through which the arc runs straight on: over
+    /// the longer of its two steps there, of `states`, its two directions
+    /// part by nothing (`MarchRead::RingTangent`). A parting in the band is
+    /// left to the fit, whose steps are finer; past it the wall is creased,
+    /// and the fit would only spend its steps on the crease. Any other
+    /// verdict that is not the ring's is no ring: the arc is then listed
+    /// with its two ends, as it was marched.
+    ///
+    /// Neither verdict is what keeps a wrong ring out. The fit's certificate
+    /// does: it refuses a loop through a crease, and one whose two ends are
+    /// two points of the seam, as it refuses any fit that leaves the
+    /// surfaces. The two spare it those steps, hundreds of spans each.
+    fn rings(&self, a: &Crossing<[f64; N]>, b: &Crossing<[f64; N]>, states: &[[f64; N]]) -> bool {
+        let Operands::Implicit {
+            wall: super::SsiOperand::Nurbs(wall),
+            ..
+        } = &self.operands
+        else {
+            return false;
+        };
+        let (from, to) = (a.at.side, b.at.side);
+        if from.fixed != to.fixed
+            || from.end == to.end
+            || !crate::spline_net_closes(wall.surface(), from.fixed, self.band)
+        {
+            return false;
+        }
+        let apart = self.sys.point(&a.state) - self.sys.point(&b.state);
+        let one_point = one_sided(
+            MarchRead::RingReturn,
+            Margin::norm3(apart),
+            self.band,
+            "not shown, the branch is the arc between its two crossings, certified as that",
+        );
+        if one_point.answers(SizedPass::Zero).is_none() {
+            return false;
+        }
+        let way = |x: &[f64; N], into| {
+            let still = [0.0; N];
+            let d = tangent(self.sys, x, (&self.ctx, self.exit), into);
+            let [along, ..] = self.sys.carrier_jet(x, &d, &still, &still);
+            along.normalize()
+        };
+        let [first, second, .., before, last] = states else {
+            return false;
+        };
+        let step = |p, q| (self.sys.point(p) - self.sys.point(q)).norm();
+        let reach = step(first, second).max(step(before, last));
+        let parting = (way(&a.state, true) - way(&b.state, false)) * reach;
+        let creased = one_sided(
+            MarchRead::RingTangent,
+            Margin::norm3(parting),
+            self.band,
+            "not shown, the loop is fitted, and a crease refuses its certificate",
+        );
+        creased.prunes(SizedPass::NonZero).is_none()
     }
 
     /// The march from crossing `a`, inward, to the crossing it leaves
@@ -1140,7 +1220,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 // Only a node end is graded, so a loop's net is its
                 // fit's own, and its certificate is taken on that.
                 let carrier = match end {
-                    BranchEnd::Closed => fitted.clone().carrier(),
+                    BranchEnd::Closed | BranchEnd::Ring { .. } => fitted.clone().carrier(),
                     _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
                 };
                 let read = |(pa, pb): &Pcurves| {

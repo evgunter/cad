@@ -232,6 +232,8 @@ geom_core::decisions! {
         SiteFootPastEnd,
         /// A site's foot is at the end it stands past.
         SiteFootAtEnd,
+        /// A site's foot is within the zero of its loop's own start.
+        SiteFootAtStart,
         /// A foot is within its open arc's span.
         SiteInSpan,
         /// A witness is past the span's end by more than the zero's
@@ -1460,7 +1462,9 @@ pub struct PairSection<T: Real> {
 /// chart has two sides there and the wall one line, so the section runs
 /// on through the point and an arc's end at it is no end of the section:
 /// the two arc ends that are the one point are listed joined. One arc
-/// may hold both, a section that goes once round.
+/// may hold both: a line along one seam of a wall closed both ways. An arc
+/// marched once round, smooth through the seam, is a loop and has no joint
+/// ([`crate::ssi::BranchEnd::Ring`]).
 #[derive(Clone, Copy, Debug)]
 pub struct SectionJoint<T: Real> {
     /// The point: the end on the low side of the chart, where one stands
@@ -3422,7 +3426,7 @@ impl<T: Decide> FittedCarrier<T> {
             BranchEnd::Node { from, to } => {
                 open([from, to].contains(&crate::ssi::BranchTip::Cut), self.nodes)
             }
-            BranchEnd::Rim { .. } => {
+            BranchEnd::Rim { .. } | BranchEnd::Ring { .. } => {
                 return Err(CarryError::Desync(
                     "an ℝ³ march ended on a chart's side, which it does not trace",
                 ));
@@ -5110,7 +5114,8 @@ impl<T: Decide> CarriedComponent<T> {
     /// band, so the foot is certified too: its along-residual is decided
     /// zero ([`Self::foot_along`]), and the parameter returned is the
     /// site's orthogonal foot within the band's zero, its place along the
-    /// component, or the span's end of an open one it stands past;
+    /// component, or the span's end of an open one it stands past, or a
+    /// fitted loop's own start where it stands at that ([`Self::at_its_start`]);
     /// otherwise the reading escalates. A point in no piece is not on the component: every point
     /// of it lies in its pieces. A component with no runs (a closed
     /// form) reads its foot on the whole carrier. Where the component is
@@ -5133,6 +5138,38 @@ impl<T: Decide> CarriedComponent<T> {
             return Ok(None);
         };
         self.foot_along(p, witness, band).map(Some)
+    }
+
+    /// **The site `p`'s place read at a fitted loop's own start** where the
+    /// start's point stands within the band's zero of `p`, and its foot `t`
+    /// otherwise. A ring round a closed wall ([`crate::ssi::BranchEnd::Ring`])
+    /// starts where it crosses the wall's seam, and an edge along the seam is
+    /// cut there, so its vertex is the loop's start by construction and its
+    /// foot a rounding to either side of it. The loop has a knot there, and a
+    /// chord cut a rounding from a knot has a span that narrow, off which no
+    /// derivative is read. It is the means in use for such a chord, and its
+    /// row weighs others
+    /// (`work/sectarms/a-clamped-view-ending-within-three-ulps-of-a-knot-holds-a-span-no-hull-reads.md`).
+    ///
+    /// What is measured is the site's own distance from the start's point, so
+    /// either parameter witnesses the site, which one is no reading, and the
+    /// pick is off the record (ledger row F66). Every site it moves reads the
+    /// one parameter, so two of them are one place to a reader that compares
+    /// places on the loop, as a chord's end with its seat.
+    fn at_its_start(&self, p: Point3<T>, t: T, band: Band) -> T {
+        let (Some(turn), Some(breaks)) = (self.carrier.period(), self.carrier.knot_breaks()) else {
+            return t;
+        };
+        let start = turn.near(breaks[0], t);
+        let off = (p - self.carrier.eval(start)).norm();
+        match geom_core::k_stats::steer(
+            SectionSiteRead::SiteFootAtStart,
+            Margin::of(-off).less_reach_in(Room::at_every_box(band.zero()), None),
+            "F66",
+        ) {
+            geom_core::k_stats::Pick::Positive => start,
+            geom_core::k_stats::Pick::Negative | geom_core::k_stats::Pick::Tie => t,
+        }
     }
 
     /// **Whether `p` lies on this component, and where the carrier
@@ -5218,7 +5255,8 @@ impl<T: Decide> CarriedComponent<T> {
     /// decided positive (`SectionSiteRead::SiteFootBend`); the bound is then
     /// decided zero, with `L` the band's escalation, which a zero verdict
     /// lies inside. Otherwise the place is an end
-    /// ([`Self::past_its_end`]), or the reading escalates.
+    /// ([`Self::past_its_end`]), or the reading escalates. A place at a
+    /// fitted loop's own start reads the start ([`Self::at_its_start`]).
     ///
     /// # Errors
     ///
@@ -5231,6 +5269,7 @@ impl<T: Decide> CarriedComponent<T> {
     {
         self.polished(p, witness, band)?
             .read_by(|t, reach| self.foot_read_at(p, (t, reach), band))
+            .map(|t| self.at_its_start(p, t, band))
     }
 
     /// [`Self::foot_along`]'s reading at the place `t`, for every candidate

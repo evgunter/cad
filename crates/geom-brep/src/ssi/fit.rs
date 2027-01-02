@@ -83,11 +83,7 @@ const CUT_SPAN: f64 = 1.0 / 256.0;
 
 /// The breaks a placement starts from ([`LOOP_SPANS`]).
 pub(super) fn first_breaks(end: BranchEnd) -> Vec<f64> {
-    let spans = if end == BranchEnd::Closed {
-        LOOP_SPANS
-    } else {
-        1
-    };
+    let spans = if end.closes() { LOOP_SPANS } else { 1 };
     (0..=spans)
         .map(|i| f64::from(i) / f64::from(spans))
         .collect()
@@ -174,7 +170,7 @@ impl Followed {
 
     /// [`Followed::of`], from the samples' points.
     fn through_samples(points: Vec<Point3<f64>>, end: BranchEnd) -> Result<Self, SsiError> {
-        let closed = end == BranchEnd::Closed;
+        let closed = end.closes();
         let place = Anchor::of(points.iter().copied()).offset();
         let points: Vec<_> = points.into_iter().map(|p| p - place).collect();
         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
@@ -226,7 +222,7 @@ impl Followed {
         let cut = match end {
             BranchEnd::Cut => [true; 2],
             BranchEnd::Node { from, to } => [from, to].map(|tip| matches!(tip, BranchTip::Cut)),
-            BranchEnd::Closed | BranchEnd::Rim { .. } => [false; 2],
+            BranchEnd::Closed | BranchEnd::Rim { .. } | BranchEnd::Ring { .. } => [false; 2],
         };
         Ok(Self {
             place,

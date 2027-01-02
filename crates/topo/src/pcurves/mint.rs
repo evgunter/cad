@@ -1975,6 +1975,18 @@ pub(crate) fn chart_closed_channels<T: Decide>(surface: &Surface<T>, band: Band)
     ]
 }
 
+/// **Whether each side of `surface`'s chart `reach` names bounds a face
+/// on it** ([`chart_side_bounds`]), side by side.
+pub(crate) fn chart_sides_bound<'a, T: Decide>(
+    reach: geom_brep::ChartReach,
+    surface: &'a geom::Surface<T>,
+    band: Band,
+) -> impl Iterator<Item = bool> + 'a {
+    reach
+        .sides()
+        .map(move |side| chart_side_bounds(surface, side, band))
+}
+
 /// **Whether a side of `surface`'s chart rectangle bounds a face lying
 /// on it** (`section_cert`'s W1′): the side lies in a channel the chart
 /// does not close ([`chart_closed_channels`]), and it is a curve, not a

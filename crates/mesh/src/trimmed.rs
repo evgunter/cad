@@ -4102,6 +4102,8 @@ pub(crate) struct Creases {
     /// Within this of a crease is within rounding of it:
     /// [`CREASE_MERGE`] of the chart's extent in `axis`.
     merge: f64,
+    /// As `merge`, of its extent along the creases.
+    along: f64,
 }
 
 /// The merge band, as a fraction of the chart's extent across the
@@ -4144,10 +4146,10 @@ impl Creases {
         (du, dv): ((f64, f64), (f64, f64)),
         fk: FaceKey,
     ) -> Result<Option<Self>, TessellateError> {
-        let (axis, at, (lo, hi)) = match (cu.is_empty(), cv.is_empty()) {
+        let (axis, at, across, along) = match (cu.is_empty(), cv.is_empty()) {
             (true, true) => return Ok(None),
-            (false, true) => (0, cu, du),
-            (true, false) => (1, cv, dv),
+            (false, true) => (0, cu, du, dv),
+            (true, false) => (1, cv, dv, du),
             (false, false) => {
                 return Err(TessellateError::UnsupportedNurbsFace {
                     face: fk,
@@ -4160,7 +4162,8 @@ impl Creases {
         Ok(Some(Self {
             axis,
             at: at.to_vec(),
-            merge: (hi - lo).abs() * CREASE_MERGE,
+            merge: (across.1 - across.0).abs() * CREASE_MERGE,
+            along: (along.1 - along.0).abs() * CREASE_MERGE,
         }))
     }
 
@@ -4188,7 +4191,9 @@ impl Creases {
     /// side of a crease to the other, its point within rounding of the
     /// crease. The image is read at its `knots` and evenly between them, so
     /// one that crosses and returns between two reads is passed over, and
-    /// [`Self::straddled`] refuses it where its chords do the same.
+    /// [`Self::straddled`] refuses it where its chords do the same. Two knots
+    /// within rounding of each other on a crease are one crossing, as where a
+    /// loop that starts on a wall's seam has its own knot beside the seam's.
     pub(crate) fn crossings(
         &self,
         knots: Vec<f64>,
@@ -4249,7 +4254,15 @@ impl Creases {
             }
         }
         cuts.sort_unstable_by(f64::total_cmp);
-        cuts.dedup();
+        cuts.dedup_by(|next, kept| {
+            let apart = image(*next) - image(*kept);
+            let (across, along) = if self.axis == 0 {
+                (apart.x, apart.y)
+            } else {
+                (apart.y, apart.x)
+            };
+            across.abs() <= self.merge && along.abs() <= self.along
+        });
         cuts
     }
 
@@ -4805,6 +4818,31 @@ pub(super) mod tests {
         Creases::from_parts((u, v), ((0.0, 1.0), (0.0, 1.0)), FaceKey::default())
             .unwrap()
             .unwrap()
+    }
+
+    /// **Two knots of an image within rounding of each other on a crease are
+    /// one crossing**, and an image that runs along the crease between two
+    /// knots crosses it at both.
+    #[test]
+    fn two_knots_at_one_point_of_a_crease_are_one_crossing() {
+        let c = creases(0, &[0.5]);
+        let beside = 0.5 - 6e-14;
+        let level = |t: f64| geom_core::Point2::new(t, 0.3);
+        assert_eq!(
+            c.crossings(vec![beside, 0.5], (0.0, 1.0), level),
+            [beside],
+            "one point"
+        );
+        // Over to the crease, up along it, and on.
+        let stepped = |t: f64| {
+            let x = if t < 0.4 { t + 0.1 } else { t.max(0.6) - 0.1 };
+            geom_core::Point2::new(x, t.clamp(0.4, 0.6))
+        };
+        assert_eq!(
+            c.crossings(vec![0.4, 0.6], (0.0, 1.0), stepped),
+            [0.4, 0.6],
+            "a run along it"
+        );
     }
 
     /// The unit square's boundary with `k` points per side, plus a

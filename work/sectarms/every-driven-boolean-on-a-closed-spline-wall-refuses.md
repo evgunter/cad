@@ -160,3 +160,14 @@ A ball of radius about 0.3 on the seam refuses
 `CurvedPairUnsupported { site: InteriorLoopGuard }` at 1e-9, no longer
 `PadsMeet`: its two arcs meet at their joints. That guard is
 `work/germ/interior-loop-cut-in.md`'s.
+
+## 2026-12-26 — a cut that goes once round the wall builds (SPLINEWALL)
+
+A plane clear of the wall's rims, level or tilted, cuts such a solid by the
+split and by every Boolean, and a slab does, on a wall of one face or of two,
+bulging or straight, weighted or not
+(`crates/sweep/tests/a_closed_spline_wall_cut_round.rs`): the section is
+closed where it is made (`BranchEnd::Ring`). The tilts driven there are 0.2
+to 0.29 of slope; the rest of the table was not driven again. What is still
+listed open is
+`work/sectarms/a-section-ring-of-several-arcs-or-through-a-crease-is-listed-open.md`.

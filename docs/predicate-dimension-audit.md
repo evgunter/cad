@@ -586,6 +586,8 @@ which is what actually moves the number.
 | ssi/pair.rs (`PairLane::side_ends`) | BoundaryRead::RowEnd | the band's zero less how far a shared row's end stands from its side's end along the chart, at the chart's sup speed | m | OK |
 | ssi/refine.rs (`halve`) | ssi_refine_halving | half a sample gap's chord, the step a halving would leave; where it falls in the band before a polyline has the fit's samples (`fit_minimum`), the sized `ShortBranchUncertified` | m | OK |
 | ssi/ends.rs (`neither`) | ssi_short_branch | the distance between a branch's known ends over `SHORT_BRANCH_STEPS`, the step it would be marched at, where the march refused for want of step | m | OK |
+| ssi/ends.rs (`Ends::rings`) | ssi_ring_return | the distance between a branch's crossings on the two sides a wall closes across | m | OK |
+| ssi/ends.rs (`Ends::rings`) | ssi_ring_tangent | the difference of the branch's unit tangents at those two crossings × the longer marched step beside them: how far the two directions part over the step | m | OK |
 | ssi/march.rs (`meeting`) | MarchRead::ClosureReturn | the distance in space from the seed to where the trace crosses its plane, less what the two states' residuals over `sin θ` leave them apart | m | OK |
 | ssi/march.rs (`march`) | ssi_step_progress / MarchRead::ClosureSample | state × (m/state) | m | OK |
 | ssi/march.rs (`march`) | ssi_closure_tangent | cos(unit tangents) × whole-branch arc length | m | FLAG F9 |
@@ -3273,6 +3275,11 @@ Flagged, NOT fixed here (dispositions):
   witness. Its margin is the window less how far the two stand apart, less
   both places' reaches summed and rounded up (`Margin::less_reach_in`). Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+  `CarriedComponent::at_its_start`, under `section_site_foot_at_start`, picks
+  in the same way between a site's foot on a fitted loop and the loop's own
+  start: the start where the site stands within the band's zero of its point,
+  in metres. Either then witnesses the site.
 
 - **F67** (added by BOXFINISH's foot-reading unit)
   `geom-brep/src/curve_pair/span.rs` `Span::witness_params`: a foot's

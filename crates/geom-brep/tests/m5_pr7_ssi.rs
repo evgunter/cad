@@ -2440,6 +2440,29 @@ fn ssi_closure_sample_trio() {
 }
 
 #[test]
+fn ssi_ring_return_trio() {
+    // Margin is the distance between a branch's crossings on a closed
+    // wall's two sides: Zero ⇒ a ring; Positive, or in the band ⇒ the arc
+    // between the two, which claims nothing. A ring tried all the same is
+    // refused by its certificate.
+    let (d, z, e) = trio(geom_brep::MarchRead::RingReturn);
+    assert_eq!(d, geom_core::Sign::Positive);
+    assert_eq!(z, geom_core::Sign::Zero);
+    assert!(e, "the predicate escalates in the band");
+}
+
+#[test]
+fn ssi_ring_tangent_trio() {
+    // Margin is how far the branch's two directions at the seam part over
+    // the marched step there: Positive ⇒ a crease, and no ring; Zero, or in
+    // the band ⇒ the periodic fit is tried, and its certificate decides.
+    let (d, z, e) = trio(geom_brep::MarchRead::RingTangent);
+    assert_eq!(d, geom_core::Sign::Positive);
+    assert_eq!(z, geom_core::Sign::Zero);
+    assert!(e, "the predicate escalates in the band");
+}
+
+#[test]
 fn ssi_tube_transversality_trio() {
     // Positive ⇒ the chain proves one arc; Zero ⇒ the enclosure
     // straddles, which is a genuine sliver (`TubeStraddles`, F6), not a
