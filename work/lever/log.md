@@ -256,3 +256,13 @@ leg's end, and each stored corner is now rounded by itself. Ruled: it lands with
 that near the top of the body, since these are typed refusals where main has silent
 errors. The cure, in the validator, is this program's at P1 and the pen lane's next
 unit, before the shallow legs.
+
+## 2027-01-02, 18:25Z: the joint of a short and a long line; PR 12470 in review
+
+- **The pen lane's next unit** reads a joint of two lines once, over the shorter
+  leg (Ev, PR 11353), and the sweep takes that verdict. It closes PROFILE's
+  `two-lines-share-a-carrier-is-read-over-the-leaving-line`. H, two reviews, after
+  PR 12468. First a table of runs of many pieces: joints that each read smooth may
+  still leave a run off any one wall.
+- **PR 12470** (flat faces) is with its one reviewer. The author's slow rows found
+  a lost sensitivity, fixed on `lever/lengths-1`, to be merged in after the report.
