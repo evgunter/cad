@@ -2,10 +2,11 @@
 id: a-long-threads-column-is-certified-chord-by-chord
 kind: issue
 title: Turning down a long thread spends most of its time certifying each cut's chord over the whole wall
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: finethread/long-thread-cuts
 ---
 
 At 20 turns of M6, an operation of a thread and a cylinder between its root

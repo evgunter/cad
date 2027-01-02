@@ -228,3 +228,6 @@
   - Every body passes tier 3′, and the volumes agree between azimuths and poles within the measurement's own error (read at 1e-6, and at 1e-9 but for part of the radius-0.2 poses).
   - Still refused at 1e-9: 36, none of them new. 16 where the meridian runs into the hole (11525's own row), and 20 where the hole just touches the seam or the meridian (`work/sectarms/a-hole-that-just-touches-a-balls-seam-or-the-cuts-meridian-refuses.md`). At 1e-6, 24 more, on SECT's detour row.
   - It needs main merged into it before it can land. (SECTARMS)
+- 2027-01-02 — **The sitting goes on, after a week's stop on the account's usage limit.** No work was lost; every lane merges a week of main first.
+  - PR 12461 ended the experiment on second reviewers. PR 11565 had drawn two Opus, which is what the rule asks of a hard unit now, so its pair goes on, with no row. PR 11586 gets its pair when it freezes, and PR 11593 a second review only on a MAJOR.
+  - Dispatched: `splitdoor/hole-at-a-pinch` (M, **single, full**: a wrong region is a wrong body without a word, and volumes can show it), for two rows about which outline a section's hole is given to. The refused reading that passes a hole outward goes first, since the other row makes more holes get an answer. (SPLITDOOR orchestrator)
