@@ -2,10 +2,13 @@
 id: the-turntable-bench-has-no-python-row
 kind: issue
 title: the tour's bench stands on a turntable gauge and carries a crate on a nested gauge; no Python row authors either
-status: open
+status: closed
 opened: 2026-10-02
 priority: P3
 cost: M
+closed: 2026-12-26
+pr: 11609
+branch: demos/chain-kinematics
 ---
 
 
@@ -60,3 +63,15 @@ of three.
 - Flip rows 43, 51 and 52 and re-derive the page's tallies.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; banded P3 and priced M in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed
+
+`bench_scene.bench` (`crates/pncad-py/tests/bench_scene.py`) authors the
+bench as the tour now does: the stand and its crate in a space of their
+own, and one copy of the four spun about a datum's `z`. `stand` stays in
+the world, for the rows whose subject is its mates.
+`test_north_star.TestBench` turns it to the three swings and holds every
+corner to the pivot's closed form, the volume, the one node that re-runs,
+and the at-rest check. `TestTheSceneIsTheToursOwn` reads the crate's
+sizes, `PIVOT` and the swings off the Rust source, and the audit's rows
+44, 53 and 54 are YES. The gauges this row describes are gone.

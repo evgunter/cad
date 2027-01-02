@@ -53,9 +53,31 @@ That the last strip is rounding is inferred, not traced: a chord's end misses it
 vertex by one to a few times the band's zero, about the unit in the last place
 over the lean. Moving the plane by `1e-7` changed 26 answers of 960.
 
+**A Boolean has it too, at ordinary leans** (from LATHE, 2026-12-28). A post of
+radius 1 and depth 2, leaned by a slope of 1e-3, 2e-3, 3e-3 or 4e-3 and combined
+with an upright box whose sides cross its wall: six poses, three operations,
+upright and turned, at ε 1.37e-12.
+
+| slope | round post: `CarrierRead::Gap` | post extruded at the lean, its wall elliptic |
+|---|---|---|
+| 4e-3 | 6 of 36 | 6 of 36 |
+| 3e-3 | 9 of 36 | 9 of 36 |
+| 2e-3 | 18 of 36 | 18 of 36 |
+| 1e-3 | 33 of 36 | 33 of 36 |
+
+From 5e-3 up none does. The section is 1/slope of the radius long or more, and
+the foot of a vertex on it, which `CarriedComponent::witness`
+(`crates/geom-brep/src/pair_section.rs`) reads to place the vertex, rounds to
+that length's last place. One pose of an elliptic wall goes as far as half a
+micron: an obround of depth 0.2445 slid by (-6.2e-11, 2.5e-11), whose section is
+4e9 m long
+(`a-box-cut-of-a-slightly-leaned-post-refuses-its-own-result-at-the-least-tolerance`,
+`POSE=12000527`).
+
 **What to build.** A section that is held to the band however little the plane
 leans: an arc of such an ellipse over the face stands within the band of a curve
 with a small second order, so it need not be read off a centre `1e8` away.
 
-**Done** when every lean splits on that rod and on a grooved cone, or refuses
-because a rim vertex's side of the plane is in the band.
+**Done** when every lean splits on that rod and on a grooved cone, and the box
+sections above build, or refuses because a rim vertex's side of the plane is in
+the band.
