@@ -4261,19 +4261,6 @@ Notes (verified honest, kept for the design conversation):
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
 
-- **F104** (added by BOXFINISH's reading of how a face stands off its tangent plane)
-  `topo/src/link/forms.rs` `off_plane`, under `FormRead::{Most, Least}`: an
-  extreme that its own arm leaves open over a box, read again further out, by a
-  bound that a zero by the form does not leave. Where that reads zero it stands
-  in the first one's place. Where it does not it has said nothing, and is
-  dropped.
-
-  **Kind: search.** The dropped reading is no answer: the extreme's own reading
-  then stands, open, and refuses.
-
-  **Carried as `k_stats::Sealed::dropped_under("F104")`**. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
-
 - **F105** (added by SHELL's words for a flat wall with no place to end)
   `topo/src/shell.rs` `ends_square`, under `ShellRead::SquareEndInside`:
   whether a wall ended square to itself would end inside an opened body, on
@@ -4286,4 +4273,17 @@ Notes (verified honest, kept for the design conversation):
   **Kind: search.** It words a refusal that is made either way.
 
   **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F110** (added by BOXFINISH's reading of how a face stands off its tangent plane)
+  `topo/src/link/forms.rs` `off_plane`, under `FormRead::{Most, Least}`: an
+  extreme that its own arm leaves open over a box, read again further out, by a
+  bound that a zero by the form does not leave. Where that reads zero it stands
+  in the first one's place. Where it does not it has said nothing, and is
+  dropped.
+
+  **Kind: search.** The dropped reading is no answer: the extreme's own reading
+  then stands, open, and refuses.
+
+  **Carried as `k_stats::Sealed::dropped_under("F110")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

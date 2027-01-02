@@ -22,21 +22,6 @@ reading. **Not traced** which two germs these are.
 
 **Done when** the document certifies over `± 1e-3`.
 
-## The least pose, and one cause (2026-12-27)
-
-An L, corners (0, 0) (4, 0) (4, 3) (2, 3) (2, 1) (0, 1) and 2 high, cut by the plane through its inner edge
-at (2, 1) with normal (-0.15, 1, 0). It builds, and leaves `GermOrderRead::Side` open twice, at `f64` and over a
-box of no width alike, on main and with the split's corners undivided. So no box of a plane that passes an
-inner edge into the solid on both sides certifies.
-
-The plane's trace on the floor runs straight on through the corner, so its two germs there are opposite. `place`
-(`crates/topo/src/star/order.rs`) reads the sine of the two by `decide_nonzero`, whose zero is an escalation,
-then finds by their sense that they are opposite and drops it (`Place::Opposite`). The zero was the answer,
-and stands on the record as a refusal.
-
-**A cure to try**: decide the sine, and take its zero as read where the sense says `Opposite`; it refuses only
-where the germs lie along each other. Whether it cures the wedges is to be driven.
-
 ## Two wedges, and the cause (2026-12-27)
 
 Two are enough. The slab less C, (2, 1), (1.5, 1.5), (1.5, 0.5), and F, (2, 1), (2.5, 0.5),

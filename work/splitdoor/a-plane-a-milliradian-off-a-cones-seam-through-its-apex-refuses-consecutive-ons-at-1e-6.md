@@ -4,7 +4,7 @@ kind: issue
 title: a plane through a cone's apex holding its seam ruling a milliradian off tangency refuses ConsecutiveOnSectors at 1e-6, where off the seam it lands whole
 status: closed
 opened: 2026-10-28
-priority: P1
+priority: P3
 cost: M
 closed: 2026-12-31
 ---

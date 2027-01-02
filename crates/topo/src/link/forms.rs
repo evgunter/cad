@@ -108,7 +108,7 @@ pub(crate) fn off_plane<T: Decide>(
             let _ = own.superseded();
             return out;
         }
-        let _ = out.dropped_under("F104");
+        let _ = out.dropped_under("F110");
         own
     };
     let (first, second) = if up {
