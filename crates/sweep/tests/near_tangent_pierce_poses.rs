@@ -802,3 +802,29 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
         );
     }
 }
+
+/// **A union whose prism touches the cube at a corner near an edge's crossing
+/// passes tier 3′ at every ε**: the cube's near face a tenth of ε off the
+/// prism's edge, either way, so the crossing of the cube's edge and the
+/// prism's top is placed about 2ε along from the corner that the edge
+/// touches. Red where that place is asked which cell of the top holds it
+/// (`topo`'s `census::pierce_inside`).
+#[test]
+fn a_crossing_in_the_band_of_a_touch_is_the_touch() {
+    let tol = Tol::witness();
+    let prisms = nt_prisms();
+    let pr = prisms.iter().find(|p| p.name == "w60").unwrap();
+    let body = pr.body(tol);
+    for d in [0.1 * tol.eps(), -0.1 * tol.eps()] {
+        let cube = nt_cube(pr.v, pr.near_normal(1, 4.0, d), tol);
+        for (op, built) in [
+            ("prism ∪ cube", topo::union(&body, &cube, tol)),
+            ("cube ∪ prism", topo::union(&cube, &body, tol)),
+        ] {
+            let built = built.unwrap_or_else(|e| panic!("{op}, {d:e}: {e:?}"));
+            let bb = built.body().unwrap();
+            let found = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).err();
+            assert_eq!(found, None, "{op}, {d:e}");
+        }
+    }
+}
