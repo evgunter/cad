@@ -147,16 +147,23 @@ It asks two lines first now which side of each the other's ends are on, as `seg`
 | L, 0.2 to 0.4 m by 0.05 to 0.16 m, ± 0.024 | 862 | not read | 998 |
 | rectangle of the same | 1,000 | not read | 1,000 |
 
-**It is most of what lines cost, too.** Every pair of a star of nine lines, µs, the least of 20,
-optimised with debug assertions; *spans* is the lowering of both segments, done again for each
-pair, which is in the reader's columns:
+**It is most of what lines cost, too.** Every pair of a star of lines, each segment lowered
+once, µs, the least of 20 (of 3 for sixty), optimised with debug assertions. *Before* asks the
+carriers of every pair. Sizes over a box: each coordinate by itself, to ± 1e-3.
 
-| | `seg` | the reader, before | now | of it spans |
+| | `seg` | the reader, before | now | now, times `seg` |
 |---|---|---|---|---|
-| `f64` | 20 | 370 | 84 | 15 |
-| `Interval` | 60 | 1,370 | 300 | 120 |
-| `Sym<Interval>`, at a point | 135 | 5,700 | 3,900 | 3,100 |
-| `Sym<Interval>`, each coordinate to ± 1e-3 | 150 | 23,300 | 4,200 | 3,300 |
+| nine lines, `f64` | 11 | 214 | 43 | 4 |
+| `Interval` | 35 | 770 | 130 | 4 |
+| `Sym<Interval>` at a point | 140 | 3,900 | 760 | 5 |
+| over a box | 140 | 21,800 | 810 | 6 |
+| sixty lines, `f64` | 510 | 10,200 | 2,000 | 4 |
+| `Interval` | 1,700 | 38,200 | 5,800 | 3 |
+| `Sym<Interval>` at a point | 8,300 | 232,000 | 28,800 | 3 |
+| over a box | 8,000 to 11,000 | 925,000 | 52,000 | 5 |
+
+PR 11943 made the carriers' reading of two lines some quarter dearer. Why was not found, and
+pairs of lines do not go that way now but where they meet or are left open by their sides.
 
 *Not yet*: no row here draws a lens of two arcs over a box, or two segments that cross away
 from their corner. A review drew 5,000 pairs of circles and lines that share no end or both, and
