@@ -209,7 +209,9 @@ impl<'a> MovedReads<'a> {
     }
 
     /// The path of `pick`, each step as the list it is a member of reads it
-    /// now. One that names no piece stays, and the door refuses it.
+    /// now. One that names no piece stays as it is: a flatten, which can read
+    /// a step as a body, has refused it, and an inline writes it as a pick,
+    /// which the door refuses.
     fn path(&self, pick: &crate::var::Pick) -> Vec<VarId> {
         let Ok(walk) = walk_path(self.doc, pick.placement, &pick.of) else {
             return pick.of.clone();

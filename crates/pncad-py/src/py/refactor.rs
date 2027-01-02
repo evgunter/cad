@@ -771,7 +771,7 @@ fn flatten_err(py: Python<'_>, err: &d::FlattenError) -> PyErr {
         }
         // The copy's name, and the name the shape it copies holds.
         E::BothNamed { name, held } => (none(), none(), text(name.as_str()), text(held.as_str())),
-        E::UnreadUncarried { var } => (
+        E::UnreadUncarried { var } | E::PickOfNoPiece { pick: var, .. } => (
             none(),
             none(),
             none(),
@@ -852,7 +852,8 @@ impl FlattenOutcome {
 /// named selection or pose of the copy that crosses only with a node that
 /// reads it (`unread_uncarried`, `param` it), a product that reads the copy
 /// of one member of a family (`product_of_member`), a pick that reaches
-/// into such a copy (`pick_of_member`), a held name of an entity as a member
+/// into such a copy (`pick_of_member`), a pick into the copy that names no
+/// piece of it (`pick_of_no_piece`, `param` it), a held name of an entity as a member
 /// of the placement's own family of copies (`member_name_uncarried`, `name`
 /// it), or appearance on the copy of a pick or of such a member
 /// (`appearance_uncarried`).

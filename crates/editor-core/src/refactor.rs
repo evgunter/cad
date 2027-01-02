@@ -4778,7 +4778,7 @@ pub fn split(
         };
         // The instance's reader would walk no path into its part, so what
         // cannot be carried is refused here.
-        let within = carried_path(doc, copy, within, &read_map).map_err(|at| {
+        let within = carried_path(doc, copy, within, &names_map).map_err(|at| {
             part_refused(EditError::PickPath {
                 node: doc.spoken(*placement),
                 slot: crate::SlotId::Operand(crate::OperandSlot::Source),
@@ -5915,6 +5915,15 @@ pub enum FlattenError {
         /// The placement.
         placement: SpokenNode,
     },
+    /// A pick that reaches into the copy names no piece of it already, one
+    /// that its list has let go or holds twice: flattened, it would read a
+    /// body that the document does not say it reads.
+    PickOfNoPiece {
+        /// The pick.
+        pick: SpokenVar,
+        /// The step of its path that names no one piece, from the first.
+        at: usize,
+    },
     /// A name that the placement gives as a family's, of an entity of one
     /// of its copies: nothing spells that entity by it once the placement
     /// is gone.
@@ -6066,6 +6075,21 @@ impl crate::Say for FlattenError {
                         "'s copy whole where a piece of it is read, then flatten"
                     ))
                 )
+            ),
+            Self::PickOfNoPiece { pick, at } => say!(
+                f,
+                "flatten: ",
+                crate::edit::PicksNoPiece {
+                    read: by.var(pick),
+                    picks: "picks",
+                    at: Some(*at),
+                },
+                ". ",
+                Recourse(&sentence!(
+                    "pick a piece that the assemble holds once where ",
+                    by.var(pick),
+                    " is read, or delete it (DeleteVar) where nothing reads it, then flatten"
+                ))
             ),
             Self::MemberNameUncarried { placement, name } => say!(
                 f,
@@ -6305,6 +6329,17 @@ pub fn flatten(
     if of_member && (doc.vars().keys()).any(|&var| doc.pick(var).is_some() && reads.moves(var)) {
         return Err(FlattenError::PickOfMember {
             placement: doc.spoken(placement),
+        });
+    }
+    let of_no_piece = doc.vars().keys().find_map(|&var| {
+        let pick = doc.pick(var).filter(|_| reads.moves(var))?;
+        let at = crate::edit::own_steps(doc, pick.placement, &pick.of).err()?;
+        Some((var, at))
+    });
+    if let Some((var, at)) = of_no_piece {
+        return Err(FlattenError::PickOfNoPiece {
+            pick: doc.spoken_var(var),
+            at,
         });
     }
     // A whole copy's body name has its own refusal, by its reader.

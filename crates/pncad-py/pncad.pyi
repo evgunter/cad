@@ -906,7 +906,8 @@ class FlattenError(PncadError):
     `both_named` (`name` the copy's, `param` the shape's),
     `product_of_member` (`node` copies one member of a family, and the
     product reads the copy), `pick_of_member` (`node` copies one member
-    of a family, and a pick reaches into the copy),
+    of a family, and a pick reaches into the copy), `pick_of_no_piece`
+    (`param` a pick into the copy that names no one piece of it),
     `member_name_uncarried` (`node` places a family, and `name` says an
     entity as a member of it), `appearance_uncarried` (`node`'s copy has
     appearance and is of a pick or of one member of a family, which hold

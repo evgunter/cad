@@ -2239,3 +2239,120 @@ fn a_piece_of_a_placed_copy_is_kept_for_a_cut_and_a_family() {
     let doc = product(doc.clone(), out(&doc, cut));
     kept(&doc, &host);
 }
+
+/// The copy that a flatten takes away is a row's, and a named source is of one
+/// member of it.
+#[test]
+fn a_named_source_of_one_member_of_the_copy_is_kept() {
+    for how in ["read", "unread", "chain"] {
+        println!("{how}");
+        let s = scene("member-of-copy");
+        let (doc, _, row) = fixture::row(s.doc, s.bolt, ("k", 2), editor_core::TargetAxis::X, 2.0);
+        let mut doc = doc;
+        let mut of = row;
+        for space in [s.n, VarId::WORLD] {
+            let here = fixture::member_here(&doc, of.into());
+            let node = Node::place(here, Operand::Var(space), editor_core::stand().bundle());
+            (doc, of) = insert(doc, node);
+            doc = fixture::yielded(doc, of);
+        }
+        let family = out(&doc, of);
+        let (doc, s1) = member_source(doc, "S1", family);
+        let doc = match how {
+            "read" => at(doc, s1, [10.0, 0.0, 0.0]).0,
+            "chain" => source(doc, "S2", s1).0,
+            _ => doc,
+        };
+        let (doc, y, _) = side_block(doc, 0.7, 30.0);
+        let doc = product(doc, y);
+        sources_of_a_member_kept(&doc, &flattened(&doc, of, &PartStore::default()));
+    }
+}
+
+/// A pick of the copy names no piece once its list lets the piece go or holds
+/// it twice. A flatten reads a piece of a copied list as the piece itself, and
+/// would make such a pick good, so it refuses, whatever reads the pick.
+#[test]
+fn a_pick_that_names_no_piece_is_not_mended() {
+    for (gone, reader) in [
+        (true, "a name"),
+        (false, "a name"),
+        (true, "a name, two steps"),
+        (true, "a placement"),
+        (true, "a measure"),
+        (true, "the product"),
+    ] {
+        println!("{gone} {reader}");
+        let s = scene("no-piece");
+        let (doc, copied, path, at_step) = if reader == "a name, two steps" {
+            let (doc, lists) = assemble(s.doc, vec![s.m.into(), s.x.into()]);
+            (doc, lists, vec![s.m, s.b], 1)
+        } else {
+            (s.doc, s.m, vec![s.b], 0)
+        };
+        let (doc, c) = into(doc, copied, VarId::WORLD, None);
+        let doc = product(doc, c);
+        let picked = pick(c, &path);
+        let doc = match reader {
+            "a placement" => at(doc, picked, [5.0, 0.0, 0.0]).0,
+            "a measure" => gap(doc, picked, s.top.clone()).0,
+            "the product" => product(doc, picked),
+            _ => named(doc, picked, "P").0,
+        };
+        let placement = doc.operation_of(c).unwrap();
+        assert!(editor_core::flatten(&doc, placement, Tol::witness()).is_ok());
+        let held = match gone {
+            true => vec![s.q],
+            false => vec![s.b, s.b, s.q],
+        };
+        let members = Bodies::spelled(held.into_iter().map(BodyRead::plain).collect());
+        let node = doc.operation_of(s.m).unwrap();
+        let (doc, _) = step(doc, Edit::SetMembers { node, members });
+        match editor_core::flatten(&doc, placement, Tol::witness()) {
+            Err(FlattenError::PickOfNoPiece { pick, at }) => {
+                assert_eq!(doc.pick(pick.id()).unwrap().of, path);
+                assert_eq!(at, at_step);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// A cut list holds a named source, a named pick or an unnamed pick of
+/// another cut copy, and the remainder picks it out of the list's copy.
+#[test]
+fn a_piece_of_a_cut_list_that_is_a_definition_is_kept_by_a_split() {
+    for kind in ["named source", "named pick", "unnamed pick"] {
+        println!("{kind}");
+        let part = part("cut-definition");
+        let whole = part.doc.product().unwrap();
+        let (doc, k) = at(part.doc.clone(), whole, [0.0, 3.0, 0.0]);
+        let picked = pick(k, &[part.b]);
+        let (doc, entry): (_, Operand) = match kind {
+            "named source" => {
+                let (doc, s) = source(doc, "S", k);
+                (doc, s.into())
+            }
+            "named pick" => {
+                let (doc, p) = named(doc, picked, "Q");
+                (doc, p.into())
+            }
+            _ => (doc, picked),
+        };
+        let (doc, l) = assemble(doc, vec![entry, part.q.into()]);
+        let member = first_read(&doc, doc.operation_of(l).unwrap());
+        let (doc, c) = at(doc, l, [0.0, 0.0, 9.0]);
+        let cut = (doc.ids().into_iter())
+            .filter(|&id| id != RecipeNodeId::WORLD)
+            .collect();
+        let (doc, r) = at(doc, pick(c, &[member]), [5.0, 0.0, 0.0]);
+        let doc = product(doc, r);
+        let split = cut_out(&doc, &cut).unwrap_or_else(|e| panic!("{e}"));
+        let mut store = PartStore::default();
+        store.insert(split.part.clone(), Tol::witness());
+        assert_eq!(
+            tells(&split.remainder, &store, &[]),
+            tells(&doc, &store, &[])
+        );
+    }
+}
