@@ -169,6 +169,26 @@ pub(crate) fn stopped_within<N: Names, T: Decide>(row: N, distance: T, band: Ban
     reads(row, distance, band, &[Sign::Zero])
 }
 
+/// How a distance that is not zero to the band stands to it
+/// ([`stopped_off`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Off {
+    /// Past the band: a miss.
+    Past,
+    /// Inside it: no miss, and none ruled out.
+    InBand,
+}
+
+/// How `distance` stands off zero at `band`, under `row`: `None` where it
+/// decides zero, and where the band cannot read it.
+pub(crate) fn stopped_off<N: Names, T: Decide>(row: N, distance: T, band: Band) -> Option<Off> {
+    match reading(row, distance, band) {
+        Reading::Decides(Sign::Positive) => Some(Off::Past),
+        Reading::InBand => Some(Off::InBand),
+        Reading::Decides(_) | Reading::Unreadable => None,
+    }
+}
+
 /// Whether `iterate` reads as a foot (module docs): its distance
 /// decides zero, which bounds every residual along it (`|r_tan| ≤ |r|`,
 /// whatever a vanishing speed makes of the quotient), or else every
