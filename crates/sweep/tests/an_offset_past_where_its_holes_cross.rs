@@ -482,3 +482,40 @@ fn a_hole_that_opens_onto_splines_slides_with_its_wall() {
         assert!(hi - lo < 1e-3, "{d}: [{lo}, {hi}]");
     }
 }
+
+/// **A leaning hole of splines that passes a thin one is not served on the
+/// strength of a third hole.** How far the splines' rim slid is not read. Alone
+/// that is passed by. Beside a round hole that slid past its own middle, whose
+/// cut the offset lays again, the pair refuses, and that hole by itself is
+/// served.
+#[test]
+fn a_hole_of_splines_moved_past_another_refuses_beside_a_hole_that_slid() {
+    let eighth = core::f64::consts::FRAC_PI_4;
+    // Runs along `(1, -1, 0)` and crosses `x = 4` about `y = 1.585`.
+    let leaning = || {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let turned = |body: &Body<f64>, axis, by| {
+            let turn = geom_core::Affine3::rotation_about_axis(o, axis, by);
+            topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap()
+        };
+        let splines = turned(&lofted_cylinder(40.0, tol()), Vec3::unit_z(), 0.3);
+        let splines = turned(&splines, Vec3::unit_y(), 2.0 * eighth);
+        let splines = turned(&splines, Vec3::unit_z(), -eighth);
+        let to = geom_core::RigidMotion::translation(Vec3::new(2.9, 2.685, 0.0)).unwrap();
+        topo::transform_rigid(&splines, &to).unwrap()
+    };
+    let wall = || boxed((0.0, 4.0), (-10.0, 10.0), (-3.0, 9.0));
+    let thin = || bar([-0.5, 0.0, 0.0], [20.0, 0.0, 0.0], 0.1);
+    let far = || bar([3.3, 0.0, 6.0], [13.3, 5.0, 6.0], 0.2);
+    let d = 3.4;
+    let alone = less(wall(), far());
+    at_rest(moved(&alone, d).unwrap());
+    let part = less(less(less(wall(), thin()), leaning()), far());
+    match moved(&part, d).map(|_| ()) {
+        Err(ReplaceFaceError::MovedFacesUnread { face, other }) => {
+            let kinds = [face, other].map(|f| part.face_surface(f).unwrap().kind());
+            assert!(kinds.contains(&geom::SurfaceKind::Nurbs), "{kinds:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+}

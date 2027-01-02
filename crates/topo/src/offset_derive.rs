@@ -1216,6 +1216,39 @@ fn running_alike<T: Decide>(
     Ok(if alike.is_empty() { candidates } else { alike })
 }
 
+/// How far an edge's curve moved to the one that it became ([`centre_moved`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CentreMoved<T: Real> {
+    /// By this, and the old points are carried by it to read their feet.
+    By(Vec3<T>),
+    /// An open arc beside the stretch of its loop that runs as it does, whose
+    /// middle stands off by this. Its feet are read from where it was.
+    Beside(Vec3<T>),
+    /// Neither curve says: one of them holds no centre, and the new one is no
+    /// loop that an arc can be found on. It may have moved by any amount.
+    Unread,
+}
+
+impl<T: Real> CentreMoved<T> {
+    /// What the old points are carried by. Where nothing says how far the
+    /// curve moved they are left where they were, which looks for the feet
+    /// and claims nothing of them: the curve is certified after.
+    pub(crate) fn feet_by(self) -> Vec3<T> {
+        match self {
+            Self::By(by) => by,
+            Self::Beside(_) | Self::Unread => Vec3::zero(),
+        }
+    }
+
+    /// How far the curve moved, where that is read.
+    pub(crate) fn slid_by(self) -> Option<Vec3<T>> {
+        match self {
+            Self::By(by) | Self::Beside(by) => Some(by),
+            Self::Unread => None,
+        }
+    }
+}
+
 /// **How far a closed curve's centre stands from another's**: what an old
 /// edge's points are carried by before their feet are read on the curve it
 /// became. A turned wall can carry a rim past its own half-width, and the
@@ -1226,13 +1259,13 @@ fn running_alike<T: Decide>(
 /// arc is on its own side of the loop, and nothing carries it: its feet are
 /// where the move puts it, and a corner that a cut alone made, which no wall
 /// places, is laid by them. Else its points are carried onto the stretch of
-/// `new` that runs as it does ([`carried_alike`]). Nothing for any other curve
-/// with no centre.
+/// `new` that runs as it does ([`carried_alike`]). Any other curve with no
+/// centre is not read.
 pub(crate) fn centre_moved<T: geom::StoresFoot>(
     (old, span): (&Curve3<T>, (T, T)),
     new: &Curve3<T>,
     band: Band,
-) -> Vec3<T> {
+) -> CentreMoved<T> {
     /// How many of a closed curve's points stand for its centre: enough that
     /// where a march starts its loop does not show in it.
     // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
@@ -1263,14 +1296,16 @@ pub(crate) fn centre_moved<T: geom::StoresFoot>(
             band,
             "an arc that is not shown on its own side of the loop is carried there",
         );
-        if alike.prunes(geom_core::SizedPass::Positive).is_some() {
-            return Vec3::zero();
-        }
-        return carried_alike((old, span), (new, whole));
+        let by = carried_alike((old, span), (new, whole));
+        return if alike.prunes(geom_core::SizedPass::Positive).is_some() {
+            CentreMoved::Beside(by)
+        } else {
+            CentreMoved::By(by)
+        };
     }
     match (centre(old), centre(new)) {
-        (Some(from), Some(to)) => to - from,
-        _ => Vec3::zero(),
+        (Some(from), Some(to)) => CentreMoved::By(to - from),
+        _ => CentreMoved::Unread,
     }
 }
 
@@ -1957,7 +1992,7 @@ fn feet_of_span<T: geom::StoresFoot>(
         Curve3::Periodic(turn) => turn.base_span_in(),
         _ => (T::zero(), T::zero()),
     };
-    let by = centre_moved((old, (t0, t1)), c, band);
+    let by = centre_moved((old, (t0, t1)), c, band).feet_by();
     let foot = |t| passes_nearest(c, whole, old.eval(t) + by, band).0;
     let start = foot(t0);
     let mut last = start;
@@ -5437,7 +5472,7 @@ mod carried_arcs {
                 Vec3::unit_x(),
             );
             let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
-            let by = super::centre_moved((&arc, (0.0, 1.0)), &ring, band);
+            let by = super::centre_moved((&arc, (0.0, 1.0)), &ring, band).feet_by();
             assert!(
                 by.x.abs() < 1e-9 && (by.y - up).abs() < 0.2,
                 "about {axis}: {by:?}"

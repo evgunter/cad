@@ -1830,7 +1830,8 @@ one's outside just touches the other's inside, since something there is exactly
   (`MovedFacesMeet`, `topo/src/faces_moved_apart.rs`). Two that are not read,
   one of them a spline or the pair not decided, refuse too where a rim of
   either slid along its wall past its own middle (`MovedFacesUnread`), as the
-  rim of a hole that passes another does. *Not yet*: where no rim slid so far,
+  rim of a hole that passes another does. A rim whose slide is not read counts
+  as one that did where another rim of the move did. *Not yet*: where no rim slid so far,
   two that are not read are served
   (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 

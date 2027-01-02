@@ -610,7 +610,8 @@ pub enum ReplaceFaceError<T: Real> {
     },
     /// **Whether two faces of the moved body cross was not read**, and a rim
     /// of one of them slid past its own middle, as one does that passes
-    /// another rim on its wall ([`crate::faces_moved_apart`]): the two may
+    /// another rim on its wall, or slid by what is not read where another rim
+    /// of the move slid so ([`crate::faces_moved_apart`]): the two may
     /// cross behind the wall. One of them is a spline, or the clearance engine
     /// does not decide the pair.
     ///
@@ -4745,7 +4746,7 @@ pub(crate) fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     // it is levered by, until `read_ends` reads the corners.
     //
     // The feet are of the old points carried with a closed curve's centre.
-    let by = crate::offset_derive::centre_moved((old, (t0, t1)), &carrier, band);
+    let by = crate::offset_derive::centre_moved((old, (t0, t1)), &carrier, band).feet_by();
     let (t0, t1) = match (&carrier, over, &refused) {
         (_, Some(over), _) => over,
         (Curve3::Nurbs(spline), None, None) => spline.knot_values().domain(),

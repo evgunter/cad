@@ -14,7 +14,9 @@ unless every pair is shown to meet only where it is joined. An offset
 refuses only a pair that is shown to cross
 (`ReplaceFaceError::MovedFacesMeet`), and passes the others by, unless they
 share no edge and a rim of one of the two slid along its wall past its own
-middle (`MovedFacesUnread`):
+middle (`MovedFacesUnread`). The slide of an open arc, as the rim of a hole of
+splines has, is not read, and it counts as such a slide where another rim of the
+same move is read and slid so:
 
 - a pair with a spline or fitted face, which is not asked. One such pair
   costs the engine up to 17 s, and none of the suite's answered that it
