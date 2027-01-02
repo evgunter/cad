@@ -36,3 +36,16 @@ another chart, `snowman_rolled` 1.15x, `snowman_union` and `snowman_bitten`
 sphere`. The lily's and the teapot's have rows on INSTR
 (`lily-tess-budget-rows-want-a-re-cut`,
 `the-teapot-vessels-tess-budget-rows-want-a-re-cut-at-its-sphere-face`).
+
+## Six are left (2027-01-02, DEMOS, PR 12497)
+
+PR 12497 traced every finding and re-cut the scenes whose shape or faces
+changed: the impellers, the lily's stem, leaves and buds, the joined teapot
+(its pin is gone from the nightly, so the step is a plain gate), and the
+screw's spring, which main gained as an 18th finding with PR 11924. The gate
+then fails on six: `diecomposed`, `lily_lantern`, the three `snowman` bodies
+and `teapotlid`. All six are one cause, PR 9335's division of the turn, on a
+shape that did not change, so they were not re-cut. The table and the
+choice are TESSLANE's:
+`work/tesslane/a-ball-beside-its-fillet-takes-the-fillets-count-on-every-column`.
+This row closes with the last of them.
