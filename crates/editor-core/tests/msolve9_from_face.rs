@@ -26,10 +26,10 @@ use editor_core::NodeStanding;
 use editor_core::mate::SurfaceKind;
 use editor_core::pose::{PoseDef, PoseReadFault};
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, Formula, Frame,
+    CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, Formula,
     MateFault, MateRef, MateSide, Node, NodeErrorKind, PartFault, PersistError, ProfileDoc,
-    ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, RoleSeg, SlotId, StableName, VarDef,
-    VarKind, all_faces, face_carrier_kind, face_frame, load, save,
+    ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, SlotId, StableName, VarDef, VarKind,
+    all_faces, face_carrier_kind, face_frame, load, save,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{could_look, insert, len, on_frame, run, solve, square, step};
@@ -76,18 +76,23 @@ fn world_face(part: ProfileDoc, root: RecipeNodeId, face: &StableName) -> (Profi
     (part, face.clone())
 }
 
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
 /// `face`, a face of a part by the part's own name, as instance
 /// `at` wears it.
 fn worn_face(at: RecipeNodeId, face: &StableName) -> editor_core::SitedFace {
-    fixture::head_at(at, face.clone())
+    fixture::worn_at(at, face.clone())
 }
 
 /// **`block_i`'s bottom cap seated on `face` of instance `at`**, the
@@ -173,21 +178,27 @@ fn stood_on_its_base(doc: ProfileDoc, instance: RecipeNodeId, _body: RecipeNodeI
 /// through the name door — the oracle every resolution is held to.
 fn cap_pose(post: &ProfileDoc, body: RecipeNodeId, end: CapEnd) -> topo::readback::Pose<f64> {
     let ev = run(post, &EvalOptions::default());
-    face_frame(&ev, body, &cap(body, end)).expect("the cap has a pose")
+    face_frame(&ev, body, &cap(post, body, end)).expect("the cap has a pose")
 }
 
 /// Whether `frame` is the identity turn moved to `at`, to rounding:
 /// the post is pinned over its geometry, which stands at the identity
 /// to the rounding of that pin.
-fn at_translation(frame: &Frame, at: [f64; 3]) -> bool {
+fn at_translation(frame: &geom_core::RigidMotion<f64>, at: [f64; 3]) -> bool {
     let near = |a: f64, b: f64| (a - b).abs() <= 1e-12;
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     frame
-        .columns
+        .linear()
+        .to_cols_array()
         .iter()
         .zip(identity)
         .all(|(c, i)| c.iter().zip(i).all(|(&x, y)| near(x, y)))
-        && frame.translation.iter().zip(at).all(|(&x, y)| near(x, y))
+        && frame
+            .origin()
+            .to_array()
+            .iter()
+            .zip(at)
+            .all(|(&x, y)| near(x, y))
 }
 
 /// The bundle refusal a placement carries.
@@ -552,7 +563,7 @@ fn a_vanished_name_refuses_where_its_reader_evaluates_never_at_the_door_or_load(
     let bogus = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(99)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     let (doc, other) = insert(
         s.doc.clone(),
@@ -779,7 +790,7 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
     );
     assert!(!reused(&second, &third), "the block's value was recomputed");
     assert_eq!(
-        crate::fixture::seat::map_gap(&placed(&s.doc, &s.opts).affine(), &grown.affine()),
+        crate::fixture::seat::map_gap(&placed(&s.doc, &s.opts).to_affine(), &grown.to_affine()),
         0.0,
         "to the same pose"
     );

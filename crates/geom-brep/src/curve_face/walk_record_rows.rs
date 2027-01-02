@@ -15,7 +15,7 @@ use super::carrier_distance::{Leaves, departure};
 use super::{CrossRefusal, Crossings, cross};
 use crate::curve_pair::{Span, SpanEnd};
 use crate::half_angle::{
-    Fourth, Local, LocalJet, ReadPast, SubdivisionFrame, Terms, certified_subdivision_past,
+    Fourth, Left, Local, LocalJet, ReadPast, SubdivisionFrame, Terms, certified_subdivision_past,
 };
 use crate::roots::{RootRefusal, Unsettled};
 
@@ -83,9 +83,10 @@ fn walks(log: &Recorded) -> Vec<String> {
 /// - the span ends at the touch, and its departure from that end steps over the
 ///   window: the arc keeps to one side of the wall in it, the side it leaves to.
 ///
-/// Red where a decided reading of the walk stays, where a window off the span
-/// is put to rest, and where a window stepped over rests though the arc keeps to
-/// one side in it.
+/// Red where a window off the span is put to rest, and where a window stepped
+/// over rests though the arc keeps to one side in it. A decided reading of the
+/// walk that stays turns the first half red alone: the departure leaves its side
+/// and nothing else that was decided.
 #[test]
 fn an_answer_beside_a_touch_leaves_nothing_of_the_walk() {
     fn hold<T: crate::ScalarLanes>(lane: &str) {
@@ -412,4 +413,96 @@ fn a_refusal_of_the_turn_leaves_the_walk_open() {
     let (got, log) = touching(1.0, 1.3, &|_| in_the_gap());
     assert!(matches!(got, Err(RootRefusal::Touch(_))), "{got:?}");
     assert_eq!(open(&log).len(), 1, "{log:?}");
+}
+
+/// **What a crossing's bracket left undecided stays only where the reader's
+/// outcome is not of the whole window, and a touch's stays whatever the outcome
+/// is**: the window about the touch, whose ends are read on one side, rests on its
+/// walk as `cross` does, at a point box too. A member's crossing is placed, and
+/// leaves nothing. Red where every window is taken for a bracket.
+#[test]
+fn only_a_brackets_readings_go_with_the_outcome() {
+    fn read<T: crate::ScalarLanes>(d: T, of_whole_windows: bool) -> (bool, usize) {
+        let (answered, log) = of_flare(d, (0.0, FRAC_PI_3), |span, wall| {
+            let of_windows = |_: &bool| of_whole_windows;
+            super::cross_read_of_windows(span, wall, band(), |got| got.is_ok(), of_windows)
+        });
+        (answered, open(&log).len())
+    }
+    let about = |d: f64, by: f64| Interval::from_bounds(d - by, d + by);
+    for (of_whole, crossing) in [(true, 0), (false, 1)] {
+        let at = format!("of the whole window: {of_whole}");
+        assert_eq!(read(about(0.1, 1e-6), of_whole), (false, crossing), "{at}");
+        assert_eq!(read(0.1, of_whole), (true, 0), "a crossing placed, {at}");
+        assert_eq!(read(about(0.0, 0.0), of_whole), (false, 1), "a touch, {at}");
+        assert_eq!(read(0.0, of_whole), (false, 1), "a member's touch, {at}");
+    }
+}
+
+/// **A window of a bracket and anything else is no bracket**: joined to a window
+/// that is none, either way round, or with a meeting taken in. Only a window of
+/// brackets and nothing else holds a root at every member. Red where one bracket
+/// in a window speaks for all of it.
+#[test]
+fn a_window_of_more_than_brackets_is_none() {
+    let other = || Left::on_the_record();
+    let bracket = || other().of_brackets();
+    assert!(bracket().bracketed().is_ok(), "a bracket");
+    assert!(bracket().then(bracket()).bracketed().is_ok(), "two");
+    assert!(bracket().then(other()).bracketed().is_err(), "then another");
+    assert!(
+        other().then(bracket()).bracketed().is_err(),
+        "after another"
+    );
+    assert!(
+        bracket().crossed().bracketed().is_err(),
+        "a meeting taken in"
+    );
+}
+
+/// **A departure is one answer on the record, whatever it stops short of.** An
+/// ellipse leaves a point of the wall inward, and crosses the wall again farther
+/// on, at a place that moves with its second semi-axis, `1` or a box about it. A
+/// member places that crossing and a box holds it in a window. Red where what was
+/// read of the crossing stays.
+#[test]
+fn a_departure_does_not_say_how_a_far_crossing_was_read() {
+    fn read<T: crate::ScalarLanes>(semi: T) -> (Leaves, usize, Recorded) {
+        let k = T::from_f64;
+        let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+        let edge = Curve3::ellipse(
+            Point3::new(k(2.6), k(0.8), k(0.0)),
+            v(0.0, 0.8, 0.6),
+            Size::fixture(k(2.0)),
+            Size::fixture(semi),
+            v(-1.0, 0.0, 0.0),
+        )
+        .unwrap();
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(k(1.0), Tol::witness()),
+        };
+        let span = Span::new(&edge, (k(0.0), k(1.2)));
+        let windows = cross(&span, &wall, band()).map_or_else(|r| r.windows.len(), |_| 0);
+        let log = Bracket::open();
+        let got = departure(
+            super::CrossRead::Apart,
+            &span,
+            SpanEnd::Start,
+            &wall,
+            band(),
+        );
+        (got.unwrap(), windows, log.finish())
+    }
+    let half = 1e3 * band().zero();
+    let (side, windows, said) = read(Interval::from_bounds(1.0 - half, 1.0 + half));
+    assert_eq!((side, windows), (Leaves::Below, 1), "the box's crossing");
+    assert!(open(&said).is_empty(), "{:?}", open(&said));
+    assert_eq!(said.verdicts.len(), 1, "{:?}", said.verdicts);
+    for semi in [1.0 - half, 1.0, 1.0 + half] {
+        let (member, windows, log) = read(semi);
+        assert_eq!((member, windows), (side, 0), "semi-axis {semi}");
+        assert_eq!(log.verdicts, said.verdicts, "semi-axis {semi}");
+        assert!(open(&log).is_empty(), "semi-axis {semi}");
+    }
 }

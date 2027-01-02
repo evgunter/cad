@@ -3,9 +3,10 @@
 //! (cut_cylinder, boss_union, notched, washer, ball, cone, donut), the
 //! M5 PR 12 die, both halves (filleted_die, die_pips), and the NURBS
 //! set (loft_prism, plus the #210 fold's nonuniform_loft and
-//! swept_elbow) — the files `scripts/check_step.sh` feeds to
-//! FreeCAD/OCC for the external-import acceptance, kept byte-golden by
-//! `tests/export.rs::committed_fixtures_are_byte_golden`.
+//! swept_elbow) and the three spheroids — the files
+//! `scripts/check_step.sh` feeds to FreeCAD/OCC for the external-import
+//! acceptance. `tests/export.rs::committed_fixtures_are_byte_golden` keeps
+//! them byte-golden.
 //!
 //! Usage:
 //! `cargo run -p step-export --example export_fixtures -- crates/step-export/tests/fixtures`
@@ -29,7 +30,10 @@ fn main() {
         .nth(1)
         .expect("usage: export_fixtures <outdir>");
     std::fs::create_dir_all(&outdir).expect("create outdir");
-    for (name, body) in common::fixture_corpus() {
+    let corpus = common::fixture_corpus()
+        .into_iter()
+        .map(|(name, body)| (name, common::at_rest(&body)));
+    for (name, body) in corpus {
         let options = StepOptions {
             product_name: name.to_owned(),
             uncertainty_m: Some(1e-9),
@@ -37,7 +41,7 @@ fn main() {
         };
         let path = format!("{outdir}/{name}.step");
         let mut file = std::fs::File::create(&path).expect("create fixture file");
-        write_step(&common::at_rest(&body), &options, &mut file, tol).expect("write fixture");
+        write_step(&body, &options, &mut file, tol).expect("write fixture");
         println!("wrote {path}");
     }
 }

@@ -4,7 +4,7 @@ kind: issue
 title: tier 3's self-meeting arm reads no loop of a face on a curved surface
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P0
 cost: M
 refs: [the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges, validate-tier3-curved-boundary-containment]
 ---
@@ -102,3 +102,39 @@ either side, half way to the rest of the loops. The loops of a face share
   from;
 - **two lobes that wind alike** (a loop run through itself the same way
   round), but where they overlap, by a winding of 2.
+
+## On a cylinder, a cone and a sphere (OVOID, 2026-12-27)
+
+**P0 for this**: a body that is wrong passes tier 3 and is given a volume, on
+main (`82484eb79a`).
+
+One face of one loop, planted by topo's Euler operators in the wall of a
+solid between two rims, on iso lines of the wall's chart. `ε = 1e-9`, `f64`.
+Two loops that cross themselves once:
+
+- **the walk above**, whose lobes wind opposite ways, and
+- **a loop run through itself the same way round**, over the corners (0, 0),
+  (3, 0), (3, 3), (1, 3), (1, 1), (2, 1), (2, 2), (0, 2) of a chart's grid. It
+  crosses at (1, 2), and winds twice round the square from (1, 1) to (2, 2).
+
+| Wall | Lobes opposite | The same way round |
+|---|---|---|
+| cylinder | refused, `CycleOffFaceSide` | **`validate_geometric` answers `Ok(())`, the finish passes, volume π** |
+| cone | refused, `CycleOffFaceSide` and `ChartSingularityNotAVertex` | **`Ok(())`, the finish passes, with a volume** |
+| sphere | refused, `VolumeUncomputable` (`HoleArea`) one way round, by the sides the other | refused, `VolumeUncomputable` (`FaceArea` undecided) |
+
+Each loop was run both ways round, and the better answer is in the table. A
+plain loop beside them passes on all three. So the third case under "Not
+seen" is met on a cylinder and on a cone: the face counts its square twice and
+the wall about it leaves it out twice, and the body's volume is the sum. What
+refuses the rest is a side or a measure that comes out wrong, and none of it
+says that a loop crosses itself.
+
+**A method that could serve these kinds is written.** A spheroid's measure asks
+that no two edges of a face meet but at a vertex
+(`crates/geom-brep/src/props/curved/spheroid/apart.rs`, PR 11774): two arcs of
+circles are parted by a plane, or halved until one parts them, and a crossing
+that is shown refuses as one. It reads circles of a sphere. A cylinder's and a
+cone's edges are rulings and plane sections, which planes part alike. What it
+would need there is an arc type for a ruling and an ellipse, and the length
+that its band is asked in.

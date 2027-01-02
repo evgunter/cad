@@ -90,8 +90,7 @@ enum Before {
 /// arriving up the line x = `x_arr` to (`x_arr`, 2), closed.
 fn build(before: Before, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let leg = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let leg = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)?
         .line(2.0, t)?;
     match before {
@@ -118,8 +117,8 @@ fn a_fillet_after_tangent_keeps_the_straight_legs_end() {
     assert_eq!(c.loop_.constructed_joints(), &[1, 2, 3]);
     assert_replays(&c);
     let v = validated(&c).expect("validates");
-    assert_eq!(v.loops()[0].tangent_joints(), &[1, 2, 3]);
-    assert!(v.loops()[0].cusp_joints().is_empty());
+    assert_eq!(v.regions()[0].outer().tangent_joints(), &[1, 2, 3]);
+    assert!(v.regions()[0].outer().cusp_joints().is_empty());
 }
 
 /// Corners inside the leg (1, 0), behind its start (-1, 0), and with
@@ -139,7 +138,7 @@ fn cusp_then_fillet_on_the_interval_lane() {
     use profile::{Step, Target};
     for x in [1.0, -1.0] {
         let program = [
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Angle(0.0),
             Step::Line(2.0),
             Step::Cusp,
@@ -162,8 +161,7 @@ fn cusp_then_fillet_on_the_interval_lane() {
 #[test]
 fn cusp_then_fillet_resolved_by_at_doubles_back_from_the_leg_end() {
     let t = Tol::witness();
-    let built = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let built = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.line(2.0, t))
         .and_then(|x| x.cusp().fillet(0.5, t))
@@ -180,8 +178,7 @@ fn cusp_then_fillet_resolved_by_at_doubles_back_from_the_leg_end() {
 #[test]
 fn cusp_then_fillet_closing_at_the_seam_doubles_back_from_the_leg_end() {
     let t = Tol::witness();
-    let built = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let built = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.line(2.0, t))
         .and_then(|x| x.line_to(Point2::new(2.0, 2.0), t))
@@ -202,7 +199,7 @@ fn cusp_then_fillet_at_an_exact_fit_validates_its_cusp() {
     assert_eq!(c.loop_.constructed_joints(), &[1, 2]);
     assert_replays(&c);
     let v = validated(&c).expect("validates");
-    let l = &v.loops()[0];
+    let l = v.regions()[0].outer();
     let cusps: Vec<Point2<f64>> = l.cusp_joints().iter().map(|&j| l.vertices()[j]).collect();
     assert_eq!(bits(&cusps), bits(&[Point2::new(2.0, 0.0)]));
 }
@@ -214,8 +211,7 @@ fn cusp_then_fillet_at_an_exact_fit_validates_its_cusp() {
 fn cusp_then_fillet_arc_doubles_back_from_the_leg_end() {
     let t = Tol::witness();
     let centre = Point2::new(0.8, 0.6);
-    let built = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let built = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -239,8 +235,7 @@ fn cusp_then_fillet_arc_doubles_back_from_the_leg_end() {
 #[test]
 fn cusp_then_line_doubles_back_the_same_way() {
     let t = Tol::witness();
-    let built = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let built = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -260,8 +255,7 @@ fn cusp_then_line_doubles_back_the_same_way() {
 #[test]
 fn a_cusp_off_an_arc_leaves_on_a_line() {
     let t = Tol::witness();
-    let built = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let built = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .arc_to(

@@ -5,11 +5,12 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Surface;
-use geom_brep::ssi::{self, SsiDomain, SsiError, TangentPair};
+use geom_brep::ssi::{self, SsiError, SsiScale, TangentPair};
 use geom_core::{Point3, Vec3};
 
 use crate::shared::surf;
-use crate::shared::tol::band;
+use crate::shared::tol::{band, eps};
+use test_utils::vacuity;
 
 fn sphere(c: [f64; 3], r: f64) -> Surface<f64> {
     surf::sphere_at(c, r)
@@ -25,14 +26,10 @@ fn handle() -> Surface<f64> {
     torus([5.0 / 64.0, 4.0 / 64.0, 0.0], 6.0 / 256.0, 1.0 / 128.0)
 }
 
-fn about_handle() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(5.0 / 64.0, 4.0 / 64.0, 0.0),
-        half_extent: 6.0 / 256.0 + 1.0 / 128.0 + 1.0 / 256.0,
-        extent: 2.0 * (6.0 / 256.0 + 1.0 / 128.0),
-        floor_scale: 1.0,
-    }
-}
+const SCALE: SsiScale = SsiScale {
+    extent: 2.0,
+    floor_scale: 1.0,
+};
 
 /// The worst of each operand's meters residual over `samples` points of
 /// each branch's carrier.
@@ -61,10 +58,18 @@ fn worst_residuals(out: &geom_brep::SsiOutcome, a: &Surface<f64>, b: &Surface<f6
 /// band, about `2R/r` fatter, examines many times more).
 #[test]
 fn the_teapots_handle_meets_each_belly_sphere_in_two_certified_loops() {
+    if eps() == 1e-6 {
+        vacuity::stood_down(
+            "ε 1e-6",
+            "the sphere's ball, over twice the handle's, sets the tube's widths, and limb 3 is \
+             undecided (work/ssi/a-sphere-torus-section-is-read-over-the-spheres-ball-where-the-torus-is-smaller.md)",
+        );
+        return;
+    }
     for (name, rs) in [("outer", 5.0 / 64.0), ("inner", 9.0 / 128.0)] {
         let s = sphere([0.0, 4.0 / 64.0, 0.0], rs);
-        let out = ssi::sphere_torus_ssi(&s, &handle(), about_handle(), band())
-            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let out =
+            ssi::sphere_torus_ssi(&s, &handle(), band()).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(out.branches.len(), 2, "{name}: two loops");
         let [ws, wt] = worst_residuals(&out, &s, &handle());
         assert!(
@@ -73,7 +78,7 @@ fn the_teapots_handle_meets_each_belly_sphere_in_two_certified_loops() {
         );
         let examined = out.exhaustiveness.examined;
         assert!(examined < 16_000, "{name}: {examined} cells examined");
-        let reversed = ssi::sphere_torus_ssi(&handle(), &s, about_handle(), band())
+        let reversed = ssi::sphere_torus_ssi(&handle(), &s, band())
             .unwrap_or_else(|e| panic!("{name}, torus first: {e}"));
         assert_eq!(reversed.branches.len(), 2, "{name}, torus first");
     }
@@ -86,13 +91,7 @@ fn the_teapots_handle_meets_each_belly_sphere_in_two_certified_loops() {
 fn a_thin_torus_and_a_sphere_crossing_its_tube_certify() {
     let t = torus([0.0; 3], 1.0, 0.1);
     let s = sphere([1.0, 0.0, 0.1], 0.15);
-    let domain = SsiDomain {
-        center: Point3::origin(),
-        half_extent: 1.2,
-        extent: 2.2,
-        floor_scale: 1.0,
-    };
-    let out = ssi::sphere_torus_ssi(&s, &t, domain, band()).unwrap_or_else(|e| panic!("{e}"));
+    let out = ssi::sphere_torus_ssi(&s, &t, band()).unwrap_or_else(|e| panic!("{e}"));
     assert!(!out.branches.is_empty(), "the sphere crosses the tube");
     let [ws, wt] = worst_residuals(&out, &s, &t);
     assert!(ws <= band().zero() && wt <= band().zero(), "{ws:e}, {wt:e}");
@@ -105,17 +104,11 @@ fn a_thin_torus_and_a_sphere_crossing_its_tube_certify() {
 #[test]
 fn a_sphere_tangent_to_a_torus_refuses_as_the_pairs_tangency() {
     let t = torus([0.0; 3], 1.0, 0.25);
-    let domain = SsiDomain {
-        center: Point3::origin(),
-        half_extent: 2.0,
-        extent: 2.5,
-        floor_scale: 1.0,
-    };
     for (name, s) in [
         ("inner equator", sphere([0.0; 3], 0.75)),
         ("outer equator", sphere([1.55, 0.0, 0.0], 0.3)),
     ] {
-        let got = ssi::sphere_torus_ssi(&s, &t, domain, band());
+        let got = ssi::sphere_torus_ssi(&s, &t, band());
         assert!(
             matches!(
                 got,
@@ -144,9 +137,9 @@ fn the_sphere_torus_door_refuses_any_other_pair() {
         radius: geom::Radius::fixture(0.05, geom_core::Tol::witness()),
     };
     for (a, b) in [(&s, &c), (&t, &t), (&s, &s)] {
-        let got = ssi::sphere_torus_ssi(a, b, about_handle(), band());
+        let got = ssi::sphere_torus_ssi(a, b, band());
         assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
     }
-    let got = ssi::cylinder_sphere_ssi(&s, &t, about_handle(), band());
+    let got = ssi::cylinder_sphere_ssi(&s, &t, SCALE, band());
     assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
 }

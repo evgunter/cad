@@ -146,11 +146,22 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// Nothing else in a row moved: with `step` put back the digest is the
 /// one before.
 ///
-/// **Re-pinned for the entries of a profile's list** (`LoopEntry`): a
-/// profile's mint preimage spells each loop as drawn, so its id moved and
-/// every id minted after it. With an entry spelled as its bare loop the
-/// digest is the one before: a spelling change.
-const DIAGNOSIS_DIGEST: u64 = 0x0ea0_934a_c202_dbae;
+/// **Re-pinned for `start` and for the entries of a profile's list**
+/// (`LoopEntry`): a chain's first step is stored under a name of its own,
+/// and a loop as drawn. Both are in the preimage a profile's ids are
+/// minted from, so every id minted after it moved: a spelling change.
+///
+/// **Re-pinned for an offer that is read through later operations**
+/// (`names::shared_lines::rows_sharing`): the cascade row's refusal offered
+/// nothing, since the pattern after the cut wraps the edge's name, and now
+/// offers the edge that is there. Nothing else in a row moved: with that one
+/// offer taken out the digest is the one before.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage, this gives the value it held before, at every ε row, so
+/// nothing else moved.
+const DIAGNOSIS_DIGEST: u64 = 0x0ddb_ea28_e1f6_aa95;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

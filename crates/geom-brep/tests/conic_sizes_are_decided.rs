@@ -52,10 +52,7 @@ fn a_plane_cylinder_rim_reads_a_radius_its_mint_decided() {
     assert_eq!(verdict(-1.0), Ok(Sign::Negative), "a negative radius");
     assert_eq!(verdict(0.0), Ok(Sign::Zero), "a zero radius");
     let undecided = verdict(in_band).expect_err("a radius in the band is undecided");
-    assert_eq!(
-        undecided.predicate,
-        Some(geom::RadiusMint::Convention.erased())
-    );
+    assert_eq!(undecided.predicate, geom::RadiusMint::Convention.erased());
     assert!(!undecided.margin.is_invalid(), "in band: {undecided:?}");
     let poisoned = verdict(f64::NAN).expect_err("a poisoned radius is undecided");
     assert!(poisoned.margin.is_invalid(), "NaN: {poisoned:?}");
@@ -187,10 +184,10 @@ fn the_audits_open_sites_refuse_past_the_range() {
         "two spheres of 1e154: {got:?}"
     );
 
-    let cone = Surface::Cone {
-        frame: frame(0.0),
-        slope: geom::ConeSlope::fixture_half_angle(1.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(0.0),
+        geom::ConeSlope::fixture_half_angle(1.5),
+    ));
     let got = geom_brep::intersect::cone_sphere_section(
         &cone,
         &sphere(1e300, 1e300),
@@ -205,10 +202,10 @@ fn the_audits_open_sites_refuse_past_the_range() {
     let got = geom_brep::intersect::cone_torus_section(&cone, &wide, fixture_lever(1e300), band());
     assert!(past_the_range(&got), "a coaxial torus of 1e300: {got:?}");
 
-    let steep = Surface::Cone {
-        frame: frame(0.0),
-        slope: geom::ConeSlope::fixture_half_angle(1.55),
-    };
+    let steep = Surface::Cone(geom::Cone::at_apex(
+        frame(0.0),
+        geom::ConeSlope::fixture_half_angle(1.55),
+    ));
     let far = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1e307), Vec3::unit_z(), Vec3::unit_x()),
     };
@@ -229,7 +226,7 @@ fn the_audits_open_sites_refuse_past_the_range() {
     let got =
         geom_brep::intersect::plane_torus_section(&across, &torus, fixture_lever(1e308), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneTorusNormal.erased()),
         "a torus past the range escalates its pose: {got:?}"
     );
     // Audit #17, `Ring::parallel` at a crossing: a sphere coaxial with

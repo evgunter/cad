@@ -2,11 +2,10 @@
 id: a-fitted-band-is-derived-only-at-f64
 kind: issue
 title: A fitted blend band can be made and certified only at f64, so a filleted tee does not replay over a parameter box
-status: parked
+status: open
 opened: 2026-12-24
 priority: P2
 cost: H
-blocked_on: [a-fillet-along-two-crossing-cylinders-refuses]
 ---
 
 

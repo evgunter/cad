@@ -11,7 +11,7 @@
 
 use editor_core::{
     CapEnd, DocumentId, EditError, EntityKind, InlineError, PersistError, RecipeNodeId,
-    ResolveFailure, ResolveFault, RoleSeg, SplitError, SpokenName, SpokenNode, StableName, StepId,
+    ResolveFailure, ResolveFault, SplitError, SpokenName, SpokenNode, StableName, StepId,
     Uncarried, VarName,
 };
 use test_utils::refusal::Admission;
@@ -31,7 +31,7 @@ fn name() -> SpokenName {
         StableName {
             kind: EntityKind::Face,
             node: n(3),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         },
         s(3, "Extrude"),
     )

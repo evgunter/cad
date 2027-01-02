@@ -82,7 +82,7 @@ impl Standings {
         let (doc, poisoned) = fixture::in_world(
             doc,
             failed,
-            &editor_core::Frame::translation([2.0, 0.0, 0.0]),
+            &editor_core::test_support::shift([2.0, 0.0, 0.0]),
         );
         let good = run(&doc, &CancelToken::new());
         let (doc, _) = step(
