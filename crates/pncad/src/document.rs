@@ -108,8 +108,11 @@ pub use editor_core::{
 };
 // An import's node payload: the file it holds, how it is read, and the id
 // its cells' names are scoped by, with what its value reports
-// (`NodeValue::import`). `ImportedCell` is what such a name says.
-pub use editor_core::{FileId, ImportFile, ImportReport, ImportUncertainty, ImportedCell};
+// (`NodeValue::import`), and what its file held where its value refuses
+// (`ImportHolds`). `ImportedCell` is what such a name says.
+pub use editor_core::{
+    FileId, ImportFile, ImportHolds, ImportReport, ImportUncertainty, ImportedCell,
+};
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
 pub use editor_core::{

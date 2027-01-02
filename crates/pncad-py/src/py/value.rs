@@ -3372,10 +3372,15 @@ impl PlacedInstance {
     }
 
     fn __repr__(&self) -> String {
-        let copy = self.0.copy();
+        let within: Vec<_> = (self.0.within.iter())
+            .map(|held| held.relationship)
+            .collect();
         format!(
-            "PlacedInstance(index={}, solid={}, component={}, placed_by={:?})",
-            self.0.index, copy.solid, self.0.component, copy.placed_by,
+            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={within:?})",
+            self.0.index,
+            self.0.solid,
+            self.0.component,
+            or_none(self.0.relationship),
         )
     }
 }

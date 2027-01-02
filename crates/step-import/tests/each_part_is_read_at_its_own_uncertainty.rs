@@ -62,7 +62,7 @@ fn a_part_too_coarse_for_its_own_features_refuses_whatever_the_other_declares() 
     let message = err.render();
     assert!(
         message.contains("a sphere's radius, which must be positive")
-            && message.contains("declared ε_in = 7e-5 m"),
+            && message.contains("its ε_in = 7e-5 m"),
         "the sphere is read at its own ε_in: {message}"
     );
 }
