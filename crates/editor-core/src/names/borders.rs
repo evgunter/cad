@@ -1860,6 +1860,21 @@ mod tests {
             walls(body, &obstacles, &again),
             "of a fused tool, each end has a region that borders it"
         );
+        // The edge that both border a part of, asked of by itself, from the top's side.
+        let line = body.edges().map(|(e, _)| e).find(|&e| {
+            let (u, w) = body.edge_vertices(e).unwrap();
+            let end = |v, z| on(body, v, [Some(2.0), Some(1.0), Some(z)]);
+            (end(u, 0.0) && end(w, 1.0)) || (end(u, 1.0) && end(w, 0.0))
+        });
+        let line = body.get_edge(line.unwrap()).unwrap();
+        let along = vec![line.he_plus];
+        let along = [along.clone(), along];
+        for (whose, record) in [("the operation's", &obstacles), ("a fused tool's", &tools)] {
+            assert!(
+                walls(body, record, &along).iter().all(|w| !w.is_empty()),
+                "{whose}: each region borders the line that it runs a part of"
+            );
+        }
 
         // What the other wedge kept of the top goes next, and that wedge with it: its
         // region runs along the whole edge, and joins the two.
