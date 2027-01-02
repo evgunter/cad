@@ -1050,8 +1050,8 @@ impl Rough {
     fn about(rng: &mut Rng, at: Point3<f64>, (wide, poor): (f64, f64)) -> Self {
         let control: Vec<_> = (0..6).map(|_| at + any_within(rng, wide)).collect();
         let curve = geom::curves::NurbsCurve3::new(cubic(), control, vec![1.0; 6]).unwrap();
-        let near = |u: &f64| curve.eval(*u) + any_within(rng, poor);
-        let points = cubic().greville_abscissae().map(|u| near(&u)).collect();
+        let near = |u: f64| curve.eval(u) + any_within(rng, poor);
+        let points = cubic().greville_abscissae().map(near).collect();
         let from = at + any_within(rng, 1.0);
         Self {
             curve,
