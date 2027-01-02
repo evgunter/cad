@@ -494,7 +494,7 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   (`work/finethread/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
 - a profile of several regions
   (`work/newverbs/a-screw-sweep-builds-one-region-of-several.md`);
-- a thread by its standard size
+- a thread's clearance by the letter of a standard
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
   (`work/finethread/a-screw-sweep-refuses-a-dual.md`);
