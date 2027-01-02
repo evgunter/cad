@@ -2,10 +2,11 @@
 id: a-section-whose-hole-touches-its-outline-at-a-pinch-refuses-to-split
 kind: issue
 title: A split whose section has a hole that touches its outline at a union's pinch refuses UnplacedHole, where the meet with a box builds the same side
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M
+branch: splitdoor/hole-at-a-pinch
 ---
 
 Found by SECTARMS, looking for a split whose pinch lies on a hole's rim.
