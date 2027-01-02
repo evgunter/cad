@@ -364,7 +364,11 @@ fn main() -> ExitCode {
     let prefs: PathBuf = std::env::temp_dir()
         .join(format!("viewer-drive-{}", std::process::id()))
         .join("prefs.toml");
-    let mut driver = match Driver::start(prefs, pncad::tolerance::witness()) {
+    let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
+    let mut driver = match Driver::start(prefs, tol) {
         Ok(driver) => driver,
         Err(error) => {
             eprintln!("{error}");

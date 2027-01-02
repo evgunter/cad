@@ -1629,7 +1629,14 @@ impl<P> Doc<P> {
             Some(VarDef::Pose2(def)) => {
                 return def.scalars().into_iter().map(|(_, &s)| s).collect();
             }
-            Some(VarDef::Free(_) | VarDef::Output { .. } | VarDef::Threads(_)) | None => {}
+            Some(
+                VarDef::Free(_)
+                | VarDef::Output { .. }
+                | VarDef::Threads(_)
+                | VarDef::Text(_)
+                | VarDef::Font(_),
+            )
+            | None => {}
         }
         reads.into_iter().map(|read| read.var).collect()
     }
@@ -2717,7 +2724,9 @@ impl<P> Doc<P> {
             | VarDef::Defined(_)
             | VarDef::Index(_)
             | VarDef::Threads(_)
-            | VarDef::Size(_) => None,
+            | VarDef::Size(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => None,
         };
         if let Some(at) = at
             && !out.contains(&at)
@@ -2762,7 +2771,9 @@ impl<P> Doc<P> {
             | VarDef::Defined(_)
             | VarDef::Index(_)
             | VarDef::Threads(_)
-            | VarDef::Size(_) => Some(var),
+            | VarDef::Size(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => Some(var),
         }
     }
 
@@ -4072,7 +4083,9 @@ impl<P> Doc<P> {
                 | crate::VarDef::Source(_)
                 | crate::VarDef::Threads(_)
                 | crate::VarDef::Size(_)
-                | crate::VarDef::Index(_) => None,
+                | crate::VarDef::Index(_)
+                | crate::VarDef::Text(_)
+                | crate::VarDef::Font(_) => None,
             }
         })
     }
@@ -4471,14 +4484,14 @@ pub(crate) fn witness_site_fault<P>(doc: &Doc<P>, node: RecipeNodeId) -> Option<
     }
 }
 
-/// **The recorded ε's admission rule**: the run's own, at the K the ε
-/// would run at, whose home is [`geom_core::tolerance::eps_admissible`].
+/// **The recorded ε's admission rule**: the run's own, at the run's K,
+/// whose home is [`geom_core::tolerance::eps_admissible`].
 /// Asked by the edit door that records an ε
 /// ([`crate::DocEdit::SetTolerance`]) and by the save/load validator's
 /// snapshot walk, so the two doors and the run's commitment cannot
 /// disagree.
-pub(crate) fn epsilon_admissible(eps: f64) -> bool {
-    geom_core::tolerance::eps_admissible(eps)
+pub(crate) fn epsilon_admissible(eps: f64, tol: Tol) -> bool {
+    geom_core::tolerance::eps_admissible(eps, tol)
 }
 
 /// The strict ancestors of `from` in ONE document, visited depth-first
@@ -4932,7 +4945,9 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             | VarDef::Pose2(_)
             | VarDef::Index(_)
             | VarDef::Threads(_)
-            | VarDef::Size(_) => None,
+            | VarDef::Size(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_) => None,
         }
     }
 

@@ -2,10 +2,11 @@
 id: the-teapots-canal-volume-lies-off-the-straightened-frustum-by-more-than-its-pad
 kind: issue
 title: The teapot's canal reads its volume 1.16e-10 m³ off the straightened frustum, past a pad of 5.4e-18, since PR 11816
-status: open
+status: closed
 opened: 2026-12-29
 priority: P2
 cost: E
+closed: 2027-01-02
 ---
 
 
@@ -48,3 +49,13 @@ still runs. Found from GREEN's
 An oracle for the skin itself (a reading of the canal's volume that does not lean on
 the strips, or a bound on how far a fitted skin through these annuli may stand off
 the tube), so the row asserts the bracket again. A fix takes the pin out.
+
+## Closed
+
+The row asks the skin's own volume (`spout_skin_volume` in
+`crates/pncad-py/tests/test_north_star.py`). The sections are circles, so the skin
+is an ellipse at each `v`, and what it holds is the integral along `v` of a
+polynomial of the splines through the sections' centres and radii. It follows the
+loft's rules for its parameters and knots, and reads nothing of the kernel's. It
+gives 5.5052649063811e-5 m³, the canal's volume to all the digits above, and the
+bracket holds it. The volume of PR 11816 is right.

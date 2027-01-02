@@ -81,6 +81,9 @@ description of the result's edges, where no answer comes:
 is the foot's circle, of the cap's plane and the plug's wall, and it lies
 along the wall's own chart side.
 
+Since 2026-12-31 `apex_line_pair` asks the faces' kinds before their section, so
+it marches no spline wall. Another reader may still ask for the same march.
+
 ## Kin
 
 - `a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes`

@@ -29,3 +29,12 @@ should leave the built bytes as they are, and `font-readers/check.sh`
 settles that, on an x86-64 Linux host: if the hash holds, the edit keeps
 what the rule is there for. If it does not, the gate has to leave
 published readers out.
+
+## The link is mended (2027-01-02, GREEN lane A)
+
+`font-readers/harfrust-0.16.2/src/answer.rs:7` now links [`line()`], the function, as
+rustdoc's own help says. A doc comment is not in the built reader, so the published bytes
+should hold; `font-readers/check.sh` in the PR's `font readers` job is what shows it, since
+this machine has no `wasm32-unknown-unknown` target for the readers' pinned 1.97.0. Close
+this row once the Jan 3 nightly's `rustdoc (gate, every root)` job passes on it.
+
