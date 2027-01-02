@@ -610,7 +610,10 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// the shared vertices, whether the spans themselves stand apart past those**
     /// (module docs, "A refusal is read again from the spans").
     ///
-    /// An answer from the spans drops what the carriers left open, but whether they
+    /// Two circles are asked the other way round before their spans, so that which is
+    /// named first does not decide whether they answer.
+    ///
+    /// An answer from either drops what the carriers left open, but whether they
     /// are one curve, which it still says ([`whether_one_left_open`]).
     #[expect(
         clippy::disallowed_methods,
@@ -641,8 +644,25 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             let up = Some(Vec3::unit_z());
             parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
         };
+        // Two circles' meetings are placed on the first and looked for on the second, so
+        // over a box either can be read where the other is not. Two conics that the
+        // subdivision reads are not asked again: one reading can take a minute.
+        let other_way = || {
+            let vertices: Vec<_> = self.vertices.iter().map(|&(x, y)| (y, x)).collect();
+            arm == super::Arm::CircleCircle
+                && super::closed(arm, (b, a), Coplanarity::Given, &vertices, band).is_ok_and(|m| {
+                    m.shared.is_none()
+                        && m.undecided.is_none()
+                        && m.took_in.is_empty()
+                        && m.beside.is_empty()
+                        && m.points.iter().all(|m| {
+                            matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y))
+                                if vertices.contains(&(x, y)))
+                        })
+                })
+        };
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
-        if !(open && read_first(why, true, parted)) {
+        if !(open && read_first(why, true, || other_way() || parted())) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {

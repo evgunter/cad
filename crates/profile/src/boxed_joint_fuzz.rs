@@ -313,7 +313,8 @@ fn joined<T: geom::StoresFoot>(
 
 /// **A joint that a box clears is clear at each member, in truth and as `f64` reads it**:
 /// two legs of the sizes, known to `wide` as their vertex is, read as [`joined`] has them
-/// and at the box's corners, its middle and `more`. Whether it is cleared, and whether it
+/// and at the box's corners, its middle and `more`. Two that are no ellipse arc's are
+/// cleared alike whichever is named first. Whether it is cleared, and whether it
 /// crosses; `None` where a segment is none over the box.
 fn held(
     ([arc, other], [size, long], wide, (stops, swapped)): Joint,
@@ -326,12 +327,29 @@ fn held(
     } else {
         SharedEnds::EndToStart
     };
-    let clear = in_session(|| {
-        let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
-        let sizes = [param("size", size, wide), param("long", long, wide)];
-        let met = joined((arc, other), v, sizes, (stops, swapped), ends, band)?;
-        Some(matches!(met, Ok(Meeting::Clear)))
-    })?;
+    let over_the_box = |swapped, ends| {
+        in_session(|| {
+            let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
+            let sizes = [param("size", size, wide), param("long", long, wide)];
+            let met = joined((arc, other), v, sizes, (stops, swapped), ends, band)?;
+            Some(matches!(met, Ok(Meeting::Clear)))
+        })
+    };
+    let clear = over_the_box(swapped, ends)?;
+    let ellipse = |leg: Leg| matches!(leg, Leg::Arc { ratio, .. } if ratio != 1.0);
+    if !(ellipse(arc) || ellipse(other)) {
+        let back = match ends {
+            SharedEnds::StartToEnd => SharedEnds::EndToStart,
+            _ => SharedEnds::StartToEnd,
+        };
+        assert_eq!(
+            over_the_box(!swapped, back),
+            Some(clear),
+            "named the other way round: {arc:?} of {size:e} and {other:?} of {long:e} to \
+             ±{wide:e}, stops {stops}, swapped {swapped} — {}",
+            fuzz::replay()
+        );
+    }
     let corners = [
         (0.0, 0.0),
         (1.0, 1.0),
