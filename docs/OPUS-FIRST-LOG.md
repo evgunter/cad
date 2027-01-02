@@ -144,8 +144,8 @@ Rule 10's lines for single-reviewed units.
   elsewhere at 1e-9. No review raised them, and each had listed the slow rows of
   that crate as not run.
 - **2027-01-02, PR 11711** (ONEROUND, single, full). One probe row refuses at the
-  least ε since its merge. Also, `curve_face` misses a circle's crossing of a
-  nearly coaxial cone at a seed of a fuzz row that the PR added, a wrong answer.
-  Whether the miss is older than the PR is being traced
+  least ε since its merge. Also, a fuzz row that the PR added is red at a seed
+  where the kernel is right: its judge counts one root for a touch that has two
+  within ε
   (`work/oneround/main-red-a-circles-crossing-of-a-cone-is-missed-at-a-seed.md`).
   The review raised neither.
