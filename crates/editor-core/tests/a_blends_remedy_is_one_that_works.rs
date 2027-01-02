@@ -397,7 +397,9 @@ fn a_run_whose_refusals_nobody_reads_searches_for_no_size() {
 
 /// **A cancel ends a refusal's search, and what it left is not kept**:
 /// whenever the cancel comes, the run either completed with the size that
-/// builds stated, or was canceled and holds nothing at the blend.
+/// builds stated, or was canceled and holds nothing at the blend. The cancel
+/// is walked over every check of the token the run makes
+/// ([`CancelToken::at_check`]), so every moment it can come at is asked.
 #[test]
 fn a_canceled_search_leaves_no_refusal_without_its_size() {
     let (doc, plate, edges) = solid("remedy-cancel", vec![rect(80.0, 50.0).into()], 6.0);
@@ -417,39 +419,47 @@ fn a_canceled_search_leaves_no_refusal_without_its_size() {
     };
     assert_eq!(whole.size, Some((0, Some(builds))), "{}", whole.headline);
     let (doc, node) = mint(&doc, Node::fillet(plate, mm(40.0), vertical[..2].to_vec()));
-    for wait in (0..24).map(|i| std::time::Duration::from_micros(400 * i)) {
-        let cancel = CancelToken::new();
-        let ev = std::thread::scope(|s| {
-            s.spawn(|| {
-                std::thread::sleep(wait);
-                cancel.cancel();
-            });
-            editor_core::evaluate::<f64>(
-                &doc,
-                None,
-                &cancel,
-                &EvalOptions::default(),
-                Tol::witness(),
-            )
-        });
+    // The cancel walks every check of the token a run makes, by count, not
+    // the clock: the moment a reading goes wrong at repeats and is named.
+    let mut completed = false;
+    for at in 0..100_000 {
+        let cancel = CancelToken::at_check(at);
+        let ev = editor_core::evaluate::<f64>(
+            &doc,
+            None,
+            &cancel,
+            &EvalOptions::default(),
+            Tol::witness(),
+        );
         let size = |ev: &Evaluation<f64>| {
             crate::fixture::own_failure(ev, node)
                 .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size)
         };
         match ev {
-            Ok(ev) => assert_eq!(
-                size(&ev),
-                Some(Some((0, Some(builds)))),
-                "completed at {wait:?}"
-            ),
+            Ok(ev) => {
+                assert_eq!(
+                    size(&ev),
+                    Some(Some((0, Some(builds)))),
+                    "completed, canceled at check {at}"
+                );
+                // A run whose cancel falls past its last check completes.
+                if !cancel.is_canceled() {
+                    completed = true;
+                    break;
+                }
+            }
             // A run stopped after the blend settled holds what a whole one
             // does there, and one stopped before it holds nothing.
             Err(run) if run.owed(node).is_none() => assert_eq!(
                 size(&run.reads_settled().into_evaluation()),
                 Some(Some((0, Some(builds)))),
-                "canceled at {wait:?}, a refusal without its size is kept"
+                "canceled at check {at}, a refusal without its size is kept"
             ),
             Err(_) => {}
         }
     }
+    assert!(
+        completed,
+        "a cancel past the run's last check lets it complete"
+    );
 }

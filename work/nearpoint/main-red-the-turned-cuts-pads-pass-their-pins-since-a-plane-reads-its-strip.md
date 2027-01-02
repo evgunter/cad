@@ -56,3 +56,7 @@ If the new cut is right, the row needs a fixture whose region leaves one plane.
 `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` is red on main at
 `1e0d0553fc1`, at ε 1e-9: it is pinned to stop on pads of 4.25e-6 and 4.21e-6,
 and stops on 1.78e-5 and 1.18e-5. PR 11180 is a candidate, not bisected.
+
+## 2027-01-02: the fourth and fifth rows turned at BOXFINISH's PR 11156, not PR 11180 (GREEN lane B)
+
+Bisected over the 647 first-parent commits between the 12-26 nightly (`8ac85a28f17`) and the 12-27 one (`654cfd53fab`): `a_region_bounded_off_one_plane_is_carried_about_its_own_point` and `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` both pass at `0baf723a35c` and fail at PR 11156's merge `bd104e0bf97` ("A join compares no two pairs whose order moves nothing"); the one commit between renders STATUS.md only. The roofed bar is the same body either side (eleven faces, volume 129,258.8696481247, the same pad); the merge only stores the union's faces in another order, so the shell's two regions swapped which is read as home, and the region that holds both roof faces was read home. Greened in PR 12502: the roof's unions are reordered (the torus astride the ridge first) so that region is read far and carried again, and the near torus's pin moves to main's pads (1.78e-5 and 1.18e-5 at 1e-9, 2.07e-8 and 1.11e-8 at the least ε). Both pass at all three ε. This row's other three rows are NEARPOINT's and are left as they are.
