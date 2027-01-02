@@ -3,6 +3,8 @@
 //! against points of the span measured on the surface's own equation,
 //! written out here.
 
+#![allow(clippy::unwrap_used)]
+
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};

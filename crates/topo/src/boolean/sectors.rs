@@ -9922,9 +9922,8 @@ mod edge_on_carrier_rows {
                 );
             }
             let tangent = search(0.0, turned).unwrap();
-            let [record] = &tangent[..] else {
-                panic!("one record of the two: {tangent:?}");
-            };
+            assert_eq!(tangent.len(), 1, "one record of the two: {tangent:?}");
+            let record = &tangent[0];
             assert!(
                 matches!(
                     record.coincident,
