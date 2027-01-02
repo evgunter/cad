@@ -342,6 +342,106 @@ const fn gauss_rule(n: usize) -> Option<Rule> {
     })
 }
 
+/// **Twice a planar loop's signed area and its first moment about
+/// `at`**, along the unit `normal`: `∮ (q × dq)·n̂` and `∫ q dA`, `q` a
+/// point less `at`. Summed over a face's loops, their quotient (the area
+/// halved) is the face's area centroid less `at`.
+///
+/// Each edge adds the triangles that its stretches make with `at`, a
+/// triangle's moment its area at a third of its two far corners:
+///
+/// - a line, and a conic arc's chord, one triangle;
+/// - a conic arc, its segment over the chord too: twice-area
+///   `a·b·(Δ − sin Δ)` ([`chord_bulge`]) and moment `(2/3)·a·b·sin³(Δ/2)`
+///   along the arc's middle point, both about its centre, for a circle and
+///   its affine image alike and for any signed span `Δ`;
+/// - a spline, a spiric: the sum over [`OCTET`]'s nodes on each knot span,
+///   and on each of [`PIECES`] equal stretches where the carrier states no
+///   spans. It is exact on a non-rational spline through degree 5 (the
+///   integrand's degree is `3k − 1`), and a sum elsewhere.
+///
+/// The gaps between an edge's carrier and its vertices, which the vector
+/// area closes ([`loop_vector_area`]), are left out: they move the
+/// centroid by about the gap, and it is read where a place within the
+/// face serves.
+pub fn planar_moment<T: SpanLocate>(
+    edges: &[LoopEdge<T>],
+    at: Point3<T>,
+    normal: Vec3<T>,
+) -> (T, Vec3<T>) {
+    let third = T::share(geom_core::Share::of(1_u32, 3_u32));
+    let fan = |q: Vec3<T>, d: Vec3<T>| q.cross(d).dot(normal);
+    edges
+        .iter()
+        .fold((T::zero(), Vec3::zero()), |(area, moment), e| {
+            let (a, m) = match (&e.carrier, e.carrier.conic()) {
+                (_, Some(conic)) => {
+                    let (from, to) = (e.p0() - at, e.p1() - at);
+                    let chord = fan(from, to - from);
+                    let centre = conic.center();
+                    let span = e.t1 - e.t0;
+                    let half = T::from_f64(0.5);
+                    let (a, b) = conic.semi_axes();
+                    let rate = a * b * conic.axis().dot(normal);
+                    let bulge = rate * chord_bulge(span);
+                    let mid = conic.point_at((e.t0 + e.t1) * half) - centre;
+                    let sine = (span * half).sin();
+                    (
+                        chord + bulge,
+                        (from + to) * (chord * half * third)
+                            + (centre - at) * (bulge * half)
+                            + mid * (rate * sine.powi(3) * T::from_f64(2.0) * third),
+                    )
+                }
+                (Curve3::Line(_), None) => {
+                    let (from, to) = (e.p0() - at, e.p1() - at);
+                    let chord = fan(from, to - from);
+                    (chord, (from + to) * (chord * T::from_f64(0.5) * third))
+                }
+                (carrier, None) => {
+                    let step = |(a, m): (T, Vec3<T>), p: Point3<T>, d: Vec3<T>, w: T| {
+                        let q = p - at;
+                        let swept = fan(q, d) * w;
+                        (a + swept, m + q * (swept * third))
+                    };
+                    let zero = (T::zero(), Vec3::zero());
+                    match carrier {
+                        Curve3::Nurbs(c) => nurbs_gauss((c, e.t0, e.t1), OCTET, zero, step)
+                            .unwrap_or_else(|poison| (poison, Vec3::zero().map(|_: T| poison))),
+                        _ => pieces_gauss((carrier, e.t0, e.t1), zero, step),
+                    }
+                }
+            };
+            if e.forward {
+                (area + a, moment + m)
+            } else {
+                (area - a, moment - m)
+            }
+        })
+}
+
+/// The equal stretches [`planar_moment`] sums a carrier with no knot spans
+/// over.
+const PIECES: u32 = 16;
+
+/// [`nurbs_gauss`] over [`PIECES`] equal stretches of `[t0, t1]`, by
+/// [`OCTET`].
+fn pieces_gauss<T: SpanLocate, S>(
+    (curve, t0, t1): (&Curve3<T>, T, T),
+    start: S,
+    mut step: impl FnMut(S, Point3<T>, Vec3<T>, T) -> S,
+) -> S {
+    let half = (t1 - t0) * T::from_f64(0.5 / f64::from(PIECES));
+    (0..PIECES).fold(start, |acc, i| {
+        let mid = t0 + half * T::from_f64(f64::from(2 * i + 1));
+        OCTET.nodes::<T>().fold(acc, |acc, (x, w)| {
+            let t = mid + half * x;
+            let (p, d) = curve.ders1(t);
+            step(acc, p, d, half * w)
+        })
+    })
+}
+
 /// **Whether [`loop_vector_area`] reads this carrier**, exactly as it
 /// does: a line, a circle, an ellipse, and a non-rational B-spline whose
 /// degree the fixed Gauss inventory covers. It refuses a spiric, a
@@ -853,6 +953,121 @@ mod tests {
                 assert!(
                     scaled.contains(2.0) && scaled.width() < 1e-13,
                     "{n} nodes, moment {j}: {scaled:?}"
+                );
+            }
+        }
+    }
+
+    /// **A planar loop's area and moment are those of its points**, on each
+    /// carrier, closed by its chord, in a leaning plane away from the
+    /// origin: against a fan over ten thousand chords of it, a route that
+    /// reads the carrier's points alone. Cutting the edge in two moves
+    /// neither, and the loop run backwards negates both.
+    #[test]
+    fn a_planar_moment_is_its_points_own() {
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Size, Tol};
+        let normal = Vec3::new(0.48, 0.64, 0.6);
+        let (u, v) = normal.orthonormal_basis();
+        let centre = Point3::new(3.0, -2.0, 5.0);
+        let on = |x: f64, y: f64| centre + u * x + v * y;
+        let spline = |knots: Vec<f64>, k: usize, net: Vec<Point3<f64>>, w: Vec<f64>| {
+            let knots = geom_core::spline::Knots::from(KnotVector::clamped(knots, k).unwrap());
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(knots.fixture_at(|x| x), net, w).unwrap(),
+            ))
+        };
+        let circle = |axis| Curve3::circle(centre, axis, Size::fixture(0.7), u);
+        let ellipse = Curve3::ellipse(
+            centre,
+            normal,
+            Size::fixture(0.9),
+            Size::fixture(0.4),
+            u + v,
+        );
+        let ring = geom::RingTorus::fixture(1.0, 0.4, Tol::witness());
+        let band = Band::linear(Tol::witness()).unwrap();
+        let spiric = Curve3::spiric(centre - normal * 0.3, v, normal, ring, 0.3, band);
+        let carriers = [
+            ("arc", circle(normal), (0.3, 1.2)),
+            ("long arc", circle(normal), (0.3, 5.9)),
+            ("arc of the other turn", circle(-normal), (-2.0, 1.0)),
+            (
+                "whole circle",
+                circle(normal),
+                (0.0, core::f64::consts::TAU),
+            ),
+            ("ellipse", ellipse.unwrap(), (-0.4, 2.6)),
+            (
+                "cubic",
+                spline(
+                    vec![0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0],
+                    3,
+                    vec![
+                        on(0.0, 0.0),
+                        on(1.0, 0.1),
+                        on(0.9, 1.0),
+                        on(0.2, 0.8),
+                        on(0.0, 0.5),
+                    ],
+                    vec![1.0; 5],
+                ),
+                (0.0, 1.0),
+            ),
+            (
+                "rational quarter",
+                spline(
+                    vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                    2,
+                    vec![on(1.0, 0.0), on(1.0, 1.0), on(0.0, 1.0)],
+                    vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
+                ),
+                (0.0, 1.0),
+            ),
+            ("spiric", spiric.unwrap(), (0.2, 3.0)),
+        ];
+        let at = on(-0.2, 0.3);
+        for (what, carrier, (t0, t1)) in carriers {
+            const N: u32 = 10_000;
+            let station = |i: u32| carrier.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(N));
+            // The carrier's own plane: a fixture off it would be no loop of it.
+            assert!(
+                (0..=N).all(|i| (station(i) - at).dot(normal).abs() < 1e-12),
+                "{what}"
+            );
+            let triangle = |a: Point3<f64>, b: Point3<f64>| {
+                let twice = (a - at).cross(b - at).dot(normal);
+                (twice, ((a - at) + (b - at)) * (twice / 6.0))
+            };
+            let want = (0..N)
+                .map(|i| triangle(station(i), station(i + 1)))
+                .chain([triangle(station(N), station(0))])
+                .fold((0.0, Vec3::zero()), |(a, m), (b, n)| (a + b, m + n));
+            let (chord, length) = geom::Line::chord(carrier.eval(t1), carrier.eval(t0));
+            let piece = |t0: f64, t1: f64, forward| {
+                LoopEdge::hand_built(carrier.clone(), t0, t1, forward, 0, 1)
+            };
+            let back = |forward| {
+                let line = Curve3::line(chord.origin, chord.dir);
+                LoopEdge::hand_built(line, 0.0, length, forward, 1, 0)
+            };
+            // A whole circle's chord has no direction, and adds nothing.
+            let closed = |mut edges: Vec<LoopEdge<f64>>, forward| {
+                if length > 1e-9 {
+                    edges.push(back(forward));
+                }
+                planar_moment(&edges, at, normal)
+            };
+            let cut = t0 + 0.37 * (t1 - t0);
+            let whole = closed(vec![piece(t0, t1, true)], true);
+            let cut = closed(vec![piece(t0, cut, true), piece(cut, t1, true)], true);
+            let back = closed(vec![piece(t0, t1, false)], false);
+            for (how, (area, moment)) in
+                [("whole", whole), ("cut", cut), ("back", (-back.0, -back.1))]
+            {
+                assert!(
+                    (area - want.0).abs() < 1e-6 && (moment - want.1).norm() < 1e-6,
+                    "{what}, {how}: {area}, {moment:?} against {want:?}"
                 );
             }
         }

@@ -423,6 +423,8 @@ mod fix_pattern_mate_crossing;
 mod flag_and_pivot_mates;
 #[path = "flag_and_pivot_structural.rs"]
 mod flag_and_pivot_structural;
+#[path = "flat_faces_read_where_they_end.rs"]
+mod flat_faces_read_where_they_end;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]

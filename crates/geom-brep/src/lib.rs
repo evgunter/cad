@@ -202,7 +202,7 @@ pub use carrier_net::{CarrierEnclosureRefusal, spiric_taylor_over};
 pub use carrier_pose::PoseRead;
 pub use carrier_pose::{
     CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair, PlaneRound, Posed, RoundPair,
-    carrier_pose, directions_parallel,
+    carrier_pose, directions_parallel, plane_tilt,
 };
 pub use certify::{
     ArmCells, ArmReader, BendReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError,

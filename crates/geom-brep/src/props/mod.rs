@@ -185,7 +185,8 @@ pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
     NoTermAt, PlanarEdgeArea, SegmentKind, SegmentQ, SegmentTerm, StatedPlane, arc_segment_term,
     chord_bulge, closed_segment_term, closure_vector_area, edge_vector_area, is_rational,
-    loop_vector_area, planar_edge_area, segment_kind, stated_plane, vector_area_reads,
+    loop_vector_area, planar_edge_area, planar_moment, segment_kind, stated_plane,
+    vector_area_reads,
 };
 
 pub use planar::{BoundarySums, PlaneRecord, planar_face, planar_face_about};

@@ -16,10 +16,10 @@ the code does instead.
 
 **What happens today** (`crates/editor-core/src/eval/measure.rs`), at ε 1e-9:
 
-- `parallel` levers the tilt at the sum of both faces' reach from where
-  their carriers are stored, and the number is read at those points. A
-  10 mm cap resting over a 3-4-5 wall, 4.1e-8 rad off, refuses wherever it
-  is drawn. A cap drawn 1 m from its sketch's origin is priced over 2 m.
+- **Two flat faces are done**: `gap` and `distance` read the second over
+  itself, by its spread and its mean. Two axes, and a round face over a flat
+  one, still lever the tilt at the sum of both faces' reach from where their
+  carriers are stored (`arm`), and read the number there.
 - `pose_distance` answers two axes that are not parallel with the length
   of their common perpendicular. Two pins of radius 2 mm and 1 cm long
   that stand 10 mm apart, one leaning toward the other by 1e-6 rad, read
@@ -59,11 +59,11 @@ the code does instead.
   reads the whole carrier. In three of the six nestings of two round faces
   today's number is the `max` (two bores side by side, a pin or a bore nested
   in one like it).
-- An offset's spread along the tilt `n_b − (n_a·n_b)·n_a`, never normalized,
-  from `b`'s cover. A radius about a point is the wrong shape: a 2 m × 20 mm
+- *(Built for two flat faces.)* An offset's spread along the tilt, never
+  normalized, from `b`'s cover. A radius about a point is the wrong shape: a 2 m × 20 mm
   beam rolled 1.75e-8 rad about its length moves 0.18ε at its edges, and a
   radius charges it 17.5ε.
-- The mean, at `b`'s area centroid. An error in the centroid moves the number
+- *(Built for a flat `b`.)* The mean, at `b`'s area centroid. An error in the centroid moves the number
   by at most the tilt times that error, so where there is no closed form a
   sum serves. At a dual scalar the rate is the mean's.
 - `min distance` of two axes, with its place. Its lever is the session box,
