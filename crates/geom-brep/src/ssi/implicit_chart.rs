@@ -41,7 +41,7 @@
 
 use std::cell::OnceCell;
 
-use geom::{NurbsSurface, Surface};
+use geom::{NurbsCurve3, NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Interval, Point3};
 
@@ -462,6 +462,32 @@ impl<'a> ImplicitSection<'a> {
         }
         let i = self.banked.through(&self.lane.ends(), x, &pass.crossings)?;
         Ok(SectionReading::Branch(&self.banked.branches[i]))
+    }
+
+    /// **Whether `carrier` over `params` runs beside the branch that `seed`
+    /// names** ([`ImplicitSection::branch_at`]): it is certified on this
+    /// section as a branch is, and its tube holds the state that `seed`
+    /// settles to. The branch's own tube holds that state, so the two are one
+    /// arc of the section. A carrier with unequal weights is read whole.
+    ///
+    /// # Errors
+    ///
+    /// The seed's refusals ([`ImplicitSection::branch_at`]), and the
+    /// certificate's of `carrier`.
+    pub fn runs_beside(
+        &self,
+        (carrier, params): (&NurbsCurve3<f64>, (f64, f64)),
+        seed: Point3<f64>,
+    ) -> Result<bool, SsiError> {
+        let (u, v) = foot(
+            self.lane.wall.charted().surface(),
+            seed,
+            self.lane.wall.band(),
+        )?;
+        let ends = self.lane.ends();
+        let x = ends.settle([u, v])?;
+        self.banked
+            .runs_beside(&ends, x, super::printed_piece(carrier, params)?)
     }
 
     /// **The section of `partner` and `wall` at `seed`, read about the
