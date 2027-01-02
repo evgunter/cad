@@ -163,6 +163,8 @@ mod a_plug_flush_with_a_plate_is_named_for_both;
 mod a_post_across_a_balls_rims_names_in_every_order;
 #[path = "a_post_as_wide_as_the_bore_it_crosses.rs"]
 mod a_post_as_wide_as_the_bore_it_crosses;
+#[path = "a_profile_draws_a_text.rs"]
+mod a_profile_draws_a_text;
 #[path = "a_profile_of_several_regions.rs"]
 mod a_profile_of_several_regions;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]

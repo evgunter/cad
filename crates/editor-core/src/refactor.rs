@@ -6665,6 +6665,7 @@ mod remap_keeps_the_kind {
                 &StepMap::new(),
                 &SectionMap::new(),
                 &StrutMap::new(),
+                &Default::default(),
                 &mirrored_reads(),
             )
             .expect("the map covers both ids");
@@ -6744,6 +6745,7 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
             &StepMap::new(),
             &SectionMap::new(),
             &StrutMap::new(),
+            &Default::default(),
             &reads(),
         )
         .expect_err("INNER is unmapped");
@@ -6861,6 +6863,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &StepMap::new(),
             &SectionMap::new(),
             &StrutMap::new(),
+            &Default::default(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6893,6 +6896,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &StepMap::new(),
             &SectionMap::new(),
             &StrutMap::new(),
+            &Default::default(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6921,6 +6925,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &StepMap::new(),
             &SectionMap::new(),
             &StrutMap::new(),
+            &Default::default(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6942,6 +6947,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &StepMap::new(),
             &SectionMap::new(),
             &StrutMap::new(),
+            &Default::default(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -6958,6 +6964,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
             &StepMap::new(),
             &SectionMap::new(),
             &StrutMap::new(),
+            &Default::default(),
             &mirrored_reads(),
         )
         .expect("covered");
@@ -7013,6 +7020,7 @@ mod remap_moves_the_step {
                 &steps,
                 &SectionMap::new(),
                 &StrutMap::new(),
+                &Default::default(),
                 &ReadMap::new()
             )
             .expect("covered"),
@@ -7029,6 +7037,7 @@ mod remap_moves_the_step {
                 &steps,
                 &SectionMap::new(),
                 &StrutMap::new(),
+                &Default::default(),
                 &ReadMap::new()
             )
             .expect("covered"),
@@ -7041,6 +7050,7 @@ mod remap_moves_the_step {
                 &steps,
                 &SectionMap::new(),
                 &StrutMap::new(),
+                &Default::default(),
                 &ReadMap::new()
             ),
             Err(RemapError::Unmapped(Unmapped::Step(StepId::new(0, 8)))),
@@ -7104,6 +7114,7 @@ mod remap_a_run {
                 &StepMap::new(),
                 &SectionMap::new(),
                 &StrutMap::new(),
+                &Default::default(),
                 &ReadMap::new(),
             ),
             Ok(run(15, [(10, Sense::Leaves), (20, Sense::Enters)])),
@@ -7116,6 +7127,7 @@ mod remap_a_run {
                 &StepMap::new(),
                 &SectionMap::new(),
                 &StrutMap::new(),
+                &Default::default(),
                 &ReadMap::new()
             ),
             Ok(run(15, [(10, Sense::Enters), (20, Sense::Leaves)])),
@@ -7201,6 +7213,7 @@ mod remap_keeps_a_parts_section {
                 &StepMap::new(),
                 &[(a, c)].into_iter().collect(),
                 &StrutMap::new(),
+                &Default::default(),
                 &[(read, now)].into_iter().collect(),
             )
         };

@@ -73,7 +73,9 @@ pub struct Letters {
 }
 
 impl Letters {
-    fn of(text: &str, at: core::ops::Range<usize>) -> Self {
+    /// The characters of `text` at the places `at`.
+    #[must_use]
+    pub fn of(text: &str, at: core::ops::Range<usize>) -> Self {
         let chars = text.chars().skip(at.start).take(at.len()).collect();
         Self { at, chars }
     }
@@ -566,5 +568,152 @@ impl Outline {
             glyph: self.glyph,
             contour: self.contour,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type Polygon = Vec<[i128; 2]>;
+
+    fn square(at: i128, size: i128) -> Polygon {
+        let to = at + size;
+        vec![[at, at], [to, at], [to, to], [at, to]]
+    }
+
+    fn back(mut polygon: Polygon) -> Polygon {
+        polygon.reverse();
+        polygon
+    }
+
+    /// The `k`th polygon as the outline of the `k`th letter of `abc`.
+    fn checked(polygons: &[Polygon]) -> Result<(), LetterFault> {
+        let outlines: Vec<Outline> = (0..polygons.len())
+            .map(|k| Outline {
+                chars: k..k + 1,
+                glyph: 0,
+                contour: 0,
+                corners: Vec::new(),
+                segments: Vec::new(),
+            })
+            .collect();
+        fits_a_profile("abc", &outlines, polygons)
+    }
+
+    fn letter(k: usize) -> Letters {
+        Letters::of("abc", k..k + 1)
+    }
+
+    #[test]
+    fn a_hole_runs_against_the_outline_around_it() {
+        for turned in [false, true] {
+            let run = |p: Polygon| if turned { back(p) } else { p };
+            assert_eq!(
+                checked(&[run(square(0, 9)), run(back(square(2, 5)))]),
+                Ok(())
+            );
+            // And an island in the hole runs as the outline does.
+            let ring = [
+                run(square(0, 9)),
+                run(back(square(1, 7))),
+                run(square(3, 2)),
+            ];
+            assert_eq!(checked(&ring), Ok(()));
+        }
+    }
+
+    /// The font fills it, and even-odd would draw a hole.
+    #[test]
+    fn an_outline_inside_one_that_runs_its_way_refuses_by_letter() {
+        let [inner, outer] = [letter(1), letter(0)];
+        assert_eq!(
+            checked(&[square(0, 9), square(2, 5)]),
+            Err(LetterFault::FilledTwice { inner, outer })
+        );
+        // Found whichever is written first, and by the nearest one around.
+        let [inner, outer] = [letter(0), letter(2)];
+        assert_eq!(
+            checked(&[back(square(3, 2)), square(0, 9), back(square(1, 7))]),
+            Err(LetterFault::FilledTwice { inner, outer })
+        );
+    }
+
+    /// At a point, along a side, or across.
+    #[test]
+    fn outlines_that_meet_refuse_by_letter() {
+        let met = Err(LetterFault::Meet([letter(0), letter(1)]));
+        let corner = square(0, 2);
+        for other in [
+            square(2, 3),
+            vec![[2, 0], [4, 0], [4, 1], [2, 1]],
+            square(1, 5),
+        ] {
+            assert_eq!(checked(&[corner.clone(), other]), met);
+        }
+        assert_eq!(checked(&[corner, square(3, 3)]), Ok(()));
+    }
+
+    #[test]
+    fn an_outline_that_crosses_or_touches_itself_refuses() {
+        let itself = Err(LetterFault::MeetsItself(letter(0)));
+        let bow = vec![[0, 0], [4, 4], [4, 0], [0, 4]];
+        let pinched = vec![[0, 0], [4, 0], [4, 4], [2, 0], [0, 4]];
+        assert_eq!(checked(&[bow]), itself);
+        assert_eq!(checked(&[pinched]), itself);
+    }
+
+    /// Segments in one line are one side, named by the first of them, and
+    /// a segment of no length is in none.
+    #[test]
+    fn a_side_is_each_run_of_segments_in_one_line() {
+        let at = [[0, 0], [1, 0], [1, 0], [3, 0], [3, 3], [0, 3], [0, 1]];
+        let Sides::At(sides) = sides(&at) else {
+            panic!("it encloses an area")
+        };
+        assert_eq!(sides, [0, 3, 4, 5]);
+    }
+
+    #[test]
+    fn a_contour_that_encloses_nothing_is_told_from_one_that_turns_back() {
+        let nothing: [&[[i128; 2]]; 4] = [
+            &[[1, 1]],
+            &[[0, 0], [5, 0]],
+            &[[0, 0], [2, 2], [4, 4], [2, 2]],
+            &[[3, 1], [3, 1], [3, 1]],
+        ];
+        for at in nothing {
+            assert!(matches!(sides(at), Sides::Nothing), "{at:?}");
+        }
+        // A spike on a square.
+        let spike = [[0, 0], [2, 0], [2, 2], [2, 5], [2, 2], [0, 2]];
+        assert!(matches!(sides(&spike), Sides::TurnsBack));
+    }
+
+    /// Numbers of a font that are no whole numbers are counted exactly.
+    #[test]
+    fn a_number_is_a_whole_count_of_the_lowest_bit_read() {
+        let mut numbers = Numbers::default();
+        let points = [[0.5, -3.0], [0.0, 1024.125]];
+        points.iter().for_each(|&p| numbers.reads(p));
+        assert_eq!(points.map(|p| numbers.whole(p)), [[4, -24], [0, 8193]]);
+        assert_eq!(points.map(|p| numbers.float(numbers.whole(p))), points);
+    }
+
+    /// Every character of the font that ships with the program but the
+    /// space draws, alone and beside any other.
+    #[test]
+    fn the_font_that_ships_draws_every_character_that_it_has() {
+        let font = Font::straight();
+        let all: Vec<char> = ('!'..='~').chain("°±×Øµ".chars()).collect();
+        for &c in &all {
+            let alone = drawing(&font, &c.to_string());
+            assert!(alone.is_ok(), "{c}: {alone:?}");
+        }
+        let line: String = all.iter().collect();
+        let drawn = read(&font, &line).expect("the whole font in a line");
+        let letters: std::collections::BTreeSet<usize> =
+            drawn.outlines.iter().map(|o| o.chars.start).collect();
+        assert_eq!(letters.len(), all.len());
     }
 }

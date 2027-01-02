@@ -185,6 +185,7 @@ fn union_seam_swapped(
                 steps,
                 &Default::default(),
                 &Default::default(),
+                &Default::default(),
                 reads,
             )
             .expect("covered")
@@ -210,6 +211,7 @@ fn pair_seam_swapped(
                 a,
                 map,
                 steps,
+                &Default::default(),
                 &Default::default(),
                 &Default::default(),
                 reads,
@@ -290,6 +292,7 @@ fn remap_every_order(blocks: &[B], ops: &[Op]) -> (Vec<String>, Vec<String>, boo
                     n,
                     &map,
                     &steps,
+                    &Default::default(),
                     &Default::default(),
                     &Default::default(),
                     &reads,
