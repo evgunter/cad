@@ -205,3 +205,15 @@ merge of main (ONEROUND's note).
 
 PR 12468 (the pen) is open and not yet frozen. Its text on PATHS-DESIGN only says how
 the tip's position is held, and the general rule stands in `pose.rs`.
+
+## 2027-01-02, 15:35Z: little is left of the line hinge
+
+The lane's survey: PR 10868 cured PR 10486's whole table of profiles, and both
+operand-order families build in all six operations. Two doors still ask an
+edge's class only to choose how to store it (`splitting/finish.rs`,
+`describe.rs`), and refuse ordinary flush cuts for it: 22 of 80 poses. That is
+one M unit, single full review, into main if it can go there. The readers that
+need a class were found to give no wrong answer where probed, and wait for the
+shorter run (PR 12084). **Ruled: the parallelism cap is not built now.** Its run
+is not on any merged branch, and three doors know it only from below, so it would
+bring back the refusal by operand order.
