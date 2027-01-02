@@ -177,7 +177,8 @@ pub use revolve::{
     WedgeCaps, WedgeCapsError, WedgeFrames, revolve, revolve_admits, revolved_caps,
 };
 pub use screw::{
-    RefusalPart, ScrewExtent, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep,
+    RefusalPart, ScrewExtent, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_admits,
+    screw_sweep,
 };
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path

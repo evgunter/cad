@@ -2862,6 +2862,11 @@ impl ViewerBehavior<'_> {
         // fit is taken here and nowhere else: this is the only place
         // with a real aspect to fit against.
         let (profiles, datums) = self.committed_lane();
+        if self.tools.axis().is_none()
+            && let Some(view) = self.pick_view.take()
+        {
+            view.give_back(self.camera);
+        }
         let framed = frame_camera(CameraFrame {
             camera: self.camera,
             scene: self.scene.positions(),
@@ -2883,6 +2888,9 @@ impl ViewerBehavior<'_> {
             }
         }
         *self.camera = framed.start;
+        if let Some(view) = self.pick_view.as_mut() {
+            view.stood(self.camera);
+        }
         // ONE fold, the same one `map_stream` gives the tests.
         //
         // Landed only when the fold is a camera event — it applied a
@@ -3125,7 +3133,7 @@ impl ViewerBehavior<'_> {
             Vec::new()
         };
         let mut construction = framed.construction;
-        construction.extend(self.revolve_axes_lane(&display));
+        construction.extend(self.turned_axes_lane(&display));
         let marks = composed
             .with_lanes(framed.profiles, framed.preview, construction)
             .with_stand_ins(framed.stand_ins, framed.lit)
@@ -3740,7 +3748,7 @@ impl ViewerBehavior<'_> {
     ) -> Option<PickLines> {
         let tool = self.tools.axis()?.clone();
         let profile = tool.profile();
-        let lines = self.session.axis_lines(profile, tool.revolve());
+        let lines = self.session.axis_lines_of(&tool);
         let Some((doc, evaluation)) = self.session.landed_pair() else {
             return Some(PickLines {
                 takes_clicks: true,
@@ -3781,7 +3789,13 @@ impl ViewerBehavior<'_> {
         };
         let said = hovered.and_then(|at| match waits {
             Some(waits) => Some(waits.said(doc)),
-            None => line(at).map(|line| line.said(doc, profile)),
+            None => line(at).map(|line| {
+                let said = line.said(doc, profile);
+                match self.starts_at(&tool, line) {
+                    Some(start) => format!("{said}: {start}"),
+                    None => said,
+                }
+            }),
         });
         let missed = clicked.and_then(|under| match (waits, under.and_then(line)) {
             (Some(waits), _) => Some(crate::axispick::AxisEvent::Waits(waits)),
@@ -3793,7 +3807,7 @@ impl ViewerBehavior<'_> {
         });
         if let Some(missed) = missed {
             self.notices.push(frame::tool_notice(
-                &crate::tools::ToolNotice::Axis(missed),
+                &crate::tools::ToolNotice::Axis(tool.by(), missed),
                 Some((doc, evaluation)),
             ));
         } else if let Some(line) = clicked.flatten().and_then(line) {
@@ -3809,18 +3823,18 @@ impl ViewerBehavior<'_> {
         })
     }
 
-    /// **The selected revolve's axis, or the axes of the revolves that
-    /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
+    /// **The selected revolve's or screw's axis, or the axes of those that
+    /// read the selected profile** ([`sketch::turned_axes`]), drawn in
     /// the construction lane as `display` is seen
     /// ([`DisplayView::screen`]): a display aid sized on screen, so
     /// outside every fit.
     ///
-    /// While an axis is picked, that of the revolve it is picked for, or
+    /// While an axis is picked, that of the node it is picked for, or
     /// none for a new one: the profile's lines are on offer then, and
-    /// another revolve's axis would read as one of them.
-    fn revolve_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
+    /// another node's axis would read as one of them.
+    fn turned_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
         let selected = match (self.tools.axis(), self.session.selection()) {
-            (Some(tool), _) => tool.revolve(),
+            (Some(tool), _) => tool.turned(),
             (None, crate::session::Selection::Node(node)) => Some(*node),
             (None, _) => None,
         };
@@ -3831,7 +3845,7 @@ impl ViewerBehavior<'_> {
             return Vec::new();
         };
         let mut lane = marks::LegLane::default();
-        let axes = sketch::revolve_axes(
+        let axes = sketch::turned_axes(
             doc,
             evaluation,
             selected,

@@ -2123,7 +2123,7 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
 
 /// **A revolve over a profile that failed draws no axis, and its
 /// profile stands in.** The axis drawn is the revolve's own `axis`
-/// output (`revolve_axes`, through `bound_pose`), which a revolve
+/// output (`turned_axes`, through `bound_pose`), which a revolve
 /// poisoned by its profile never answers, so there is no axis to draw;
 /// the profile is drawn as the loops it wrote all the same
 /// (`sketch::committed`). Two circles crossing fail the profile.
@@ -2163,7 +2163,7 @@ fn a_revolve_over_a_failed_profile_draws_no_axis_and_its_profile_stands_in() {
     );
     let display = session.display_view();
     assert!(
-        viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol).is_empty(),
+        viewer::sketch::turned_axes(doc, ev, revolve, &display, 1e-4, tol).is_empty(),
         "no axis: the revolve answered none"
     );
     let drawn = viewer::sketch::committed(doc, ev, 1e-4, None);
@@ -2207,7 +2207,7 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
     let display = session.display_view();
-    let axes = |selected| viewer::sketch::revolve_axes(doc, ev, selected, &display, 1e-4, tol);
+    let axes = |selected| viewer::sketch::turned_axes(doc, ev, selected, &display, 1e-4, tol);
     for selected in [revolve, profile] {
         let [axis] = &axes(selected)[..] else {
             panic!(
@@ -2242,7 +2242,7 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
     session.pump();
     let (doc, ev) = session.landed_pair().expect("landed");
     assert!(
-        viewer::sketch::revolve_axes(doc, ev, block, &session.display_view(), 1e-4, tol).is_empty(),
+        viewer::sketch::turned_axes(doc, ev, block, &session.display_view(), 1e-4, tol).is_empty(),
         "a profile no revolve reads draws no axis"
     );
 }
@@ -2296,8 +2296,7 @@ fn a_revolves_turn_arrow_follows_its_evaluated_angle() {
         session.pump();
         let (doc, ev) = session.landed_pair().expect("landed");
         let display = session.display_view();
-        let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..]
-        else {
+        let [axis] = &viewer::sketch::turned_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
             panic!("one axis");
         };
         assert_eq!(axis.right_handed, right_handed, "angle {angle}");
@@ -2305,7 +2304,7 @@ fn a_revolves_turn_arrow_follows_its_evaluated_angle() {
         let r = view
             .screen_metres_at(head, viewer::sketch::AXIS_TURN_PX)
             .expect("a length");
-        let arc = viewer::sketch::RevolveAxis::polylines(axis, Some(view))
+        let arc = viewer::sketch::TurnedAxis::polylines(axis, Some(view))
             .into_iter()
             .find(|line| line.len() > 2)
             .expect("the turn's arc");
@@ -2370,7 +2369,7 @@ fn a_revolve_angle_written_as_a_negated_variable_turns_left_handed() {
     let (doc, ev) = session.landed_pair().expect("landed");
     assert!(ev.value(revolve).is_some(), "the revolve builds");
     let display = session.display_view();
-    let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
+    let [axis] = &viewer::sketch::turned_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
         panic!("one axis");
     };
     assert!(!axis.right_handed, "-a = -90°: left-handed");
@@ -2404,7 +2403,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
     session.pump();
     let axes = |session: &DocSession| {
         let (doc, ev) = session.landed_pair().expect("landed");
-        viewer::sketch::revolve_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
+        viewer::sketch::turned_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
     };
     let [still] = &axes(&session)[..] else {
         panic!("one axis")
@@ -2520,7 +2519,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
     );
     let axes = |session: &DocSession| {
         let (doc, ev) = session.landed_pair().expect("landed");
-        viewer::sketch::revolve_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
+        viewer::sketch::turned_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
     };
     let [own] = &axes(&session)[..] else {
         panic!("one axis, where the block's space is shown")

@@ -3232,18 +3232,21 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Shell => tools.shell().is_some(),
         ToolKind::Draft => tools.draft().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
-        ToolKind::RevolveAxis => tools.axis().is_some(),
+        ToolKind::RevolveAxis | ToolKind::ScrewAxis => {
+            tools.axis().is_some() && tools.open_kind() == Some(kind)
+        }
         ToolKind::ProfileOnFace => tools.on_face().is_some(),
     })
 }
 
-/// **The two kinds [`Tools::open`] does not open**, each opened on what
-/// it picks for: the re-pick tool on a live split's plane
-/// ([`Tools::open_repick`]), and the axis tool on a profile
-/// ([`Tools::open_axis`]).
+/// **The kinds [`Tools::open`] does not open**, each opened on what it
+/// picks for: the re-pick tool on a live split's plane
+/// ([`Tools::open_repick`]), and a revolve's and a screw's axis tool on a
+/// profile ([`Tools::open_axis`]).
 struct Aimed {
     repick: viewer::combine::RepickTool,
     axis: viewer::axispick::AxisTool,
+    screw: viewer::axispick::AxisTool,
 }
 
 fn aimed_tools() -> Aimed {
@@ -3267,6 +3270,7 @@ fn aimed_tools() -> Aimed {
     Aimed {
         repick,
         axis: viewer::axispick::AxisTool::revolving(doc, profile),
+        screw: viewer::axispick::AxisTool::making(doc, viewer::axispick::By::Screw, profile),
     }
 }
 
@@ -3275,6 +3279,7 @@ fn open_kind(tools: &mut Tools, kind: ToolKind, aimed: &Aimed) {
     match kind {
         ToolKind::Repick => tools.open_repick(aimed.repick.clone()),
         ToolKind::RevolveAxis => tools.open_axis(aimed.axis.clone()),
+        ToolKind::ScrewAxis => tools.open_axis(aimed.screw.clone()),
         _ => tools.open(kind),
     }
 }
@@ -3903,6 +3908,15 @@ fn a_tool_closes_on_its_own_committed_edit() {
             },
         ),
         (
+            ToolKind::ScrewAxis,
+            SessionOp::AddScrew {
+                section: RecipeNodeId::new(0, tagged(1)),
+                about: viewer::session::ScrewAbout::Line(a_line.def()),
+                climb: len(0.001),
+                extent: pncad::document::ScrewExtent::Length(len(0.01)),
+            },
+        ),
+        (
             ToolKind::RevolveAxis,
             SessionOp::Repick {
                 node: RecipeNodeId::new(0, tagged(1)),
@@ -3926,12 +3940,20 @@ fn a_tool_closes_on_its_own_committed_edit() {
     );
     let mut tools = Tools::new();
     for (author, op) in edits.iter().chain(&labelled) {
+        // One op re-points an axis, whichever tool picked the line.
+        let shared = matches!(
+            op,
+            SessionOp::Repick {
+                slot: OperandSlot::AxisLine,
+                ..
+            }
+        );
         for open in ToolKind::ALL {
             open_kind(&mut tools, open, &aimed);
             assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
             assert_eq!(
                 tools.commits_open_tool(op),
-                open == *author,
+                open == *author || shared && open == ToolKind::ScrewAxis,
                 "{op:?} closes {author:?} and nothing else"
             );
         }
@@ -4391,7 +4413,7 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // Its slot's, here a split's plane.
             ToolKind::Repick => PickKinds::FacesAndDatums,
             // It measures its own lines, and holds no pick of these.
-            ToolKind::RevolveAxis => PickKinds::Any,
+            ToolKind::RevolveAxis | ToolKind::ScrewAxis => PickKinds::Any,
             // A profile is drawn on a face or a datum.
             ToolKind::ProfileOnFace => PickKinds::FacesAndDatums,
         };
@@ -4987,7 +5009,7 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             // They read profiles and a path, which a face pick never is.
             ToolKind::Loft | ToolKind::Sweep => continue,
             // Opened on a profile, never by kind, and it seats a line.
-            ToolKind::RevolveAxis => continue,
+            ToolKind::RevolveAxis | ToolKind::ScrewAxis => continue,
             // Opened on a live node's slot, never by kind: this document
             // holds no node with a body seat to open it on. Its body
             // seat is a `Seats`, the one this row reads for the split's.

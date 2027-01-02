@@ -1001,6 +1001,30 @@ pub enum SessionOp {
         /// (`Angle`).
         heading: Formula,
     },
+    /// **Insert one sweep of a section along a screw** — what a click on
+    /// the line it climbs about commits: a `Node::Sweep` about the line, a
+    /// `Node::Profile` beside it, as a spring's wire, or a `Node::Path`
+    /// around it, as a threaded rod's outline. So how the section stands to
+    /// its axis is its kind's, and nobody is asked. It lands unplaced,
+    /// drawn in the section's own frame, and is selected, so its numbers
+    /// are edited in its slot rows (create, then edit).
+    ///
+    /// A `section` that is neither, or no profile across the axis, refuses
+    /// [`Refusal::WrongNodeKind`] at the door. A section that meets its
+    /// axis, turns that meet each other and an outline that does not climb
+    /// by `climb` are the sweep's own refusals where it evaluates
+    /// (`NodeErrorKind::ScrewSweep`), on its badge.
+    AddScrew {
+        /// The profile or path node carried.
+        section: RecipeNodeId,
+        /// Its axis.
+        about: ScrewAbout,
+        /// How far it climbs along the axis a turn (`Length`), its sign the
+        /// hand: positive is right-handed.
+        climb: Formula,
+        /// How many turns it makes, or how long it is.
+        extent: pncad::document::ScrewExtent<Formula>,
+    },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
     ///
@@ -1906,6 +1930,7 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSweep { .. }
+            | Self::AddScrew { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2077,6 +2102,7 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSweep { .. }
+            | Self::AddScrew { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2338,6 +2364,7 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSweep { .. }
+            | Self::AddScrew { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2502,6 +2529,7 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSweep { .. }
+            | Self::AddScrew { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2626,6 +2654,7 @@ impl SessionOp {
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
             | Self::AddSweep { .. }
+            | Self::AddScrew { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2712,6 +2741,16 @@ pub struct TakenPlane {
     pub normal: pncad::geom_core::Vec3<f64>,
 }
 
+/// **What a new screw climbs about** ([`SessionOp::AddScrew`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ScrewAbout {
+    /// A line in the section's plane, the section's x or y axis moved.
+    Line(pncad::document::Pose2Def<Formula>),
+    /// The line square to a profile's plane that crosses it at this x and
+    /// y: a bar that twists.
+    Across([Formula; 2]),
+}
+
 /// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
 /// the tool that inserts the node holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -2735,7 +2774,7 @@ pub enum Repicked {
     /// A frame the document defines, read as it is: the datum a profile
     /// is drawn on, by its frame.
     Frame(VarId),
-    /// The line a revolve turns about, whole: along a piece of its
+    /// The line a revolve or a screw turns about, whole: along a piece of its
     /// profile, or one of the profile's axes moved.
     Line(pncad::document::Pose2Def<Formula>),
     /// What a shell opens of one body, by name, and how its walls end

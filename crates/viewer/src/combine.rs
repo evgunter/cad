@@ -1395,8 +1395,8 @@ impl Repicking {
             // source (`Source`, the body a `Place` places) by its
             // re-target.
             O::Side { .. } | O::Along { .. } | O::About { .. } | O::Space | O::Source => None,
-            // A revolve's line is picked by the tool that picks it for a
-            // new one (`crate::axispick::AxisTool`).
+            // A revolve's or a screw's line is picked by the tool that
+            // picks it for a new one (`crate::axispick::AxisTool`).
             O::AxisLine => None,
             // No node's operand rows hold these.
             O::Input | O::Of | O::Axis | O::Face => None,

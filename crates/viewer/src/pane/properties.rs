@@ -799,39 +799,41 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The axis a node turns about, as a row above its values**: the
-    /// line in words ([`crate::axispick::axis_said`]), and, for a revolve,
-    /// the door that picks another in the picture, and **Flip**, which
-    /// turns it the other way by negating its angle. A screw's row says its
-    /// axis alone: the axis tool re-points a revolve
-    /// ([`crate::axispick::AxisTool::of`]), and a screw's hand is its
-    /// climb's sign. Nothing for a node with no such line. The
+    /// line in words ([`crate::axispick::axis_said`]), the door that picks
+    /// another in the picture, where it is a line of the section's plane
+    /// ([`crate::axispick::AxisTool::of`]), and **Flip**, which turns it the
+    /// other way by negating a revolve's angle, or a screw's climb, whose
+    /// sign is its hand. Nothing for a node with no such line. The
     /// numbers a moved axis has are rows of their own under it. Answers a
-    /// press of Flip, for the caller to push once the angle's own field is
+    /// press of Flip, for the caller to push once the number's own field is
     /// drawn.
     #[must_use = "a press of Flip does nothing until its op is pushed"]
     fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
         let said = crate::axispick::axis_said(doc, node)?;
+        let (by, _) = doc.node(node).and_then(crate::axispick::turned_by)?;
         let tool = crate::axispick::AxisTool::of(doc, node);
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
-            if tool.is_none() {
-                return;
+            if tool.is_some() {
+                pick = (ui.small_button(PICK_AXIS))
+                    .on_hover_text(format!(
+                        "click the line it {}s about in the picture",
+                        by.verb()
+                    ))
+                    .clicked();
             }
-            pick = (ui.small_button(PICK_AXIS))
-                .on_hover_text("click the line it turns about in the picture")
-                .clicked();
             flip = (ui.small_button(FLIP))
-                .on_hover_text("turn the other way about the same line: the angle is negated")
+                .on_hover_text(by.flip_hover())
                 .clicked();
         });
         if pick && let Some(tool) = tool {
-            self.tools.open_axis(tool);
+            self.open_axis_pick(tool);
         }
         flip.then_some(SessionOp::NegateSlot {
             node,
-            slot: SlotId::RevolveAngle,
+            slot: by.sense_slot(),
         })
     }
 
@@ -2898,13 +2900,13 @@ fn drawn_on_ui(
     opened
 }
 
-/// The name a revolve's axis row opens with.
+/// The name the axis row of a revolve or a screw opens with.
 pub(crate) const AXIS_ROW: &str = "axis";
 
-/// The button on a revolve's axis row that picks another line.
+/// The button on an axis row that picks another line.
 pub(crate) const PICK_AXIS: &str = "Re-pick…";
 
-/// The button on a revolve's axis row that turns it the other way.
+/// The button on an axis row that turns it the other way.
 pub(crate) const FLIP: &str = "Flip";
 
 /// The button that takes a profile off its frame.

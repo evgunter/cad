@@ -2232,8 +2232,7 @@ mod axis_pick {
         click(&mut driver, "Revolve…");
         let r = 0.01;
         let across = "not the y axis of Profile: Profile is on both sides of it";
-        let bent =
-            "not along step 2 of Profile: it is an arc, and a revolve turns about a straight line";
+        let bent = "not along step 2 of Profile: it is an arc, and an axis is a straight line";
         for (at, said) in [
             ([0.5 * r, 0.0], "along step 1 of Profile"),
             // Past the side's end, where only the axis along it is.
@@ -2470,9 +2469,7 @@ mod axis_pick_review {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use eframe::egui;
-    use pncad::document::{
-        Dimension, DocEdit, LineMove, LoopProgram, Node, Pose2Def, RecipeNodeId,
-    };
+    use pncad::document::{LineMove, LoopProgram, Node, Pose2Def, RecipeNodeId};
     use pncad::document::{SketchAxis, SlotId};
     use pncad::geom_core::{Notation, Point2, Point3, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -3334,73 +3331,6 @@ mod axis_pick_review {
         assert!(run.value(ring).is_some(), "as it was made");
     }
 
-    /// **A screw's row says the axis it turns about**, as a revolve's does,
-    /// moved or not, and offers neither of the revolve's doors: the axis
-    /// tool re-points a revolve, and Flip negates a revolve's angle.
-    #[test]
-    fn a_screws_axis_is_said_and_not_picked() {
-        use pncad::document::{ScrewExtent, ScrewStance, SketchAxis, SweepMotion};
-        let square = [
-            [0.0045, 0.0],
-            [0.0055, 0.0],
-            [0.0055, 0.001],
-            [0.0045, 0.001],
-        ];
-        let (mut driver, _) = started(&[polygon(&square)]);
-        let section = profile(&driver);
-        let len = crate::test_support::len;
-        let axis = Pose2Def::moved(
-            SketchAxis::Y,
-            [Dimension::Length; 2].map(pncad::document::Formula::zero),
-            pncad::document::Formula::zero(Dimension::Angle),
-        );
-        let turns = pncad::document::Formula::literal(0.25, Dimension::Scalar);
-        let screw = Node::Sweep {
-            section: section.into(),
-            motion: SweepMotion::Screw {
-                stance: ScrewStance::Beside { axis: axis.into() },
-                climb: len(0.002),
-                extent: ScrewExtent::Turns(turns.expect("a number")),
-            },
-        };
-        let edit = DocEdit::InsertNode {
-            node: Box::new(screw),
-            fresh: Vec::new(),
-        };
-        let applied = (driver.session().doc().apply(&edit, Tol::witness())).expect("it inserts");
-        let node = applied.record.minted.expect("an insert mints");
-        driver.app.session = crate::session::DocSession::new(
-            applied.doc,
-            Tol::witness(),
-            Box::new(crate::evalseam::InlineEvaluator::new()),
-        );
-        driver.settle().expect("settles");
-        driver.select(node).expect("selected");
-        driver.settle().expect("settles");
-        assert!(
-            driver.shows("axis: the y axis of Profile"),
-            "{}",
-            driver.dump()
-        );
-        assert!(!driver.shows("axis: the y axis of Profile, moved"));
-        for door in ["Re-pick…", "Flip"] {
-            assert!(!driver.shows(door), "{door}: {}", driver.dump());
-        }
-        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
-            node,
-            slot: SlotId::AxisLine(LineMove::SlideX),
-            text: "0.5 mm".to_owned(),
-        }]);
-        driver.settle().expect("settles");
-        assert!(
-            driver.shows("axis: the y axis of Profile, moved"),
-            "{}",
-            driver.dump()
-        );
-        let run = driver.session().evaluation().expect("a run");
-        assert!(run.value(node).is_some(), "and it builds");
-    }
-
     /// **An outline that is not closed says so**, to a pick for a new
     /// revolve and to one that a revolve reads it for, in the words that its
     /// own failure has; and closed again it is picked from.
@@ -3537,7 +3467,11 @@ mod axis_pick_review {
 #[cfg(test)]
 mod as_it_settles;
 #[cfg(test)]
+mod climbs;
+#[cfg(test)]
 mod drag_rate;
+#[cfg(test)]
+mod screws;
 
 #[cfg(test)]
 mod loft_match {

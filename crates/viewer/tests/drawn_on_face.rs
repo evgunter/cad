@@ -586,7 +586,7 @@ fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
         );
     }
     let display = session.display_view();
-    let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
+    let [axis] = &viewer::sketch::turned_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
         panic!("one axis while the revolve is selected");
     };
     assert!(!axis.right_handed, "a negative angle turns left-handed");

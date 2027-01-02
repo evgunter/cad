@@ -886,6 +886,8 @@ pub struct ViewerApp {
     /// The drawn corners of what was just added, which the viewport pane
     /// shows whole on the next frame ([`Camera::drawn_back_to_show`]).
     pending_added: Vec<pncad::geom_core::Point3<f64>>,
+    /// The view that an axis pick was opened over ([`PickView`]).
+    pick_view: Option<PickView>,
     /// The last thing that went wrong, kept so a refused operation is
     /// visible instead of silently dropped — with what it is ABOUT, so
     /// the next event about that subject can retire it
@@ -1263,6 +1265,41 @@ pub(crate) enum OpeningView {
     Fitted(crate::camera::Camera),
 }
 
+/// **The view as it was when an axis pick opened**, which draws it back to
+/// hold the lines on offer ([`ViewerBehavior::open_axis_pick`]). A pick
+/// that ends with nothing made gives it back.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PickView {
+    /// The view the pick was opened over.
+    was: Camera,
+    /// The view it was opened at, once the picture has stood at it.
+    drawn: Option<Camera>,
+}
+
+impl PickView {
+    /// The view of a pick opened now, over `held`, that of a pick still
+    /// open: where the person has not moved it since, the view to give back
+    /// is that one's.
+    pub(crate) fn opened(camera: &Camera, held: Option<&Self>) -> Self {
+        let was =
+            (held.filter(|held| held.drawn == Some(*camera))).map_or(*camera, |held| held.was);
+        Self { was, drawn: None }
+    }
+
+    /// The picture stands at `camera`, which the first time is where the
+    /// opening put it.
+    pub(crate) fn stood(&mut self, camera: &Camera) {
+        self.drawn.get_or_insert(*camera);
+    }
+
+    /// Puts `camera` back as it was, unless it has been moved since.
+    pub(crate) fn give_back(self, camera: &mut Camera) {
+        if self.drawn == Some(*camera) {
+            *camera = self.was;
+        }
+    }
+}
+
 /// **What the viewer owes the document under the session when its
 /// first scene lands, and what the budget said about it.**
 ///
@@ -1627,6 +1664,7 @@ impl ViewerApp {
             drafts: Drafts::default(),
             pending_fit: Fit::Owed,
             pending_added: Vec::new(),
+            pick_view: None,
             // Whatever the preferences file had to say, in the one
             // place this crate puts a thing that went wrong.
             status: frame::startup_notices(&notices),
@@ -2423,6 +2461,7 @@ impl ViewerApp {
         self.scene_of = None;
         self.picks.forget();
         self.pending_added.clear();
+        self.pick_view = None;
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
@@ -4234,6 +4273,7 @@ impl eframe::App for ViewerApp {
                     pending_fit: &mut self.pending_fit,
                     opening_view: &mut self.derived.opening_view,
                     pending_added: &mut self.pending_added,
+                    pick_view: &mut self.pick_view,
                     projection_fault: &mut self.projection_fault,
                     viewport_reads: &mut self.viewport_reads,
                     notices: &mut self.notices,
@@ -4537,6 +4577,7 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) pending_fit: &'a mut Fit,
     pub(crate) opening_view: &'a mut OpeningView,
     pub(crate) pending_added: &'a mut Vec<pncad::geom_core::Point3<f64>>,
+    pub(crate) pick_view: &'a mut Option<PickView>,
     /// Where the viewport leaves a view matrix it could not form, for
     /// [`frame::projection_badge`] to read: a read of the camera, so
     /// the pane holds it rather than writing a sentence the toolbar
@@ -7032,7 +7073,9 @@ mod properties_pane_tests {
         use crate::tools::ToolKind;
         Host::Section(match kind {
             ToolKind::Loft | ToolKind::Sweep | ToolKind::ProfileOnFace => ADD_FEATURE,
-            ToolKind::RevolveAxis => return Host::OnAProfile(ADD_FEATURE),
+            ToolKind::RevolveAxis | ToolKind::ScrewAxis => {
+                return Host::OnAProfile(ADD_FEATURE);
+            }
             ToolKind::Place => ASSEMBLE_PARTS,
             ToolKind::Boolean
             | ToolKind::Split
@@ -34508,6 +34551,7 @@ mod properties_pane_tests {
                     ToolKind::Place
                     | ToolKind::Repick
                     | ToolKind::RevolveAxis
+                    | ToolKind::ScrewAxis
                     | ToolKind::ProfileOnFace => continue,
                 };
                 let mut driven = Driven::with(Vec::new());

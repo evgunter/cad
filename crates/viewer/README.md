@@ -331,6 +331,57 @@ the angle as it stands when it is pressed, one just typed included. An
 axis moved off the profile's x or y axis has its slides and
 its spin as rows under it.
 
+**Screw…**, beside a selected profile or path, makes a spring, a threaded
+rod or a twisted bar of it. It asks for the line that the section climbs
+about, as Revolve… asks for the line that it turns about, and makes the
+screw on the click. What the click makes follows the section:
+
+- **A profile is a spring's wire**, drawn beside its axis. It starts at 3
+  turns, with a climb of at least half as much again as the wire is high,
+  so the turns stand apart. The keyboard is in the climb.
+- **A path is one turn of a rod's outline**, drawn up its axis. The
+  outline says its own climb, which is where it ends less where it starts
+  along the line, and the climb is written from those two as they are
+  written. So a rod whose outline ends at a thread's pitch follows that
+  pitch. An outline that ends by a length or an angle writes no such
+  place. Then, and where both ends are numbers, the climb is a number and
+  the hover says that it will not follow. It starts at ten climbs long, and the keyboard is in the
+  length.
+- **Twist in place**, a button of the panel, twists a profile about the
+  middle of its own plane, square to it. It starts at one turn over five
+  times the profile's longer side.
+
+The hover over a line says those numbers before the click, or why the
+line is no axis: it is a side of the section, the section touches or
+crosses it, or an outline does not close onto its next turn along it.
+That verdict is the kernel's, asked without building
+(`sweep::screw_admits`), and it is asked in one place
+(`axispick::admits`) for each line, for **New axis line**, which stands
+three widths clear, and for **Twist in place**, so neither button makes a
+screw that is known to refuse. A section that no screw is built of, such
+as two regions or an ellipse, is told so by the prompt.
+
+**Turns that meet are the built screw's own failure.** A spring's climb is
+a row to change, and as it starts its turns stand apart. An outline's is
+fixed by its ends, so one that meets itself or its next turn can fail
+after the click, and the outline is what to change. The hover says so. *Not
+yet*: a round wire about its x axis mostly fails too, where its two halves
+meet
+([row](../../work/newverbs/a-round-wire-about-its-x-axis-is-refused-at-its-seams.md)).
+
+**The view is drawn back as the pick of an axis opens**, a revolve's or a
+screw's, where a line on offer is outside it. A pick that ends with nothing
+made, by Cancel or Escape, gives the view back as it was, unless it has been
+moved meanwhile.
+
+**A screw's axis is a row of its Properties as a revolve's is**, with
+**Re-pick…**, and **Flip**, which negates the climb and so makes the screw
+of the other hand. A re-pick keeps the climb, and the hover says where that
+is too short for the line, or is not how far an outline rises along it. A twisted bar's axis is two rows, the point that it
+passes through, so it has Flip alone. *Not yet*: a screw written by its
+turns cannot be rewritten by its length, nor the other way
+([row](../../work/newverbs/a-made-screw-cannot-switch-between-turns-and-length.md)).
+
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
 instance of that part, as one undo step. Until then the pinned version
@@ -612,6 +663,8 @@ changes the rule above.
 | `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::drive::drag_rate` | a measurement, run by hand: the pictures that a drag draws, and how long the last one takes |
+| `app::drive::climbs` | what a new screw starts at, over sections that a session holds (tests) |
+| `app::drive::screws` | tests of a screw made, seen and re-picked through the window: a spring, a rod and a twisted bar |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
@@ -1683,9 +1736,9 @@ commit. It is drawn again while the draft's pull or neutral plane is
 re-picked.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
-preview too. A revolve's axis is drawn while the revolve or its profile
-is selected, and cannot be picked. While a line is picked for a new
-revolve, no other revolve's axis is drawn among the lines on offer.
+preview too. The axis of a revolve or a screw is drawn while it or its
+section is selected, and cannot be picked. While a line is picked for a
+new one, no other axis is drawn among the lines on offer.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the

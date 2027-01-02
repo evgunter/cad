@@ -97,8 +97,10 @@ mod driven {
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
             ToolKind::Repick => READS,
-            // Opened on a selected profile, and not on this block.
-            ToolKind::RevolveAxis => unreachable!("{kind:?} has no door here"),
+            // Opened on a selected section, and not on this block.
+            ToolKind::RevolveAxis | ToolKind::ScrewAxis => {
+                unreachable!("{kind:?} has no door here")
+            }
         };
         // The fold stays as it was left.
         if !d.shows(&kind.button()) {
@@ -306,7 +308,7 @@ mod driven {
         let mut taken = Vec::new();
         let mut d = a_block("one-editor-review-tap");
         for kind in ToolKind::ALL {
-            if kind == ToolKind::RevolveAxis {
+            if matches!(kind, ToolKind::RevolveAxis | ToolKind::ScrewAxis) {
                 continue;
             }
             for down in [-7.0_f32, 7.0] {
