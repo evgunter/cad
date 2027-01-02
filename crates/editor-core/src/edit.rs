@@ -7773,58 +7773,62 @@ impl MaintenanceNet {
         start: &Doc<P>,
         end: &Doc<P>,
     ) -> Vec<Maintenance> {
-        let survive = self.rows.into_iter().filter(|(_, row)| match row {
-            row if redrawn(start, end, row) => false,
-            Maintenance::Strand { node, name, .. } => end
-                .node(node.id())
-                .is_some_and(|carrier| carrier.payload_names().contains(&name.name())),
-            Maintenance::StrandedSelection { var, name, .. } => end
-                .selection(var.id())
-                .is_some_and(|select| select.names.contains(name.name())),
-            Maintenance::StrandedAppearance { body, name, .. } => {
-                end.appearance_of(body.id(), name.name()).is_some()
-            }
-            Maintenance::StrandedAxis { node, piece, .. } => {
-                end.profile_drawing(piece).is_none()
-                    && end
+        let rows: Vec<_> =
+            self.rows
+                .into_iter()
+                .filter(|(_, row)| match row {
+                    row if redrawn(start, end, row) => false,
+                    Maintenance::Strand { node, name, .. } => end
                         .node(node.id())
-                        .and_then(|reader| end.axis_line(reader))
-                        .is_some_and(|(_, line)| line.piece() == Some(piece))
-            }
-            Maintenance::StrandedStrut {
-                node,
-                section,
-                piece,
-                ..
-            } => {
-                end.profile_drawing(piece).is_none()
-                    && end
-                        .node(node.id())
-                        .and_then(Node::loft_match)
-                        .is_some_and(|matching| {
-                            matching.struts().iter().any(|strut| {
-                                strut.ends.get(*section).is_some_and(|e| e.piece() == piece)
+                        .is_some_and(|carrier| carrier.payload_names().contains(&name.name())),
+                    Maintenance::StrandedSelection { var, name, .. } => end
+                        .selection(var.id())
+                        .is_some_and(|select| select.names.contains(name.name())),
+                    Maintenance::StrandedAppearance { body, name, .. } => {
+                        end.appearance_of(body.id(), name.name()).is_some()
+                    }
+                    Maintenance::StrandedAxis { node, piece, .. } => {
+                        end.profile_drawing(piece).is_none()
+                            && end
+                                .node(node.id())
+                                .and_then(|reader| end.axis_line(reader))
+                                .is_some_and(|(_, line)| line.piece() == Some(piece))
+                    }
+                    Maintenance::StrandedStrut {
+                        node,
+                        section,
+                        piece,
+                        ..
+                    } => {
+                        end.profile_drawing(piece).is_none()
+                            && end.node(node.id()).and_then(Node::loft_match).is_some_and(
+                                |matching| {
+                                    matching.struts().iter().any(|strut| {
+                                        strut.ends.get(*section).is_some_and(|e| e.piece() == piece)
+                                    })
+                                },
+                            )
+                    }
+                    Maintenance::StrandedRead { node, slot, var } => {
+                        end.node(node.id()).is_some_and(|reader| {
+                            reader.operand_rows().into_iter().any(|(at, read)| {
+                                at == *slot
+                                    && end.selection(read).map_or(read, |s| s.body.read) == var.id()
                             })
                         })
-            }
-            Maintenance::StrandedRead { node, slot, var } => {
-                end.node(node.id()).is_some_and(|reader| {
-                    reader.operand_rows().into_iter().any(|(at, read)| {
-                        at == *slot && end.selection(read).map_or(read, |s| s.body.read) == var.id()
-                    })
+                    }
+                    Maintenance::StrandedSpace { node, .. } => end.space_fault(node.id()).is_some(),
+                    Maintenance::ProductOutsideWorld { read, .. } => {
+                        end.product() == Some(read.id()) && product_fault(end, read.id()).is_some()
+                    }
+                    Maintenance::ValueDropped { .. }
+                    | Maintenance::ValueRemeasured { .. }
+                    | Maintenance::AnonymousVarRemoved { .. }
+                    | Maintenance::YieldRemoved { .. }
+                    | Maintenance::BoundDropped { .. } => true,
                 })
-            }
-            Maintenance::StrandedSpace { node, .. } => end.space_fault(node.id()).is_some(),
-            Maintenance::ProductOutsideWorld { read, .. } => {
-                end.product() == Some(read.id()) && product_fault(end, read.id()).is_some()
-            }
-            Maintenance::ValueDropped { .. }
-            | Maintenance::ValueRemeasured { .. }
-            | Maintenance::AnonymousVarRemoved { .. }
-            | Maintenance::YieldRemoved { .. }
-            | Maintenance::BoundDropped { .. } => true,
-        });
-        said_once(survive.collect())
+                .collect();
+        said_once(rows)
     }
 }
 
