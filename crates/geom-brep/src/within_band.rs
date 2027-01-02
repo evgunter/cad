@@ -42,11 +42,11 @@ use geom_core::{
     Point3, Real, Sign, SpanLocate, Vec3,
 };
 
-use crate::AnalyticRung3Refusal;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
-use crate::wall_touch::WallTouch;
+use crate::wall_touch::{NearBall, WallTouch};
+use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
     /// Whether an edge's span lies on a surface within the band.
@@ -100,6 +100,11 @@ pub enum BandReading {
         /// The margin of the stage that decided it: the worst of a closed
         /// form's Zeros, or the enclosure's decided bound.
         margin: MarginDiag,
+        /// The carrier's distance from the surface over the whole span, as
+        /// the deciding stage read it: the enclosure's certified bound, and a
+        /// pass where a closed form, a line's two ends or an elliptic wall's
+        /// reading answered.
+        off: OffBy,
     },
     /// A point of the carrier over the span lies past the band's
     /// escalation, decided on its distance from the surface.
@@ -195,7 +200,10 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
     // closed forms bound a carrier's distance from the double cone.
     if let Some(margin) = closed_form_lies(&Span::new(carrier, params), surface, band) {
-        return Ok(BandReading::Within { margin });
+        return Ok(BandReading::Within {
+            margin,
+            off: OffBy::Pass,
+        });
     }
     // Stage (b) reads the span's middle, ends and quarters.
     let (t0, t1) = params;
@@ -211,7 +219,12 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         use crate::elliptic_wall::{WallReading, wall_reading};
         let points = shares.map(|t| carrier.eval(t));
         match wall_reading(carrier, params, points, (&frame, section), band) {
-            Ok(Some(WallReading::Within(margin))) => return Ok(BandReading::Within { margin }),
+            Ok(Some(WallReading::Within(margin))) => {
+                return Ok(BandReading::Within {
+                    margin,
+                    off: OffBy::Pass,
+                });
+            }
             Ok(Some(WallReading::Off(margin))) => return Ok(BandReading::Off { margin }),
             Err(cause) => return Err(BandRefusal::Gap(cause)),
             Ok(None) => {}
@@ -222,15 +235,14 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     if let Some(margin) = miss {
         return Ok(BandReading::Off { margin });
     }
-    let enclosure = crate::edge_nurbs::limb2(
-        carrier,
-        params,
-        surface,
-        crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band),
-        band,
-    );
+    let offset = crate::pcurve_cache::limb2_offset_sup(carrier, params, surface, locus, band);
+    let upper = offset.as_ref().ok().map(|read| read.upper());
+    let enclosure = crate::edge_nurbs::limb2(carrier, params, surface, offset, band);
     match enclosure {
-        Ok(margin) => Ok(BandReading::Within { margin }),
+        Ok(margin) => Ok(BandReading::Within {
+            margin,
+            off: upper.map_or(OffBy::Pass, OffBy::at_most),
+        }),
         Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
         Err(AnalyticRung3Refusal::Escalated {
             operand: Some(_),
@@ -243,7 +255,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **The reader's answer in the edge certificate's vocabulary**
 /// against `operand`: *within* passes, *off* is limb 2's measured miss,
-/// the gap its escalation on the measured value.
+/// the gap its escalation on the measured value. A pass hands on
+/// the distance as the stage that decided it read it
+/// ([`BandReading::Within`]).
 ///
 /// # Errors
 ///
@@ -251,9 +265,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 pub(crate) fn as_limb(
     operand: geom::SurfaceKind,
     read: Result<BandReading, BandRefusal>,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<OffBy, AnalyticRung3Refusal> {
     match read {
-        Ok(BandReading::Within { .. }) => Ok(()),
+        Ok(BandReading::Within { off, .. }) => Ok(off),
         Ok(BandReading::Off { margin }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(BandRefusal::Gap(cause)) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
@@ -324,7 +338,10 @@ fn closed_form_lies<T: Decide>(
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
-        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
+        geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone(_) => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {
@@ -479,9 +496,10 @@ fn rests_on(ends: [Result<End, Indeterminate>; 2]) -> RestsOn {
         edge.below || edge.above
     };
     match ends {
-        [Ok(End::Within(a)), Ok(End::Within(b))] => {
-            RestsOn::Answer(BandReading::Within { margin: a.worst(b) })
-        }
+        [Ok(End::Within(a)), Ok(End::Within(b))] => RestsOn::Answer(BandReading::Within {
+            margin: a.worst(b),
+            off: OffBy::Pass,
+        }),
         [Ok(End::Off(a)), Ok(End::Off(b))] => RestsOn::Answer(BandReading::Off {
             margin: a.larger(b),
         }),
@@ -722,6 +740,32 @@ pub trait ValueLanes:
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
+    /// **Whether a blend grows from an edge to the size asked for**, on
+    /// this scalar's value channel ([`crate::growth::grow`]). Its answer is
+    /// in certification arithmetic at every scalar.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::growth::GrowthRefusal`].
+    fn grow(
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self::Value),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal>;
+
+    /// Whether a growth's region is of `edge` between `supports`
+    /// ([`crate::growth::Region::went_over`]), read as [`Self::grow`] read
+    /// what it was asked.
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+    ) -> bool;
+
     /// **The one point a spline wall stands on a plane at, on this
     /// scalar's value channel** ([`crate::wall_touch::wall_touch`]), the
     /// wall and the plane read on their brackets, which hold every pose
@@ -732,6 +776,16 @@ pub trait ValueLanes:
         outward: geom_core::Vec3<Self::Value>,
         band: Band,
     ) -> Option<WallTouch>;
+
+    /// **Where a spline wall comes near a plane, on this scalar's value
+    /// channel** ([`crate::wall_touch::wall_near`]), read as
+    /// [`Self::wall_touch`] is.
+    fn wall_near(
+        wall: &geom::NurbsSurface<Self::Value>,
+        origin: geom_core::Point3<Self::Value>,
+        outward: geom_core::Vec3<Self::Value>,
+        band: Band,
+    ) -> Option<NearBall>;
 
     /// **The reader of a spline chart's curvature arm on this scalar's
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
@@ -776,9 +830,19 @@ fn arm_of<T: geom_core::Bounds>(
 ///     geom_core::Bounds::ends(x).is_some()
 /// }
 /// ```
-pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
+pub trait ScalarLanes:
+    ValueLanes
+    + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+    + crate::curve_face::StoresCrossing
+{
+}
 
-impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}
+impl<T> ScalarLanes for T where
+    T: ValueLanes
+        + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+        + crate::curve_face::StoresCrossing
+{
+}
 
 /// **Which reading of the within-band reader** ([`read`]) a
 /// [`ValueLanes::within_band`] call takes.
@@ -828,8 +892,10 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 ///   over it outside;
 /// - **torus**: the same in the distance from the core circle, at the tube
 ///   radius. (A meridian's deviation is a distance.)
-/// - **spheroid, spindle**: no closed form reads it, so the enclosure
-///   alone.
+/// - **spheroid**: a sphere's of the lesser radius, of the image there, over
+///   the least that the map draws a length by
+///   ([`crate::implicit`]'s `conic_spheroid_form`);
+/// - **spindle**: no closed form reads it, so the enclosure alone.
 ///
 /// The answer does not say which stage gave it, so the wider is returned:
 /// the metres a residual within `zero` allows
@@ -880,6 +946,22 @@ fn wall_touch_on_brackets<T: CertifiedEnclosure>(
     )
 }
 
+/// [`crate::wall_touch::wall_near`], as [`wall_touch_on_brackets`].
+fn wall_near_on_brackets<T: CertifiedEnclosure>(
+    wall: &geom::NurbsSurface<T>,
+    origin: geom_core::Point3<T>,
+    outward: geom_core::Vec3<T>,
+    band: Band,
+) -> Option<NearBall> {
+    use geom_core::scalar_map::Reads;
+    crate::wall_touch::wall_near(
+        &wall.read_brackets_whole()?,
+        origin.read_brackets_whole()?,
+        outward.read_brackets_whole()?,
+        band,
+    )
+}
+
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
     ($($scalar:ty, $rounded:expr),*) => {$(
@@ -911,6 +993,15 @@ macro_rules! the_reader {
                 crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
             }
 
+            fn wall_near(
+                wall: &geom::NurbsSurface<Self>,
+                origin: geom_core::Point3<Self>,
+                outward: geom_core::Vec3<Self>,
+                band: Band,
+            ) -> Option<NearBall> {
+                wall_near_on_brackets(wall, origin, outward, band)
+            }
+
             fn wall_touch(
                 (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
                 origin: geom_core::Point3<Self>,
@@ -918,6 +1009,26 @@ macro_rules! the_reader {
                 band: Band,
             ) -> Option<WallTouch> {
                 wall_touch_on_brackets((wall, same_sense), origin, outward, band)
+            }
+
+            fn grow(
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+                extent: f64,
+                ask: (crate::growth::Grown, Self),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                crate::growth::grow(supports, sides, edge, extent, ask, band)
+            }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+            ) -> bool {
+                region.went_over(supports, sides, edge)
             }
         }
     )*};
@@ -962,6 +1073,15 @@ where
         crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
     }
 
+    fn wall_near(
+        wall: &geom::NurbsSurface<Self>,
+        origin: geom_core::Point3<Self>,
+        outward: geom_core::Vec3<Self>,
+        band: Band,
+    ) -> Option<NearBall> {
+        wall_near_on_brackets(wall, origin, outward, band)
+    }
+
     fn wall_touch(
         (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
         origin: geom_core::Point3<Self>,
@@ -969,6 +1089,26 @@ where
         band: Band,
     ) -> Option<WallTouch> {
         wall_touch_on_brackets((wall, same_sense), origin, outward, band)
+    }
+
+    fn grow(
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+        crate::growth::grow(supports, sides, edge, extent, ask, band)
+    }
+
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+    ) -> bool {
+        region.went_over(supports, sides, edge)
     }
 }
 
@@ -1004,6 +1144,15 @@ macro_rules! the_base {
                 <$base as ValueLanes>::arm_reader()
             }
 
+            fn wall_near(
+                wall: &geom::NurbsSurface<$base>,
+                origin: geom_core::Point3<$base>,
+                outward: geom_core::Vec3<$base>,
+                band: Band,
+            ) -> Option<NearBall> {
+                <$base as ValueLanes>::wall_near(wall, origin, outward, band)
+            }
+
             fn wall_touch(
                 (wall, same_sense): (&geom::NurbsSurface<$base>, bool),
                 origin: geom_core::Point3<$base>,
@@ -1011,6 +1160,26 @@ macro_rules! the_base {
                 band: Band,
             ) -> Option<WallTouch> {
                 <$base as ValueLanes>::wall_touch((wall, same_sense), origin, outward, band)
+            }
+
+            fn grow(
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+                extent: f64,
+                ask: (crate::growth::Grown, $base),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                <$base as ValueLanes>::grow(supports, sides, edge, extent, ask, band)
+            }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+            ) -> bool {
+                <$base as ValueLanes>::went_over(region, supports, sides, edge)
             }
         }
     )*};

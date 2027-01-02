@@ -2,11 +2,17 @@
 id: a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece
 kind: issue
 title: a seam edge along a wall that two cuts made keeps its name on one piece when the wall is divided, and a selection of it carries over silently
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 ---
 
+**Closed 2026-12-29**: a seam that shares its line with another edge states its
+ends, whatever that edge is named for (`names/shared_lines.rs`), so neither
+part has the name of the whole, and the refusal offers both. The case above and
+the one-tool case below are rows of
+`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`.
 
 **A silent wrong answer, on main too.** Found by the fuzzers of PR 10961's
 review, and run on main `479652a58`:

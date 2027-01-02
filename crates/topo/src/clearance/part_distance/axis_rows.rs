@@ -267,8 +267,13 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other
-/// floor reads no distance. Red where the reading leaves the surface
-/// unread.
+/// floor reads no distance.
+///
+/// Off a cylinder and a ring torus the reading along the stretch is asked turned
+/// alone. At rest the axis is a coordinate axis, so `ρ` and `h` are read off two
+/// coordinates of the piece, and the reading along it is the arithmetic of the
+/// piece's own box over again ([`super::about_its_middle`]): no stretch is its
+/// alone there. Red where the reading leaves the surface unread.
 #[test]
 fn each_half_plane_reading_clears_what_no_other_floor_does() {
     use Vec3 as V;
@@ -312,13 +317,13 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 "along",
                 "cylinder",
                 &cylinder,
-                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.1, 1.0)),
+                beside([-0.6, 0.0, 0.6], V::unit_x(), 0.6, (0.15, 1.05)),
             ),
             (
                 "along",
                 "ring torus",
                 &ring,
-                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.4)),
+                beside([-1.1, 0.0, -0.7], V::new(1.0, 1.0, 0.0), 0.8, (3.0, 4.2)),
             ),
             ("forms", "cone", &cone, coaxial(0.5, 2.0)),
             (
@@ -332,7 +337,7 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
                 "forms",
                 "cylinder",
                 &cylinder,
-                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.1, 1.6)),
+                beside([1.0, 0.0, 0.7], tilted, 0.8, (-0.05, 2.0)),
             ),
             (
                 "forms",
@@ -342,6 +347,10 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
             ),
         ];
         for (reading, what, surface, (curve, t)) in rows {
+            let round = matches!(what, "cylinder" | "ring torus");
+            if reading == "along" && round && *pose == "at rest" {
+                continue;
+            }
             let curve = curve.fixture_at(geom_core::lift::Certified);
             let surface = on_frame(surface, motion).fixture_at(geom_core::lift::Certified);
             let floors = floors(&curve, t, &surface);

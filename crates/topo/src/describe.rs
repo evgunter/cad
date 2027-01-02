@@ -40,6 +40,11 @@ pub(crate) fn boundary_edges<T: Real>(
 
 /// **The faces that `edges` bound, completed**, where their surface is one
 /// that `of` takes. The rows the faces hold are current and stand.
+///
+/// A face reads an edge's image off a statement of its own slot, and
+/// measures it on its whole chart from any other, so a caller whose edges
+/// may state a screw's wall in the slot that it was copied from moves them
+/// first ([`move_screw_statements`]).
 pub(crate) fn complete_faces_beside<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edges: &[EdgeKey],
@@ -133,6 +138,64 @@ fn screw_statement<T: Decide>(
     }
 }
 
+/// **What each of `edges` states of a screw's wall, moved** to the slot that
+/// the wall lies in now ([`screw_statement`]). An edge that states none, or
+/// states it there already, is left as it is.
+///
+/// # Errors
+///
+/// [`describe_edges`]' of an edge that it cannot resolve, or whose moved
+/// statement is refused.
+pub(crate) fn move_screw_statements<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edges: &[EdgeKey],
+    tol: Tol,
+) -> Result<(), DescribeRefusal> {
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for &edge in edges {
+        move_screw_statement(&mut pass, edge, tol)?;
+    }
+    Ok(())
+}
+
+/// `edge`'s own statement of a screw's wall, kept or moved
+/// ([`screw_statement`]): whether it has one, so that there is nothing more
+/// to describe. An edge whose contact its blend's band states has none.
+fn move_screw_statement<T: Decide + crate::props::AtRestPolicy>(
+    pass: &mut crate::wedge_reach::Describing<'_, T>,
+    edge: EdgeKey,
+    tol: Tol,
+) -> Result<bool, DescribeRefusal> {
+    let body = &**pass;
+    let Some(edge_data) = body.get_edge(edge) else {
+        return Err(DescribeRefusal::failed(
+            edge,
+            EdgeDescribeFailure::NotWalkable,
+        ));
+    };
+    if crate::edge_wedge::contact_of(body, edge).is_some() {
+        return Ok(false);
+    }
+    let sides = crate::readback::edge_sides_of(body, edge, edge_data);
+    let (s1, s2) = sides.surfaces();
+    let [surf1, surf2] =
+        [sides.plus, sides.minus].map(|side| body.proven_face(side.face).expect_described());
+    let existing = body.proven_edge(edge).certified();
+    match screw_statement(body, existing, [(s1, surf1), (s2, surf2)]) {
+        ScrewStatement::None => Ok(false),
+        ScrewStatement::Stands => Ok(true),
+        ScrewStatement::Moved { description, kind } => pass
+            .restate_edge(
+                crate::policy_lane::KernelSite::SeamAtRest,
+                edge,
+                description,
+                tol,
+            )
+            .map(|_| true)
+            .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e)),
+    }
+}
+
 /// The slot of the one screw's wall of `sides`, where it is `stated` or
 /// holds the wall that `stated` holds.
 fn home_of<T: Decide>(
@@ -152,17 +215,20 @@ fn home_of<T: Decide>(
 }
 
 /// Describes each worklist edge from its two faces' surfaces
-/// (structural adjacency): definitely transverse ⇒ `Intersection` with
-/// the chord-midpoint witness; definitely smooth ⇒ a shared row of the
-/// two surfaces stands, and any other edge takes the must-carry rule
-/// over the edge ([`must_carry_reading`]) — the intrinsic
-/// `TangentIntersection` where the surfaces determine the locus, else
-/// the conventional description (D2's split); an undecided reading,
-/// or a seam a corner at one station and smooth at another, refuses
-/// typed. `skipped` is the merge stage's record of the groups
-/// it left unglued. The boolean's minted edges and the merge door's
-/// kept boundaries are both described here, and each door words the
-/// refusal as its own.
+/// (structural adjacency). One that states a row the two faces' charts
+/// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
+/// with the chord-midpoint witness; definitely smooth ⇒ the row that two
+/// spline walls share, where it is a side of both their charts, and
+/// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — the intrinsic
+/// `TangentIntersection` where the surfaces determine the locus, else the
+/// conventional description (D2's split), which an edge inside one spline
+/// record takes unread ([`inside_one_record`]); an undecided reading is
+/// stated as the row the two charts share, where they are two that share
+/// one and the faces run on to opposite sides of it, and refuses typed
+/// elsewhere, as does a seam a corner at one station and smooth at another.
+/// `skipped` is the merge stage's record of the groups it left unglued.
+/// Every door that mints an edge or keeps one between other faces describes
+/// it here, and words the refusal as its own.
 ///
 /// A worklist edge is a key the caller carries: its miss refuses typed
 /// ([`EdgeDescribeFailure::NotWalkable`]).
@@ -195,6 +261,15 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let body = &*pass;
         let corrupt = || DescribeRefusal::failed(edge, EdgeDescribeFailure::NotWalkable);
         let edge_data = body.get_edge(edge).ok_or_else(corrupt)?.clone();
+        // An edge whose contact its blend's band states is described
+        // already, whatever its faces measure as.
+        if crate::edge_wedge::contact_of(body, edge).is_some() {
+            continue;
+        }
+        if move_screw_statement(&mut pass, edge, tol)? {
+            continue;
+        }
+        let body = &*pass;
         let sides = crate::readback::edge_sides_of(body, edge, &edge_data);
         let (s1, s2) = sides.surfaces();
         let (v0, v1) = crate::query::edge_ends(body, edge);
@@ -204,25 +279,24 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
-        match screw_statement(body, existing.as_ref(), [(s1, surf1), (s2, surf2)]) {
-            ScrewStatement::Stands => continue,
-            ScrewStatement::Moved { description, kind } => {
-                pass.restate_edge(
-                    crate::policy_lane::KernelSite::SeamAtRest,
-                    edge,
-                    description,
-                    tol,
-                )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
-                continue;
-            }
-            ScrewStatement::None => {
-                for wall in [surf1, surf2] {
-                    geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
-                }
-            }
+        for wall in [surf1, surf2] {
+            geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
         }
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        // A row of both faces' charts is certified on them by incidence
+        // alone, so where the two faces still wear those charts nothing
+        // about it is asked again.
+        if s1 != s2
+            && let Some((pair, _)) = existing.as_ref().and_then(|c| c.description().shared_row())
+            && pair == geom_brep::SurfacePair::new(s1, s2)
+        {
+            continue;
+        }
+        let draft = crate::pcurves::intersection_draft(
+            body,
+            [sides.plus.half_edge, sides.minus.half_edge],
+            existing.as_ref(),
+            (p0, p1),
+        );
         let (carrier, interval) = draft.span();
         let reach_read =
             pass.points()
@@ -236,37 +310,77 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
-        match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band).map_err(
-            |refusal| match refusal {
-                crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
-                crate::pcurves::SeamUnread::Crease(_) => {
-                    DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
-                }
-                crate::pcurves::SeamUnread::SmoothAtAFit => {
-                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
-                }
-            },
-        )? {
+        // An edge whose class is undecided is stated as the row that its
+        // two faces' charts share, where they do and the faces run on: it
+        // is certified by incidence alone, and nothing rests on its class.
+        let undecided_analytic_row = || {
+            existing.as_ref()?;
+            (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
+            let pair = geom_brep::SurfacePair::new(s1, s2);
+            let walls = [(s1, surf1), (s2, surf2)];
+            let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
+            Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
+        };
+        let kind = carrier.kind();
+        let refused = |e| of_attachment(edge, EdgeDescribeFailure::Intersection, kind, e);
+        let state_row = |pass: &mut crate::wedge_reach::Describing<'_, T>, row| {
+            pass.restate_edge(
+                crate::policy_lane::KernelSite::SeamIntersection,
+                edge,
+                row,
+                tol,
+            )
+            .map_err(refused)
+        };
+        let walls = [
+            (sides.plus.half_edge, s1, surf1),
+            (sides.minus.half_edge, s2, surf2),
+        ];
+        let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
+            Ok(class) => class,
+            Err(crate::pcurves::SeamUnread::Lever(e)) => {
+                let Some(row) = undecided_analytic_row() else {
+                    return Err(DescribeRefusal::undecided(edge, e.into()));
+                };
+                state_row(&mut pass, row)?;
+                continue;
+            }
+            Err(crate::pcurves::SeamUnread::Crease(_)) => {
+                return Err(DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease));
+            }
+            Err(crate::pcurves::SeamUnread::SmoothAtAFit) => {
+                return Err(DescribeRefusal::failed(
+                    edge,
+                    EdgeDescribeFailure::SmoothAtAFit,
+                ));
+            }
+        };
+        match class {
             geom_brep::DihedralClass::Transverse => {
-                let carrier = draft.span().0.kind();
-                let drafted = crate::pcurves::seam_intersection(
-                    body,
-                    draft,
-                    [
-                        (sides.plus.half_edge, s1, surf1),
-                        (sides.minus.half_edge, s2, surf2),
-                    ],
-                    band,
-                );
+                let drafted = crate::pcurves::seam_intersection(body, draft, walls, band);
                 pass.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
                     drafted,
                     tol,
                 )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e))?;
+                .map_err(refused)?;
             }
             geom_brep::DihedralClass::Smooth => {
+                // A row of both spline walls comes before the second order,
+                // which it does not need (`crates/topo/README.md`).
+                if s1 != s2
+                    && let Some(row) = crate::pcurves::spline_seam_row(body, &draft, walls, band)
+                {
+                    pass.describe_intersection(
+                        crate::policy_lane::KernelSite::SeamIntersection,
+                        edge,
+                        row,
+                        tol,
+                    )
+                    .map_err(refused)?;
+                    continue;
+                }
                 // F1 (the declared-merge SKIP lane): a SURVIVING
                 // smooth-adjacency edge whose existing
                 // intrinsic or chart description no longer cites
@@ -299,39 +413,41 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     // other scaffold stays one, and tier 3 refuses it.
                     geom_brep::EdgeDescription::Scaffold(_) => recorded_skip(sides.faces()),
                 };
-                // A shared row of the two walls the edge lies between
-                // states its locus on each wall's chart, and is certified
-                // there: it stands. A tangency there can have no certificate:
-                // a torus's meridian joint has none.
-                if !stale
-                    && let Some(geom_brep::EdgeDescription::Intersection {
-                        selector:
-                            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)),
-                        ..
-                    }) = existing.as_ref().map(geom_brep::EdgeCurve::description)
-                {
-                    continue;
-                }
                 // The D6 smooth ladder (M9-3): a definitely-smooth
                 // seam descends one order through the must-carry rule
                 // over the edge, at the stations tier 3's must-carry arm
                 // re-reads (`must_carry_reading`). A seam that reads a
                 // corner at some station and smooth at another is
                 // certifiable as neither, and refuses (D2).
-                let reading = {
-                    let c = existing.as_ref().ok_or_else(corrupt)?;
-                    let (t0, t1) = c.params();
+                // An edge inside one spline record has no second order to
+                // read (`inside_one_record`).
+                let curve = existing.as_ref().ok_or_else(corrupt)?;
+                let inside =
+                    inside_one_record(body, sides, surf1, curve, reach, band).map_err(|bend| {
+                        // The wall bends too tightly, for the tolerance, for the
+                        // angle there to be measured.
+                        let rung = geom_brep::MustCarryRung::Arm;
+                        let escalation = geom_brep::MustCarryEscalation::at(rung, bend);
+                        DescribeRefusal::undecided(edge, escalation)
+                    })?;
+                let reading = if inside {
+                    SeamReading::Conventional
+                } else {
+                    let (t0, t1) = curve.params();
                     let (_, [sa, sb]) = geom_brep::SurfacePair::sorted(s1, surf1, s2, surf2);
-                    must_carry_reading(sa, sb, c.carrier(), t0, t1, reach, band).map_err(
-                        |refusal| match refusal {
-                            SeamRefusal::Undecided(escalation) => {
-                                DescribeRefusal::undecided(edge, escalation)
-                            }
-                            SeamRefusal::Mixed(stations) => {
-                                DescribeRefusal::Mixed { edge, stations }
-                            }
-                        },
-                    )?
+                    match must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band) {
+                        Ok(reading) => reading,
+                        Err(SeamRefusal::Undecided(escalation)) => {
+                            let Some(row) = undecided_analytic_row() else {
+                                return Err(DescribeRefusal::undecided(edge, escalation));
+                            };
+                            state_row(&mut pass, row)?;
+                            continue;
+                        }
+                        Err(SeamRefusal::Mixed(stations)) => {
+                            return Err(DescribeRefusal::Mixed { edge, stations });
+                        }
+                    }
                 };
                 if reading == SeamReading::Intrinsic {
                     // Mint the intrinsic tangency on the existing
@@ -379,6 +495,48 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// **Whether an edge read smooth at its witness lies inside the one spline
+/// record of `surface` that both its faces are on**, so that it takes the
+/// conventional description, resting in that surface's chart
+/// ([`crate::rest_locus`]). The two faces are one surface along it, so
+/// their contact determines no curve, and no second order is read. One key
+/// is the ground: two records that agree within the band are two surfaces.
+///
+/// [`geom_brep::one_smooth_line`] says where it does, and no station is read for
+/// it. An edge that it does not show this of is read as any other smooth seam
+/// ([`must_carry_reading`]), which refuses a spline. A surface with an implicit
+/// form is not asked here: that reading has its second order, and takes one
+/// surface on both sides for a touch.
+///
+/// # Errors
+///
+/// A radius read, and not past the band.
+fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    sides: crate::readback::EdgeSides,
+    surface: &geom::Surface<T>,
+    curve: &geom_brep::EdgeCurve<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<bool, geom_core::Indeterminate> {
+    let (plus, minus) = (sides.plus, sides.minus);
+    if plus.surface != minus.surface {
+        return Ok(false);
+    }
+    if surface.spline_chart().is_none() {
+        return Ok(false);
+    }
+    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
+    let Some((a, b)) = image(plus.half_edge).zip(image(minus.half_edge)) else {
+        return Ok(false);
+    };
+    let bend = T::nurbs_lane().map(geom_brep::NurbsLaneOf::bend_reader);
+    let sense = |face| body.proven_face(face).sense();
+    let images = [(sense(plus.face), &a), (sense(minus.face), &b)];
+    let along = (curve.carrier(), curve.params());
+    geom_brep::one_smooth_line(surface, images, along, reach, bend, band)
 }
 
 /// Why a seam smooth at its witness has no description: a station

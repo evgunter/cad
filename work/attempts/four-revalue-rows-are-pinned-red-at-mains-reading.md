@@ -34,6 +34,12 @@ Two of them leave fewer margins moved than their floors ask
 where a laundering would show. So each pin is to be set again only after the
 steps on the two sides of its move are compared, as the rows above asked.
 
+`boss_union`'s and `plate_param`'s counts fall again with RESTFRONT PR 10868:
+the certificate of a line between two planes no longer reads how they meet
+(`geom_brep::WedgeRead::Arm`, `WedgeRead::Wedge`, `ContactRead::Crossing`), and
+that of a row of two analytic walls does not either. It moves no answer. A pin
+taken on main before it does not hold after it.
+
 ## Done when
 
 Each of the four holds a pin taken on main at the three ε with the sentence

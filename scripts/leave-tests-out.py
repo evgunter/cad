@@ -5,9 +5,8 @@ Takes the bodies of the tests ci.yml's slow-set job does not run out of what
 it compiles, by editing the job's checkout. NEVER RUN IT IN A TREE YOU WORK
 IN: it rewrites crates/*/src and crates/*/tests, and nothing puts them back.
 
-<expr> is the job's selection, SLOW_EXPR (scripts/slow_set.py,
-`chosen_expr`): often a handful of tests, held in test binaries of a thousand
-or more. rustc generates the code a test's body instantiates, the kernel at
+<expr> is the job's selection (scripts/ci-filter.py, `slow_build`): often a
+handful of tests, held in test binaries of a thousand or more. rustc generates the code a test's body instantiates, the kernel at
 that test's scalars, whether or not the test runs. So every other test of the
 packages <expr> names is left out: it keeps its name, its attributes and its
 body, and starts with a panic, after which nothing its body calls is

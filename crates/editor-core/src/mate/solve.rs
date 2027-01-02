@@ -1177,7 +1177,7 @@ pub(crate) fn written_as_zero(
     defs: crate::param_source::Definitions<'_, '_>,
     var: crate::VarId,
 ) -> bool {
-    defs(var).is_some_and(crate::expr::Expr::is_zero)
+    matches!(defs(var, None), crate::param_source::Known::By(by) if by.is_zero())
 }
 
 /// **A bundle's equations, read off its definitions** — what the doors

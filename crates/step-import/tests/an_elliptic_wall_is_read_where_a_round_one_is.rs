@@ -572,15 +572,29 @@ fn egg(b: f64, apart: f64) -> String {
     t.solid(&faces, "1.E-3")
 }
 
-/// **An edge of two walls that touch along another line as well is refused for
-/// the touch that is not read, and is no miss of the file's.** *Breaks if* the
-/// one line that the walls are read to touch along answers for the far edge, or
-/// the refusal says that the edge is on no touch of theirs.
+/// **An edge of two walls that touch along another line as well imports
+/// where it is a ruling of both to within the run's ε, and elsewhere is
+/// refused for the touch that is not read, as no miss of the file's.** It is
+/// certified by lying on both walls, and nothing asks how they meet along
+/// it. *Breaks if* the one line that the walls are read to touch along
+/// answers for the far edge, or the refusal says that the edge is on no
+/// touch of theirs.
 #[test]
-fn an_egg_is_refused_for_the_touch_that_is_not_read() {
+fn an_eggs_far_edge_imports_where_both_walls_hold_it() {
+    let eps = Tol::witness().eps();
     for (b, apart) in [(16.0, 2e-4), (6.0, 2e-5), (16.0, 0.0)] {
+        // The edge is printed midway between the walls, in millimetres.
+        let off = 0.5 * apart * 1e-3;
         match import(&egg(b, apart)) {
-            Err(e @ StepImportError::NotYetSupported { .. }) => {
+            Ok(body) => {
+                assert!(off < eps, "{b}, {apart}: imports");
+                let rows = body.edges().filter(|&(edge, _)| {
+                    let stored = body.stored_curve(edge).unwrap();
+                    stored.description().shared_row().is_some()
+                });
+                assert!(rows.count() >= 1, "{b}, {apart}: the far edge is a row");
+            }
+            Err(e @ StepImportError::NotYetSupported { .. }) if off > eps => {
                 let said = e.to_string();
                 assert!(
                     said.contains("may touch along more than the one line"),
@@ -588,7 +602,6 @@ fn an_egg_is_refused_for_the_touch_that_is_not_read() {
                 );
             }
             Err(e) => panic!("{b}, {apart}: {e}"),
-            Ok(_) => panic!("{b}, {apart}: imports"),
         }
     }
 }

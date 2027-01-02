@@ -50,7 +50,7 @@ fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[FaceKey]) {
             return;
         }
     };
-    match topo::shell_open(&operand, t, open, tol(), geom_core::WorkAllowance::ONE) {
+    match crate::common::shell_flat(&operand, t, open, tol(), geom_core::WorkAllowance::ONE) {
         Ok(s) => rows(label, &s.body),
         Err(e) => println!(
             "[r2rows] {label}: Err {e_at}",

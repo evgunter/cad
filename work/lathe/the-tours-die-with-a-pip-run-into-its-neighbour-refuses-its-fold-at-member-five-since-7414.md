@@ -2,11 +2,11 @@
 id: the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414
 kind: issue
 title: Since PR 7414 the tour's die with a pip moved to 0.58 refuses its union's fold at member five: a hole loop whose piece cannot be decided
-status: parked
+status: closed
 opened: 2026-12-03
+closed: 2026-12-26
 priority: P1
 cost: M
-blocked_on: [a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune]
 ---
 
 Moved here from GREEN's main-red row
@@ -51,3 +51,9 @@ on the wrong lune, and a later re-homing cannot place it. Filed as
 (ORBIT, P1, design). A pose-specific re-homing prototype turns this row
 green at the default ε. This row lifts its pin when that lands. Re-priced
 E → M (the fix is a design fork in another program).
+
+## Done (2026-12-26)
+
+ORBIT's row is cured: the cut takes each hole of the ball to the piece it lies
+in. All eight edits build, name, mesh and meet their fillet's door at 1e-9, 1e-6,
+2e-12 and 1e-12, so the pin is off at every ε.
