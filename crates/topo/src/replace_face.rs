@@ -4465,7 +4465,7 @@ fn carried_alike<T: Decide>(
             )
         };
         let one = within(gap);
-        let image = (one || within(gap - T::from_f64(tol.eps()))).then(|| {
+        let image = (one || within(gap - band.zero_width().at::<T>())).then(|| {
             let alike = if one { Alike::One } else { Alike::Beside };
             ((translate_curve(old, by), Some(by)), alike)
         });
