@@ -1640,7 +1640,7 @@ impl<T: Real> RuledCone<T> {
     /// second's. The other sum cancels, and next to an apex that stands beside the
     /// partner it keeps few of its digits, so each sheet is read by the form that
     /// adds ([`Self::by_form`]).
-    fn forms(q: &Quadratic<T>, sheet: Sheet) -> ([(Iv<T>, Iv<T>); 2], Iv<T>) {
+    fn forms(q: &Quadratic<T>, sheet: Sheet) -> ([Quotient<T>; 2], Iv<T>) {
         let two = T::from_f64(2.0);
         let s = q.e.sqrt().scale(sheet.sign());
         let minus_p1 = q.p1.neg();
@@ -1699,6 +1699,9 @@ impl<T: Real> RuledCone<T> {
             .hi
     }
 }
+
+/// A projective form: its numerator, and the divisor under it.
+type Quotient<T> = (Iv<T>, Iv<T>);
 
 /// [`RuledCone::across`]'s readings.
 struct Across<T: Real> {
