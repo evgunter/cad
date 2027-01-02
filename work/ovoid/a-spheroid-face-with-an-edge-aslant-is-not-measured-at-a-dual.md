@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P2
 cost: M
 closed: 2027-01-02
+pr: 12425
 ---
 
 A spheroid face with an edge that is no parallel and no meridian is

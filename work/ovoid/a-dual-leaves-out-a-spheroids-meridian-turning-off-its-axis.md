@@ -7,6 +7,7 @@ opened: 2026-12-27
 priority: P0
 cost: M
 closed: 2027-01-02
+pr: 12425
 ---
 
 `IsoFace::over_the_poles` (`crates/geom-brep/src/props/curved/spheroid.rs`)
