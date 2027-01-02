@@ -21,7 +21,9 @@
 
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
-use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
+use geom_core::k_stats::{
+    self, AttemptEnd, Ended, Unanswered, Wanting, decide, rests_on_the_last, search_step,
+};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -80,8 +82,15 @@ geom_core::decisions! {
         Plane,
         /// The run keeps off the carrier's axis.
         OffAxis,
-        /// The whole run is on the carrier.
+        /// A stretch's farthest point is on the carrier: one piece's, or a whole
+        /// run's where the walk reads it at once.
         Run,
+        /// **Whether a run lies on the object throughout** ([`recorded_run`]):
+        /// one question on the record, Zero where every piece is decided on it and
+        /// `Positive` where a point is decided off, whichever side. It asks of
+        /// the run what [`EndRunRead::Run`] asks of one piece, and is named
+        /// apart from it as [`EndRunRead::Off`] is from [`EndRunRead::At`].
+        Throughout,
         /// A line's nearest approach stands past the band.
         Nearest,
         /// Which side of the plane through a cone's apex, square to its
@@ -1146,7 +1155,14 @@ pub fn run_on_curve<T: Decide>(
         let end = square(carrier.eval(run.end) - line.origin);
         let root = end + turn * (run.root - run.end);
         let most = end.norm().max(root.norm());
-        return recorded_run(|| run_piece_within(most, band), |within| *within);
+        let walk = || {
+            if run_piece_within(most, band) {
+                Between::Stays
+            } else {
+                Between::Undecided(None)
+            }
+        };
+        return recorded_run(|| superseded(walk)) == Between::Stays;
     }
     // `P`'s normal, square to the line: a conic run's own plane normal with
     // its part along the line taken off.
@@ -1177,7 +1193,7 @@ pub fn run_on_curve<T: Decide>(
 /// are read first, the end asked about before the root
 /// ([`geom_core::k_stats::read_in_turn`], `EndRunRead::Off`):
 /// - an end decided off the surface makes the run [`RunReading::Off`],
-///   whatever the other reads, and nothing the other read is recorded.
+///   whatever the other reads.
 ///   The order moves no answer, only the cost: either end off makes the
 ///   run off, and where neither is, both were read. The end is asked
 ///   first because it answers far oftener, and because over a box the
@@ -1191,8 +1207,9 @@ pub fn run_on_curve<T: Decide>(
 ///   [`RunReading::Uncertified`], and the end rule refuses on it;
 /// - with an end in the band's gap, the run is read on its pieces too:
 ///   they may certify it within the zero, a closer reading than the
-///   end's own, and the end's escalation stays on the record beside that
-///   answer. An uncertified run with an end in the gap carries that end's
+///   end's own, and the answer is the run's, which leaves nothing of the
+///   end's reading open ([`recorded_run`]). An uncertified run with an end
+///   in the gap carries that end's
 ///   escalation over any middle's: the run is decided off once that end
 ///   is, so its reading is the one a tolerance must decide. Where that is
 ///   [`Run::end`], the run reads [`RunReading::EndInGap`].
@@ -1231,45 +1248,42 @@ fn ends_then<T: Decide>(
     // (C5: a run with a point in the gap, an end included, joins neither
     // way).
     let ended = |ending| Err(Ended { ending, report: () });
-    let off = k_stats::read_in_turn(EndRunRead::Off, [end].into_iter().chain(root), |t| {
-        let read = dist(carrier.eval(t)).map(|(dist, _)| end_at(dist, band));
-        Ok::<_, core::convert::Infallible>(match read {
-            Some(RunReading::Off) => Ok(Sign::Positive),
-            Some(RunReading::EndInGap(diag)) => ended(AttemptEnd::Undecided(diag)),
-            Some(RunReading::On | RunReading::Unread | RunReading::Uncertified(_)) | None => {
-                ended(AttemptEnd::Unread)
+    let mut gap_end = None;
+    let read = recorded_run(|| {
+        let off = k_stats::read_in_turn(EndRunRead::Off, [end].into_iter().chain(root), |t| {
+            let read = dist(carrier.eval(t)).map(|(dist, _)| end_at(dist, band));
+            Ok::<_, core::convert::Infallible>(match read {
+                Some(RunReading::Off) => Ok(Sign::Positive),
+                Some(RunReading::EndInGap(diag)) => ended(AttemptEnd::Undecided(diag)),
+                Some(RunReading::On | RunReading::Unread | RunReading::Uncertified(_)) | None => {
+                    ended(AttemptEnd::Unread)
+                }
+            })
+        });
+        gap_end = match off {
+            Ok(Ok(_)) => return Between::Leaves,
+            // reader_door: refusal — an end in the gap is the uncertified run's diagnosis, which a refusal over the run quotes; its escalation stands with the undecided run, and the pieces are still read
+            Ok(Err(Unanswered::Escalated {
+                escalation,
+                attempts,
+            })) => {
+                // The question's escalation is its first undecided attempt's.
+                let the_ends = matches!(attempts.first(), Some((AttemptEnd::Undecided(_), ())));
+                Some((escalation, the_ends))
             }
-        })
+            Ok(Err(_)) => None,
+            Err(never) => match never {},
+        };
+        // What the end rule refuses on is the diagnosis that it is handed.
+        superseded(|| pieces(gap_end.map(|(diag, _)| diag)))
     });
-    let gap_end = match off {
-        Ok(Ok(_)) => return RunReading::Off,
-        // reader_door: refusal — an end in the gap is the uncertified run's diagnosis, which a refusal over the run quotes; its escalation stays on the node, and the pieces are still read
-        Ok(Err(Unanswered::Escalated {
-            escalation,
-            attempts,
-        })) => {
-            // The question's escalation is its first undecided attempt's.
-            let the_ends = matches!(attempts.first(), Some((AttemptEnd::Undecided(_), ())));
-            Some((escalation, the_ends))
-        }
-        Ok(Err(_)) => None,
-        Err(never) => match never {},
-    };
-    let walk = || match pieces(gap_end.map(|(diag, _)| diag)) {
-        Between::Stays => RunReading::On,
-        Between::Leaves => RunReading::Off,
-        Between::Undecided(diag) => RunReading::Uncertified(diag),
-    };
-    recorded_run(
-        || match (walk(), gap_end) {
-            (RunReading::Uncertified(_), Some((diag, true))) => RunReading::EndInGap(diag),
-            (RunReading::Uncertified(_), Some((diag, false))) => {
-                RunReading::Uncertified(Some(diag))
-            }
-            (read, _) => read,
-        },
-        |reading| *reading == RunReading::On,
-    )
+    match (read, gap_end) {
+        (Between::Stays, _) => RunReading::On,
+        (Between::Leaves, _) => RunReading::Off,
+        (Between::Undecided(_), Some((diag, true))) => RunReading::EndInGap(diag),
+        (Between::Undecided(_), Some((diag, false))) => RunReading::Uncertified(Some(diag)),
+        (Between::Undecided(diag), None) => RunReading::Uncertified(diag),
+    }
 }
 
 /// **The one walk of a run's pieces** ([`Between`]), for the end rule
@@ -1320,15 +1334,24 @@ fn walk_pieces<T: Decide>(
     let mut budget = Budget::new(most);
     let mut level = vec![run];
     let mut widest_gap = None;
+    // The bounds in the gap on the last level read, which a run given up
+    // rests on.
+    let mut wanting = Wanting::default();
     loop {
         if level.is_empty() {
             return widest_gap.map_or(Between::Stays, |gap| Between::Undecided(Some(gap)));
         }
         if budget.left() < level.len() {
+            if wanting.undecided().is_some() {
+                wanting.rests_in_samples();
+            } else {
+                rests_on_the_last(EndRunRead::Run);
+            }
             return Between::Undecided(widest_gap);
         }
         let mut next = Vec::with_capacity(2 * level.len());
         let mut level_gap = None;
+        wanting = Wanting::default();
         let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
             let mid = geom::mid_param(a, b);
             let Some((at, normal)) = dist(carrier.eval(mid)) else {
@@ -1342,11 +1365,18 @@ fn walk_pieces<T: Decide>(
             level_gap = level_gap.or(gap);
             let ell = geom_core::bisect::reach(speed, (a, b));
             let bound = run_piece_bound(rho, bend, (at, normal), carrier.deriv(mid), ell, band);
-            let settles = match gap {
-                None => run_piece_within(bound, band),
-                Some(_) => run_piece_within(bound * to_zero, band),
+            let most = match gap {
+                None => bound,
+                Some(_) => bound * to_zero,
             };
-            if !settles {
+            // The bound is an upper one: past the zero it says nothing of the
+            // piece, which is halved.
+            let settles = search_step(EndRunRead::Run, || {
+                let read = run_piece(most, band);
+                wanting.note_undecided(&read);
+                matches!(read, Ok(Sign::Zero)).then_some(())
+            });
+            if settles.is_none() {
                 next.extend([(a, mid), (mid, b)]);
             }
             Step::Settled
@@ -1365,14 +1395,44 @@ fn walk_pieces<T: Decide>(
     }
 }
 
-/// A run's bisection, `walk`, its decisions on the node and its escalations
-/// with them only where what it read rests on them (`rests`).
+/// **A run read by `walk`, on the record as one question**
+/// (`EndRunRead::Throughout`).
+///
+/// A piece whose bound does not decide is halved, and how far a run is
+/// halved is the scalar's: a box halves where a member's bound decides, and
+/// one member where another's does. So a definite answer leaves itself on the
+/// node and none of the readings on the way to it, the undecided bounds of
+/// the pieces halved among them. It rests on none of those, and it is every
+/// member's: `Stays` is every piece decided within the zero, and `Leaves` is
+/// one point of the run decided past it, which each member has one of. A line's
+/// run stays by its end and its root, and the root is held: by a reader that
+/// decided it already ([`Root::Held`]), and by [`Root::Read`] too where it reads
+/// in the band's gap, as one enclosed widely does.
+///
+/// An undecided run is no answer, and all that `walk` left on the record stands.
+/// A walk whose reader refuses on the diagnosis that it is handed, or answers by
+/// another reading, leaves its verdicts alone ([`superseded`]).
+fn recorded_run(walk: impl FnOnce() -> Between) -> Between {
+    let read = k_stats::step(
+        "the run is on the object throughout or off it, which the record says once",
+        walk,
+        |read| !matches!(read, Between::Undecided(_)),
+    );
+    match read {
+        Between::Stays => k_stats::answered(EndRunRead::Throughout, Sign::Zero),
+        Between::Leaves => k_stats::answered(EndRunRead::Throughout, Sign::Positive),
+        Between::Undecided(_) => {}
+    }
+    read
+}
+
+/// `walk`, its verdicts on the record and nothing that it left open.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's walk that its reader refuses on by another diagnosis, or answers past"
 )]
-fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    k_stats::sealed(walk).splice_where(rests)
+fn superseded(walk: impl FnOnce() -> Between) -> Between {
+    k_stats::sealed(walk).superseded()
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked
@@ -1462,10 +1522,9 @@ pub enum Between {
 /// run's ends as one question, which a held root's gap would leave open,
 /// so of a line it reads the end alone.
 ///
-/// The reading's decisions stand on the node; its escalations do so only
-/// where the answer is `Undecided`. A piece whose bound did not decide is
-/// halved, and a definite answer rests on the halves. (The end rule keeps
-/// an `On` run's escalations, its own record rule.)
+/// The reading is one question on the record, its ends' readings among it
+/// ([`recorded_run`]): a definite answer stands there alone, and all that an
+/// `Undecided` one read stands on the node.
 pub(super) fn between<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -1493,7 +1552,7 @@ pub(super) fn between<T: Decide>(
         };
         between_ends(line, (run, on), pieces, open, band)
     };
-    recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
+    recorded_run(walk)
 }
 
 /// [`foot`]'s distance and normal, and a spheroid's, whose distance is read
@@ -2106,5 +2165,56 @@ mod end_window_rows {
             assert!(matches!(read(again), Err(DepartureRefusal::Cross(_))));
             assert!(read((0.0, 0.1)).is_ok(), "one at the start is stepped over");
         }
+    }
+}
+
+/// **A run's piece that is halved is no judged sample** ([`search_step`]),
+/// and a run given up on one in the band's gap is judged on it.
+#[cfg(all(test, feature = "probe"))]
+#[allow(clippy::unwrap_used)]
+mod step_rows {
+    use super::{Between, EndRunRead, MedialDistance, walk_pieces};
+    use geom_core::decision::Decision as _;
+    use geom_core::k_stats::{Probe, SampleOutcome, start_recording, take_samples};
+    use geom_core::{Band, Point3, Real as _, Sign, Vec3};
+
+    /// A run whose pieces reach as far from the surface as they are long, read
+    /// at `6`, `3`, `1.5` and `0.75` zeros. Red where the halved ones are
+    /// judged, where the last ones are not, or where the walk that one piece
+    /// ends leaves its reading set aside.
+    #[test]
+    fn a_runs_halvings_are_not_shown_and_a_run_given_up_is_judged() {
+        let zero = 1e-9;
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let p = Probe::from_f64;
+        let x = Vec3::new(p(1.0), p(0.0), p(0.0));
+        let line = geom::Curve3::line(
+            Point3::new(p(0.0), p(0.0), p(0.0)),
+            geom_core::UnitVec3::along(x),
+        );
+        let read = |zeros, most| {
+            start_recording();
+            let run = (p(0.0), p(zeros * zero));
+            let on = |_| Some((p(0.0), x));
+            let got = walk_pieces(on, MedialDistance::Unbounded, &line, run, most, band);
+            let outcomes: Vec<_> = take_samples()
+                .into_iter()
+                .filter(|s| EndRunRead::of(s.predicate) == Some(EndRunRead::Run))
+                .map(|s| s.outcome)
+                .collect();
+            (got, outcomes)
+        };
+        let (got, outcomes) = read(12.0, 64);
+        assert!(matches!(got, Between::Stays));
+        let halved = [SampleOutcome::NotShown; 7];
+        let settled = [SampleOutcome::Definite(Sign::Zero); 8];
+        assert_eq!(outcomes, [&halved[..], &settled[..]].concat());
+        let (got, outcomes) = read(12.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Indeterminate]);
+        // One piece at a hundred zeros, and nothing in the gap.
+        let (got, outcomes) = read(200.0, 1);
+        assert!(matches!(got, Between::Undecided(None)));
+        assert_eq!(outcomes, [SampleOutcome::Definite(Sign::Positive)]);
     }
 }

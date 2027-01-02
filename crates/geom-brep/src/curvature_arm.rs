@@ -128,8 +128,7 @@ impl<T: Real> BesideSpheroid<T> {
         Some(Self { radii, rho })
     }
 
-    /// **A length that no radius of curvature is under within itself of the
-    /// point**: at every point whose distance from it is at most `0.56` of
+    /// **A length that no radius of curvature is under near the point**: at every point whose distance from it is at most `0.56` of
     /// the length answered, each principal radius is at least it. A tangent
     /// ray's sagitta charged at it is read out to half of it, where the face
     /// stands under a quarter of it off the ray, so within that distance.

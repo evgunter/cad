@@ -3250,17 +3250,18 @@ impl Meters<geom_core::Interval> {
     /// it is `|q² − r²|/2r`, `q` the distance from the axis or the centre,
     /// and on a torus the same of the distance from the core circle at the
     /// tube radius: [`Self::over`]'s circle at `|q² − r²| ≤ 2r·m`, which is
-    /// `m·r/(r − m)`, read at the radius's low end, where it is greatest.
+    /// `m·r/(r − m)`, read at the radius's low end, where it is greatest. On
+    /// a spheroid the residual is the image's on the sphere of its lesser
+    /// radius, and `m` bounds it over the least that the map draws a length
+    /// by, so the same at that radius is no less.
     ///
     /// A sheet's residual is of its whole meridian circle, both sheets', so
-    /// `m` there is only a bound its reader already holds as metres. So it
-    /// is on a spheroid, whose residual no reader decides alone.
+    /// `m` there is only a bound its reader already holds as metres.
     pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
         use geom_core::{CertifiedEnclosure, Interval};
         let r = match self {
-            Self::Plane | Self::Cone { .. } | Self::Spheroid { .. } | Self::Spindle { .. } => {
-                return m;
-            }
+            Self::Plane | Self::Cone { .. } | Self::Spindle { .. } => return m,
+            Self::Spheroid { equatorial, polar } => geom_core::Real::min(equatorial, polar),
             Self::Cylinder { radius } | Self::Sphere { radius } => radius,
             Self::Torus { minor, .. } => minor,
         };

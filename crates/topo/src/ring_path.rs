@@ -1230,8 +1230,8 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of `curve`, a certified spline edge described as the
-    /// intersection of `surface` (the face's) and another; `None` for
-    /// any other edge.
+    /// intersection of `surface` (the face's) and another, or as an image
+    /// in its chart; `None` for any other edge.
     pub(crate) fn of_edge(
         curve: &geom_brep::EdgeCurve<T>,
         surface: crate::geometry::SurfaceKey,
@@ -1240,8 +1240,31 @@ impl<T: Decide> SplineArc<T> {
             geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface) => {
                 Self::spline(curve.carrier(), curve.params())
             }
+            geom_brep::EdgeDescription::Chart(row) if row.surface == surface => {
+                Self::spline(curve.carrier(), curve.params())
+            }
             _ => None,
         }
+    }
+
+    /// The arc of `curve`, a certified edge stated as a column of `wall`'s
+    /// chart, a screw's, where that column lies on `surface`, the face's
+    /// ([`geom_brep::screw_stand::column_on`]); `None` for any other.
+    pub(crate) fn of_column(
+        curve: &geom_brep::EdgeCurve<T>,
+        wall: &geom::Surface<T>,
+        surface: &geom::Surface<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let geom_brep::EdgeDescription::Chart(row) = curve.description() else {
+            return None;
+        };
+        let geom_brep::Pcurve::IsoLine { line, .. } = &*row.pcurve else {
+            return None;
+        };
+        (line.axis == geom_brep::ssi::ChartAxis::U
+            && geom_brep::screw_stand::column_on(wall, line.value, surface, band) == Some(true))
+        .then(|| Self::spline(curve.carrier(), curve.params()))?
     }
 
     /// The arc of `component`, a component of a section of the face's
@@ -3300,6 +3323,28 @@ mod tests {
                         decided * 100 >= asked * 99 && odd * 20 > decided,
                         "{name}, mirror {mirror}: {decided} of {asked} paths decided, {odd} odd"
                     );
+                }
+            }
+        }
+    }
+
+    /// **A spheroid's chart normal is its surface's**, at every ratio: the
+    /// image's radial direction carried back by the map once more.
+    ///
+    /// Mutant: the image's radial direction itself.
+    #[test]
+    fn a_spheroids_chart_normal_is_its_surfaces() {
+        for f in frames() {
+            for (a, c) in [(1.0, 1.5), (1.5, 1.0), (0.01, 1.0), (100.0, 1.0)] {
+                let surface = geom::Surface::Spheroid {
+                    frame: geom::Frame::new(f.o, f.z, f.x),
+                    radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+                };
+                let quadric = Quadric::of(&surface).unwrap();
+                for (u, v) in [(0.3, 0.0), (2.0, 0.7), (4.0, -1.2), (5.5, 1.5)] {
+                    let got = quadric.chart_normal(surface.eval(u, v));
+                    let off = (got - surface.normal(u, v)).norm();
+                    assert!(off < 1e-10, "({a}, {c}) at ({u}, {v}): {off:e}");
                 }
             }
         }

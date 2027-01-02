@@ -3822,6 +3822,119 @@ pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]
     (body, [a, b])
 }
 
+/// **What a reading answers, and all that it leaves on the record**: what a
+/// certificate compares between a box and its members ([`left`]).
+#[derive(Debug, PartialEq)]
+pub struct Left<R> {
+    /// The answer.
+    pub read: R,
+    /// Each verdict, in order: its question, its sign and its role.
+    pub verdicts: Vec<(
+        geom_core::Predicate,
+        geom_core::Sign,
+        geom_core::k_stats::Role,
+    )>,
+    /// Whether anything was left open.
+    pub open: bool,
+}
+
+/// What `read` answers and leaves ([`Left`]).
+pub fn left<R>(read: impl FnOnce() -> R) -> Left<R> {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let read = read();
+    let record = bracket.finish();
+    Left {
+        read,
+        verdicts: (record.verdicts.iter())
+            .map(|v| (v.predicate, v.sign, v.role))
+            .collect(),
+        open: !record.escalations.is_empty(),
+    }
+}
+
+/// The two walls of [`steep_rim_beside_a_walls_end`].
+pub struct SteepRim<T: Real> {
+    /// The wall of radius 1.
+    pub inner: Body<T>,
+    /// Its steep rim.
+    pub rim: EdgeKey,
+    /// Its face.
+    pub wall: FaceKey,
+    /// The wall of radius 2 round it.
+    pub outer: Body<T>,
+    /// That wall's face.
+    pub face: FaceKey,
+}
+
+/// **A steep rim beside the end of a wall that it touches**: a wall of radius 1
+/// about the vertical through the origin, whose bottom rim rises `slope` metres
+/// a radian, and one of radius 2 round it, tangent to it along the ruling at the
+/// azimuth `0.4 + p` and ending at the height `top`. The rim crosses that ruling
+/// at the height `slope·p`. Where `vertex`, the outer wall's end has a vertex
+/// where the rim passes it at `p = 0`.
+pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    p: T,
+    slope: f64,
+    top: f64,
+    vertex: bool,
+    tol: Tol,
+) -> SteepRim<T> {
+    use geom_core::test_support::fixture;
+    let (mid, half) = (0.6_f64, 0.3_f64);
+    let tilt = slope / Real::sin(0.2_f64);
+    // The rim passes height zero at azimuth 0.4.
+    let low = -tilt * (Real::cos(0.2_f64) - Real::cos(half));
+    let mut body = Body::<T>::new();
+    let (inner, _) = cyl_wall_sheet_tilted(
+        &mut body,
+        CylFrame::canonical(1.0),
+        CylKey::OnSeed,
+        (mid - half, mid + half),
+        (low, 0.3 * slope),
+        tilt,
+        tol,
+    );
+    crate::pcurves::mint_pcurves(&mut body, tol).expect("the inner wall's images");
+    set_sheet_sense(&mut body, inner, geom_brep::FaceSense::ALONG, tol);
+    let carried = |body: &Body<T>, e: EdgeKey, is: fn(&geom::Curve3<T>) -> bool| {
+        (body.proven_edge(e).certified()).is_some_and(|curve| is(curve.carrier()))
+    };
+    let rim = (body.edges().map(|(e, _)| e))
+        .find(|&e| carried(&body, e, |c| matches!(c, geom::Curve3::Ellipse(_))))
+        .expect("the tilted rim is an ellipse");
+    let mut round = Body::<T>::new();
+    let frame = CylFrame::canonical(2.0);
+    let outer = cyl_wall_sheet(&mut round, frame, (0.1, 0.8), (-50.0, top), tol);
+    set_sheet_sense(&mut round, outer, geom_brep::FaceSense::AGAINST, tol);
+    if vertex {
+        crate::pcurves::mint_pcurves(&mut round, tol).expect("the outer wall's images");
+        // The same way along the two walls is half the azimuth on the outer,
+        // whose end's parameter runs back from its last azimuth, 0.8.
+        let along: T = fixture(0.8 - (0.4 + 0.5 * top / slope));
+        let ends = |e: EdgeKey| {
+            let curve = round.proven_edge(e).certified().expect("a sheet's edge");
+            let at = curve.carrier().eval(along);
+            let high = (at.z - fixture(top)).middle();
+            curve.carrier().is_curved() && high.is_some_and(|off| off.abs() < 1.0)
+        };
+        let end = (round.edges().map(|(e, _)| e)).find(|&e| ends(e));
+        round
+            .split_edge(end.expect("the outer wall's end"), along, tol)
+            .expect("the end takes a vertex");
+    }
+    let at = T::from_f64(0.4) + p;
+    let by = geom_core::Affine3::translation(Vec3::new(-at.cos(), -at.sin(), T::zero()));
+    let by = geom_core::test_support::rigid(&by, tol);
+    let round = crate::transform_rigid(&round, &by).expect("the outer wall moves");
+    SteepRim {
+        inner: body,
+        rim,
+        wall: inner,
+        outer: round,
+        face: outer,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -6051,7 +6051,7 @@ mod tests {
     /// plate's face full of holes would be read once a vertex for nothing.
     #[test]
     fn a_divider_asks_for_a_window_only_on_a_cylinder_and_a_cone() {
-        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Spheroid};
         let b = band();
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let frame = geom::Frame::new(Point3::origin(), z, x);
@@ -6065,6 +6065,15 @@ mod tests {
             (
                 Sphere,
                 geom::Surface::Sphere { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Spheroid,
+                geom::Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, 1.5, Tol::witness()),
+                },
                 Point3::new(1.0, 0.0, 0.0),
                 x,
             ),
@@ -6104,7 +6113,7 @@ mod tests {
             assert_eq!(read(Some(ball)), (kind != Plane, takes_one), "{kind:?}");
             assert_eq!(
                 read(None),
-                (kind == Sphere, takes_one),
+                (matches!(kind, Sphere | Spheroid), takes_one),
                 "{kind:?}, no window"
             );
         }
@@ -6112,7 +6121,7 @@ mod tests {
 
     /// **The split and the boolean read one edge's side of a plane
     /// alike**, each through its own door on one star bound: the split's
-    /// [`crate::splitting::bound_side`] and the vertex-on-face pass's
+    /// [`crate::plane_side::bound_side`] and the vertex-on-face pass's
     /// [`pierce_side`]. The rim is the oblique wall's closed
     /// ellipse ([`crate::test_support_fixtures::oblique_rim_wall`]), its
     /// two departures along `±y` at the vertex `(1, 0, tan φ)`. Planes
@@ -6130,11 +6139,11 @@ mod tests {
             for lift in [0.0, 0.3, -0.3] {
                 let n = Vec3::new(a.cos(), lift, a.sin()).normalize();
                 for edge in star.bounds.iter().filter(|e| e.real()) {
-                    let split = crate::splitting::bound_side(
+                    let split = crate::plane_side::bound_side(
                         &body,
                         edge,
                         geom_brep::ReferenceNormal::of_split_plane(n),
-                        |_| Err::<crate::splitting::PlaneSide, ()>(()),
+                        |_| Err::<crate::PlaneSide, ()>(()),
                         b,
                     )
                     .unwrap();
@@ -6149,9 +6158,9 @@ mod tests {
                     )
                     .unwrap();
                     let want = match split {
-                        crate::splitting::PlaneSide::Below => SideCode::In,
-                        crate::splitting::PlaneSide::Above => SideCode::Out,
-                        crate::splitting::PlaneSide::On => SideCode::On,
+                        crate::PlaneSide::Below => SideCode::In,
+                        crate::PlaneSide::Above => SideCode::Out,
+                        crate::PlaneSide::On => SideCode::On,
                     };
                     assert_eq!(
                         boolean.0, want,

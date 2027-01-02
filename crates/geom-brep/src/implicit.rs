@@ -863,12 +863,16 @@ pub struct ConicForm<T: Real> {
     /// `F` along the conic.
     pub f: geom::ConicPoly<T>,
     /// The length the m² form is divided by: `2r` on a sphere or a wall,
+    /// `2a²/m` on a spheroid of equatorial radius `a` and lesser radius `m`,
     /// the carrier's reach from the apex on a cone.
     pub per: T,
     /// A floor on `|F| / |res|` along the carrier, `res` the surface's
-    /// [`implicit_residual`]: `1` on a sphere or a wall, where `F` IS the
-    /// residual. Its ceiling is `1` on every kind, so `|F| ≤ |res|`
-    /// everywhere and a definite sign of `F` is the residual's.
+    /// [`implicit_residual`], a spheroid's the distance from it: `1` on a
+    /// sphere or a wall, where `F` IS the residual, and
+    /// [`conic_spheroid_form`] and [`conic_cone_form`] state theirs. Its
+    /// ceiling is `1` on every kind, so `|F| ≤ |res|` (on a spheroid to first
+    /// order in the distance over the radius, as a sphere's residual is of
+    /// its distance) and a definite sign of `F` is the residual's.
     pub floor: T,
 }
 
@@ -881,15 +885,19 @@ fn quadric_form<T: Real>(
     axis: Option<geom_core::UnitVec3<T>>,
 ) -> ConicForm<T> {
     let per = T::from_f64(2.0) * r;
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let r2 = Rounded::exact(r).square();
-    let square = conic.position().squared_distance(origin, axis);
-    let f = canonical_form::round(r2, &square, &Unweighted).divided(per);
     ConicForm {
-        f,
+        f: round_form(&conic.position().squared_distance(origin, axis), r, per),
         per,
         floor: T::one(),
     }
+}
+
+/// `(square − r²)/per`, `square` a point's squared distance from what the
+/// surface is round about, along a conic.
+fn round_form<T: Real>(square: &geom::ConicPoly<T>, r: T, per: T) -> geom::ConicPoly<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let r2 = Rounded::exact(r).square();
+    canonical_form::round(r2, square, &Unweighted).divided(per)
 }
 
 /// [`ConicForm`] of `conic` against the wall `(origin, w_axis,
@@ -932,16 +940,14 @@ pub fn conic_spheroid_form<T: Real>(
 ) -> ConicForm<T> {
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
     let per = T::from_f64(2.0) * a * (a / radii.least());
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let a = Rounded::exact(a);
     let position = conic.position();
     let across = position.squared_distance(centre, Some(axis));
     let along = position.height(centre, axis.get()).square();
-    let square = FormTerm::plus(&across, &FormTerm::scaled(&along, a.div_exact(c).square()));
+    let square = FormTerm::plus(&across, &along.divided((c / a).powi(2)));
     ConicForm {
-        f: canonical_form::round(a.square(), &square, &Unweighted).divided(per),
+        f: round_form(&square, a, per),
         per,
-        floor: radii.least() / radii.equatorial_radius().max(c),
+        floor: radii.least() / a.max(c),
     }
 }
 
