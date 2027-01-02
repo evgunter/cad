@@ -16376,7 +16376,7 @@ enum PlanarProbe<'g, T: Real> {
 /// share interior**: some vertex of one lies strictly inside the other, two of
 /// their edges cross properly (two half-planes whose lines cross share a
 /// quadrant), or at a vertex of one on the other's boundary their cones
-/// share material ([`corners_meet`]). Where the interiors meet, a point
+/// share material ([`cones_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not.
 fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
