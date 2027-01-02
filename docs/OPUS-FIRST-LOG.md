@@ -24,7 +24,9 @@ readouts' rulings and the close.
   rows on main at `bf53dc00ac5` is about 37 fair pairs in OO and 32 in
   OF. It was made by a scan of each row's arm, kind of review and
   fairness line, and a readout counts again. Nothing was read for a
-  result.
+  result. **Ev ruled (PR 12450, 2027-01-02): read it out now, by an
+  agent that hands out no reviews, and the draws go on until Ev rules on
+  the readout.**
 
 ## Later escapes, single reviews
 
