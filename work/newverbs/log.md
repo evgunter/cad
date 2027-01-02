@@ -940,3 +940,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: PR 11897 merged at 5a83828b1ba: a screw sweep defines the axis it turns about, so a thread is mated by it. `[operations]` says so, with the code. Not rerun after its last merge of main: Python and the viewer, which the closure run covers.
 
 - 2027-01-02: merging PR 11897 cancelled its gate, so the line above is wrong on one point: Python and the viewer are run by its lane on main at 022a13ff2f9, and not by a hosted run.
+
+- 2027-01-02: PR 12432 (a thread's size and its table as values, part 1) goes to one full review on 5d652b3520d. Single: it follows `[variables.threads]`, which Ev decided, in the shape of the variables beside it.
