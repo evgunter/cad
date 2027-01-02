@@ -451,8 +451,10 @@ fn swung() -> Surface<f64> {
 /// one of them runs from one side of the chart to the other, as a ring does,
 /// between two points of the seam.
 ///
-/// Red against: an arc read as a ring with its two ends not asked to be one
-/// point (`MarchRead::RingReturn`).
+/// Red against: a loop certified through two points of the seam. That its
+/// ends are asked to be one point first (`MarchRead::RingReturn`) only spares
+/// the fit: with the question left out the certificate refuses that loop, and
+/// this row stands.
 #[test]
 fn a_section_three_times_over_the_seam_is_three_arcs() {
     let normal = Vec3::new(0.0, 2.0, 1.0).normalize();

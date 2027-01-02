@@ -76,7 +76,7 @@ fn planes(wall: &Walled) -> Vec<([f64; 3], f64)> {
         ([0.5, 0.2, 0.11], 0.5 * whole),
     ];
     if !wall.bulged {
-        out.push(([0.4, -0.17, 0.23], wall.below(0.4)));
+        out.push(([0.4, 0.17, 0.23], wall.below(0.4)));
     }
     out
 }
@@ -252,6 +252,19 @@ fn a_round_wall_of_two_faces_meets_a_half_space() {
 #[test]
 fn a_wall_of_two_faces_that_meet_on_its_seam_meets_a_half_space() {
     half_spaces(&two_faces_on_the_seam());
+}
+
+/// **A round wall parted on its seam is halved by a half space**: its two
+/// edges stand half a turn apart, one on the seam.
+#[test]
+fn a_round_wall_parted_on_its_seam_is_halved_by_a_half_space() {
+    let body = barrel_solid(&round_barrel(true), (0.0, 0.5), tol());
+    let wall = Walled::new(body, std::f64::consts::PI, false);
+    let partner = finished("the half space", half_space(0.5, 0.0), tol());
+    match topo::subtract(&wall.body, &partner, tol()) {
+        Ok(BooleanResult::Body(built)) => holds("the half", &built.body, wall.below(0.5)),
+        other => panic!("the half builds: {other:?}"),
+    }
 }
 
 #[test]

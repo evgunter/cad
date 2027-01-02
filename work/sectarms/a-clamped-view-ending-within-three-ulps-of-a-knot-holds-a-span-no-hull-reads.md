@@ -130,7 +130,10 @@ SECT recommends the fourth route above. It moves no end and names no
 rounding, and the direction it reads is the loop's own, which is well
 conditioned. It is not measured yet: the seats of the table are the test.
 
-## 2026-12-26: at a ring's own start, the third route (SPLINEWALL)
+## 2026-12-26: what a ring's own start does today (SPLINEWALL)
+
+**The fork is open, and nothing here picks a route.** This is the means in use
+at one knot until it is picked.
 
 A plane's section round a closed spline wall is a loop whose base knot is
 where it crosses the wall's seam. A wall of one face has its edge there, so
@@ -139,9 +142,17 @@ one side of it. Two things failed on it: the edge's image on the wall had no
 solution (its nodes stood a rounding apart), and the piece's mesh asked for
 2·10⁸ chords (`ResolutionOverflow`) off the narrow span's second derivative.
 
-Both are answered at that one knot, and the fork stays open for the others:
-a foot within the band's zero of its loop's own start reads the start
-(`CarriedComponent::at_its_start`, a pick off the record under F66, so it
-refuses nothing), and an image's nodes leave out a knot within a rounding of
-the span's end (`carrier_image`'s `chain`). A vertex by chance at another
-knot is as it was.
+Today, on every fitted loop, a site within the band's zero of the point of the
+loop's own start reads the start (`CarriedComponent::at_its_start`, the third
+route at that one knot). It measures the site's own distance, so either
+parameter witnesses the site, and it is a pick off the record (F66). An image's
+nodes leave out a knot within a rounding of the span's end (`carrier_image`'s
+`chain`). The fourth route would make the first needless.
+
+**Another knot is met by construction too.** A loop's placement starts from
+breaks at eighths of its length, so a wall parted at half a turn has its second
+edge on the loop's middle knot. Driven at ε 1e-9: `round_barrel(false)` parted
+at (0, 0.5), less the half space above `z = 0.5`, builds, and its mesh refuses
+`ResolutionOverflow { count: 22856645.0 }`. At 1.37e-12 it meshes, and so do
+the cut at `z = 0.3` and the straight wall at both ε. That the narrow span is
+the cause is likely and not traced.

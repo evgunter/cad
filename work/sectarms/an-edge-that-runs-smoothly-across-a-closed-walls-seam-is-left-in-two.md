@@ -17,18 +17,20 @@ solid has a corner, so the vertex is no part of the shape. The body is right
 and passes the at-rest checks; it has one edge and one vertex more for each
 crossing.
 
-The counts are pinned in
-`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs`, faces,
+**A section that goes once round the wall is no longer so** (PR 11652): it is
+listed as a loop (`BranchEnd::Ring`), so a level or a tilted cut, a pocket's
+level floor and roof and a notch's level floor each leave one whole edge over
+the seam. Their counts are pinned in
+`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs`.
+
+What is left is a section that runs off the wall before it is once round, as
+a plane that leans across the seam gives. It is two arcs, and
+`a_leaning_pocket_across_the_seam_has_its_volume` pins what it leaves, faces,
 edges and vertices of the intersection, the difference and the union:
 
 | Partner | With the vertices | Without |
 | --- | --- | --- |
-| a pocket's brick, two crossings | 6 14 10, 9 20 14, 9 20 14 | 6 12 8, 9 18 12, 9 18 12 |
-| a notch from the top, one crossing | 6 13 9, 8 19 13, 10 25 17 | 6 12 8, 8 18 12, 10 24 16 |
-
-A level cut goes once round and crosses once. Its one arc has both its ends
-at the seam, and the wall's own two edges give it two vertices besides.
-PR 11652 lists that arc as a ring, which has no ends, so it has no joint.
+| a leaning pocket's brick, two crossings | 6 14 10, 9 20 14, 9 20 14 | 6 12 8, 9 18 12, 9 18 12 |
 
 ## What a fix has to settle
 
@@ -39,4 +41,4 @@ single fit to both arcs, certified across the joint as one branch.
 
 ## Done when
 
-The counts in that file are those of the right-hand column.
+The counts of that row are those of the right-hand column.

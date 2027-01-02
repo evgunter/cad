@@ -2,10 +2,12 @@
 id: the-straight-walls-level-cut-refuses-on-a-wall-of-revolution-at-a-fine-epsilon
 kind: issue
 title: A level cut of a straight closed wall of revolution refuses GraftRecertify at 1e-9
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2027-01-02
+pr: 11652
 ---
 
 
@@ -31,3 +33,10 @@ there is likely the fitted ring's hull and not the wall's place.
 Driven in a throwaway merge of `splinewall/seam-ring` at 171d5690e74 with PR
 11649, whose fixture stated each rim of `barrel_solid` as a row of the wall's
 net; `barrel_solid`'s own rims assume the 16-gon.
+
+## Closed (2027-01-02)
+
+With main of 2027-01-02 merged into `splinewall/seam-ring` the cut builds and
+meshes at 1e-9 and at 1.37e-12. Which of main's changes did it was not traced.
+`a_round_wall_parted_on_its_seam_is_halved_by_a_half_space`
+(`crates/sweep/tests/a_closed_spline_wall_cut_round.rs`) holds it to `π/2`.

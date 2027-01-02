@@ -2438,7 +2438,8 @@ fn ssi_closure_sample_trio() {
 fn ssi_ring_return_trio() {
     // Margin is the distance between a branch's crossings on a closed
     // wall's two sides: Zero ⇒ a ring; Positive, or in the band ⇒ the arc
-    // between the two, which claims nothing.
+    // between the two, which claims nothing. A ring tried all the same is
+    // refused by its certificate.
     let (d, z, e) = trio(geom_brep::MarchRead::RingReturn);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);

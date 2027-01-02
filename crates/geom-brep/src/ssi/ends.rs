@@ -617,7 +617,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 let (from, to) = (a.at, crossings[b].at);
                 // A ring no periodic cubic fits at the band (a wall a little
                 // creased at its seam, a fit out of steps) is still the arc
-                // between its two crossings, and is certified as that.
+                // between its two crossings, and is certified as that. The
+                // ring's refusal is let go: a certified arc has no place for
+                // it, and where the arc refuses too, its refusal is the one
+                // that says why nothing is listed.
                 if self.rings(&a, &crossings[b], &states)
                     && let Ok(ring) = self.finish(&states, BranchEnd::Ring { from, to })
                 {
@@ -652,6 +655,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// and the fit would only spend its steps on the crease. Any other
     /// verdict that is not the ring's is no ring: the arc is then listed
     /// with its two ends, as it was marched.
+    ///
+    /// Neither verdict is what keeps a wrong ring out. The fit's certificate
+    /// does: it refuses a loop through a crease, and one whose two ends are
+    /// two points of the seam, as it refuses any fit that leaves the
+    /// surfaces. The two spare it those steps, hundreds of spans each.
     fn rings(&self, a: &Crossing<[f64; N]>, b: &Crossing<[f64; N]>, states: &[[f64; N]]) -> bool {
         let Operands::Implicit {
             wall: super::SsiOperand::Nurbs(wall),

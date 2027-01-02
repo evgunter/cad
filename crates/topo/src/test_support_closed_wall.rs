@@ -183,7 +183,8 @@ fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
 }
 
 /// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
-/// edge: the wall's own arcs, joined at its knots, and the row it is.
+/// edge: the wall's own arcs, joined at its knots, and the row it is. On a
+/// weighted wall it is the wall's own row ([`iso_rim`]), within one turn.
 pub(crate) fn rim(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
@@ -191,6 +192,9 @@ pub(crate) fn rim(
     (a, b): (f64, f64),
     z: f64,
 ) -> EdgeCurveSpec<f64> {
+    if wall.weights().iter().any(|&w| w != 1.0) {
+        return iso_rim(wall, key, axis, (a, b), z);
+    }
     let mut cuts = vec![a];
     cuts.extend(
         (1..32)

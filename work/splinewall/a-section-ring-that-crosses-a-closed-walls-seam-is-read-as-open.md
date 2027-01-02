@@ -2,12 +2,14 @@
 id: a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open
 kind: unit
 title: A plane's section that goes once round a closed spline wall is listed as open, so a level cut refuses Unpaired and a slab refuses SectionInvariant
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 refs: [every-driven-boolean-on-a-closed-spline-wall-refuses]
 branch: splinewall/seam-ring
+closed: 2027-01-02
+pr: 11652
 ---
 
 A level plane cuts a wall closed on one seam in a ring. The section lists the
