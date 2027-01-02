@@ -69,6 +69,9 @@ geom_core::decisions! {
         OnTheWay,
         /// A face at a rim's corner crosses the rim there.
         EndsAcross,
+        /// Of two runs of edges, one as it was and one as it is, which comes to
+        /// the end of an edge first.
+        EndsFirst,
         /// Two rims change more over a cell's time than they are long in it.
         HalvesTheTime,
     }
@@ -443,6 +446,7 @@ struct Beyond<'a, T: Real> {
 
 /// One of a rim's two places: its curve, the span that is read of it, and the
 /// face and the wall it is between.
+#[derive(Clone, Copy)]
 struct RimEnd<'a, T: Real> {
     curve: &'a geom::Curve3<T>,
     span: (T, T),
@@ -451,6 +455,7 @@ struct RimEnd<'a, T: Real> {
 }
 
 /// A surface beside a rim, and the rim's stored image in its chart.
+#[derive(Clone, Copy)]
 struct Side<'a, T: Real> {
     surface: &'a Surface<T>,
     image: Option<&'a geom_brep::Pcurve<T>>,
@@ -885,114 +890,249 @@ fn rims_meet<T: Decide>(
     false
 }
 
-/// An edge between a face and a wall that moved.
+/// A part of a face's rim on a wall that moved.
 struct RimOn<'a, T: Real> {
-    /// The wall's surface.
-    wall: crate::geometry::SurfaceKey,
-    ends: [crate::entity::VertexKey; 2],
+    /// The wall, and its surface.
+    wall: (FaceKey, crate::geometry::SurfaceKey),
+    /// The corners that it ends at. `None` where it goes on.
+    ends: [Option<crate::entity::VertexKey>; 2],
     /// `None` where the edge wears no certified curve.
     followed: Option<Followed<'a, T>>,
 }
 
+/// One edge of a loop of a wall, run the loop's own way.
+#[derive(Clone, Copy)]
+struct Run<'a, T: Real> {
+    edge: EdgeKey,
+    face: FaceKey,
+    ends: [crate::entity::VertexKey; 2],
+    /// `None` where the edge wears no certified curve.
+    rim: Option<RimEnd<'a, T>>,
+}
+
+/// The loops of `wall`, edge by edge.
+fn runs_of<T: geom_brep::ScalarLanes>(body: &Body<T>, wall: FaceKey) -> Vec<Vec<Run<'_, T>>> {
+    let run = |half| {
+        let edge = proven(&body.half_edges, half, EntityId::HalfEdge).edge;
+        let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == half;
+        let (from, to) = crate::query::edge_ends(body, edge);
+        let other = crate::edge_faces(body, edge)
+            .into_iter()
+            .find(|&f| f != wall);
+        let face = other.unwrap_or(wall);
+        let rim = rim_end(body, edge, [face, wall]).map(|rim| RimEnd {
+            span: if forward {
+                rim.span
+            } else {
+                (rim.span.1, rim.span.0)
+            },
+            ..rim
+        });
+        let ends = if forward { [from, to] } else { [to, from] };
+        Run {
+            edge,
+            face,
+            ends,
+            rim,
+        }
+    };
+    (body.proven_face(wall).loops())
+        .filter_map(|(lp, ..)| body.loop_halves(lp))
+        .map(|halves| halves.into_iter().map(run).collect())
+        .collect()
+}
+
+/// The parts of a loop that `of` answers alike for, each in order, the one that
+/// the loop starts in whole.
+fn parted<T: Real, K: PartialEq>(
+    mut runs: Vec<Run<'_, T>>,
+    of: impl Fn(&Run<'_, T>) -> K,
+) -> Vec<Vec<Run<'_, T>>> {
+    if let Some(first) = (1..runs.len()).find(|&k| of(&runs[k]) != of(&runs[k - 1])) {
+        runs.rotate_left(first);
+    }
+    let mut parts: Vec<Vec<Run<'_, T>>> = Vec::new();
+    for run in runs {
+        match parts.last_mut() {
+            Some(part) if part.last().is_some_and(|last| of(last) == of(&run)) => part.push(run),
+            _ => parts.push(vec![run]),
+        }
+    }
+    parts
+}
+
+/// How far along a run of edges each starts, and the last ends, in metres by
+/// two chords an edge.
+fn lengths<T: Decide>(run: &[Run<'_, T>]) -> Option<Vec<T>> {
+    let mut along = vec![T::zero()];
+    for edge in run {
+        let rim = edge.rim?;
+        let [from, half, to] = [0.0, 0.5, 1.0].map(|s| rim.at(T::from_f64(s)));
+        let last = along[along.len() - 1];
+        along.push(last + from.distance(half) + half.distance(to));
+    }
+    Some(along)
+}
+
 /// The rims of every face on the walls that moved.
+///
+/// A cut of a round wall can have passed a corner of it, or be laid elsewhere
+/// ([`crate::cuts`]), so an edge may be several that were, or a part of them. The
+/// run that they made is followed as one, each share of it as it was to the same
+/// share as it is.
 fn rims_on_moved_walls<'a, T: geom_brep::ScalarLanes>(
     (before, staged): (&'a Body<T>, &'a Body<T>),
     cells: &MovedCells,
     band: Band,
 ) -> BTreeMap<FaceKey, Vec<RimOn<'a, T>>> {
     let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
-    let mut rims: BTreeMap<FaceKey, Vec<RimOn<'a, T>>> = BTreeMap::new();
-    for (edge, _) in staged.edges() {
-        let sides = crate::edge_faces(staged, edge);
-        for wall in sides.iter().copied() {
-            let on = worn(staged, wall);
-            if worn(before, cells.face(wall)) == on {
-                continue;
-            }
-            let (from, to) = crate::query::edge_ends(staged, edge);
-            for face in sides.iter().copied().filter(|&f| f != wall) {
-                for &old in cells.edge(edge).edges() {
-                    let ends = rim_ends((before, staged), cells, (old, edge), [face, wall]);
-                    rims.entry(face).or_default().push(RimOn {
-                        wall: on,
-                        ends: [from, to],
-                        followed: ends.map(|[was, now]| {
-                            let beyond = [(from, T::zero()), (to, T::one())].map(|(v, s)| {
-                                past_the_rim(
-                                    (before, staged),
-                                    cells,
-                                    (v, edge, wall),
-                                    &now,
-                                    s,
-                                    band,
-                                )
-                            });
-                            Followed::new(Rim { was, now, beyond })
-                        }),
-                    });
-                }
+    let mut pieces: Vec<Piece<'a, T>> = Vec::new();
+    for wall in staged.face_views().map(|f| f.key()) {
+        let on = worn(staged, wall);
+        if worn(before, cells.face(wall)) == on {
+            continue;
+        }
+        let old_loops = runs_of(before, cells.face(wall));
+        for part in (runs_of(staged, wall).into_iter())
+            .flat_map(|runs| parted(runs, |run| cells.edge(run.edge).edges().to_vec()))
+        {
+            let origin = cells.edge(part[0].edge).edges().to_vec();
+            let is_of = |run: &Run<'_, T>| origin.contains(&run.edge);
+            let olds = (old_loops.iter())
+                .find(|runs| runs.iter().any(is_of))
+                .and_then(|runs| {
+                    parted(runs.clone(), is_of)
+                        .into_iter()
+                        .find(|p| is_of(&p[0]))
+                });
+            let wall = (wall, on);
+            match olds.and_then(|olds| matched(&olds, &part, wall)) {
+                Some(more) => pieces.extend(more),
+                None => pieces.extend(part.iter().map(|run| Piece {
+                    wall,
+                    face: run.face,
+                    ends: run.ends.map(Some),
+                    rim: None,
+                })),
             }
         }
+    }
+    let beyond: Vec<[Option<Beyond<'a, T>>; 2]> = (pieces.iter())
+        .map(|piece| [0, 1].map(|end| past_the_rim(piece, end, &pieces, band)))
+        .collect();
+    let mut rims: BTreeMap<FaceKey, Vec<RimOn<'a, T>>> = BTreeMap::new();
+    for (piece, beyond) in pieces.into_iter().zip(beyond) {
+        rims.entry(piece.face).or_default().push(RimOn {
+            wall: piece.wall,
+            ends: piece.ends,
+            followed: (piece.rim).map(|[was, now]| Followed::new(Rim { was, now, beyond })),
+        });
     }
     rims
 }
 
-/// An edge as it was and as it is, as a rim of `face` on `wall`. `None` where
-/// either wears no certified curve.
-fn rim_ends<'a, T: geom_brep::ScalarLanes>(
-    (before, staged): (&'a Body<T>, &'a Body<T>),
-    cells: &MovedCells,
-    (old, edge): (EdgeKey, EdgeKey),
-    [face, wall]: [FaceKey; 2],
-) -> Option<[RimEnd<'a, T>; 2]> {
-    let was = rim_end(before, old, [face, wall].map(|f| cells.face(f)))?;
-    Some([was, rim_end(staged, edge, [face, wall])?])
+/// A part of one edge that was and of one that is, which are the same share of
+/// their runs.
+struct Piece<'a, T: Real> {
+    wall: (FaceKey, crate::geometry::SurfaceKey),
+    face: FaceKey,
+    ends: [Option<crate::entity::VertexKey>; 2],
+    /// `None` where either wears no certified curve.
+    rim: Option<[RimEnd<'a, T>; 2]>,
 }
 
-/// The next face on `wall` past the end `at` of `edge`, where it is shown to
-/// cross that rim: `now` is the rim, a share `s` along at the corner.
+/// The run `was` and the run `now` by pieces, each of one edge of either.
+/// `None` where an edge has no certified curve.
+fn matched<'a, T: geom_brep::ScalarLanes>(
+    was: &[Run<'a, T>],
+    now: &[Run<'a, T>],
+    wall: (FaceKey, crate::geometry::SurfaceKey),
+) -> Option<Vec<Piece<'a, T>>> {
+    use geom_core::k_stats::Pick;
+    let (old, new) = (lengths(was)?, lengths(now)?);
+    // The run as it is, drawn to the length that it was.
+    let scale = old[was.len()] / new[now.len()];
+    let new: Vec<T> = new.into_iter().map(|at| at * scale).collect();
+    let part = |rim: RimEnd<'a, T>, ends: [T; 2], from: T, to: T| {
+        let at = |x: T| rim.along((x - ends[0]) / (ends[1] - ends[0]));
+        RimEnd {
+            span: (at(from), at(to)),
+            ..rim
+        }
+    };
+    let (mut i, mut k) = (0, 0);
+    let mut from = T::zero();
+    let mut start = Some(now[0].ends[0]);
+    let mut pieces = Vec::new();
+    while i < was.len() && k < now.len() {
+        // The last of either ends with its run.
+        let first = match (i + 1 == was.len(), k + 1 == now.len()) {
+            (true, true) => Pick::Tie,
+            (true, false) => Pick::Positive,
+            (false, true) => Pick::Negative,
+            (false, false) => geom_core::k_stats::steer(
+                MovedRead::EndsFirst,
+                Margin::of(old[i + 1] - new[k + 1]),
+                "F109",
+            ),
+        };
+        let (to, end) = match first {
+            Pick::Negative => (old[i + 1], None),
+            Pick::Positive | Pick::Tie => (new[k + 1], Some(now[k].ends[1])),
+        };
+        pieces.push(Piece {
+            wall,
+            face: now[k].face,
+            ends: [start, end],
+            rim: Some([
+                part(was[i].rim?, [old[i], old[i + 1]], from, to),
+                part(now[k].rim?, [new[k], new[k + 1]], from, to),
+            ]),
+        });
+        (from, start) = (to, end);
+        i += usize::from(first != Pick::Positive);
+        k += usize::from(first != Pick::Negative);
+    }
+    Some(pieces)
+}
+
+/// The next face on the wall past the end `end` of `piece`, where it is shown
+/// to cross that rim.
 fn past_the_rim<'a, T: geom_brep::ScalarLanes>(
-    (before, staged): (&'a Body<T>, &'a Body<T>),
-    cells: &MovedCells,
-    (at, edge, wall): (crate::entity::VertexKey, EdgeKey, FaceKey),
-    now: &RimEnd<'_, T>,
-    s: T,
+    piece: &Piece<'a, T>,
+    end: usize,
+    pieces: &[Piece<'a, T>],
     band: Band,
 ) -> Option<Beyond<'a, T>> {
-    let point = now.at(s);
-    let run = now.curve.deriv(now.along(s)) * (now.span.1 - now.span.0);
-    let others = staged.edges_of_vertex(at)?.into_iter();
-    others.filter(|&e| e != edge).find_map(|other| {
-        let sides = crate::edge_faces(staged, other);
-        let face = sides.iter().copied().find(|&f| f != wall)?;
-        if !sides.contains(&wall) {
-            return None;
-        }
-        let old = cells.edge(other).edge()?;
-        let [was, now] = rim_ends((before, staged), cells, (old, other), [face, wall])?;
-        let (from, _) = crate::query::edge_ends(staged, other);
-        let s = if from == at { T::zero() } else { T::one() };
-        // How far the rim's own length of its tangent goes off that face.
-        geom_core::k_stats::one_sided(
-            MovedRead::EndsAcross,
-            Margin::of(run.dot(now.face.square(point, now.along(s))).abs()),
-            band,
-            "a rim whose corner is on no third surface is followed from its two places alone",
-        )
-        .prunes(geom_core::SizedPass::Positive)?;
-        let in_chart = |end: &RimEnd<'_, T>| {
-            let uv = end.face.image?.eval(end.along(s));
-            Some(Vec3::new(uv.x, uv.y, T::zero()))
-        };
-        let at = match now.face.is_spline() {
-            true => Some([in_chart(&was)?, in_chart(&now)?]),
-            false => None,
-        };
-        Some(Beyond {
-            was: was.face.surface,
-            now: now.face.surface,
-            at,
-        })
+    let (at, [_, now]) = (piece.ends[end]?, piece.rim?);
+    let share = |end: usize| T::from_f64(if end == 0 { 0.0 } else { 1.0 });
+    let point = now.at(share(end));
+    let run = now.curve.deriv(now.along(share(end))) * (now.span.1 - now.span.0);
+    let other = 1 - end;
+    let next =
+        (pieces.iter()).find(|next| next.wall.0 == piece.wall.0 && next.ends[other] == Some(at))?;
+    let [was, now] = next.rim?;
+    let s = share(other);
+    // How far the rim's own length of its tangent goes off that face.
+    geom_core::k_stats::one_sided(
+        MovedRead::EndsAcross,
+        Margin::of(run.dot(now.face.square(point, now.along(s))).abs()),
+        band,
+        "a rim whose corner is on no third surface is followed from its two places alone",
+    )
+    .prunes(geom_core::SizedPass::Positive)?;
+    let in_chart = |end: &RimEnd<'_, T>| {
+        let uv = end.face.image?.eval(end.along(s));
+        Some(Vec3::new(uv.x, uv.y, T::zero()))
+    };
+    let at = match now.face.is_spline() {
+        true => Some([in_chart(&was)?, in_chart(&now)?]),
+        false => None,
+    };
+    Some(Beyond {
+        was: was.face.surface,
+        now: now.face.surface,
+        at,
     })
 }
 
@@ -1007,8 +1147,8 @@ fn passed_on_the_way<T: Decide>(
 ) -> bool {
     let [ours, theirs] = pair.map(|f| rims.get(&f).map_or(&[][..], Vec::as_slice));
     ours.iter().any(|a| {
-        theirs.iter().filter(|b| b.wall == a.wall).any(|b| {
-            let shared = a.ends.map(|v| b.ends.map(|w| v == w));
+        theirs.iter().filter(|b| b.wall.1 == a.wall.1).any(|b| {
+            let shared = a.ends.map(|v| b.ends.map(|w| v.is_some() && v == w));
             match (&a.followed, &b.followed) {
                 (Some(one), Some(other)) => rims_meet(one, other, shared, band),
                 _ => true,

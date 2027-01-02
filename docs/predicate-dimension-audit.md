@@ -3843,6 +3843,10 @@ Notes (verified honest, kept for the design conversation):
   again and is cleared only on its own proof (`MovedRead::OnTheWay`,
   logged), so the choice costs cells and never an answer but at the cap,
   where the pair refuses.
+  `matched` asks the same of `MovedRead::EndsFirst`: of a run of edges as it
+  was and as it is, each by its length in metres, which comes to the end of
+  an edge first. It parts the run into the pieces that are followed, and
+  either order of two ends that are as good as one follows the same run.
 
   **Kind: search.** Every cell is cleared on its own, or the two are not
   shown apart.
