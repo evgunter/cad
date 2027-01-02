@@ -142,9 +142,9 @@ impl<T: Decide> TiltedSection<T> {
     /// Level with `f`, the section's anomaly has
     /// `cos θ = ξ = −height / (r·(ŵ·n))`, read at the pivot's scale:
     /// `ŵ·n` is the tilt's sine, which vanishes only on a plane square to
-    /// the axis. `cos θ₀` is
-    /// `ξ` held to `±(1 − |c|/2)`, so `sin θ₀ ≥ √(|c|/2)` and no root of a
-    /// difference with one widens its enclosure; of the two points,
+    /// the axis. `cos θ₀` is `ξ` held to `±(1 − |c|/2)`, so
+    /// `sin θ₀ ≥ √(|c|/2)` and no root of a difference with one widens
+    /// its enclosure; of the two points,
     /// `sin θ₀ ≥ 0`. Where `ξ` is held the anchor steps along its ruling
     /// to the plane by `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the
     /// tilt (exactly zero unheld, at most `r/2` where the plane meets the
