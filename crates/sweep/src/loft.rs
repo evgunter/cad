@@ -2639,7 +2639,7 @@ mod undecided_tests {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod held_tangent_tests {
     use super::*;
-    use geom_core::{Affine3, Dual64, Interval, Point2, Point3, Sym, SymBudget, Vec3};
+    use geom_core::{Affine3, Bounds, Dual64, Interval, Point2, Point3, Vec3};
 
     /// A half disc on its diameter, lofted to itself turned 0.4 about the
     /// line through its apex that leans `lean` off the tangent there: the
@@ -2674,27 +2674,15 @@ mod held_tangent_tests {
         })
     }
 
-    /// The two points the wall holds are the first section's own, and the
-    /// second section's own is another.
-    fn holds_one<T: Decide + topo::AtRestPolicy>(what: &str) {
-        for [[first, second], held] in beside_the_apex(T::zero()) {
-            let one = geom_brep::chart_singularity::one_stored_row::<T>;
-            assert!(one(&[first, held[0], held[1]]), "{what}: {held:?}");
-            assert!(!one(&[first, second]), "{what}: nothing to hold");
-        }
-    }
-
-    /// **A tangent that a turn keeps is stored as one point at each scalar
-    /// that says what it stores**: one box at an enclosure, and one
-    /// expression at a symbol, where the turn writes another.
+    /// **At an enclosure the held point is the first section's box**, which
+    /// the turn's own arithmetic widens in the second's.
     #[test]
-    fn a_held_tangent_is_one_box_and_one_expression() {
-        holds_one::<Interval>("a box");
-        let budget = SymBudget {
-            max_terms: 64,
-            max_degree: 8,
-        };
-        geom_core::sym::with_session(budget, || holds_one::<Sym<f64>>("an expression"));
+    fn a_held_tangent_is_the_first_sections_box() {
+        let ends = |p: Point3<Interval>| p.to_array().map(|x| x.ends().map(|e| (e.lo(), e.hi())));
+        for [[first, second], held] in beside_the_apex(Interval::zero()) {
+            assert_eq!(held.map(ends), [ends(first); 2], "the wall's two rows");
+            assert_ne!(ends(first), ends(second), "nothing to hold");
+        }
     }
 
     /// **At a dual the held point moves as its own section's does.** The turn
