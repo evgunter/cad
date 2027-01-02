@@ -27,7 +27,7 @@ On 8 more results a second operation, a brick cut out across the line, builds at
 
 The first scene is an ordinary pose. The Boolean's own door gates at tier 3 alone
 (`work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md`), so the result is
-handed out. Near it: `work/boxfinish/the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`, which is the same words of a
+handed out. Near it: `work/nearcopy/the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`, which is the same words of a
 rod in a bore, and `work/onecopy/unions-of-two-near-flush-prisms-build-and-the-census-leaves-them-undecided.md`, of flat
 sides within the band.
 
