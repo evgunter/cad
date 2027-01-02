@@ -231,6 +231,7 @@ fn exact_face_rounds(
             LaneEnd::Floor
         },
         spent: 0,
+        first_cost: 0,
         next_cost: 0,
         removable: 0.0,
         held: None,

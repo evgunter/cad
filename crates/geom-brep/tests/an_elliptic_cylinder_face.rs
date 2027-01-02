@@ -8,10 +8,10 @@
 use crate::shared::tol::{band, eps};
 use core::f64::consts::{PI, TAU};
 use geom::{Curve3, EllipseArc, SectionAxes, Surface};
-use geom_brep::FaceSense;
 use geom_brep::props::{
     FaceContribution, LoopEdge, PropsError, boundary_material_sign_loops, curved_face_loops,
 };
+use geom_brep::{FaceSense, PlaneEllipticSection, Reach, plane_elliptic_section};
 use geom_core::{Bounds, Decide, Dual, Interval, Point3, Real, Sym, Tol, Vec3};
 
 const SECTIONS: [(f64, f64); 4] = [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25), (1.5, 1.5)];
@@ -431,16 +431,189 @@ fn a_nearly_round_wall_measures_as_a_round_one() {
     close(got.area, area, "area");
 }
 
+/// **An arc on the wall that is no plane section of it is refused**: a
+/// circle that touches the wall and climbs it, edged over so short a way
+/// that it stands within half the tolerance of the wall. Its own turn is not
+/// the wall's, so the closed form is not its height.
+///
+/// Mutants: the arc taken for the section on its points alone
+/// (`section_arc` without its verdict), which measures a face of 9 cm² as
+/// one of 0.2 m²; the image's own rate and phase measured in its place.
+#[test]
+fn an_arc_that_only_touches_the_wall_is_no_section() {
+    let (a, b) = (2.0, 1.25);
+    let wall = Wall { a, b };
+    let f = frame::<f64>();
+    for climb in [0.0_f64, 0.7, 1.5, -0.4] {
+        let ahead = f.v_ref() * climb.cos() + f.axis() * climb.sin();
+        // The wall's own bend that way.
+        let bend = a / (b * b) * climb.cos().powi(2);
+        for radius in [0.5, 3.0, 100.0, 1000.0] {
+            for share in [0.5, 0.9] {
+                let run = (2.0 * eps() * share / (1.0 / radius - bend).abs()).sqrt();
+                let touch = f.origin() + f.u_ref() * a + f.axis();
+                let circle = Curve3::Circle(geom::Circle::new(
+                    geom::Frame::new(
+                        touch - f.u_ref() * radius,
+                        f.u_ref().cross(ahead),
+                        f.u_ref(),
+                    ),
+                    geom_core::Size::fixture(radius),
+                ));
+                let top = circle.eval(run / radius) - f.origin();
+                let u = (top.dot(f.v_ref()) / b).atan2(top.dot(f.u_ref()) / a);
+                let tall = top.dot(f.axis());
+                let what = format!("a circle of {radius} m, climbing at {climb}, {share} off");
+                let got = wall.measure(&[vec![
+                    wall.along(level(0.0), (0.0, u)),
+                    wall.up(u, (0.0, tall)),
+                    LoopEdge::hand_built(circle, 0.0, run / radius, false, 0, 1),
+                    wall.up(0.0, (1.0, 0.0)),
+                ]]);
+                match got {
+                    Err(PropsError::NotIsoRectangle { .. } | PropsError::Escalated { .. }) => {}
+                    Err(other) => panic!("{what}: {other:?}"),
+                    Ok(face) => {
+                        let want = 0.5 * (1.0 + tall) * b * u;
+                        assert!(
+                            (face.area - want).abs() <= 4.0 * eps() * (1.0 + run),
+                            "{what}: {} against {want}",
+                            face.area
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The kernel's own section `v = 1 + p·(cos u − cos from) + q·(sin u − sin
+/// from)`, held on its arc.
+fn held<T: Decide>((a, b): (f64, f64), (p, q): (f64, f64), from: f64) -> Curve3<T> {
+    let f = frame::<T>();
+    let (s, c) = lit::<T>(from).sin_cos();
+    let up = f.axis() - f.u_ref() * (lit::<T>(p) / lit(a)) - f.v_ref() * (lit::<T>(q) / lit(b));
+    let n = up.normalize();
+    let across = (f.v_ref() - n * f.v_ref().dot(n)).normalize();
+    let through =
+        f.origin() + f.u_ref() * (lit::<T>(a) * c) + f.v_ref() * (lit::<T>(b) * s) + f.axis();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(through, n, across),
+    };
+    let wall = Wall {
+        a: lit(a),
+        b: lit(b),
+    }
+    .surface();
+    let reach = Reach::fixture(f.origin(), lit(5.0));
+    match plane_elliptic_section(&plane, &wall, &reach, band()) {
+        Ok(PlaneEllipticSection::Ellipse(c) | PlaneEllipticSection::Circle(c)) => c,
+        other => panic!("a tilted plane cuts a closed section, got {other:?}"),
+    }
+}
+
+/// **A short edge of a very long section measures**: the section's far side,
+/// whose rounding is past the tolerance, is no part of the edge. The section
+/// is 55 km long at the least tolerance and 30,000 km at the default one.
+///
+/// Mutant: the edge read over its whole conic (`section_arc`'s bound from
+/// the start dropped).
+#[test]
+fn a_short_edge_of_a_long_section_measures() {
+    let size = (2.0, 1.25);
+    let tall = (4e16 * eps()).min(3e-2 / eps());
+    let wall = Wall::<f64> {
+        a: lit(size.0),
+        b: lit(size.1),
+    };
+    for from in [0.7, 1.2, 2.9, 4.0] {
+        // Up a metre from 1 over the span.
+        let (s, c) = f64::sin_cos(from);
+        let (p, q) = (-tall * s, tall * c);
+        let to = from + 1.0 / tall;
+        let at = held::<f64>(size, (p, q), from);
+        let f = frame::<f64>();
+        let anomaly = |t: f64| {
+            let w = at.eval(t) - f.origin();
+            (w.dot(f.v_ref()) / size.1).atan2(w.dot(f.u_ref()) / size.0)
+        };
+        let past = |x: f64| (x + PI).rem_euclid(TAU) - PI;
+        let (here, sense) = (anomaly(0.0), past(anomaly(1e-3) - anomaly(0.0)).signum());
+        let (t0, t1) = (sense * past(from - here), sense * past(to - here));
+        let top = |t: f64| (at.eval(t) - f.origin()).dot(f.axis());
+        let edge = LoopEdge::hand_built(
+            held::<f64>(size, (p, q), from),
+            lit(t0.min(t1)),
+            lit(t0.max(t1)),
+            t1 < t0,
+            0,
+            1,
+        );
+        let got = wall
+            .measure(&[vec![
+                wall.along(level(0.0), (from, to)),
+                wall.up(to, (0.0, top(t1))),
+                edge,
+                wall.up(from, (top(t0), 0.0)),
+            ]])
+            .unwrap_or_else(|e| panic!("from {from}, a section {tall:e} m long: {e:?}"));
+        let speed = (size.0 * s).hypot(size.1 * c);
+        let want = 0.5 * (top(t0) + top(t1)) * speed / tall;
+        assert!(
+            // The closed form sums terms as long as the section.
+            (got.area - want).abs() <= 1e-3 * want + 1e-15 * tall,
+            "from {from}: {} against {want}",
+            got.area
+        );
+    }
+}
+
+/// **An edge off its wall by less than the tolerance measures**, and to
+/// within it, wherever it starts: on a flat section the start's own point
+/// along the ray from the axis can stand several tolerances from it, where
+/// the whole conic is within one of the wall's.
+///
+/// Mutant: `section_arc`'s bound over the whole conic dropped.
+#[test]
+fn an_edge_within_the_tolerance_of_its_wall_measures() {
+    let (a, b) = (3.0, 0.25);
+    let wall = Wall { a, b };
+    let f = frame::<f64>();
+    for share in [0.8, -0.8] {
+        let rim = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(f.origin() + f.axis(), f.axis(), f.u_ref()),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b + share * eps()),
+        ));
+        for (from, to) in [(0.05, 0.9), (0.1, TAU), (1.5, 1.6)] {
+            let got = wall
+                .measure(&[vec![
+                    wall.along(level(0.0), (from, to)),
+                    wall.up(to, (0.0, 1.0)),
+                    LoopEdge::hand_built(rim.clone(), from, to, false, 0, 1),
+                    wall.up(from, (1.0, 0.0)),
+                ]])
+                .unwrap_or_else(|e| panic!("{share} of the band off over {from}..{to}: {e:?}"));
+            let (_, want) = oracle((a, b), (level(0.0), level(1.0)), (from, to));
+            assert!(
+                (got.area - want).abs() <= 8.0 * eps() + 1e-9,
+                "{share} over {from}..{to}: {} against {want}",
+                got.area
+            );
+        }
+    }
+}
+
 /// **An edge too small for its class is measured the way it runs**: a patch
 /// whose lower boundary ends in half a circle five ε in radius, laid on the
 /// wall across the section's last ten ε, and whose upper one, run backwards,
 /// begins in one. A circle that small is not told from a ruling's point, so it
-/// has a projected image, whose turn is read off its ends along the carrier.
-/// The patch measures as the one whose sections are whole.
+/// has a projected image, and turns the short way between its ends. The patch
+/// measures as the one whose sections are whole.
 ///
-/// Mutant: a projected image's turn taken along the carrier whichever way the
-/// edge runs (`props::elliptic::boundary`), which leaves the loop open by twice
-/// each half circle.
+/// Mutant: its turn taken along the carrier whichever way the edge runs
+/// (`props::elliptic::boundary`), which leaves the loop open by twice each half
+/// circle.
 #[test]
 fn an_edge_too_small_for_its_class_is_measured_the_way_it_runs() {
     let wall = Wall { a: 2.0, b: 0.7 };
@@ -538,4 +711,178 @@ fn a_face_with_a_splines_edge_is_not_measured_in_closed_form() {
     ]];
     assert_eq!(side(&lens[0]).unwrap_err(), PropsError::Unimplemented);
     assert_eq!(wall.measure(&lens).unwrap_err(), PropsError::Unimplemented);
+}
+
+/// **An edge of any size on the wall is measured right or refused**: arcs of
+/// circles that touch the wall and lie along it, from two tolerances in radius
+/// to a kilometre, and of tall thin ellipses standing along a ruling, each run
+/// while it is within half the tolerance of the wall. The truth is the edge's
+/// own height summed over its own turn.
+///
+/// Mutant: an edge not shown to turn about the axis taken as level whatever
+/// its height does (`wall_conic`).
+#[test]
+fn an_edge_along_the_wall_is_right_at_any_size() {
+    let (a, b) = (2.0, 1.25);
+    let wall = Wall { a, b };
+    let f = frame::<f64>();
+    let (out, across, up) = (f.u_ref(), f.v_ref(), f.axis());
+    let (mut measured, mut refused) = (0, 0);
+    let mut check = |what: String, conic: Curve3<f64>, whole: f64| {
+        let off = |t: f64| {
+            let w = conic.eval(t) - f.origin();
+            ((w.dot(out) / a).hypot(w.dot(across) / b) - 1.0).abs() * a
+        };
+        // As far along as it stays by the wall.
+        let steps = 400;
+        let mut run = whole;
+        while (0..=steps).any(|i| off(run * f64::from(i) / f64::from(steps)) > 0.5 * eps()) {
+            run *= 0.8;
+        }
+        let at = |t: f64| {
+            let w = conic.eval(t) - f.origin();
+            ((w.dot(across) / b).atan2(w.dot(out) / a), w.dot(up))
+        };
+        let mut under = 0.0;
+        for i in 0..steps {
+            let [(u0, v0), (u1, v1)] =
+                [i, i + 1].map(|i| at(run * f64::from(i) / f64::from(steps)));
+            under += 0.5 * (v0 + v1) * (u1 - u0) * (a * u0.sin()).hypot(b * u0.cos());
+        }
+        let ((u0, v0), (u1, v1)) = (at(0.0), at(run));
+        let left = -0.8;
+        let (_, before) = oracle((a, b), (level(0.0), level(v0)), (left, u0));
+        let want = before + under;
+        let got = wall.measure(&[vec![
+            wall.along(level(0.0), (left, u1)),
+            wall.up(u1, (0.0, v1)),
+            LoopEdge::hand_built(conic.clone(), 0.0, run, false, 0, 1),
+            wall.along(level(v0), (u0, left)),
+            wall.up(left, (v0, 0.0)),
+        ]]);
+        match got {
+            Ok(face) => {
+                measured += 1;
+                assert!(
+                    (face.area - want).abs() <= 12.0 * eps() + 1e-12,
+                    "{what}, run to {run:e}: {} against {want}, {:e} off",
+                    face.area,
+                    face.area - want
+                );
+            }
+            Err(
+                PropsError::Unimplemented
+                | PropsError::NotIsoRectangle { .. }
+                | PropsError::Escalated { .. },
+            ) => refused += 1,
+            Err(other) => panic!("{what}, run to {run:e}: {other:?}"),
+        }
+    };
+    let touch = f.origin() + out * a + up;
+    let root = eps().sqrt();
+    for radius in [
+        2.0 * eps(),
+        5.0 * eps(),
+        40.0 * eps(),
+        0.1 * root,
+        root,
+        30.0 * root,
+        0.5,
+        1e3,
+    ] {
+        for turn in [0.0_f64, 0.7, 1.4, PI / 2.0] {
+            let ahead = across * turn.cos() + up * turn.sin();
+            let size = || geom_core::Size::fixture(radius);
+            // Bending with the wall, and in its tangent plane.
+            for (bent, inward) in [("with", -out), ("along", out.cross(ahead))] {
+                let circle = Curve3::Circle(geom::Circle::new(
+                    geom::Frame::new(touch + inward * radius, (-inward).cross(ahead), -inward),
+                    size(),
+                ));
+                check(
+                    format!("a circle of {radius:e} m bent {bent} the wall at {turn}"),
+                    circle,
+                    3.0,
+                );
+            }
+        }
+    }
+    for wide in [0.1 * root, 0.5 * root] {
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(touch, out, across),
+            geom_core::Size::fixture(wide),
+            geom_core::Size::fixture(0.5),
+        ));
+        check(format!("a tall ellipse {wide:e} m wide"), ellipse, 1.5);
+    }
+    assert!(
+        measured > 0 && refused > 0,
+        "{measured} measured, {refused} refused"
+    );
+}
+
+/// **A height or a turn known only to within more than the band is not taken
+/// for none**: at the enclosure scalar, a narrow ellipse standing along a ruling
+/// whose height is somewhere from four tolerances to a centimetre, and a level
+/// one half a metre across the wall whose reach inward is, refuse by the name of
+/// what is not known. The first measures where its height is known to be small.
+///
+/// Mutant: an undecided class read as shown within the band (`past_band`).
+#[test]
+fn a_conic_known_only_loosely_is_not_taken_for_level() {
+    // On the world's axes, where a box along the axis is one in that
+    // coordinate alone.
+    let (a, b) = (lit::<Interval>(2.0), lit::<Interval>(1.25));
+    let size = |x: Interval| geom_core::Size::fixture(x);
+    let (out, across, up) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let on_axis = |v: f64| Point3::origin() + up * lit::<Interval>(v);
+    let Surface::EllipticCylinder { section, .. } = (Wall { a, b }).surface() else {
+        unreachable!("the wall's own kind")
+    };
+    let surface = Surface::EllipticCylinder {
+        frame: geom::Frame::new(on_axis(0.0), up, out),
+        section,
+    };
+    let rim = |v: f64, (u0, u1): (f64, f64)| {
+        let rim = geom::Ellipse::new(geom::Frame::new(on_axis(v), up, out), size(a), size(b));
+        let (lo, hi) = (u0.min(u1), u0.max(u1));
+        LoopEdge::hand_built(Curve3::Ellipse(rim), lit(lo), lit(hi), u0 < u1, 0, 1)
+    };
+    let ruling = |u: f64, up_it: bool| {
+        let (s, c) = lit::<Interval>(u).sin_cos();
+        let foot = on_axis(0.0) + out * (a * c) + across * (b * s);
+        let line = Curve3::line(foot, geom_core::UnitVec3::exact_z());
+        LoopEdge::hand_built(line, lit(0.0), lit(1.0), up_it, 0, 1)
+    };
+    let up_to = |most: f64| Interval::from_bounds(4.0 * eps(), most);
+    let measure = |normal: Vec3<Interval>, wide: f64, other: Interval| {
+        let conic = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(on_axis(1.0) + out * a, normal, across),
+            size(lit(wide)),
+            size(other),
+        ));
+        // Half of it, its ends on the level through its centre.
+        let end = wide / 1.25;
+        let edges = [
+            rim(0.0, (-0.8, end)),
+            ruling(end, true),
+            LoopEdge::hand_built(conic, lit(0.0), lit(PI), true, 0, 1),
+            rim(1.0, (-end, -0.8)),
+            ruling(-0.8, false),
+        ];
+        curved_face_loops(&surface, &[&edges], FaceSense::ALONG, band())
+    };
+    let narrow = 5.0 * eps();
+    let close = measure(out, narrow, up_to(8.0 * eps()));
+    assert!(close.is_ok(), "a height within the band: {close:?}");
+    for (normal, wide, class) in [
+        (out, narrow, "ChartClass::CylinderAxial"),
+        (up, 0.5, "ChartClass::Orientation"),
+    ] {
+        let refused = format!("{:?}", measure(normal, wide, up_to(0.01)));
+        assert!(
+            refused.starts_with("Err(Escalated") && refused.contains(class),
+            "{class}: {refused}"
+        );
+    }
 }

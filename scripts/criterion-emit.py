@@ -61,6 +61,8 @@ DEFAULT_ROSTER = (
     "tessellate/washer/1e-6",
     "tessellate/torus/1e-3",
     "tessellate/torus/1e-4",
+    "tessellate/lens_loft/first",
+    "tessellate/lens_loft/again",
     "kernel/validate/tier23_washer",
     "kernel/validate/tier23_washer/t4",
     "kernel/mass_props/washer",
