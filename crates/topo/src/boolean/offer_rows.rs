@@ -206,6 +206,11 @@ const WALL_ROOT_SITE: Door = Door::Site(
      never off it by a drift in band",
 );
 
+const TORUS_ROOT_SITE: Door = Door::Site(
+    "an edge's line is read against a torus inside the edge sweep's crossing, on a line and a run \
+     set directly: this crate's fixtures build no ring",
+);
+
 use Door::Public;
 use Offer::{Valued, Withdrawn};
 
@@ -245,6 +250,8 @@ cases! {
         line_against_a_wall(1.0, (2.0 * D).sqrt());
     edge_drifting_off_a_walls_axis: "WallRoots(AxisParallel)", D, WALL_ROOT_SITE, Valued =>
         line_drifting_off_a_walls_axis(D);
+    edge_clear_of_a_torus: "TorusRoots", D, TORUS_ROOT_SITE, Valued => line_beside_a_torus(D);
+    edge_inside_a_torus: "TorusRoots", -D, TORUS_ROOT_SITE, Valued => line_beside_a_torus(-D);
     endpoint_inside_a_wall: "Coincidence(VertexOnCurvedFace)", -D, CURVED_ARM_SITE, Valued =>
         line_run([(1.0 - D, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0 - D, 2.0)]);
     // The edge's end in the gap, its vertex in the zero band: below the
@@ -724,6 +731,18 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
         dir: geom_core::UnitVec3::along(Vec3::new(drift, 0.0, 1.0)),
     });
     crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
+}
+
+/// A line along the axis of a ring of radii 1 and 0.3, `off` its outer
+/// equator: the line's distance to the tube is least there, and is `off`.
+fn line_beside_a_torus(off: f64) -> Result<(), BooleanError> {
+    let ring =
+        geom_brep::curve_face::line_quadric::fixtures::torus_about_y(1.0, 0.3, Tol::witness());
+    let line = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(1.3 + off, 0.0, 0.0),
+        dir: geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+    });
+    crate::boolean::reduce::crossing_mapped(&line, (-1.0, 1.0), &ring, band()).map(|_| ())
 }
 
 /// A line from `off` past the unit wall to `far`, its vertex at the wall

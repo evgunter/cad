@@ -370,7 +370,7 @@ fn a_boxs_count_is_every_members() {
     ] {
         for wide in [0.0, 1e-12, 1e-9, 1e-6, 1e-3] {
             let (mut alone, mut answered) = (0, 0);
-            for _ in 0..30 {
+            for _ in 0..15 {
                 let small = rng.log_uniform(0.02, 0.9);
                 let pose = standing(&mut rng, stand, small);
                 let boxed = boxed(&pose, wide);

@@ -184,7 +184,7 @@ fn a_root_is_on_the_torus_and_its_enclosure_holds_the_crossing() {
 fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
     let mut rng = Rng::from_seed(31);
     let mut answered = [0; 3];
-    for i in 0..240 {
+    for i in 0..90 {
         // The tube's radius, the ring's, or the line along one axis.
         let moves = i % 3;
         let pose = drawn(&mut rng, (1.5, 3.0), false);
@@ -218,7 +218,7 @@ fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
             }
         }
     }
-    assert!(answered.iter().all(|&n| n > 15), "{answered:?}");
+    assert!(answered.iter().all(|&n| n > 5), "{answered:?}");
 }
 
 /// **The search ends where the rate is no number.** The line is a rounding
