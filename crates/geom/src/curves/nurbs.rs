@@ -3598,7 +3598,9 @@ mod tests {
                 after.span_deriv(w[0], w[1]),
             );
         }
-        assert_eq!(range(&after), (read, fresh));
+        let (again, cost) = range(&after);
+        assert_eq!(format!("{again:?}"), format!("{read:?}"));
+        assert_eq!(cost, fresh);
 
         let speeds = |c: &NurbsCurve3<f64>| work_of(|| c.proved_speeds().unwrap().len());
         let held = swaying();
