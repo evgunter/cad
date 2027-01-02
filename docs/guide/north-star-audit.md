@@ -8,7 +8,7 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > named gap, not a private exception.
 
 **Result: 54 of the 59 tour stops are authorable through Python today**
-— 44 outright, and 10 more only with a caveat the row states. 5 are
+— 47 outright, and 7 more only with a caveat the row states. 5 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -68,7 +68,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 41 | `heatsink5` | **YES** | — | — |
 | 42 | `heatsink7` | **YES** | — | — |
 | 43 | `heatsink9` | **YES** | — | — |
-| 44 | `bench` | YES\* | — | the stand is authored. Its turntable and its crate have no Python test yet (`work/demos/the-turntable-bench-has-no-python-row.md`) |
+| 44 | `bench` | **YES** | — | the flat-pack beside it is built in `tests/test_assembly_author.py` |
 | 45 | `torusvessel` | **YES** | — | — |
 | 46 | `torusvesselcup` | YES\* | — | no Python test yet. It is the vessel of row 45, opened at its mouth by `Node.shell` |
 | 47 | `fivewall` | YES\* | — | no Python test yet. The scene also reads each wall's surface back |
@@ -77,8 +77,8 @@ There is one row for each stop of the tour, in the tour's order.
 | 50 | `impeller8` | **YES** | — | as row 49 |
 | 51 | `impeller12` | **YES** | — | as row 49 |
 | 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` cannot close on a smooth seam, so the test writes the foot's height out for the ear (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2). The pin's play is claimed, and no Python door decides it (`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`) |
-| 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
-| 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
+| 53 | `bench60` | **YES** | — | the bench of row 44 at 60° |
+| 54 | `bench90` | **YES** | — | the bench of row 44 at 90° |
 | 55 | `bearingplate` | NO | G20 | the plate is authored, its sizes typed in. The bracket is imported and measured whole: none of its faces can be read, and nothing can drill it |
 | 56 | `soapdish` | YES\* | — | the pegs are one `Doc.grid`. The test writes the slots out one by one, since Python cannot repeat a loop inside a profile (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`) |
 | 57 | `duct_adapter` | **YES** | — | — |

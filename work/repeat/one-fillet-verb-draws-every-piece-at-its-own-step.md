@@ -2,12 +2,14 @@
 id: one-fillet-verb-draws-every-piece-at-its-own-step
 kind: unit
 title: fillet(from, r, to) takes both its sides and draws every piece at its own step
-status: dispatched
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P1
 cost: H
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 branch: repeat/one-fillet
+pr: 11378
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2 *Fillet* and

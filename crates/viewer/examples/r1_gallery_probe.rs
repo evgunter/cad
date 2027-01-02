@@ -82,7 +82,10 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let tol = pncad::tolerance::witness();
+    let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let mut files: Vec<std::path::PathBuf> = Vec::new();
     for root in [dir.clone(), dir.join("assembly")] {
         let Ok(entries) = std::fs::read_dir(&root) else {

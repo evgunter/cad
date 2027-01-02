@@ -2,10 +2,11 @@
 id: an-intersects-corner-is-the-first-steps-edge-or-three-seams-by-member-order
 kind: issue
 title: A corner of an intersect of three is named by the first step's edge or by the three seams that meet there, by the order of the members
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M
+branch: partorder/vertices-of-the-finished-body
 ---
 
 Two equal rods along z and y, radius 0.6, both turned 45° about their own axes,

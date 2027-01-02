@@ -219,8 +219,8 @@ always, so the way it turns names the corner.
 - **A corner that cannot take the round refuses, and names that corner.**
   The other one never answers for it. The refusal may say where the other
   is, and that it turns the other way.
-- *Not yet*:
-  `work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`.
+- *Not yet*, in the four verbs that this one replaces:
+  `work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`.
 
 Each ends at an ordinary leg end. After `along`, `.tangent()` carries on
 along the arrival line, and a director makes a corner there.
@@ -237,8 +237,8 @@ among them, and the side is one straight piece.
   cannot be written.
 - **A trim that would pass a written point of the path refuses**
   (`AnchorOutsideTrimmedExtent`): the incoming arc's own endpoint, an
-  arrival's endpoint, or the entry. `along`'s point is not on the path,
-  and is not checked.
+  arrival's endpoint, the `q` of `Arc::Via`, or the entry. `along`'s
+  point is not on the path, and is not checked.
 - **It draws its pieces at its own step**: the incoming run, the arc,
   and, where the arrival has an end, the run to it.
 - **A side through `p` and `q`** is `ends_at(q, toward(q − p))`. There

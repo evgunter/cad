@@ -63,10 +63,10 @@ fn net(form: BlendForm) -> NurbsSurface<f64> {
     knots.extend([1.0; 4]);
     let off = 0.3 * tol().eps();
     let rows = [0.0, -off, -off, -off, -off, 0.0, off, off, off, off, 0.0];
+    let knots = KnotVector::clamped(knots, 3).unwrap();
     let (mut control, mut weights) = (Vec::new(), Vec::new());
-    for (i, by) in rows.into_iter().enumerate() {
-        // Heights that make `u` the height.
-        let z = (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3.0;
+    // Heights that make `u` the height.
+    for (z, by) in knots.greville_abscissae().zip(rows) {
         for &[x, y, w] in across {
             let (dx, dy) = (
                 if y > 0.5 { by } else { 0.0 },
@@ -79,7 +79,7 @@ fn net(form: BlendForm) -> NurbsSurface<f64> {
     let degree = across.len() - 1;
     let kv = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
     let net = NurbsSurface::new(
-        KnotVector::clamped(knots, 3).unwrap(),
+        knots,
         KnotVector::clamped(kv, degree).unwrap(),
         control,
         weights,

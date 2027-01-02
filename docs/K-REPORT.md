@@ -529,8 +529,9 @@ Six ways a name escapes the old pattern, all live today:
 3. **A named `const &str` rather than a literal at the site.** Six,
    not the three originally recorded: `sector_shape.rs`'s
    module-private `SECTOR_{ARM,REFLEX,STRAIGHT}`, plus
-   `SEL_PLANE_DISTANCE` (`sel_plane_distance` — since SEAT-2 a `pub`
-   const in `topo/src/query.rs`, re-exported by `editor-core`),
+   the selection's plane distance (since retired with the atom that it
+   decided: a selection's decisions are keyed by `editor-core`'s
+   `SelectionRead`),
    and the direction-length pair —
    `POSE_UNIT_NORM` (`pose_unit_norm`, a `pub` const in
    `topo/src/query.rs`) and `EVAL_DIRECTION_NORM`
@@ -4226,3 +4227,15 @@ pieces gives up with none in the gap, the last reading it set aside is judged as
 what it read. A margin that the symbolic tier decided stays `symbolic`. No margin moves, and none joins or
 leaves. A count of outcomes under these names, or of k-lint's flags on them,
 splits at this date.
+
+## Census note (2026-12-26): the sphere cut-in's span reading leaves
+
+**Roster change: one name leaves.** `BooleanOpsRead::SphereCutSpan` said
+which way an arc's parameter rises along its edge, and which of two ends
+split on one arc is farther along it. An edge's interval always runs
+forward, and the crossing reading hands an arc's crossings over in order
+along it, so neither is asked.
+
+`BooleanOpsRead::SphereCutPole` and `InteriorCutRead::Half` gain the
+crossings of a sphere face's spline edges, each read for every point within
+the crossing's reach.

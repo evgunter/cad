@@ -250,6 +250,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/ssi/node.rs
   crates/geom-brep/src/ssi/residual.rs
   crates/geom-brep/src/ssi/section.rs
+  crates/geom-core/src/homotopy/way.rs
   crates/geom-core/src/linalg/min_norm.rs
   crates/geom-core/src/spline/algebra.rs
   crates/geom-core/src/spline/blossom.rs
@@ -260,7 +261,6 @@ CERT_IMPORTERS=(
   crates/geom-core/src/spline/net.rs
   crates/geom-core/src/sym/signed.rs
   crates/geom/src/curves/second_derivative.rs
-  crates/mesh/src/nurbs_cert.rs
   crates/step-import/src/on_built.rs
   crates/step-import/src/recognize_curve.rs
   crates/step-import/src/stand_off.rs

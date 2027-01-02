@@ -42,14 +42,9 @@ def expected(listing: Path) -> set[str]:
 
 
 def _tests(report: Path) -> set[str]:
-    """The tests of a junit report. nextest also writes a testcase for each setup
-    script it ran, in every leg, under a classname that starts `@setup-script:`."""
+    """The tests of a junit report."""
     root = ET.parse(report).getroot()  # noqa: S314 — a junit this workflow wrote
-    return {
-        f"{c.get('classname')} {c.get('name')}"
-        for c in root.iter("testcase")
-        if not (c.get("classname") or "").startswith("@setup-script:")
-    }
+    return {f"{c.get('classname')} {c.get('name')}" for c in root.iter("testcase")}
 
 
 def _some(names: set[str]) -> str:
@@ -112,8 +107,7 @@ def main(argv: list[str]) -> int:
 def selftest() -> int:
     def junit(names: list[str]) -> str:
         cases = "".join(f'<testcase classname="b" name="{n}"/>' for n in names)
-        script = '<testsuite name="@setup-script:s"><testcase classname="@setup-script:s" name="s"/></testsuite>'
-        return f'<testsuites>{script}<testsuite name="b">{cases}</testsuite></testsuites>'
+        return f'<testsuites><testsuite name="b">{cases}</testsuite></testsuites>'
 
     def listing(names: list[str], ignored: list[str]) -> str:
         cases = {n: {"filter-match": {"status": "matches"}} for n in names}

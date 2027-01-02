@@ -7256,8 +7256,8 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
         // cover-reader: examines — a lean Zero over how far the two could run, read from above, goes to the second order's reading; a definite side is levered at the run from below, so a looser cover never makes one
         let cover = crate::cover::face_cover(body, f, band).ok()?;
         let above = geom_brep::extent::cover_run_from(&cover, p, dir);
-        // cover-reader: namesake — points of the face's own boundary, read off its edges and not its cover: a run it has, from below
-        let below = crate::cover::boundary_support_below(body, f, p, dir)?;
+        // cover-reader: namesake — a bound from below, at points of the face: a run it has
+        let below = crate::cover::face_support_below(body, f, p, dir, band);
         Some((below, above))
     };
     type Run<T> = (T, geom_core::Lever<T>);
@@ -13936,6 +13936,8 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod edge_records;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;
