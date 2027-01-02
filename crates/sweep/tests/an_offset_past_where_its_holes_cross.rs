@@ -418,11 +418,9 @@ fn a_void_moved_out_through_a_side_refuses_at_interval() {
     a_void_through_a_side::<Interval>();
 }
 
-/// The wide hole's wall is a spline, which the offset does not read against
-/// the thin one: it refuses where the thin one's rim slid past its own middle,
-/// and only there.
-#[test]
-fn a_hole_moved_past_one_of_splines_refuses() {
+/// A round tool of radius 1 about `(x, 2, 2)`, past `x = 0` and `x = 4`, in four
+/// walls of splines.
+fn of_splines() -> Body<f64> {
     let turn = geom_core::Affine3::rotation_about_axis(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::unit_y(),
@@ -431,10 +429,17 @@ fn a_hole_moved_past_one_of_splines_refuses() {
     let wide = lofted_cylinder(6.0, tol());
     let wide = topo::transform_rigid(&wide, &geom_core::test_support::rigid(&turn, tol())).unwrap();
     let to = geom_core::RigidMotion::translation(Vec3::new(-0.5, 2.0, 2.0)).unwrap();
-    let wide = topo::transform_rigid(&wide, &to).unwrap();
+    topo::transform_rigid(&wide, &to).unwrap()
+}
+
+/// The wide hole's wall is a spline, which the offset does not read against
+/// the thin one: it refuses where the thin one's rim slid past its own middle,
+/// and only there.
+#[test]
+fn a_hole_moved_past_one_of_splines_refuses() {
     let at = [3.8, 4.3, 2.0];
     let part = less(
-        less(boxed((0.0, 4.0), (-2.0, 6.0), (0.0, 4.0)), wide),
+        less(boxed((0.0, 4.0), (-2.0, 6.0), (0.0, 4.0)), of_splines()),
         bar(at, [at[0] + 3.0, at[1] - 9.0, 2.0], 0.2),
     );
     at_rest(moved(&part, 0.01).unwrap());
@@ -448,5 +453,32 @@ fn a_hole_moved_past_one_of_splines_refuses() {
             }
             other => panic!("{d}: {other:?}"),
         }
+    }
+}
+
+/// **A hole that opens onto a spline wall** slides with its own wall past its
+/// own middle, and is served: the spline is the face that it ends at, and not
+/// one that it could have passed.
+#[test]
+fn a_hole_that_opens_onto_splines_slides_with_its_wall() {
+    let (r, lean) = (0.05, 0.4_f64);
+    let corner = less(boxed((0.0, 4.0), (-2.0, 2.0), (0.0, 2.0)), of_splines());
+    let (from, to) = ([5.0, 0.5, 0.5], [2.25, 1.6, 1.6]);
+    let part = less(corner, bar(from, to, r));
+    let volume = |body: Body<f64>| {
+        let body = at_rest(body);
+        topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap()
+            .enclosure
+            .volume_bracket()
+    };
+    let before = volume(part.clone());
+    // The wall, less the spline's quarter of it and the hole's mouth.
+    let wall = 8.0 - PI / 4.0 - PI * r * r * (1.0 + 2.0 * lean * lean).sqrt();
+    for d in [0.1, 0.3] {
+        let after = volume(moved(&part, d).unwrap());
+        let (lo, hi) = (after.lo() - before.hi(), after.hi() - before.lo());
+        assert!(lo <= wall * d && wall * d <= hi, "{d}: [{lo}, {hi}]");
+        assert!(hi - lo < 1e-3, "{d}: [{lo}, {hi}]");
     }
 }
