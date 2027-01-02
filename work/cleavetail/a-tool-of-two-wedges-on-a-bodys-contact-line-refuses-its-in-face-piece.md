@@ -41,8 +41,37 @@ ops of `line` are 49 scenes, each with its three ops that have `T` first and non
 has `B` first. Of the four among the first 60 seeds, three build both `B ∪ T` and
 `B ∩ T`.
 
-Not traced. What the four share: `T` is two wedges on the line, over different heights,
-and `B` is the block and a wedge.
+## Traced, 2027-01-02
+
+**The second sweep splits an edge that the first has read, and the new vertex is placed
+on no face that the edge lies in.** In the scene, with `T` as A:
+
+1. A's edges are swept first. The edge of the first wedge, (0, 0) from `z` 0 to 1, lies in
+   the block's wall `y = 0` (a face of B), so the pair is kept for `settle_in_face`. Its
+   two ends are read against the wall, and recorded.
+2. The second wedge's corner at `z = 0.4` lies on the edge of B's own wedge, which is split
+   there.
+3. B's edges are swept next. That new vertex of B meets A's first edge, which is split at
+   `z = 0.4` by `split_other_at_point`. The two vertices are tied. **Nothing reads A's new
+   vertex against the wall.**
+4. `settle_pieces` reads the piece from `z` 0 to 0.4, by its midpoint, as held by the wall.
+   Its upper end is strictly inside the wall too, and no record says so. Its one tie is
+   with a vertex of B's wedge, which is no corner of the wall.
+
+An edge's own sweep does read each vertex that it mints against the faces that the edge
+lies in (`read_lying_in`). The doc of `InFace` says that the other operand's sweep does
+not. That is the gap.
+
+**Why the order decides it.** Only A's edges can be split after they are read. With `B`
+first, the same vertex is minted on `T`'s edge while the block's edges are swept, before
+`T`'s edge is read, so each piece is read with its own ends.
+
+**How much of it is this.** Every op that refuses so: 150 of `line`, 42 of `near`, 95 of
+`graft` and 57 of `rest`, on the branch. In each the piece is A's, the unplaced end was
+minted after the edge was read, by a vertex of B, and the face holds it strictly inside.
+
+`B ∖ T`'s `EdgeInFace { AtACrossing }` is another matter. It is refused by the parting
+(`boolean/slit.rs`), after the reduction has passed.
 
 ## Done when
 
