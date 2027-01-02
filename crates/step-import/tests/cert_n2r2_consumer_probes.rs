@@ -192,8 +192,7 @@ fn n2r2_class9_validate_geometric_and_pseudomanifold() {
         let (body, _, _) = masqueraded(f);
         let g = topo::validate_geometric(&body, tol());
         eprintln!("[class 9 {name}] validate_geometric -> {g:?}");
-        let pm =
-            topo::validate_pseudomanifold(&body, &topo::boolean::ContactRecords::default(), tol());
+        let pm = topo::validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol());
         eprintln!("[class 8/7 {name}] validate_pseudomanifold -> {pm:?}");
     }
 }

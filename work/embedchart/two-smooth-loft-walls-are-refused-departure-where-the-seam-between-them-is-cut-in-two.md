@@ -2,8 +2,9 @@
 id: two-smooth-loft-walls-are-refused-departure-where-the-seam-between-them-is-cut-in-two
 kind: issue
 title: Two smooth walls of a loft are refused Departure where the seam between them is cut in two
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -44,3 +45,11 @@ cause; which zeros the walls present there was not traced.
 Next step: a print of both zeros in the cell at the inserted vertex. If both are
 `Zero::Side` along the two edges, the unit is `seam_params` for two spans of one
 line or one spline carrier, whose parameters need no turns.
+
+## Closed 2026-12-29
+
+The cause read above was right, and the seam's carrier is a spline. Two shared
+edges that are two pieces of one stored spline have one graph over both
+(`injective::one_spline`, `seam_of`). All 24 bodies are embedded, `f64`, ε 1e-9:
+238 splits each untilted, 565 each tilted by 0.3. The row is
+`a_pinched_elbow_with_a_seam_in_two_edges_is_embedded`.

@@ -630,7 +630,7 @@ fn on_member(
     let faces = pncad::select::all_faces(ev, family);
     let cap = faces
         .into_iter()
-        .find(|name| of_it(name) && format!("{name:?}").contains("Cap(End)"))
+        .find(|name| of_it(name) && format!("{name:?}").contains("Cap(End,"))
         .expect("the member's end cap");
     let edges = pncad::select::all_edges(ev, family);
     let upright = edges
@@ -654,7 +654,7 @@ fn on_member(
             SessionOp::AddShell {
                 target: family,
                 thickness: len(wall),
-                open: vec![cap],
+                open: crate::common::flat(vec![cap]),
             },
             volume(A) - hollow,
         ),
@@ -945,7 +945,7 @@ fn deleting_a_feature_puts_its_entry_back_alone() {
     let shell = SessionOp::AddShell {
         target: stage.beside,
         thickness: len(0.001),
-        open: Vec::new(),
+        open: None,
     };
     let shell = session_insert(&mut session, shell);
     session.pump();
@@ -976,7 +976,7 @@ fn a_member_taken_out_of_a_group_leaves_its_other_entries() {
     let hollow = SessionOp::AddShell {
         target: a,
         thickness: len(0.002),
-        open: Vec::new(),
+        open: None,
     };
     let hollow = session_insert(&mut session, hollow);
     let entries = vec![Spell::One(member(across, 1)), all(up), one(hollow)];
@@ -1298,7 +1298,7 @@ fn a_held_plane_is_of_its_member_or_of_none() {
 /// counts, whose commit would say the key again.
 #[test]
 fn a_re_pick_writes_a_stale_key_again() {
-    let (doc, [k, j], family, mirror) = mirrored_member([2, 1]);
+    let (doc, [k, j], family, mirror) = mirrored_member([1, 1]);
     let slot = pncad::document::OperandSlot::Body;
     let opens = |doc: &Doc<ProfileProgram>| {
         let mut session = common::inline_without_door(doc.clone(), Tol::witness());
@@ -1596,8 +1596,9 @@ fn a_member_added_after_another_was_taken_out_comes_alone() {
 
 /// **An add of what is in the product is held as that, and moves nothing**,
 /// also where a feature uses a member that is in it, or the world still has
-/// the copy that an earlier press made of one member. Red if it brings the
-/// union in place of member 0, or says that mated bodies stand apart.
+/// the copy that an earlier press made of one member. Of the pattern, of which
+/// member 0 is in a union alone, it says that. Red if it brings the union in
+/// place of member 0, or says that mated bodies stand apart.
 #[test]
 fn an_add_of_a_member_that_is_in_is_held() {
     let (start, xs) = used_in_its_space();
@@ -1620,7 +1621,9 @@ fn an_add_of_a_member_that_is_in_is_held() {
         let stood = session.committed_doc().clone();
         for body in held {
             let why = add_held(&mut session, xs, body).expect("it is in");
-            assert!(why.ends_with("in the product already"), "{body:?}: {why}");
+            let there = why.ends_with("in the product already");
+            let used = why.starts_with("member 0 of ") && why.contains("used by Union");
+            assert!(if body.is_some() { there } else { used }, "{body:?}: {why}");
             assert!(session.perform(add(body)).refusal.is_some());
             assert!(session.committed_doc().bit_eq(&stood), "{body:?}");
         }
@@ -1784,18 +1787,21 @@ fn a_member_past_the_count_can_be_taken_out() {
 
 /// **A pattern that features have used up has nothing to add**: in a group,
 /// whose list keeps its entry, and where no list has it. The button is held,
-/// and the press changes nothing. Red if the door is asked instead.
+/// and the press changes nothing. It says that the product has it only where
+/// the product shows what those features made, and else names them. Red if the
+/// door is asked instead.
 #[test]
 fn a_pattern_used_up_by_features_is_not_added() {
-    let refused = |session: &mut DocSession, node| {
+    let refused = |session: &mut DocSession, node, in_it: bool| {
         assert!(add_held(session, node, None).is_some(), "held");
         let stood = session.committed_doc().clone();
         let add = SessionOp::AddToProduct { node, body: None };
         let refused = session.perform(add).refusal;
-        assert!(
-            matches!(refused, Some(Refusal::InTheProduct { .. })),
-            "{refused:?}"
-        );
+        match refused {
+            Some(Refusal::InTheProduct { .. }) => assert!(in_it),
+            Some(Refusal::UsedUp(used)) => assert!(!in_it && used.by.len() == 3, "{used:?}"),
+            other => panic!("{other:?}"),
+        }
         assert!(session.committed_doc().bit_eq(&stood));
     };
     let (doc, [across, _, _, copy], tools) = grouped(1);
@@ -1806,7 +1812,7 @@ fn a_pattern_used_up_by_features_is_not_added() {
         session_insert(&mut session, press);
         session.pump();
     }
-    refused(&mut session, across);
+    refused(&mut session, across, true);
 
     let stage = stage();
     let family = stage.family;
@@ -1821,7 +1827,7 @@ fn a_pattern_used_up_by_features_is_not_added() {
     let doc = doc.expect("no product").doc;
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
-    refused(&mut session, family);
+    refused(&mut session, family, false);
 }
 
 /// **A pick of the pattern keeps its last member in the group**: the pick
@@ -1892,7 +1898,11 @@ fn a_name_on_one_member_of_a_group_holds_no_other() {
             viewer::group::body_picked(&doc, copy, Some(0), Some(name)) == (across, Some(2))
         })
         .expect("a face of member 2");
-    let shell = Node::shell(BodyRead::plain(copy), len(0.001), vec![open]);
+    let shell = Node::shell(
+        BodyRead::plain(copy),
+        len(0.001),
+        crate::common::flat(vec![open]),
+    );
     let doc = common::inserted(session.committed_doc(), shell, tol).0;
     let mut session = making(&doc, copy.into());
     let take = |body| SessionOp::TakeFromProduct {
@@ -2471,7 +2481,7 @@ fn members_brought_into_the_world_come_alone() {
     );
     let mut session = making(&doc, list.into());
     // A shell of member 0 reads the family where it stands.
-    let shell = Node::shell(member(family, 0), len(0.002), Vec::new());
+    let shell = Node::shell(member(family, 0), len(0.002), None);
     let (doc, _) = common::inserted(session.committed_doc(), shell, tol);
     let (doc, space) = common::inserted(&doc, Node::Space, tol);
     let away = DocEdit::SetParam {
@@ -3792,7 +3802,7 @@ fn a_combine_keeps_what_the_product_holds() {
     let (next, inner) = minus(&with_d, plain(l), plain(c));
     let (next, x) = minus(&next, plain(a), plain(inner));
     check("a - (l - c)", &next, x, c, None);
-    let shell = Node::shell(plain(l), common::len(0.001), Vec::new());
+    let shell = Node::shell(plain(l), common::len(0.001), None);
     let (next, shell) = common::inserted(&with_d, shell, tol);
     let (next, x) = minus(&next, plain(a), plain(shell));
     check("a - shell(l)", &next, x, c, None);
@@ -4027,7 +4037,7 @@ fn an_operand_listed_itself_gives_its_place_before_one_in_a_shell() {
     let far = Spell::One(member(stage.family, 2));
     let (doc, group) = listing(&stage.doc, Bodies::Spelled(vec![one(d), far]));
     let of_group = BodyRead::plain(Operand::Node(group));
-    let shell = Node::shell(of_group, common::len(0.001), Vec::new());
+    let shell = Node::shell(of_group, common::len(0.001), None);
     let (doc, shell) = common::inserted(&doc, shell, tol);
     let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(shell), one(b)]));
     let mut session = making(&doc, top.into());
@@ -4328,7 +4338,7 @@ fn a_cut_stands_where_the_body_cut_stood() {
         (drawn::pinned(doc, copy, &drawn::translated(by)), copy)
     };
     let of_group = BodyRead::plain(Operand::Node(group));
-    let shell = Node::shell(of_group.clone(), common::len(0.001), Vec::new());
+    let shell = Node::shell(of_group.clone(), common::len(0.001), None);
     // A drill that takes half of `d`.
     let mut session = common::inline_without_door(doc.clone(), tol);
     let raw = common::xy_box_in(&mut session, D);

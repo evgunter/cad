@@ -585,7 +585,7 @@ fn a_split_and_an_inline_carry_a_key() {
         Spell::One(BodyRead::member(xs, &[0, 1])),
     ];
     let placed = |(doc, list): (ProfileDoc, RecipeNodeId)| {
-        let here = editor_core::Frame::translation([0.0; 3]);
+        let here = geom_core::RigidMotion::identity();
         (fixture::in_world(doc, list, &here).0, list)
     };
     let (doc, list) = placed(insert(nest.clone(), listing(entries)));
