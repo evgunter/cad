@@ -141,7 +141,7 @@ use geom_core::descent::{Descent, Stop};
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::{dehomogenize, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
-use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
+use geom_core::spline::{KnotVector, RingRefinement, split_restrict};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, DistanceFloor, Ends,
@@ -405,8 +405,8 @@ impl SsiTube {
 pub struct NarrowRung {
     /// The rung, in metres.
     pub rung: f64,
-    /// How many boxes its chain has, which a reader re-deriving the
-    /// chain checks ([`counted_chain`]).
+    /// How many boxes its chain has, which the reader of the chain that its
+    /// proof hands on checks.
     pub boxes: u32,
 }
 
@@ -2062,15 +2062,14 @@ struct SpanRows {
 
 impl SpanRows {
     /// The control hull of the carrier over `part` of the span: each
-    /// row restricted to it ([`restrict_segment`], which is knot
-    /// insertion at the part's ends to full multiplicity),
-    /// de-homogenized and hulled. `None` where a row or the quotient is
-    /// refused.
+    /// row restricted to it ([`split_restrict`], whose roundings the
+    /// link's pad absorbs), de-homogenized and hulled. `None` where a row
+    /// or the quotient is refused.
     fn part(&self, part: (f64, f64)) -> Option<Box3> {
         let [x, y, z, w] = &self.rows;
-        let w = restrict_segment(w, self.span, part);
+        let w = split_restrict(w, self.span, part);
         let cartesian =
-            |channel: &[Interval]| dehomogenize(&restrict_segment(channel, self.span, part), &w);
+            |channel: &[Interval]| dehomogenize(&split_restrict(channel, self.span, part), &w);
         let (x, y, z) = (cartesian(x)?, cartesian(y)?, cartesian(z)?);
         let mut points = x.iter().zip(&y).zip(&z).map(|((x, y), z)| Box3 {
             x: *x,
@@ -2910,12 +2909,10 @@ fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
     let base = CoverBase::of(net);
     let nodes = cube_ends(&base, pair, (band, widest));
     limb_three((widest, extent), band, |radius| {
-        Ok(probe_tube_analytic(
-            &base,
-            pair,
-            (radius, nodes),
-            (searched, ends, band.zero()),
-        ))
+        Ok(
+            probe_tube_analytic(&base, pair, (radius, nodes), (searched, ends, band.zero()))
+                .map(|(rung, _)| rung),
+        )
     })
 }
 
@@ -2932,15 +2929,16 @@ fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
 /// telemetry and blur the one decision that matters. The single named
 /// decision runs once, upstairs, on the chosen radius.
 ///
-/// `None` when the chain is empty or broken, a definite structural
-/// refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
+/// The cover is what the rung was read over. `None` when the chain is empty
+/// or broken, a definite structural refusal; [`Rung::unmeasured`] where a
+/// box's transversality enclosure is.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
     (radius, cube_ends): (f64, [CubeEnd; 2]),
     (searched, ends, eps): (Option<Box3>, [Box3; 2], f64),
-) -> Option<Rung> {
+) -> Option<(Rung, Cover<T>)> {
     let nodes = cube_ends.map(CubeEnd::half);
     let tube = SsiTube::Spatial {
         radius,
@@ -2948,7 +2946,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         nodes,
     };
     let cover = base.at((s1, s2), radius, nodes);
-    let padded = cover.padded;
+    let padded = &cover.padded;
     // The chain must actually be a chain: consecutive boxes share the
     // span endpoint the carrier passes through, so a definite separation
     // means the cover is not connected and the concatenation argument
@@ -2958,7 +2956,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     }
     let (first, last) = (cover.links.first()?, cover.links.last()?);
     let Some(worst) = cover.clearance else {
-        return Some(Rung::unmeasured(tube));
+        return Some((Rung::unmeasured(tube), cover));
     };
     let axis = |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| c.middle().unwrap_or(f64::NAN)));
     let end = |k: usize, at: Box3, e: &Vec3<T>| match nodes[k] {
@@ -2980,13 +2978,13 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         one_arc_r3(
             s1,
             s2,
-            (&padded, searched),
+            (padded, searched),
             [end(0, ends[0], &first.e), end(1, ends[1], &last.e)],
             eps,
         )
     });
     #[allow(clippy::cast_possible_truncation)]
-    Some(Rung {
+    let rung = Rung {
         tube,
         clearance: Some(worst),
         boxes: padded.len() as u32,
@@ -2994,7 +2992,8 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         stop: cover.stop,
         cut_short: false,
         refused_window: None,
-    })
+    };
+    Some((rung, cover))
 }
 
 /// One window of a pcurve's chart chain: in limb 3's tube
@@ -4130,9 +4129,10 @@ fn chain_of(cover: Cover<f64>) -> Vec<ChainBox<f64>> {
 
 /// **A certificate's chain, or nothing**: [`noded_chain`] at `rung`
 /// where it has the `boxes` the certificate counted there, `None` where
-/// it has another number. Every reader of a recorded rung takes its
+/// it has another number. Every reader of a tube's recorded rung takes its
 /// chain through here: the accounting banks no box of a chain that is
-/// not the one counted, and the carry desyncs.
+/// not the one counted, and the carry desyncs. The narrow rung's chain is
+/// handed on by its proof ([`narrow_rung`]).
 pub(crate) fn counted_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -4143,8 +4143,10 @@ pub(crate) fn counted_chain(
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
-/// [`counted_chain`] for a certificate's narrow rung, whose first cover is
-/// the shortened one ([`narrow_rung`]).
+/// The narrow chain a certificate's `narrow` rung derives, or `None` where
+/// it has not the `boxes` counted: what a row reads the pad and the box
+/// count of a carried branch against.
+#[cfg(test)]
 pub(crate) fn counted_narrow(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -4160,8 +4162,9 @@ pub(crate) fn counted_narrow(
 /// the narrowest rung of the ladder below the tube's whose own cover of
 /// `carrier` is a graph and proved one arc, over the same box, between
 /// the same ends and at the same ε as the tube was
-/// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
-/// which is the answer where no narrower rung proves, and `nodes` its
+/// ([`narrowest_proving`]), beside the very chain it was proved over.
+/// `tube` is the certificate's rung and count, which is the answer where no
+/// narrower rung proves, with no chain past the tube's own, and `nodes` its
 /// node cubes, which every rung's chain ends at. Its first cover is the
 /// tube's with the links shortened ([`CoverBase::shortened`]).
 pub(crate) fn narrow_rung(
@@ -4170,21 +4173,28 @@ pub(crate) fn narrow_rung(
     (searched, extent, band): (Box3, f64, Band),
     tube: (f64, u32),
     nodes: CubeHalves,
-) -> NarrowRung {
+) -> (NarrowRung, Option<Vec<ChainBox<f64>>>) {
     let enclosed = geom_core::scalar_map::Reads::read_brackets(carrier);
     let ends = enclosed_ends(
         &Curve3::Nurbs(std::sync::Arc::new(enclosed)),
         carrier.domain(),
     );
     let base = CoverBase::of(carrier).shortened(nodes);
-    narrowest_proving((extent, band), tube, |radius| {
-        probe_tube_analytic(
+    let proved = core::cell::Cell::new(None);
+    let narrow = narrowest_proving((extent, band), tube, |radius| {
+        let (rung, cover) = probe_tube_analytic(
             &base,
             (s1, s2),
             (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
             (Some(searched), ends, band.zero()),
-        )
-    })
+        )?;
+        // The search ends at the first rung that proves.
+        if rung.proved() {
+            proved.set(Some(chain_of(cover)));
+        }
+        Some(rung)
+    });
+    (narrow, proved.into_inner())
 }
 
 /// The halvings [`wider_chain`] takes of the radii between a tube's rung
@@ -4221,7 +4231,7 @@ pub(crate) fn wider_chain(
     let wide = widest_between(radius, |mid| {
         let at = (mid, cubes);
         probe_tube_analytic(&base, (s1, s2), at, (Some(searched), ends, band.zero()))
-            .is_some_and(|rung| rung.proved())
+            .is_some_and(|(rung, _)| rung.proved())
     });
     (wide > radius).then(|| (wide, base.at((s1, s2), wide, nodes).padded))
 }
@@ -6287,7 +6297,7 @@ mod tests {
                 let cubes = [super::CubeEnd::Arc, super::CubeEnd::Arc];
                 let read = (Some(search.cube()), ends, band.zero());
                 super::probe_tube_analytic(&base, (&ball, &rod), (radius, cubes), read)
-                    .is_some_and(|rung| rung.proved())
+                    .is_some_and(|(rung, _)| rung.proved())
             };
             assert!(wide > radius && proves(wide), "{radius} to {wide}");
             assert!(!proves(2.0 * radius), "twice {radius} proves too");
@@ -7756,6 +7766,8 @@ mod tests {
         use geom_core::Point3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
+        // What a cut may round at coordinates of this size, and more.
+        const CUT: f64 = 1e-13;
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -7789,7 +7801,7 @@ mod tests {
                     let sides = |bx: crate::ssi::enclose::Box3| [bx.x, bx.y, bx.z];
                     for (side, of) in sides(half.raw).into_iter().zip(sides(parent.raw)) {
                         assert!(
-                            of.lo() - 1e-14 <= side.lo() && side.hi() <= of.hi() + 1e-14,
+                            of.lo() - CUT <= side.lo() && side.hi() <= of.hi() + CUT,
                             "depth {depth}: a half within its parent's box"
                         );
                     }
