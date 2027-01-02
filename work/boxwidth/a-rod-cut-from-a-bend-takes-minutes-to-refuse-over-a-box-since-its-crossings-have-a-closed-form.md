@@ -9,8 +9,9 @@ cost: M
 ---
 
 
-A pipe's bend of mean radius 3 less a rod of radius 0.5 + p that stands half a unit off its start, p over ±1e-6, one leaf at
-`Sym<Interval>`, ε 1e-9, on a shared cloud machine. The members build at `f64` at once.
+A disc of radius r turned a quarter about an axis 3 from its centre, less a rod of radius r − 0.4 and length 3 that stands
+on the same plane, half a unit toward the axis, on the other side of it. One variable sets r, 1 ± 1e-6; one leaf at
+`Sym<Interval>`, ε 1e-9, on a shared cloud machine. The members build at `f64`.
 
 | the crossing's root | the document |
 |---|---|
