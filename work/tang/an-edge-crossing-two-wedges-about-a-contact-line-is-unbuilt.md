@@ -57,3 +57,10 @@ As the parent row: the edge lying on the contact line's ray is
 declaration is consulted.
 
 Moved from TANGTAIL to TANG on 2026-11-20, by `git mv`, when TANGTAIL merged into TANG: TANGTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## On four plain boxes (2027-01-02, `f563aab9b16`)
+
+[1, 4] × [0, 3] × [0, 4], [0, 1] × [2, 3] × [2, 3], [0, 4] × [3, 4] × [1, 2] and
+[0, 2] × [3, 4] × [2, 3] rest on each other. Their `Union` refuses
+`CrossingsAlongAContactLine` in the six orders that have the fourth last, and
+builds in the eighteen others.

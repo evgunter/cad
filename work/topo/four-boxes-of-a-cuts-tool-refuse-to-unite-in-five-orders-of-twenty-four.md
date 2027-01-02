@@ -57,7 +57,15 @@ seat. The step that joined them was not told so.
 **Where the five part from the other nineteen.** In each, `a` and `c`, which
 do not touch, are both united before `b` joins them. That holds of eight orders,
 and no other order refuses. Of the eight, acbd builds with either `d`, and dacb
-and dcab build with the tall one. Why those do is not traced yet.
+and dcab build with the tall one.
+
+**Where the wrong state first arises** is that step's merge of flush faces. The
+undersides of `b` and `c` become one face, on the plane record of `a`'s top,
+which faces up. In acdb and cabd the merged face keeps the key of `c`'s and its
+sense along that record, so it faces up too, and the gate refuses it. In acbd
+and dacb it keeps `b`'s key and is right. The other orders were not read. That
+the merge can do this untold is a fault of its own
+(`a-merge-that-is-not-told-two-faces-are-flush-keeps-the-sense-of-the-other-chart`).
 
 ## Done when
 

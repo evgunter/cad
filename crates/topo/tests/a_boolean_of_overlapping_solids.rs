@@ -614,9 +614,13 @@ fn a_cut_by_pieces_that_overlap_and_rest_builds_in_every_order() {
 /// rest on each other**: `b` stands on `a`, and `c` closes the gap from `b` to
 /// `d`, so `b`'s underside goes on as `c`'s, flush across their seat. In each
 /// order the cut is the rule's, with as many faces as the cut by the pieces'
-/// union. Red where the fold that unites the pieces is given their seats alone
-/// and not how the walls beside a seat lie: the step that joins `b` to `a` and
-/// `c`, which do not touch, then leaves a face inside out.
+/// union.
+///
+/// Mutant: `tool_parts` (`boolean/nary.rs`) going on to the next pair once it
+/// has handed over a seat's record, without the verdicts of the two pieces' own
+/// union on the walls beside it. The step that joins `b` to `a` and `c`, which
+/// do not touch, then leaves a face inside out in five of the orders, and in
+/// seven with the low `d`.
 #[test]
 fn a_cut_by_four_pieces_at_rest_builds_in_every_order() {
     let a = [(3.0, 4.0), (1.0, 3.0), (1.0, 3.0)];

@@ -39,3 +39,17 @@ The two refusals cured where they arise: the carry of a record in the union, and
 the fold's step where its verdicts are given (`run_members`,
 `crates/topo/src/boolean/nary.rs`). Trying another order where one refuses would
 hide them, and would make the cost of a cut turn on its refusals.
+
+## Measured again, 2027-01-02 (`f563aab9b16`)
+
+**The first pose is cured**: it builds in all 24 orders. Its cause was that of
+`four-boxes-of-a-cuts-tool-refuse-to-unite-in-five-orders-of-twenty-four`, which
+PR 11556 mended.
+
+**The second still refuses** in the same way, and so do smaller ones. Three boxes
+that overlap or rest, and no cut: [3, 4] × [0, 3] × [3, 4],
+[2, 4] × [1, 3] × [3, 4] and [1, 3] × [3, 4] × [2, 4]. Their `Union` refuses
+`CarryRefused` (`Stale`) where the second comes last, and builds in the four
+other orders. The cut by the three does as the union does. In about 1,500 random
+arrangements of three boxes this was the one refusal of a union, and it always
+came in two orders of six. What is left here is that carry.

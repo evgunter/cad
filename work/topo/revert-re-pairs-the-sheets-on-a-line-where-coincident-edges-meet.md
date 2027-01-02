@@ -218,3 +218,11 @@ edge on, as well as the cavity's own.
 ## A false ending on this refusal (2026-12-25, SCALAR)
 
 Where the coincident edges are those of two solids of the operand, there is a way through, and the refusal says that there is none ("There is no way through yet", `BooleanError::Revert`'s arm in `crates/topo/src/boolean/mod.rs`). A pin standing flush in its bore, a cone flush in its sink, or a ring whose seam lies on its groove's, the two as one operand taken away from a block that holds them: the cut refuses here, and cutting by one piece and then by the other builds a valid body. Found by the review of PR 11161 (`p9_recourse` in `crates/sweep/tests/review_a_curved_seat_probes.rs`, branch `scalar/review-a-curved-seat`). The slit of one solid has no such way, so the sentence turns on whether the two edges lie in one solid.
+
+## 2027-01-02: cuts by three plain boxes (`f563aab9b16`)
+
+A cut by three boxes whose material touches itself along a line refuses here, in
+every order, and so does the cut by their `Union`. From [−1, 5]³, by
+[1, 4] × [2, 3] × [3, 4], [3, 4] × [2, 4] × [1, 4] and [2, 3] × [3, 4] × [2, 3]:
+`Revert { CoincidentEdges }`. From [0, 4]³, by [3, 4] × [1, 3] × [1, 2],
+[0, 3] × [1, 2] × [1, 4] and [0, 3] × [1, 4] × [2, 4]: `CoincidentWedges`.
