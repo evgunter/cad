@@ -1200,21 +1200,6 @@ pub trait Real:
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];
 
-    /// **`stored`'s value, moving as `self` moves**: for a combination of
-    /// values that are all one stored value, which over the reals is that
-    /// value and whose derivative is the combination's own, since values
-    /// that agree at this parameter need not agree beside it. At a scalar
-    /// with no tangent, `stored` itself; at a dual, `stored`'s value over
-    /// `self`'s tangent. There is no default, as for
-    /// [`Real::difference_dot`].
-    ///
-    /// A `Sym` keeps `stored`'s node, over a dual too, so the value stays
-    /// the one stored: [`SpanLocate::read_exactly`](crate::spline::SpanLocate::read_exactly)
-    /// takes the combination whole there, rounded, since the two forms it
-    /// parts need not be one function.
-    #[must_use]
-    fn with_value_of(self, stored: Self) -> Self;
-
     /// **The unit vector along `v`**, `v/|v|` of a `v` of any length:
     /// how a direction is made ([`UnitVec3::along`](crate::UnitVec3::along)).
     /// At a value scalar the quotient, read at an exact power of two
@@ -3796,10 +3781,6 @@ impl Real for f64 {
     /// against it.
     fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
         meet_from_the_narrowest_pair(normals, sides)
-    }
-
-    fn with_value_of(self, stored: Self) -> Self {
-        stored
     }
 
     /// The double-double reading where it already holds the belly

@@ -936,10 +936,6 @@ impl Real for Interval {
         v
     }
 
-    fn with_value_of(self, stored: Self) -> Self {
-        stored
-    }
-
     /// Each component's range over the box, found at two corners.
     fn unit_along(v: [Self; 3]) -> [Self; 3] {
         let squares = v.map(|x| x.powi(2));

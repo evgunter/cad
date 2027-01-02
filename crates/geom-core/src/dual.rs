@@ -991,13 +991,6 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         })
     }
 
-    fn with_value_of(self, stored: Self) -> Self {
-        Self {
-            value: self.value.with_value_of(stored.value),
-            ..self
-        }
-    }
-
     /// The value `T`'s ([`Real::unit_along`]); the derivative the
     /// quotient's own.
     fn unit_along(v: [Self; 3]) -> [Self; 3] {

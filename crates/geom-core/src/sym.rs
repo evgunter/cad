@@ -6209,12 +6209,6 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_nearest_unit(v)
     }
 
-    /// `stored`, its node with it: the node is the value's identity, and
-    /// the combination over the reals is `stored`.
-    fn with_value_of(self, stored: Self) -> Self {
-        stored.with_motion_of(self)
-    }
-
     fn unit_along(v: [Self; 3]) -> [Self; 3] {
         Self::posed_unit_along(v)
     }

@@ -6028,10 +6028,6 @@ impl Real for Probe {
         f64::nearest_unit(v.map(|x| x.0)).map(Self)
     }
 
-    fn with_value_of(self, stored: Self) -> Self {
-        stored
-    }
-
     fn unit_along(v: [Self; 3]) -> [Self; 3] {
         f64::unit_along(v.map(|x| x.0)).map(Self)
     }

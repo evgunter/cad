@@ -762,15 +762,6 @@ impl<T: Real> Sym<T> {
         })
     }
 
-    /// [`Real::with_value_of`]: this value, its numeric channel moving as
-    /// `blend`'s does.
-    pub(super) fn with_motion_of(self, blend: Self) -> Self {
-        Self {
-            value: blend.value.with_value_of(self.value),
-            ..self
-        }
-    }
-
     /// [`Real::nearest_unit`]: three readings over the entries of `v`
     /// themselves, all numbered by one call.
     pub(super) fn posed_nearest_unit(v: [Self; 3]) -> [Self; 3] {

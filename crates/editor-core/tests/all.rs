@@ -1337,6 +1337,8 @@ mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 mod a_corpus_variable_moved_alone_certifies_interval;
 #[path = "a_document_holds_texts_and_fonts.rs"]
 mod a_document_holds_texts_and_fonts;
+#[path = "a_lofts_shared_corner_has_no_slope_where_its_sections_part.rs"]
+mod a_lofts_shared_corner_has_no_slope_where_its_sections_part;
 #[path = "a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into.rs"]
 mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
 #[path = "a_turned_lofts_sensitivity.rs"]

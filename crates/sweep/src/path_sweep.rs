@@ -753,6 +753,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         &regions,
         &loops,
         &points,
+        &|_, cell| swept::no_gaps(cell),
         |li| unreachable!("loop {li} is no one-segment loop: those refused above"),
         || FaceSurface::New {
             surface: cap_plane(start, false, CapEnd::Start),

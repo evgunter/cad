@@ -113,21 +113,20 @@ pub fn one_stored_point<T: crate::Real>(a: &crate::Point3<T>, b: &crate::Point3<
         .all(|(p, q)| eq_bits(p, q) == Some(true) || (zero(p) && zero(q)))
 }
 
-/// **`stored`, moving as `blend` moves**: what a combination of points
-/// that are all one stored point ([`one_stored_point`]) comes to, `blend`
-/// being the combination as computed. Its value is the point exactly, with
-/// no rounding, and at a dual its tangent is the combination's own
-/// ([`crate::Real::with_value_of`]).
+/// **`stored`, moving as `blend` moves**
+/// ([`SpanLocate::read_exactly`](crate::spline::SpanLocate::read_exactly)
+/// of a point): the one point written for `blend` where the caller read the
+/// two one. That is a combination of points that are all one stored point
+/// ([`one_stored_point`]), as computed, whose rounding this drops, or a
+/// copy that a door decided is `stored` within its band, which this moves
+/// by up to that band. The value is `stored`'s exactly, and at a dual the
+/// tangent is `blend`'s own.
 #[must_use]
-pub fn kept_point<T: crate::Real>(
+pub fn kept_point<T: crate::spline::SpanLocate>(
     stored: crate::Point3<T>,
     blend: crate::Point3<T>,
 ) -> crate::Point3<T> {
-    crate::Point3::new(
-        blend.x.with_value_of(stored.x),
-        blend.y.with_value_of(stored.y),
-        blend.z.with_value_of(stored.z),
-    )
+    crate::Point3::from_array(T::read_exactly(stored.to_array(), || blend.to_array()))
 }
 
 /// [`eq_bits`] of two `Sym<V>`s, or `None` when `T` is not `Sym<V>`.

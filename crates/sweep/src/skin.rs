@@ -1115,7 +1115,7 @@ fn built(e: SplineError) -> SkinError {
 /// for sections that did not come out of [`make_compatible`], and
 /// [`SkinError::NoParameterStep`] where the parameters do not strictly
 /// ascend.
-pub fn skin_parameters<T: SpanLocate>(sections: &[NurbsCurve3<T>]) -> Result<Vec<T>, SkinError> {
+pub fn skin_parameters<T: Decide>(sections: &[NurbsCurve3<T>]) -> Result<Vec<T>, SkinError> {
     let k = sections.len();
     if k < 2 {
         return Err(SkinError::TooFewSections { have: k, need: 2 });
@@ -1153,12 +1153,13 @@ fn control_row<T: SpanLocate>(sections: &[NurbsCurve3<T>], i: usize) -> Vec<Poin
 ///
 /// [`SkinError::NoParameterStep`] when every row is pinned or the
 /// parameters do not strictly ascend.
-fn chord_length_parameters<T: SpanLocate>(
+fn chord_length_parameters<T: Decide>(
     k: usize,
     rows: impl IntoIterator<Item = Vec<Point3<T>>>,
 ) -> Result<Vec<T>, SkinError> {
     let mut shares: Vec<Vec<T>> = vec![Vec::new(); k];
     let mut counted = 0usize;
+    let mut abstained: Vec<T> = Vec::new();
     for (index, row) in rows.into_iter().enumerate() {
         let chords: Vec<T> = row.windows(2).map(|w| w[0].distance(w[1])).collect();
         // Summed from `+0`: every chord is a length, `+0` or above, so
@@ -1171,8 +1172,14 @@ fn chord_length_parameters<T: SpanLocate>(
         // here, that is an exact compare, unbanded: a row that moves only
         // by rounding counts as moving. A row that moves for some values
         // its bracket stands for and not others would abstain for some
-        // members only, so it refuses.
+        // members only, so it refuses. At a dual the points may part, and a
+        // row that abstains here counts beside: the average jumps, so it
+        // has no slope along what parts them.
         if geom_brep::chart_singularity::one_stored_row(&row) {
+            abstained.extend(row.windows(2).flat_map(|w| {
+                let d = w[1] - w[0];
+                [d.x, d.y, d.z]
+            }));
             continue;
         }
         if !total.structure_positive() {
@@ -1215,6 +1222,12 @@ fn chord_length_parameters<T: SpanLocate>(
         if !geom_core::structure_ascends(params[j - 1], params[j]) {
             return Err(SkinError::NoParameterStep { section: j });
         }
+    }
+    // The ends are 0 and 1 whichever rows count.
+    for param in params.iter_mut().take(k - 1).skip(1) {
+        *param = abstained
+            .iter()
+            .fold(*param, |p, gap| p.slope_resting_on(*gap));
     }
     Ok(params)
 }
@@ -1322,7 +1335,7 @@ fn chord_length_parameters<T: SpanLocate>(
 /// [`SkinError::Structure`] — notably a non-positive interpolated
 /// weight, refused at the door because the convex-hull invariant every
 /// C9 bound stands on requires `w > 0`.
-pub fn skin<T: SpanLocate>(
+pub fn skin<T: Decide>(
     sections: &[NurbsCurve3<T>],
     v_degree: usize,
 ) -> Result<NurbsSurface<T>, SkinError> {
@@ -2290,9 +2303,7 @@ pub(crate) fn grid_rows<T: SpanLocate>(strips: &RimGrid<T>) -> Result<CurveGrid<
 /// reading it is still label-free; and a hole cannot move the outer
 /// walls, so a hole that is the outer loop scaled lofts to the outer
 /// surface scaled.
-fn strip_parameters<T: SpanLocate>(
-    strips: &[Vec<Vec<NurbsCurve3<T>>>],
-) -> Result<Vec<T>, SkinError> {
+fn strip_parameters<T: Decide>(strips: &[Vec<Vec<NurbsCurve3<T>>>]) -> Result<Vec<T>, SkinError> {
     let k = strips[0][0].len();
     chord_length_parameters(
         k,
@@ -2353,10 +2364,12 @@ fn skin_strips<T: SpanLocate>(
 /// C⁰ knot, at control column `columns[l][j][i]`, the stacking door's
 /// one reading of [`crease_columns`]) holds its section-`s` point the
 /// same way, so the two walls the loft cuts there each have a collapsed
-/// side. What is held is the point's value: at a dual each section's
-/// corner keeps its own tangent ([`kept_point`]), since the sections may
-/// hold one point here and not beside it, and the walls then move as the
-/// sections do.
+/// side. What is held is the point's value, which the door decided the
+/// sections share within its band: at a dual each section's corner keeps
+/// its own tangent ([`kept_point`]), since the sections may hold one point
+/// here and not beside it. The walls then move as the sections do at their
+/// v-parameters, which have no slope where such a row's points part
+/// ([`chord_length_parameters`]).
 ///
 /// # Errors
 ///
@@ -2417,7 +2430,7 @@ fn pin_strips<T: SpanLocate>(
 /// path sweep's station shares, structure, the same constants at every
 /// scalar) and otherwise [`loft_parameters`]' answer over the
 /// compatible strips.
-fn section_parameters<T: SpanLocate>(
+fn section_parameters<T: Decide>(
     strips: &RimGrid<T>,
     shares: Option<StationShares>,
 ) -> Result<Vec<T>, SkinError> {
@@ -2475,7 +2488,7 @@ fn stated_knots<T: SpanLocate>(
 ///
 /// [`skin_on`]'s past its parameter check, and [`pin_strips`]';
 /// [`compatible_strips`]' answer is the caller's to have taken.
-pub(crate) fn body_walls<T: SpanLocate>(
+pub(crate) fn body_walls<T: Decide>(
     (mut strips, held): (RimGrid<T>, SectionWeights),
     v_degree: usize,
     shares: Option<StationShares>,
