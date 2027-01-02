@@ -217,7 +217,7 @@ struct SnapshotWire {
     mint: crate::mint::Mint,
     #[serde(with = "strict::nodes")]
     nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram>>,
-    #[serde(deserialize_with = "strict::vars::deserialize")]
+    #[serde(with = "strict::vars")]
     vars: BTreeMap<VarId, vars::SavedVar>,
     #[serde(default, with = "strict::var_names")]
     var_names: BTreeMap<VarId, crate::doc::VarName>,
