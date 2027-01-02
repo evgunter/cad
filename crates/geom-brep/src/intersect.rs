@@ -2489,6 +2489,7 @@ pub fn cylinder_cylinder_section<T: Decide>(
             foot,
             normal,
             pivots,
+            beyond,
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
@@ -2496,6 +2497,7 @@ pub fn cylinder_cylinder_section<T: Decide>(
                 foot,
                 normal,
                 pivots,
+                beyond,
             };
             let [e1, e2] = pose.bisector_ellipses(cross)?.map(|e| e.curve);
             let nodes = pose.nodes();

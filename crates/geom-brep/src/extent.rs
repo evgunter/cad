@@ -627,6 +627,10 @@ pub(crate) struct CommonPerpendicular<T: Real> {
     pub(crate) foot: Point3<T>,
     /// The reach's pivot on each line ([`Reach::foot_on`]).
     pub(crate) pivots: [Point3<T>; 2],
+    /// How much farther the foot stands from the first pivot than the
+    /// consumed region does ([`Reach::lever_from`]), negative where it
+    /// stands no farther.
+    pub(crate) beyond: T,
     /// Its unit direction, `a₁ × a₂` normalized.
     pub(crate) normal: Vec3<T>,
     /// The lines' sine, `|a₁ × a₂|`.
@@ -2444,9 +2448,11 @@ impl<T: Real> Reach<T> {
         let gap = (l2.origin - l1.origin).dot(normal);
         let pivots = [l1, l2].map(|line| self.foot_on(line));
         let w = pivots[1] - pivots[0];
+        let along = w.cross(a2).dot(cross) / sin.powi(2);
         CommonPerpendicular {
-            foot: pivots[0] + a1 * (w.cross(a2).dot(cross) / sin.powi(2)),
+            foot: pivots[0] + a1 * along,
             pivots,
+            beyond: along.abs() - self.reach_from(pivots[0]),
             normal,
             sin,
             gap,

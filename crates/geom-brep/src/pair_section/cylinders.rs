@@ -322,6 +322,9 @@ pub enum CcStance<T: Real> {
         foot: Point3<T>,
         /// The reach's pivot on each axis ([`Reach::foot_on`]).
         pivots: [Point3<T>; 2],
+        /// How much farther `foot` stands from the first pivot than the
+        /// consumed region does, negative where it stands no farther.
+        beyond: T,
         /// `unit(a₁ × a₂)`.
         normal: Vec3<T>,
         /// `‖a₁ × a₂‖`.
@@ -520,6 +523,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
             crate::extent::CommonPerpendicular {
                 foot,
                 pivots,
+                beyond,
                 normal,
                 sin,
                 gap,
@@ -574,6 +578,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let stance = CcStance::Crossing {
             foot,
             pivots,
+            beyond,
             normal,
             sin,
             gap,
@@ -1029,6 +1034,9 @@ pub(crate) struct AxesCross<T: Real> {
     pub(crate) normal: Vec3<T>,
     /// The reach's pivot on each axis.
     pub(crate) pivots: [Point3<T>; 2],
+    /// How much farther the crossing stands from the first pivot than the
+    /// consumed region does, negative where it stands no farther.
+    pub(crate) beyond: T,
 }
 
 impl<T: Decide> CylinderCylinderPose<T> {
@@ -1044,15 +1052,18 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// turns `a₁ − a₂` toward `a₁ + a₂` by `u / φ`, and the long
     /// ellipse's plane must not tilt by that.
     ///
-    /// Each is held at the point of its arc it can state best. **The
-    /// short one**, no longer than `r·√2`, is held at a node, which it
-    /// passes through. **The long one**'s centre and nodes run off as the
-    /// axes near parallel, `d/φ` along them where they stand `d` apart at
-    /// the reach, so it is held level with the reach's pivot on the first
-    /// axis ([`TiltedSection::level_with`]), and its plane is read where
-    /// the pivots are: the axes are each other's mirror images in it, so
-    /// it halves the step across it from one axis to the other. The
-    /// crossing does not enter.
+    /// Each is held at the point of its arc it can state best. **A node**,
+    /// which both pass through, is the best where it stands near: its
+    /// anomaly is exact, so an enclosure of it does not widen the curve.
+    /// The short one, no longer than `r·√2`, is always held there, and
+    /// the long one where the axes cross within the consumed region's own
+    /// distance. **Past that** the long one's centre and nodes run off,
+    /// `d/φ` along axes that stand `d` apart at the reach, so it is held
+    /// level with the reach's pivot on the first axis
+    /// ([`TiltedSection::level_with`]), and its plane is read where the
+    /// pivots are: the axes are each other's mirror images in it, so it
+    /// halves the step across it from one axis to the other. The crossing
+    /// does not enter.
     pub(crate) fn bisector_ellipses(
         &self,
         cross: AxesCross<T>,
@@ -1064,12 +1075,14 @@ impl<T: Decide> CylinderCylinderPose<T> {
             .unwrap_or_else(|| unreachable!("the bisector pose is two round walls'"));
         let nodes = nodes_about(cross.foot, cross.normal, size.get());
         // Which is short, read at a place of the axes' cosine: near square
-        // the two are one size, and either serves at a node.
+        // the two are one size, and either serves at a node. So is how
+        // far the axes cross: either point is on the curve.
         let acute = a1
             .get()
             .dot(a2.get())
             .middle()
             .is_some_and(|cosine| cosine > 0.0);
+        let near = cross.beyond.middle().is_some_and(|beyond| beyond <= 0.0);
         // `c` is the first axis's sine to the plane: the half-angle's sine
         // or cosine, which the node pose decided apart from zero (the axes
         // meet off parallel). `node` is the one along the section's own
@@ -1081,7 +1094,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let mk = |across: [(UnitVec3<T>, T); 2], node: Point3<T>, short: bool| {
             let [(n, c), (other, level)] = across;
             let section = TiltedSection::at_tilt(n, a1, c, size)?;
-            let (curve, node) = if short {
+            let (curve, node) = if short || near {
                 (section.through_minor(node)?, T::zero())
             } else {
                 // From the first pivot along `n` to the second axis: the
@@ -1331,6 +1344,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
         CcStance::Crossing {
             foot,
             pivots,
+            beyond,
             normal,
             gap,
             strips,
@@ -1368,6 +1382,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                         foot,
                         normal,
                         pivots,
+                        beyond,
                     })?;
                     let (bisector, ends) = bisector_nodes(
                         &pose,

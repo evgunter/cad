@@ -1,7 +1,7 @@
 ---
 id: an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval
 kind: issue
-title: At Interval a cylinder section held on its arc carries its principal frame's enclosure into its anchor and the parameters read from it
+title: At Interval a section held on its arc, a plane's or two equal cylinders', carries its frame's enclosure into its anchor and its anomaly
 status: open
 opened: 2026-12-13
 priority: P2
@@ -159,3 +159,35 @@ and the section face refuse `Uncertified { shared: Edge(15v1), arm: Departure
 and the other three poses pass that arc and refuse across the cap's straight
 chord. That the width is the arc-held parameter's is a guess from the pose and
 the ε, and is not traced.
+
+## The second mint, and what PR 11604 narrowed (2027-01-02)
+
+Two equal cylinders' ellipses are held on their arcs since PR 11604. Each
+is held at a node wherever the axes cross within the consumed region's own
+distance, and the short one always. A node's anomaly is exact, so those are
+not under this row: over 240 poses of two crossing rods at each of ε 1e-9,
+1e-10, 1e-11 and 1.37e-12, none is lost against the centre-held mint. The
+long one, where the axes cross farther out, is held level with the reach's
+pivot (`TiltedSection::level_with`) and is under this row.
+
+**The tilt's sine was the widest part, and no longer reads the frame.**
+`level_with` divides by `ŵ·n`. Formed from the frame it was `2.4e-9` wide
+where the normal is `3.6e-10` and the axis `7e-12` (two unit rods at 0.1
+rad, input boxes `1e-12`). It is now `|a × n|`, read off the two directions.
+This is the plane's section too, whose tables above are from before and were
+not taken again.
+
+Widest coordinate of a member of the long ellipse, point inputs, ε 1e-9:
+
+| angle, rad | centre-held, before PR 11604 | level, sine off the frame | as now, each flank |
+|---|---|---|---|
+| 1 (at a node) | 1.2e-13 | 2.6e-13 | 1.3e-13, 1.3e-13 |
+| 1e-1 | 1.4e-12 | 3.5e-12 | 1.3e-12, 7.9e-13 |
+| 1e-2 | 7.4e-11 | 2.3e-10 | 6.0e-11, 2.8e-11 |
+| 1e-4 | 6.6e-7 | 2.2e-6 | 5.2e-7, 2.3e-7 |
+| 1e-6 | 6.6e-3 | 2.2e-2 | 5.2e-3, 2.3e-3 |
+
+What is left in the level one is its anomaly: a box, where a centre's or a
+node's is exact. For a plane's section there is no node to hold, and a
+vertex near the reach is the candidate (the elliptic wall's section takes
+one past thirty degrees, `crates/geom-brep/src/elliptic_wall.rs`).
