@@ -1366,8 +1366,9 @@ mod driven {
         assert!((radius - 0.002).abs() < 1.0e-12, "{radius}");
         swept_by_presses(&mut d, "Add circle loop");
         assert!(
-            d.dump()
-                .contains("the arc of leg 2 bends too tightly for the section: the section reaches"),
+            d.dump().contains(
+                "the arc of leg 2 bends too tightly for the section: the section reaches"
+            ),
             "{}",
             d.dump()
         );
