@@ -186,6 +186,7 @@ impl<T: Decide> Body<T> {
             mut specs,
             anew,
             bands,
+            keeping,
         }) = self.one_record_plan(token, tol)?
         else {
             return Ok(());
@@ -196,7 +197,10 @@ impl<T: Decide> Body<T> {
             charts,
             &Redescription::keeping_curves(specs),
             bands,
-            &[],
+            Unlisted {
+                keeping: &keeping,
+                withheld: &[],
+            },
             tol,
         )
         .map(drop)
@@ -229,6 +233,7 @@ impl<T: Decide> Body<T> {
             specs,
             anew,
             bands,
+            keeping,
         }) = self.one_record_plan(token, tol)?
         else {
             return Ok(crate::one_record::Withheld::default());
@@ -247,7 +252,10 @@ impl<T: Decide> Body<T> {
             charts,
             &Redescription::keeping_curves(specs),
             bands,
-            &edges,
+            Unlisted {
+                keeping: &keeping,
+                withheld: &edges,
+            },
             tol,
         )?;
         let released: Vec<CurveKey> = edges
@@ -385,7 +393,9 @@ impl<T: Decide> Body<T> {
             .flat_map(|&f| self.run_edges(&self.proven_face(f).half_edges()))
             .collect();
         let kept_is_spline = matches!(self.get_surface(kept), Ok(Surface::Nurbs(_)));
+        let is_spline = |k| (self.get_surface(k)).is_ok_and(|s| s.spline_chart().is_some());
         let mut anew = Vec::new();
+        let mut keeping = Vec::new();
         boundary.sort_unstable();
         boundary.dedup();
         for edge in boundary {
@@ -417,6 +427,28 @@ impl<T: Decide> Body<T> {
             if !collapsed && !unvouched(fp, sp) && !unvouched(fm, sm) {
                 continue;
             }
+            // An edge that states its image on a spline chart that stays is
+            // described there already, and no certifier reads a pair of a
+            // curved chart and a spline by what lies on both: it keeps the
+            // image, and the door reads it against the kept chart.
+            let stays = [(fp, sp), (fm, sm)]
+                .into_iter()
+                .find(|(f, _)| !on_kept.contains(f));
+            if let (
+                Some((_, stays)),
+                EdgeDescriptionSpec::Chart {
+                    surface,
+                    image: Some(_),
+                    ..
+                },
+            ) = (stays, &held)
+                && *surface == stays
+                && !is_spline(kept)
+                && is_spline(stays)
+            {
+                keeping.push(edge);
+                continue;
+            }
             // A description naming a record the move leaves names the kept
             // one instead, intrinsic forms kept intrinsic; one naming
             // neither rests where its sides' keys say, and so does a chart's
@@ -442,6 +474,7 @@ impl<T: Decide> Body<T> {
             specs,
             anew,
             bands,
+            keeping,
         }))
     }
 
@@ -643,7 +676,7 @@ impl<T: Decide> Body<T> {
             charts,
             redescriptions,
             Vec::new(),
-            &[],
+            Unlisted::NONE,
             tol,
         )
     }
@@ -677,7 +710,7 @@ impl<T: Decide> Body<T> {
             charts,
             &listed,
             Vec::new(),
-            &[],
+            Unlisted::NONE,
             tol,
         )
     }
@@ -686,17 +719,15 @@ impl<T: Decide> Body<T> {
     /// specs as `origin`'s. `restated` are surfaces the body keeps under
     /// their keys in another statement, on the same fit
     /// ([`Self::restated_bands`]): each spec is certified on them, and they
-    /// are written with the faces. The edges of `withheld` are unlisted, and
-    /// are neither refused as stranded nor asked for a vouch: the caller
-    /// takes their curves off the body next
-    /// ([`Body::one_record_before_surgery`]).
+    /// are written with the faces. `unlisted` says what the door does with
+    /// the edges that it is not handed a re-description of.
     fn set_face_surfaces_certifying(
         &mut self,
         origin: crate::policy_lane::Origin,
         charts: Vec<Rechart<T>>,
         redescriptions: &[(EdgeKey, Redescription<T>)],
         restated: Vec<(SurfaceKey, SurfaceSlot<T>)>,
-        withheld: &[EdgeKey],
+        unlisted: Unlisted<'_>,
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -782,7 +813,7 @@ impl<T: Decide> Body<T> {
         let undescribed: Vec<EdgeKey> = self
             .stranded(&faces)
             .into_iter()
-            .filter(|&e| !written.holds(e) && !withheld.contains(&e))
+            .filter(|&e| !written.holds(e) && !unlisted.withheld.contains(&e))
             .collect();
         if !undescribed.is_empty() {
             return Err(EulerOpError::RechartUndescribed {
@@ -797,10 +828,11 @@ impl<T: Decide> Body<T> {
             band,
             charts: &charts,
             written: &written,
+            keeping: unlisted.keeping,
         };
         for m in faces.iter().filter(|m| !m.on_parent_chart) {
             let mut edges = self.run_edges(&self.proven_face(m.face).half_edges());
-            edges.retain(|e| !withheld.contains(e));
+            edges.retain(|e| !unlisted.withheld.contains(e));
             let unvouched = self.unvouched(edges, moved, |f| f == m.face, &reading)?;
             if !unvouched.is_empty() && !refusals_lifted() {
                 return Err(EulerOpError::RechartUnvouched {
@@ -1018,7 +1050,9 @@ impl<T: Decide> Body<T> {
     /// [`EulerOpError::RechartBoundaryEscalated`] on the first that is
     /// not on it. Onto a curved chart no residual is read (a curved
     /// chart's containment is
-    /// `work/restfront/validate-tier3-curved-boundary-containment`'s),
+    /// `work/restfront/validate-tier3-curved-boundary-containment`'s)
+    /// but of the edges that an act has read whole against it
+    /// ([`Unlisted::keeping`]),
     /// and a [`Reading::Keys`] door has no band: such an edge is
     /// returned, since neither reading vouches for it.
     ///
@@ -1053,21 +1087,26 @@ impl<T: Decide> Body<T> {
                 if !asked(face) || self.slot_is_pending(sides.after[side]) {
                     continue;
                 }
-                let plane = match reading {
+                let chart = match reading {
                     Reading::Residuals {
-                        door, band, charts, ..
+                        door,
+                        band,
+                        charts,
+                        keeping,
+                        ..
                     } => match self.slot_surface(charts, sides.after[side]) {
                         Ok(surface @ Surface::Plane { .. }) => Some((*door, surface, *band)),
+                        Ok(surface) if keeping.contains(&edge) => Some((*door, surface, *band)),
                         _ => None,
                     },
                     Reading::Keys => None,
                 };
-                let Some((door, plane, band)) = plane else {
+                let Some((door, chart, band)) = chart else {
                     out.push(edge);
                     break;
                 };
                 // question-mark: not-a-search — unvouched reads every edge.
-                self.edge_on_plane(door, edge, curve, (face, side), (plane, band))?;
+                self.edge_on_chart(door, edge, curve, (face, side), (chart, band))?;
             }
         }
         Ok(out)
@@ -1085,20 +1124,20 @@ impl<T: Decide> Body<T> {
         }
     }
 
-    /// Whether `edge`, described by `curve`, lies on `plane` under
+    /// Whether `edge`, described by `curve`, lies on `chart` under
     /// `band`: its ends, in the order its half on `face` (`side` 0 for
     /// `he_plus`) runs them, then its interior certification samples
     /// ([`edge_sample_residuals`]) — tier 3's planar residual checks,
     /// asked of `face`'s boundary before it moves. Pure.
-    fn edge_on_plane(
+    fn edge_on_chart(
         &self,
         door: RechartDoor,
         edge: EdgeKey,
         curve: &EdgeCurve<T>,
         (face, side): (FaceKey, usize),
-        (plane, band): (&Surface<T>, Band),
+        (chart, band): (&Surface<T>, Band),
     ) -> Result<(), EulerOpError> {
-        let on_plane = |residual: T, on: EntityId| match decide(
+        let on_chart = |residual: T, on: EntityId| match decide(
             AttachRead::RechartBoundary,
             Margin::of(residual),
             band,
@@ -1119,13 +1158,13 @@ impl<T: Decide> Body<T> {
             ends.reverse();
         }
         for (vertex, point) in ends {
-            on_plane(
-                geom_brep::implicit_residual(plane, point),
+            on_chart(
+                geom_brep::implicit_residual(chart, point),
                 EntityId::Vertex(vertex),
             )?;
         }
-        for residual in edge_sample_residuals(curve, plane, 1..(geom_brep::CERT_SAMPLES - 1)) {
-            on_plane(residual, EntityId::Edge(edge))?;
+        for residual in edge_sample_residuals(curve, chart, 1..(geom_brep::CERT_SAMPLES - 1)) {
+            on_chart(residual, EntityId::Edge(edge))?;
         }
         Ok(())
     }
@@ -1373,6 +1412,7 @@ impl<T: Decide> Body<T> {
                 band: band()?,
                 charts: &[],
                 written: &written,
+                keeping: &[],
             };
             let unvouched = self
                 .unvouched(edges.iter().copied(), moved, |_| true, &reading)
@@ -2278,14 +2318,16 @@ fn refusals_lifted() -> bool {
 enum Reading<'a, T: Real> {
     /// By the keys the boundary's descriptions name: a door with no band.
     Keys,
-    /// By key, and where no key vouches, by residual against a plane
-    /// under `band`: [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing), with the
+    /// By key, and where no key vouches, by residual against a plane,
+    /// or against any chart for an edge of `keeping`, under `band`: [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing), with the
     /// charts it moves faces onto and the re-descriptions it writes.
     Residuals {
         door: RechartDoor,
         band: Band,
         charts: &'a [Rechart<T>],
         written: &'a Written<T>,
+        /// [`Unlisted::keeping`].
+        keeping: &'a [EdgeKey],
     },
 }
 
@@ -2382,6 +2424,32 @@ struct OneRecordPlan<T: Real> {
     /// The bands whose support moves, restated
     /// ([`Body::restated_bands`]).
     bands: Vec<(SurfaceKey, SurfaceSlot<T>)>,
+    /// The edges that keep their description ([`Unlisted::keeping`]).
+    keeping: Vec<EdgeKey>,
+}
+
+/// What the describing door does with edges of the moved faces that it is
+/// handed no re-description of.
+#[derive(Clone, Copy)]
+struct Unlisted<'a> {
+    /// **The edges that keep their image on the spline chart beside them**,
+    /// which does not move, as their faces move onto a curved chart. The
+    /// class reading read each whole against that chart
+    /// ([`crate::one_record`]'s `worst_cell`), and the door reads its
+    /// residuals there as it reads an edge's on a plane.
+    keeping: &'a [EdgeKey],
+    /// The edges that are neither refused as stranded nor asked for a vouch:
+    /// the caller takes their curves off the body next
+    /// ([`Body::one_record_before_surgery`]).
+    withheld: &'a [EdgeKey],
+}
+
+impl Unlisted<'_> {
+    /// No such edge.
+    const NONE: Self = Self {
+        keeping: &[],
+        withheld: &[],
+    };
 }
 
 /// `at_rest`, which describes an edge in the kept record's chart, stating

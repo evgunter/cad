@@ -255,13 +255,15 @@ fn a_square_wire_spring_keeps_a_face_to_its_axis() {
     for (at, radius) in [(2, 5_500), (4, 4_500)] {
         let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
         let held = stands(&ev, s.screw, &wall);
-        assert_eq!(held.len(), 2, "one place at each end: {held:?}");
         assert!(
             held.iter().all(|&(r, _)| r == radius),
             "step {at}'s wall is at {radius} all the way: {held:?}"
         );
         let heights: BTreeSet<i64> = held.iter().map(|&(_, y)| y).collect();
-        assert_eq!(heights, BTreeSet::from([0, 2_500]), "from end to end");
+        // Each corner is on a side along the axis, so its edge is cut 0.451
+        // of a turn up and every half turn on.
+        let want = BTreeSet::from([0, 902, 1_902, 2_500]);
+        assert_eq!(heights, want, "from end to end");
     }
 }
 
@@ -673,12 +675,15 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
         )
     };
     let (a, b) = (4_500, 5_500);
+    let spin = SlotId::AxisLine(LineMove::Spin);
+    let half_turn =
+        Formula::literal_with_unit(PI, editor_core::Dimension::Angle, quantity::PI.def()).unwrap();
     for (slot, value, top) in [
         (None, len(0.0), 6_000),
         (Some(SlotId::Climb), len(3.0 * P), 9_000),
         (Some(SlotId::Climb), len(-2.0 * P), 6_000),
         // The axis turned round, so the wire climbs down the sketch.
-        (Some(SlotId::AxisLine(LineMove::Spin)), ang(PI), -6_000),
+        (Some(spin), half_turn.clone(), -6_000),
         (Some(SlotId::Turns), scl(20.0), 40_000),
     ] {
         let doc = slot.map_or_else(|| s.doc.clone(), |slot| set(&s.doc, s.screw, slot, value));
@@ -721,6 +726,19 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
             assert_eq!(found, BTreeSet::from([height]), "{slot:?}: {end:?}");
         }
     }
+
+    // Pi in radians is a number beside the half turn, so no side runs along
+    // that axis and no edge is in half turns: every other name stays.
+    let near = names(&eval(&set(&s.doc, s.screw, spin, ang(PI))), s.screw);
+    let whole = |name: &&StableName| {
+        !matches!(
+            name.path[..],
+            [_, RoleSeg::SubArc(_) | RoleSeg::SubArcJoint(_)]
+        )
+    };
+    let kept: BTreeSet<_> = held.iter().filter(whole).cloned().collect();
+    assert!(kept.is_subset(&near), "{near:?}");
+    assert_eq!(near.len(), kept.len() + 4, "and each corner's edge, whole");
 }
 
 /// **A rod's walls are named by its outline's legs, one a leg however many

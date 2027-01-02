@@ -65,7 +65,11 @@ fn cylinders(swept: &ScrewSwept<f64>) -> Vec<Option<(f64, bool)>> {
         .collect()
 }
 
-/// `thread` and a bar of its crest's own radius on its end, as one body.
+/// `thread` and a bar of its crest's or its root's own radius on its end, as
+/// one body, which holds `held`, with either one first: the two answer alike.
+///
+/// *Red where* the one cylinder that the joined faces go on is the bar's, and
+/// the edges between the crest and its flanks are described again on it.
 ///
 /// `None` at a tolerance of 1e-7 and looser, where it refuses: the flanks are
 /// fits, and each is off its screw by more than such a tolerance beside the
@@ -76,22 +80,37 @@ fn shanked(
     what: &str,
     thread: &AtRestBody<f64>,
     shank: &AtRestBody<f64>,
+    held: f64,
 ) -> Option<BooleanBody<f64>> {
-    let join = || topo::union(thread, shank, tol());
-    if tol().eps() < 1.0e-7 {
-        return Some(made(what, join));
-    }
-    match join() {
-        Err(BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. })
-            if matches!(
+    let joined = |[a, b]: [&AtRestBody<f64>; 2]| {
+        let join = || topo::union(a, b, tol());
+        if tol().eps() < 1.0e-7 {
+            return Some(made(what, join));
+        }
+        match join() {
+            Err(
+                BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. },
+            ) if matches!(
                 asked.decision(),
                 BooleanDecision::ScrewStand | BooleanDecision::PierceCurvature
             ) =>
-        {
-            None
+            {
+                None
+            }
+            other => panic!("{what}: {other:?}"),
         }
-        other => panic!("{what}: {other:?}"),
+    };
+    let [one, other] = [[thread, shank], [shank, thread]].map(joined);
+    match (&one, &other) {
+        (Some(a), Some(b)) => {
+            let cells = |b: &BooleanBody<f64>| (b.body.faces().count(), b.body.edges().count());
+            assert_eq!(cells(a), cells(b), "{what}: the bar first");
+            holds_walls(&format!("{what}: the bar first"), b, held, 2);
+        }
+        (None, None) => {}
+        _ => panic!("{what}: one order joins, and the other refuses"),
     }
+    one
 }
 
 /// **A bolt**: a thread, a shank of the crest's own radius on its end, and a
@@ -103,16 +122,21 @@ fn bolted(what: &str, size: Size, pose: &Pose, (slide, hand): (f64, f64), turns:
     let (len, crest) = (turns * size.pitch, size.crest);
     let (foot, top) = (len + 0.7 * crest, len + 1.1 * crest);
     let shank = pose.bar(crest, (len, foot));
-    let Some(shanked) = shanked(what, &thread, &shank) else {
+    let held = turns * size.within(crest) + bar_volume(crest, foot - len);
+    let Some(shanked) = shanked(what, &thread, &shank, held) else {
         return;
     };
-    let held = turns * size.within(crest) + bar_volume(crest, foot - len);
     stands_walls(&format!("{what}: shank"), &shanked, held, 2);
 
     let head = pose.bar(1.6 * crest, (foot, top));
-    let bolt = made(what, || topo::union(&shanked.body, &head, tol()));
     let held = held + bar_volume(1.6 * crest, top - foot);
-    stands_walls(&format!("{what}: head"), &bolt, held, 2);
+    for (what, [a, b]) in [
+        (format!("{what}: head"), [&shanked.body, &head]),
+        (format!("{what}: head first"), [&head, &shanked.body]),
+    ] {
+        let bolt = made(&what, || topo::union(a, b, tol()));
+        stands_walls(&what, &bolt, held, 2);
+    }
 }
 
 #[test]
@@ -123,6 +147,27 @@ fn a_shank_as_wide_as_the_crest_and_a_head_make_a_bolt() {
             (Pose::leaning(), (0.7, -1.0), 1.6),
         ] {
             bolted(&format!("M{d} x {p}"), Size::of(d, p), &pose, start, turns);
+        }
+    }
+}
+
+/// **A neck as wide as the root, and a shank at the thread's other end**: each
+/// lies on the one cylinder with the crest or the root that it meets.
+#[test]
+fn a_neck_as_wide_as_the_root_and_a_shank_below() {
+    let (turns, more, low) = (1.3, 2.0e-3, R - DEPTH);
+    let len = turns * P;
+    for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
+        let thread = M6.thread(&pose, (0.1, hand), turns);
+        for radius in [low, R] {
+            for ends in [(len, len + more), (-more, 0.0)] {
+                let what = format!("{hand}: {radius} at {ends:?}");
+                let held = turns * M6.within(R) + bar_volume(radius, more);
+                let Some(joined) = shanked(&what, &thread, &pose.bar(radius, ends), held) else {
+                    continue;
+                };
+                stands_walls(&what, &joined, held, 2);
+            }
         }
     }
 }
@@ -150,10 +195,10 @@ fn a_bolt_of_twenty_turns() {
     let thread = M6.thread(&pose, (0.3, 1.0), turns);
     let (len, more) = (turns * P, 2.0e-3);
     let shank = pose.bar(R, (len, len + more));
-    let Some(bolt) = shanked("long", &thread, &shank) else {
+    let want = turns * M6.within(R) + bar_volume(R, more);
+    let Some(bolt) = shanked("long", &thread, &shank, want) else {
         return;
     };
-    let want = turns * M6.within(R) + bar_volume(R, more);
     holds_walls("long", &bolt, want, 2);
 }
 
