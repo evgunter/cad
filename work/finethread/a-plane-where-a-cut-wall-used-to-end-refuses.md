@@ -2,7 +2,8 @@
 id: a-plane-where-a-cut-wall-used-to-end-refuses
 kind: issue
 title: A plane near the height where a cut thread used to end refuses, though the wall there is gone
-status: open
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P2
 cost: M
@@ -30,3 +31,11 @@ face keeps.
 The block above takes nothing and says so, with no report of a general
 route, and a plane within the band of the height where the face itself ends
 still refuses.
+
+## Closed
+
+A face's region takes its heights from its own boundary
+(`geom_brep::screw_stand::screw_cover`), so the gate, the sweep and the section
+walk part the block from what is left of the wall, whatever the surfaces' own
+reading says (`crates/sweep/tests/a_part_beside_a_thread.rs`,
+`a_block_where_a_cut_thread_used_to_end_takes_nothing`).

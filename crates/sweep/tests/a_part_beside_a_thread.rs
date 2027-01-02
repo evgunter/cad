@@ -148,6 +148,28 @@ fn a_block_where_a_cut_thread_used_to_end_takes_nothing() {
     }
 }
 
+/// A thread and a tapped plate, each cut in two by a slab through its middle,
+/// are checked whole. *Red where* two walls about one axis are not read along
+/// it, by the heights that each piece keeps.
+#[test]
+fn a_thread_and_its_hole_cut_in_two_are_checked_whole() {
+    for ((what, pose), turns) in poses().into_iter().zip([3.0, 1.0]) {
+        let high = turns * P;
+        let wide = (-6.0 * MM, 6.0 * MM);
+        let slab = pose.block(wide, wide, (0.4 * high, 0.6 * high));
+        let in_two = |body: &AtRestBody<f64>, whole: f64| {
+            let cut = made(what, || topo::subtract(body, &slab, tol()));
+            stands_walls(what, &cut, 0.8 * whole, 8);
+        };
+        let thread = pose.thread(START, (0.0, high));
+        in_two(&thread, turns * m6_climb());
+        let tap = pose.thread(START, (-0.6 * P, high + 0.6 * P));
+        let plate = pose.plate((0.0, high));
+        let plate = made(what, || topo::subtract(&plate, &tap, tol()));
+        in_two(&plate.body, 1.0e-4 * high - turns * m6_climb());
+    }
+}
+
 /// Two threads that lean past each other, 0.1 mm apart where they are nearest,
 /// take nothing off each other. *Red where* two walls are not read along the
 /// normal of their two axes: about either axis alone, the other wall comes
@@ -172,9 +194,9 @@ fn a_thread_that_leans_past_another_is_clear_of_it() {
     }
 }
 
-/// A round face beside the thread, in its box: a ball's dimple, a countersink
-/// and a round groove, each 0.3 mm or more off it. *Red where* a wall is read
-/// against one by its box.
+/// A countersink 0.3 mm beside the tap, and a ball 0.1 mm beside a thread that
+/// takes nothing off it. *Red where* the scan of what a ball may reach takes
+/// every fitted wall for one that it may.
 #[test]
 fn a_round_face_in_the_corner_of_a_threads_box_is_cut_beside() {
     let (what, pose) = ("leaning", Pose::leaning());
@@ -194,6 +216,11 @@ fn a_round_face_in_the_corner_of_a_threads_box_is_cut_beside() {
     let tap = pose.thread(START, over);
     let cut = made(what, || topo::subtract(&sunk.body, &tap, tol()));
     stands_walls(what, &cut, 4.0 * a * a * P - gone - m6_climb(), 4);
+    let thread = pose.thread(START, (0.0, P));
+    let (size, off) = (2.0 * MM, (R + 2.1 * MM) * 0.5_f64.sqrt());
+    let beside = ball(pose.aside((off, off)).o + pose.w * (0.5 * P), size);
+    let left = made(what, || topo::subtract(&thread, &beside, tol()));
+    stands_walls(what, &left, m6_climb(), 4);
 }
 
 /// A square post inside a tapped hole, clear of its root. *Red where* a wall

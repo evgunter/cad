@@ -2,7 +2,8 @@
 id: a-tapped-plate-cut-in-two-is-not-checked-whole
 kind: issue
 title: A threaded part cut into two pieces refuses the census: no curved face of one piece is parted from the other's
-status: open
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P2
 cost: M
@@ -40,3 +41,13 @@ should be asked here too.
 
 The census passes a tapped plate and a thread cut in two, at one turn and at
 three, with no report of a general route.
+
+## Closed
+
+Each piece's walls are covered over the heights of their own rims
+(`geom_brep::screw_stand::screw_cover`), and two faces with an axis each are
+read along it (`census::depth_gap::across`), so the census parts the pieces. At
+one turn and at two, upright and leaning, a thread and a tapped plate cut in
+two pass in about a second in a debug build, and so they do at three
+(`crates/sweep/tests/a_part_beside_a_thread.rs`,
+`a_thread_and_its_hole_cut_in_two_are_checked_whole`).

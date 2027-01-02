@@ -575,7 +575,8 @@ fn off_all<T: Decide>(distances: impl Iterator<Item = T> + Clone, band: Band) ->
 /// - every pair of sites the two covers are measured about
 ///   ([`Cover::about`]), one from each face, proposes the line between
 ///   them: the offset of each axis's origin off the other's (for
-///   parallel axes, the line of centres) and the two axes' common normal;
+///   parallel axes, the line of centres), the two axes' common normal, and
+///   each axis itself, along which two walls about one axis stand apart;
 ///   the offset of a centre off an axis; the offset between two centres. A
 ///   torus's core proposes nothing. A face with no site and no straight edge, which
 ///   nothing else aims at (the flat end of a thread, a flat with a spline
@@ -587,7 +588,7 @@ fn off_all<T: Decide>(distances: impl Iterator<Item = T> + Clone, band: Band) ->
 /// lies inside the ruling; a screw's wall has an axis and no ruling.
 ///
 /// That is at most one direction per arc of the two boundaries, and
-/// three per pair of cover sites. As [`toward`]'s, they only propose, and
+/// five per pair of cover sites. As [`toward`]'s, they only propose, and
 /// an offset the band cannot read as a unit proposes nothing.
 pub(super) fn across<T: Decide>(
     ra: &Read<T>,
@@ -614,7 +615,8 @@ pub(super) fn across<T: Decide>(
             // The sine between the two, as a length over the distance of
             // their origins.
             let square = a.get().cross(b.get()) * (p - o).norm();
-            vec![off(p, o, a.get()), off(o, p, b.get()), unit(square)]
+            let lines = [off(p, o, a.get()), off(o, p, b.get()), unit(square)];
+            lines.into_iter().chain([Some(a), Some(b)]).collect()
         }
         (Around::Line(geom::Line { origin, dir: axis }), Around::Point(center))
         | (Around::Point(center), Around::Line(geom::Line { origin, dir: axis })) => {
@@ -1501,7 +1503,8 @@ mod tests {
     /// the chord's normal in the conic's plane; an ellipse arc's is
     /// perpendicular to its chord, not its conjugate diameter; a closed
     /// rim and two coincident centres propose nothing; two parallel axes,
-    /// their origins staggered along them, propose the line of centres.
+    /// their origins staggered along them, propose the line of centres and
+    /// themselves.
     /// Red where the chord direction is read from the centre to the
     /// chord's midpoint, or the offset off an axis is not projected off
     /// it.
@@ -1558,9 +1561,9 @@ mod tests {
             &wall(p(0.0, 0.0, 0.0), geom_core::UnitVec3::along(y)),
             &wall(p(1.0, 0.7, 1.0), geom_core::UnitVec3::along(y * 2.0)),
         );
-        assert_eq!(parallel.len(), 2, "two offsets");
+        assert_eq!(parallel.len(), 4, "two offsets and two axes");
         assert!(
-            parallel
+            parallel[..2]
                 .iter()
                 .all(|d| d.cross(v(1.0, 0.0, 1.0)).norm() < 1e-12),
             "the line of centres, off the axes: {parallel:?}"

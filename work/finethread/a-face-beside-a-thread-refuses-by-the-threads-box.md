@@ -2,7 +2,8 @@
 id: a-face-beside-a-thread-refuses-by-the-threads-box
 kind: issue
 title: A flat face that stands clear of a thread, but inside the corner of its box, refuses the cut
-status: dispatched
+status: closed
+closed: 2027-01-02
 opened: 2026-12-24
 priority: P1
 cost: M
@@ -29,3 +30,11 @@ where its boundary and the foot of the axis on it do.
 ## Done when
 
 The step above cuts, and holds its exact volume with no general route.
+
+## Closed
+
+A wall's region is now what lies between the two cylinders about its axis that
+hold it, over the heights of its boundary (`geom_brep::screw_stand::screw_cover`,
+in `topo::cover::face_cover`), and the gate, the sweep and the section walk read a
+pair by it. The step cuts and holds its volume
+(`crates/sweep/tests/a_part_beside_a_thread.rs`).
