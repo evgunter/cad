@@ -13936,6 +13936,8 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod edge_records;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;

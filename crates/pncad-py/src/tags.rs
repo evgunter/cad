@@ -148,6 +148,7 @@ use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     ScrewSweepError, SegmentError, SkinError, TubeError,
 };
+use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, DraftError, EntityId,
@@ -288,6 +289,7 @@ pub fn recorded_program_error_tag(err: &RecordedProgramError) -> &'static str {
         RecordedProgramError::Literal(inner) => expr_dimension_error_tag(inner),
         RecordedProgramError::SubdivisionCount(_) => "subdivision_count",
         RecordedProgramError::CarrierInChain => "carrier_in_chain",
+        RecordedProgramError::NoStepForVerb(_) => "no_step_for_verb",
         RecordedProgramError::NotationOffProgram { .. } => "notation_off_program",
         RecordedProgramError::NotationBeforeAnyStep { .. } => "notation_before_any_step",
     }
@@ -4061,6 +4063,17 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
+    }
+}
+
+/// The stable tag for a refused tolerance variable
+/// (`ToleranceError.variant`).
+pub fn tolerance_env_error_tag(err: &ToleranceEnvError) -> &'static str {
+    match err.kind {
+        ToleranceEnvErrorKind::Unparsable => "unparsable",
+        ToleranceEnvErrorKind::Invalid { .. } => "invalid",
+        ToleranceEnvErrorKind::BelowFloor { .. } => "below_floor",
+        ToleranceEnvErrorKind::NoHeadroom { .. } => "no_headroom",
     }
 }
 
