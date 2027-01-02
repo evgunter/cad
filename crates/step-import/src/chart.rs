@@ -29,6 +29,11 @@
 //!   (shoelace) area supplies the independent orientation signal, and
 //!   the outer ring's sign must OPPOSE every inner ring's — a genuine
 //!   hole reverses. Both signals must agree.
+//! - Where a cone's chart leaves the question open, since a bound runs
+//!   through the apex, which has no azimuth, or so near it that the
+//!   azimuth turns faster than the bound is sampled, the same rule is
+//!   read on the nappe seen along its axis ([`outer_along_the_axis`]),
+//!   where the apex is a point like any other.
 //! - A ring that winds a periodic chart has no polygon to contain
 //!   anything. What such a ring bounds is the face reader's to say
 //!   (`entities`' curved-face arm), which reads its winding here.
@@ -492,6 +497,78 @@ pub(crate) fn clear_azimuth(
             file.apart_in_band(Reading::SeamClearance, gap),
         )),
     }
+}
+
+/// **Which of `rings` is the outer bound of a cone's face, read on the
+/// cone seen along its axis**, in the plane across it at the apex. One
+/// nappe, its apex with it, stands over that plane one point to a point,
+/// so a bound holds there what it holds on the cone, and no length is
+/// greater there than on it. The face is on one nappe and ends, so it is
+/// what its outer bound holds.
+///
+/// A rim is an arc there, which the chart has straight, so a ring close by
+/// one is read only as well as the rim is sampled. `rings` are best finer
+/// than [`infer_outer`]'s, and are asked second.
+///
+/// # Errors
+///
+/// [`infer_outer`]'s in that plane; [`OuternessRefusal::NotOnChart`] for a
+/// sample off the cone or a ring on both nappes, and for a surface that is
+/// no cone; [`OuternessRefusal::NoUniqueOuter`] for rings on different
+/// nappes; and [`OuternessRefusal::SeamDependent`] for one that goes round
+/// the axis, or may, inside another: the two are a band's rims.
+pub(crate) fn outer_along_the_axis(
+    surface: &Surface<f64>,
+    rings: &[Vec<Point3<f64>>],
+    file: FileBand,
+) -> Result<usize, OuternessRefusal> {
+    let Surface::Cone(cone) = surface else {
+        return Err(OuternessRefusal::NotOnChart);
+    };
+    let band = file.band();
+    let (apex, axis) = (cone.apex(), cone.axis());
+    let mut nappe = None;
+    let mut seen = Vec::with_capacity(rings.len());
+    for ring in rings {
+        let mut side = None;
+        let mut flat = Vec::with_capacity(ring.len());
+        for &p in ring {
+            let read = surface.chart_point(p, band);
+            let read = read.map_err(|_| OuternessRefusal::NotOnChart)?;
+            let up = (p - apex).dot(axis);
+            if !read.singular && *side.get_or_insert(up > 0.0) != (up > 0.0) {
+                return Err(OuternessRefusal::NotOnChart);
+            }
+            flat.push(p - axis * up);
+        }
+        if let Some(side) = side
+            && *nappe.get_or_insert(side) != side
+        {
+            return Err(OuternessRefusal::NoUniqueOuter);
+        }
+        seen.push(flat);
+    }
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(apex, axis, cone.u_ref()),
+    };
+    let outer = infer_outer(&plane, &seen, file)?;
+    let winds = |i: usize| match image(surface, &rings[i], band) {
+        Ok(image) => image.winding != (0, 0),
+        Err(_) => may_wind(&plane, &seen[i], band),
+    };
+    if (0..rings.len()).any(|i| i != outer && winds(i)) {
+        return Err(OuternessRefusal::SeamDependent);
+    }
+    Ok(outer)
+}
+
+/// Whether the cone's ring `seen` along its axis
+/// ([`outer_along_the_axis`]) may go round that axis: it holds the apex, or stands nearer it than it was sampled.
+fn may_wind(plane: &Surface<f64>, seen: &[Point3<f64>], band: Band) -> bool {
+    image(plane, seen, band).is_ok_and(|Image { poly, .. }| {
+        let apex = Point2::new(0.0, 0.0);
+        contains(&poly, apex) || beside_a_side(plane, &poly, apex)
+    })
 }
 
 /// Which of `rings` is the outer bound (module docs' rule). `rings`
@@ -1157,5 +1234,75 @@ mod review_outerness {
             Err(OuternessRefusal::SeamDependent),
             "pole-enclosing ring"
         );
+    }
+
+    /// **A cone's bounds seen along its axis**: one that runs through the
+    /// apex holds a hole, whichever is given first, where the chart has no
+    /// answer. Bounds that nest as a band's rims do, or stand apart, or on
+    /// different nappes, have no outer one, and a bound on both nappes is
+    /// not read.
+    #[test]
+    fn a_cones_bounds_are_read_through_its_apex() {
+        use super::{OuternessRefusal, outer_along_the_axis};
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        // The point over `(x, y)` on the nappe `side`.
+        let on = |(x, y): (f64, f64), side: f64| Point3::new(x, y, side * x.hypot(y));
+        let ring = |at: &[(f64, f64)], side: f64| -> Vec<Point3<f64>> {
+            at.iter().map(|&p| on(p, side)).collect()
+        };
+        let half = ring(
+            &[(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0)],
+            1.0,
+        );
+        let hole =
+            |x: f64, side: f64| ring(&[(x, 1.0), (x, 1.5), (x + 0.5, 1.5), (x + 0.5, 1.0)], side);
+        // Three corners about the axis, a third of a turn apart.
+        let about = |r: f64| {
+            let (c, s) = (0.5 * r, 0.75_f64.sqrt() * r);
+            ring(&[(r, 0.0), (-c, s), (-c, -s)], 1.0)
+        };
+        let mut inner = about(1.0);
+        inner.reverse();
+        let mut across = half.clone();
+        across.push(on((-1.0, 0.5), -1.0));
+        let file = crate::interpret::FileBand::new(1e-10, Tol::witness()).unwrap();
+        let read = |rings: &[Vec<Point3<f64>>]| outer_along_the_axis(&cone, rings, file);
+
+        let (a, b) = (half.clone(), hole(0.5, 1.0));
+        let chart = super::infer_outer(&cone, &[a.clone(), b.clone()], file);
+        assert_eq!(chart, Err(OuternessRefusal::NotOnChart), "the chart's");
+        assert_eq!(read(&[a.clone(), b.clone()]), Ok(0), "the bound first");
+        assert_eq!(read(&[b.clone(), a.clone()]), Ok(1), "the hole first");
+        for (what, rings, want) in [
+            (
+                "a band's rims",
+                [about(3.0), inner],
+                OuternessRefusal::SeamDependent,
+            ),
+            (
+                "a hole outside",
+                [a.clone(), hole(9.0, 1.0)],
+                OuternessRefusal::NoUniqueOuter,
+            ),
+            (
+                "a hole on the other nappe",
+                [a, hole(0.5, -1.0)],
+                OuternessRefusal::NoUniqueOuter,
+            ),
+            (
+                "a bound on both nappes",
+                [across, b],
+                OuternessRefusal::NotOnChart,
+            ),
+        ] {
+            assert_eq!(read(&rings), Err(want), "{what}");
+        }
     }
 }

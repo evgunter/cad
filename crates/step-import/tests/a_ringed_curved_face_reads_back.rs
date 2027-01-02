@@ -13,6 +13,7 @@
 
 use crate::common::{arena_census, at_rest};
 
+use core::f64::consts::FRAC_PI_2;
 use std::collections::BTreeMap;
 
 use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
@@ -208,6 +209,23 @@ impl File {
         self
     }
 
+    /// Every bound of every face stated outer, as some writers do.
+    fn all_outer(self) -> Self {
+        let mut f = self.unstated();
+        for e in f.data.values_mut() {
+            *e = e.replace("FACE_BOUND", "FACE_OUTER_BOUND");
+        }
+        f
+    }
+
+    /// The ringed face's last bound stated outer, and it alone.
+    fn ring_outer(self) -> Self {
+        let mut f = self.unstated();
+        let (_, bounds, _) = f.ringed();
+        f.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
+        f
+    }
+
     /// The ringed face's bounds in the other order.
     fn reversed_bounds(mut self) -> Self {
         let (face, mut bounds, _) = self.ringed();
@@ -309,6 +327,7 @@ fn reads_back_however_stated(what: &str, native: &Body<f64>, under: Vec3<f64>) {
     reads_back(&say("outer unsaid"), native, &file().unstated().text());
     let swapped = file().unstated().reversed_bounds();
     reads_back(&say("the ring first"), native, &swapped.text());
+    reads_back(&say("all stated outer"), native, &file().all_outer().text());
     let straddled = file().unstated().seam_turned_to(under);
     reads_back(&say("the ring over u_ref"), native, &straddled.text());
 }
@@ -372,6 +391,51 @@ fn a_ringed_cone_wall_reads_back() {
     }
 }
 
+/// **A cone cut along its axis, a pocket in its wall**: through the apex,
+/// where the wall's outer bound has no azimuth, and past it, where that
+/// bound turns about the axis faster than it is sampled. Whichever bounds
+/// the file states outer, or none, the wall reads, with its edge to the
+/// apex and without; a pocket alone stated outer is said to be the bound
+/// misstated. The narrow cone's pocket is close by its rim.
+#[test]
+fn a_ringed_cone_wall_cut_by_its_apex_reads_back() {
+    let wide = (1.0, (0.3, 2.0), (0.9, 1.1));
+    let narrow = (0.05, (0.03, 0.2), (0.02, 0.2));
+    for ((base, across, up), past) in [(wide, 0.0), (narrow, 0.0), (wide, 0.1)] {
+        let what = format!("a cone of base {base} cut {past} past its apex");
+        let cone = turned_about_y(&[(0.0, 0.0), (base, 0.0), (0.0, 3.0)], Revolution::Full);
+        let beside = at_rest(&ts::brick((-2.0, 2.0), (-1.0, 4.0), (past, 2.0), tol()));
+        let half = at_rest(&cut(&cone, &beside));
+        let back = Vec3::new(0.0, 1.0, 0.0);
+        let pocket = rotated(&sector(across, up), back, FRAC_PI_2 - AT);
+        let native = cut(&half, &pocket);
+        let text = exported(&native);
+        let mut misstated = vec![File::of(&text).ring_outer()];
+        if past == 0.0 {
+            reads_back_however_stated(&what, &native, Vec3::new(0.1, 0.0, -1.0));
+        } else {
+            // The cut is a conic, which the file states to ε.
+            let bare = || File::of(&text).seamless();
+            for (how, file) in [
+                ("outer unsaid", File::of(&text).unstated()),
+                ("no edge to the apex", bare()),
+            ] {
+                let how = format!("{what}, {how}");
+                let read = reads_back_counted(&how, &native, &file.text());
+                holds_the_volume(&how, &read, &native);
+            }
+            misstated.push(bare().ring_outer());
+        }
+        for file in misstated {
+            let said = read(&file.text()).expect_err(&what);
+            assert!(
+                said.contains("whose stated FACE_OUTER_BOUND is not the bound its own geometry"),
+                "{what}: {said}"
+            );
+        }
+    }
+}
+
 /// **A torus wall's pocket**, ringed by circles alone: two about the axis
 /// and two about the tube.
 #[test]
@@ -421,11 +485,6 @@ fn a_wall_ringed_by_ellipse_arcs_reads_back() {
 fn a_ringed_wall_misstated_refuses_typed() {
     let native = cut(&pipe(), &sector((0.8, 1.2), (1.0, 1.5)));
     let text = exported(&native);
-    let ring_outer = |mut f: File| {
-        let (_, bounds, _) = f.ringed();
-        f.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
-        f.text()
-    };
     let mut spline = File::of(&text).unstated();
     let (_, _, surface) = spline.ringed();
     let net: Vec<String> = (0..3)
@@ -485,12 +544,12 @@ fn a_ringed_wall_misstated_refuses_typed() {
         ),
         (
             "the ring stated outer",
-            ring_outer(File::of(&text).unstated()),
+            File::of(&text).ring_outer().text(),
             "whose stated FACE_OUTER_BOUND is not the bound its own geometry makes outer",
         ),
         (
             "the ring stated outer beside two rims",
-            ring_outer(File::of(&text).seamless()),
+            File::of(&text).seamless().ring_outer().text(),
             "whose stated FACE_OUTER_BOUND is an interior ring and neither of its rims",
         ),
         (
