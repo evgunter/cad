@@ -178,7 +178,10 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // Re-cut at PR 10682, as cut_cylinder above, and at PR 10868: the
         // revolve's four lines between a cap and a round wall state the row
         // that the two share, where they stored a witness.
-        ("kitchen_sink", 0x75b7_958f_1add_66ab),
+        // Re-cut when a turn's diagonal came to name its cosine once
+        // (`Mat3::rodrigues`): eight vertices of the quarter turn moved, by at
+        // most 1e-16 m.
+        ("kitchen_sink", 0x5571_d6d0_26e9_9d21),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
