@@ -256,7 +256,7 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
             face: self.face,
             band,
             map,
-            cited: Cited::read(body, self.face, self.at, &self.table)?,
+            cited: Cited::read(body, self.face, self.at, &self.table),
         })
     }
 
@@ -513,8 +513,8 @@ impl<T: topo::AtRestPolicy + Decide> Read<'_, T> {
         };
         FaceLoopFault::Joint {
             read: self.read,
-            between: [arriving, leaving].map(|e| self.cited.of(e).own.clone()),
-            why,
+            between: [arriving, leaving].map(|e| self.cited.of(e).name.clone()),
+            why: Box::new(why),
         }
     }
 
@@ -609,28 +609,24 @@ struct CitedEdge {
     edge: NameRef,
     /// What a wall over it is named by ([`FaceSide::of`]).
     of: Vec<NameRef>,
-    /// Its name in its body's own table.
-    own: NameRef,
+    /// Its name.
+    name: NameRef,
 }
 
 impl Cited {
-    /// The edges of `face`, read off `table` with the mark of the placed
-    /// part on each name of one (N1), as an operation that continues the
-    /// body spells it.
+    /// The edges of `face`, read off `table`.
     fn read<T: topo::AtRestPolicy + Decide>(
         body: &topo::Body<T>,
         face: FaceKey,
         at: u32,
-        table: &Arc<NameTable>,
-    ) -> Result<Self, NodeErrorKind> {
-        let own = table;
-        let table = names::continued_table(table).map_err(NodeErrorKind::Naming)?;
+        table: &NameTable,
+    ) -> Self {
         let edges: BTreeSet<EdgeKey> = (body.face(face).into_iter())
             .flat_map(|view| view.cycle_loops())
             .flat_map(|(l, _)| l.sides())
             .map(|(_, edge)| edge)
             .collect();
-        let named = |table: &NameTable, edge: EdgeKey| {
+        let named = |edge: EdgeKey| {
             let ent = names::EntityRef {
                 body: at,
                 key: names::EntityKey::Edge(edge),
@@ -643,7 +639,7 @@ impl Cited {
         let read: Vec<(EdgeKey, NameRef, NameRef, Vec<NameRef>)> = edges
             .into_iter()
             .map(|edge| {
-                let name = &named(&table, edge);
+                let name = &named(edge);
                 let line = names::side_line(name);
                 let of = names::lines_of_side(&line);
                 (edge, name.clone(), line, of)
@@ -657,12 +653,12 @@ impl Cited {
                 *held.entry(line.clone()).or_default() += 1;
             }
         }
-        Ok(Self(
+        Self(
             (read.into_iter())
                 .map(|(edge, name, line, of)| {
                     let more = of.iter().chain([&line]).any(|l| held[l] > 1);
                     let (cited, of) = if more {
-                        (name.clone(), vec![name])
+                        (name.clone(), vec![name.clone()])
                     } else {
                         (line.clone(), of)
                     };
@@ -670,12 +666,12 @@ impl Cited {
                         line,
                         edge: cited,
                         of,
-                        own: named(own, edge),
+                        name,
                     };
                     (edge, cited)
                 })
                 .collect(),
-        ))
+        )
     }
 
     fn of(&self, edge: EdgeKey) -> &CitedEdge {
@@ -703,8 +699,7 @@ mod tests {
     /// stretches are given here and not made by a document.
     #[test]
     fn a_hole_is_the_one_loop_that_holds_all_that_is_left() {
-        let body =
-            topo::test_support_fixtures::holed_block::<f64>(6.0, &[1.5, 4.5], Tol::witness());
+        let body = topo::test_support::holed_block::<f64>(6.0, &[1.5, 4.5], Tol::witness());
         let face = (body.faces().map(|(key, _)| key))
             .find(|&key| body.face(key).unwrap().cycle_loops().count() == 3)
             .expect("a face with two holes");
@@ -713,13 +708,9 @@ mod tests {
                 .map(|(l, _)| (l.key(), l.sides().into_iter().map(|(_, e)| e).collect()))
                 .collect::<Vec<(_, Vec<EdgeKey>)>>()
         };
-        let [(_, rim)] = &edges(LoopRole::Outer)[..] else {
-            panic!("one outline")
-        };
-        let holes = edges(LoopRole::Inner);
-        let [(one, a), (_, b)] = &holes[..] else {
-            panic!("two holes")
-        };
+        let rim = edges(LoopRole::Outer).remove(0).1;
+        let holes = [0, 1].map(|i| edges(LoopRole::Ring(i)).remove(0));
+        let [(one, a), (_, b)] = &holes;
         let off = (body.edges().map(|(key, _)| key))
             .find(|e| !rim.contains(e) && !a.contains(e) && !b.contains(e))
             .expect("an edge off the face");

@@ -137,6 +137,8 @@ mod eval_seam;
 mod face_loop_click;
 #[path = "face_offset.rs"]
 mod face_offset;
+#[path = "finer_mate.rs"]
+mod finer_mate;
 #[path = "flag_and_pivot.rs"]
 mod flag_and_pivot;
 #[path = "focus_highlight.rs"]
@@ -189,6 +191,8 @@ mod mate_kinds;
 mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
+#[path = "mould_claims.rs"]
+mod mould_claims;
 #[path = "named_press.rs"]
 mod named_press;
 #[path = "named_source.rs"]
@@ -240,6 +244,8 @@ mod node_badges;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_body_at_a_time.rs"]
+mod one_body_at_a_time;
 #[path = "one_editor.rs"]
 mod one_editor;
 #[path = "one_editor_review.rs"]

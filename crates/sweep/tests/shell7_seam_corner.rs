@@ -128,7 +128,8 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     let out = shelled_to_closed_form("tube torus", &body);
     let cavity = &out.body;
     assert_eq!(out.naming.inner_vertices.len(), 2);
-    for &(new, old) in &out.naming.inner_vertices {
+    for (new, old) in &out.naming.inner_vertices {
+        let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
         let (p, q) = (point(&body, old), point(cavity, new));
         let (rho, h) = axial(q);
         let meridian = (rho - R).hypot(h);
@@ -146,7 +147,8 @@ fn the_seam_vertex_moves_concentrically_at_its_old_azimuth() {
     }
     assert_eq!(out.naming.inner_edges.len(), 4);
     let (mut meridians, mut equators) = (0, 0);
-    for &(e, _) in &out.naming.inner_edges {
+    for row in &out.naming.inner_edges {
+        let e = row.0;
         let (c, (t0, t1)) = carrier(cavity, e);
         let Curve3::Circle(conic_k) = c else {
             panic!("{e:?}: a torus seam is a circle, got {c:?}");
@@ -204,7 +206,8 @@ fn the_seam_vertex_at_each_minor_angle_shells_to_the_closed_form() {
         let body = revolved_torus(v);
         assert_eq!(body.vertices().count(), 2, "v = {v}: two seam vertices");
         let out = shelled_to_closed_form(&format!("revolved torus, v = {v}"), &body);
-        for &(new, old) in &out.naming.inner_vertices {
+        for (new, old) in &out.naming.inner_vertices {
+            let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
             let (rho, h) = axial(point(&out.body, new));
             let (rho_old, h_old) = axial(point(&body, old));
             // The concentric point of the OLD corner about `(R, 0)`.
@@ -421,7 +424,8 @@ fn shells_with_one_surface_vertices(
         props.enclosure.volume_pad
     );
     let mut seen = 0;
-    for &(new, old) in &out.naming.inner_vertices {
+    for (new, old) in &out.naming.inner_vertices {
+        let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
         let Some(image) = mid(axial(point(body, old))) else {
             continue;
         };
@@ -592,7 +596,7 @@ fn a_collinear_generator_vertex_frustum_shells_through_the_generator_arm() {
         &[(0.0, 0.0), (r0, 0.0), (r1, h), (0.0, h)],
         Revolution::Full,
     );
-    let wall = wall_key(&body, |s| matches!(s, Surface::Cone { .. }));
+    let wall = wall_key(&body, |s| matches!(s, Surface::Cone(_)));
     ring_on_wall(&mut body, wall);
     // The cavity: the frustum's own closed form at the inset radii.
     let tan_a = (r0 - r1) / h;
@@ -926,8 +930,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 .map(|faces| {
                     let face = body.get_face(faces[0]).expect("a live face");
                     let distance = match body.face_surface(faces[0]) {
-                        Ok(Surface::Cone { .. }) if face.sense.same_sense() => d,
-                        Ok(Surface::Cone { .. }) => -d,
+                        Ok(Surface::Cone(_)) if face.sense.same_sense() => d,
+                        Ok(Surface::Cone(_)) => -d,
                         _ => 0.0,
                     };
                     topo::ChartMove { faces, distance }
@@ -955,8 +959,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 let [f, g] = topo::edge_faces(&body, edge);
                 let (sf, sg) = (surface(&body, f), surface(&body, g));
                 let meridian = |s: &Surface<f64>| matches!(s, Surface::Plane { frame, .. } if frame.axis().y.abs() <= 1e-12);
-                let cone_cap = (matches!(sf, Surface::Cone { .. }) && meridian(&sg))
-                    || (matches!(sg, Surface::Cone { .. }) && meridian(&sf));
+                let cone_cap = (matches!(sf, Surface::Cone(_)) && meridian(&sg))
+                    || (matches!(sg, Surface::Cone(_)) && meridian(&sf));
                 if cone_cap {
                     generators += 1;
                     let carrier = body

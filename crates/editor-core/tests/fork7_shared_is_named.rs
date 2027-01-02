@@ -166,7 +166,7 @@ fn a_definition_is_a_reader() {
     assert_eq!(reads.len(), 2, "k reads its entry twice");
     assert_eq!(reads[0], reads[1]);
     assert_eq!(
-        doc.var_name(reads[0].0),
+        doc.var_name(reads[0].var),
         None,
         "and the entry stays unnamed"
     );

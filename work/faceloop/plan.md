@@ -44,8 +44,9 @@ Off this slate, open since U2: the Python spelling, on PYDOOR
 
 U2's row ("The design") answers what was asked here of the static doors, the
 hole's read, the arc after a smooth joint, the keyed rim, and `Through` an
-edge of the outline. The click's order needs no rule: validation reads the
-outer loop off containment (`crates/profile/src/validate.rs`).
+edge of the outline. The click's order needs no rule: validation reads which
+loops bound a region off containment (`nest`,
+`crates/profile/src/structure.rs`).
 
 ## Exit shape
 

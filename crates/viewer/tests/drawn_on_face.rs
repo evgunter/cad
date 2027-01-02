@@ -49,12 +49,17 @@ fn boxed(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
 }
 
 /// The box's top cap, picked on the box itself.
-fn top_of(cube: RecipeNodeId) -> FaceSelection {
+fn top_of(doc: &editor_core::ProfileDoc, cube: RecipeNodeId) -> FaceSelection {
     FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                cube,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: cube,
         body: 0,
@@ -99,7 +104,8 @@ fn a_boss_drawn_extruded_and_combined_writes_no_placement() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let placed = common::world(session.committed_doc());
-    let (_, boss) = boss_on(&mut session, top_of(cube));
+    let top = top_of(session.committed_doc(), cube);
+    let (_, boss) = boss_on(&mut session, top);
     let union = combined(&mut session, Operand::from(cube), boss);
     let doc = session.committed_doc();
     assert_eq!(placed, [cube], "the box is placed once");
@@ -133,7 +139,12 @@ fn an_empty_profile_on_a_face_evaluates() {
             name: StableName {
                 kind: EntityKind::Face,
                 node: cube,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    cube,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: cube,
             body: 0,
@@ -236,9 +247,10 @@ fn a_face_on_no_body_is_refused_at_the_door() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let steps = session.history().len();
+    let top = top_of(session.committed_doc(), cube);
     let out = session.perform(footprint_on(FaceSelection {
         node: profile,
-        ..top_of(cube)
+        ..top
     }));
     assert!(
         matches!(
@@ -443,7 +455,8 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
     let (doc, cube) = boxed(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let (profile, boss) = boss_on(&mut session, top_of(cube));
+    let top = top_of(session.committed_doc(), cube);
+    let (profile, boss) = boss_on(&mut session, top);
     let z = |points: &[[f64; 3]]| {
         points
             .iter()
@@ -470,7 +483,12 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            )],
         },
         node: cube,
         body: 0,
@@ -602,11 +620,16 @@ fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
 }
 
 /// The cap at `end` of the extrude `node`, by its role.
-fn cap_of(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -623,7 +646,7 @@ fn drawn_on_cap(
     let out = editor_core::draw_on_face(
         doc,
         editor_core::BodyRead::plain(editor_core::Operand::from(body)),
-        cap_of(body, end),
+        cap_of(doc, body, end),
         loops,
         on,
         &editor_core::EvalOptions::default(),
@@ -664,9 +687,9 @@ fn bits(f: &pncad::geom_core::RigidMotion<f64>) -> Vec<u64> {
     let o = f.origin();
     let xyz = |v: pncad::geom_core::Vec3<f64>| [v.x, v.y, v.z];
     [
-        xyz(f.u().get()),
-        xyz(f.v().get()),
-        xyz(f.w().get()),
+        xyz(f.linear().c0),
+        xyz(f.linear().c1),
+        xyz(f.linear().c2),
         [o.x, o.y, o.z],
     ]
     .concat()

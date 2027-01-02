@@ -287,7 +287,7 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
             .map(NoTurn::from)
     };
     let mut out = Vec::new();
-    for (l, lp) in value.validated.loops().iter().enumerate() {
+    for (l, lp) in value.validated.loops().enumerate() {
         for k in 0..lp.segments().len() {
             let edge = value.pieces.edge(l, k)?;
             if let ProfileEdgeRef::Edge { .. } = edge {

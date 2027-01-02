@@ -95,8 +95,8 @@ use std::collections::BTreeSet;
 
 use common::len;
 use pncad::document::{
-    Dimension, Doc, DocEdit, DocumentId, Frame, FreeVar, Node, ProfileProgram, RecipeNodeId,
-    SlotId, VarId, VarName,
+    Dimension, Doc, DocEdit, DocumentId, FreeVar, Node, ProfileProgram, RecipeNodeId, SlotId,
+    VarId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{EntityKind, MM, StableName};
@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 93;
+const OP_COUNT: usize = 95;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -267,7 +267,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::BeginFreeMove { node },
         SessionOp::PreviewFreeMove {
             node,
-            frame: Frame::translation([0.0, 0.0, 0.02]),
+            frame: editor_core::test_support::shift([0.0, 0.0, 0.02]).into(),
         },
         SessionOp::CommitFreeMove { node },
         SessionOp::CancelFreeMove,
@@ -374,7 +374,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AddShell {
             target: node,
             thickness: len(0.001),
-            open: vec![face(node)],
+            open: crate::common::flat(vec![face(node)]),
         },
         SessionOp::AddDraft {
             target: node,
@@ -432,6 +432,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             matching: pncad::document::LoftMatch::InOrder,
         },
         SessionOp::DrawFree { node },
+        SessionOp::SetOpeningMode {
+            node,
+            mode: pncad::topo::OpeningMode::Flat,
+        },
         SessionOp::Repick {
             node,
             slot: pncad::document::OperandSlot::Target,
@@ -554,6 +558,16 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             of: viewer::session::AssertedSeat::Body(node.into()),
             relation: pncad::document::AssertionRelation::AtLeast,
             bound: Formula::count(1),
+        },
+        // A claim about a mould, of a body and a pull off a face of it.
+        SessionOp::AssertMould {
+            of: node,
+            pull: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: face(node),
+                node,
+                body: 0,
+            }),
+            claim: viewer::session::MouldClaim::Releases { on: face(node) },
         },
     ]
 }
@@ -711,6 +725,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // re-pick tool picks on.
         SessionOp::ShowBefore { .. } => (78, true),
         SessionOp::DrawFree { .. } => (79, false),
+        // A mode written: a document edit, fenced for `SetVariable`'s
+        // reason.
+        SessionOp::SetOpeningMode { .. } => (92, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -764,6 +781,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::Recount { .. } => (83, false),
         // The same insert door, over one body's count.
         SessionOp::AssertSolids { .. } => (74, false),
+        // The same insert door, over a body and a pull.
+        SessionOp::AssertMould { .. } => (93, false),
     }
 }
 
@@ -1059,7 +1078,7 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
         // the last edit lands before the drags open.
         session.pump();
         let drag_to = 2.0;
-        let probe = Frame::translation([0.0, 0.0, 0.011]);
+        let probe = editor_core::test_support::shift([0.0, 0.0, 0.011]);
 
         perform(
             &mut session,
@@ -1148,16 +1167,19 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
             &mut session,
             SessionOp::PreviewFreeMove {
                 node: post,
-                frame: probe,
+                frame: probe.into(),
             },
         );
         assert_eq!(
-            session.display_view().moved_nodes.get(&bench.post_a),
-            Some(&probe),
+            viewer::test_support::held_frame(session.display_view().moved_nodes.get(&bench.post_a)),
+            viewer::test_support::held_frame(Some(&probe)),
             "{slot:?}: the previewed probe reaches its drawn copy under a scratch document"
         );
         perform(&mut session, SessionOp::CommitFreeMove { node: post });
-        assert_eq!(crate::common::asm::frame_of(&session, post), Some(&probe));
+        assert_eq!(
+            viewer::test_support::held_frame(crate::common::asm::frame_of(&session, post)),
+            viewer::test_support::held_frame(Some(&probe))
+        );
 
         // The value gesture lands its own value over a committed
         // probe: one edit, no supersession, probe intact.
@@ -1186,7 +1208,10 @@ fn a_value_gesture_and_a_free_move_probe_do_not_disturb_each_other() {
             "{slot:?}: a slot drag supersedes no probe: {:?}",
             outcome.withdrawn.superseded
         );
-        assert_eq!(crate::common::asm::frame_of(&session, post), Some(&probe));
+        assert_eq!(
+            viewer::test_support::held_frame(crate::common::asm::frame_of(&session, post)),
+            viewer::test_support::held_frame(Some(&probe))
+        );
 
         // And the same over an IN-FLIGHT free-move, which the prune
         // kills outright rather than reporting. The committed value
@@ -1309,6 +1334,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
@@ -1322,6 +1348,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SetBoundShape { .. }
         | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -1429,7 +1456,9 @@ fn sample_names() -> Vec<GestureName> {
 fn minted(name: &GestureName) -> [SessionOp; 3] {
     let preview = match name {
         GestureName::Value(value) => value.preview(1.0),
-        GestureName::FreeMove(probe) => probe.preview(Frame::translation([1.0, 0.0, 0.0])),
+        GestureName::FreeMove(probe) => {
+            probe.preview(editor_core::test_support::shift([1.0, 0.0, 0.0]))
+        }
     };
     [name.begin(), preview, name.commit()]
 }
@@ -1801,12 +1830,12 @@ fn the_free_move_door_is_live_exactly_while_the_probe_is() {
             .refusal
             .is_none()
     );
-    let probe = Frame::translation([0.0, 0.0, 0.011]);
+    let probe = editor_core::test_support::shift([0.0, 0.0, 0.011]);
     assert!(
         session
             .perform(SessionOp::PreviewFreeMove {
                 node: post,
-                frame: probe,
+                frame: probe.into(),
             })
             .refusal
             .is_none()
@@ -1820,7 +1849,7 @@ fn the_free_move_door_is_live_exactly_while_the_probe_is() {
     assert!(session.perform(open.op).refusal.is_none(), "and it closes");
     assert_eq!(session.display().probing(), None, "the probe is gone");
     assert_eq!(
-        crate::common::asm::frame_of(&session, post),
+        viewer::test_support::held_frame(crate::common::asm::frame_of(&session, post)),
         None,
         "and it left no committed placement behind — a cancel is not a commit"
     );
@@ -2270,12 +2299,12 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
             .refusal
             .is_none()
     );
-    let held = Frame::translation([0.0, 0.0, 0.011]);
+    let held = editor_core::test_support::shift([0.0, 0.0, 0.011]);
     assert!(
         session
             .perform(SessionOp::PreviewFreeMove {
                 node: open,
-                frame: held,
+                frame: held.into(),
             })
             .refusal
             .is_none()
@@ -2295,7 +2324,7 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
             session
                 .perform(SessionOp::PreviewFreeMove {
                     node: other,
-                    frame: Frame::translation([0.02, 0.0, 0.0]),
+                    frame: editor_core::test_support::shift([0.02, 0.0, 0.0]).into(),
                 })
                 .refusal,
             Some(Refusal::Display(DisplayFault::WrongFreeMove))
@@ -2303,14 +2332,16 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
         "and its preview names a probe that is not in flight"
     );
     assert_eq!(
-        session.display_view().moved.get(
-            &session
-                .committed_doc()
-                .node_space(open)
-                .expect("placed")
-                .into()
+        viewer::test_support::held_frame(
+            session.display_view().moved.get(
+                &session
+                    .committed_doc()
+                    .node_space(open)
+                    .expect("placed")
+                    .into()
+            )
         ),
-        Some(&held),
+        viewer::test_support::held_frame(Some(&held)),
         "so the open probe still shows its own frame"
     );
     assert!(matches!(
@@ -2325,7 +2356,7 @@ fn a_probe_on_another_instance_cannot_steer_the_open_one() {
         "a refused commit leaves the probe it does not name in flight"
     );
     assert_eq!(
-        crate::common::asm::frame_of(&session, other),
+        viewer::test_support::held_frame(crate::common::asm::frame_of(&session, other)),
         None,
         "and nothing landed on the instance that was dragged"
     );
@@ -2380,12 +2411,12 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
             .refusal
             .is_none()
     );
-    let held = Frame::translation([0.0, 0.0, 0.011]);
+    let held = editor_core::test_support::shift([0.0, 0.0, 0.011]);
     assert!(
         session
             .perform(SessionOp::PreviewFreeMove {
                 node: probed,
-                frame: held,
+                frame: held.into(),
             })
             .refusal
             .is_none()
@@ -2406,14 +2437,16 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         "and it leaves the probe live with its field no longer drawn"
     );
     assert_eq!(
-        session.display_view().moved.get(
-            &session
-                .committed_doc()
-                .node_space(probed)
-                .expect("placed")
-                .into()
+        viewer::test_support::held_frame(
+            session.display_view().moved.get(
+                &session
+                    .committed_doc()
+                    .node_space(probed)
+                    .expect("placed")
+                    .into()
+            )
         ),
-        Some(&held),
+        viewer::test_support::held_frame(Some(&held)),
         "still showing the frame it was dragged to"
     );
 
@@ -2433,12 +2466,12 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         ),
         "the second batch's begin is refused — one probe at a time"
     );
-    let again = Frame::translation([0.0, 0.0, 0.017]);
+    let again = editor_core::test_support::shift([0.0, 0.0, 0.017]);
     assert!(
         session
             .perform(SessionOp::PreviewFreeMove {
                 node: probed,
-                frame: again,
+                frame: again.into(),
             })
             .refusal
             .is_none(),
@@ -2451,8 +2484,8 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         "a probe reaches no document edit"
     );
     assert_eq!(
-        crate::common::asm::frame_of(&session, probed),
-        Some(&again),
+        viewer::test_support::held_frame(crate::common::asm::frame_of(&session, probed)),
+        viewer::test_support::held_frame(Some(&again)),
         "the instance keeps the frame the second drive left it at"
     );
     assert_eq!(
@@ -2461,7 +2494,7 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
         "and the probe the first drive opened is the one that ended"
     );
     assert_eq!(
-        crate::common::asm::frame_of(&session, other),
+        viewer::test_support::held_frame(crate::common::asm::frame_of(&session, other)),
         None,
         "nothing landed on the instance the selection passed through"
     );
@@ -2720,7 +2753,7 @@ fn the_free_move_probe_answers_the_three_shared_rules() {
             },
             Step::Preview(subject, um) => SessionOp::PreviewFreeMove {
                 node: instance_of(subject),
-                frame: Frame::translation([0.0, 0.0, um as f64 * 1.0e-6]),
+                frame: editor_core::test_support::shift([0.0, 0.0, um as f64 * 1.0e-6]).into(),
             },
             Step::Commit(subject) => SessionOp::CommitFreeMove {
                 node: instance_of(subject),
@@ -2731,7 +2764,7 @@ fn the_free_move_probe_answers_the_three_shared_rules() {
         shared_word(refusal, "the free-move probe").unwrap_or_else(|| {
             Answer::Ok(
                 crate::common::asm::frame_of(&session, open)
-                    .map(|frame| micrometres(frame.translation[2])),
+                    .map(|frame| micrometres(frame.origin().to_array()[2])),
             )
         })
     });

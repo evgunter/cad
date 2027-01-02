@@ -3860,7 +3860,7 @@ mod tests {
             &doc,
             Node::Shell {
                 thickness: crate::test_support::len(0.001),
-                open: pncad::document::Operand::select(extrude, vec![wall.clone()]),
+                open: crate::test_support::flat(extrude, vec![wall.clone()]),
             },
             tol,
         );
@@ -4101,7 +4101,7 @@ mod tests {
             matches!(
                 session.committed_doc().node(carrier),
                 Some(Node::Shell { open, .. })
-                    if session.committed_doc().selection(*open).map(|s| s.names.clone())
+                    if session.committed_doc().selection(open.opening().expect("opened").faces).map(|s| s.names.clone())
                         == Some(vec![wall.clone()])
             ),
             "the carrier's name is untouched"
@@ -4436,11 +4436,12 @@ mod tests {
             "a removed step is said by its tag: {name}",
             name = pncad::document::Said(&name, pncad::document::Speaker::TAG).sentence()
         );
-        let Some(Node::Shell { open: face, .. }) = before.node(carrier) else {
+        let Some(Node::Shell { open, .. }) = before.node(carrier) else {
             panic!("the carrier is a shell")
         };
+        let face = open.opening().expect("the shell opens a face").faces;
         let expected = vec![Maintenance::StrandedSelection {
-            var: before.spoken_var(*face),
+            var: before.spoken_var(face),
             readers: vec![before.spoken(carrier)],
             name,
             took: pncad::document::Took::Step,
@@ -4652,7 +4653,7 @@ mod tests {
             &doc,
             Node::Shell {
                 thickness: crate::test_support::len(0.001),
-                open: pncad::document::Operand::select(extrude, vec![wall]),
+                open: crate::test_support::flat(extrude, vec![wall]),
             },
             tol,
         );
@@ -5574,11 +5575,11 @@ mod tests {
     }
 
     /// review 6295: removing the outer loop of a plate with two holes
-    /// leaves two outers; the editor's preview refuses, and the removal
-    /// lands, the door reading no value (`[recipe.doors]`), so the
-    /// profile refuses at evaluation the way the preview did.
+    /// leaves two regions, one in each hole's place: the editor's preview
+    /// draws them, and once the removal lands the profile evaluates to
+    /// them.
     #[test]
-    fn review_6295_removing_the_outer_of_two_holes_refuses_in_the_preview() {
+    fn review_6295_removing_the_outer_of_two_holes_leaves_two_regions() {
         let (mut session, profile, _driven) = three_loop_plate();
         let before = session.committed_doc().clone();
         let mut drafts = Drafts::default();
@@ -5596,8 +5597,8 @@ mod tests {
             1e-4,
         );
         assert!(
-            matches!(&preview, Ok(p) if p.invalid.is_some()),
-            "the preview refuses: {preview:?}"
+            matches!(&preview, Ok(p) if p.invalid.is_none() && p.loops.len() == 2),
+            "the preview draws both: {preview:?}"
         );
         let out = remove_and_land(&mut session, &mut Drafts::default(), profile, 0)
             .expect("the door reads no value");
@@ -5613,10 +5614,11 @@ mod tests {
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
         );
-        assert!(
-            ev.node_error(profile).is_some(),
-            "two outers refuse at evaluation"
-        );
+        let Some(pncad::document::ValuePayload::Profile(p)) = ev.value(profile).map(|v| &v.payload)
+        else {
+            panic!("the profile evaluates: {:?}", ev.node_error(profile));
+        };
+        assert_eq!(p.validated.regions().len(), 2);
     }
 
     #[test]

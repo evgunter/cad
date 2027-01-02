@@ -72,7 +72,7 @@ fn renamed(spec: EdgeCurveSpec<f64>, by: f64) -> Option<EdgeCurveSpec<f64>> {
             dir: l.dir,
         }),
         Curve3::Circle(c) => {
-            Curve3::Circle(c.placed(|at| Frame::new(at.origin(), at.axis(), at.radial(-by))))
+            Curve3::Circle(c.placed(|at| Frame::new(at.origin(), at.axis(), at.radial(-by).get())))
         }
         _ => return None,
     };

@@ -54,7 +54,8 @@ The probe: the two pinned cylinder copies above, in
 aligned face-pair arm (`census.rs` `planar_face_pairs`) reads two more
 cases:
 
-- an arc-bounded disc pair the region door refuses (`NonPlanarTrim`);
+- an arc-bounded disc pair the region door refuses (`NonPlanarTrim`; the door
+  reads such a disc since 2026-12-29);
 - through its curved half (`curved_same_side_pairs`), two faces of
   different solids, both on cylinders or both on spheres, on two keys.
 
@@ -91,6 +92,10 @@ What stays open here:
   `halves_off_by_a_few_eps_are_decided_past_the_band_only`). One in
   band may hide an overlap and is loud, never interference. Its planar
   counterpart is `an-aligned-in-band-pair-is-never-read-as-interference`.
+  Two cylinder copies moved apart so across their axis have their end discs in
+  one plane exactly, and those are decided to share an area, so the pair of
+  copies is an interference whatever its walls say
+  (`copies_apart_within_the_band_are_no_interference_by_their_walls`).
 
 Filed beside this row:
 `aligned-arc-or-curved-faces-that-only-abut-are-never-read-flush` (the
