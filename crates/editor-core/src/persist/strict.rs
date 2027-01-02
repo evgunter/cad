@@ -253,17 +253,17 @@ pub(crate) mod vars {
         out.end()
     }
 
-    pub(crate) fn deserialize<'de, D>(de: D) -> Result<BTreeMap<crate::VarId, crate::Var>, D::Error>
+    pub(crate) fn deserialize<'de, D, V>(de: D) -> Result<BTreeMap<crate::VarId, V>, D::Error>
     where
         D: Deserializer<'de>,
+        V: Deserialize<'de>,
     {
-        let mut map: BTreeMap<crate::VarId, crate::Var> = strict_map(de, "variable")?;
+        let map: BTreeMap<crate::VarId, V> = strict_map(de, "variable")?;
         if map.contains_key(&crate::VarId::WORLD) {
             return Err(serde::de::Error::custom(
                 "the world's space is not on the wire: every document holds it from its creation",
             ));
         }
-        map.insert(crate::VarId::WORLD, crate::Var::world());
         Ok(map)
     }
 }

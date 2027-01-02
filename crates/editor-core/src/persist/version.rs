@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::Tol;
 
-use super::{PersistError, canonical_bytes, fill, loaded, parse_body};
+use super::{PersistError, canonical_bytes, loaded, parse_body};
 use crate::ident::{ContentPin, DocumentId};
 use crate::program::ProfileDoc;
 use crate::text::{File, FileHash};
@@ -91,8 +91,7 @@ impl Version {
         // `id` key removed; key order is no part of what a reader takes.
         let fields = text.strip_prefix('{').unwrap_or(&text);
         let body = format!("{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n");
-        let mut doc = parse_body(&body)?.snapshot.into_unchecked();
-        fill(&mut doc, &self.files)?;
+        let doc = parse_body(&body)?.snapshot.into_unchecked(&self.files)?;
         loaded(id, doc)
     }
 }

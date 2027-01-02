@@ -1,0 +1,67 @@
+//! **The reading half of a variable's wire**: [`Var`] and [`VarDef`]
+//! derive `Serialize` alone, as [`crate::Doc`] does, since a document
+//! spells a font by its hashes, and what reads that spelling has no font
+//! until it has the font's bytes. So the form without them is this module's,
+//! and [`SavedVar::with`] is the one way from it to a variable.
+
+use std::collections::BTreeMap;
+
+use crate::text::{File, FileHash, Font, SpelledFont};
+use crate::var::{Pick, Select, Var, VarDef, VarId, VarKind};
+
+/// A [`Var`] as a file spells it, field for field.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, expecting = "struct Var")]
+pub(super) struct SavedVar {
+    kind: VarKind,
+    def: SavedDef,
+}
+
+/// A [`VarDef`] as a file spells it, arm for arm, but for a font.
+#[derive(serde::Deserialize)]
+#[serde(expecting = "enum VarDef")]
+enum SavedDef {
+    Free(crate::FreeVar),
+    Defined(crate::Expr),
+    Output { node: crate::RecipeNodeId, port: u8 },
+    Select(Select),
+    Pose(crate::pose::PoseDef),
+    Pose2(crate::pose2::Pose2Def),
+    Pick(Pick),
+    Source(crate::BodyRead<VarId>),
+    Index(crate::var::Index),
+    Text(crate::Text),
+    Font(SpelledFont),
+}
+
+impl SavedVar {
+    /// The file that it names.
+    pub(super) fn file(&self) -> Option<FileHash> {
+        match &self.def {
+            SavedDef::Font(font) => Some(font.file),
+            _ => None,
+        }
+    }
+
+    /// The variable, with the file that it names from `files`, or the name
+    /// of the one that `files` lacks.
+    pub(super) fn with(self, files: &BTreeMap<FileHash, File>) -> Result<Var, FileHash> {
+        let def = match self.def {
+            SavedDef::Free(free) => VarDef::Free(free),
+            SavedDef::Defined(expr) => VarDef::Defined(expr),
+            SavedDef::Output { node, port } => VarDef::Output { node, port },
+            SavedDef::Select(select) => VarDef::Select(select),
+            SavedDef::Pose(def) => VarDef::Pose(def),
+            SavedDef::Pose2(def) => VarDef::Pose2(def),
+            SavedDef::Pick(pick) => VarDef::Pick(pick),
+            SavedDef::Source(body) => VarDef::Source(body),
+            SavedDef::Index(index) => VarDef::Index(index),
+            SavedDef::Text(text) => VarDef::Text(text),
+            SavedDef::Font(SpelledFont { reader, file }) => VarDef::Font(Font {
+                reader: text_outlines::ReaderId(reader.0),
+                file: files.get(&file).cloned().ok_or(file)?,
+            }),
+        };
+        Ok(Var::saved(self.kind, def))
+    }
+}

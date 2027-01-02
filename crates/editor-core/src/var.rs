@@ -277,7 +277,15 @@ impl core::fmt::Display for VarKind {
 /// alone, as the edit door wrote it. [`VarDecl`] is the authored twin
 /// of the first two; an output has none, because it is never declared,
 /// only minted by its operation's insert.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+///
+/// It serializes and does not deserialize: a document spells a font by its
+/// hashes, and the load that reads that puts the font's bytes in
+/// ([`crate::persist::load`]).
+///
+/// ```compile_fail,E0277
+/// let _: editor_core::VarDef = serde_json::from_str("{}").unwrap();
+/// ```
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum VarDef {
     /// A free variable.
     Free(FreeVar),
@@ -1071,8 +1079,7 @@ impl VarDecl {
 /// the load door re-checks a file's pairing); an output's is its
 /// port's ([`Var::output`], checked at load against the operation's
 /// signature).
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Var {
     kind: VarKind,
     def: VarDef,
@@ -1140,12 +1147,10 @@ impl Var {
         }
     }
 
-    /// The font, writable, for a load to put its file in.
-    pub(crate) fn font_mut(&mut self) -> Option<&mut crate::Font> {
-        match &mut self.def {
-            VarDef::Font(font) => Some(font),
-            _ => None,
-        }
+    /// The variable of kind `kind` that `def` defines, as a file pairs
+    /// them: the load door judges the pairing.
+    pub(crate) fn saved(kind: VarKind, def: VarDef) -> Self {
+        Self { kind, def }
     }
 
     /// **A binder's yields, those `held` alone** ([`IndexSeat::Binder`]),
