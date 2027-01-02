@@ -258,6 +258,10 @@ impl core::fmt::Display for TraceStepFault {
                         f.write_str("the arc's sketch plane has no normal direction")?;
                         "rebuild the frame the sketch is drawn on"
                     }
+                    (OrthoAxis::Origin, _) => {
+                        f.write_str("the arc's centre is not a finite point")?;
+                        "draw the arc about a centre a finite distance off"
+                    }
                 }
             }
             TraceStepFault::Carrier(fault) => {
@@ -551,18 +555,15 @@ fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
     Vec3::new(v.x, v.y, T::zero())
 }
 
-/// A pen's heading in the body's coordinates: the sketch heading,
-/// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
-/// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
-/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
-/// interval arithmetic it encloses a unit vector.
+/// A pen's heading in the body's coordinates: the sketch heading as a
+/// direction, turned by the face's rigid sketch frame
+/// ([`geom_core::RigidMotion::turn`]).
 fn heading_in_body<T: Decide>(
     face: &TracedFace<T>,
     heading: geom_core::UnitVec2<T>,
 ) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(lift_vec(heading.get()))
-        .through_isometry(face.sketch_to_body.linear())
-        .0
+    face.sketch_to_body
+        .turn(geom_core::UnitVec3::along(lift_vec(heading.get())))
 }
 
 /// The frame plane's point and normal, in the body's coordinates.
@@ -631,7 +632,7 @@ fn about_the_meeting(fault: &TraceFault) -> bool {
         // The circle's own frame is read in the band before it is read
         // against anything.
         TraceFault::Escalated(diag) => {
-            diag.predicate != Some(topo::boolean::trace::TraceRead::CircleFrame.erased())
+            diag.predicate != topo::boolean::trace::TraceRead::CircleFrame.erased()
         }
         TraceFault::Unsupported { .. }
         | TraceFault::Unbounded { .. }

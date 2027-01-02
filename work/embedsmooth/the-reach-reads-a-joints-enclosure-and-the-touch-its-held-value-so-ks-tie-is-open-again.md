@@ -42,7 +42,10 @@ now the hull of the seam's held `u`
 `[6.283185307179583, 6.283185307179592]`, the map's width, as before K.
 `injective::corner_reach_rows::the_reach_and_the_touch_flip_together_on_one_value_at_the_pinned_cell`
 pins `meets` and `within_touch` on a stated range ending at the line's
-own value, a range no production reader now hands the reach.
+own value, a range no production reader now hands the reach. (That row,
+`meets` and `within_touch` are gone since ONEROUND's corner readings,
+2026-12-24: the reach meets an end by its enclosure's near bound, and a line
+is a cell's side by its own near bound, neither with a slack.)
 
 No current row reaches such a cell: the wedge's turned pose has held by
 its window since PR 8309, and

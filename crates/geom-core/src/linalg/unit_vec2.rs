@@ -25,6 +25,7 @@
 //! - [`UnitVec2::exact_x`], [`UnitVec2::exact_y`] and their sensed
 //!   spellings ([`UnitVec2::exact_x_sensed`]): the axes, as literals.
 //! - [`UnitVec2::of_angle`]: `(cos θ, sin θ)`, one `sin_cos`.
+//! - [`UnitVec2::of_slope`]: `(1, k)/√(1 + k²)`.
 //! - [`UnitVec2::normalized`] and [`UnitVec2::chord`]: `v/‖v‖`, which
 //!   decides nothing: whether `v` has a length is the question of the
 //!   gate that owns it.
@@ -169,6 +170,14 @@ impl<T: Real> UnitVec2<T> {
     pub fn of_angle(theta: T) -> Self {
         let (s, c) = theta.sin_cos();
         Self(whole(Vec2::new(c, s)))
+    }
+
+    /// **The direction of slope `k`**, `(1, k)/√(1 + k²)`: the cosine and
+    /// sine of the angle whose tangent is `k`, by [`Real::slope_sin_cos`].
+    #[must_use]
+    pub fn of_slope(k: T) -> Self {
+        let (s, c) = k.slope_sin_cos();
+        Self::by_identity(Vec2::new(c, s))
     }
 
     /// **`v` over its own length** ([`Vec2::normalize`]'s prescaled

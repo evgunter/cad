@@ -44,9 +44,10 @@ use super::{
     CarriedComponent, CarryError, CarryRefusal, ClassCarrier, ComponentShape, LoopTubeRefusal,
     NoCarrier, PadBox, PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
-use crate::ssi::enclose::{Box3, NurbsBoxes};
+use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::four::Box4;
+use crate::ssi::own_frames::OwnFrames;
 use crate::ssi::pose::Anchor;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -105,6 +106,17 @@ const CYCLE: u32 = 2;
 /// short one is.
 // work-bound: cap — the section refuses as `CarryRefusal::PadsMeet`
 const REFINE_PER_CELL: usize = 16;
+
+/// **How far round a joint two joined arcs may meet** ([`Joint`]), in
+/// widenings of a cell. The arcs run straight through the joint, one each
+/// way, so cells that start past it are apart along the axis the section
+/// runs most along: by a `√3`-th of this at the least, which has to pass
+/// the two widenings and leave room for the cells' own breadth.
+///
+/// It counts no work. Two cells that meet past it are refined as any two
+/// are, and refuse `CarryRefusal::PadsMeet` when that ends
+/// ([`REFINE_PER_CELL`]).
+const JOINT_REACH: f64 = 8.0;
 
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
 /// few cells narrows a round at a time for as long as one of a hundred
@@ -196,11 +208,12 @@ pub(super) struct OneWall<'a> {
     pads: (f64, f64),
 }
 
-/// Two spline walls: a cell is a box of the product of their charts. Its
-/// image is what the first wall's enclosure holds within [`Self::past`] of
-/// the second's, and it is cleared where that is nothing.
+/// Two spline walls: a cell is a box of the product of their charts. It is
+/// cleared where the walls stand farther than [`Self::past`] apart over it
+/// ([`OwnFrames::apart`]). Its image is what the first wall's enclosure holds
+/// within that distance of the second's.
 pub(super) struct TwoWalls<'a> {
-    boxes: [NurbsBoxes<'a, f64>; 2],
+    walls: OwnFrames<'a, f64>,
     /// The distance between the walls past which a cell is cleared
     /// ([`clearing`]).
     past: f64,
@@ -219,24 +232,22 @@ const TRIM: f64 = 0.25;
 const TRIMS: u32 = 4;
 
 impl TwoWalls<'_> {
-    /// Wall `i`'s enclosure over its own sides of `rect`, for a reader that
-    /// decides on it ([`NurbsBoxes::rect_box_unless`]).
-    fn on(&self, i: usize, rect: Box4, decides: impl Fn(Box3) -> bool) -> Result<Box3, CarryError> {
-        let (u, v) = (rect.0[2 * i], rect.0[2 * i + 1]);
-        let window = UvRect { u, v }
-            .window()
-            .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
-        Ok(self.boxes[i].rect_box_unless(window, decides))
+    /// Wall `i`'s enclosure over its own sides of `rect`.
+    fn on(&self, i: usize, rect: Box4) -> Result<Box3, CarryError> {
+        Ok(self.walls.world(i).rect_box(windows(rect)?[i]))
     }
-}
 
-impl TwoWalls<'_> {
+    /// Whether the walls stand past [`Self::past`] apart over `rect`; a
+    /// wall that is not read there clears nothing.
+    fn cleared(&self, rect: Box4) -> Result<bool, CarryError> {
+        Ok(self.walls.apart(windows(rect)?, self.past) == Some(true))
+    }
+
     /// **`rect` with the second wall's sides trimmed to what can stand near
-    /// `first`**, an enclosure of the first wall's image over its own: a
-    /// strip at a side's end whose image stands past [`Self::past`] from
-    /// `first` holds no point of the arc over this cell, and is taken off.
-    fn trimmed(&self, mut rect: Box4, first: Box3) -> Result<Box4, CarryError> {
-        let clear = |b: Box3| first.definitely_disjoint(b.pad(self.past));
+    /// the first's**: a strip at a side's end that stands past
+    /// [`Self::past`] from the first wall over its own sides holds no point
+    /// of the arc over this cell, and is taken off.
+    fn trimmed(&self, mut rect: Box4) -> Result<Box4, CarryError> {
         for k in [2, 3] {
             for _ in 0..TRIMS {
                 let (lo, hi) = rect.0[k];
@@ -245,8 +256,7 @@ impl TwoWalls<'_> {
                     let mut off = rect;
                     off.0[k] = side;
                     // Ends that do not order take nothing off.
-                    let trims =
-                        side.0 < side.1 && rest.0 < rest.1 && clear(self.on(1, off, clear)?);
+                    let trims = side.0 < side.1 && rest.0 < rest.1 && self.cleared(off)?;
                     if trims {
                         rect.0[k] = rest;
                     }
@@ -265,6 +275,13 @@ impl TwoWalls<'_> {
     }
 }
 
+/// The two charts' windows of `rect`.
+fn windows(rect: Box4) -> Result<[UvWindow; 2], CarryError> {
+    let both = rect.window_a().zip(rect.window_b());
+    let (a, b) = both.ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
+    Ok([a, b])
+}
+
 impl Walls for TwoWalls<'_> {
     type Rect = Box4;
 
@@ -276,7 +293,7 @@ impl Walls for TwoWalls<'_> {
     }
 
     fn enclosed(&self, rect: Box4, within: Option<Box3>) -> Result<Box3, CarryError> {
-        let first = self.on(0, rect, |_| false)?;
+        let first = self.on(0, rect)?;
         Ok(within.map_or(first, |w| first.meet_enclosure(w)))
     }
 
@@ -284,17 +301,16 @@ impl Walls for TwoWalls<'_> {
     /// box holding this one, so a cell whose image on the first misses it
     /// holds no point of the arc.
     fn kept(&self, rect: Box4, within: Option<Box3>) -> Result<Option<Imaged<Box4>>, CarryError> {
-        let first = self.on(0, rect, |_| false)?;
+        if self.cleared(rect)? {
+            return Ok(None);
+        }
+        let first = self.on(0, rect)?;
         if within.is_some_and(|w| first.definitely_disjoint(w)) {
             return Ok(None);
         }
         let first = within.map_or(first, |w| first.meet_enclosure(w));
-        let apart = |b: Box3| first.definitely_disjoint(b.pad(self.past));
-        if apart(self.on(1, rect, apart)?) {
-            return Ok(None);
-        }
-        let rect = self.trimmed(rect, first)?;
-        let second = self.on(1, rect, apart)?.pad(self.past);
+        let rect = self.trimmed(rect)?;
+        let second = self.on(1, rect)?.pad(self.past);
         Ok((!first.definitely_disjoint(second)).then(|| (rect, first.meet_enclosure(second))))
     }
 }
@@ -646,7 +662,7 @@ impl<'a> Enclosure<TwoWalls<'a>> {
             })
             .collect::<Vec<_>>();
         let walls = TwoWalls {
-            boxes: [NurbsBoxes::new(na), NurbsBoxes::new(nb)],
+            walls: OwnFrames::of([na, nb].map(NurbsBoxes::new)),
             past: clearing(b.certificate().hull_sup, band),
             pads: pad_a,
         };
@@ -842,6 +858,7 @@ impl<W: Walls> Enclosure<W> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
+            line: None,
             carrier: crate::StatedCurve::new(b.carrier().clone()),
             span: b.params(),
             shape,
@@ -898,23 +915,31 @@ impl Enclosure<OneWall<'_>> {
     /// wall it winds not at all: it closes inside the wall's rectangle,
     /// which is simply connected.
     ///
+    /// The cells are the piece's parts as well: limb 3 proves the widest
+    /// tube it can, which round a slim partner is half the partner's own
+    /// radius wide, and a window's hull there reaches an axis that its cells
+    /// pass on one side.
+    ///
     /// # Errors
     ///
     /// [`CarryRefusal::Winds`].
     fn winding(&self, b: &SsiBranch, windows: &[Vec<Box3>]) -> Result<Winding, CarryError> {
-        let pieces: Vec<winds::Piece> = windows
+        let padded = |cells: &Vec<Box3>| cells.iter().map(|c| c.pad(self.hull_sup)).collect();
+        let (pieces, parts): (Vec<winds::Piece>, Vec<Vec<Box3>>) = windows
             .iter()
+            .map(padded)
             .zip(&self.spans)
-            .filter_map(|(cells, &span)| {
-                let hull = cells.iter().copied().reduce(Box3::hull)?;
-                Some((hull.pad(self.hull_sup), None, span))
+            .filter_map(|(parts, &span): (Vec<Box3>, _)| {
+                let hull = parts.iter().copied().reduce(Box3::hull)?;
+                Some(((hull, None, span), parts))
             })
-            .collect();
+            .unzip();
         winds::winding(
             self.reader.walls.partner.surface,
             b.carrier(),
             b.params(),
             &pieces,
+            &parts,
         )
         .map_err(|why| CarryError::Refused(CarryRefusal::Winds(why)))
     }
@@ -932,6 +957,18 @@ fn widened_apart(a: Box3, b: Box3, by: f64) -> bool {
             .is_some_and(|(s, t)| s.hi() + by < t.lo() - by || t.hi() + by < s.lo() - by)
     };
     apart(a.x, b.x) || apart(a.y, b.y) || apart(a.z, b.z)
+}
+
+/// Whether every site both `a` and `b` hold, each widened by `by`, lies in
+/// `within`. A refused enclosure holds any site.
+fn share_only_in(a: Box3, b: Box3, by: f64, within: Box3) -> bool {
+    let held = |s: Interval, t: Interval, w: Interval| match (s.ends(), t.ends(), w.ends()) {
+        (Some(s), Some(t), Some(w)) => {
+            s.lo().max(t.lo()) - by >= w.lo() && s.hi().min(t.hi()) + by <= w.hi()
+        }
+        _ => false,
+    };
+    held(a.x, b.x, within.x) && held(a.y, b.y, within.y) && held(a.z, b.z, within.z)
 }
 
 /// How far `a` and `b` stand apart along the axis they stand farthest
@@ -1020,6 +1057,27 @@ impl<W: Walls> Listed<W> {
     }
 }
 
+/// **Where two arcs are one section's**, on the seam of a closed wall
+/// ([`super::SectionJoint`]): the listed components, the lesser first, and
+/// a box round the point. The two may meet inside it, and nowhere else.
+pub(super) struct Joint {
+    arcs: (usize, usize),
+    at: Box3,
+}
+
+impl Joint {
+    /// The joint of two arcs; `None` of a section point that joins no two,
+    /// where the arcs are held apart as any are.
+    pub(super) fn of(joint: &super::SectionJoint<f64>, band: Band) -> Option<Self> {
+        let [(i, _), (j, _)] = joint.joined.as_ref().ok()?.ends;
+        let reach = JOINT_REACH * band.escalate();
+        (i != j).then(|| Self {
+            arcs: (i.min(j), i.max(j)),
+            at: Box3::around(joint.point, reach),
+        })
+    }
+}
+
 /// An arc's cells ordered along `x`, so that a cell of another arc is
 /// stood only against those not already apart from it along `x`.
 struct Swept {
@@ -1083,7 +1141,7 @@ struct Scan {
 
 impl Scan {
     /// How every two arcs' `active` cells stand, each widened by `by`.
-    fn of<W: Walls>(arcs: &[Listed<W>], active: &[Vec<usize>], by: f64) -> Self {
+    fn of<W: Walls>(arcs: &[Listed<W>], joints: &[Joint], active: &[Vec<usize>], by: f64) -> Self {
         let flags = || -> Vec<Vec<bool>> {
             arcs.iter()
                 .map(|a| vec![false; a.cells().map_or(0, |e| e.cells.len())])
@@ -1106,6 +1164,11 @@ impl Scan {
                     .filter(|c| shared(c.node))
                     .map(|c| c.image)
                     .collect();
+                let at_joint = |a: Box3, b: Box3| {
+                    joints
+                        .iter()
+                        .any(|joint| joint.arcs == (i, j) && share_only_in(a, b, by, joint.at))
+                };
                 // Only a cell within the reach of the other arc's cells'
                 // hull can stand within it of one of them.
                 let hull = |e: &Enclosure<W>, live: &[usize]| {
@@ -1130,6 +1193,7 @@ impl Scan {
                         let gap = match stand(ca.image, cb.image, &node_boxes, by) {
                             Stand::Apart => continue,
                             Stand::AtNode => None,
+                            Stand::Meet(_) if at_joint(ca.image, cb.image) => None,
                             Stand::Meet(gap) => Some(gap),
                         };
                         near[i][ka] = true;
@@ -1168,6 +1232,11 @@ impl Scan {
     }
 }
 
+/// [`apart_but_at`], of a section with no joint.
+pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<CarryRefusal>> {
+    apart_but_at(arcs, &[], band)
+}
+
 /// **The section's arcs held apart, cell by cell, or carrying neither**
 /// ([`CarryRefusal::PadsMeet`], per component, `None` for one that
 /// stands apart or is no arc). A site is read on an arc where it stands
@@ -1177,7 +1246,9 @@ impl Scan {
 /// a node escalates on its distance from it (`CarriedSection::site`), so
 /// every two arcs' cells, widened so, share no point ([`stand`]), except
 /// where one of the two meets the box of a node both arcs end at: there
-/// the arcs meet, and a site escalates.
+/// the arcs meet, and a site escalates. Two arcs joined on a closed wall's
+/// seam meet at their joint alike, where every site the two cells share
+/// lies in its box ([`Joint`]).
 ///
 /// **Refined until that resolves**: the cells of two arcs that meet are
 /// halved, the cleared halves dropped, round by round, until no pair is
@@ -1203,7 +1274,11 @@ impl Scan {
 /// components refuses (`PairSection::carry` collects every component's
 /// result), so no arc is carried on an apartness that arc was left out
 /// of.
-pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<CarryRefusal>> {
+pub(super) fn apart_but_at<W: Walls>(
+    arcs: &mut [Listed<W>],
+    joints: &[Joint],
+    band: Band,
+) -> Vec<Option<CarryRefusal>> {
     let by = band.escalate();
     let count = |a: &Listed<W>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
@@ -1217,7 +1292,7 @@ pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<
     )));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
-        let scan = Scan::of(arcs, &active, by);
+        let scan = Scan::of(arcs, joints, &active, by);
         if scan.worst.iter().all(Option::is_none) {
             break;
         }

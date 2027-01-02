@@ -2,7 +2,9 @@
 id: a-marched-component-is-left-out-by-its-sense-at-a-foot-not-shown-nearest
 kind: issue
 title: A marched section's component is left out by its direction at a foot that is not shown to be its nearest point
-status: open
+status: closed
+closed: 2026-12-29
+pr: 12102
 opened: 2026-12-26
 priority: P2
 cost: M
@@ -25,3 +27,11 @@ walk of 4000 steps, within the walk's own step.
 
 What would close it: read the direction at a point shown to be nearest, or show for
 each component left out that the whole of its near part runs against the edge.
+
+## Closed
+
+No marched component of a pair other than a plane and a cone is left out any
+more: `continuing_at` ranks every one by what is shown of its distance. A plane
+and a cone's branches are still told apart by their way (PR 12078). What it still reads at the least foot is which way a
+component turns about the two surfaces, to run it as the old edge runs, and that
+is the same all along a component, wherever the foot stopped.
