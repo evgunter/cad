@@ -96,7 +96,9 @@ the code does instead.
   vertices: a value where E3 says so, and a clearance's seats take an edge and a
   vertex elsewhere (`SlotKind::Cleared` takes a body or a face today). `= 0` holds by
   one pair of points within ε, which the census has found, so it may not wait
-  for a certified sweep: a claim that refuses quiets nothing. These forms then
+  for a certified sweep: a claim that refuses quiets nothing, and every clearance
+  refuses at `f64` today (`NeedsCertifyingLane`, asked in `eval/wire.rs` before any
+  bound is read; held by `two_picks_of_one_copy_are_two_bodies`). These forms then
   say the `Meet` of two edges that run on into the material too, which no form
   says today.
 - `link_reads` goes, and with it the only callers of `Link::lowest_on`
