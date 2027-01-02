@@ -1740,8 +1740,9 @@ mod tests {
     /// as much, and none square across them. The charge is under what the ray
     /// stands off the wall, from inside it, where the wall bends back to it.
     ///
-    /// Mutants: the section's lever along every ray, red on the side; the sine
-    /// for its square's inverse, red on the charge.
+    /// Mutants: the section's lever along every ray, red on the side; the
+    /// section's over the sine, or over its fourth power, for over its square,
+    /// each red on the charge.
     #[test]
     fn a_ray_near_a_walls_rulings_is_charged_for_the_bend_along_it() {
         let b = band();
