@@ -75,7 +75,7 @@ pub(crate) struct Held {
 ///
 /// *Not yet*: the census leaves some pairs of a wall and a face near it
 /// undecided, in either twin and seldom in both, so those are let by
-/// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`), and on a body
+/// (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`), and on a body
 /// where two round walls meet ([`cornered`]) a touch there.
 pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
@@ -612,9 +612,12 @@ fn an_obround_leaned_shallow_combines_as_its_twin() {
 /// **A section twenty times as long as it is wide combines as its twin.**
 ///
 /// The edge through the seam vertex is left out, and refuses: the wall falls
-/// from it by less than ε over a third of a millimetre. *Not yet*: on the
-/// obround, whose flat side the block is flush with there, it blames the kernel,
-/// as the round twin does in two of the four
+/// from it by less than ε over a third of a millimetre. On the obround, whose
+/// flat side the block is flush with there, the meet and the post less the
+/// tool combine as their twins (since SECTARMS PR 12111, which reads a
+/// touching pair's `On` only for a ray that both its sectors hold); each
+/// answer that builds is held to its twin, and the meet builds. *Not yet*: the
+/// obround's others blame the kernel, as the round twin does in two of the four
 /// (`work/lathe/a-block-flush-with-a-side-at-its-smooth-corner-blames-the-kernel.md`).
 #[test]
 fn a_post_leaned_far_combines_as_its_twin() {
@@ -628,21 +631,33 @@ fn a_post_leaned_far_combines_as_its_twin() {
         return;
     }
     let through = "an edge through a seam vertex";
+    let shear = Shear::uprighting(FAR);
     for (name, loops) in [("the disc", &[DISC][..]), ("the obround", &[OBROUND])] {
         let (x, y, _) = loops[0][0];
         let bodies = both::<f64>(loops, FAR);
         let (seam, rest): (Vec<_>, Vec<_>) =
             tools(FAR, (x, y)).into_iter().partition(|t| t.0 == through);
         compared(as_their_twins(name, &bodies, FAR, rest), 0);
-        let t = tool(&seam[0].1, FAR);
-        for (op, what) in OPS.iter().enumerate() {
+        let planes = &seam[0].1;
+        let [t, sheared] = [planes.clone(), shear.planes(planes)].map(|p| tool(&p, FAR));
+        for (op, op_name) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &t);
+            let what = format!("{name}, {through}, {op_name}");
+            if name == "the obround" && (got.is_ok() || *op_name == "the meet") {
+                let twin = combine(op, &bodies[1], &sheared);
+                let twin = twin.unwrap_or_else(|e| panic!("{what}, upright: {e}"));
+                let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+                let (a, b) = (held(&what, got), held(&format!("{what}, upright"), twin));
+                assert_eq!(a.cells, b.cells, "{what}: faces, edges and vertices");
+                same(&what, a.volume, b.volume);
+                continue;
+            }
             let named = match got {
                 Err(BooleanError::CurvedPierceUnsupported { .. }) => name == "the disc",
                 Err(BooleanError::ClassificationInvariant { .. }) => name == "the obround",
                 _ => false,
             };
-            assert!(named, "{name}, {through}, {what}: {got:?}");
+            assert!(named, "{what}: {got:?}");
         }
     }
 }
@@ -705,7 +720,7 @@ fn a_turned_block_combines_with_a_post_leaned_far_as_its_twin() {
         (format!("block {k}"), planes)
     });
     compared(
-        as_their_twins("the disc", &both::<f64>(&[DISC], FAR), FAR, blocks),
+        as_their_twins("the disc", &both::<f64>(&[DISC][..], FAR), FAR, blocks),
         0,
     );
 }
@@ -966,7 +981,8 @@ fn a_block_that_touches_a_leaned_bore_combines_as_its_twin() {
 
 /// **A tool's curved face is a bar only where it meets the wall**: a slab
 /// bored clear of the post combines as one with no bore does, less the bore,
-/// and one whose bore crosses the wall refuses, naming the two kinds.
+/// and one whose bore crosses the wall, its rims with it, takes from the post
+/// what the bore leaves: at each height, the two circles' lens.
 #[test]
 fn a_bored_slab_combines_where_its_bore_is_clear_of_the_wall() {
     const SLAB: Bulges = &[
@@ -993,13 +1009,34 @@ fn a_bored_slab_combines_where_its_bore_is_clear_of_the_wall() {
     );
 
     let [crossed, _] = both::<f64>(&[SLAB, ACROSS], upright);
-    for (op, what) in OPS.iter().enumerate() {
-        let got = combine(op, &post, &crossed);
-        assert!(
-            matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
-            "{what}: {got:?}"
+    let what = "bored across the wall";
+    let got = held(
+        what,
+        combine(1, &post, &crossed).unwrap_or_else(|e| panic!("{what}: {e}")),
+    );
+    let lens = |z: f64| {
+        let (r, near) = (0.5_f64, 1.0_f64);
+        let d = (1.1 - LEAN[0] / LEAN[2] * z).hypot(LEAN[1] / LEAN[2] * z);
+        let (x, y) = (
+            (d * d + near * near - r * r) / (2.0 * d),
+            (d * d + r * r - near * near) / (2.0 * d),
         );
-    }
+        let segment = |r: f64, x: f64| r * r * (x / r).acos() - x * (r * r - x * x).sqrt();
+        segment(near, x) + segment(r, y)
+    };
+    let n = 4096;
+    let step = upright[2] / f64::from(n);
+    let taken = (0..n)
+        .flat_map(|k| {
+            [0.5 - 0.5 / 3_f64.sqrt(), 0.5 + 0.5 / 3_f64.sqrt()].map(|x| f64::from(k) + x)
+        })
+        .map(|k| lens(k * step) * step / 2.0)
+        .sum::<f64>();
+    same(
+        what,
+        got.volume,
+        (solid[1].volume.0 - taken, solid[1].volume.1 + 1e-10),
+    );
 }
 
 /// **A tool's edge that runs past the wall in the band of touching it is

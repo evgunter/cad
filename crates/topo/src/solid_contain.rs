@@ -201,6 +201,10 @@
 //!   its wall), less `π`, levered by the reach; Positive ⇒ the hit is
 //!   inside the face. Read through the unlogged door, as it is definite
 //!   by construction.
+//! - **`SolidPointRead::RootOffFace`**: how far a root of a ruled face's
+//!   carrier lies past twice the ball that holds the face (metres). Positive ⇒
+//!   the root is not on the face, and its trim is not read there
+//!   ([`root_off_the_face`]).
 //! - **`SideAtInfinityRead::Advance`**, **`_denom`**, **`_clearance`**,
 //!   **`_beside`**, **`_order`**, **`_vertex`**, **`_edge`**,
 //!   **`_edge_span`** and **`_winding`**: the planar rows above, as a ray aimed
@@ -291,6 +295,8 @@ geom_core::decisions! {
         WallTurnTrue,
         /// The point is within a partial cone's reach.
         ConePartialReach,
+        /// A ray's root on a face's carrier stands far off the face.
+        RootOffFace,
         /// A ray's root is on the face's nappe.
         RayConeNappe,
         /// Which way a ray crosses a cone.
@@ -1007,6 +1013,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         radius: T,
         /// The face's region on the wall.
         region: RuledFaceRegion<T>,
+        /// A ball holding the face ([`ruled_ball`]).
+        ball: geom_brep::ExtentBall<T>,
         /// The face's orientation sense: `false` means the material is
         /// INSIDE the wall, so the radial gradient at a hit points
         /// into material and the crossing sign flips.
@@ -1022,6 +1030,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         section: geom::SectionAxes<T>,
         /// The face's region on the wall.
         region: RuledFaceRegion<T>,
+        /// A ball holding the face ([`ruled_ball`]).
+        ball: geom_brep::ExtentBall<T>,
         /// The face's orientation sense, as a cylinder's.
         sense: geom_brep::FaceSense,
     },
@@ -1061,6 +1071,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         slope: geom::ConeSlope<T>,
         /// The face's region on the cone.
         region: RuledFaceRegion<T>,
+        /// A ball holding the face ([`ruled_ball`]).
+        ball: geom_brep::ExtentBall<T>,
         /// The face's orientation sense (S10), applied to the sign
         /// derived from the chart normal.
         sense: geom_brep::FaceSense,
@@ -1356,6 +1368,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                     axis: geom::Line { origin, dir: axis },
                     radius: radius.get(),
                     region,
+                    ball: ruled_ball(body, face, band),
                     sense: f.sense(),
                 }),
                 None => partial_wall(
@@ -1375,6 +1388,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 frame,
                 section,
                 region,
+                ball: ruled_ball(body, face, band),
                 sense: f.sense(),
             })
         }
@@ -1389,6 +1403,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                     },
                     slope,
                     region,
+                    ball: ruled_ball(body, face, band),
                     sense: f.sense(),
                 }),
                 None => partial_cone(
@@ -2395,6 +2410,10 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
     /// every selected face as any do, its cover off the boxes the finish
     /// makes.
     pub(crate) fn finishing(self, boxes: &'b crate::face_boxes::Finishing<'b, T>) -> Self {
+        debug_assert!(
+            core::ptr::eq(boxes.body(), self.body),
+            "a selection's finish is not its body's"
+        );
         Self {
             boxes: SelectionBoxes::Finishing(boxes),
             ..self
@@ -2626,7 +2645,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
                 })
             }
             SelectionBoxes::Finishing(finishing) => {
-                let boxes = finishing.boxes(sel.body, self.band);
+                let boxes = finishing.boxes(self.band);
                 // `selection_ball`'s covers, read once with the finish's boxes.
                 ball_over(sel.faces(), q, |face| {
                     let cover = boxes.of_face(face).0.as_ref().map_err(Clone::clone)?;
@@ -4626,7 +4645,7 @@ impl RayFault<PointInSolidError> {
     /// more. A refusal whose sliver this cannot say it of keeps no margin.
     /// A graze beside one says no more than that the ray did not settle.
     /// A limit stays one
-    /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
+    /// (`work/leafrecord/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
     fn beside_unsettled(self) -> Self {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;
@@ -5221,6 +5240,30 @@ pub(crate) fn reach_reading<T: Decide>(
     }
 }
 
+/// **Whether the crossing at `at` is one that `edge` stands for**: not past the
+/// band from the edge's carrier. A face cannot say whether it holds a
+/// crossing there, so the edge, met, speaks for it, however far along a ray
+/// shallow to the edge the two lie apart.
+///
+/// Giving an edge too many of its faces' crossings turns no count by itself:
+/// near the edge the two faces are a wedge, and the mean of the ray's two
+/// signs is its net count, whichever side of the edge it passes. What keeps
+/// the count right is that no crossing stands for two edges, and that each
+/// face's is the one nearest the passage. The distance is asked once, on the
+/// carrier's lower bound, or for a spline on its walk and the gap at the foot.
+/// Undecided, the crossing is taken for the edge's, and over a box that may
+/// part its members the reading is on the record.
+fn near_edge<N: geom_core::decision::Names, T: geom::StoresFoot>(
+    body: &Body<T>,
+    edge: crate::entity::EdgeKey,
+    at: Point3<T>,
+    band: Band,
+    rows: RayRows<N>,
+) -> bool {
+    crate::census::edge_span(body, edge, band)
+        .is_some_and(|span| !curved_edges::is_past(&span, at, rows.represents(), band))
+}
+
 /// **Whether a crossing lies near the passage of a met edge**, `off` along
 /// the ray from it: within the band. One that no reading places is not
 /// near: the crossing then stands only where the face holds it, the
@@ -5313,6 +5356,48 @@ fn spline_root_held<T: Decide>(
             }))
         }
     }
+}
+
+/// **A ball that holds a cylinder or a cone face**, by its cover
+/// ([`crate::cover::face_cover`]): what [`root_off_the_face`] reads. The poison
+/// ball where the face has no cover, off which no root is shown.
+fn ruled_ball<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> geom_brep::ExtentBall<T> {
+    // cover-reader: skips — a root past twice this ball is not on the face, so its trim is not asked: a bigger cover asks more trims, a smaller one than the face would drop its crossings
+    let cover = crate::cover::face_cover(body, face, band).ok();
+    geom_brep::ExtentBall::of_covered(cover.as_ref())
+}
+
+/// **Whether a root `p` of a ruled face's carrier is shown far off the face**:
+/// past twice the radius of `ball`, which holds the face, from its centre. The
+/// face's trim is not asked there.
+///
+/// The trim reads a point by paths from it to the face, and at `f64` a path is as
+/// good as its length is short: over a million metres its rounding is many times
+/// the least ε, and it misses an edge that it crosses and reads the point
+/// inside. A ray meets a wall or a cone that far off where it is all but along a
+/// ruling, and a cone wherever the ray starts that far off itself.
+///
+/// **Twice the radius, and no more than the radius is asked for.** A root on
+/// the face can stand at the ball's own edge, where the rounding of a ray from far
+/// off would settle whether it is past. At twice the radius it is the whole size of the
+/// face from being on it, and the trim's paths from anywhere nearer are no longer
+/// than a few of that size.
+///
+/// The arms with no trim ask whether a root stands off the ball itself
+/// (`SolidPointRead::ConePartialReach`): there one that does not blocks the ray.
+fn root_off_the_face<T: Decide>(ball: geom_brep::ExtentBall<T>, p: Point3<T>) -> bool {
+    geom_core::k_stats::prove_one_sided(
+        SolidPointRead::RootOffFace,
+        Margin::of(ball.stand_off(p) - ball.radius()),
+        "a proof: a root off the face's ball is not on the face, and one not shown so is asked of \
+         its trim, whose answer over a box is every member's",
+    )
+    .prunes(SizedPass::Positive)
+    .is_some()
 }
 
 /// **Whether trimmed curved `face` holds `root`**, read off its own
@@ -5584,16 +5669,24 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             }
             // A face whose edges are all read exactly is met at each edge
             // the ray passes in band of, so its crossing lies between them.
-            // Another's crossing stands for the edge only where it lies near
-            // the passage, or where the face definitely holds it and the ray
-            // reaches it from the passage in band of the carrier (a plane's
-            // crossing always is; a curved face's root is where
-            // [`reaches_root_in_band`] says): a ray shallow to the face can
-            // pass an edge of it read clear at the crossings, and cross its
-            // carrier past that edge, outside the face.
+            // Another's crossing stands for the edge only where it lies in
+            // band of the edge ([`near_edge`]) or near the passage, or where
+            // the face definitely holds it and the ray reaches it from the
+            // passage in band of the carrier (a plane's crossing always is;
+            // a curved face's root is where [`reaches_root_in_band`] says):
+            // a ray shallow to the face can pass an edge of it read clear at
+            // the crossings, and cross its carrier past that edge, outside
+            // the face. Both are asked, since a crossing within the band of
+            // the passage can stand up to twice that far from the edge.
             if stands && !every_edge_read(body, f, &meets.whole) {
                 let off = (span.0 - t).max(t - span.1).max(zero);
-                let near = near_passage(off, band, rows);
+                let crossing = match (c, plane) {
+                    (Cross::Plane, Some(p)) => Some(p.p),
+                    (Cross::Root(k), _) => roots[k].solved.map(|(t, _)| q + d.get() * t),
+                    (Cross::Plane, None) => None,
+                };
+                let near = crossing.is_some_and(|at| near_edge(body, m.edge, at, band, rows))
+                    || near_passage(off, band, rows);
                 let held = match (c, plane) {
                     _ if near => Ok(Some(true)),
                     (Cross::Plane, Some(p)) => {
@@ -5752,6 +5845,18 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             let Some(geo) = geo_of(r.face) else {
                 continue;
             };
+            // Asked of each face by its own ball: faces of one carrier share
+            // its roots, and one can be near this one and far off another.
+            if let (
+                FaceGeo::Cylinder { ball, .. }
+                | FaceGeo::EllipticCylinder { ball, .. }
+                | FaceGeo::Cone { ball, .. },
+                Some((_, p)),
+            ) = (geo, r.solved)
+                && root_off_the_face(*ball, p)
+            {
+                continue;
+            }
             // A wall face met at no edge, every edge of which the ray was
             // decided clear of, is held where the turn of its loops says.
             let turned = match (geo, r.solved) {

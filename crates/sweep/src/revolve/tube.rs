@@ -532,10 +532,20 @@ fn build<T: Decide + topo::AtRestPolicy>(
         );
     }
 
+    let regions = vec![profile::RegionLoops::of_built_section(loops.len())];
     let out = if full {
-        full::build_full(&sketch_frame, &loops, &classes, theta, band, tol)
+        full::build_full(&sketch_frame, regions, &loops, &classes, theta, band, tol)
     } else {
-        partial::build_partial(&sketch_frame, &loops, &classes, theta, true, band, tol)
+        partial::build_partial(
+            &sketch_frame,
+            regions,
+            &loops,
+            &classes,
+            theta,
+            true,
+            band,
+            tol,
+        )
     }
     .map_err(TubeError::Revolve)?;
     out.leaf(tol)

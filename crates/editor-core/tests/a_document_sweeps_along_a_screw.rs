@@ -656,7 +656,12 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
     use editor_core::EntityKind as K;
     assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 12, 8));
     let wall = |at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
-    let cap = |end| fixture::fname(s.screw, RoleSeg::Cap(end));
+    let cap = |end| {
+        fixture::fname(
+            s.screw,
+            editor_core::test_support::cap_role(&s.doc, s.screw, end, geom_core::Tol::witness()),
+        )
+    };
     let (a, b) = (4_500, 5_500);
     for (slot, value, top) in [
         (None, len(0.0), 6_000),
@@ -770,7 +775,7 @@ fn a_round_wires_halves_are_walls_of_their_own() {
     let mut walls: Vec<_> = held
         .iter()
         .filter(|n| n.kind == editor_core::EntityKind::Face)
-        .filter(|n| !matches!(n.path[0], RoleSeg::Cap(_)))
+        .filter(|n| !matches!(n.path[0], RoleSeg::Cap(..)))
         .cloned()
         .collect();
     walls.sort();
@@ -910,7 +915,20 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
         let seg = RoleSeg::Lateral(piece(&s, at).into());
         cell(node, fixture::fname(node, seg))
     };
-    let cap = |end| cell(s.screw, fixture::fname(s.screw, RoleSeg::Cap(end)));
+    let cap = |end| {
+        cell(
+            s.screw,
+            fixture::fname(
+                s.screw,
+                editor_core::test_support::cap_role(
+                    &s.doc,
+                    s.screw,
+                    end,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        )
+    };
     let on = (Relation::OnCarrier, DecisionSite::VertexFusion);
     let same = (Relation::SameOriented, DecisionSite::PlaneLadder);
     let (low, high) = (CapEnd::Start, CapEnd::End);
@@ -970,9 +988,21 @@ fn traced_on_a_rod(
     use editor_core::{NamedCell, NamedCoincidence};
     let pose = |def| Operand::Pose(Box::new(def));
     let pick = |name: StableName| Operand::select(Operand::output(screwed, 0), vec![name]);
-    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(s, 1).into()));
+    // Read through an instance, the screw's names carry the instance's mark
+    // (PERF PR 11250).
+    let seen = |name: StableName| {
+        if screwed == s.screw {
+            name
+        } else {
+            fixture::marked(screwed, name)
+        }
+    };
+    let wall = seen(fixture::fname(
+        s.screw,
+        RoleSeg::Lateral(piece(s, 1).into()),
+    ));
     let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
-    let corner = fixture::vname(s.screw, corner);
+    let corner = seen(fixture::vname(s.screw, corner));
     let axis = pose(PoseDef::Axis {
         of: pick(wall.clone()),
     });

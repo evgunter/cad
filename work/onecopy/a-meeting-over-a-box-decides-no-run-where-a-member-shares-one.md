@@ -19,7 +19,7 @@ offset that is within the zero at some members and past it at others is left
 open, and held. If the tilt then decides a crossing, the held escalation is
 passed over (`held.passed()`) and the pose is a crossing for the whole box.
 `curve_pair::meet` then usually ends undecided, since it reads the ends
-again. Not always: it can decide that the box holds no run. `meet_unlogged_past`
+again. Not always: it can decide that the box holds no run. `meet_or_apart_unlogged`
 (`crates/topo/src/census/curved.rs`) drops what a decided meeting left
 undecided, so nothing says that a member answers otherwise.
 

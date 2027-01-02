@@ -655,6 +655,7 @@ impl<T: Decide> Proposal<T> {
             at: t,
             run: (t, t),
             arc: T::zero(),
+            touch: false,
         };
         Self::stated_within(carrier, t, end)
     }
@@ -936,8 +937,10 @@ impl<T: Decide> Place<T> {
 pub enum MeetingKind<T> {
     /// A crossing: the residual changes sign there.
     Cross,
-    /// The pose's double root ([`Pose::Tangent`]): `arc` holds every span
-    /// parameter about it whose point is within the band of the surface.
+    /// The pose's double root ([`Pose::Tangent`]), or a point a spline span
+    /// turns back from an analytic surface at, beside its other meetings
+    /// (`super::composite`): `arc` holds every span parameter about it whose
+    /// point is within the band of the surface.
     Touch {
         /// The in-band arc, never understated on the span
         /// ([`super::pose::Touch::arc`]).
@@ -971,6 +974,38 @@ impl<T: Real> Meeting<T> {
     pub fn inside(&self) -> Option<&Place<T>> {
         matches!(self.on_span, OnSpan::Inside).then_some(&self.place)
     }
+
+    /// A touch's arc: `None` for a crossing.
+    #[must_use]
+    pub fn touch(&self) -> Option<(T, T)> {
+        match self.kind {
+            MeetingKind::Touch { arc } => Some(arc),
+            MeetingKind::Cross => None,
+        }
+    }
+}
+
+/// **A spline's `meetings` for a reader that takes crossings alone**: the
+/// crossings, and each touch's arc as a stretch not read. The surface grazes
+/// the carrier there, so there is no root to take.
+#[must_use]
+pub fn crossings_alone<T: Real>(
+    meetings: Vec<Meeting<T>>,
+) -> (Vec<Meeting<T>>, Vec<Undecided<T, CrossWhy>>) {
+    let mut windows = Vec::new();
+    let crossings = (meetings.into_iter())
+        .filter(|m| {
+            windows.extend(m.touch().map(|window| Undecided {
+                window,
+                why: CrossWhy::Method {
+                    door: Door::SplineComposite,
+                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
+                },
+            }));
+            m.touch().is_none()
+        })
+        .collect();
+    (crossings, windows)
 }
 
 /// **Where a meeting with a spline chart is held** ([`Meeting::chart`]):
@@ -2567,6 +2602,15 @@ impl<T: Decide> Placed<T> {
             .map(|((t, on_span), (root, at, point))| {
                 let chart = charts.get(root).copied();
                 let joined = self.located.iter().find(|&&(i, _)| i == root);
+                let kind = match held.get(root) {
+                    Some(Held::Composite(
+                        super::composite::Bracket::Touch { run, .. }
+                        | super::composite::Bracket::End {
+                            run, touch: true, ..
+                        },
+                    )) => MeetingKind::Touch { arc: *run },
+                    _ => kind,
+                };
                 let place = match held
                     .get(root)
                     .copied()

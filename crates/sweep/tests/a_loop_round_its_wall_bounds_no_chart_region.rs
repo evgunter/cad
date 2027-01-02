@@ -387,6 +387,52 @@ fn every_pose_of_a_pad_on_a_cut_donut_answers_right() {
     );
 }
 
+/// **A pad whose side lies on a donut's seam about its axis shares an area
+/// with the tube.** The donut's seams are at their default angles, and the
+/// pad is the quadrant from the seam, less the donut, on the tube's top: the
+/// pad's hollow has a side on the seam, where the tube, one face a whole
+/// period round, has no boundary. The tube is read as the slab it is
+/// against the hollow. Red where the hollow's side is read against the
+/// tube's seam sides, as a touch.
+#[test]
+fn a_quadrant_pad_from_a_donuts_seam_shares_an_area_with_its_tube() {
+    let whole = donut_at(0.0, 0.0);
+    let pad = less(&wedge(0.0, (0.3, 0.8)), &whole);
+    assert_eq!(facing(&whole, &pad), Ok(ChartOverlap::PositiveArea));
+}
+
+/// **Every pose of a quadrant pad from a donut's seam answers right.** The
+/// seam about the axis turned to twelve angles, the tube's to three, and
+/// against each the quadrants from that seam and to it: 72 pairs, each
+/// sharing an area, and each answering so. Red where any pair refuses or
+/// answers `Empty`.
+#[test]
+fn every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right() {
+    use core::f64::consts::{FRAC_PI_2, PI, TAU};
+    let mut tally = Tally::default();
+    for i in 0..12 {
+        let turn = f64::from(i) * TAU / 12.0;
+        for tube in [0.0, FRAC_PI_2, PI] {
+            let whole = donut_at(turn, tube);
+            for from in [turn, turn - FRAC_PI_2] {
+                let pad = less(&wedge(from, (0.3, 0.8)), &whole);
+                let pose = format!("turn {turn}, tube {tube}, from {from}");
+                tally.read(facing(&whole, &pad), true, ("a quadrant pad", &pose));
+            }
+        }
+    }
+    println!(
+        "pairs answered {} of 72; refused {:?}",
+        tally.answered, tally.refused
+    );
+    assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
+    assert_eq!(
+        tally.answered, 72,
+        "pairs answered {}; refused {:?}",
+        tally.answered, tally.refused
+    );
+}
+
 /// A groove for [`donut_at`]'s donut: a block below `z = top`, less the
 /// donut, its walls on the donut's own surface.
 fn groove(donut: &AtRestBody<f64>, top: f64) -> AtRestBody<f64> {

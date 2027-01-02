@@ -308,7 +308,8 @@ pub struct NurbsColumns {
     /// Bands the shipped schedule emitted.
     pub bands: usize,
     /// **The constraint-activity indicator (TESS-SPLIT D-3), A-cap
-    /// kind**: bands whose step selection the 3-D aspect cap clamped.
+    /// kind**: bands whose step selection a 3-D aspect bound clamped: the
+    /// cap at 16, or a leaning wall's own, which is tighter.
     /// Reported by the lane, never re-derived — the selection rule is
     /// not re-spelled outside it.
     pub cap_bands: usize,

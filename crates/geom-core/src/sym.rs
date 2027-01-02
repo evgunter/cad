@@ -3807,8 +3807,8 @@ pub fn table() -> Option<u64> {
 /// it proves nothing, and nothing built over it is shared), so
 /// whatever keeps a `Sym` value across calls reads this
 /// before it serves one: [`decisions_are_thread_portable`] does, and so
-/// does the NURBS speed meter's memo, which serves and fills only while
-/// it is false.
+/// do `geom`'s memos of a spline's readings and of a cover's, which serve
+/// and fill only while it is false.
 #[must_use]
 pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())

@@ -23,6 +23,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Loft to a point** | a loft's section is a profile, and a point is not one. Two cases need no loft: over a circle it is a cone, over a polygon a pyramid | revolve; planes |
+| **Loft between sections of several regions** | nothing says which region of one section goes with which of the next, so it refuses. Extrude, revolve and the path sweep take several | loft each region alone, and unite |
 | **Rib, text** | nothing but the work | profiles and patterns |
 
 ## Limits of the operations it has
@@ -39,7 +40,9 @@ vertices with no vertex noticing. Still missing are:
   (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).
 
 **Fillets and chamfers.** The support pairs are the tables in
-`crates/sweep/src/blend/arms.rs` and `crates/sweep/README.md`. A blend
+`crates/sweep/src/blend/arms.rs` and `crates/sweep/README.md`. Both verbs
+take any two of a plane, a cylinder, a cone, a sphere and a torus that
+share the axis their edge runs round. A blend
 between two coaxial surfaces of revolution is itself one, so where the
 part is still a profile, an arc in the meridian says it exactly and
 needs no fillet.
@@ -83,6 +86,9 @@ These are cited by letter. The letters that are missing are done.
   yet refuses `NoGeneralLane`, naming why.
 - **(f) The canal surface**: an approximating band for a rolling ball
   whose centre runs along neither a line nor a circle
-  (`BlendError::SpineUnsupported`). What it is, is decided
-  (`crates/sweep/README.md`, "What a blend means"), and it is being built
-  (`work/canal/`).
+  (`crates/sweep/README.md`, "What a blend means"). A fillet along a run of
+  edges that closes on itself has one. Two are missing:
+  - a chamfer, which refuses `ChamferArmUnsupported`
+    (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`);
+  - a run that ends, which refuses `SpineUnsupported`
+    (`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`).

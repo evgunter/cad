@@ -490,7 +490,7 @@ fn a_point_built_on_an_exactly_orthonormal_tilt_is_on_it_over_a_box() {
 
 /// **On a frame made of normalized `f64` directions the point is NOT
 /// proven on the wall: today's truth, pinned**
-/// (`work/boxfinish/a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall`).
+/// (`work/boxwidth/a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall`).
 /// Such axes are unit only to rounding, so the gap's numerator keeps a
 /// residue of the radius's box and the reading is its enclosure. Over a
 /// box of half-width `0.1` it is undecided, `[0, 0.42]` where the direct

@@ -54,7 +54,7 @@ Main's walls, the door open for weights, on `86366678bd` and never pushed. Secon
 ## Still refused after it, each on a row of its own
 
 - **A lune's tip** where its pose rounds: `work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`.
-- **A section of a spline wall that needs the march**, which runs at `f64` alone, whatever the weights: `work/boxfinish/a-plane-does-not-march-against-a-curved-spline-wall-over-a-box.md`.
+- **A section of a spline wall that needs the march**, which runs at `f64` alone, whatever the weights: `work/boxwidth/a-plane-does-not-march-against-a-curved-spline-wall-over-a-box.md`.
 - **The move of a lofted arc prism's cap**, whose wall does not know that its two sections' weights are one: `work/lathe/a-loft-of-one-arc-twice-does-not-know-its-weights-are-one.md`.
 - **An arc loft over a box of its bulges** wider than about a hundredth of ε, mostly in the profile's own gates: `work/profile/an-arc-loft-over-a-bulges-box-refuses-in-its-profile-from-a-thirtieth-of-epsilon.md`.
 - **More than v-degree + 1 sections at v-degree 2 or above**, spaced by their measured chords: an averaged knot is a rounding wide, and knots stay points. A straight loft refuses there too: `work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`.

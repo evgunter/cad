@@ -1525,10 +1525,10 @@ On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
 `the_embedding_question_names_lofted_holes_that_swap_sides`) take either
 answer, so the gate's merge leaves them green.
 
-Where the crossing reaches a planar cap along lines, circles and
-ellipses, check 9 refuses it; along a spline it still finishes, until
-`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
-(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+Where the crossing reaches a planar cap, check 9 refuses it, on any
+carrier
+(`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`,
+`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
 
 ## From SECT, 2026-12-25: plain blocks, a wrong volume
 
@@ -1729,3 +1729,72 @@ body passes to 0.13 m. Both walls' seams stood at one azimuth; seams turned
 apart were not run. The probe is `probe_w5_2`,
 `cavity_through_a_wall_at_every_door`, on branch
 `ovoid/review-spheroid-readers-w5-2`.
+
+## 2026-12-28: a body of two solids that overlap finishes, on main and on the gate
+
+**The gate asks each solid alone**, a marked *Not yet* in DESIGN on
+`embedgate/gate` ("The embedding question"), so nothing at the finish places one
+solid outside another. These eight bodies are its rows: each must refuse once the
+question between solids is asked. In each, a square peg 0.1 m across, a second
+solid, runs through a wall of the first.
+
+Asked on main `d07c30b2d78` at ε 1e-9, 1e-6 and 1.37e-12, and on the gate
+`83a80833290` at 1e-9, 1e-6 and 1e-12. The answers are the same at every one:
+
+| the wall that the peg runs through | volume finished | finish: main, gate | tier 3′ with no records, on both | `clearance::embedded` over all the faces, on both |
+|---|---|---|---|---|
+| plane (a chamfer) | 3.763500 | 0.01 s, 0.04 s | 5 `UnrecordedContact`, the first an `EdgeFacePierce` | `Crosses` |
+| cylinder, convex | 3.907199 | 0.02 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| cylinder, concave | 3.620010 | 0.02 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| cone | 11.139974 | 0.03 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| sphere, convex | 16.769520 | 0.02 s, 0.11 s | 5 `CensusUndecidable` | `Crosses` |
+| torus, convex | 11.944327 | 0.07 s, 0.47 s | 5 `CensusUndecidable` | `Crosses` |
+| torus, concave | 10.373478 | 0.02 s, 0.19 s | 5 `CensusUndecidable` | `Crosses` |
+| sphere, concave (a bowl) | 18.078568 | 0.02 s, 0.17 s | 5 `CensusUndecidable` | `Crosses` |
+
+The volume counts the overlap twice. The times are the slowest of the three, in
+a debug build on a busy machine.
+
+**The gate takes nothing back here**, since main finishes all eight too.
+
+**Who is told.** A caller who asks tier 3′ is refused, and `finish_assembled` on
+the same two solids as parts reports 5 findings and still hands the body on. For
+the chamfer the finding is the crossing itself. For the seven curved walls it
+says only that the kernel cannot tell whether the two touch
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`),
+which is also what it says of two parts that stand near each other and are sound.
+
+**The bodies** are the last eight of `crates/sweep/examples/pierced_wall_probe.rs`:
+`cargo run -p sweep --example pierced_wall_probe -- "second solid"`. The gate has
+no copy of the file, and main's needs three small changes to compile there.
+
+## 2026-12-28: what the bodies of the notes above get on the gate
+
+Asked at the gate's tip of that day, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, by
+the door that builds each body. **No body of one solid that crosses or touches
+itself unrecorded finishes there.** The eight of two solids in the section above do.
+
+**Sound bodies that it refuses**, by cause:
+
+| cause | bodies | row |
+|---|---|---|
+| A shared edge that runs down two near legs is searched as one piece | SECTARMS's bar at 1e-3 m, and at 100 ε for ε 1e-6 | `a-shared-edge-that-runs-down-two-near-legs-is-searched-as-one-piece-over-both` |
+| Two legs of one wall near the least ε apart | the bar at 100 ε for ε 1e-12 | `a-spline-walls-two-legs-near-the-least-eps-apart-spend-the-pairs-on-square-cells` |
+| Two faces tangent over a sector at a vertex, one arc shared | `p` and `q`, two crossed rods' halves | `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` (PR 10175 embeds both) |
+| The same between two spline walls, no edge shared | EMBEDSMOOTH's sliver loft | `work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md` |
+| A reflex corner of a spline face | the bar with a slot | `work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md` |
+| A face across a closed spline wall's seam reads as crossing itself | the plain spline barrel | PR 10576 |
+
+The bar at 5 ε is refused too, and rightly: that is inside the band.
+
+**The cavity through its own wall** is refused at every depth from 0 to 0.1 m, at
+all three ε: on the pair budget within about 1e-6 m (1e-5 m at ε 1e-6), then as
+`BoundaryMeetsItself`, and from 2e-3 m as `NegativeVolume`.
+
+## A body for the gate to refuse (2026-12-28)
+
+A block whose chamber goes out through its bottom by a round neck with no seam.
+No edge pierces a face, and tier 3 and 3′ pass it. Asked on main,
+`clearance::embedded` answers `Crosses` for the bottom and the neck's wall, at ε
+1e-9, 1e-6 and 1.37e-12, after 40 pairs. It is held by
+`census::apex_seam_rows::a_chamber_that_leaves_through_its_blocks_bottom_is_not_embedded`.

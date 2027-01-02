@@ -116,7 +116,7 @@
 //! honestly escalates).
 
 use geom::{Conic, Surface};
-use geom_core::canonical_form::{self, Unweighted};
+use geom_core::canonical_form::{self, FormTerm, Unweighted};
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
@@ -948,6 +948,11 @@ pub fn conic_sphere_form<T: Real>(
 /// ([`geom::ConicPoly::range_over_turn`]). It vanishes where the carrier
 /// may reach the apex, where the cone's gradient does. `R` is the
 /// greatest of `|q|²` over the turn, read the same way.
+///
+/// The bounds hold for the apex that it is given. *Not yet* for the cone held
+/// at a circle whose apex that is: at `f64` a derived apex carries a rounding
+/// that nothing here charges
+/// (`work/oneround/a-cone-sections-form-derives-its-apex-at-f64-as-if-it-were-exact.md`).
 #[must_use]
 pub fn conic_cone_form<T: Real>(
     conic: &dyn Conic<T>,
@@ -962,7 +967,8 @@ pub fn conic_cone_form<T: Real>(
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = canonical_form::cone((cos_a.square(), sin_a.square()), &wall, &height.square());
+    let axial2 = FormTerm::scaled(&height.square(), sin_a.square());
+    let q = canonical_form::cone(cos_a.square(), &wall, &axial2);
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
@@ -976,7 +982,8 @@ pub fn conic_cone_form<T: Real>(
 /// **A bound on a conic's chart form `|f|` over its whole turn**, in the
 /// form's own units, which the projected row converts to metres
 /// (`pcurve_cache::projected::Meters`): on a sphere or a wall
-/// `|⊥(p − o)|² − r²` (m²), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
+/// `|⊥(p − o)|² − r²` (m²), on an elliptic cylinder its round image's
+/// ([`crate::RoundWall::of`]), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
 /// on a torus `F` (m⁴, [`ConicTorusForm`]). Each is the form's range over
 /// the turn ([`geom::ConicPoly::range_over_turn`]), which holds every
 /// coefficient's rounding and the evaluation's: on a quadric times
@@ -984,7 +991,7 @@ pub fn conic_cone_form<T: Real>(
 /// [`conic_cone_form`]), on a torus as it stands ([`conic_torus_form`]).
 /// The charge is what makes the bound hold at `f64`: the torus's
 /// degree-four form cancels to `R⁴·ε` of its terms, which is `R²·ε/r`
-/// in metres. `None` off those four kinds.
+/// in metres. `None` off those five kinds.
 #[must_use]
 pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
     let sup = |f: &geom::ConicPoly<T>| {
@@ -1033,8 +1040,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             );
             sup(&h.f)
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (lo, hi) = crate::elliptic_wall::conic_form(conic, &frame, section);
+            lo.abs().max(hi.abs()) * section.greatest().powi(2)
+        }
         Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)

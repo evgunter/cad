@@ -192,7 +192,7 @@ rate on each side (DESIGN `[scalars]`), and both are reported.
 
 A derivative over a leaf may prune (E7) and bound contributions (E5),
 and never refuses (E9). *Not built:* any derivative over a box
-(`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+(`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 Today's are taken at the nominal.
 
 ## E5 — The stackup report: the certified worst case gates

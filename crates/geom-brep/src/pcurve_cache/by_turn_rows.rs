@@ -169,8 +169,9 @@ fn twin_net(
         Surface::Cone(cone) => {
             let slope = cone.slope();
             CanonicalSurface::Cone {
-                cos2: at(slope.cos()).powi(2),
-                sin2: at(slope.sin()).powi(2),
+                radius: at(cone.radius()),
+                sin: at(slope.sin()),
+                cos: at(slope.cos()),
             }
         }
         Surface::Torus { ring, .. } => {
@@ -1068,7 +1069,7 @@ fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
     reads(
         "the torus's core",
         terms.0[FidelityV.slot()].hi(),
-        &|inc| 0.5 * 0.01 / (0.5 - inc),
+        &|inc| 0.5 * 0.01 / (0.5 - inc - 0.01),
         terms.0[Incidence.slot()].hi(),
     );
     let half = core::f64::consts::FRAC_PI_6;
@@ -1082,9 +1083,41 @@ fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
     reads(
         "the cone's drift",
         terms.0[FidelityV.slot()].hi(),
-        &|inc| drift * (v_reach + inc),
+        &|inc| drift * (v_reach + inc) / (1.0 - drift),
         terms.0[Incidence.slot()].hi(),
     );
+}
+
+/// **A stored major radius is divided by the least distance from the core
+/// along its move**, and not by the distance at the chart's own end: a tube
+/// of radius 5 cm whose image was written for a ring 7.5 mm wider, along the
+/// parallel where the wider ring's core stands straight below it. The tube
+/// angle turns by `asin(0.15)`, which moves the point by more than `0.15`
+/// of the tube's radius.
+#[test]
+fn a_moved_major_radius_is_charged_at_least_what_it_moves() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    let (major, minor, share) = (2.0, 0.05, 0.15);
+    let ring = |major: f64| Surface::Torus {
+        frame: torus().frame().unwrap(),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+    };
+    let wide = major + share * minor;
+    let (height, half) = (minor * (1.0 - share * share).sqrt(), 0.5_f64.sqrt());
+    let corner = |x: f64, y: f64| Point3::new(wide * x, wide * y, height);
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let parallel = Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            knots,
+            vec![corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0)],
+            vec![1.0, half, 1.0],
+        )
+        .unwrap(),
+    ));
+    let (terms, _) = terms_of((&parallel, &ring(wide)), (&parallel, &ring(major)), band);
+    let off = 2.0 * minor * (0.5 * share.asin()).sin();
+    let charged = terms.total().hi();
+    assert!(charged >= off, "off by {off:e}, charged {charged:e}");
 }
 
 /// **A Lipschitz floor below zero refuses no image as wrong**, whatever the

@@ -196,8 +196,10 @@ fn beside(y: f64, r: f64, a: f64, d: f64) -> HalfSpace {
 }
 
 /// **A plane that touches the wall along a ruling leaves the post whole**,
-/// to within ε of it; one in the band refuses typed; and one cut in past it
-/// builds.
+/// to within ε of it, and so does one clear of it by a few, but where its
+/// nearest point is a vertex
+/// (`work/sectarms/a-plane-a-few-eps-clear-of-a-bodys-nearest-vertex-refuses.md`);
+/// one cut in by a few refuses typed; and one cut in past the band builds.
 #[test]
 fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
     let eps = tol().eps();
@@ -211,20 +213,55 @@ fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
             assert!(got.above.body().is_none(), "{what}: material past the wall");
             same(&what, halves(&what, &got)[1], whole);
         }
-        for d in [3.0 * eps, -3.0 * eps] {
-            let what = format!("in band at {a}, off by {d:e}");
-            match cut(d) {
+        match cut(3.0 * eps) {
+            Ok(got) => {
+                let what = format!("clear at {a}");
+                assert!(got.above.body().is_none(), "{what}: material past the wall");
+                same(&what, halves(&what, &got)[1], whole);
+            }
+            Err(e) => assert!(
+                a == FRAC_PI_2
+                    && matches!(e, SplitError::Reduce(SplitReduceError::SliverVertex { .. })),
+                "clear at {a}: {e:?}"
+            ),
+        }
+        let got = cut(-3.0 * eps);
+        assert!(
+            matches!(
+                got,
                 Err(SplitError::Reduce(
                     SplitReduceError::CrossingEscalated { .. }
-                    | SplitReduceError::SliverVertex { .. },
-                )) => {}
-                other => panic!("{what}: {other:?}"),
-            }
-        }
+                        | SplitReduceError::SliverVertex { .. },
+                ))
+            ),
+            "in band at {a}: {got:?}"
+        );
         let what = format!("cut in at {a}");
         let got = halves(&what, &cut(-0.05).unwrap_or_else(|e| panic!("{what}: {e}")));
         assert!(got[0].0 > 0.0, "{what}: nothing cut off");
         same(&what, (got[0].0 + got[1].0, got[0].1 + got[1].1), whole);
+    }
+}
+
+/// **A sliver cut along the wall builds where its rims are too short to show
+/// their class there**: `30 ε` in, at the least tolerance a rim is `2e-5` of
+/// the wall's size, and its image is the general lane's.
+#[test]
+fn a_sliver_along_a_leaned_wall_builds() {
+    let eps = tol().eps();
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    // Off the post's two seams, which the plane would pass in the band of.
+    for a in [0.3, FRAC_PI_2] {
+        let what = format!("a sliver at {a}");
+        let plane = beside(0.0, 1.0, a, -30.0 * eps).split_plane(tol());
+        let got = split(&*post, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let [above, below] = halves(&what, &got);
+        assert!(above.0 > 0.0, "{what}: nothing cut off");
+        same(
+            &what,
+            (above.0 + below.0, above.1 + below.1),
+            (PI * LEAN[2], 0.0),
+        );
     }
 }
 
@@ -316,13 +353,9 @@ fn a_vertex_beside_a_grazing_plane_is_read_against_the_walls_section() {
 }
 
 /// **The split of a leaned disc builds at `Interval`**, each half's volume
-/// enclosing the `f64` half's. *Not yet*:
-///
-/// - at the least ε, the leaning cut, whose ellipse is enclosed too wide for
-///   its edge to certify
-///   (`work/lathe/a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section.md`);
-/// - a leaned profile with lines cut level, which refuses its join order
-///   (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
+/// enclosing the `f64` half's. *Not yet*: a leaned profile with lines cut level,
+/// which refuses its join order
+/// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
 #[test]
 fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     let [boxed, _] = both::<Interval>(&[DISC], LEAN);
@@ -335,13 +368,6 @@ fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     ] {
         let h = HalfSpace::new(mid, n);
         let wide = split(&*boxed, &h.split_plane(tol()), tol());
-        if what == "leaning" && tol().eps() < 1e-10 {
-            assert!(
-                matches!(wide, Err(SplitError::Join(topo::JoinError::Euler(_)))),
-                "{what}: {wide:?}"
-            );
-            continue;
-        }
         let wide = wide.unwrap_or_else(|e| panic!("{what}: {e}"));
         let at = halves(what, &split(&*post, &h.split_plane(tol()), tol()).unwrap());
         for (side, (volume, pad)) in [&wide.above, &wide.below].into_iter().zip(at) {
