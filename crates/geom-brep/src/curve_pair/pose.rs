@@ -2824,7 +2824,12 @@ fn line_beside_conic<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let o = line.origin;
-    let u = UnitVec3::squared(line.dir.get());
+    // In one plane the line's direction is unit and square to the axis, so its
+    // turn about that is unit too: over its own length each box would widen.
+    let u = match planes {
+        Coplanarity::Read => UnitVec3::squared(line.dir.get()),
+        Coplanarity::Given => line.dir,
+    };
     let unit = geom::Line { origin: o, dir: u };
     let n = k.axis();
     // The line's cosine with the conic's axis: none in one plane.
@@ -2833,7 +2838,11 @@ fn line_beside_conic<T: geom::StoresFoot>(
         Coplanarity::Given => T::zero(),
     };
     let e = band.escalate_width().at::<T>();
-    let m = n.cross(u.get()).normalize();
+    let m = n.cross(u.get());
+    let m = match planes {
+        Coplanarity::Read => m.normalize(),
+        Coplanarity::Given => m,
+    };
     let big_r = k.height_along(o, m);
     let swing = big_r.swing();
     if !definite_as(EdgePairPose::Swing, Margin::of(swing), band)? {

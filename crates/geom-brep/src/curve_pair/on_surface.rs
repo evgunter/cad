@@ -990,8 +990,8 @@ impl<T: Decide> SurfaceCurve<T> {
     }
 
     /// **A plane's `u`-line through `uv`**: the line from the point `uv`
-    /// names along the plane's `u_ref`, normalised as [`Self::ruling`]'s
-    /// direction is, so places along it are metres. Its plane is the one
+    /// names along the plane's `u_ref`, which is unit, so places along it are
+    /// metres. Its plane is the one
     /// through it square to the surface, of unit normal `v_ref`, which cuts
     /// the plane in this line alone ([`Section::Whole`]).
     ///
@@ -1011,9 +1011,9 @@ impl<T: Decide> SurfaceCurve<T> {
             family: Family::ULine,
             shape: Shape::Line(geom::Line {
                 origin: start,
-                dir: UnitVec3::squared(f.u_ref()),
+                dir: f.u_ref_unit(),
             }),
-            plane: (start, f.v_ref().normalize()),
+            plane: (start, f.motion().v().get()),
             section: Section::Whole,
         })
     }
