@@ -31,12 +31,13 @@ def prism(path,C,ta,tb,u,H=.3,W=.5,flip=False):
     for i in range(4):
         j=(i+1)%4; w=(V[j]-V[i]); w=w/np.linalg.norm(w); F.append(face(fl([(b[i],True),(up[j],True),(t[i],False),(up[i],False)]),V[i],s*np.cross(w,[0,0,1]),w))
     br=e("MANIFOLD_SOLID_BREP('',#%d)"%e("CLOSED_SHELL('',(%s))"%','.join('#%d'%i for i in F)))
-    head=open('sl/g-u6-l0.3-a0.5.step').read().split('DATA;')[1]; import re
+    head=open('g-u6-l0.3-a0.5.step').read().split('DATA;')[1]; import re
     hd=re.search(r"\n(#1=.*?)#8=",head,re.S)[1]; hd=re.sub(r"LENGTH_MEASURE\([^)]*\)","LENGTH_MEASURE(%s)"%n_(u),hd)+"#8=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#%d,#7),#5);\n"%br
-    pre=open('sl/g-u6-l0.3-a0.5.step').read().split('DATA;')[0]
+    pre=open('g-u6-l0.3-a0.5.step').read().split('DATA;')[0]
     open(path,'w').write(pre+"DATA;\n"+hd+''.join('#%d=%s;\n'%(k+21,x) for k,x in enumerate(L))+"ENDSEC;\nEND-ISO-10303-21;\n")
     X=np.array(V)[:,:2]; return abs(sum(X[i][0]*X[(i+1)%4][1]-X[i][1]*X[(i+1)%4][0] for i in range(4)))/2*H
 if __name__=='__main__':
+    import os; os.makedirs("tpf",exist_ok=True)
     t=open('tp.py').read(); u=1e-6; i=t.index("C=loop()"); j=t.index("put('cross-in',C"); k=t.index("def loop"); g=dict(np=np); 
     from st import cev
     exec("dens=lambda C,ts:cev(C,np.atleast_1d(np.asarray(ts,float)))[0]\n"+t[k:i]+t[i:j],globals())

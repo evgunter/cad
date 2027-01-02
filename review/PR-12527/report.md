@@ -140,3 +140,10 @@ looks.
 Run: release builds on every set above; the curves and prisms; the mutants in a
 debug build. Not run: the whole suites, clippy. The two rows on rods were read, and
 their tests were not run here.
+
+## The prisms
+
+`files/` has six of them, and `python3 prism.py` writes all 112 (numpy).
+`exact_in1` and `exact_out2` have a vertex exactly at the crossing, at the end and
+at the start of a side of 1000 u. Main reads the first and refuses the second, head
+refuses both, and both are sound.
