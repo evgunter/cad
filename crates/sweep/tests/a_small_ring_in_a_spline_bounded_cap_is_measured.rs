@@ -146,17 +146,10 @@ fn every_op_with_a_small_ball_in_the_cap_measures() {
     }
 }
 
-/// A ball of radius 0.05 cut from the core at each of twelve places. At a
-/// coarse ε, 0.12: a smaller one's join reads a ring's turn in band there, at
-/// two of the places
-/// (`work/germ/a-small-ball-in-a-cap-escalates-its-ring-winding-in-the-join-at-1e-6.md`).
+/// A ball of radius 0.05 cut from the core at each of twelve places.
 #[test]
 fn a_small_ball_is_cut_from_the_cap_wherever_it_stands() {
-    let (core, volume, small) = (
-        core(),
-        core_volume(),
-        if tol().eps() > 1e-7 { 0.12 } else { 0.05 },
-    );
+    let (core, volume, small) = (core(), core_volume(), 0.05);
     let want = volume - lens_volume(1.0, small, 1.0);
     for place in 0..12 {
         let cut = topo::subtract(&core, &bead(small, place), tol());
