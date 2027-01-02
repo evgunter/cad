@@ -1275,34 +1275,20 @@ fn revalue_loft_prism() {
         at_1e9: count,
         at_least: count,
     };
-    // Pinned red at the least ε, where `geom_brep::ContactRead::RowSpan` re-values
-    // away from the moved build
-    // (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "loft_prism apart",
-        &[
-            "loft_prism: the predicates whose margin re-values away from the p1 build",
-            "laundered: {\"geom_brep::ContactRead::RowSpan\"}",
-        ],
-        || {
-            holds(
-                "loft_prism",
-                Move::Apart,
-                304,
-                Owes {
-                    left: &[
-                        (EDGES_MEET, at_every(32), PerRow::default()),
-                        (
-                            "geom_brep::ContactRead::Crossing",
-                            PerRow::default(),
-                            at_every(8),
-                        ),
-                    ],
-                    ..Owes::default()
-                },
-            );
+    holds(
+        "loft_prism",
+        Move::Apart,
+        304,
+        Owes {
+            left: &[
+                (EDGES_MEET, at_every(32), PerRow::default()),
+                (
+                    "geom_brep::ContactRead::Crossing",
+                    PerRow::default(),
+                    at_every(8),
+                ),
+            ],
+            ..Owes::default()
         },
     );
     the_loft_prism_reads_a_shared_run_in_step();

@@ -3892,6 +3892,25 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
         })
         .collect();
     every.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    // Breakpoints that are one place ([`one_place`]) are taken in the order
+    // of their curves, at every valuation. One real reached by two routes
+    // ties at the nominal and may be a rounding apart once the document's
+    // variables move: taken by its values there, the two would swap, and
+    // the length read between them would change its sign
+    // (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+    let at = |&(_, k, j): &(f64, usize, usize)| curves[k][j];
+    let mut start = 0;
+    while start < every.len() {
+        let first = at(&every[start]);
+        let end = start
+            + 1
+            + every[start + 1..]
+                .iter()
+                .take_while(|later| one_place(first, at(later)))
+                .count();
+        every[start..end].sort_by_key(|&(_, k, j)| (k, j));
+        start = end;
+    }
     let mut cuts: Vec<Cut<T>> = Vec::with_capacity(every.len());
     for (_, k, j) in every {
         let t = curves[k][j];
