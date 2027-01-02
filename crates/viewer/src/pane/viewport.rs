@@ -1919,8 +1919,8 @@ mod composed {
             .or_else(|| tools.repick().and_then(crate::combine::RepickTool::face));
         let [a, b] = match (plane, tools.assertion()) {
             (Some(plane), _) => [Some(plane), None],
-            (None, Some(tool)) => [tool.face(0), tool.face(1)],
-            (None, None) => [None, None],
+            (None, Some(tool)) if tool.mould().is_none() => [tool.face(0), tool.face(1)],
+            (None, _) => [None, None],
         };
         let editor = tools.placement();
         let pairs = editor
@@ -1936,12 +1936,14 @@ mod composed {
             b,
         ];
         // A tool that holds a list of faces holds nothing else but a
-        // draft's neutral plane, which goes first: the list's take the slots
-        // left, and the scene's focus lights the whole of it.
+        // draft's neutral plane or a mould's pull, which goes first: the
+        // list's take the slots left, and the scene's focus lights the
+        // whole of it.
         if let Some(list) = tools.faces() {
             let neutral = tools
                 .draft()
-                .and_then(crate::drafttool::DraftTool::neutral_face);
+                .and_then(crate::drafttool::DraftTool::neutral_face)
+                .or_else(|| tools.mould()?.pull_face());
             for (slot, face) in faces
                 .iter_mut()
                 .zip(neutral.into_iter().chain(list.picks()))
@@ -1990,6 +1992,19 @@ mod composed {
                     (&mut highlight, &mut edges),
                 );
             }
+            if let (Some(failure), Some(landed)) = (
+                row.and_then(|row| session.mould_failure(row)),
+                session.landed_pair(),
+            ) {
+                marks::undercut(
+                    index,
+                    display,
+                    landed,
+                    &failure,
+                    lit,
+                    (&mut highlight, &mut edges),
+                );
+            }
         }
         if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
             let legs = |pair: &marks::Paired, gives: &marks::Gives| {
@@ -2031,12 +2046,21 @@ mod composed {
                         Across::drafting(landed.0, &clicked)
                     }),
                 ),
-                (None, None) => (
-                    tools
-                        .repick()
-                        .and_then(|tool| Across::pulling(landed, tool)),
-                    None,
-                ),
+                (None, None) => match tools.mould() {
+                    Some(mould) => (
+                        Across::releasing(landed.0, mould),
+                        hovered.and_then(|over| {
+                            let clicked = mould.clicked(landed.0, &over, Some(landed.1));
+                            Across::releasing(landed.0, &clicked)
+                        }),
+                    ),
+                    None => (
+                        tools
+                            .repick()
+                            .and_then(|tool| Across::pulling(landed, tool)),
+                        None,
+                    ),
+                },
             };
             // The plane held already is drawn as held, unless the click would
             // turn its arrow round: then it is drawn as the click leaves it.
@@ -2149,6 +2173,16 @@ impl Across {
             plane: tool.neutral()?,
             arrow: tool.sense(),
             body: tool.on().map(|on| Self::whole(doc, on)),
+        })
+    }
+
+    /// The plane that the pull of a claim about a mould is square to,
+    /// across the body it is of; `None` while it holds none.
+    fn releasing(doc: &Doc<ProfileProgram>, mould: &crate::mouldtool::MouldSeats) -> Option<Self> {
+        Some(Self {
+            plane: mould.pull()?,
+            arrow: crate::session::PullSense::AlongTheNormal,
+            body: mould.on().map(|on| Self::whole(doc, on)),
         })
     }
 
@@ -6917,7 +6951,7 @@ mod tests {
         use crate::session::{Hovered, Refusal};
         use pncad::document::{Doc, RecipeNodeId, VarId};
         use pncad::geom_core::{Point3, Tol};
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
 
         /// How far the free-move carries the drawn-on space, along `+x`:
         /// clear of every other drawing.
@@ -6966,7 +7000,12 @@ mod tests {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: cube,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        cube,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    )],
                 },
                 node: cube,
                 body: 0,

@@ -427,6 +427,13 @@ pub(crate) enum OpInput<'n, T: geom_core::Real> {
         node: &'n Node<ProfileProgram>,
         payload: super::Payload<T>,
     },
+    /// A claim about a mould ([`crate::Claim::Releases`],
+    /// [`crate::Claim::LeastDraft`]), with the angle it asks evaluated,
+    /// whose seats are read as any operation's are.
+    Mould {
+        node: &'n Node<ProfileProgram>,
+        payload: super::Payload<T>,
+    },
     /// Any other node, which carries nothing computed ahead of its key.
     Other(&'n Node<ProfileProgram>),
 }
@@ -456,7 +463,9 @@ impl<T: geom_core::Real> OpInput<'_, T> {
     /// The assertion's payload, for the content key.
     pub(crate) fn payload(&self) -> Option<&super::Payload<T>> {
         match self {
-            Self::Assertion { payload, .. } | Self::Clearance { payload, .. } => Some(payload),
+            Self::Assertion { payload, .. }
+            | Self::Clearance { payload, .. }
+            | Self::Mould { payload, .. } => Some(payload),
             Self::Profile { .. } | Self::Path { .. } | Self::Other(_) => None,
         }
     }
@@ -468,7 +477,10 @@ impl<T: geom_core::Real> OpInput<'_, T> {
         match self {
             Self::Profile { resolved, pre, .. } => Some((resolved, Some(&pre.written))),
             Self::Path { resolved, .. } => Some((resolved, None)),
-            Self::Assertion { .. } | Self::Clearance { .. } | Self::Other(_) => None,
+            Self::Assertion { .. }
+            | Self::Clearance { .. }
+            | Self::Mould { .. }
+            | Self::Other(_) => None,
         }
     }
 
@@ -494,6 +506,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
             }
             | Self::Assertion { .. }
             | Self::Clearance { .. }
+            | Self::Mould { .. }
             | Self::Other(_) => None,
         }
     }
@@ -579,7 +592,9 @@ where
         } => {
             return wire_assertion(*dims, *relation, payload, tol);
         }
-        OpInput::Clearance { node, payload } => (*node, Some(payload)),
+        OpInput::Clearance { node, payload } | OpInput::Mould { node, payload } => {
+            (*node, Some(payload))
+        }
         OpInput::Other(node) => (*node, None),
     };
     // Each read at its seat's view, and whether a projection read it.
@@ -668,6 +683,33 @@ where
                 env.lane.witness,
                 tol,
             )
+        }
+        Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+            let results = &seat_view(O::Released)?;
+            let of = at(O::Released, *body)?;
+            let along = claimed_pull(doc, reads, (*pull, of), results, env.lane.params, tol)?;
+            wire_releases(of, along, results, tol)
+        }
+        Node::Assertion(crate::measure::Claim::LeastDraft {
+            faces,
+            pull,
+            angle: _,
+        }) => {
+            let results = &seat_view(O::Leaning)?;
+            // A selection's own faces, and a body's every one.
+            let (of, chosen) = match doc.selection(*faces) {
+                Some(_) => {
+                    let chosen = select(doc, results, O::Leaning, *faces, env.lane.params)?;
+                    let keys = chosen.ents.iter().map(|&(_, face)| face).collect();
+                    (chosen.at, Some(keys))
+                }
+                None => (at(O::Leaning, *faces)?, None),
+            };
+            let along = claimed_pull(doc, reads, (*pull, of), results, env.lane.params, tol)?;
+            let Some(&[asked]) = cleared.map(|payload| payload.values.as_slice()) else {
+                unreachable!("a least draft carries the angle it asks")
+            };
+            wire_least_draft(of, chosen, along, asked, results, tol)
         }
         Node::Extrude { profile, .. } => {
             let results = &seat_view(O::Profile)?;
@@ -1722,7 +1764,7 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
 ///
 /// [`NodeErrorKind::WrongOperand`] for a member that holds no body.
 pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
-    family: RecipeNodeId,
+    family: &super::FamilyResult<T>,
     member: &super::NodeValue<T>,
     port: u8,
 ) -> Result<super::FamilyPlace<T>, NodeErrorKind> {
@@ -1751,16 +1793,16 @@ pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
             carry: member.carry.clone(),
             names: names(),
         }),
-        // A port past a one-body member's one is a split's.
-        (_, Some(_)) => Err(wrong_operand(member, family, super::family::SPLIT)),
-        _ => Err(wrong_operand(member, family, super::family::BODY)),
+        // An axis or a space beside the member's body.
+        (_, Some(_)) => Err(not_of_bodies(family)),
+        _ => Err(wrong_operand(member, family.node, super::family::BODY)),
     }
 }
 
-/// **The refusal of a family that is not of bodies**, read by place
-/// alone ([`super::FamilyResult::bodies_of_family`]): a family of splits,
-/// of measures or of anything else, whose members are not one body each,
-/// in the family's own word.
+/// **The refusal of a family that is not of bodies**, in the family's
+/// own word: one read by place alone whose members are not one body each
+/// ([`super::FamilyResult::bodies_of_family`]), or one read at a port
+/// where its members hold an axis or a space ([`member_port`]).
 pub(super) fn not_of_bodies<T: topo::AtRestPolicy + Decide>(
     family: &super::FamilyResult<T>,
 ) -> NodeErrorKind {
@@ -1785,7 +1827,7 @@ pub(super) fn gather_bodies<T: topo::AtRestPolicy + Decide>(
         .members
         .iter()
         .map(|(at, member)| {
-            member_port(family.node, member, port).map(|place| super::FamilyPlace {
+            member_port(family, member, port).map(|place| super::FamilyPlace {
                 at: at.clone(),
                 ..place
             })
@@ -2106,6 +2148,10 @@ geom_core::decisions! {
         DirectionNorm,
         /// Whether a revolve makes a full turn ([`turns_off`]).
         RevolveFullTurn,
+        /// Whether a length of a thread's size that is written out is
+        /// positive. Read for its sign alone, and only a definite answer
+        /// refuses, so no refusal renders it undecided.
+        ThreadLength,
     }
 }
 
@@ -2119,6 +2165,10 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
         EvalRead::RevolveFullTurn.erased(),
         "whether the revolve makes a full turn",
+    ),
+    (
+        EvalRead::ThreadLength.erased(),
+        "whether a length of a thread's size is positive",
     ),
 ];
 
@@ -2243,8 +2293,8 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 }
 
 /// **The line a revolve or a screw turns about**, in its section's
-/// coordinates: the one reading a revolve's body ([`wire_revolve`]), its
-/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A
+/// coordinates: the one reading a revolve's body ([`wire_revolve`]), a
+/// screw's ([`wire_screw`]) and either's `axis` output ([`pose`]) share. A
 /// line along a piece is the piece's own start and ray, as its profile's
 /// finished outline drew them, read in `results`, the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis
@@ -2991,7 +3041,8 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
         }
     })?;
     let payload = (verb.build)(args);
-    let bundle = (verb.run)(&payload, &vp.validated, tol).map_err(verb_refused)?;
+    let bundle = (verb.run)(&payload, &vp.validated, tol)
+        .map_err(|e| sweep_refused(verb_refused(e), &vp.pieces))?;
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
     let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
@@ -3217,6 +3268,19 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         verbs::VerbError::Draft(_) => unreachable!(
             "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
         ),
+    }
+}
+
+/// **An extrude's or a revolve's refusal in the document's numbers**: a
+/// loop the kernel counts among its validated profile's is said as the
+/// loop the author wrote (`pieces`, the profile's). Any other refusal of
+/// theirs names no loop.
+fn sweep_refused(refusal: NodeErrorKind, pieces: &super::ProfilePieces) -> NodeErrorKind {
+    let at = |l| pieces.written_loop(l);
+    match refusal {
+        NodeErrorKind::Extrude(e) => NodeErrorKind::Extrude(e.renumbered(&at)),
+        NodeErrorKind::Revolve(e) => NodeErrorKind::Revolve(e.renumbered(&at)),
+        other => other,
     }
 }
 
@@ -3557,6 +3621,161 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         vec![crate::coincide::CitedInput::Read(target_read)],
     )
     .reading_made(doc, id, vec![out.made])
+}
+
+/// **The direction a claim about a mould pulls along**, its datums read
+/// over the body the claim is of, `of`, as a draft's are: the body is
+/// claimed as it stands, so a turn of the pull leans each face once.
+///
+/// # Errors
+///
+/// As [`pose::eval_posed`] and [`carries_datums`].
+fn claimed_pull<T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    reads: &Reads<'_, T>,
+    (pull, of): (crate::pose::RoleRead<crate::VarId>, RecipeNodeId),
+    results: &View<'_, T>,
+    params: &crate::expr::VarEnv<T>,
+    tol: Tol,
+) -> Result<pose::Posed<T>, NodeErrorKind> {
+    let slot = crate::OperandSlot::Pull;
+    let b = band(tol)?;
+    let stand = read_stand(results, of)?;
+    let view = reads.view(slot);
+    let along = pose::eval_posed(doc, &view, slot, pull, params, tol)?;
+    let body_reach = |about| copy_reach(stand, of, about, b);
+    carries_datums(doc, &view, pull, body_reach, false, tol)?;
+    Ok(along)
+}
+
+/// The heading of a claim's pull in the frame of the body it is of.
+fn heading_into<T: Decide + topo::AtRestPolicy>(
+    pull: pose::Posed<T>,
+    operand: &super::Framed<T>,
+    b: Band,
+) -> Result<geom_core::UnitVec3<T>, NodeErrorKind> {
+    let pull = pull.read_into(operand.frame(), b)?;
+    Ok(pull.heading().unwrap_or_else(|| {
+        unreachable!(
+            "the door admits a direction or an axis at a claim's pull, not {}",
+            pull.kind()
+        )
+    }))
+}
+
+/// **An answer that leaves the node's log as it needs to stand**: one that
+/// decided rests on nothing it left open on the way, so those escalations
+/// are superseded; one that did not decide leaves them, which is what a
+/// subdivision of the parameter box reads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: one claim answered by the kernel: superseded where it is decided, spliced where it is not"
+)]
+fn claimed<R>(ask: impl FnOnce() -> R, decided: impl FnOnce(&R) -> bool) -> R {
+    geom_core::k_stats::sealed(ask).splice_where(|answer| !decided(answer))
+}
+
+/// **A release's lowering** ([`topo::releases_along`]), asked in the frame
+/// of the body `of` answers.
+///
+/// # Refusals
+///
+/// A body that is ∅ or not finished, as any reader of one.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
+fn wire_releases<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+    of: RecipeNodeId,
+    pull: pose::Posed<T>,
+    results: &View<'_, T>,
+    tol: Tol,
+) -> OpResult<T> {
+    let operand = read_body(results, of)?;
+    let body = operand
+        .holding()
+        .finished(tol)
+        .map_err(NodeErrorKind::unfinished(of))?;
+    let b = band(tol)?;
+    let pull = heading_into(pull, &operand, b)?;
+    let verdict = match <T as topo::AtRestPolicy>::release_door() {
+        Some(door) => {
+            let answer = claimed(
+                || topo::ReleaseDoorOf::releases_along(door, &body, pull, b, tol),
+                |answer| !matches!(answer, topo::Release::NotDecided { .. }),
+            );
+            let table = read_table(value_as(results, of, super::family::BODY)?);
+            let told = crate::mould::ClaimedBody {
+                operand: &operand,
+                table: &table,
+                body: &body,
+            };
+            told.release(answer)
+        }
+        None => crate::mould::ReleaseVerdict::NeedsCertifyingLane { scalar: T::NAME },
+    };
+    Ok(OpOut::plain(
+        ValuePayload::Assertion(crate::measure::AssertionVerdict::Releases(Box::new(
+            verdict,
+        ))),
+        names::empty(),
+    ))
+}
+
+/// **A least draft's lowering** ([`topo::least_draft`]), of the faces
+/// `chosen` of the body `of` answers, or of all of them.
+///
+/// # Refusals
+///
+/// A body that is ∅ or not finished, as any reader of one; and a claim of
+/// no face, or at an angle that no face can be asked,
+/// [`NodeErrorKind::LeastDraft`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
+fn wire_least_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+    of: RecipeNodeId,
+    chosen: Option<Vec<topo::FaceKey>>,
+    pull: pose::Posed<T>,
+    asked: T,
+    results: &View<'_, T>,
+    tol: Tol,
+) -> OpResult<T> {
+    use crate::mould::LeastDraftRefusal;
+    let operand = read_body(results, of)?;
+    let body = operand
+        .holding()
+        .finished(tol)
+        .map_err(NodeErrorKind::unfinished(of))?;
+    let b = band(tol)?;
+    let pull = heading_into(pull, &operand, b)?;
+    // The order the faces were picked in means nothing, so the kernel reads
+    // them in key order, and the one it tells does not turn on it.
+    let mut faces = chosen.unwrap_or_else(|| body.face_views().map(|view| view.key()).collect());
+    faces.sort_unstable();
+    faces.dedup();
+    let refused = |error| NodeErrorKind::LeastDraft {
+        error: Box::new(error),
+    };
+    if faces.is_empty() {
+        return Err(refused(LeastDraftRefusal::NoFaces));
+    }
+    let answer = claimed(
+        || topo::least_draft(&body, &faces, pull, geom_core::Angle::radians(asked), b),
+        |answer| !matches!(answer, Ok(topo::LeastDraft::NotDecided { .. })),
+    )
+    .map_err(|error| refused(LeastDraftRefusal::angle(error)))?;
+    let table = read_table(value_as(results, of, super::family::BODY)?);
+    let told = crate::mould::ClaimedBody {
+        operand: &operand,
+        table: &table,
+        body: &body,
+    };
+    Ok(OpOut::plain(
+        ValuePayload::Assertion(crate::measure::AssertionVerdict::LeastDraft(Box::new(
+            told.least_draft(answer),
+        ))),
+        names::empty(),
+    ))
 }
 
 /// The mid-evaluation N5 refusal ladder, shared by every door that
@@ -4920,10 +5139,11 @@ fn selection_table<T: topo::AtRestPolicy + Decide>(
     let Some((family, at)) = member else {
         return Ok(read_table(value_as(results, at, super::family::BODY)?));
     };
-    let (_, own) = results.member(*family, at)?;
+    let held = results.holder(*family, at)?;
+    let (_, own) = member_at(*family, &held.members, at)?;
     // The member's own names at the port the selection reads: a split's
     // half's own, at its half's port.
-    let place = member_port(*family, own, port)?;
+    let place = member_port(held, own, port)?;
     if place.body.is_none() {
         return Err(NodeErrorKind::EmptyOperand { input: *family });
     }
@@ -7353,19 +7573,21 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
     let built =
-        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| match e {
-            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-                error: Box::new(error),
-                sections: profiles
-                    .iter()
-                    .zip(&pieces)
-                    .map(|(&profile, pieces)| super::SkinSection {
-                        profile,
-                        pieces: pieces.clone(),
-                    })
-                    .collect(),
-            },
-            other => NodeErrorKind::Loft(other),
+        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| {
+            match e.renumbered(&|l| pieces[0].written_loop(l)) {
+                sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                    error: Box::new(error),
+                    sections: profiles
+                        .iter()
+                        .zip(&pieces)
+                        .map(|(&profile, pieces)| super::SkinSection {
+                            profile,
+                            pieces: pieces.clone(),
+                        })
+                        .collect(),
+                },
+                other => NodeErrorKind::Loft(other),
+            }
         })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
     // `k` lies between struts `k` and `k + 1`, so it is named by the piece
@@ -7629,6 +7851,7 @@ fn wire_path_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     )
     .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
+        let e = e.renumbered(&|l| section.pieces.written_loop(l));
         NodeErrorKind::PathSweep(path_refusal(
             e,
             &places,
@@ -8037,7 +8260,11 @@ mod union_row_tests {
 
     /// Member `m`'s entity of `kind`, a cap role at `end`.
     fn member(m: u64, kind: EntityKind, end: CapEnd) -> StableName {
-        name(kind, RecipeNodeId::new(0, m), vec![RoleSeg::Cap(end)])
+        name(
+            kind,
+            RecipeNodeId::new(0, m),
+            vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+        )
     }
 
     /// The row that a step's own is, in member space.
@@ -8314,7 +8541,7 @@ mod union_row_tests {
             name: name(
                 kind,
                 RecipeNodeId::new(0, m),
-                vec![RoleSeg::Cap(CapEnd::Start)],
+                vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
             ),
         };
         let at = |margin: f64, pair: [u32; 2]| {

@@ -11,8 +11,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Band, Point3, Vec3};
 
 use super::{
-    Exit, LocalSystem, MarchContext, MarchTol, NodeCube, NodeExit, NormalPair, RectEnd, RectExit,
-    SlabEnd, SlabExit, StepperMode, Trace, TransversalityData, UvRect, march,
+    BallExit, Exit, LocalSystem, MarchContext, MarchTol, NodeCube, NodeExit, NormalPair, RectEnd,
+    RectExit, SpaceEnd, StepperMode, Trace, TransversalityData, UvRect, march,
 };
 use crate::ssi::system::ImplicitChartR2;
 
@@ -162,6 +162,11 @@ fn in_space(middle: Vec3<f64>) -> MarchContext<3> {
     }
 }
 
+/// The ball that holds a metre each way from `middle`.
+fn within(middle: Vec3<f64>) -> BallExit {
+    BallExit(crate::ExtentBall::fixture(ORIGIN + middle, 3.0_f64.sqrt()).into())
+}
+
 /// The march from `seed` that `wanted` picks of the two ways: the other
 /// leaves the domain at once, or runs away from the node.
 fn marched<const M: usize, const N: usize, S, E>(
@@ -219,9 +224,10 @@ fn a_step_onto_a_node_ends_there_in_space() {
         point: ORIGIN + middle,
         half: 1e-3,
         guard: 1e-3,
+        listed: true,
     }];
     let exit = NodeExit {
-        inner: &SlabExit,
+        inner: &within(middle),
         nodes: &nodes,
     };
     // A quarter of the domain's diagonal, which is what a straight branch is
@@ -238,7 +244,7 @@ fn a_step_onto_a_node_ends_there_in_space() {
             let seed = (middle + along * step).to_array();
             let at = format!("turn {k}, from {seed:?}");
             let trace = marched((&sys, &exit), seed, in_space(middle), |t| {
-                t.end == SlabEnd::Node(0)
+                t.end == SpaceEnd::Node(0)
             });
             let trace = trace.unwrap_or_else(|| panic!("{at}: a march to the node"));
             for x in &trace.states {
@@ -300,9 +306,10 @@ fn a_branch_beside_a_nodes_box_passes_it_in_space() {
             point: ORIGIN,
             half,
             guard: half,
+            listed: true,
         }];
         let exit = NodeExit {
-            inner: &SlabExit,
+            inner: &within(sys.middle),
             nodes: &nodes,
         };
         // The way that nears the node runs up `y`.
@@ -312,8 +319,8 @@ fn a_branch_beside_a_nodes_box_passes_it_in_space() {
         let trace = trace.unwrap_or_else(|| panic!("a cube of {share}: a march"));
         let at = format!("a cube of {share}: {:?}", trace.end);
         match trace.end {
-            SlabEnd::Node(0) => assert!(enters, "{at}"),
-            SlabEnd::Cut => assert!(!enters && trace.states.last().unwrap()[1] > 0.9, "{at}"),
+            SpaceEnd::Node(0) => assert!(enters, "{at}"),
+            SpaceEnd::Cut(()) => assert!(!enters && trace.states.last().unwrap()[1] > 0.9, "{at}"),
             _ => panic!("{at}"),
         }
     }

@@ -2780,13 +2780,13 @@ impl SeatedPair {
 }
 
 /// **Limb 3 of an analytic pair**: the ladder over [`probe_tube_analytic`],
-/// between the node cubes read once ([`cube_ends`]). `slab` and `ends` are in
+/// between the node cubes read once ([`cube_ends`]). `searched` and `ends` are in
 /// the frame `net` and the pair are.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's ladder, over whichever frame it is handed
 fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
     net: &NurbsCurve3<S>,
     pair: (&Surface<S>, &Surface<S>),
-    (slab, ends): (Option<Box3>, [Box3; 2]),
+    (searched, ends): (Option<Box3>, [Box3; 2]),
     (widest, extent): (f64, T),
     band: Band,
 ) -> Result<(Rung, f64), SsiError> {
@@ -2797,7 +2797,7 @@ fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
             &base,
             pair,
             (radius, nodes),
-            (slab, ends, band.zero()),
+            (searched, ends, band.zero()),
         ))
     })
 }
@@ -2806,7 +2806,7 @@ fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
 /// criterion in ℝ³ over the carrier's cover at the given radius
 /// ([`CoverBase::at`]), each box padded by it (or less beside a node),
 /// and, where the margin is zero-free, the one-arc proof over the chain
-/// cut to `slab` where a search clips to one ([`one_arc_r3`]), spanning
+/// cut to `searched` where a search clips to one ([`one_arc_r3`]), spanning
 /// the carrier between its `ends`.
 ///
 /// Pure enclosure arithmetic — **no trilean here**. Choosing the tube's
@@ -2822,7 +2822,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
     (radius, cube_ends): (f64, [CubeEnd; 2]),
-    (slab, ends, eps): (Option<Box3>, [Box3; 2], f64),
+    (searched, ends, eps): (Option<Box3>, [Box3; 2], f64),
 ) -> Option<Rung> {
     let nodes = cube_ends.map(CubeEnd::half);
     let tube = SsiTube::Spatial {
@@ -2863,7 +2863,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         one_arc_r3(
             s1,
             s2,
-            (&padded, slab),
+            (&padded, searched),
             [end(0, ends[0], &first.e), end(1, ends[1], &last.e)],
             eps,
         )
@@ -4041,7 +4041,7 @@ pub(crate) fn counted_narrow(
 
 /// **The narrow rung of a search's branch, asked by its carry** (C2):
 /// the narrowest rung of the ladder below the tube's whose own cover of
-/// `carrier` is a graph and proved one arc, over the same slab, between
+/// `carrier` is a graph and proved one arc, over the same box, between
 /// the same ends and at the same ε as the tube was
 /// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
 /// which is the answer where no narrower rung proves, and `nodes` its
@@ -4050,7 +4050,7 @@ pub(crate) fn counted_narrow(
 pub(crate) fn narrow_rung(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
-    (slab, extent, band): (Box3, f64, Band),
+    (searched, extent, band): (Box3, f64, Band),
     tube: (f64, u32),
     nodes: CubeHalves,
 ) -> NarrowRung {
@@ -4065,7 +4065,7 @@ pub(crate) fn narrow_rung(
             &base,
             (s1, s2),
             (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
-            (Some(slab), ends, band.zero()),
+            (Some(searched), ends, band.zero()),
         )
     })
 }
@@ -4084,14 +4084,14 @@ const WIDER_HALVINGS: u32 = 7;
 /// twice the one it took, and the cells the accounting reads are most of
 /// them just outside the tube, more of them the narrower it is. The radii
 /// between are halved ([`WIDER_HALVINGS`]), and this is the chain at the
-/// widest read whose cover is a graph and proved one arc, over the slab,
+/// widest read whose cover is a graph and proved one arc, over `searched`,
 /// between the ends and at the ε the tube was: the section in it is the
 /// carrier's arc, as in the tube, so a cell inside one of its boxes is
 /// accounted for. Its radius, with it; `None` where none read proves.
 pub(crate) fn wider_chain(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
-    (slab, band): (Box3, Band),
+    (searched, band): (Box3, Band),
     (radius, nodes): (f64, CubeHalves),
 ) -> Option<(f64, Vec<Box3>)> {
     let (t0, t1) = carrier.domain();
@@ -4103,7 +4103,7 @@ pub(crate) fn wider_chain(
     let cubes = nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node));
     let wide = widest_between(radius, |mid| {
         let at = (mid, cubes);
-        probe_tube_analytic(&base, (s1, s2), at, (Some(slab), ends, band.zero()))
+        probe_tube_analytic(&base, (s1, s2), at, (Some(searched), ends, band.zero()))
             .is_some_and(|rung| rung.proved())
     });
     (wide > radius).then(|| (wide, base.at((s1, s2), wide, nodes).padded))
@@ -4129,7 +4129,7 @@ fn widest_between(radius: f64, proves: impl Fn(f64) -> bool) -> f64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OneArcRefusal {
     /// A box of the chain, cut to the wall's domain (and to a search's
-    /// slab where it clips to one), holds this many simple solutions on
+    /// box searched where it clips to one), holds this many simple solutions on
     /// its boundary, certified, where one arc through it gives two. None:
     /// no arc runs through it. More: another arc of the locus lies in it,
     /// or the locus leaves the box's region and comes back inside it.
@@ -4968,7 +4968,7 @@ pub(crate) enum Lane<'a, T: geom_core::CertifiedBounds> {
         /// The two analytic surfaces.
         pair: (&'a Surface<T>, &'a Surface<T>),
         /// The search's box.
-        slab: Box3,
+        searched: Box3,
     },
 }
 
@@ -5254,10 +5254,10 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     at: &mut Refused,
 ) -> Result<SsiCertificate, SsiError> {
     // Limb 3 reads its theorem over the region the search is cut to: an
-    // ℝ³ search's slab; the wall's knot rectangle, which every chart
+    // ℝ³ search's cube; the wall's knot rectangle, which every chart
     // enclosure is clipped to.
-    let slab = match lane {
-        Lane::Spatial { slab, .. } => Some(slab),
+    let searched = match lane {
+        Lane::Spatial { searched, .. } => Some(searched),
         Lane::AtRest { .. } | Lane::Chart { .. } | Lane::Pair { .. } => None,
     };
     // The pair the first two limbs read, the pcurve beside the second.
@@ -5330,12 +5330,12 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         what: BOX_CHAIN_NEEDS_SPLINE,
                     });
                 };
-                let read = spatial_tube(net, (s1, s2), (slab, ends), (widest, extent), band);
+                let read = spatial_tube(net, (s1, s2), (searched, ends), (widest, extent), band);
                 // An edge at rest that the world's axes do not prove is read
                 // again in the pair's own frame, and either proof is one. A
-                // search's slab is a box along the world's axes, so its tube
+                // search's cube is a box along the world's axes, so its tube
                 // is read along them alone; its edge keeps that proof.
-                let seated = match (&read, slab) {
+                let seated = match (&read, searched) {
                     (Err(_), None) => SeatedPair::of(net, (s1, s2)),
                     _ => None,
                 };
@@ -5776,7 +5776,7 @@ impl CubeEnd {
 /// the geometry's, not the march's, as the chart chain's node ends are
 /// (`node_ends`): a trace reads it so, and so does every reader of its
 /// tube, the edge certificate at rest among them, which holds no march;
-/// nothing of it is stored but the half-widths. An end the slab cuts at
+/// nothing of it is stored but the half-widths. An end the region cuts at
 /// the node is the node's end too: the arcs meeting there are the
 /// cube's. Every other end is read as an arc's, and so is one whose end
 /// link the widest cube does not hold: the chain has no box there that
@@ -6157,7 +6157,7 @@ mod tests {
 
         use crate::ssi::{SsiTube, tests_of_two_loops};
 
-        let ([ball, rod], domain, branches) = tests_of_two_loops();
+        let ([ball, rod], search, branches) = tests_of_two_loops();
         let band = Band::new(1e-6, 1e-5).unwrap();
         for branch in &branches {
             let SsiTube::Spatial { radius, nodes, .. } = branch.certificate().tube else {
@@ -6165,14 +6165,14 @@ mod tests {
             };
             let net = branch.locus().net();
             let (wide, chain) =
-                super::wider_chain(&net, (&ball, &rod), (domain.slab(), band), (radius, nodes))
+                super::wider_chain(&net, (&ball, &rod), (search.cube(), band), (radius, nodes))
                     .expect("a wider tube");
             let (t0, t1) = net.domain();
             let ends = [t0, t1].map(|t| super::Box3::between(net.eval(t), net.eval(t)));
             let base = super::CoverBase::of(&net);
             let proves = |radius| {
                 let cubes = [super::CubeEnd::Arc, super::CubeEnd::Arc];
-                let read = (Some(domain.slab()), ends, band.zero());
+                let read = (Some(search.cube()), ends, band.zero());
                 super::probe_tube_analytic(&base, (&ball, &rod), (radius, cubes), read)
                     .is_some_and(|rung| rung.proved())
             };

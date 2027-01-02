@@ -112,8 +112,9 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame, PullSense,
-    Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame,
+    PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
+    ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -315,7 +316,8 @@ pub(crate) fn driven_refusal(
 ///
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
-    parse_in(&doc.var_scope(), text)
+    doc.parse_formula(text)
+        .map_err(|error| ParseRefusal(Box::new(error)))
 }
 
 /// [`parse_text`] over the names `scope` holds.
@@ -493,9 +495,9 @@ impl pncad::workspace::VersionSource for HeldParts {
         &self,
         doc_ref: &DocRef,
         tol: Tol,
-    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+    ) -> Result<Option<pncad::workspace::Version>, pncad::workspace::WorkspaceError> {
         Ok(match self.held(doc_ref, tol) {
-            Some(HeldVersion::Version(bytes)) => Some(bytes),
+            Some(HeldVersion::Version(version)) => Some(version),
             Some(HeldVersion::OffPin) | None => None,
         })
     }
@@ -2497,6 +2499,19 @@ impl DocSession {
         })
     }
 
+    /// **What a claim about a mould fails on**, as the picture can draw it
+    /// ([`crate::marks::undercut`]): `None` unless `assertion` is one that
+    /// failed in the run the picture is drawn from, by [`Self::witness`]'s
+    /// gate.
+    pub fn mould_failure(&self, assertion: RecipeNodeId) -> Option<nodes::MouldFailure> {
+        if self.names_ahead_of_the_picture() {
+            return None;
+        }
+        self.name_run()?;
+        let (doc, eval) = self.landed_pair()?;
+        nodes::mould_failure(doc, eval, assertion)
+    }
+
     /// **Whether names are judged by a run the picture is not drawn
     /// from** ([`Self::name_run`]: a door's run of the shown document
     /// while its landing is owed). A reader that maps a held name onto
@@ -3470,6 +3485,18 @@ impl DocSession {
                 let mut entities: Vec<SiteEntity> = match &row.readout {
                     Some(nodes::Readout::Clearance(cleared)) => {
                         cleared.faces().into_iter().filter_map(named).collect()
+                    }
+                    Some(nodes::Readout::Mould(moulded)) => {
+                        // On the body the claim is of, as its faces are
+                        // named there.
+                        let output = nodes::moulded_body(&run.doc, *id)
+                            .and_then(|body| eval.read_port(body.read));
+                        (moulded.faces().iter())
+                            .map(|name| SiteEntity {
+                                output,
+                                name: Some(name.clone()),
+                            })
+                            .collect()
                     }
                     _ => Vec::new(),
                 };
@@ -4660,6 +4687,7 @@ impl DocSession {
             | SessionOp::AddAssertion { .. }
             | SessionOp::AssertQuieting { .. }
             | SessionOp::AssertSolids { .. }
+            | SessionOp::AssertMould { .. }
             | SessionOp::Place { .. }
             | SessionOp::AddPattern { .. }
             | SessionOp::AddFusedPattern { .. }
@@ -4794,6 +4822,7 @@ impl DocSession {
                 relation,
                 bound,
             } => self.assert_solids(of, relation, bound),
+            SessionOp::AssertMould { of, pull, claim } => self.assert_mould(of, &pull, claim),
             SessionOp::Place { body, target, name } => self.place(body, target, name),
             SessionOp::AddPattern { input, count, rule } => {
                 self.add_pattern(input, count, rule, PatternOutputChoice::Instances)
@@ -7154,6 +7183,32 @@ impl DocSession {
         ))
     }
 
+    /// **Assert a claim about a mould** ([`SessionOp::AssertMould`]): the
+    /// body read where it is drawn, a pattern's by the member the picked
+    /// faces are on ([`Self::names_on`]), and the pull off the plane as a
+    /// draft's is ([`pull_of`]). A pull in another space than the body's
+    /// refuses at the insert door.
+    fn assert_mould(
+        &self,
+        of: RecipeNodeId,
+        pull: &ToolPlane,
+        claim: MouldClaim,
+    ) -> Result<Creating, Refusal> {
+        let pull = pull_of(self.committed_plane(pull)?, PullSense::AlongTheNormal);
+        let body = self.body_picked_on(of)?;
+        let node = match claim {
+            MouldClaim::Releases { on } => {
+                let (body, _) = self.names_on(of, body, vec![on])?;
+                Node::releases(body, pull)
+            }
+            MouldClaim::LeastDraft { faces, angle } => {
+                let (body, faces) = self.names_on(of, body, faces)?;
+                Node::least_draft(body, Some(faces), pull, angle)
+            }
+        };
+        Ok(creating(move |run| run.insert(node)))
+    }
+
     /// **One seat of an assertion, read** where it is drawn
     /// ([`Self::add_assertion`]).
     fn asserted(&self, seat: AssertedSeat) -> Result<Operand, Refusal> {
@@ -7823,7 +7878,7 @@ impl DocSession {
     /// commit makes, and dropped.
     fn landing(&self, each: EachMember) -> Result<EachMember, Refusal> {
         let staged = self.rehearsed(self.each_member(each.clone()))?;
-        pncad::workspace::Version::of(&staged.doc, self.tol)?;
+        pncad::workspace::version_of(&staged.doc, self.tol)?;
         Ok(each)
     }
 
@@ -8267,7 +8322,7 @@ impl DocSession {
             // The shape row's choice, against the shape the claim has.
             DocEdit::SetBoundShape { node, shape } => matches!(
                 doc.node(*node),
-                Some(Node::Assertion(claim)) if claim.shape() == *shape
+                Some(Node::Assertion(claim)) if claim.shape() == Some(*shape)
             ),
             // The match row's choice, against the match the loft has: the
             // sections are the loft's own ([`loft_match_edit`]).
@@ -10927,7 +10982,7 @@ fn loft_stands(
 ///
 /// The history's refusal.
 fn savable(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<(), BundleRefusal> {
-    pncad::workspace::history::Version::of(doc, tol)
+    pncad::workspace::version_of(doc, tol)
         .map(drop)
         .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))
 }
@@ -12029,7 +12084,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -12091,7 +12151,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: on,
             body: 0,
@@ -12183,7 +12248,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: body,
-                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    body,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: copy,
             body: 0,
@@ -12461,10 +12531,10 @@ mod tests {
         let held = HeldParts::of(Some(Arc::new(evaluation)));
 
         for (doc_ref, part) in refs.iter().zip(&versions) {
-            let bytes = pncad::document::canonical_bytes(part, tol).expect("serializes");
+            let version = pncad::workspace::version_of(part, tol).expect("serializes");
             assert_eq!(
                 held.version(doc_ref, tol).expect("reads"),
-                Some(bytes),
+                Some(version),
                 "each version the evaluation holds is its own, by pin"
             );
         }

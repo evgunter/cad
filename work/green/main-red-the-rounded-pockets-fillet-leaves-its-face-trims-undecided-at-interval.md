@@ -2,10 +2,11 @@
 id: main-red-the-rounded-pockets-fillet-leaves-its-face-trims-undecided-at-interval
 kind: issue
 title: main red (slow set): every edge of a rounded pocket filleted at Interval is refused, FaceTrims undecided over an enclosure a metre wide
-status: open
+status: closed
 opened: 2026-12-29
 priority: P2
 cost: M
+closed: 2027-01-01
 ---
 
 ## Finding
@@ -32,3 +33,10 @@ asks it first, and stops here at `Interval`).
 
 `work/pcert/the-mirror-of-a-filleted-pocket-off-the-grid-escalates-its-rows-envelopes-at-1e-12.md`
 names the same test for another stop, the mirror image's envelopes.
+
+## Closed (GREEN, lane C, PR 12400)
+
+The same red as `main-red-a-rounded-pocket-filleted-escalates-its-face-trims-at-interval`,
+closed with it: turned at BOXFINISH PR 11156 and pinned at 1e-9 and the least ε,
+with a P2 on BOXFINISH
+(`work/boxfinish/a-rounded-pockets-fillet-at-interval-escalates-its-face-trims-since-pr-11156.md`).
