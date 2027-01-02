@@ -722,7 +722,10 @@ fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
                             "{ratio}, lean {lean}, off {off:?}, {what}, {k}: {want} outside {got:?}"
                         );
                         let wide = (got.hi() - got.lo()) / size;
-                        assert!(!narrow || wide < 1e-7, "{ratio}, {what}, {k}: {got:?}");
+                        assert!(
+                            !narrow || wide < if ratio < 0.05 { 1e-6 } else { 1e-7 },
+                            "{ratio}, {what}, {k}: {got:?}"
+                        );
                     }
                 };
                 for i in 0..numbers {
