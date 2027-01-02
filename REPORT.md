@@ -71,7 +71,7 @@ VR3's list of definitions (line 34) has no table and no size. VR5 (line 68) says
 2. **Numbers stand once: HELD** for save and load. The file holds the rows once and a reference; written lengths keep their unit.
 3. **Refuses by name with a way through that works: BROKEN** (findings 5, 6, 7, 13). The run refuses by name in a slot, a variable, a claim, Python and the viewer, and heals when the size is re-pointed. A cycle and a size over a non-table are refused typed. After a table is deleted, declaring a new one of the same name does not heal its sizes; re-pointing them does. A count that reads a size was not run.
 4. **Rebuilds exactly the readers: BROKEN, on the safe side** (finding 3). I found no edit that rebuilds too little. With a pitch reader and a diameter reader: M6 to M7 rebuilds 1, an identical second table 0, 6 × 0.75 to 6 × 0.8 rebuilds 1, the same size again 0.
-5. **Every pass knows the two kinds: BROKEN** (findings 1 and 2). These work: rename, delete, splitting out and inlining a part, a family through a size, sensitivities (6.0, as expected), and 64 Monte-Carlo samples. Intervals ran only inside the coincidence proofs. Undo and a part pinned by another document were not run.
+5. **Every pass knows the two kinds: BROKEN** (findings 1 and 2). These work: rename, delete, splitting out and inlining a part, a family through a size, sensitivities (6.0, as expected), and 64 Monte-Carlo samples. Intervals ran only inside the coincidence proofs. Undo of an edit to either kind, and a part pinned by another document, were not run.
 6. **Files: HELD**, with note 10. Zero, negative, non-finite, unknown unit, repeated name, missing source, spaced name, unnamed table and wrong kind all refuse typed. An empty table loads, and so does a size whose name is missing, which is by design. Older files: the committed `.pncad` documents are untouched by the unit and their tests pass.
 7. **`Dimension` to `VarKind`: HELD.** The sentences say no less, and Python's `var_kind_mismatch` carries `thread_size` and `thread_table`. "is declared thread's size" lacks an article.
 8. **Nearest names: BROKEN** (finding 4). `m6`, `M 6` and `M6x0.75` are sensible.
@@ -117,11 +117,13 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8 on the `editor-core`, Python and viewer pa
 
 ## What I ran
 
-- `editor-core`, lib and `all`, per-PR profile: 3992 run, 3991 passed. The one failure, `every_suite_file_is_aggregated`, is my own two probe files. @@SLOW@@
+- `editor-core`, lib and `all`, per-PR profile: 3992 run, 3991 passed. The one failure, `every_suite_file_is_aggregated`, is my own two probe files.
+- `editor-core`, slow set: stopped after 280 of 1653, since the rest would have taken hours here. 275 passed and 4 were cut off by my stop. One failed: `a_boolean_over_a_wide_box_leaves_its_nominals_record`, which an open row already has as red on main (`work/pointlink/main-red-an-edge-face-search-over-a-wide-box-reads-an-edge-enter-where-its-nominal-does-not.md`). I did not run it on the base myself.
+- `editor-core`, 475 tests from both sets picked by name (definitions, variables, refactoring, repetition, snapshots, sensitivities): 471 passed. The other 4 share a process-wide collector and failed only because I ran them in one process; each passes alone.
 - The Python suite: 1237 tests, all passed, 4 skipped as nightly-only.
 - 18 Rust probes and one Python probe. One (`p7_files`) panics on a mistake of mine, and q6 replaces it.
 - 30 mutants, switched at run time in one build, over the unit's ten Rust tests and over my probes. They are reverted; the unit's `src` is unchanged on my branch.
-- @@VIEWER@@
-- Not run: the hosted gate, other crates' suites, clippy, release builds, undo, a part pinned by another document, a count that reads a size.
+- The viewer's `all` binary: 957 passed and none failed when I stopped it at 7 minutes, so it was not run to the end (1916 tests). The ones that the unit touches (`named_source`, refusals, recourses, properties, undo) were run to the end apart: 132 passed.
+- Not run: the hosted gate, other crates' suites, clippy, release builds, undo through these two kinds, a part pinned by another document, a count that reads a size.
 
-Started 05:24 UTC, reported @@END@@ UTC, 2027-01-02. No time lost to a queue: only my own builds held the slot.
+Started 05:24 UTC, reported 06:56 UTC, 2027-01-02. No time lost to a queue: only my own builds held the slot.
