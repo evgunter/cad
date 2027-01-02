@@ -2152,6 +2152,8 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 plan,
                 on_loop.as_ref(),
                 (&points, again),
+                // A wall that turns has no corner of planes alone to be laid between.
+                |_| {},
                 (self.band, self.tol),
                 T::spline_foot(),
             )

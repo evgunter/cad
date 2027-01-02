@@ -45,11 +45,11 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{check_evidence_tag, checks_error_tag};
 use pncad::document as d;
-use pncad::tolerance::Tol;
 
 use super::assembly::{AtRestEvidence, CarriedInterference, InterferenceFinding};
 use super::doc::{Doc, NodeId, Var};
@@ -1233,7 +1233,7 @@ pub(crate) fn run_checks(
     evaluation: &Evaluation,
     config: Option<&ChecksConfig>,
 ) -> PyResult<ChecksReport> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let default = d::ChecksConfig::default();
     let cfg = config.map_or(&default, |c| &c.0);
     // The pairing FIRST, because the answer may come from the memo and
@@ -1358,7 +1358,7 @@ pub(crate) fn subject_body(
         &member.unwrap_or_default(),
     )
     .map(|(body, _)| {
-        pncad::export::body_in_space(&body, Tol::witness())
+        pncad::export::body_in_space(&body, run_tol()?)
             .map(|body| Body::plain(Body::host(body)))
             .map_err(|err| crate::py::value::compose_err(py, NodeId(node), &err))
     })
