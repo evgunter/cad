@@ -89,12 +89,12 @@ fn a_records_every_number_answers() {
     assert_eq!(2.5_f64.slope_resting_on(1.0), 2.5);
 }
 
-/// **A factor of an exact zero need have no slope** (`Decide::weighed_by`):
+/// **A factor of an exact zero need have no slope** (`Decide::weighing`):
 /// the product's is the weight's own over the factor's value. A weight that
 /// is not exactly zero, or only holds zero, reads the factor's slope.
 #[test]
 fn a_factor_of_an_exact_zero_need_have_no_slope() {
-    let product = |w: Dual64, x: Dual64| (w * x.weighed_by(w)).deriv;
+    let product = |w: Dual64, x: Dual64| w.weighing(x).deriv;
     let unknown = Dual64::new(3.0, f64::NAN);
     for w in [0.0, -0.0] {
         assert_eq!(product(Dual64::new(w, 2.0), unknown), 6.0);
@@ -105,8 +105,9 @@ fn a_factor_of_an_exact_zero_need_have_no_slope() {
     let pt = |x: f64| Interval::from_bounds(x, x);
     let open = Interval::from_bounds(-1.0, 1.0) / Interval::from_bounds(-1.0, 1.0);
     let product = |w: Interval| {
-        let w = DualInterval::new(w, pt(2.0));
-        (w * DualInterval::new(pt(3.0), open).weighed_by(w)).deriv
+        DualInterval::new(w, pt(2.0))
+            .weighing(DualInterval::new(pt(3.0), open))
+            .deriv
     };
     assert!(product(pt(0.0)).is_bounded());
     assert!(!product(Interval::from_bounds(-1e-9, 1e-9)).is_bounded());

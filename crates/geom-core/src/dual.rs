@@ -1651,13 +1651,13 @@ where
         }
     }
 
-    fn weighed_by(self, weight: Self) -> Self {
-        if !crate::is_exact_zero(weight.value) {
-            return self;
+    fn weighing(self, x: Self) -> Self {
+        if !crate::is_exact_zero(self.value) {
+            return self * x;
         }
         Self {
-            value: self.value,
-            deriv: self.deriv.map(|_| T::zero()),
+            value: self.value * x.value,
+            deriv: self.deriv.map(|w| w * x.value),
         }
     }
 }
