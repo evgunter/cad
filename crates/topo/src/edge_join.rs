@@ -117,6 +117,10 @@
 //! Where the joined edge's far parameter comes from, rung by rung, is
 //! [`joined_spec`]'s.
 //!
+//! Two edges that leave the vertex the same way run back over one another on
+//! that carrier, and the curve passes the vertex on neither. They are not one
+//! edge, and the vertex stays ([`doubles_back`]).
+//!
 //! Distinct components of one locus never share a point, and one iso
 //! family has one member through a regular point, so the vertex decides
 //! the branch and nothing is compared between the two edges, except on
@@ -171,6 +175,8 @@ geom_core::decisions! {
         CreaseAt,
         /// The two edges are on one carrier.
         OneCarrierPast,
+        /// The two edges leave the shared vertex the same way.
+        LeaveTheSameWay,
         /// The far end is on the first edge's carrier.
         CarriedFar,
         /// Two edges on one spline meet on it at one place.
@@ -1046,9 +1052,20 @@ fn joined_at<T: crate::props::AtRestPolicy>(
     let (Some(far), Some(far2)) = (far_of(*h1), far_of(*h2)) else {
         return Ok(None);
     };
-    // Where a join would be built: an undecided crease refuses it here.
-    let join = |planar, class, run_on| {
+    // Where a join would be built: an undecided crease refuses it here. Two
+    // edges that double back over one another are not one: the carrier's
+    // reading, which finds the run on, has asked that already.
+    let join = |planar, class, run_on: Option<Option<T>>| {
         undecided_crease()?;
+        let back = || {
+            doubles_back([d1, d2], body, w).map_err(|diag| JoinUndecided {
+                vertex: w,
+                reading: JoinReading::Carrier(diag),
+            })
+        };
+        if run_on.is_none() && back()? {
+            return Ok(None);
+        }
         Ok(Some(Join {
             he,
             gone: e1,
@@ -1695,6 +1712,33 @@ fn runs_on<T: geom::StoresFoot>(
         Some(why) => Err(why),
         None => Ok(last.map(|on| on.t).zip(zero)),
     }
+}
+
+/// **Whether two edges on one regular curve leave their shared vertex `w` the
+/// same way**, so that the one runs back over the other and the curve does not
+/// pass from one to the other there. Each leaves along its carrier's tangent,
+/// run back where the edge ends at `w`. The two tangents are along one line, so
+/// their product is no small number and its sign alone is read, exactly.
+///
+/// # Errors
+///
+/// The escalation of an enclosure of the product that straddles zero.
+fn doubles_back<T: Decide>(
+    edges: [crate::live::EdgeView<'_, T>; 2],
+    body: &Body<T>,
+    w: VertexKey,
+) -> Result<bool, Indeterminate> {
+    let leaves = |d| {
+        let along = tangent_at(body, d, w)?;
+        let starts = body.get_half_edge(d.record().he_plus)?.start == w;
+        Some(if starts { along } else { -along })
+    };
+    let [Some(a), Some(b)] = edges.map(leaves) else {
+        return Ok(false);
+    };
+    geom_core::k_stats::param_order(EdgeJoinRead::LeaveTheSameWay, a.dot(b), T::zero())
+        .map(|sign| sign == Sign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// `e`'s carrier tangent at its end `w`.
@@ -4118,6 +4162,53 @@ mod class_zero_rows {
             reach <= band.zero(),
             "{scalar}: the row carries the axial gate's Zero, got {reach:e}"
         );
+    }
+
+    /// **Two arcs of one circle that leave their vertex the same way are two
+    /// edges**, and the vertex stays: the second piece of [`rim_split`]
+    /// restated the other way round, back over the first and on to its own far
+    /// vertex. Red where the chart's family alone joins them.
+    fn an_arc_run_back_over_its_neighbour_joins_nothing<T: Decide + crate::props::AtRestPolicy>(
+        scalar: &str,
+    ) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = rim_split::<T>(tol);
+        let [w] = crate::joinable_vertices(&body, band).unwrap()[..] else {
+            panic!("{scalar}: the split is the one joinable vertex");
+        };
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| body.edge_vertices(e).unwrap().0 == w)
+            .expect("a piece starts at the split");
+        let whole = body.proven_edge(edge).certified().unwrap().clone();
+        let (start, end) = whole.params();
+        let geom::Curve3::Circle(circle) = whole.carrier() else {
+            panic!("{scalar}: a rim piece is a circle");
+        };
+        let back = circle.placed(geom::Frame::reversed);
+        let spec = geom_brep::EdgeCurveSpec {
+            description: whole.restated_description(),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Circle(back)),
+            param_start: -start,
+            param_end: T::tau() - end,
+        };
+        body.set_edge_curve(edge, spec, tol).unwrap();
+        assert!(
+            crate::joinable_vertices(&body, band).unwrap().is_empty(),
+            "{scalar}"
+        );
+    }
+
+    #[test]
+    fn an_arc_run_back_over_its_neighbour_joins_nothing_at_f64() {
+        an_arc_run_back_over_its_neighbour_joins_nothing::<f64>("f64");
+    }
+
+    #[test]
+    fn an_arc_run_back_over_its_neighbour_joins_nothing_at_interval() {
+        an_arc_run_back_over_its_neighbour_joins_nothing::<geom_core::Interval>("Interval");
     }
 
     #[test]

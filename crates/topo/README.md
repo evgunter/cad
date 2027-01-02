@@ -1191,7 +1191,8 @@ how a touch is kept.
 - **Edges at rest are maximal.** A vertex is *joinable* where exactly
   two edges meet, between the same two faces, and are one curve: they
   lie on one curve of one pair of surfaces, or on one row of one chart,
-  and that curve is regular there. The vertex then says which branch
+  that curve is regular there, and it runs on from the one to the other
+  and not back over it. The vertex then says which branch
   both are on, and nothing is compared. Where the pair does not fix the
   curve, the two carriers are compared. A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of

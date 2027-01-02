@@ -2745,6 +2745,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::EdgesRunBack { .. } => "edges_run_back",
         StepImportError::PlacementsCrossed { .. } => "placements_crossed",
         StepImportError::UsesUnplaced { .. } => "uses_unplaced",
         StepImportError::AssemblySpent { .. } => "assembly_spent",

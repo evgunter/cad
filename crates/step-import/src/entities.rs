@@ -2422,6 +2422,13 @@ impl Within<'_, '_> {
                 u.forward = !u.forward;
             }
         }
+        if let Some((first, second)) = there_and_back(&uses, edges) {
+            return Err(StepImportError::EdgesRunBack {
+                id: loop_id,
+                first,
+                second,
+            });
+        }
         Ok(BoundSpec {
             id,
             stated_outer: outer,
@@ -2711,6 +2718,39 @@ impl Within<'_, '_> {
         }
         Ok(curves)
     }
+}
+
+/// **The first two edges in a row of a loop of which the second runs back over
+/// the first**: two records on one curve that leave the vertex between them the
+/// same way along it. Such a stretch bounds nothing, and the curve does not
+/// pass the vertex. One edge run there and back is a seam or a slit, and is
+/// none of these.
+///
+/// A spline can pass one point more than once, so its two edges also have to
+/// stand at the vertex at one parameter.
+fn there_and_back(uses: &[EdgeUse], edges: &BTreeMap<u64, EdgeSpec>) -> Option<(u64, u64)> {
+    uses.iter()
+        .zip(uses.iter().cycle().skip(1))
+        .find_map(|(one, next)| {
+            let (a, b) = (edges.get(&one.edge)?, edges.get(&next.edge)?);
+            let (arrives, at_a) = if one.forward {
+                (a.end, a.t1)
+            } else {
+                (a.start, a.t0)
+            };
+            let (leaves, at_b) = if next.forward {
+                (b.start, b.t0)
+            } else {
+                (b.end, b.t1)
+            };
+            let once = !matches!(a.carrier, Curve3::Nurbs(_)) || at_a.to_bits() == at_b.to_bits();
+            (one.edge != next.edge
+                && one.forward != next.forward
+                && arrives == leaves
+                && once
+                && a.carrier.same_content_by(&b.carrier, |x, y| x == y))
+            .then_some((one.edge, next.edge))
+        })
 }
 
 /// `face` with its material side turned over: `same_sense` negated and

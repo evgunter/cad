@@ -620,6 +620,18 @@ pub enum StepImportError {
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// **Two edges of one loop, in a row, of which the second runs back over
+    /// the first.** Both are on one curve and leave the vertex between them
+    /// the same way along it, so the loop bounds nothing there. Either edge's
+    /// sense may be the wrong one, and nothing in the file says which.
+    EdgesRunBack {
+        /// The `EDGE_LOOP`.
+        id: u64,
+        /// The `EDGE_CURVE` that arrives at the vertex.
+        first: u64,
+        /// The one that leaves it.
+        second: u64,
+    },
     /// **An assembly transform whose two placements the representations
     /// list the other way round, where the two ways to read it place a part
     /// apart.** Its first placement belongs to the
@@ -894,6 +906,13 @@ impl StepImportError {
                 }
                 Ok(())
             }
+            Self::EdgesRunBack { id, first, second } => write!(
+                f,
+                "step import: the loop #{id} runs along edge #{first} and then back over it \
+                 along edge #{second}, on one curve, so it bounds nothing there: the file \
+                 contradicts itself. Recourse: correct the sense or the vertices of whichever \
+                 edge is wrong, or export the file again"
+            ),
             Self::PlacementsCrossed {
                 id,
                 first,

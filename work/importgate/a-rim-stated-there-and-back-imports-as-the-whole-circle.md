@@ -2,8 +2,9 @@
 id: a-rim-stated-there-and-back-imports-as-the-whole-circle
 kind: issue
 title: A rim split in two arcs, one of them run back over the other, imports as the whole circle
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
 priority: P1
 cost: M
 ---
@@ -108,3 +109,24 @@ the bored rod at every split; a rim split in two honest arcs still joins.
 `joinable` asks which way each edge leaves the vertex, or the import reads the
 loop before the join. Whether a door of the kernel can hand the join such a
 vertex is to be looked at too.
+
+## Closed
+
+**The import reads each loop.** Two edges in a row that are on one curve and leave
+the vertex between them the same way refuse as `StepImportError::EdgesRunBack`, which
+names the loop and both edges (`there_and_back`, `crates/step-import/src/entities.rs`).
+"On one curve" is one kind and equal values. Two records that state one circle with
+opposite axes are not compared there, and refuse at the at-rest gate instead.
+
+**The join asks it too** (`doubles_back`, `crates/topo/src/edge_join.rs`): two edges
+that leave a vertex the same way are not joined, so the vertex stays.
+
+**Who can hand the join such a vertex.** `Body::merge_coplanar_faces` is public, takes
+a body that no gate has read, and ends with the join. The import was its one caller
+with such a body. A boolean's operands have passed the at-rest gate, which refuses
+this rim.
+
+Held by `crates/step-import/tests/a_rim_stated_there_and_back_refuses.rs`, a rod and a
+bored rod at each split and sense, and by
+`an_arc_run_back_over_its_neighbour_joins_nothing` in `edge_join.rs`. With both arcs'
+senses flipped the rim runs the other way round and not back, and the faces deny it.
