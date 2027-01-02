@@ -184,4 +184,7 @@ zero and the line has one root.
 
 The two `ConeDepth` poses are the 2° boss 1 and 2 tall, with a 1° hole 0.2 off.
 Their depth reads `1.10e-9` and `1.12e-9` at the same edge and face. No ruling
-is parallel there, and they are not traced.
+is parallel there.
+
+**PR 11982's head (6ba8b882678) builds all 144**, those two among them, each with
+its right volume, within 5e-6.

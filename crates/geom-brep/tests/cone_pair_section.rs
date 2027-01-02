@@ -1244,6 +1244,52 @@ fn a_narrow_cone_through_the_side_cuts_two_loops() {
     assert!(general(&section));
 }
 
+/// **Two slender cones that lean across each other read each loop once**, their
+/// apexes up to 573 m from the region: a boss of half-angle `draft` and radius 1
+/// at the origin, and a partner whose axis leans from the boss's and passes it
+/// `off` away. The region's own lengths are all that the sweep's readings are
+/// of, so at no ε is a pose short of its cells or in band.
+///
+/// Mutant, red: a ruling's clearance over the distance between the apexes alone
+/// (`RuledCone::clearance_length`).
+#[test]
+fn slender_cones_leaning_across_each_other_read_each_loop_once() {
+    // The partner's radius where its axis passes the boss's, and its half-angle
+    // for the boss's.
+    let drafted = |draft: f64| (0.3, 0.7 * draft);
+    let needle = |_: f64| (0.301, 0.1);
+    type Partner = fn(f64) -> (f64, f64);
+    for (draft, partner, lean, off, reach, loops, cut) in [
+        (1.0, drafted as Partner, 30.0, 0.6, 2.0, 2, 0),
+        (0.5, drafted, 90.0, 0.6, 4.0, 2, 0),
+        (0.1, drafted, 90.0, 0.37, 2.0, 2, 0),
+        (0.1, needle, 60.0, 0.13, 2.0, 2, 0),
+        (0.1, needle, 60.0, 0.81, 4.0, 1, 0),
+    ] {
+        let (draft, lean) = (f64::to_radians(draft), f64::to_radians(lean));
+        let boss = cone_about(p(0.0, 0.0, -1.0 / draft.tan()), Vec3::unit_z(), draft);
+        let (radius, half_angle) = partner(draft);
+        let axis = Vec3::new(0.0, lean.sin(), lean.cos());
+        let leaning = cone_about(
+            p(off, 0.0, 0.0) - axis * (radius / half_angle.tan()),
+            axis,
+            half_angle,
+        );
+        let region = ExtentBall::fixture(Point3::origin(), reach);
+        let (shapes, section) = checked(&boss, &leaning, region, 0.05);
+        assert_eq!(
+            shapes,
+            Shapes {
+                loops,
+                cut,
+                ..Shapes::default()
+            },
+            "draft {draft}, lean {lean}, off {off}"
+        );
+        assert!(general(&section));
+    }
+}
+
 /// **A tilted cone sharing asymptotic directions cuts unbounded branches
 /// open at the region**: apex `(3, 0, 0)`, axis `z` turned `1` rad about
 /// `y`, `α = π/4`. Where a ruling runs along the partner's asymptotic

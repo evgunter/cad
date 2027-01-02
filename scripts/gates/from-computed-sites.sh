@@ -298,6 +298,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/curve_face/line_patch.rs:turn_together
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pair_section.rs:run_window
+  crates/geom-brep/src/pair_section/cones.rs:beside_step
   crates/geom-brep/src/pair_section/ruling.rs:cell_end
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
