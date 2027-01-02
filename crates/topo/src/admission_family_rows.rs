@@ -1,7 +1,8 @@
-//! **The admission floor's families at two sites**: how far two skew
-//! walls' axes stand apart ([`crate::census::point::Skew`]), against
-//! exact arithmetic, and the ray's reach. The first holds the gap alone,
-//! and not where the walls touch; the same gap of two crossing
+//! **The admission floor's families at three sites**: how a ray passes a
+//! line edge ([`crate::census::RayPass::of`]) and how far two skew walls'
+//! axes stand apart ([`crate::census::point::Skew`]), each against exact
+//! arithmetic, and the ray's reach. The walls' holds the gap alone, and not
+//! where they touch; the same gap of two crossing
 //! cylinders, nested ones among them, is held in `geom-brep`, by its
 //! `crossing_gap` family and its nest row. The reach's row calls
 //! [`crate::solid_contain::reach_reading`], the formula `reach_margin`
@@ -180,6 +181,35 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     }
 }
 
+/// **How a ray passes an edge** ([`crate::census::RayPass::of`]): the ray
+/// from `p` along `a`, and `l0` of the line from `q` along `b`, against the
+/// stored lines' own in exact arithmetic
+/// ([`geom_core::test_support::exact_pass`]). Its lengths are read, and not
+/// its place along the ray, which is a quotient by the lines' sine.
+fn ray_pass(d: &Draw) -> Vec<Reading> {
+    let unit = |v: V| geom_core::UnitVec3::along(vector::<f64>(v));
+    let (dir, to) = (unit(d.a), unit(d.b));
+    let ray = geom::Ray::new(point::<f64>(d.p), dir);
+    let line = geom::Line {
+        origin: point::<f64>(d.q),
+        dir: to,
+    };
+    let length = d.lengths[0];
+    let read = crate::census::RayPass::of((&ray, floor().diagonal), (line, (0.0, length)));
+    let [dir, to] = [dir, to].map(|u| [u.get().x, u.get().y, u.get().z]);
+    let exact = |t| geom_core::test_support::exact_pass((d.p, dir), (d.q, to), t);
+    let ([gap, ahead, start], [.., end]) = (exact(0.0), exact(length));
+    let gap = if gap.1 < 0.0 { (-gap.1, -gap.0) } else { gap };
+    [
+        (read.gap, gap),
+        (read.ahead, ahead),
+        (read.inside[0], start),
+        (read.inside[1], (-end.1, -end.0)),
+    ]
+    .map(|(value, (lo, hi))| Reading { value, lo, hi })
+    .to_vec()
+}
+
 /// **How far two skew walls' axes stand apart**
 /// ([`crate::census::point::Skew::gap`], of walls of no radius): the lines
 /// through `p` along `a` and `q` along `b`, against the stored lines' own in
@@ -197,30 +227,23 @@ fn skew_axes(d: &Draw) -> Vec<Reading> {
     vec![Reading { value, lo, hi }]
 }
 
-/// **How far two skew walls' axes stand apart is read within the floor at any
-/// angle**, by the touch's own formula, at the corners of the box the
-/// session-box door admits and anywhere in it: with the directions drawn
-/// apart, and with one leaned off the other by a sine down to the band's
-/// over the box. Red where the lines' normal is the plain cross product's.
+/// **How two lines pass is read within the floor at any angle**, by the ray's
+/// edge pass and by two skew walls' touch, each by the site's own formula, at
+/// the corners of the box the session-box door admits and anywhere in it:
+/// with the directions drawn apart, and with one leaned off the other by a
+/// sine down to the band's over the box. Red where the lines' normal is the
+/// plain cross product's.
 #[test]
-fn two_skew_axes_stand_apart_within_the_floor_at_any_angle() {
+fn two_lines_pass_is_read_within_the_floor_at_any_angle() {
     let f = floor();
     let least = band().escalate() / f.diagonal;
-    let lengths = |_: &mut test_utils::fuzz::Rng| [0.0; 3];
-    let radii = |_: [f64; 3]| [0.0; 2];
-    for near in [false, true] {
-        let label = if near {
-            "skew_axes near parallel"
-        } else {
-            "skew_axes"
-        };
-        let read = |d: &Draw| {
-            if near {
-                skew_axes(&d.leaned(least))
-            } else {
-                skew_axes(d)
-            }
-        };
+    let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 2e2), 0.0, 0.0];
+    let radii = |[length, _, _]: [f64; 3]| [0.0, length];
+    type Site = fn(&Draw) -> Vec<Reading>;
+    let sites: [(&str, Site); 2] = [("ray_pass", ray_pass), ("skew_axes", skew_axes)];
+    for ((site, at), near) in sites.into_iter().flat_map(|s| [(s, false), (s, true)]) {
+        let label = &format!("{site}{}", if near { " near parallel" } else { "" });
+        let read = |d: &Draw| if near { at(&d.leaned(least)) } else { at(d) };
         family(
             &f,
             label,
