@@ -3830,6 +3830,7 @@ NOT_BOUND = {
     "ThreadRow": SHAPE,
     "ThreadLength": SHAPE,
     "ThreadLengths": SHAPE,
+    "NoThread": SHAPE,
     "ThreadTableFault": SHAPE,
     # What one leaf of a formula reads; a Python formula is read back as
     # its text (`Doc.unparse`).

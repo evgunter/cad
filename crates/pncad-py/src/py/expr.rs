@@ -814,6 +814,18 @@ pub(crate) fn parse_err(py: Python<'_>, err: &d::ParseError) -> PyErr {
             none(),
             none(),
         ),
+        P::NoNumber { pos, name, kind: _ } => (
+            *pos,
+            none(),
+            none(),
+            none(),
+            none(),
+            none(),
+            text(name.as_str()),
+            none(),
+            none(),
+            none(),
+        ),
         P::UnknownFunction { pos, name }
         | P::UnknownParam { pos, name }
         | P::UnknownSizeLength { pos, word: name } => (
@@ -893,6 +905,10 @@ pub(crate) fn eval_err(
     doc: Option<&pncad::document::ProfileDoc>,
 ) -> PyErr {
     use d::EvalError as E;
+    let sentence = doc.map_or_else(
+        || err.to_string(),
+        |doc| d::Said(err, d::Speaker::of(doc)).sentence().to_string(),
+    );
     let var_text = |var: &d::VarId| {
         doc.and_then(|doc| doc.var_name(*var))
             .map_or_else(|| var.full().to_string(), |name| name.as_str().to_owned())
@@ -909,6 +925,18 @@ pub(crate) fn eval_err(
         }
     };
 
+    // A size's refusal is what refuses whatever reads it, through however
+    // many definitions: the variant is its own, and the sentence names the
+    // definitions between.
+    let mut cause = err;
+    while let E::DefinitionRefused { source, .. } = cause {
+        cause = source;
+    }
+    let err = match cause {
+        E::NoThread(_) | E::ThreadLengthNotPositive { .. } => cause,
+        _ => err,
+    };
+
     let (name, expected, found, count) = match err {
         // A leaf only the edit door resolves: the lowering's own words.
         E::Unlowered(fault) => return lower_fault_err(py, fault),
@@ -917,8 +945,9 @@ pub(crate) fn eval_err(
         E::UnresolvedVar { var }
         | E::OutputRead { var }
         | E::DefinitionRefused { var, .. }
+        | E::ThreadLengthNotPositive { size: var, .. }
         | E::IndexOutsideMember { var } => (text(&var_text(var)), none(), none(), none()),
-        E::NoThread { name, .. } => (text(name.as_str()), none(), none(), none()),
+        E::NoThread(missing) => (text(missing.name.as_str()), none(), none(), none()),
         E::VarKindMismatch { var, bound, read } => {
             (text(&var_text(var)), dim(*read), dim(*bound), none())
         }
@@ -937,7 +966,7 @@ pub(crate) fn eval_err(
         ("found", found),
         ("count", count),
     ];
-    typed_err(py, ErrorClass::Eval, err.to_string(), &fields)
+    typed_err(py, ErrorClass::Eval, sentence, &fields)
 }
 
 /// Register the expression vocabulary on the module.

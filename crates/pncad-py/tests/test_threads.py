@@ -73,9 +73,23 @@ class AThreadsSize(unittest.TestCase):
         doc.apply(DocEdit.define_var(SCREW, VarDecl.thread_size(THREADS, "M6.5")))
         with self.assertRaises(EvalError) as caught:
             lengths(doc)
+        self.assertEqual(
+            (caught.exception.variant, caught.exception.name), ("no_thread", "M6.5")
+        )
         said = str(caught.exception)
-        self.assertIn("has no thread M6.5", said)
+        self.assertIn("the table threads has no thread M6.5", said)
         self.assertIn("M6, M7 and M5", said)
+
+    def test_a_size_of_no_width_is_refused_where_it_is_read(self):
+        doc = with_m6()
+        flat = VarDecl.thread_size(THREADS, diameter=6.0 * mm, pitch=0.0 * mm)
+        doc.apply(DocEdit.define_var(SCREW, flat))
+        with self.assertRaises(EvalError) as caught:
+            lengths(doc)
+        self.assertEqual(
+            (caught.exception.variant, caught.exception.name),
+            ("thread_length_not_positive", "screw"),
+        )
 
     def test_a_table_is_checked_where_it_is_written(self):
         row = ("M6", WrittenLength.in_unit(6.0, mm), WrittenLength.in_unit(1.0, mm))
@@ -86,6 +100,7 @@ class AThreadsSize(unittest.TestCase):
             ("a source", [row, row], "twice"),
             ("a source", [flat], "not_positive"),
             ("a source", [("M6 ", row[1], row[2])], "name"),
+            ("a source", [("M6\nM7", row[1], row[2])], "name"),
         ]:
             with self.assertRaises(EditError) as caught:
                 ThreadTable(source, rows)
@@ -97,6 +112,11 @@ class AThreadsSize(unittest.TestCase):
             doc.parse_formula("screw.lead")
         self.assertEqual(
             (caught.exception.variant, caught.exception.name), ("unknown_size_length", "lead")
+        )
+        with self.assertRaises(ParseError) as caught:
+            doc.parse_formula("2 * screw")
+        self.assertEqual(
+            (caught.exception.variant, caught.exception.name), ("no_number", "screw")
         )
         with self.assertRaises(TypeError):
             VarDecl.thread_size(THREADS)

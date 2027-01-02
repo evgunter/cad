@@ -1458,3 +1458,40 @@ fn the_pane_says_what_a_threads_size_is() {
     );
     assert_eq!(said[3], "diameter 6 mm, pitch 0.75 mm, of threads");
 }
+
+/// **Undo brings back a table of threads and a size**: each one's delete
+/// and rename is an edit of the history like any other, and the document
+/// undone is the document before it.
+#[test]
+fn undo_brings_back_a_table_and_a_size() {
+    use pncad::document::{ThreadName, ThreadSize, ThreadTable};
+    let tol = Tol::witness();
+    let doc = Doc::<ProfileProgram>::empty_derived("threads-undone", tol);
+    let size = ThreadSize::Row(ThreadName::new("M6").expect("a name"));
+    let declared = |doc: Doc<ProfileProgram>, name: &'static str, def| {
+        let name = VarName::from_static(name);
+        doc.apply(&DocEdit::DeclareVar { name, def }, tol)
+            .expect("declares")
+            .doc
+    };
+    let table = VarDecl::Threads(ThreadTable::iso_metric_coarse());
+    let doc = declared(doc, "threads", table);
+    let table = VarName::from_static("threads");
+    let doc = declared(doc, "screw", VarDecl::size(table, size));
+    let mut session = DocSession::inline(doc.clone(), tol);
+    for name in ["screw", "threads"] {
+        let var = doc.var_named(name).expect("the variable");
+        let renamed = SessionOp::RenameVar {
+            var,
+            name: Some(VarName::from_static("other")),
+        };
+        for op in [renamed, SessionOp::DeleteVar { var }] {
+            let out = session.perform(op);
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            assert!(!session.committed_doc().bit_eq(&doc));
+            let out = session.perform(SessionOp::Undo);
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            assert!(session.committed_doc().bit_eq(&doc), "{name}");
+        }
+    }
+}

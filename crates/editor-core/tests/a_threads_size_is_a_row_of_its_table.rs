@@ -21,19 +21,19 @@ use crate::fixture::{self, insert, run_with_prior, scl, step};
 
 const MM_M: f64 = 1.0e-3;
 
-fn name(text: &str) -> ThreadName {
+pub(crate) fn name(text: &str) -> ThreadName {
     ThreadName::new(text).expect("a thread's name")
 }
 
-fn row(text: &str) -> ThreadSize<Formula> {
+pub(crate) fn row(text: &str) -> ThreadSize<Formula> {
     ThreadSize::Row(name(text))
 }
 
-fn mm(value: f64) -> Formula {
+pub(crate) fn mm(value: f64) -> Formula {
     Formula::length_in(value, MM).expect("a length")
 }
 
-fn written(diameter: f64, pitch: f64) -> ThreadSize<Formula> {
+pub(crate) fn written(diameter: f64, pitch: f64) -> ThreadSize<Formula> {
     ThreadSize::Written {
         diameter: mm(diameter),
         pitch: mm(pitch),
@@ -41,12 +41,12 @@ fn written(diameter: f64, pitch: f64) -> ThreadSize<Formula> {
 }
 
 /// `of` named by the size `size`, as a formula writes it.
-fn length(size: &'static str, of: ThreadLength) -> Formula {
+pub(crate) fn length(size: &'static str, of: ThreadLength) -> Formula {
     Formula::named_size_length(VarName::from_static(size), of)
 }
 
 /// A block of 4 mm by 4 mm whose height is `height`.
-fn post(doc: ProfileDoc, height: Formula) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn post(doc: ProfileDoc, height: Formula) -> (ProfileDoc, RecipeNodeId) {
     let side = 4.0 * MM_M;
     let corners = vec![(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
     let (doc, section) = insert(doc, Node::Profile(fixture::desc(vec![corners])));
@@ -60,7 +60,7 @@ fn post(doc: ProfileDoc, height: Formula) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-fn declare(doc: ProfileDoc, name: &'static str, def: VarDecl) -> (ProfileDoc, VarId) {
+pub(crate) fn declare(doc: ProfileDoc, name: &'static str, def: VarDecl) -> (ProfileDoc, VarId) {
     let name = VarName::from_static(name);
     let (doc, _) = step(
         doc,
@@ -74,13 +74,13 @@ fn declare(doc: ProfileDoc, name: &'static str, def: VarDecl) -> (ProfileDoc, Va
 }
 
 /// How high the block `post` stands, millimetres.
-fn height(ev: &Evaluation<f64>, post: RecipeNodeId) -> f64 {
+pub(crate) fn height(ev: &Evaluation<f64>, post: RecipeNodeId) -> f64 {
     let body = crate::corpus::finished_of(ev, post);
     let volume = topo::test_support::pinned_volume("the block", &body, Tol::witness()).volume;
     volume / (16.0 * MM_M * MM_M) / MM_M
 }
 
-fn near(a: f64, b: f64) -> bool {
+pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-9
 }
 
@@ -114,7 +114,7 @@ fn three() -> Three {
     }
 }
 
-fn define(doc: ProfileDoc, var: VarId, def: VarDecl) -> ProfileDoc {
+pub(crate) fn define(doc: ProfileDoc, var: VarId, def: VarDecl) -> ProfileDoc {
     step(
         doc,
         DocEdit::DefineVar {
@@ -126,7 +126,7 @@ fn define(doc: ProfileDoc, var: VarId, def: VarDecl) -> ProfileDoc {
     .0
 }
 
-fn refused(doc: &ProfileDoc, edit: DocEdit<editor_core::ProfileProgram>) -> EditError {
+pub(crate) fn refused(doc: &ProfileDoc, edit: DocEdit<editor_core::ProfileProgram>) -> EditError {
     doc.apply(&edit, Tol::witness())
         .map(|_| ())
         .expect_err("the edit is refused")
@@ -273,13 +273,17 @@ fn a_name_the_table_lacks_is_refused_by_name() {
         while let EvalError::DefinitionRefused { source, .. } = fault {
             fault = source;
         }
-        let EvalError::NoThread {
+        let EvalError::NoThread(missing) = fault else {
+            panic!("not the refusal of a name: {fault:?}");
+        };
+        let editor_core::NoThread {
             table: held,
             name: named,
             near: listed,
-        } = fault
+            of_another_pitch: None,
+        } = &**missing
         else {
-            panic!("not the refusal of a name: {fault:?}");
+            panic!("{asked} asks for no pitch: {missing:?}");
         };
         assert_eq!((*held, named.as_str()), (table, asked));
         assert!(listed.iter().map(ThreadName::as_str).eq(near), "{listed:?}");
@@ -288,7 +292,7 @@ fn a_name_the_table_lacks_is_refused_by_name() {
             .to_string();
         assert!(
             said.contains(&format!("the table threads has no thread {asked}"))
-                && said.contains("add this one to it"),
+                && said.contains("add this one to it, or write out a diameter and a pitch"),
             "{said}"
         );
         assert!(near_ten(&after, posts[1]));
@@ -447,7 +451,6 @@ fn a_sizes_length_is_written_with_a_point() {
 fn a_table_is_checked_as_it_is_written() {
     let coarse = ThreadTable::iso_metric_coarse();
     let rows = coarse.rows().to_vec();
-    assert_eq!(rows.len(), 23);
     assert_eq!(
         ThreadTable::new(" ", rows.clone()),
         Err(ThreadTableFault::NoSource)
@@ -457,18 +460,30 @@ fn a_table_is_checked_as_it_is_written() {
         ThreadTable::new("a source", twice),
         Err(ThreadTableFault::Twice { name: name("M1.6") })
     );
-    for pitch in [0.0, -1.0, f64::NAN] {
-        let flat = ThreadRow {
-            name: name("M6"),
-            diameter: WrittenLength::in_unit(6.0, MM),
-            pitch: WrittenLength::in_unit(pitch, MM),
-        };
-        assert_eq!(
-            ThreadTable::new("a source", vec![flat]),
-            Err(ThreadTableFault::NotPositive {
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for (diameter, pitch, length) in [
+            (6.0, bad, ThreadLength::Pitch),
+            (bad, 1.0, ThreadLength::Diameter),
+        ] {
+            let flat = ThreadRow {
                 name: name("M6"),
-                length: ThreadLength::Pitch,
-            })
+                diameter: WrittenLength::in_unit(diameter, MM),
+                pitch: WrittenLength::in_unit(pitch, MM),
+            };
+            assert_eq!(
+                ThreadTable::new("a source", vec![flat]),
+                Err(ThreadTableFault::NotPositive {
+                    name: name("M6"),
+                    length,
+                })
+            );
+        }
+    }
+    for text in ["", " M6", "M6 ", "M6\nM7", "M6\u{7}"] {
+        let offered = text.to_owned();
+        assert_eq!(
+            ThreadName::new(text),
+            Err(ThreadTableFault::Name { offered })
         );
     }
     let Three { doc, .. } = three();
@@ -498,4 +513,84 @@ fn a_file_names_its_sizes() {
         panic!("{refused:?}")
     };
     assert_eq!(var.id(), screw);
+}
+
+/// **Each pitch that ships is the one that `bd-warehouse` 0.4.0 lists for
+/// that diameter**, whose names are a diameter and a pitch: a list that the
+/// table was not typed from.
+#[test]
+fn every_row_that_ships_is_in_a_second_table() {
+    let second = "M1.6-0.35 M1.8-0.35 M2-0.4 M2.2-0.45 M2.5-0.45 M3-0.5 M3.5-0.6 M4-0.7 \
+                  M4.5-0.75 M5-0.8 M6-1 M7-1 M8-1.25 M9-1.25 M10-1.5 M11-1.5 M12-1.75 M14-2 \
+                  M16-2 M18-2.5 M20-2.5 M22-2.5 M24-3";
+    let coarse = ThreadTable::iso_metric_coarse();
+    let shipped = coarse.rows().iter().map(|row| {
+        let of = |length: WrittenLength| length.unit().def().quotient(length.meters());
+        assert_eq!(row.name.as_str(), format!("M{}", of(row.diameter)));
+        format!("{}-{}", row.name, of(row.pitch))
+    });
+    assert!(shipped.eq(second.split_whitespace()));
+}
+
+/// **A file keeps the unit that a row was written in**, and a size that it
+/// gives a table which is no table is refused as the door refuses it.
+#[test]
+fn a_file_keeps_a_rows_unit_and_checks_a_sizes_table() {
+    let inch = ThreadRow {
+        name: name("1/4-20"),
+        diameter: WrittenLength::in_unit(0.25, quantity::IN),
+        pitch: WrittenLength::in_unit(0.05, quantity::IN),
+    };
+    let doc = ProfileDoc::empty_derived("a_rows_unit", Tol::witness());
+    let table = ThreadTable::new("a source", vec![inch.clone()]).expect("a table");
+    let (doc, table) = declare(doc, "threads", VarDecl::Threads(table));
+    let (doc, screw) = declare(doc, "screw", VarDecl::size(table, row("1/4-20")));
+    let (doc, other) = declare(doc, "other", VarDecl::size(table, row("1/4-20")));
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let back = load(&text, Tol::witness()).expect("loads");
+    let rows = back.var(table).and_then(|held| held.def().threads());
+    assert_eq!(rows.expect("the table").rows(), [inch]);
+    let torn = crate::wire::doctored(&text, |wire| {
+        let def = &mut wire["snapshot"]["vars"][screw.0.to_string()]["def"];
+        def["Size"]["table"] = other.0.to_string().into();
+    });
+    let refused = load(&torn, Tol::witness()).expect_err("a size of what is no table");
+    let PersistError::Snapshot(SnapshotError::DefinitionVarKind {
+        declared,
+        referenced,
+        ..
+    }) = refused
+    else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(
+        (declared, referenced),
+        (VarKind::ThreadSize, VarKind::ThreadTable)
+    );
+}
+
+/// **A size named where a number belongs is told how it is read.** The
+/// parser knows the numbers alone, and the document says what the name is.
+#[test]
+fn a_size_read_as_a_number_is_told_its_lengths() {
+    let Three { doc, .. } = three();
+    let refused = doc.parse_formula("2 * screw").expect_err("no number");
+    let words = refused.to_string();
+    assert!(
+        words.contains("screw is a thread's size") && words.contains("screw.pitch"),
+        "{words}"
+    );
+    assert!(matches!(
+        doc.parse_formula("2 * threads"),
+        Err(ParseError::NoNumber {
+            pos: 4,
+            kind: VarKind::ThreadTable,
+            ..
+        })
+    ));
+    assert!(matches!(
+        doc.parse_formula("lost"),
+        Err(ParseError::UnknownParam { .. })
+    ));
+    assert!(doc.parse_formula("2 * screw.pitch").is_ok());
 }

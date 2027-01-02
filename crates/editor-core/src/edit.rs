@@ -27,7 +27,7 @@ use crate::node::{
 use crate::say;
 use crate::sentence;
 use crate::spoken::{Said, SaidNode, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenVar};
-use crate::var::{FreshEntry, Var, VarDecl, VarDef, VarId, VarKind, VarRef, WrittenDef};
+use crate::var::{Computed, FreshEntry, Var, VarDecl, VarDef, VarId, VarKind, VarRef, WrittenDef};
 use crate::witness::{BranchCertification, WitnessDatum};
 use geom_core::Tol;
 
@@ -1112,12 +1112,10 @@ impl Lowering {
                     lower_decl(new, &minted, &spoken, decl)?
                 }
             };
+            let computed = VarDef::from(def.clone()).computed();
             minted.defined.set(
                 minted.defined.get()
-                    | matches!(
-                        def,
-                        WrittenDef::Defined(_) | WrittenDef::Index(_) | WrittenDef::Size(_)
-                    ),
+                    | matches!(computed, Some(Computed::ByFormula | Computed::ByCount)),
             );
             if let Some(name) = name
                 && let Some(holder) = new.var_named(name.as_str())
@@ -2907,7 +2905,10 @@ impl crate::Say for DefinitionVarKindSentence<'_> {
             f,
             by.var(self.read),
             sentence!(
-                format_args!(" is declared {} but the definition of ", self.declared),
+                format_args!(
+                    " is declared {} but the definition of ",
+                    self.declared.described()
+                ),
                 by.var(self.var),
                 format_args!(" reads it as {}", self.referenced)
             )
@@ -3652,6 +3653,9 @@ pub enum EditError {
     NotAFreeVar {
         /// The variable.
         var: SpokenVar,
+        /// Its kind: a table of threads, or a size, is no number, and no
+        /// definition of it is free.
+        kind: VarKind,
         /// Which edit was refused.
         door: CarryForwardDoor,
     },
@@ -4620,7 +4624,11 @@ impl EditError {
             }
             | Self::NonFiniteVar { var, field: _ }
             | Self::InvalidDistribution { var, fault: _ }
-            | Self::NotAFreeVar { var, door: _ }
+            | Self::NotAFreeVar {
+                var,
+                kind: _,
+                door: _,
+            }
             | Self::DefinitionTooLarge { var, nodes: _ }
             | Self::DefinitionUnknownVarName { var, name: _ } => {
                 *var = var.respoken(doc);
@@ -5193,7 +5201,7 @@ impl EditError {
                 say!(
                     f,
                     by.var(var),
-                    format_args!(" is declared {declared} but "),
+                    format_args!(" is declared {} but ", declared.described()),
                     by.mention(node),
                     format_args!(
                         "'s payload expression reads it as \
@@ -5269,7 +5277,7 @@ impl EditError {
                     say!(
                         f,
                         by.var(var),
-                        format_args!(" is declared {found} but "),
+                        format_args!(" is declared {} but ", found.described()),
                         by.mention(node),
                         format_args!(
                             " (slot {}) reads it as {referenced}",
@@ -5389,7 +5397,36 @@ impl EditError {
                 )?;
                 tail.recourse(f, sentence!("edit or delete ", by.mention(node)))
             }
-            Self::NotAFreeVar { var, door } => {
+            Self::NotAFreeVar {
+                var,
+                kind: kind @ (VarKind::ThreadTable | VarKind::ThreadSize),
+                door,
+            } => {
+                say!(
+                    f,
+                    by.var(var),
+                    format_args!(
+                        " is {}, so {door} has no value, notation or distribution of its own \
+                         to write",
+                        kind.described()
+                    )
+                )?;
+                tail.recourse(
+                    f,
+                    sentence!(
+                        "redefine ",
+                        by.var(var),
+                        format_args!(
+                            " as another {}",
+                            match kind {
+                                VarKind::ThreadTable => "table",
+                                _ => "thread of its table, or as a diameter and a pitch",
+                            }
+                        )
+                    ),
+                )
+            }
+            Self::NotAFreeVar { var, kind: _, door } => {
                 say!(
                     f,
                     by.var(var),
@@ -8248,6 +8285,7 @@ fn standing_var<P>(
         | VarDef::Size(_)
         | VarDef::Index(_) => Err(EditError::NotAFreeVar {
             var: doc.spoken_var(id),
+            kind: doc.var(id).map_or(VarKind::Length, Var::kind),
             door,
         }),
     }
@@ -12451,11 +12489,9 @@ fn held_reads<P>(doc: &Doc<P>, var: VarId, out: &mut Vec<VarId>) {
         }
         return;
     }
-    if let Some(definition) = held.def().defined() {
-        let mut reads = Vec::new();
-        definition.var_reads(&mut reads);
-        for read in reads {
-            held_reads(doc, read.var, out);
+    if held.def().computed() == Some(Computed::ByFormula) {
+        for read in doc.definition_reads(var) {
+            held_reads(doc, read, out);
         }
     }
 }

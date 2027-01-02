@@ -35,8 +35,7 @@ it. What the packages on PyPI and npm hold, compared row by row on 2026-12-27:
 |---|---|
 | M3, M4, M5, M6, M10 | `jscad-fastener` 3.0.5, `@rulecad/rules` 0.9.0, `@code3d/screws` 0.0.1-alpha.17, and `bd-warehouse` 0.4.0 |
 | M8, M12 | those, and `screw_thread_lib` 0.0.6 |
-| M20 | `jscad-fastener`, `screw_thread_lib` and `bd-warehouse` |
-| M24 | `jscad-fastener` and `screw_thread_lib` |
+| M20, M24 | `jscad-fastener`, `screw_thread_lib` and `bd-warehouse` |
 | M1.6, M2, M2.5 | `jscad-fastener`, `@rulecad/rules` and `bd-warehouse` |
 | M1.8, M2.2, M3.5, M4.5, M7, M9, M11, M14, M16, M18, M22 | `jscad-fastener` and `bd-warehouse` |
 | M1 to M1.4, and M27 to M68 | `jscad-fastener` alone |

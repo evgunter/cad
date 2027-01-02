@@ -451,7 +451,7 @@ fn the_carry_forward_doors_refuse_a_defined_variable() {
     ];
     for (door, edit) in edits {
         match try_step(&doc, edit) {
-            Err(EditError::NotAFreeVar { var, door: at }) => {
+            Err(EditError::NotAFreeVar { var, door: at, .. }) => {
                 assert_eq!((var.id(), at), (h, door));
             }
             other => panic!("{door:?}: a defined variable is not free, got {other:?}"),
