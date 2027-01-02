@@ -2,11 +2,10 @@
 id: a-cone-cut-by-a-slot-whose-face-turns-half-round-on-a-hyperbola-refuses-its-winding
 kind: issue
 title: A slotted cone of ours refuses to re-import, since each edge on a piece of a hyperbola is read over the whole of it
-status: parked
-blocked_on: [a-result-with-a-marched-edge-does-not-re-import-from-our-own-step]
+status: open
 opened: 2026-12-27
-priority: P1
-cost: E
+priority: P2
+cost: M
 ---
 
 Found while making the curves inside one round wall come back (2026-12-27). It
@@ -57,9 +56,14 @@ refuse at rest.
 
 The kernel's reading of the winding is right and needs no change.
 
+## With PR 11562 on main (2027-01-02)
+
+The body comes back at ε 1e-9 and 1.37e-12, with its cells and its volume
+(`a_cone_cut_in_a_hyperbola_and_slotted_comes_back`). At 1e-6 it still refuses in
+the same words, with PR 11743 merged in too. What the winding misses there was not
+read; the file is our own and states every vertex to full print. P2 since
+then, as the default ε reads it.
+
 ## Done when
 
-The body comes back, and
-`a_wall_of_ours_cut_on_a_slant_round_trips`
-(`crates/step-import/tests/bands_of_one_round_wall_come_back.rs`) no longer
-passes over the hyperbola's window.
+The body comes back at 1e-6 too, and the row's pin there comes off.

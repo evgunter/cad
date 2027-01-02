@@ -175,6 +175,11 @@ geom_core::decisions! {
         RunsBack,
         /// A ring stands farther from a piece's edges than the piece is wide.
         ClearOfThePiece,
+        /// Which side of the run that walled a piece off a ring is on.
+        RingSide,
+        /// A ring that no side is said of is clear of both pieces, neither of
+        /// any width.
+        RingTied,
     }
 }
 
@@ -839,7 +844,7 @@ impl PathRefusal {
     /// How a question that this refuses ended: on its margin, or on a piece
     /// that is no path. Of no length over a box, the piece is of none at every
     /// member; a length past the format may be the box's width alone.
-    fn ending(&self) -> AttemptEnd {
+    pub(crate) fn ending(&self) -> AttemptEnd {
         match *self {
             Self::Band(diag) => AttemptEnd::Undecided(diag),
             Self::Frame {
@@ -2847,6 +2852,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::Spent(_)
                 | Unsettled::Floor
                 | Unsettled::Resolvent
+                | Unsettled::Unparted
                 | Unsettled::CountDisagrees { .. }
                 | Unsettled::AtApex
                 | Unsettled::Crease

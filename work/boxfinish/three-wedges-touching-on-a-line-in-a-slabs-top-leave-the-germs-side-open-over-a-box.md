@@ -43,3 +43,14 @@ direction that the kernel chose): the same nine there, and ten where one wedge e
 other's length.
 
 P1 since an everyday cut by two parts that touch along a line certifies over no box.
+
+## Closed (2026-12-28)
+
+**The two germs run opposite ways.** `place` (`crates/topo/src/star/order.rs`) asked their sine to be nonzero, so
+that its zero went on the record as a refusal, then found by their sense that they are opposite and went on. The
+zero was the answer. It is decided now, and stands as one; it is a refusal only where nothing orders two germs along
+one direction. The document leaves nothing open over `± 1e-6` and `± 1e-3`, with the whole records of its members.
+
+The least pose is an L, corners (0, 0) (4, 0) (4, 3) (2, 3) (2, 1) (0, 1) and 2 high, cut by the plane through its
+inner edge at (2, 1) with normal (-0.15, 1, 0). Both are rows of
+`crates/topo/tests/a_cut_through_an_inner_corner_certifies_over_a_box.rs`.

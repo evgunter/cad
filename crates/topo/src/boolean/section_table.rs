@@ -604,6 +604,13 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         }
     }
 
+    /// Whether a reader has asked for the section of a pair held
+    /// ([`SectionReader::hold`]).
+    #[cfg(test)]
+    pub(super) fn is_read(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> bool {
+        self.pairs[&Self::key(a, b)].read.is_taken()
+    }
+
     /// **What a held pair was read over** (C3), `None` for a pair the
     /// table does not hold.
     #[cfg(test)]

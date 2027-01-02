@@ -201,9 +201,9 @@ pub struct RefusedRound {
 /// refusal's report only ([`MarginDiag`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RoundMargin {
-    /// Past the band: a miss measured by limb 1 at the first sample that
-    /// refused or by limb 2 at a break, or limb 2's bound over the whole
-    /// carrier, which shows none.
+    /// Past the band: a miss measured by limb 1 at the first sample of an
+    /// analytic operand that refused or by limb 2 at a break, or limb 2's
+    /// bound over the whole carrier, which shows none.
     Over(MarginDiag),
     /// Undecided: inside the band.
     InBand(MarginDiag),
@@ -216,8 +216,9 @@ pub enum RoundMargin {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RefusedResidual {
     /// Past the band: the upper end of the limb's residual enclosure, in
-    /// metres — limb 2's bound over the whole carrier, or limb 1's foot
-    /// distance at the first sample that refused.
+    /// metres — limb 2's bound over the whole carrier, or how far a wall's
+    /// image read the carrier off the wall
+    /// ([`super::certify::located_image_refusal`]).
     Over(f64),
     /// A definite refusal on a measured miss — limb 1's at a sample, or
     /// limb 2's value at a break of its composite: the LOWER end of the

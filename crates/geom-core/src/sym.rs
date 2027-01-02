@@ -977,7 +977,7 @@ mod question;
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
 #[path = "sym/rational.rs"]
-mod rational;
+pub(crate) mod rational;
 /// The shape report — the instrument that says, per decide site that
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
@@ -6314,8 +6314,10 @@ impl<T: Real> Real for Sym<T> {
     /// Opaque: a remainder is no function of its bound. So the read door
     /// cannot narrow it afterwards, and the bound is read through the door
     /// here ([`Sym::door_ends`]): the greatest size of its ends, and its own
-    /// number where that is its read.
-    fn left_out(self) -> Self {
+    /// number where that is its read. What it rests on is read as numbers,
+    /// since a rate is a number's here.
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        let rests = || rests().map(|x| x.own_number());
         let most = self
             .door_ends()
             .and_then(Bounds::ends)
@@ -6324,8 +6326,8 @@ impl<T: Real> Real for Sym<T> {
         Self::opaque(match most {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound on the
             // value at every member, read off its ends and held in the opaque remainder's number
-            Some(most) => T::from_f64(most).left_out(),
-            None => self.own_number().left_out(),
+            Some(most) => T::from_f64(most).left_out(rests),
+            None => self.own_number().left_out(rests),
         })
     }
 

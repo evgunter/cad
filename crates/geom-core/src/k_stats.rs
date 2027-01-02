@@ -6189,8 +6189,8 @@ impl Real for Probe {
         (Self(s), Self(c))
     }
 
-    fn left_out(self) -> Self {
-        Self(Real::left_out(self.0))
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        Self(Real::left_out(self.0, || rests().map(|x| x.0)))
     }
 
     fn less_sin(self) -> Self {

@@ -212,22 +212,20 @@ impl SectionVerdict {
         }
     }
 
-    /// Whether this is the march refusing on a margin in the band: a cut
-    /// where the region ends the section, which another region may place
-    /// elsewhere, or a step's own reading, which another region or, for a
-    /// spline wall's section, another seed may.
+    /// Whether this is a gate of the march's refusing on a margin it read
+    /// ([`SsiError::trace_gate`]): a cut where the region ends the section,
+    /// which another region may place elsewhere, or a state's own reading,
+    /// which another region or, for a spline wall's section, another seed
+    /// may.
     #[must_use]
     pub fn march_in_band(&self) -> bool {
         use geom_brep::{CarryError, CarryRefusal};
         matches!(
             self,
-            Self::Ssi(SsiError::Escalated { cause, .. })
-                | Self::FromMiddle(SsiError::Escalated { cause, .. })
-                | Self::Carry(CarryError::Refused(CarryRefusal::March(SsiError::Escalated {
-                    cause,
-                    ..
-                })))
-                if !cause.margin.is_invalid()
+            Self::Ssi(march)
+                | Self::FromMiddle(march)
+                | Self::Carry(CarryError::Refused(CarryRefusal::March(march)))
+                if march.trace_gate().is_some_and(|(_, read)| !read.margin.is_invalid())
         )
     }
 
@@ -3408,6 +3406,43 @@ mod wiring {
             Ok(()),
             "`SectionLane::f64()` holds something other than its three routines"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod march_in_band_rows {
+    use super::SectionVerdict;
+    use geom_brep::{CarryError, CarryRefusal, SsiError, TraceDecision};
+    use geom_core::Band;
+
+    /// **A gate on the march refused by a margin it read asks for the next
+    /// region**, in the band or decided zero alike; a poisoned one, and a
+    /// refusal that is no gate's, do not.
+    #[test]
+    fn a_collapsed_arm_asks_for_the_next_region() {
+        let read = |margin| {
+            geom_core::k_stats::decide_positive(
+                geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+                geom_core::Margin::of(margin),
+                Band::new(1e-9, 1e-8).unwrap(),
+            )
+            .unwrap_err()
+        };
+        let undecided = |margin| SsiError::Escalated {
+            decision: TraceDecision::TransversalityArm,
+            cause: read(margin),
+        };
+        for (march, wants) in [
+            (SsiError::ArmCollapsed { cause: read(5e-10) }, true),
+            (undecided(5e-9), true),
+            (undecided(f64::NAN), false),
+            (SsiError::CoincidentTori, false),
+        ] {
+            let said = format!("{march:?}");
+            let verdict = SectionVerdict::Carry(CarryError::Refused(CarryRefusal::March(march)));
+            assert_eq!(verdict.march_in_band(), wants, "{said}");
+        }
     }
 }
 

@@ -294,7 +294,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         );
         // The full three-limb certificate rode along.
         assert!(
-            b.certificate().on_locus_max <= eps(),
+            b.certificate().on_locus.is_some_and(|l| l.max <= eps()),
             "SHAPE-IV: {:?}",
             b.certificate()
         );
@@ -416,7 +416,11 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
 
     // LIMBS: the carrier the operation produced re-certifies, all three.
     let cert = certify_against(&carrier).expect("LIMBS: the branch this came from certified");
-    assert_eq!(cert.samples, CERT_SAMPLES, "LIMBS: the PR 6 schedule");
+    assert_eq!(
+        cert.on_locus.map(|l| l.samples),
+        Some(CERT_SAMPLES),
+        "LIMBS: the PR 6 schedule"
+    );
     assert!(
         cert.hull_sup <= eps(),
         "LIMBS: hull sup {:e}",
@@ -462,11 +466,8 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // its place in the list says nothing of where it is.
     let (t0, t1) = carrier.domain();
     let between = t0 + (t1 - t0) * 3.0 / 16.0;
-    let (degree, knots) = (carrier.degree(), carrier.knot_values().values());
-    let off = |i: &usize| {
-        let over = &knots[i + 1..=i + degree];
-        (over.iter().sum::<f64>() / over.len() as f64 - between).abs()
-    };
+    let places: Vec<f64> = carrier.knot_values().greville_abscissae().collect();
+    let off = |i: &usize| (places[*i] - between).abs();
     let n = (0..carrier.control().len())
         .min_by(|a, b| off(a).total_cmp(&off(b)))
         .unwrap();
@@ -1108,14 +1109,18 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // document rather than test.
     let b = &out.branches[0];
     let cert = &b.certificate();
-    assert_eq!(cert.samples, CERT_SAMPLES, "SUBSTRATE: the PR 6 schedule");
+    assert_eq!(
+        cert.on_locus.map(|l| l.samples),
+        Some(CERT_SAMPLES),
+        "SUBSTRATE: the PR 6 schedule"
+    );
     // Limb 1 and limb 2 certified within the band's zero region — and
     // limb 2 is the number that certifies (C2.2), so it is the pin
     // that matters: the composite bound reaches the fit's own scale.
     assert!(
-        cert.on_locus_max <= eps(),
-        "SUBSTRATE: {:e}",
-        cert.on_locus_max
+        cert.on_locus.is_some_and(|l| l.max <= eps()),
+        "SUBSTRATE: {:?}",
+        cert.on_locus
     );
     assert!(cert.hull_sup <= eps(), "SUBSTRATE: {:e}", cert.hull_sup);
     // The measured bound-improvement, order-of-magnitude (spec §5):
@@ -1234,8 +1239,8 @@ fn shape_iii_bit_replay() {
             y.certificate().hull_sup.to_bits()
         );
         assert_eq!(
-            x.certificate().on_locus_max.to_bits(),
-            y.certificate().on_locus_max.to_bits()
+            x.certificate().on_locus.map(|l| l.max.to_bits()),
+            y.certificate().on_locus.map(|l| l.max.to_bits())
         );
         assert_eq!(
             x.certificate().tube_transversality.to_bits(),
@@ -2918,7 +2923,7 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
              which the domain cannot resolve",
             r.width,
             speed.get()
-        )) && shown.contains("Recourse: bring the spline face within the model's size range"),
+        )) && shown.contains("Recourse: make the spline face smaller"),
         "{shown}"
     );
 
@@ -4916,14 +4921,14 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
         let cert = &branch.certificate();
         assert_eq!(
             (
-                cert.on_locus_max.to_bits(),
+                cert.on_locus.map(|l| l.max.to_bits()),
                 cert.hull_sup.to_bits(),
                 cert.tube_transversality.to_bits(),
                 cert.tube_boxes,
                 format!("{:?}", cert.tube),
             ),
             (
-                rest.on_locus_max.to_bits(),
+                rest.on_locus.map(|l| l.max.to_bits()),
                 rest.hull_sup.to_bits(),
                 rest.tube_transversality.to_bits(),
                 rest.tube_boxes,
@@ -5003,14 +5008,14 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let cert = &branch.certificate();
         assert_eq!(
             (
-                cert.on_locus_max.to_bits(),
+                cert.on_locus.map(|l| l.max.to_bits()),
                 cert.hull_sup.to_bits(),
                 cert.tube_transversality.to_bits(),
                 cert.tube_boxes,
                 format!("{:?}", cert.tube),
             ),
             (
-                rest.on_locus_max.to_bits(),
+                rest.on_locus.map(|l| l.max.to_bits()),
                 rest.hull_sup.to_bits(),
                 rest.tube_transversality.to_bits(),
                 rest.tube_boxes,
@@ -5132,10 +5137,8 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// was: it is the rounding of the wall's point through a composite of
 /// degree 35. The rounds run from about 4 490
 /// samples until the next would overrun the branch's step budget, every
-/// one in band: on limb 2 at the same width, or on limb 1 where the wall
-/// image's own resolution, a few `f64` ulps of the wall's point and above
-/// this ε, is what the foot reads. The refusal is the wall's, its ending
-/// naming the stall.
+/// one in band on limb 2 at the same width. The refusal is the wall's, its
+/// ending naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
@@ -5165,8 +5168,7 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     );
     assert!(
         shown.contains(
-            "over two rounds the refused residual stayed in band or its bound never fell when \
-             the step budget stopped refinement"
+            "over two rounds the refused residual stayed in band or its bound never fell, "
         ),
         "the ending names the stall: {shown}"
     );
@@ -5177,15 +5179,14 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     );
     let margins: Vec<f64> = rounds
         .iter()
-        .filter_map(|round| match round.margin {
+        .map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => Some(hi),
+                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => hi,
                     other => panic!("a bound's two ends: {other:?}"),
                 }
             }
-            RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,
-            _ => panic!("limb 1 or 2 in band every round: {rounds:?}"),
+            _ => panic!("limb 2 in band every round: {rounds:?}"),
         })
         .collect();
     assert!(

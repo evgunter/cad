@@ -27,7 +27,7 @@
 //! from below, because the cross product's sign structure is exactly
 //! the information a magnitude throws away — and a sup-side consumer
 //! reads a vector magnitude off them with
-//! [`norm_sq`](geom_core::interval::norm_sq), whose
+//! [`norm_sq`], whose
 //! `√hi` is a sup bound on the norm.
 //!
 //! **The signed reading is the only one**: a consumer wanting a
@@ -39,10 +39,13 @@
 //! A RATIONAL patch's partials are quotients with polynomial
 //! numerators — `S_u = Ã_u/W²` and `S_u × S_v = M̃/W³` at the first
 //! order, `S_uu`, `S_uv`, `S_vv` as `M/W³` at the second — and the
-//! arm reads every one of them from one statement,
-//! [`geom_core::spline::cell_second_quotients_and_ruled`]
+//! arm reads every one of them from one statement
 //! ([`geom_core::spline::derivative`], "The surface statement" and
-//! "The second order"): on each exact dyadic piece of a span cell,
+//! "The second order"), a [`PatchCell`]'s through
+//! [`geom_core::spline::cell_second_quotients_and_ruled`] and
+//! [`chart_sups`]' partials alone through
+//! [`geom_core::spline::cell_second_quotients`]: on each exact dyadic
+//! piece of a span cell,
 //! numerator and denominator are raised to one degree, and the
 //! quantity is a convex combination of the coefficient ratios
 //! `m_k/b_k`. So per piece:
@@ -92,20 +95,26 @@
 use geom_core::Bounds;
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
+use std::sync::{Arc, LazyLock, Mutex};
 
 #[cfg(test)]
 use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, certified_lo, cross, max_bound, norm_sup};
+use geom_core::interval::{
+    Interval, certified_hi, certified_lo, cross, max_bound, norm_sq, norm_sup,
+};
 use geom_core::linalg::min_norm::hull_norm_inf;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::{unit_scale_exact, unit_scaled};
 use geom_core::spline::{
-    C1Break, CellAxis, CellBlock, Derived, KnotVector, QuotientPiece, Span,
-    cell_second_quotients_and_ruled, polynomial_area_pieces,
+    C1Break, CellAxis, CellBlock, CellQuotients, CellSecondQuotients, Derived, KnotVector,
+    QuotientPiece, Span, cell_second_quotients, cell_second_quotients_and_ruled,
+    polynomial_area_pieces,
 };
+
+use crate::memo::Memo;
 
 /// The fixed piece count of the RATIONAL arm: every nonempty span of
 /// every direction is read on this many equal pieces (module docs).
@@ -690,6 +699,171 @@ pub(crate) fn cells_across_creases(
     }
     gate(n, true)?;
     rational_cells(n, RATIONAL_CERT_SPLITS)
+}
+
+/// A chart's data, bit for bit: its degrees, knots, control points and
+/// weights, each number both its bracket's ends, the key every memo of a
+/// reading of it is held under. A bracket that does not certify is NaN at
+/// both, whatever its ends.
+pub(crate) fn chart_key(net: &NurbsSurface<Interval>) -> Vec<u64> {
+    let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
+    let ends = crate::memo::ends_bits;
+    let mut key = vec![
+        ku.degree() as u64,
+        kv.degree() as u64,
+        ku.values().len() as u64,
+    ];
+    key.extend(ku.values().iter().chain(kv.values()).flat_map(|&k| ends(k)));
+    key.extend(
+        net.control()
+            .iter()
+            .flat_map(|p| [p.x, p.y, p.z])
+            .chain(net.held_weights().iter().copied())
+            .flat_map(ends),
+    );
+    key
+}
+
+impl PatchCell {
+    /// The cell's sup bounds.
+    #[must_use]
+    pub fn sups(&self) -> CellSups {
+        let signed = [self.s_u, self.s_v, self.s_uu, self.s_uv, self.s_vv];
+        CellSups::of((self.u, self.v), signed)
+    }
+}
+
+/// **A cell's five sup bounds and nothing else of it**: what a chart's
+/// mesh is sized and certified from. Each is a certified upper bound on
+/// the partial's norm over the cell, `NaN` when refused, read off the
+/// partial's signed box ([`PatchCell::s_u`]) by [`box_norm_sup`].
+#[derive(Clone, Copy, Debug)]
+pub struct CellSups {
+    /// The cell's `u` extent, `[lo, hi]`.
+    pub u: (f64, f64),
+    /// The cell's `v` extent, `[lo, hi]`.
+    pub v: (f64, f64),
+    /// `sup ‖S_u‖`.
+    pub s_u: f64,
+    /// `sup ‖S_v‖`.
+    pub s_v: f64,
+    /// `sup ‖S_uu‖`.
+    pub s_uu: f64,
+    /// `sup ‖S_uv‖`.
+    pub s_uv: f64,
+    /// `sup ‖S_vv‖`.
+    pub s_vv: f64,
+}
+
+impl CellSups {
+    /// The bounds over the cell `u × v` whose partials `S_u, S_v, S_uu,
+    /// S_uv, S_vv` lie in the boxes `signed`.
+    fn of((u, v): ((f64, f64), (f64, f64)), signed: [[Interval; 3]; 5]) -> Self {
+        let [s_u, s_v, s_uu, s_uv, s_vv] = signed.map(|b| box_norm_sup(&b));
+        Self {
+            u,
+            v,
+            s_u,
+            s_v,
+            s_uu,
+            s_uv,
+            s_vv,
+        }
+    }
+}
+
+/// A certified upper bound on the norm of every vector in a signed box,
+/// `√(Σ_c sup²)` rounded out; `NaN` when the box is refused.
+///
+/// **An exactly-zero box reads exactly `0.0`**: `0 · 0`, `0 + 0` and `√0`
+/// do not round, and the outward steps are taken only where an operation
+/// did. A caller that tells a direction with no curvature by `== 0.0` gets
+/// it from a partial proved zero, and from no other: a box that is merely
+/// narrow about zero reads above it.
+#[must_use]
+pub fn box_norm_sup(signed: &[Interval; 3]) -> f64 {
+    norm_sq(signed).sqrt().mag()
+}
+
+/// A chart's [`CellSups`], one for each cell of
+/// [`patch_cells_across_creases`] and in its order.
+pub type ChartSups = Arc<[CellSups]>;
+
+/// The bytes [`CHART_SUPS`] holds: some 3600 rational span cells, at
+/// [`RATIONAL_CERT_SPLITS`]² sups each. The tour's largest spline wall has
+/// 22.
+// work-bound: unspendable — no loop: the size of a memo, past which a table is formed again
+const SUPS_ROOM: usize = 64 << 20;
+
+type SupsMemo = Memo<Vec<u64>, Result<ChartSups, PatchBoundError>>;
+
+/// The sup tables of the charts lately read, under their numbers.
+// kept-result: charged — a `memo::Memo`, by its alias
+static CHART_SUPS: LazyLock<Mutex<SupsMemo>> = LazyLock::new(|| {
+    Mutex::new(Memo::weighing("chart_sups", SUPS_ROOM, |key, sups| {
+        size_of_val(key)
+            + key.capacity() * size_of::<u64>()
+            + sups.as_ref().map_or(0, |sups| size_of_val(&sups[..]))
+    }))
+});
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static SUPS_FORMED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How many sup tables this thread has formed, where it asked for one that
+/// was not held ([`chart_sups`]).
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn chart_sups_formed() -> usize {
+    SUPS_FORMED.with(core::cell::Cell::get)
+}
+
+/// **The five sup bounds on each cell of a chart**
+/// ([`patch_cells_across_creases`]'s cells, gates and refusals), held under
+/// the chart's numbers ([`chart_key`]), so while a table is held it is
+/// formed once however often it is asked for, on whatever thread, and
+/// through whatever surface value holds the same numbers. The once is this
+/// table's: `offset_meters` holds whole [`PatchCell`]s of the same chart
+/// under the same key in a memo of its own, and forms them apart.
+///
+/// **Held by its numbers and not on the surface.** An edit builds again
+/// everything that stands on the edited step, so a wall that it does not
+/// change comes back as another value of the same bits, wherever a loft, a
+/// placement or a mirror stands between. The table is a pure function of
+/// those bits ([`crate::memo`]): a hit is what a miss forms, bit for bit.
+///
+/// **On a rational chart only the sups are formed**, its span cells in
+/// parallel: of a [`PatchCell`] the area, its floor, the balls and the frame
+/// of a vanishing ruling are most of the cost, and no sup reads them. A
+/// chart of one constant weight has one cell a span and its cells are
+/// formed whole ([`cells`]).
+///
+/// # Errors
+///
+/// As [`patch_cells_across_creases`].
+pub fn chart_sups(n: &NurbsSurface<f64>) -> Result<ChartSups, PatchBoundError> {
+    let n = n.included();
+    crate::memo::read_shared(&CHART_SUPS, chart_key(&n), || {
+        #[cfg(any(test, feature = "test-support"))]
+        SUPS_FORMED.with(|c| c.set(c.get() + 1));
+        form_chart_sups(&n)
+    })
+}
+
+/// [`chart_sups`], formed.
+fn form_chart_sups(n: &NurbsSurface<Interval>) -> Result<ChartSups, PatchBoundError> {
+    if n.constant_weight().is_some() {
+        return Ok(cells(n)?.iter().map(PatchCell::sups).collect());
+    }
+    let chart = SpanCells::of(n)?;
+    // A span cell reads its own window alone, and the map's results stand
+    // in the span cells' order whatever order they are worked out in (D9).
+    let sups = geom_core::k_stats::par_map(chart.cells(), |&(at, ..)| {
+        chart.sups(RATIONAL_CERT_SPLITS, at)
+    });
+    Ok(sups.into_iter().flatten().collect())
 }
 
 /// [`check_direction`] on both directions, with a degree-≥ 2 crease
@@ -1346,42 +1520,20 @@ impl<'n> SpanCells<'n> {
     /// the cells [`patch_cells_across_creases`] reads there at its own
     /// count.
     pub(crate) fn cut(&self, splits: usize, at: (usize, usize)) -> Vec<PatchCell> {
-        let (su, sv) = self.spans(at);
-        let (kv_u, kv_v) = knots_of(self.net);
-        let (eu, ev) = (span_extent(kv_u, at.0), span_extent(kv_v, at.1));
-        let nv = kv_v.control_count();
-        let points = on_window(su, sv, |iu, iv| self.net.control()[iu * nv + iv].to_array());
-        // The span window's first point, or a point in its bracket: an
-        // exact point near the data.
-        let frame = points[0].map(geom_core::interval::middle_of);
-        let weights = on_window(su, sv, |iu, iv| self.scaled[iu * nv + iv]);
+        let (points, weights, frame) = self.block(at);
         let (counts, pieces, ruled) = cell_second_quotients_and_ruled(
-            (
-                CellAxis::Span(su, &self.held.0),
-                CellAxis::Span(sv, &self.held.1),
-            ),
+            self.axes(at),
             (&points, &weights, frame),
             (splits, splits),
         )
-        .unwrap_or_else(|| {
-            unreachable!(
-                "`cell_second_quotients_and_ruled` refused a block it always forms: its \
-                 refusals (geom-core `whole_pieces`, `cell_whole`, `product`) are structural, and \
-                 this block is a span window of a patch of degrees ({}, {})",
-                kv_u.degree(),
-                kv_v.degree()
-            )
-        });
+        .unwrap_or_else(|| self.unformed());
+        let extents = self.extents(at);
         let mut cells: Vec<PatchCell> = pieces
             .iter()
             .enumerate()
             .map(|(k, (first, second))| {
-                let (iu, iv) = (k / counts.1, k % counts.1);
                 cell_from(
-                    (
-                        piece_extent(eu, iu, counts.0),
-                        piece_extent(ev, iv, counts.1),
-                    ),
+                    piece_at(extents, k, counts),
                     [
                         signed_box(&first.u),
                         signed_box(&first.v),
@@ -1409,6 +1561,67 @@ impl<'n> SpanCells<'n> {
             });
         }
         cells
+    }
+
+    /// The sup bounds of [`Self::cut`]'s cells and nothing else of them,
+    /// with no area formed.
+    fn sups(&self, splits: usize, at: (usize, usize)) -> Vec<CellSups> {
+        let (points, weights, frame) = self.block(at);
+        let with_area = false;
+        let (counts, pieces) = cell_second_quotients(
+            self.axes(at),
+            CellBlock::points_about(&points, &weights, frame),
+            (splits, splits),
+            with_area,
+        )
+        .unwrap_or_else(|| self.unformed());
+        let extents = self.extents(at);
+        let read = |(k, (first, second)): (usize, &(_, _))| {
+            let (first, second): (&CellQuotients<_>, &CellSecondQuotients<_>) = (first, second);
+            let boxes = [&first.u, &first.v, &second.uu, &second.uv, &second.vv].map(signed_box);
+            CellSups::of(piece_at(extents, k, counts), boxes)
+        };
+        pieces.iter().enumerate().map(read).collect()
+    }
+
+    /// The `u` and `v` extents of the cell `at`.
+    fn extents(&self, at: (usize, usize)) -> ((f64, f64), (f64, f64)) {
+        let (kv_u, kv_v) = knots_of(self.net);
+        (span_extent(kv_u, at.0), span_extent(kv_v, at.1))
+    }
+
+    /// The two axes of the cell `at`.
+    fn axes(&self, at: (usize, usize)) -> (CellAxis<'_, Interval>, CellAxis<'_, Interval>) {
+        let (su, sv) = self.spans(at);
+        (
+            CellAxis::Span(su, &self.held.0),
+            CellAxis::Span(sv, &self.held.1),
+        )
+    }
+
+    /// The control points and weights of the cell `at`, and the frame they
+    /// are read about: the window's first point, or a point in its bracket,
+    /// an exact point near the data.
+    #[allow(clippy::type_complexity)]
+    fn block(&self, at: (usize, usize)) -> (Vec<[Interval; 3]>, Vec<Interval>, [f64; 3]) {
+        let (su, sv) = self.spans(at);
+        let nv = knots_of(self.net).1.control_count();
+        let points = on_window(su, sv, |iu, iv| self.net.control()[iu * nv + iv].to_array());
+        let weights = on_window(su, sv, |iu, iv| self.scaled[iu * nv + iv]);
+        let frame = points[0].map(geom_core::interval::middle_of);
+        (points, weights, frame)
+    }
+
+    /// The statement refused a block that it always forms.
+    fn unformed(&self) -> ! {
+        let (kv_u, kv_v) = knots_of(self.net);
+        unreachable!(
+            "the quotient statement refused a block it always forms: its refusals \
+             (geom-core `whole_pieces`, `cell_whole`, `product`) are structural, and this \
+             block is a span window of a patch of degrees ({}, {})",
+            kv_u.degree(),
+            kv_v.degree()
+        )
     }
 }
 
@@ -1574,6 +1787,19 @@ fn piece_extent((lo, hi): (f64, f64), i: usize, count: usize) -> (f64, f64) {
     (at(i), at(i + 1))
 }
 
+/// The `u` and `v` extents of piece `k` of a span cell of `counts` pieces
+/// per direction, row-major in `u`.
+fn piece_at(
+    (u, v): ((f64, f64), (f64, f64)),
+    k: usize,
+    counts: (usize, usize),
+) -> ((f64, f64), (f64, f64)) {
+    (
+        piece_extent(u, k / counts.1, counts.0),
+        piece_extent(v, k % counts.1, counts.1),
+    )
+}
+
 /// The signed componentwise box of a quotient over its piece: each
 /// coordinate between its least and greatest coefficient ratio
 /// ([`QuotientPiece::coordinate_range`]).
@@ -1649,6 +1875,10 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 
 #[cfg(test)]
 mod moving_rows;
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod sups_fuzz;
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
@@ -2241,6 +2471,98 @@ pub(crate) mod tests {
         .to_vec();
         let weights = vec![1.0, 2.5, 0.7, 1.6, 1.0, 0.5];
         NurbsSurface::new(ku, kv, control, weights).expect("valid")
+    }
+
+    /// Two rational quarter arcs in `u` joined at a double knot, ruled in
+    /// `v`: a half cylinder with a crease that only the doors across
+    /// creases admit. `s` is the arcs' middle weight, `cos 45°`.
+    fn creased(s: f64) -> NurbsSurface<f64> {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).expect("ku");
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let arc = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
+        let control = arc
+            .iter()
+            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| geom_core::Point3::new(x, y, z)))
+            .collect();
+        let weights = [1.0, s, 1.0, s, 1.0].iter().flat_map(|&w| [w; 2]).collect();
+        NurbsSurface::new(ku, kv, control, weights).expect("door")
+    }
+
+    /// **A chart's sups are its cells' own**, cell for cell and bit for
+    /// bit: the table that forms no area and no ball, its span cells in
+    /// parallel, reads what [`patch_cells_across_creases`] reads serially.
+    /// On both arms, across a crease, over a weight that varies along one
+    /// axis, along both and along none.
+    #[test]
+    fn a_charts_sups_are_its_cells() {
+        use core::f64::consts::FRAC_1_SQRT_2;
+        for (name, chart) in [
+            ("a quarter cylinder", quarter_cylinder()),
+            ("a creased half cylinder", creased(FRAC_1_SQRT_2)),
+            ("sixteen rational spans", biquadratic(true)),
+            ("sixteen integral spans", biquadratic(false)),
+            ("one constant weight", {
+                weights_times_pow2(&biquadratic(false), 3)
+            }),
+            ("a Möbius ruling", ruled()),
+            ("strong weights", strong_v()),
+        ] {
+            let cells = patch_cells_across_creases(&chart).expect("covered");
+            let sups = chart_sups(&chart).expect("covered");
+            assert_eq!(cells.len(), sups.len(), "{name}");
+            for (c, s) in cells.iter().zip(sups.iter()) {
+                assert_eq!((c.u, c.v), (s.u, s.v), "{name}");
+                let want = [c.s_u, c.s_v, c.s_uu, c.s_uv, c.s_vv].map(|b| box_norm_sup(&b));
+                assert_eq!(want, [s.s_u, s.s_v, s.s_uu, s.s_uv, s.s_vv], "{name}");
+            }
+        }
+        // The two doors refuse alike: a crease on the integral arm.
+        let flat = creased(1.0);
+        for _ in 0..2 {
+            assert_eq!(chart_sups(&flat).err(), Some(PatchBoundError::Crease));
+        }
+    }
+
+    /// **A chart is bounded once for its numbers**: another surface value
+    /// of the same bits, on this thread or another, reads the table that is
+    /// held, and a chart that differs in one control point, one weight or
+    /// one knot has its own. Red where the table is held on the surface or
+    /// on the thread, or where the key leaves a number out.
+    #[test]
+    fn a_chart_is_bounded_once_for_its_numbers() {
+        // No other row's chart, since the tables are the process's.
+        let chart = |x: f64, w: f64, k: f64| {
+            let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, k, 1.0, 1.0, 1.0], 2).expect("ku");
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+            let control = [(x, 0.0), (1.0, 0.7), (0.4, 1.0), (0.0, 1.1)]
+                .iter()
+                .flat_map(|&(x, y)| [0.0, 1.0].map(|z| geom_core::Point3::new(x, y, z)))
+                .collect();
+            let weights = vec![1.0, 1.0, w, 0.9, 1.0, 1.0, 1.0, 1.0];
+            NurbsSurface::new(ku, kv, control, weights).expect("door")
+        };
+        let formed = |chart: &NurbsSurface<f64>| {
+            let before = chart_sups_formed();
+            let sups = chart_sups(chart).expect("covered");
+            (chart_sups_formed() - before, sups)
+        };
+        let (first, held) = formed(&chart(1.23, 0.8, 0.41));
+        assert_eq!(first, 1, "the first ask forms it");
+        let (again, same) = formed(&chart(1.23, 0.8, 0.41));
+        assert_eq!(again, 0, "another value of the same bits");
+        assert!(Arc::ptr_eq(&held, &same));
+        let (there, same) = std::thread::spawn(move || formed(&chart(1.23, 0.8, 0.41)))
+            .join()
+            .expect("the thread ends");
+        assert_eq!(there, 0, "another thread");
+        assert!(Arc::ptr_eq(&held, &same));
+        for (what, other) in [
+            ("a control point", chart(1.24, 0.8, 0.41)),
+            ("a weight", chart(1.23, 0.81, 0.41)),
+            ("a knot", chart(1.23, 0.8, 0.42)),
+        ] {
+            assert_eq!(formed(&other).0, 1, "{what} moved");
+        }
     }
 
     /// **The area floor reads each cell's own normal.** Each cell's

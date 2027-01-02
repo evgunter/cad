@@ -28,9 +28,9 @@
 //!    printed carrier the file band reads off the built one is read once
 //!    more where the two walls cross at a small angle, as the edge in its
 //!    own right: within the band of both walls, and naming the piece of
-//!    their section that was built ([`own_piece`]); and so at any angle where
-//!    a wall is a spline, the section told apart on its chart
-//!    ([`beside_a_wall`]). One that is not
+//!    their section that was built, fitted or in closed form
+//!    ([`own_piece`]); and so at any angle where a wall is a spline, the
+//!    section told apart on its chart ([`beside_a_wall`]). One that is not
 //!    refuses as the file's (D7: data no description satisfies within
 //!    ε_in); a description the kernel cannot construct, or whose distance
 //!    from the printed carrier its certificate cannot resolve, refuses
@@ -610,6 +610,37 @@ fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
     )
 }
 
+/// **The section of `pair` along edge `id`, not carried**: the build's
+/// escalation where a gate on its trace refused by its reading
+/// ([`geom_brep::SsiError::trace_gate`]) or a reading of the carried
+/// section did, a cap of the kernel's that ran out, and else a section not
+/// built.
+fn uncarried(
+    file: FileBand,
+    id: u64,
+    pair: &str,
+    refused: &geom_brep::CarryError,
+) -> StepImportError {
+    use geom_brep::{CarryError, CarryRefusal};
+    let reading = match refused {
+        CarryError::Refused(CarryRefusal::March(march)) => march.trace_gate().map(|(_, at)| at),
+        CarryError::Escalated(source) => Some(source.reading()),
+        _ => None,
+    };
+    if let Some(reading) = reading {
+        return escalated(file, id, reading);
+    }
+    match refused.ran_out() {
+        Some(out) => spent(file, id, format!("the march of the section of {pair}"), out),
+        None => unbuilt(
+            file,
+            id,
+            format!("the section of {pair} carries no component: {refused}"),
+            SECTION_LANE,
+        ),
+    }
+}
+
 /// The escalation at the run's band of a reading that edge `id`'s
 /// surfaces touch along it.
 fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
@@ -708,6 +739,11 @@ const ROOT_LANE: &str = "a crossing of a spline wall, or along a spline edge, pr
 /// built for it waits on.
 const BESIDE_LANE: &str = "a printed curve certified beside a spline wall's section \
                            (`geom_brep`'s `runs_beside`)";
+
+/// The lane an edge printed near both its round walls, whose section has no
+/// arc told apart beside it, waits on.
+const TUBE_LANE: &str = "the tube about a printed curve that holds one arc of its walls' section \
+                         (`geom_brep`'s `analytic_tube_radius`)";
 
 /// The lane a curve inside one surface, no generator of it, waits on.
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
@@ -1440,9 +1476,9 @@ fn round_against_wall(
         let wall = (wall.as_ref(), geom_brep::ChartedNurbs::mint);
         geom_brep::ImplicitSection::read_about(round, wall, domain, band, mid).flatten()
     };
-    let refused = |e: geom_brep::SsiError, at_file: bool| match e {
-        geom_brep::SsiError::Escalated { cause, .. } if at_file => ambiguous(id, &cause, file),
-        e => march_refused(file, id, what(), e),
+    let refused = |e: geom_brep::SsiError, at_file: bool| match e.trace_gate() {
+        Some((_, cause)) if at_file => ambiguous(id, &cause, file),
+        _ => march_refused(file, id, what(), &e),
     };
     if file.band() != eps_band {
         read(file.band()).map_err(|e| refused(e, true))?;
@@ -1473,15 +1509,21 @@ fn round_against_wall(
 }
 
 /// The refusal of edge `id` whose section `what` was not traced: the
-/// build's escalation, a cap reached as itself, and every other cause as
+/// build's escalation where a gate on the trace refused by its reading
+/// ([`geom_brep::SsiError::trace_gate`]), a cap reached as itself, and every other cause as
 /// the section's own lane.
-fn march_refused(file: FileBand, id: u64, what: String, e: geom_brep::SsiError) -> StepImportError {
-    match (e.ran_out(), e) {
-        (_, geom_brep::SsiError::Escalated { cause, .. }) => {
-            escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause)
-        }
-        (Some(out), _) => spent(file, id, format!("the march of {what}"), out),
-        (None, e) => unbuilt(file, id, format!("{what}: {e}"), SECTION_LANE),
+fn march_refused(
+    file: FileBand,
+    id: u64,
+    what: String,
+    e: &geom_brep::SsiError,
+) -> StepImportError {
+    if let Some((_, cause)) = e.trace_gate() {
+        return escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause);
+    }
+    match e.ran_out() {
+        Some(out) => spent(file, id, format!("the march of {what}"), out),
+        None => unbuilt(file, id, format!("{what}: {e}"), SECTION_LANE),
     }
 }
 
@@ -1586,8 +1628,23 @@ fn analytic_pair(
             Ok(_) => match read(eps_band) {
                 Ok(Ok(carrier)) => {
                     let carrier = running_with(id, carrier, spec, file)?;
-                    let off = on_description(id, spec, &carrier, file)?;
-                    Ok(Chosen::built(Description::Intersection, carrier).standing(off))
+                    let stands = match on_description(id, spec, &carrier, file) {
+                        Ok(off) => Stands { off, own: None },
+                        // Two surfaces that cross at a small angle hold a
+                        // curve near both a long way from their section.
+                        Err(refused) => {
+                            let own = own_piece((id, spec), (sa, sb), (&carrier, None), file)?;
+                            let (off, band) = own.ok_or(refused)?;
+                            Stands {
+                                off,
+                                own: Some(band),
+                            }
+                        }
+                    };
+                    Ok(Chosen {
+                        stands: Some(stands),
+                        ..Chosen::built(Description::Intersection, carrier)
+                    })
                 }
                 Ok(Err(verdict)) => Err(unbuilt(
                     file,
@@ -2165,27 +2222,7 @@ fn served_pair(
             return shared.tangent(eps_band);
         }
         return Err(match carried {
-            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::SsiError::Escalated { cause, .. },
-            ))) => escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause),
-            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
-            Err(e) => match e.ran_out() {
-                Some(out) => spent(
-                    file,
-                    id,
-                    format!("the march of the section of {}", pair_names(sa, sb)),
-                    out,
-                ),
-                None => unbuilt(
-                    file,
-                    id,
-                    format!(
-                        "the section of {} carries no component: {e}",
-                        pair_names(sa, sb)
-                    ),
-                    SECTION_LANE,
-                ),
-            },
+            Err(e) => uncarried(file, id, &pair_names(sa, sb), &e),
             Ok(carried) => {
                 // The printed middle proved past the file's band from every
                 // component: the file's statements are no description there.
@@ -2237,7 +2274,10 @@ fn served_pair(
     let tube = found
         .certificate()
         .and_then(|proof| proof.limbs()?.tube.radius());
-    let own = tube.and_then(|tube| own_piece(spec, (sa, sb), (component, tube), file));
+    let own = match tube {
+        Some(tube) => own_piece((id, spec), (sa, sb), (component, Some(tube)), file)?,
+        None => None,
+    };
     let Some((off, band)) = own else {
         return Err(refused);
     };
@@ -2282,42 +2322,99 @@ fn of_one_turn(
 /// **What it proves alone**: the printed trim lies within the file's band
 /// of both walls; one arc of their section runs it from end to end in its
 /// tube ([`geom_brep::analytic_tube_radius`]); that arc is of the piece that
-/// `built`, a whole component of the section alone in a tube of radius
-/// `round_built`, stands for ([`one_piece`]); and the printed trim is within
-/// the answered distance of `built`. The answered band has that distance for
-/// its zero, and lies whole inside the printed tube.
+/// `built` stands for; and the printed trim is within the answered distance of
+/// `built`. The answered band has that distance for its zero, and lies whole
+/// inside the printed tube.
+///
+/// **Which piece `built` stands for** is read by what it is:
+///
+/// - a whole component of the section, fitted, and alone with it in a tube of
+///   the radius `round_built`: the piece with a point in both tubes
+///   ([`one_piece`]);
+/// - the section itself, in closed form, where `round_built` is `None`: its own
+///   points beside the printed trim are points of the section in the printed
+///   tube, so of its one arc. The printed curve then stands inside the file's
+///   band's escalation of it too: a curve farther off a known section than that
+///   is a miss, however small the angle.
 ///
 /// **It says nothing of which stretch of `built` the edge is**, nor which
 /// way it runs: two arcs of a loop join the same two ends.
 /// [`cover_each_other`] reads that, of the trim once it is cut.
 ///
-/// `None` where any of it is not proved.
+/// `None` where the printed curve is no spline, is not proved near both walls,
+/// or stands for another piece, or farther off than that.
+///
+/// # Errors
+///
+/// What kept the arcs beside a curve near both walls from being told apart, in
+/// the certificate's words.
 fn own_piece(
-    spec: &EdgeSpec,
+    (id, spec): (u64, &EdgeSpec),
     (sa, sb): (&Surface<f64>, &Surface<f64>),
-    (built, round_built): (&Curve3<f64>, f64),
+    (built, round_built): (&Curve3<f64>, Option<f64>),
     file: FileBand,
-) -> Option<(f64, geom_core::Band)> {
+) -> Result<Option<(f64, geom_core::Band)>, StepImportError> {
     let Curve3::Nurbs(printed) = &spec.carrier else {
-        return None;
+        return Ok(None);
     };
     let turn = match built {
         Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(p.base_opening())),
         other => other.clone(),
     };
     let trim = (spec.t0, spec.t1);
-    let round_printed = geom_brep::analytic_tube_radius(printed, trim, sa, sb, file.band()).ok()?;
-    let within = lies_within(spec, &turn, printed_on(spec, &turn, file))?;
+    let round_printed = match geom_brep::analytic_tube_radius(printed, trim, sa, sb, file.band()) {
+        Ok(radius) => radius,
+        Err(e) if tube_off_the_walls(&e) => return Ok(None),
+        Err(e) => {
+            let what = format!(
+                "an edge whose printed curve is near {} and off the curve built for it, and is \
+                 not read as the edge in its own right: {e}",
+                pair_names(sa, sb)
+            );
+            return Err(unbuilt(file, id, what, TUBE_LANE));
+        }
+    };
+    let Some(within) = lies_within(spec, &turn, printed_on(spec, &turn, file)) else {
+        return Ok(None);
+    };
     // Read once more at a band of its own size, which settles how loose
     // the bound is.
     let off = crate::on_built::printed_within(spec, &turn, within)
         .sup
         .min(within);
     let zero = max_bound(off, file.band().zero());
-    let band = geom_core::Band::new(zero, (zero * file.band().k()).min(round_printed)).ok()?;
+    let past = match round_built {
+        Some(_) => zero * file.band().k(),
+        None => file.band().escalate(),
+    };
+    let Ok(band) = geom_core::Band::new(zero, past.min(round_printed)) else {
+        return Ok(None);
+    };
     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
-    let one = one_piece(middle, (round_printed, round_built), off, (sa, sb));
-    one.then_some((off, band))
+    let one =
+        round_built.is_none_or(|round| one_piece(middle, (round_printed, round), off, (sa, sb)));
+    Ok(one.then_some((off, band)))
+}
+
+/// Whether [`geom_brep::analytic_tube_radius`] refused a curve for its
+/// distance from the walls, past the band, in it, or not bounded inside it or
+/// at all, and not for the arcs beside it: nothing is proved near both walls
+/// there, and the curve's own miss is what there is to say.
+const fn tube_off_the_walls(e: &geom_brep::AnalyticRung3Refusal) -> bool {
+    use geom_brep::AnalyticRung3Refusal as A;
+    matches!(
+        e,
+        A::Limb { .. }
+            | A::KernelLimit { .. }
+            | A::Stalled { .. }
+            | A::NoOffsetBound { .. }
+            | A::CarrierEnclosure(_)
+            | A::PastReach { .. }
+            | A::Escalated {
+                operand: Some(_),
+                ..
+            }
+    )
 }
 
 /// **Whether two curves, each alone with one arc of the walls' section in a
@@ -5264,6 +5361,38 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// **A trace's width decided zero is the build's escalation**, as one
+    /// in the band is, with the tolerance as its way out, and no
+    /// construction not written.
+    #[test]
+    fn a_collapsed_arm_on_a_section_is_an_escalation() {
+        use geom_brep::{CarryError, CarryRefusal, SsiError};
+        let file = FileBand::new(1e-7, geom_core::Tol::witness()).unwrap();
+        let cause = geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
+            geom_core::Band::new(1e-9, 1e-8).unwrap(),
+        )
+        .unwrap_err();
+        let arm = SsiError::ArmCollapsed { cause };
+        let marched = march_refused(file, 7, "its section".to_owned(), &arm);
+        let carry = CarryError::Refused(CarryRefusal::March(arm));
+        for said in [marched, uncarried(file, 7, "its cone and its ball", &carry)] {
+            assert!(
+                matches!(
+                    said,
+                    StepImportError::BuildEscalated {
+                        id: 7,
+                        question: BuildQuestion::Meeting,
+                        source,
+                        ..
+                    } if source == cause
+                ),
+                "{said:?}"
+            );
+        }
+    }
+
     /// A bend, and a ball that it crosses along the circle of radius 0.25
     /// about the origin in `z = 0`: as wide as the tube, but for `off`, where
     /// the spine leaves the origin along the ball's tangent.
@@ -5337,11 +5466,206 @@ mod tests {
         let file = FileBand::test(1e-6);
         let own = |side| {
             let built = Curve3::Periodic(std::sync::Arc::new(piece(side)));
-            own_piece(&spec, (&walls.0, &walls.1), (&built, 1e-2), file)
+            own_piece((7, &spec), (&walls.0, &walls.1), (&built, Some(1e-2)), file).unwrap()
         };
         let (off, band) = own(1.0).expect("its own piece");
         assert!(off < 1e-9 && band.zero() >= off);
         assert!(own(-1.0).is_none(), "the other piece");
+    }
+
+    /// The edge that the spline through `points` is printed as.
+    fn printed_through(points: &[Point3<f64>], ends: (u64, u64)) -> EdgeSpec {
+        let printed = geom::NurbsCurve3::interpolate(points, 3).unwrap();
+        let (t0, t1) = printed.domain();
+        EdgeSpec {
+            start: ends.0,
+            end: ends.1,
+            t0,
+            t1,
+            carrier: Curve3::Nurbs(std::sync::Arc::new(printed)),
+            reversed: false,
+            curve: None,
+        }
+    }
+
+    /// **A curve printed within the file's ε of a plane and a cylinder is
+    /// their edge, though it stands past ε from the ellipse that they cross
+    /// in**, and what is reported is how far off it stands. The two cross at a
+    /// sine of 0.3 at the ellipse's far end, where a step between their
+    /// normals leaves each by 0.15 of itself. One past ε of the two refuses, and
+    /// so does one within it at a tenth of a radian, where it stands past the
+    /// band's escalation; and so does one that runs back at its middle, where
+    /// its sense is read, or runs its arc three times or on
+    /// round the ellipse again.
+    ///
+    /// Mutants: the ellipse asked alone; the tube's refusal for a curve past
+    /// the band let through; the escalation not asked; the stretch not read
+    /// (`cover_each_other`).
+    #[test]
+    fn a_curve_near_a_plane_and_a_cylinder_is_their_ellipse_within_the_escalation() {
+        const R: f64 = 0.4;
+        let tol = Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let near = eps_band.zero().max(1e-6);
+        let file = FileBand::test(near);
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(R, tol),
+        };
+        // How far the edge printed through the ellipse at the angles `at`, off
+        // the plane and the rod by `by` of the file's ε, is said to stand off.
+        let read = |lean: f64, at: &[f64], by: f64| {
+            let (sine, cosine) = lean.sin_cos();
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    Vec3::new(cosine, 0.0, sine),
+                    Vec3::unit_y(),
+                ),
+            };
+            let on = |t: f64| {
+                let (y, x) = t.sin_cos();
+                Point3::new(R * x, R * y, -R * x * cosine / sine)
+            };
+            let between = Vec3::new((0.5 * lean).sin(), 0.0, -(0.5 * lean).cos());
+            let step = between * (by * near / (0.5 * lean).sin());
+            let points: Vec<_> = at.iter().map(|&t| on(t) + step).collect();
+            let (first, last) = (at[0], at[at.len() - 1]);
+            let turns = (last - first) / core::f64::consts::TAU;
+            let one = (turns - turns.round()).abs() < 1e-9;
+            let spec = printed_through(&points, (1, if one { 1 } else { 2 }));
+            let walls = (&plane, &rod);
+            let region = geom_brep::Reach::of_span(&spec.carrier, (spec.t0, spec.t1)).unwrap();
+            let extent = geom_brep::LeverBounds::Exact(geom_core::Lever::curvature_radius(1.0));
+            let mut unread = Unread::of(7, file);
+            let chosen =
+                analytic_pair(&spec, walls, false, &region, extent, eps_band, &mut unread)?;
+            let stands = chosen.stands.unwrap();
+            let ends = (on(first), on(last));
+            let carrier = chosen.carrier.unwrap();
+            assert!(matches!(carrier, Curve3::Ellipse(_)), "{carrier:?}");
+            let (built, t0, t1) = params(7, carrier, ends, one, false, (tol, file))?;
+            cover_each_other(7, &spec, (&built, (t0, t1)), stands.own, file)?;
+            Ok::<_, StepImportError>((stands.off / near, stands.own.is_some()))
+        };
+        let run = |from: f64, to: f64| -> Vec<f64> {
+            (0..=400)
+                .map(|k| from + (to - from) * f64::from(k) / 400.0)
+                .collect()
+        };
+        let turn = core::f64::consts::TAU;
+        let (short, long) = (run(-0.3, 0.3), run(0.3, turn - 0.3));
+        let turned = |at: &[f64]| at.iter().rev().copied().collect::<Vec<_>>();
+        for at in [
+            &short,
+            &long,
+            &turned(&short),
+            &turned(&long),
+            &run(1.0, 1.0 + turn),
+        ] {
+            let (off, own) = read(0.3, at, 0.0).unwrap_or_else(|e| panic!("{}", e.render()));
+            assert!(off < 0.5 && !own, "{off}");
+            let (off, own) = read(0.3, at, 0.9).unwrap_or_else(|e| panic!("{}", e.render()));
+            // 0.9 over the sine of half the angle.
+            assert!((5.8..6.5).contains(&off) && own, "{off}");
+        }
+        let folded = |at: &[f64], by: f64| {
+            let mut at = at.to_vec();
+            let mid = at[200];
+            let on = (at[399] - at[1]).signum() * by;
+            at.splice(200..=200, [mid + on, mid - on]);
+            at
+        };
+        let mut thrice = short.clone();
+        thrice.extend(turned(&short).into_iter().skip(1));
+        thrice.extend(short.iter().skip(1));
+        let false_prints = [
+            ("past the band", 0.3, short.clone(), 1.3),
+            ("past the escalation", 0.1, run(-0.1, 0.1), 0.9),
+            ("a short arc run back", 0.3, folded(&short, 0.01), 0.9),
+            ("a long arc run back", 0.3, folded(&long, 0.05), 0.9),
+            ("run three times", 0.3, thrice, 0.9),
+            ("round again", 0.3, run(0.3, 0.9 + turn), 0.9),
+        ];
+        for (what, lean, at, by) in false_prints {
+            let refused = read(lean, &at, by).map_err(|e| e.render());
+            assert!(refused.is_err(), "{what}: {refused:?}");
+        }
+    }
+
+    /// **A curve on one branch of a conic is not the other, however near**: a
+    /// rod cut beside its side, in two lines, and a cone cut beside its apex, in
+    /// the two branches of a hyperbola. Where the two are 8 ε apart, inside the
+    /// band's escalation, the curve is taken for neither, and beside the lines
+    /// it says that no tube holds one of them alone; where they are 200 ε apart
+    /// it is its own.
+    ///
+    /// The lines are the section itself, and a hyperbola is built as a fit.
+    ///
+    /// Mutants: a curve near both walls taken for the one built with its tube not
+    /// asked; the band answered let past the tube.
+    #[test]
+    fn a_curve_on_one_branch_of_a_conic_is_not_the_other() {
+        let tol = Tol::witness();
+        let eps = 1e-4;
+        let file = FileBand::test(eps);
+        let read = |half: f64, cone: bool, side: f64| {
+            let (cut, wall) = if cone {
+                let slope = geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4);
+                let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+                (half, Surface::Cone(geom::Cone::at_apex(frame, slope)))
+            } else {
+                let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+                let radius = geom::Radius::fixture(1.25 * half, tol);
+                (0.75 * half, Surface::Cylinder { frame, radius })
+            };
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(Point3::new(cut, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
+            };
+            // Through the branch's points over eight times `half` each way, moved
+            // by `by` in the plane, across the branch.
+            let print = |side: f64, by: f64| {
+                let at = |k: i32| {
+                    let s = 8.0 * f64::from(k - 100) / 100.0;
+                    let up = side * half * (1.0 + s * s).sqrt();
+                    match cone {
+                        true => Point3::new(cut, half * s, up + by),
+                        false => Point3::new(cut, side * half + by, half * s),
+                    }
+                };
+                printed_through(&(0..=200).map(at).collect::<Vec<_>>(), (1, 2))
+            };
+            let (spec, walls) = (print(1.0, 0.9 * eps), (&plane, &wall));
+            let other = print(side, 0.0);
+            if cone {
+                return own_piece((7, &spec), walls, (&other.carrier, Some(0.1 * half)), file);
+            }
+            let region = geom_brep::Reach::of_span(&spec.carrier, (spec.t0, spec.t1)).unwrap();
+            let lever = geom_core::Lever::curvature_radius(1.0);
+            let run = geom_core::Band::linear(tol).unwrap();
+            let line = read_section(&other, walls, &region, lever, run);
+            let line = line.unwrap().unwrap();
+            own_piece((7, &spec), walls, (&line, None), file)
+        };
+        for cone in [false, true] {
+            for side in [1.0, -1.0] {
+                let read = read(4.0 * eps, cone, side).map_err(|e| e.render());
+                assert!(!matches!(read, Ok(Some(_))), "{cone}, {side}: {read:?}");
+                let said = |e: &String| e.contains("uniqueness tube");
+                assert!(cone || read.as_ref().is_err_and(said), "{read:?}");
+            }
+            let far = 100.0 * eps;
+            let (off, _) = read(far, cone, 1.0).unwrap().expect("its own branch");
+            assert!((0.89 * eps..1.1 * eps).contains(&off), "{off:e}");
+            assert!(read(far, cone, -1.0).unwrap().is_none(), "the other branch");
+        }
+        // The lines 18 ε apart leave a tube of 9 ε, short of the escalation at
+        // 10, and the band answered ends with the tube.
+        for (half, ends) in [(9.0, 9.0), (12.0, 10.0)] {
+            let (_, band) = read(half * eps, false, 1.0).unwrap().expect("its own line");
+            let reached = band.escalate() / eps;
+            assert!((reached - ends).abs() < 0.1, "{half}: {reached}");
+        }
     }
 
     /// **Two tubes name one piece by a point of the section in both, and not
@@ -6391,9 +6715,9 @@ mod tests {
         // The part of the mouth from `lo` to `hi` of its turn, bumped by `by`
         // about `at` of the way along it.
         let printed = |(lo, hi): (f64, f64), at: f64, by: f64| {
-            let points: Vec<_> = (0..=400)
+            let points: Vec<_> = (0..=160)
                 .map(|k| {
-                    let x = f64::from(k) / 400.0;
+                    let x = f64::from(k) / 160.0;
                     let p = on_mouth(lo + (hi - lo) * x);
                     let out = Vec3::new(p.x - 0.05, p.y - 0.02, 0.0).normalize();
                     // A loop's bump at its vertex is on both its ends.

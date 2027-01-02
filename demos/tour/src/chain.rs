@@ -12,20 +12,32 @@
 //!
 //! Joint `k` carries a parameter `joint_k` at [`Dimension::Angle`],
 //! and joint `k`'s error has to move links `k..n` — that is what
-//! "down the chain" means. The document says so STRUCTURALLY: link 1
-//! is a copy of the bar placed in the world, its spin `joint_1`; link
-//! `k` is a copy placed against link `k-1`'s copy, its start cap mated
-//! to the parent's, slid one link length along it and spun by
-//! `joint_k`. So link `k`'s placement reads link `k-1`'s, the
-//! sub-chain downstream of a joint is literally downstream of that
-//! joint's placement, and nothing here transcribes a forward-kinematic
-//! sum.
+//! "down the chain" means. Link 1 is a copy of the bar in the world, spun
+//! by `joint_1`, and link `k` is a copy whose joint is MATED to link
+//! `k-1`'s far end, point on point, and spun about it. So WHERE a link
+//! stands is structural, read off its parent, and nothing here
+//! transcribes the forward-kinematic sum `Σ LINK_LENGTH·(cos θ_i,
+//! sin θ_i)`. That sum is the check (`tests/chain.rs`): every bar and
+//! pin, at joints bent far past the study's.
 //!
-//! A value is charted on the two bodies' own frames: a spin turns the
-//! copy about its own origin, which is the bar's joint end, and a slide
-//! moves that origin along the parent's own axes. That is exactly a
-//! joint: "rotate by `joint_k` about the joint, then step one link
-//! length along the parent".
+//! WHICH WAY a link points is not structural. Its spin is its heading,
+//! `θ_k = joint_1 + … + joint_k`, a running sum that [`chain`] keeps,
+//! because a value charts on the world's axes and not on the parent's
+//! (`work/doctail/a-placement-cannot-turn-about-a-point-or-an-axis.md`).
+//! A joint's own angle can be said, by turning a frame that a frame mate
+//! reads, and the chain it draws is the same. Over a box of angles it is
+//! the worse sentence. What a user writes first, "the parent's far end,
+//! turned by `joint_k`", refuses at the fourth link over the study.
+//! GAP: work/encl/a-frame-spun-about-its-own-axis-moves-its-origin-over-a-box.md
+//! Turned back on the link's side instead, it certifies, and wider than
+//! the heading does.
+//!
+//! The pins are hinged the same way and spun by their links' headings.
+//! A frame mate would turn a pin with its link and need no heading, and
+//! it encloses where the pin stands no wider. The tip's DISTANCE is read
+//! wider through it: the four-link drive certifies no leaf, where this
+//! form certifies two.
+//! GAP: work/encl/a-body-turned-by-a-frame-mate-is-measured-wider-than-one-spun-to-its-heading.md
 //!
 //! # What the chain is made of
 //!
@@ -60,19 +72,19 @@
 //! Per `memories/demo-purpose.md`, the awkwardness is the finding:
 //!
 //! 1. **There is no joint in the vocabulary.** A revolute joint is a
-//!    copy placed against its parent's copy plus three values, and the
-//!    spin's sense is the chart's: about the mated caps' outward
-//!    normal `−z`, so a turn of `joint_k` about `+z` is written
-//!    `−joint_k` — except at the base, where the "place part" gesture
-//!    flips the start cap onto the world's `+z` and `joint_1` is written
-//!    as it is.
+//!    mate of two points and a spin, and the spin is a heading (above).
+//!    The bar has no bore, so its joint is no feature of it: the frame is
+//!    read off a corner and slid to the middle of the end
+//!    ([`corner_frame`]). A datum there would say it plainly, but a mate's
+//!    own side reads only the shapes that its placement copies.
+//!    GAP: work/doctail/a-mate-cannot-read-a-datum-in-the-bodys-own-space.md
 //! 2. **The measure cannot reach the tip end face's centre.** The
 //!    closed form that gives a CENTRE exactly is cylinder × cylinder
 //!    (`eval::measure`'s `distance`, the axis distance); a planar end
 //!    face arrives as a plane carrier, whose point-plane distance is
 //!    the chain's REACH — second order in the joint errors, so it
 //!    barely disperses — and the face's own corner vertices have no
-//!    exact selector, only the DECIDED `GeomPred::PlaneDistance`,
+//!    exact selector, only the DECIDED `GeomPred::Offset`,
 //!    which would be re-decided on every one of 512 replays. Hence
 //!    the pins: they make the quantity the study is about reachable
 //!    through an exact door, and they are what a chain has anyway.
@@ -99,15 +111,16 @@ use pncad::analysis::{
     AnalysisPolicy, ClearanceMemo, ClearanceOutcome, DriveConfig, analyzed_box, assertion_at,
     clearances_at_nominal, drive,
 };
+use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    AssertionRelation, CancelToken, ClearanceBounds, Coord, Dimension, Distribution, DocEdit,
-    DocumentId, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, TargetAxis, VarName, apply,
-    evaluate,
+    AssertionRelation, BodyRead, CancelToken, ClearanceBounds, Coord, Dimension, Distribution,
+    DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FrameMove, FreeVar, LoopProgram, Mate,
+    MeasurePrimitive, Node, Operand, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    SitedRef, TargetAxis, VarDecl, VarId, VarName, apply, corner_frame, evaluate, moved_frame,
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
-use pncad::prelude::{ArrivesTangent, AuthoredNode, StableName, p2, start};
+use pncad::prelude::{ArrivesTangent, StableName, p2, start};
 use pncad::profile::End;
 use pncad::select::{
     EntityKind, GeomPred, NamePat, RoleSeg, Selector, SurfaceKindSet, select_where,
@@ -365,42 +378,64 @@ fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("finite length")
 }
 
-fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
-    let applied = apply(
-        doc,
-        &DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        },
-        tol,
-    )
-    .expect("the insert applies");
-    *doc = applied.doc;
-    applied.record.minted.expect("an insert mints an id")
+/// A profile of `loops` on its own `xy`, and its extrude. Both are
+/// answered, since [`joint`] names walls by the profile's pieces.
+fn slab(
+    rec: &mut Recording<ProfileProgram>,
+    loops: Vec<LoopProgram<Formula>>,
+    height: f64,
+) -> (RecipeNodeId, RecipeNodeId) {
+    let profile = rec
+        .insert(Node::Profile(ProfileProgram {
+            loops: loops.into_iter().map(Into::into).collect(),
+            ids: Vec::new(),
+            on: None,
+        }))
+        .expect("the profile is drawn");
+    let extrude = rec
+        .insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(height),
+            slide: pncad::document::straight(),
+        })
+        .expect("the profile extrudes");
+    (profile, extrude)
 }
 
-fn declare(
-    doc: &mut ProfileDoc,
-    name: VarName,
-    dimension: Dimension,
-    value: f64,
-    distribution: Distribution,
+/// One copy of `body` in the world, placed by `placed`.
+fn copy(rec: &mut Recording<ProfileProgram>, body: RecipeNodeId, placed: Placed) -> RecipeNodeId {
+    rec.insert(Node::place(
+        BodyRead::plain(Operand::Node(body)),
+        Operand::Var(VarId::WORLD),
+        placed.bundle(),
+    ))
+    .expect("the copy is placed")
+}
+
+/// **A joint frame on `body`**: `z` along its edge from `corner` to `up`
+/// and `x` toward its vertex at `toward`, slid from the corner to the
+/// joint by `to_joint`.
+fn joint_frame(
+    doc: &ProfileDoc,
+    body: RecipeNodeId,
+    [corner, up, toward]: [[f64; 3]; 3],
+    to_joint: FrameMove,
     tol: Tol,
-) {
-    let applied = apply(
+) -> Operand {
+    let options = EvalOptions::default();
+    let own = Operand::Node(body);
+    let base = corner_frame(
         doc,
-        &DocEdit::DeclareVar {
-            name,
-            def: pncad::document::VarDecl::Free(FreeVar::continuous_with(
-                dimension,
-                value,
-                distribution,
-            )),
-        },
+        &own,
+        corner,
+        up,
+        toward,
+        &options,
+        &CancelToken::new(),
         tol,
     )
-    .expect("the parameter applies");
-    *doc = applied.doc;
+    .expect("the body has the corner");
+    moved_frame(base, &[to_joint])
 }
 
 /// The chain, its pins, the target, the position measure and the
@@ -443,143 +478,134 @@ pub fn gallery_document(tol: Tol) -> ProfileDoc {
 /// rather than the same one at a different value.
 pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     assert!(links >= 1, "a chain has at least one link");
-    let mut doc = ProfileDoc::empty(DocumentId::derive("pncad-demo-chain"), tol);
+    let empty = ProfileDoc::empty(DocumentId::derive("pncad-demo-chain"), tol);
+    let mut rec = Recording::start(&empty, tol);
     for k in 1..=links {
-        declare(
-            &mut doc,
+        let law = Distribution::Normal { sigma: joint_sigma };
+        rec.declare(
             joint_name(k),
-            Dimension::Angle,
-            0.0,
-            Distribution::Normal { sigma: joint_sigma },
-            tol,
-        );
+            VarDecl::Free(FreeVar::continuous_with(Dimension::Angle, 0.0, law)),
+        )
+        .expect("a joint is declared");
     }
 
-    // The three shapes the chain is built from, each authored ONCE at
-    // the origin of a link's own frame and then placed. Literal
-    // rectangles and circles: the study is about the JOINTS, and a
+    // The two shapes the chain is built from, each authored ONCE at the
+    // origin of its own space, where its joint is, and then placed.
+    // Literal rectangle and circle: the study is about the JOINTS, and a
     // parameter nothing measures would be noise in the per-parameter
     // table.
-    let bar_profile = insert(
-        &mut doc,
-        Node::Profile(ProfileProgram {
-            loops: vec![
-                // From the joint at 0 to the next at `LINK_LENGTH`.
-                LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
-                    .expect("finite bar sides")
-                    .into(),
-            ],
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    let bar = insert(
-        &mut doc,
-        Node::Extrude {
-            profile: bar_profile.into(),
-            distance: len(LINK_THICKNESS),
-            slide: pncad::document::straight(),
-        },
-        tol,
-    );
-    let pin_along = |doc: &mut ProfileDoc, x: Formula, tol| {
-        let profile = insert(
-            doc,
-            Node::Profile(ProfileProgram {
-                loops: vec![
-                    LoopProgram::Circle {
-                        centre: [x, Formula::zero(Dimension::Length)],
-                        radius: len(PIN_RADIUS),
-                    }
-                    .into(),
-                ],
-                ids: Vec::new(),
-                on: None,
-            }),
-            tol,
-        );
-        insert(
-            doc,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: len(LINK_THICKNESS),
-                slide: pncad::document::straight(),
-            },
-            tol,
-        )
-    };
-    let base_pin = pin_along(&mut doc, Formula::zero(Dimension::Length), tol);
-    let tip_pin = pin_along(&mut doc, len(LINK_LENGTH), tol);
-
-    // **The joints.** Link `k` stands in the world turned about the
-    // world's `z` by `θ_k = joint_1 + … + joint_k`, its own origin at
-    // link `k-1`'s tip: `Σ_{i<k} LINK_LENGTH·(cos θ_i, sin θ_i)`. Its
-    // values are on the world's axes, each reading the joint variables,
-    // so joint `j` turns links `j..n` and leaves links `1..j` where they
-    // were.
-    let theta = |k: usize| {
-        (1..=k)
-            .map(|j| Formula::named(joint_name(j), Dimension::Angle))
-            .reduce(|a, b| Formula::add(a, b).expect("angles add"))
-            .expect("a link has a joint")
-    };
-    let along = |k: usize, trig: fn(Formula) -> Result<Formula, _>| {
-        (1..k).fold(Formula::zero(Dimension::Length), |sum, i| {
-            let step = Formula::mul(len(LINK_LENGTH), trig(theta(i)).expect("an angle's ratio"))
-                .expect("a length times a ratio");
-            Formula::add(sum, step).expect("lengths add")
-        })
-    };
-    let link_values = |k: usize| {
+    let (_, bar) = slab(
+        &mut rec,
         vec![
-            (Coord::Spin(Some(TargetAxis::Z)), theta(k)),
-            (Coord::slide(TargetAxis::X), along(k, Formula::cos)),
-            (Coord::slide(TargetAxis::Y), along(k, Formula::sin)),
-        ]
+            // From the joint at 0 to the next at `LINK_LENGTH`.
+            LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
+                .expect("finite bar sides"),
+        ],
+        LINK_THICKNESS,
+    );
+    let (_, pin) = slab(
+        &mut rec,
+        vec![LoopProgram::Circle {
+            centre: [
+                Formula::zero(Dimension::Length),
+                Formula::zero(Dimension::Length),
+            ],
+            radius: len(PIN_RADIUS),
+        }],
+        LINK_THICKNESS,
+    );
+
+    // **The joints.** The bar's joint frame is at the middle of its near
+    // end, its `x` along the bar; the pin's is on its axis. Each is read
+    // off a corner the body has, and slid.
+    let (half, top) = (LINK_HEIGHT / 2.0, LINK_THICKNESS);
+    let bar_joint = joint_frame(
+        rec.doc(),
+        bar,
+        [
+            [0.0, -half, 0.0],
+            [0.0, -half, top],
+            [LINK_LENGTH, -half, 0.0],
+        ],
+        FrameMove::Slide(TargetAxis::Y, len(half)),
+        tol,
+    );
+    let pin_joint = joint_frame(
+        rec.doc(),
+        pin,
+        [
+            [-PIN_RADIUS, 0.0, 0.0],
+            [-PIN_RADIUS, 0.0, top],
+            [PIN_RADIUS, 0.0, 0.0],
+        ],
+        FrameMove::Slide(TargetAxis::X, len(PIN_RADIUS)),
+        tol,
+    );
+    let far_end = moved_frame(
+        bar_joint.clone(),
+        &[FrameMove::Slide(TargetAxis::X, len(LINK_LENGTH))],
+    );
+    // A pose of the bar, where the placed `link` carries it.
+    let carried = |link: RecipeNodeId, pose: &Operand| {
+        Operand::Pose(Box::new(PoseDef::Carried {
+            copy: Operand::Node(link),
+            pose: RoleRead::plain(pose.clone()),
+        }))
     };
-    let mut bars: Vec<RecipeNodeId> = Vec::with_capacity(links);
-    for k in 1..=links {
-        let placed = crate::world::in_world_by(&doc, bar, link_values(k), tol);
-        doc = placed.doc;
-        bars.push(placed.placement);
-    }
-    // Pin `k` sits at the base of link `k`, so it stands where link `k`
-    // does, by the same values; the last pin is link `links`'s TIP pin,
-    // one shape over.
-    let mut pins: Vec<RecipeNodeId> = Vec::with_capacity(links + 1);
-    for k in 1..=links {
-        let shapes: &[RecipeNodeId] = if k == links {
-            &[base_pin, tip_pin]
-        } else {
-            &[base_pin]
+    // `on`, a joint of the body to be placed, set on `to`, a joint of the
+    // placed `link`, and the body spun to `heading`. The mate is of two
+    // points: a frame mate would carry the turn too, and the tip's
+    // distance is measured wider through it (the header).
+    let hinged = |doc: &ProfileDoc, on: &Operand, link, to: &Operand, heading: &Formula| {
+        let origin = |frame: Operand| RoleRead::through(frame, PoseRole::Origin);
+        let hinge = Mate {
+            on: origin(on.clone()),
+            to: origin(carried(link, to)),
+            sensed: None,
         };
-        for &shape in shapes {
-            let placed = crate::world::in_world_by(&doc, shape, link_values(k), tol);
-            doc = placed.doc;
-            pins.push(placed.placement);
-        }
+        let spin = vec![(Coord::spin(TargetAxis::Z), heading.clone())];
+        Placed::of(doc, vec![hinge], spin)
+    };
+
+    // Link 1 turns about the world's origin, and link `k` about the far
+    // end of link `k - 1`. Each spin is about the world's `z`, so it is
+    // the link's heading.
+    let mut bars: Vec<RecipeNodeId> = Vec::with_capacity(links);
+    let mut headings: Vec<Formula> = Vec::with_capacity(links);
+    let mut heading = Formula::zero(Dimension::Angle);
+    for k in 1..=links {
+        let joint = Formula::named(joint_name(k), Dimension::Angle);
+        heading = Formula::add(heading, joint).expect("angles add");
+        let placed = match bars.last() {
+            None => Placed::unmated(vec![(Coord::spin(TargetAxis::Z), heading.clone())]),
+            Some(&parent) => hinged(rec.doc(), &bar_joint, parent, &far_end, &heading),
+        };
+        bars.push(copy(&mut rec, bar, placed));
+        headings.push(heading.clone());
+    }
+    // Pin `k` stands in link `k`'s joint, and the last at the last
+    // link's far end, each turned with its link.
+    let mut pins: Vec<RecipeNodeId> = Vec::with_capacity(links + 1);
+    let near = bars.iter().zip(&headings).map(|at| (at, &bar_joint));
+    let last = ((&bars[links - 1], &headings[links - 1]), &far_end);
+    for ((&link, heading), end) in near.chain([last]) {
+        let placed = hinged(rec.doc(), &pin_joint, link, end, heading);
+        pins.push(copy(&mut rec, pin, placed));
     }
 
     // The target: the mating pin at the chain's nominal tip, fixed in
-    // the world where it is drawn.
-    let target = pin_along(&mut doc, len(links as f64 * LINK_LENGTH), tol);
-    let placed = crate::world::place_in_world(&doc, target, tol);
-    let target = placed.placement;
+    // the world.
+    let nominal = crate::world::slides([links as f64 * LINK_LENGTH, 0.0, 0.0]);
+    let target = copy(&mut rec, pin, Placed::unmated(nominal));
     // What the document makes: the links, their pins and the target.
-    let made: Vec<pncad::document::Operand> = bars
-        .iter()
-        .chain(&pins)
-        .chain([&target])
-        .map(|&copy| pncad::document::Operand::Node(copy))
-        .collect();
-    doc = crate::world::set_product(&placed.doc, &made, tol);
+    let made = bars.iter().chain(&pins).copied().chain([target]);
+    crate::world::product_of(&mut rec, made).expect("the product is set");
 
     // The wall names come from the SELECTION door, the way a user gets
     // them: evaluate what is built so far, then ask each pin for its
     // cylindrical face.
     let ev: Evaluation<f64> = evaluate(
-        &doc,
+        rec.doc(),
         None,
         &CancelToken::new(),
         &EvalOptions::default(),
@@ -594,7 +620,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             &[GeomPred::SurfaceKind(SurfaceKindSet::just(
                 pncad::prelude::SurfaceKind::Cylinder,
             ))],
-            &doc.var_env::<f64>(),
+            &rec.doc().var_env::<f64>(),
             tol,
         )
         .expect("the surface-kind atom is exact");
@@ -612,28 +638,21 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     // their AXIS distance (its own contract), and both axes are `+z`,
     // so this is the tip pin's in-plane deviation from where the
     // drawing says it goes — no author's arithmetic on top of it.
-    // The two references are read BEFORE the insert borrows the
-    // document mutably — the borrow checker's way of saying that a
-    // measure's references are resolved against a document that
-    // already exists.
     let position = MeasurePrimitive::Distance {
         a: wall(*pins.last().expect("a chain has a tip pin")),
         b: wall(target),
     };
-    let measure = insert(&mut doc, Node::measure(&position), tol);
-    let position = doc.output(measure, 0).expect("a measure defines its value");
-    let assertion = insert(
-        &mut doc,
-        Node::Assertion(pncad::document::Claim::Value {
-            value: Formula::var(position, Dimension::Length),
+    let measured = rec.measure(&[position]).expect("the position is measured");
+    let assertion = rec
+        .insert(Node::Assertion(pncad::document::Claim::Value {
+            value: Formula::var(measured.outputs[0], Dimension::Length),
             bound: len(bound),
             relation: AssertionRelation::AtMost,
-        }),
-        tol,
-    );
+        }))
+        .expect("the position is claimed");
     Chain {
-        doc,
-        measure,
+        doc: rec.finish().expect("no edit was refused").doc,
+        measure: measured.measures[0],
         assertion,
         bars,
         pins,
@@ -656,53 +675,36 @@ pub struct Joint {
 /// tolerance, so the one claim can be read at the drawn sizes and over
 /// every size the shop may cut.
 pub fn joint(least: f64, tol: Tol) -> Joint {
-    let mut doc = ProfileDoc::empty(DocumentId::derive("pncad-demo-chain-joint"), tol);
-    let radius = |doc: &mut ProfileDoc, name: &'static str, value: f64| {
-        let name = VarName::from_static(name);
-        let either_way = Distribution::Uniform {
+    let empty = ProfileDoc::empty(DocumentId::derive("pncad-demo-chain-joint"), tol);
+    let mut rec = Recording::start(&empty, tol);
+    let mut radius = |name: &'static str, value: f64| {
+        let shop = Distribution::Uniform {
             lo: -RADIUS_TOLERANCE,
             hi: RADIUS_TOLERANCE,
         };
-        declare(doc, name.clone(), Dimension::Length, value, either_way, tol);
+        let name = VarName::from_static(name);
+        rec.declare(
+            name.clone(),
+            VarDecl::Free(FreeVar::continuous_with(Dimension::Length, value, shop)),
+        )
+        .expect("the radius is declared");
         Formula::named(name, Dimension::Length)
     };
-    let bore_r = radius(&mut doc, "bore_r", BORE_RADIUS);
-    let pin_r = radius(&mut doc, "pin_r", PIN_RADIUS);
+    let bore_r = radius("bore_r", BORE_RADIUS);
+    let pin_r = radius("pin_r", PIN_RADIUS);
 
     let circle = |x: f64, radius: &Formula| LoopProgram::Circle {
         centre: [len(x), Formula::zero(Dimension::Length)],
         radius: radius.clone(),
     };
-    // A profile of `loops` and its extrude.
-    let solid = |doc: &mut ProfileDoc, loops: Vec<LoopProgram<Formula>>, height: f64| {
-        let profile = insert(
-            doc,
-            Node::Profile(ProfileProgram {
-                loops: loops.into_iter().map(Into::into).collect(),
-                ids: Vec::new(),
-                on: None,
-            }),
-            tol,
-        );
-        let extrude = insert(
-            doc,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: len(height),
-                slide: pncad::document::straight(),
-            },
-            tol,
-        );
-        (profile, extrude)
-    };
     let outline =
         LoopProgram::from_recorded(&link_outline(tol).program).expect("a recording lifts");
-    let link = solid(
-        &mut doc,
+    let link = slab(
+        &mut rec,
         vec![outline, circle(0.0, &bore_r), circle(LINK_LENGTH, &bore_r)],
         LINK_THICKNESS,
     );
-    let pin = solid(&mut doc, vec![circle(0.0, &pin_r)], PIN_LENGTH);
+    let pin = slab(&mut rec, vec![circle(0.0, &pin_r)], PIN_LENGTH);
     // The wall swept from a profile's loop `loop_`, a circle and so one
     // piece.
     let wall = |doc: &ProfileDoc, (profile, extrude): (RecipeNodeId, RecipeNodeId), loop_| {
@@ -720,28 +722,24 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
             path: vec![RoleSeg::Lateral(piece.into())],
         }
     };
-    let (bore_wall, pin_wall) = (wall(&doc, link, 1), wall(&doc, pin, 0));
+    let (bore_wall, pin_wall) = (wall(rec.doc(), link, 1), wall(rec.doc(), pin, 0));
     // The pin stands through the link, proud of both its faces alike.
-    let mut stand = |(_, body): (RecipeNodeId, RecipeNodeId), z: f64| {
-        let placed =
-            crate::world::in_world_by(&doc, body, crate::world::slides([0.0, 0.0, z]), tol);
-        doc = placed.doc;
-        placed.placement
-    };
-    let link = stand(link, 0.0);
-    let pin = stand(pin, (LINK_THICKNESS - PIN_LENGTH) / 2.0);
-    doc = crate::world::set_product(&doc, &[link, pin].map(Operand::Node), tol);
+    let proud = crate::world::slides([0.0, 0.0, (LINK_THICKNESS - PIN_LENGTH) / 2.0]);
+    let link = copy(&mut rec, link.1, pncad::document::stand());
+    let pin = copy(&mut rec, pin.1, Placed::unmated(proud));
+    crate::world::product_of(&mut rec, [link, pin]).expect("the product is set");
 
-    let assertion = insert(
-        &mut doc,
-        Node::clearance(
+    let assertion = rec
+        .insert(Node::clearance(
             SitedRef::new(pin, pin_wall),
             SitedRef::new(link, bore_wall),
             ClearanceBounds::AtLeast(len(least)),
-        ),
-        tol,
-    );
-    Joint { doc, assertion }
+        ))
+        .expect("the clearance is claimed");
+    Joint {
+        doc: rec.finish().expect("no edit was refused").doc,
+        assertion,
+    }
 }
 
 /// **"Has the pin at least this much play in its bore?"**, asked of

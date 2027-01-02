@@ -93,9 +93,9 @@ use pncad::prelude::SurfaceKind;
 use pncad::prelude::{Start, SurfaceKindSet, fillet_edges, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, Revolved, revolve};
-use pncad::topo::{Body, EdgeKey};
+use pncad::topo::{AtRestBody, Body, EdgeKey};
 
-use crate::booleans::finished;
+use crate::booleans::measured;
 use crate::{SceneBody, TourStop, View};
 
 /// The bore's radius: the bud is ANNULAR, which is what makes the full
@@ -183,8 +183,8 @@ fn revolved_bud(tol: Tol) -> Revolved<f64> {
 }
 
 /// The bud's body.
-pub fn bud(tol: Tol) -> Body<f64> {
-    revolved_bud(tol).body.into_body()
+pub fn bud(tol: Tol) -> AtRestBody<f64> {
+    revolved_bud(tol).body
 }
 
 /// Every edge of `body` whose two incident faces carry the surface
@@ -317,7 +317,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let first = fillet_edges(sharp, &[mouth], ROLL, tol)
         .unwrap_or_else(|e| panic!("the bud's sphere-cone mouth rim rolls, got {e:?}"));
     let first_bands = first.band_faces.len();
-    let first = finished("first.body", first.body, tol);
+    let first = first.body;
     let lip2 = rim_between(
         &first,
         SurfaceKind::Cone,
@@ -339,20 +339,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  TOGETHER on the mouth's result; got {e:?}"
         )
     });
-    // Finished once: both measurements of the rolled bud below read it.
-    let rolled_at_rest = crate::booleans::at_rest(&rolled.body, tol);
-    let one_call_volume = pncad::topo::mass_properties(&rolled_at_rest, tol, crate::printed())
-        .expect("the one-call bud's props")
-        .enclosure
-        .volume;
-    let sequential_volume = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&sequential.body, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("the sequential bud's props")
-    .enclosure
-    .volume;
+    let one_call_volume = measured(&rolled.body).volume;
+    let sequential_volume = measured(&sequential.body).volume;
     // MEASURED at one ulp, and the ulp is the integrator's, not the
     // carve's: the two paths mint the same closed-form faces under
     // different arena keys, so `mass_properties` sums the same
@@ -446,12 +434,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     // ---- proof 4: mass properties move, against the twin ----
-    let sharp_props =
-        pncad::topo::mass_properties(sharp, tol, crate::printed()).expect("the sharp bud's props");
-    let rolled_props = pncad::topo::mass_properties(&rolled_at_rest, tol, crate::printed())
-        .expect("the rolled bud's props");
-    let dv = sharp_props.enclosure.volume - rolled_props.enclosure.volume;
-    let da = sharp_props.enclosure.surface_area - rolled_props.enclosure.surface_area;
+    let sharp_props = measured(sharp);
+    let rolled_props = measured(&rolled.body);
+    let dv = sharp_props.volume - rolled_props.volume;
+    let da = sharp_props.surface_area - rolled_props.surface_area;
     assert!(
         dv > 0.0,
         "a convex rim's roll REMOVES material: ΔV = {dv} must be positive"
@@ -539,8 +525,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              kernel query seat — the same implementation the document layer's selector \
              runs; the bore's cylinder-plane description names BOTH its ends, so its \
              base is the rim the revolve recorded for the meridian's first corner",
-            100.0 * dv / sharp_props.enclosure.volume,
-            100.0 * da / sharp_props.enclosure.surface_area
+            100.0 * dv / sharp_props.volume,
+            100.0 * da / sharp_props.surface_area
         )),
         // High enough to look down into the pucker: the mouth's roll is
         // then seen across rather than edge-on, which is the most an
@@ -550,10 +536,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: -42.0,
             up: 'y',
         },
-        bodies: vec![SceneBody::plain(
+        bodies: vec![SceneBody::finished(
             "budfillet",
             [0.86, 0.78, 0.52],
-            rolled.body.into_body(),
+            rolled.body,
         )],
     }]
 }
