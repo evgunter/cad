@@ -161,7 +161,7 @@
 //!   the only ends an open branch has. The march leaving the rectangle
 //!   is a structure test on the chart coordinates, not a decision: the
 //!   trace stops at its first state outside and hands back that step,
-//!   and the caller matches it to the crossing on the side it left.
+//!   and the caller matches it to the crossing it left through.
 //! - **The ℝ³ lane** marches in a ball its pair's pose gives, and has an
 //!   exit for each thing that ball can be. Where it holds the whole
 //!   section ([`HeldExit`]) the section has no boundary to meet: a branch
