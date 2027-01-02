@@ -117,30 +117,6 @@ const POSES: [(&str, usize, f64, f64); 55] = [
     ("w345", 1, 14.0, 1e-8),     // shipped, ε = 1e-12
 ];
 
-/// `(ε, prism, edge, sixteenths, tilt, run)`: the runs that build their
-/// closed form at that ε row and ship a definite tier-3′ finding, each
-/// pinned at what it ships ([`Pinned`], in order). They are
-/// FUSE's class (`a-boolean-result-ships-contact-records-its-geometry-no-longer-confirms` (a closed FUSE row; `docs/doc-ledger/fuse-leaves-the-tracker.md`)),
-/// which the door does not see until it runs the census over its result
-/// (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`):
-/// either landing turns these red, to be re-pinned.
-const SHIPS_A_FINDING: [Shipped; 1] = [
-    // The far end of the prism's edge `e1`, 2 m out, lies within ε of the
-    // cube's face, where the cube's edge crosses the prism's top edge.
-    (
-        1e-6,
-        "w345",
-        1,
-        3.8,
-        1e-7,
-        "prism ∪ cube",
-        &[(
-            "EdgeEdgeCross { a: EdgeKey(16v1), b: EdgeKey(31v3), side: None }",
-            [2.0, 1.0186570888e-5, 1.0],
-        )],
-    ),
-];
-
 /// The census's poses where only the pierce germ refused on main and
 /// every run builds sound at all three ε rows: a germ signed against its
 /// transition refuses them or ships them wrong.
@@ -207,57 +183,6 @@ const EDGE_ON_FACES: [(&str, usize, f64, f64, [&str; 3]); 4] = [
     ),
 ];
 
-/// A pose, one of its runs, and the findings that run ships.
-type Shipped = (
-    f64,
-    &'static str,
-    usize,
-    f64,
-    f64,
-    &'static str,
-    &'static [Pinned],
-);
-
-/// A shipped `UnrecordedContact`: its contact's `Debug`, and the point
-/// its witness names to within ε. Its margin is the Zero reading that
-/// found the contact, so at most ε; the numbers past that are the
-/// census's rounding charge, and pinned they would only report it.
-type Pinned = (&'static str, [f64; 3]);
-
-/// Why `finding` is not the pinned one, if it is not.
-fn pinned_mismatch(finding: &ValidationError, (contact, at): Pinned, eps: f64) -> Option<String> {
-    let ValidationError::UnrecordedContact {
-        contact: got,
-        witness,
-        margin,
-    } = finding
-    else {
-        return Some("not an UnrecordedContact".into());
-    };
-    if format!("{got:?}") != contact {
-        return Some(format!("contact {got:?}, pinned {contact}"));
-    }
-    let point: Vec<f64> = witness
-        .trim_start_matches('(')
-        .trim_end_matches(')')
-        .split(", ")
-        .map(|c| c.parse().unwrap_or(f64::NAN))
-        .collect();
-    let off = (point.len() == 3).then(|| {
-        (0..3)
-            .map(|i| (point[i] - at[i]).powi(2))
-            .sum::<f64>()
-            .sqrt()
-    });
-    if !off.is_some_and(|d| d <= eps) {
-        return Some(format!("witness {witness}, pinned {at:?} within ε"));
-    }
-    match margin.map(geom_core::MarginDiag::diagnostic_f64_for_error_text) {
-        Some(geom_core::ErrorTextReading::Value(m)) if (0.0..=eps).contains(&m) => None,
-        other => Some(format!("margin {other:?}, not a Zero reading in [0, ε]")),
-    }
-}
-
 /// One run of a pose: its name, its result, and the closed-form volume.
 type Run = (&'static str, Result<BooleanResult<f64>, BooleanError>, f64);
 
@@ -266,9 +191,8 @@ type Run = (&'static str, Result<BooleanResult<f64>, BooleanError>, f64);
 /// A refusal is wrong where it is a kernel defect, as the executed-offer
 /// harness reads one (`topo::test_support::offer_key`). A built body is
 /// wrong off its closed form by more than ε over its area, or failing
-/// tier 3′ on more than an in-band census escalation, unless it ships
-/// what [`SHIPS_A_FINDING`] pins at its ε row. An empty result is wrong
-/// where the closed form is more than a sliver ε thick over the
+/// tier 3′ on more than an in-band census escalation. An empty result is
+/// wrong where the closed form is more than a sliver ε thick over the
 /// operands' faces.
 fn check_pose((name, edge, a, d): (&str, usize, f64, f64), tol: Tol) -> (Vec<String>, usize) {
     let (wrong, built, _) = check_pose_refusals((name, edge, a, d), tol);
@@ -321,12 +245,6 @@ fn check_pose_refusals(
     let (mut wrong, mut built, mut refused) = (Vec::new(), 0, Vec::new());
     for (op, r, want) in runs {
         let tag = format!("{name} nt e{edge} a{a} d{d:e}, {op}");
-        let pinned = SHIPS_A_FINDING
-            .iter()
-            .find(|&&(eps, n, e, aa, dd, o, _)| {
-                (n, e, aa, dd, o) == (name, edge, a, d, op) && (tol.eps() - eps).abs() <= eps * 1e-9
-            })
-            .map(|&(.., findings)| findings);
         let bb = match &r {
             Err(e) => {
                 if topo::test_support::offer_key(e).1 {
@@ -381,32 +299,8 @@ fn check_pose_refusals(
             .into_iter()
             .filter(|e| !escalated(e) && !unread(e))
             .collect();
-        match pinned {
-            Some(want) => {
-                let moved: Vec<String> = if findings.len() == want.len() {
-                    findings
-                        .iter()
-                        .zip(want)
-                        .filter_map(|(f, &w)| pinned_mismatch(f, w, tol.eps()))
-                        .collect()
-                } else {
-                    vec![format!(
-                        "{} findings, pinned {}",
-                        findings.len(),
-                        want.len()
-                    )]
-                };
-                if !moved.is_empty() {
-                    wrong.push(format!(
-                        "{tag}: the pinned findings moved ({}): {findings:#?}",
-                        moved.join("; ")
-                    ));
-                }
-            }
-            None if !findings.is_empty() => {
-                wrong.push(format!("{tag}: fails tier 3′ definitely: {findings:#?}"));
-            }
-            _ => {}
+        if !findings.is_empty() {
+            wrong.push(format!("{tag}: fails tier 3′ definitely: {findings:#?}"));
         }
     }
     (wrong, built, refused)
@@ -414,36 +308,8 @@ fn check_pose_refusals(
 
 #[test]
 fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed() {
-    // Pinned red at 1e-6: both of one pose's unions build a body whose
-    // census reports an aligned face pair `ThinInBand`, standing for an
-    // edge-edge escalation it absorbed, where the row accepts only a bare
-    // escalation
-    // (`work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the near-tangent pierce poses",
-        &[
-            "2 of the poses' runs are wrong",
-            "w60 nt e1 a4 d1e-7, prism ∪ cube: fails tier 3′ definitely",
-            "w60 nt e1 a4 d1e-7, cube ∪ prism: fails tier 3′ definitely",
-            "CensusUndecidable",
-            "reason: ThinInBand",
-        ],
-        near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row,
-    );
-}
-
-/// The row [`near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`] runs, under its pin.
-fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
     let tol = Tol::witness();
-    let mut poses = POSES.to_vec();
-    for &(_, n, e, a, d, ..) in &SHIPS_A_FINDING {
-        if !poses.contains(&(n, e, a, d)) {
-            poses.push((n, e, a, d));
-        }
-    }
-    let lines: Vec<String> = poses
+    let lines: Vec<String> = POSES
         .into_iter()
         .flat_map(|pose| check_pose(pose, tol).0)
         .collect();
@@ -800,5 +666,31 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
             matches!(v, Ok(topo::clearance::Embedding::Embedded)),
             "{name} e{edge} a{a} d{d:e} {op}: an apart body read {v:?}"
         );
+    }
+}
+
+/// **A union whose prism touches the cube at a corner near an edge's crossing
+/// passes tier 3′ at every ε**: the cube's near face a tenth of ε off the
+/// prism's edge, either way, so the crossing of the cube's edge and the
+/// prism's top is placed about 2ε along from the corner that the edge
+/// touches. Red where that place is asked which cell of the top holds it
+/// (`topo`'s `census::pierce_inside`).
+#[test]
+fn a_crossing_in_the_band_of_a_touch_is_the_touch() {
+    let tol = Tol::witness();
+    let prisms = nt_prisms();
+    let pr = prisms.iter().find(|p| p.name == "w60").unwrap();
+    let body = pr.body(tol);
+    for d in [0.1 * tol.eps(), -0.1 * tol.eps()] {
+        let cube = nt_cube(pr.v, pr.near_normal(1, 4.0, d), tol);
+        for (op, built) in [
+            ("prism ∪ cube", topo::union(&body, &cube, tol)),
+            ("cube ∪ prism", topo::union(&cube, &body, tol)),
+        ] {
+            let built = built.unwrap_or_else(|e| panic!("{op}, {d:e}: {e:?}"));
+            let bb = built.body().unwrap();
+            let found = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol).err();
+            assert_eq!(found, None, "{op}, {d:e}");
+        }
     }
 }
