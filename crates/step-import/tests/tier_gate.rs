@@ -514,6 +514,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/arc-trim/w_comp.step",
         Refused("outside the piece the file's spline covers"),
     ),
+    // Half a cone cut through its apex, two sides of its pocket trimmed out
+    // of longer splines (`a_ringed_cone_wall_with_trimmed_splines_reads_back`).
+    (
+        "tests/fixtures/half-cone-pocket-trimmed-splines.step",
+        Pass(1, 1, 8, 16, 11),
+    ),
     // The kernel's cylinder with its rims restated as splines
     // (`a_closed_rim_promotes_whatever_its_spline_form`): each imports
     // as the cylinder it is.
