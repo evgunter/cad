@@ -1730,18 +1730,14 @@ pub fn unlogged_but_escalations<R>(
 /// **What a run left undecided**, held by [`undecided_in`] for the readings
 /// that later rest on what the run made.
 #[derive(Clone, Debug)]
-pub struct Undecided(Vec<Escalation>);
+pub struct Undecided(Recorded);
 
 impl Undecided {
-    /// Records the escalations in the scope open now, in the order they
-    /// were made. Any number of readings may rest on one run, each in a
-    /// scope of its own, so each records them.
+    /// Records what was left open in the scope open now, all that
+    /// [`Recorded::left_open`] reads of the run. Any number of readings may
+    /// rest on one run, each in a scope of its own, so each records it.
     pub fn stand(&self) {
-        relog(&Recorded {
-            verdicts: Vec::new(),
-            escalations: self.0.clone(),
-            marks: Vec::new(),
-        });
+        self.0.leaves_open(|read| !read.answered());
     }
 }
 
@@ -1749,14 +1745,17 @@ impl Undecided {
 /// and what it left undecided where it left anything. The run records as it
 /// would by itself. A cache that hands the value to a second reading has it
 /// record the rest too ([`Undecided::stand`]): the first reading's scope may
-/// have been set aside, and the escalations with it.
+/// have been set aside, and what it left open with it.
 pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     let scope = Bracket::open();
     let out = work();
-    let recorded = scope.finish();
+    let mut recorded = scope.finish();
     relog(&recorded);
-    let left = recorded.escalations;
-    (out, (!left.is_empty()).then_some(Undecided(left)))
+    recorded.keep_open();
+    (
+        out,
+        recorded.left_open().any().then_some(Undecided(recorded)),
+    )
 }
 
 /// **Whether a run rests on anything undecided**, beside its value: any of what
@@ -2200,9 +2199,15 @@ impl<A, V> Answered<A, V> {
 /// and the record holds exactly those, once, in the caller's role: the
 /// question's under `name`, then the ones beside it. The value an attempt
 /// computed comes back beside the answer, off the record ([`Value`]).
-/// What the answer rests on undecided stands beside it: an escalation, and
-/// a candidate that a search left unread with none
-/// ([`CandidateRead::Unread`]). Everything else is [`read_in_turn`]'s.
+/// What the answer rests on undecided stands beside it: an escalation, a
+/// candidate that a search left unread with none ([`CandidateRead::Unread`]),
+/// and a question that ended on no margin ([`unanswered`]). A candidate left
+/// on an escalation ([`CandidateRead::Undecided`]) is not named again: the
+/// escalation speaks for it, and where the attempt read past that one, what
+/// took its place is on the record (`topo`'s
+/// `a_witness_on_a_shell_leaves_no_name_of_one_in_band`). A refusal is on the
+/// record itself, so what is left open beside it needs no word of its own.
+/// Everything else is [`read_in_turn`]'s.
 ///
 /// # Errors
 ///
@@ -2283,22 +2288,10 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                     read.answer.carries() == read.value.is_some(),
                     "{name}: an answer's value is there exactly where the answer carries one"
                 );
-                // An answer over a reading the funnel did not decide rests
-                // on it: its escalations stand on the frame beside the
-                // answer, so no leaf certifies on it.
-                for escalation in recorded.escalations {
-                    record_escalation(escalation.source);
-                }
-                // So does one over a candidate that a search left unread
-                // with no margin to say so: its name stands there. One left
-                // undecided on a margin has its escalation, which went where
-                // the attempt read past it.
-                for mark in &recorded.marks {
-                    if matches!(mark.item, MarkItem::Named(CandidateRead::Unread, _)) {
-                        push_mark(mark.site, mark.item);
-                        push_mark(mark.site, MarkItem::Closed);
-                    }
-                }
+                // An answer over a reading that was left open rests on it: it
+                // stands on the frame beside the answer, so no leaf certifies
+                // on it.
+                recorded.leaves_open(|read| read == CandidateRead::Unread);
                 let Says { sign, beside } = read.answer.says();
                 for (predicate, sign) in
                     core::iter::once((name, sign)).chain(beside.into_iter().flatten())
@@ -3937,6 +3930,13 @@ impl LeftOpen {
             || self.unanswered
     }
 
+    /// Whether anything is left open with no escalation to say so. A
+    /// candidate left on an escalation is not: that one speaks for it.
+    #[must_use]
+    pub const fn on_no_margin(&self) -> bool {
+        self.unread.is_some() || self.unanswered
+    }
+
     /// What a record leaves open, by its channels, for one that is not held
     /// as a [`Recorded`]: a stretch of a frame, or a node's log.
     pub fn over(verdicts: &[Verdict], escalations: &[Escalation], marks: &[Mark]) -> Self {
@@ -3958,6 +3958,33 @@ impl Recorded {
     /// **What this record leaves open**: the one reading of it, whoever asks.
     pub fn left_open(&self) -> LeftOpen {
         LeftOpen::over(&self.verdicts, &self.escalations, &self.marks)
+    }
+
+    /// **Leaves what this record leaves open in the scope open now**, and
+    /// nothing else of it, in the caller's role: each escalation, the name of
+    /// each candidate that `named` says to name, and one word for the questions
+    /// that ended on no margin.
+    fn leaves_open(&self, named: impl Fn(CandidateRead) -> bool) {
+        for escalation in &self.escalations {
+            record_escalation(escalation.source);
+        }
+        for mark in &self.marks {
+            if mark.candidate().is_some_and(|(read, _)| named(read)) {
+                push_mark(mark.site, mark.item);
+                push_mark(mark.site, MarkItem::Closed);
+            }
+        }
+        if self.left_open().unanswered {
+            unanswered();
+        }
+    }
+
+    /// Drops all of this record but what [`Self::left_open`] reads.
+    fn keep_open(&mut self) {
+        let unanswered = DoorRead::Unanswered.erased();
+        self.verdicts.retain(|v| v.predicate == unanswered);
+        self.marks
+            .retain(|m| m.candidate().is_some_and(|(read, _)| !read.answered()));
     }
 
     /// Appends `other`'s channels after this record's, its marks placed
@@ -6875,6 +6902,51 @@ mod tests {
             };
             assert_eq!(named.map(|(read, _)| read), want, "{ways}");
             assert_eq!(log.left_open().any(), ways != 0, "{ways}");
+        }
+    }
+
+    /// **A second reading of a kept value leaves open what the first did**
+    /// ([`undecided_in`]): an escalation, a candidate left unread, one left on
+    /// an escalation since read past, and a question, alone and together.
+    #[test]
+    fn a_kept_values_second_reading_leaves_open_what_its_first_did() {
+        const SEARCH: SearchSite = SearchSite::new("kept_search", "the test's kept search");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for ways in 0..16u8 {
+            let [margin, unread, read_past, question] = [1, 2, 4, 8].map(|way| ways & way != 0);
+            let first = Bracket::open();
+            let ((), left) = undecided_in(|| {
+                decide(CandidateRow::First, Margin::of(1.0f64), b).unwrap();
+                if margin {
+                    decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                }
+                if unread {
+                    read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ()));
+                }
+                if read_past {
+                    let ((), run) = detached(|| {
+                        read_candidate(SEARCH, [0, 2], || {
+                            decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                            (CandidateRead::Clear, ())
+                        });
+                    });
+                    splice_superseded(run);
+                }
+                if question {
+                    unanswered();
+                }
+            });
+            let first = first.finish();
+            assert_eq!(first.left_open().undecided.is_some(), read_past, "{ways}");
+            assert_eq!(left.is_some(), ways != 0, "{ways}");
+            let second = Bracket::open();
+            if let Some(left) = &left {
+                left.stand();
+            }
+            let second = second.finish();
+            assert_eq!(second.left_open(), first.left_open(), "{ways}");
+            assert_eq!(second.verdicts.len(), usize::from(question), "{ways}");
         }
     }
 

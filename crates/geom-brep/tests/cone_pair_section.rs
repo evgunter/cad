@@ -2185,6 +2185,32 @@ fn carried_either_way(
 /// `NoCarrier::ConeNode`.
 #[test]
 fn a_crossing_tangencys_arcs_are_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing tangencys arcs are carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing tangencys arcs are carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_tangencys_arcs_are_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_tangencys_arcs_are_carried_to_it`] runs, under its pin.
+fn a_crossing_tangencys_arcs_are_carried_to_it_row() {
     let graze = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     carried_either_way("the graze", (&unit_cone(), &graze), 2, 4);
 }
@@ -2203,6 +2229,32 @@ fn a_crossings_lobes_are_carried_to_it() {
 /// ([`carried_either_way`]).
 #[test]
 fn a_moved_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let cone = cone_about(oblique(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4);
     let rod = cylinder(oblique(at + n * 0.5), turned(Vec3::unit_x()), 0.5);
@@ -2219,6 +2271,32 @@ fn a_moved_crossing_is_carried_to_it() {
 /// a tube box beside the crossing.
 #[test]
 fn a_crossing_near_the_generator_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing near the generator is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing near the generator is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_near_the_generator_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_near_the_generator_is_carried_to_it`] runs, under its pin.
+fn a_crossing_near_the_generator_is_carried_to_it_row() {
     carried_either_way(
         "the rod at 60°",
         (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
@@ -2274,6 +2352,32 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
 fn a_moved_cone_pairs_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved cone pairs crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved cone pairs crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_cone_pairs_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_cone_pairs_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_cone_pairs_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let beta = 0.2_f64;
     let (apex, axis) = (
@@ -2452,6 +2556,33 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
 /// ([`at_the_finest`]).
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "moved grazes and lobes carry or refuse their seeds in a node",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "moved grazes and lobes carry or refuse their seeds in a node",
+                &[
+                    "the moved grazes and lobes at ε 1.37e-12: the outcomes read",
+                    "names another ray than its tube's last box's sector",
+                ],
+                moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row,
+            );
+        },
+    );
+}
+
+/// The row [`moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node`] runs, under its pin.
+fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row() {
     let motions = [
         Motion::new([-2.0, 1.0, 0.5], 0.9, [0.0; 3]),
         Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),

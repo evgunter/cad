@@ -8761,3 +8761,24 @@ Ev: "i see that BOXFINISH has become ridiculously large … can you split it and
 - Five rows with no band are P3 M (BOXWIDTH): each names one thing spelled in two places, or a premise that no reader is known to break. `a-circles-closed-foot-…` was dispatched to a branch that has landed, and is open again.
 
 Since the last entry: PR 11987 is open for the ball and drum's rim, and the hosted run showed that two rows of its own were wrong, both mended. PR 11988 is open for near copies, read whole, single FULL review sent. The slit tip's rule is settled: no corner of the loop between the point asked and the tip, and two opposite runs refuse by name. PR 11981 has a MAJOR from its reviewer: a cut that main builds refuses, since the joined tool's ball has an outline that the cut cannot read.
+
+## 2026-12-28 07:05Z — what is in hand after the split
+
+Nothing new is begun. What the lanes hold lands, and then the track closes.
+
+- **PR 11992 (the round shell's memory)** opened: a face's image is said to lie on its surface by an identity, off the record, so a search over a box need not hold the grid that shows it. Read whole, single FULL. For the fix pass: the row's doc says "turned a quarter" and turns nothing; the price for bodies that gain nothing; what certifies the image's row before the identity is used.
+- **PR 11981 (a tool of parts) does not land.** It loses 28 of the 90 right cuts that main makes, and BORDERS' 11316 and 11337 already bring the names that it was for. Its findings become rows, and the PR is closed.
+- **P0, an edge's pieces do not tile its span** (`harmonic_rule`'s break points, in `f64`): found under PR 9588's sums, and a small PR of its own that goes first.
+- **PR 11904**: the crossing on a ray that a cone and a face share is placed only where the cone's own reading is decided for both faces.
+- **PR 11970**: fix pass read whole, taken. Two reviewers, two MAJORs, both by one of them. What decides it: an edge in the plane by its shortness alone says nothing of its corner. The price is 51 of 7,486 drawn splits that refuse by name, none lost against main.
+- **PRs 11971 and 11975**: fix passes read whole, taken. 11971 has one reader now for both partings of lines.
+- **Ledger numbers**: F104 is 11970's, F105 11971's, F106 11992's.
+- The barrier form for an offset round edge's corner bounds the move by the faces' fold distance; two crossings between the barriers refuse.
+
+## 2026-12-28 07:15Z — two questions settled
+
+- **PR 11981 is closed unmerged**, its findings are rows (PR 11993).
+- **The folds stay on in the wide ring's attempt** (row closed): 2.2 s on one document against eleven margins proved on another.
+- **PR 11992 serves round walls whose axis is the plane's normal to the bit.** A wall turned by a typed angle is off by a rounding, and is as on main. A P1 row for BOXWIDTH comes with the PR, with an untried lead. Nothing more is begun here.
+- **The offset round edge's corners** that missed by a groove's width: the fitted section was followed to the groove's other crossing. The closed forms are read first now.
+- PR 11970 is ready, with its row in the experiment's log.
