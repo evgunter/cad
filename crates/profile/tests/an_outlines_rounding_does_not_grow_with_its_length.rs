@@ -191,6 +191,41 @@ fn a_straight_run_far_from_the_written_number_validates() {
     }
 }
 
+/// **A long leg drawn straight on from a short one is one line with it**,
+/// wherever it is drawn. Pinned red, and the refusal is the fault: 900 m
+/// out, validation reads 250 m against the line through two stored corners
+/// 5 mm apart
+/// (`work/lever/a-long-leg-straight-on-from-a-short-one-is-refused-where-the-stored-corners-rounding-bends-them.md`).
+#[test]
+fn a_long_leg_straight_on_from_a_short_one_far_out_validates() {
+    let what = "250 m straight on from 5 mm, 900 m out";
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-9, test_utils::least_eps()],
+        what,
+        &["Escalated", "ChordSide"],
+        || {
+            let quarter = std::f64::consts::FRAC_PI_2;
+            for k in 0..64 {
+                let k = f64::from(k);
+                let closed = start(Point2::new(900.037 - 0.513 * k, 871.3 + 0.217 * k))
+                    .angle(-3.0 + 0.093 * k, tol())
+                    .and_then(|p| p.line(3.0, tol()))
+                    .and_then(|p| p.turn(quarter, tol()))
+                    .and_then(|p| p.line(0.005, tol()))
+                    .and_then(|p| p.tangent().line(250.0, tol()))
+                    .and_then(|p| p.turn(quarter, tol()))
+                    .and_then(|p| p.line(3.0, tol()))
+                    .and_then(|p| p.line_to(Start, tol()))
+                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
+                    .validate(tol())
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            }
+        },
+    );
+}
+
 /// **A corner is where its steps put it whatever they pass through.**
 /// Legs along the axes, which round nothing of their own, up and down
 /// through zero by centimetres and by hundreds of metres in turn, and then
