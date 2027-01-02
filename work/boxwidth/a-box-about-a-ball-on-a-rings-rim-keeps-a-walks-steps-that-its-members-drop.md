@@ -32,8 +32,8 @@ decide, and its reader answered another way. That is read off the code; which re
 was not traced. The member at 0 is exactly coaxial, and takes a reading that the
 others do not.
 
-**The box is not clean there**: it builds, and leaves readings open, `EndRunRead`'s
-neighbours among them, so a leaf on it is split and not certified. Its members build
+**The box is not clean there**: it builds, and leaves readings open (which
+ones was not listed), so a leaf on it is split and not certified. Its members build
 with open readings too, 29 at −0.2 ε and 8 at 0.
 
 Over ±0.02 ε the box refuses, at `EdgeFacePose::TorusTilt`, where all four members
