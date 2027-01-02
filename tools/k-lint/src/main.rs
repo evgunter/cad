@@ -214,6 +214,17 @@ fn main() {
                 w.band_zero
             ));
         }
+        // What was set aside, so that nobody has to sweep again to see it.
+        let not_shown: usize = scan.not_shown.iter().map(|t| t.count).sum();
+        if not_shown > 0 {
+            say(format_args!(
+                "  not shown (tallied, no rule reads them): {not_shown} sample(s) that \
+                 settled nothing, by decision:"
+            ));
+        }
+        for t in &scan.not_shown {
+            say(format_args!("    {}: {}", t.predicate, t.count));
+        }
         // Never a silent exemption: say it whenever rule (2)'s definite
         // arm ran capped at the baseline floor (lib.rs, "Rule (2)'s
         // discrimination floor").

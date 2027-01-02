@@ -351,10 +351,10 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
     let at = p(0.0, 0.0, 0.0);
     let (reach, tilt) = turn_reach(at);
     let d = tilted(tilt);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(at, d, Vec3::unit_y()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at, d, Vec3::unit_y()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     for rise in [0.5, 0.0] {
         let s = classify(
             &torus(p(0.0, 0.0, rise), 2.0, 0.5),
@@ -374,14 +374,14 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
         // axis and whose axis is `x`: on `y = 0` they meet near
         // `(±1/2, 0, −1/2)` (apex at the pivot) or `(±3/4, 0, −1/4)` (apex
         // `0.5` m up), inside the ball.
-        let apexes = Surface::Cone {
-            frame: geom::Frame::new(at + d * rise, d, Vec3::unit_y()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
-        let first = Surface::Cone {
-            frame: geom::Frame::new(p(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_y()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let apexes = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(at + d * rise, d, Vec3::unit_y()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let first = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_y()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let s = classify(
             &first,
             &apexes,

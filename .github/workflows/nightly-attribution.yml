@@ -82,13 +82,13 @@ jobs:
         with:
           pattern: full-suite-junit-*
           path: ${{ runner.temp }}/junit
-      - name: this run's test archive (the retry at the bad sha runs its binaries)
+      - name: this run's test archives (the retry at the bad sha runs its binaries)
         if: inputs.run_id == '' && inputs.dry_run != 'true'
         id: archive
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: full-suite-archive
+          pattern: full-suite-archive-*
           path: ${{ runner.temp }}/archive
       - name: the dispatched run's junit reports
         if: inputs.run_id != ''
@@ -108,10 +108,16 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
           RUN: ${{ inputs.run_id || github.run_id }}
           DRY_RUN: ${{ inputs.dry_run }}
-          ARCHIVE: ${{ steps.archive.outcome == 'success' && format('{0}/archive/full-suite.tar.zst', runner.temp) || '' }}
+          # All of them or none: a red whose archive did not come down would
+          # read as absent, and not be bisected.
+          ARCHIVES: ${{ steps.archive.outcome == 'success' }}
         run: |
           opts=()
-          [ -n "$ARCHIVE" ] && opts+=(--archive "$ARCHIVE")
+          if [ "$ARCHIVES" = true ]; then
+            for archive in "$RUNNER_TEMP"/archive/*/full-suite.tar.zst; do
+              [ -f "$archive" ] && opts+=(--archive "$archive")
+            done
+          fi
           [ "$DRY_RUN" = true ] && opts+=(--dry-run)
           python3 scripts/nightly-attribution.py --run "$RUN" --junit "$RUNNER_TEMP/junit" \
             --out "$RUNNER_TEMP/attribution" "${opts[@]}" \

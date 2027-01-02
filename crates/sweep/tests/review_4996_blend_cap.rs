@@ -4,10 +4,12 @@
 //! cap's key, but its boundary is other edges now, so a record on it
 //! goes to the census's confirm rather than landing unread. A
 //! bookkeeping record (the far corner (0, 1, 1) against the cap x = 1,
-//! no touch) is read apart and consumed. Red on the lineage that called
-//! a carved cap kept: the record then landed. The record goes to the
-//! carry through the fillet's lineage, since a finish handed a record
-//! with no touch behind it refuses it stale.
+//! no touch) is read, and never lands. The fillet's lineage names the corner
+//! that it cut off the cap, and this carry is handed no body to read that
+//! corner in, so it refuses the record as unread. The blend's own carry has
+//! the body. Red on the lineage that called a carved cap kept: the record then
+//! landed. The record goes to the carry through the fillet's lineage, since a
+//! finish handed a record with no touch behind it refuses it stale.
 //!
 //! A body touching a cap inside the carved corner, the record that
 //! would land false, is refused before any carry: a tilted cube balanced
@@ -76,15 +78,21 @@ fn a_record_on_a_cap_a_band_carves_is_read() {
         "the record with no touch behind it is stale: {refused:?}"
     );
     let out = fillet_edges(&cube, &[edge], 0.1, tol()).expect("the fillet builds");
-    assert_eq!(
-        record.carried_through(
-            0,
-            &out.lineage(),
-            &out.body,
-            geom_core::Band::linear(tol()).unwrap(),
-            Some(topo::RegionLane::certified())
+    let carried = record.carried_through(
+        0,
+        &out.lineage(),
+        &out.body,
+        geom_core::Band::linear(tol()).unwrap(),
+        Some(topo::RegionLane::certified()),
+    );
+    assert!(
+        matches!(
+            carried,
+            Err(topo::CarryRefusal::Unread {
+                record: 0,
+                cells: [Cell::Vertex(_), Cell::Face(_)] | [Cell::Face(_), Cell::Vertex(_)],
+            })
         ),
-        Ok(topo::ContactRecords::default()),
-        "the record on the carved cap is read apart and consumed"
+        "the record on the carved cap is read, and does not land: {carried:?}"
     );
 }

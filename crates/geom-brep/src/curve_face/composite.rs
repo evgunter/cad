@@ -26,8 +26,11 @@
 //! Every meeting is then placed. One within the band of a **crease** (an
 //! interior knot of multiplicity at least the degree,
 //! `KnotStructure::crease_runs`), where the carrier has no tangent,
-//! refuses, read in metres from the crease's point. A touch refuses. A
-//! crossing must read ON the surface. Its place against the span's ends
+//! refuses, read in metres from the crease's point. A **touch**, where the
+//! carrier turns back from the surface, is one meeting where its turn reads
+//! within the band's zero, refuses in the gap, and past it is no meeting or
+//! two crossings (`walk`'s `Turn`); a carrier level along the surface
+//! refuses. A crossing must read ON the surface. Its place against the span's ends
 //! and the crossing before it is the table's (`cross::place`).
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
@@ -52,15 +55,15 @@ use crate::roots::Unsettled;
 pub enum CompositeRefusal {
     /// A decision the arm must read definite fell in the band's gap:
     /// whether a located crossing lies ON the surface or apart from a
-    /// crease, or a piece's end, or every share of a piece, read in the gap
-    /// where the carrier comes within the band of the surface.
+    /// crease, or a piece's end or its turn, or every share of a piece, read
+    /// in the gap where the carrier comes within the band of the surface.
     Escalated(Indeterminate),
     /// A span end's own point read in the band's gap of the surface.
     EndInGap(SpanEnd, Indeterminate),
     /// The walk reached a limit, or a reading it has no arm for:
     /// [`Unsettled::Tangency`] (the carrier decided within the zero band
-    /// of the surface along a piece, at every share, or at a knot it
-    /// leaves the way it came), [`Unsettled::Floor`] (a piece at the floor that its
+    /// of the surface along a piece, at every share, or turning back beside
+    /// a knot or an end where the pieces do not read one touch), [`Unsettled::Floor`] (a piece at the floor that its
     /// enclosure does not read past the band), [`Unsettled::Crease`],
     /// [`Unsettled::Meter`] (a located crossing reads definitely off the
     /// surface) or [`Unsettled::Spent`].
@@ -155,6 +158,9 @@ mod fuzz_rows;
 
 #[cfg(test)]
 mod member_rows;
+
+#[cfg(test)]
+mod touch_rows;
 
 #[cfg(test)]
 mod window_rows;

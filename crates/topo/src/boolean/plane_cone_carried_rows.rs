@@ -78,7 +78,7 @@ fn apex_pair_faces(
             .find(|&k| keep(body.proven_face(k).surface().unwrap()))
             .unwrap()
     };
-    let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone { .. }));
+    let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone(_)));
     let plane = face_of(plane_body, &|s| {
         matches!(s, geom::Surface::Plane { frame, .. }
             if frame.axis().cross(x).norm() < 1e-9 && (frame.origin() - Point3::origin()).dot(x).abs() < 1e-9)
@@ -139,7 +139,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let (table, _) = super::glue::section_door(
                 &crate::face_boxes::Indexed::fresh(a, band()),
                 &crate::face_boxes::Indexed::fresh(b, band()),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band(),
             );
@@ -153,7 +153,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let germ = germ_inside(fa, fb, up);
             assert!(
                 matches!(
-                    germ_rides_carried(&table, (a, fa), (b, fb), &germ, band()),
+                    germ_rides_carried(&table, (a, fa), (b, fb), &germ),
                     Ok(true)
                 ),
                 "{what}: a germ inside both faces rides the carried lane"
@@ -164,7 +164,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
                     (a, fa),
                     (b, fb),
                     (Locus::InFace(fa), Locus::InFace(fb)),
-                    Point3::origin() + up * t,
+                    (Point3::origin() + up * t, up),
                     band(),
                 )
             };
@@ -240,10 +240,10 @@ fn placed_plane(placed: Placed, at: Point3<f64>, normal: Vec3<f64>) -> geom::Sur
 /// [`cone_about_z`], placed.
 fn cone_placed(at: Placed) -> geom::Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
-    geom::Surface::Cone {
-        frame: geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// A lone face on `surface`, of a body of its own: a vertex on the
@@ -288,7 +288,11 @@ fn read_pair(sa: &geom::Surface<f64>, sb: &geom::Surface<f64>, at: Placed) -> Re
     let region = geom_brep::ExtentBall::fixture(at.point(Point3::origin()), 3.0);
     let mut reader = SectionTable::reader(None, Some(region), band());
     let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
-    reader.read((key(&a, fa), sa), (key(&b, fb), sb));
+    reader.read(
+        (key(&a, fa), sa),
+        (key(&b, fb), sb),
+        crate::boolean::section_table::PairRegion::Operation,
+    );
     let table = reader.finish();
     ((a, fa), (b, fb), table)
 }
@@ -324,7 +328,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
                 (&a, fa),
                 (&b, fb),
                 (Locus::InFace(fa), Locus::InFace(fb)),
-                p,
+                (p, Vec3::unit_z()),
                 band(),
             )
         };
@@ -413,7 +417,7 @@ fn an_open_conics_branches_are_components_and_a_tangency_refuses() {
                             (&a, fa),
                             (&b, fb),
                             (Locus::InFace(fa), Locus::InFace(fb)),
-                            at.point(site),
+                            (at.point(site), Vec3::unit_z()),
                             band(),
                         )
                     })

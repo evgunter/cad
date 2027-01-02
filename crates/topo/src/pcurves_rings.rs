@@ -47,7 +47,7 @@
 
 use geom::Surface;
 use geom_brep::{ChartWindow, LiftedImage};
-use geom_core::k_stats::gate_measured;
+use geom_core::k_stats::{OpenRuns, gate_measured};
 use geom_core::predicate::Band;
 use geom_core::scalar_map::MapScalar;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign, SpanLocate};
@@ -55,8 +55,8 @@ use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign, Spa
 use super::{ChartPeriods, Lift, LiftGap, polar_arm_inf};
 use crate::body::Body;
 use crate::chain_parity::{
-    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side,
-    ray_parity_as, read_side,
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, PieceBox, RayQuery, Side, ray_parity_as,
+    read_side, stops,
 };
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
@@ -862,12 +862,12 @@ impl<'a, T: Decide> Outer<'a, T> {
         let Some(v) = self.sheet_v(q) else {
             return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket));
         };
-        let mut pending = Pending::default();
+        let mut pending = OpenRuns::default();
         for halving in 0..HALVINGS {
             let scale = WINDOW_SHARE * f64::from(1u32 << halving);
             let room = [size[0] / scale, size[1] / scale];
             let rv = window_half::<T::Value>(room[1]);
-            let arms = pending.read(
+            let arms = pending.hold_on(
                 || self.arms(v - rv, v + rv, band),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
@@ -876,15 +876,15 @@ impl<'a, T: Decide> Outer<'a, T> {
                 match decide(RingPlaceRead::Clear, Margin::metered_bound(room, arm), band) {
                     Ok(Sign::Positive) => {}
                     // A wider window's arm in band may have left the room.
-                    Ok(_) => return pending.stops(ChainSideStop::NoWindow),
+                    Ok(_) => return stops(pending, ChainSideStop::NoWindow),
                     Err(diag) => {
-                        pending.past();
+                        pending.passed("the side is undecided on this window's room");
                         return Side::Near(ChainSideUnread::InBand(diag.erased()));
                     }
                 }
             }
             // This window's arms are decided, so no wider one's is asked.
-            pending.past();
+            pending.passed("this window's arms are decided");
             return ray_parity_as(
                 RingPlaceRead::Clear,
                 &self.pieces,
@@ -894,7 +894,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                 band,
             );
         }
-        pending.stops(ChainSideStop::NoWindow)
+        stops(pending, ChainSideStop::NoWindow)
     }
 
     /// `q`'s second coordinate at its copy within half a `v` period of 0,
@@ -1245,14 +1245,14 @@ mod tests {
             "near",
             "a sliver thinner than the band"
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let wedge = chain(
             &cone,
             &[(0.0, 0.0), (TAU, 0.0), (TAU, 1.0), (0.0, 1.0)],
