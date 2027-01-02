@@ -35,11 +35,7 @@ fn dropped(
     for _ in 0..60 {
         let jet = chart.ders(u, v);
         let off = p - jet.point;
-        let (a, b, c) = (
-            jet.du.dot(jet.du),
-            jet.du.dot(jet.dv),
-            jet.dv.dot(jet.dv),
-        );
+        let (a, b, c) = (jet.du.dot(jet.du), jet.du.dot(jet.dv), jet.dv.dot(jet.dv));
         let (r, s) = (jet.du.dot(off), jet.dv.dot(off));
         let det = a * c - b * b;
         let (du, dv) = ((c * r - b * s) / det, (a * s - b * r) / det);
@@ -67,11 +63,9 @@ impl Walk {
     fn at(&self, s: &SweptByScrew<f64>, t: f64) -> Point3<f64> {
         let (sin, cos) = (self.turn * t).sin_cos();
         let (x, y, h) = self.from;
-        s.screw.frame.at_local((
-            x * cos - y * sin,
-            x * sin + y * cos,
-            h + self.climb * t,
-        ))
+        s.screw
+            .frame
+            .at_local((x * cos - y * sin, x * sin + y * cos, h + self.climb * t))
     }
 }
 
@@ -106,8 +100,8 @@ fn a_curve_round_the_axis_leaves_to_the_side_that_it_is_found_on() {
             let local = s.screw.frame.local(jet.point);
             let radius = local.0.hypot(local.1);
             let walk = any_walk(&mut rng, local, s.screw.climb);
-            let outward = jet.du.cross(jet.dv).normalize()
-                * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            let outward =
+                jet.du.cross(jet.dv).normalize() * if rng.below(2) == 0 { 1.0 } else { -1.0 };
             let rate = core::f64::consts::TAU / s.screw.climb;
             let run = RoundRun {
                 from: jet.point.map(exact),
@@ -156,5 +150,8 @@ fn a_curve_round_the_axis_leaves_to_the_side_that_it_is_found_on() {
     }
     println!("asked {asked}, answered {said}, side seen {seen}");
     // Most draws are of walls that the curve does cross.
-    assert!(4 * seen > asked, "{seen} sides seen of {asked}, {said} said");
+    assert!(
+        4 * seen > asked,
+        "{seen} sides seen of {asked}, {said} said"
+    );
 }

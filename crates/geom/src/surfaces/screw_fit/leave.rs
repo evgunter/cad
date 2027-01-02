@@ -128,12 +128,7 @@ impl ScrewNet {
     /// ends there, the start stands at no part of it that is at the radius,
     /// the next one is at hand, or a number is not finite.
     #[must_use]
-    pub fn leaves(
-        &self,
-        run: &RoundRun,
-        outward: Vec3<Interval>,
-        near: f64,
-    ) -> Option<WallLeft> {
+    pub fn leaves(&self, run: &RoundRun, outward: Vec3<Interval>, near: f64) -> Option<WallLeft> {
         let off = certified_hi(point(self.hull_sup()?) * Interval::integer(2));
         let (radius, frame, rate) = (run.radius, &self.of.screw.frame, self.of.screw.rate());
         let ends = radius.ends()?;
@@ -395,5 +390,9 @@ fn off_wall(spans: &[SectionSpan], q: C<Interval>, rate: Interval) -> f64 {
         }
     }
     let least = open.iter().map(|p| p.least).fold(most, min_bound);
-    if least.is_finite() { least.max(0.0) } else { 0.0 }
+    if least.is_finite() {
+        least.max(0.0)
+    } else {
+        0.0
+    }
 }

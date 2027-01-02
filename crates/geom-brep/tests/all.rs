@@ -66,14 +66,14 @@ mod a_conic_crosses_a_spheroid;
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_conics_bound_off_a_plane_holds_over_its_span.rs"]
 mod a_conics_bound_off_a_plane_holds_over_its_span;
+#[path = "a_curve_round_a_screw_leaves_its_wall.rs"]
+mod a_curve_round_a_screw_leaves_its_wall;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
 mod a_duals_edge_door_reads_no_stated_image;
 #[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
 mod a_far_sections_chart_image_is_read_from_its_stored_point;
 #[path = "a_line_crosses_a_spheroid.rs"]
 mod a_line_crosses_a_spheroid;
-#[path = "a_curve_round_a_screw_leaves_its_wall.rs"]
-mod a_curve_round_a_screw_leaves_its_wall;
 #[path = "a_line_meets_a_screws_wall_in_its_section.rs"]
 mod a_line_meets_a_screws_wall_in_its_section;
 #[path = "a_line_meets_a_spline_chart_where_newtons_method_does.rs"]

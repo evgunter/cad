@@ -418,11 +418,7 @@ pub fn screw_departure<N: geom_core::Names, T: Decide<Value: Decide>>(
     let approx = wall.approx()?;
     let (stated, net) = (approx.screw()?, approx.screw_net()?);
     let run = round_run(stated, span, from)?;
-    let outward = Vec3::new(
-        held(outward.x)?,
-        held(outward.y)?,
-        held(outward.z)?,
-    );
+    let outward = Vec3::new(held(outward.x)?, held(outward.y)?, held(outward.z)?);
     let left = net.leaves(&run, outward, band.zero())?;
     // Undecided is an answer here, and leaves the side to another reading.
     let off = decide(name, Margin::<T>::at_least(left.off), band);
@@ -458,10 +454,12 @@ fn round_run<T: Decide>(
         // the axis by `2c/r + s` and its rate by the heights more or less.
         Curve3::Circle(circle) => {
             let (normal, radius) = (vec(circle.axis())?, held(circle.radius())?);
-            let off = (point(circle.frame().origin())? - origin).cross(axis).norm();
+            let off = (point(circle.frame().origin())? - origin)
+                .cross(axis)
+                .norm();
             let lean = radius * normal.cross(axis).norm();
-            let stray = off * Interval::integer(3)
-                + lean * two * (Interval::one() + radius * rate.abs());
+            let stray =
+                off * Interval::integer(3) + lean * two * (Interval::one() + radius * rate.abs());
             let way = normal.dot(axis);
             let by = if certified_lo(way) > 0.0 {
                 by
