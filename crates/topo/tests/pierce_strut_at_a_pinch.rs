@@ -43,12 +43,8 @@ enum Kind {
 }
 
 /// One op on `(x, y)`: its name, its kind, whether `y` goes first, its
-/// faces/edges/vertices, its closed-form volume and its tier-3′ verdict.
-///
-/// A result 3′ refuses is refused by an operand's own contacts along its
-/// pinch line. A pinch line the union that made it recorded passes over
-/// the records the later op carries from that operand.
-type Row = (&'static str, Kind, bool, [usize; 3], f64, bool);
+/// faces/edges/vertices and its closed-form volume.
+type Row = (&'static str, Kind, bool, [usize; 3], f64);
 
 /// The pinch `r` a union built, with each of its vertex-vertex records'
 /// two vertices on one point key.
@@ -118,12 +114,12 @@ fn shape(body: &Body<f64>) -> (Vec<Vec<Point>>, Vec<[Point; 2]>) {
 }
 
 /// Runs every row on `(x, y)` (`swap` puts `y` first) and asserts the
-/// result's counts, volume, tier-3 validity and tier-3′ verdict, and
+/// result's counts, volume and validity at tiers 3 and 3′, and
 /// that the two orders of a union, and of an intersection, are one body.
 fn every_op(label: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>, rows: &[Row]) {
     type Shape = (Vec<Vec<Point>>, Vec<[Point; 2]>);
     let mut by_kind: Vec<(Kind, bool, Shape)> = Vec::new();
-    for &(name, kind, swap, counts, volume, verdict) in rows {
+    for &(name, kind, swap, counts, volume) in rows {
         let what = format!("{label}: {name}");
         let (a, b) = if swap { (y, x) } else { (x, y) };
         let op = match kind {
@@ -158,8 +154,8 @@ fn every_op(label: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>, rows: &[Row])
             "{what}: volume {v}, closed form {volume}"
         );
         assert_eq!(
-            validate_pseudomanifold(&r.body, r.contacts(), t()).is_ok(),
-            verdict,
+            validate_pseudomanifold(&r.body, r.contacts(), t()),
+            Ok(()),
             "{what}: tier 3′"
         );
         by_kind.push((kind, swap, shape(&r.body)));
@@ -214,7 +210,6 @@ fn the_staircase_and_the_plate_build_in_every_op() {
             false,
             [28, 74, 48],
             x_volume - both,
-            true,
         ),
         (
             "X ∪ P",
@@ -222,32 +217,22 @@ fn the_staircase_and_the_plate_build_in_every_op() {
             false,
             [28, 74, 46],
             x_volume + p_volume - both,
-            false,
         ),
-        ("X ∩ P", Kind::Intersect, false, [20, 48, 32], both, true),
-        (
-            "P − X",
-            Kind::Subtract,
-            true,
-            [20, 48, 30],
-            p_volume - both,
-            true,
-        ),
+        ("X ∩ P", Kind::Intersect, false, [20, 48, 32], both),
+        ("P − X", Kind::Subtract, true, [20, 48, 30], p_volume - both),
         (
             "P ∪ X",
             Kind::Union,
             true,
             [28, 74, 46],
             x_volume + p_volume - both,
-            false,
         ),
-        ("P ∩ X", Kind::Intersect, true, [20, 48, 32], both, true),
+        ("P ∩ X", Kind::Intersect, true, [20, 48, 32], both),
     ];
     every_op("staircase", &x, &p, &rows);
-    // `P − X` passes 3′ on a record: where a line of X's pierces the
-    // plate's top, one ring serves its two edges' pierces, and the
-    // result records that grouping (a `VertexFusion` row) with a record
-    // of the vertices it keeps there citing it.
+    // Where a line of X's pierces the plate's top, one ring serves its two
+    // edges' pierces, and the result records that grouping (a `VertexFusion`
+    // row). Each pocket keeps its own vertex there, on one point key.
     let BooleanResult::Body(r) = subtract(&p, &x, t()).unwrap() else {
         panic!("P − X is empty")
     };
@@ -257,23 +242,17 @@ fn the_staircase_and_the_plate_build_in_every_op() {
         .filter(|c| c.site == topo::DecisionSite::VertexFusion)
         .count();
     assert!(fusions > 0, "P − X: the rings' groupings recorded");
-    let at = |q: (f64, f64, f64)| -> Vec<topo::VertexKey> {
-        r.body
+    for q in [(1.5, 1.0, 1.0), (2.0, 1.5, 1.0)] {
+        let here: Vec<topo::PointKey> = r
+            .body
             .vertex_points()
             .filter(|&(_, w)| (w.x, w.y, w.z) == q)
-            .map(|(k, _)| k)
-            .collect()
-    };
-    for q in [(1.5, 1.0, 1.0), (2.0, 1.5, 1.0)] {
-        let here = at(q);
-        if here.len() > 1 {
-            assert!(
-                r.contacts()
-                    .vertex_vertex()
-                    .any(|(a, b)| here.contains(&a) && here.contains(&b)),
-                "P − X: the vertices at {q:?} are a recorded pair"
-            );
-        }
+            .map(|(k, _)| r.body.get_vertex(k).unwrap().point)
+            .collect();
+        let [one, other] = here[..] else {
+            panic!("P − X: a vertex a pocket at {q:?}: {here:?}");
+        };
+        assert_eq!(one, other, "P − X: the vertices at {q:?} share their key");
     }
 }
 
@@ -294,41 +273,18 @@ fn a_pinch_through_a_face_builds_in_every_op() {
             false,
             [19, 48, 31],
             2.0 + 1.0 - both,
-            true,
         ),
-        (
-            "pinch − B",
-            Kind::Subtract,
-            false,
-            [18, 42, 28],
-            2.0 - both,
-            true,
-        ),
-        (
-            "pinch ∩ B",
-            Kind::Intersect,
-            false,
-            [12, 24, 16],
-            both,
-            true,
-        ),
+        ("pinch − B", Kind::Subtract, false, [18, 42, 28], 2.0 - both),
+        ("pinch ∩ B", Kind::Intersect, false, [12, 24, 16], both),
         (
             "B ∪ pinch",
             Kind::Union,
             true,
             [19, 48, 31],
             2.0 + 1.0 - both,
-            true,
         ),
-        ("B ∩ pinch", Kind::Intersect, true, [12, 24, 16], both, true),
-        (
-            "B − pinch",
-            Kind::Subtract,
-            true,
-            [13, 30, 19],
-            1.0 - both,
-            true,
-        ),
+        ("B ∩ pinch", Kind::Intersect, true, [12, 24, 16], both),
+        ("B − pinch", Kind::Subtract, true, [13, 30, 19], 1.0 - both),
     ];
     every_op("pinch", &pinch, &b, &rows);
 }
@@ -373,7 +329,6 @@ fn a_wedge_in_a_reflex_corner_through_a_face_builds_in_every_op() {
             false,
             [18, 45, 29],
             pinch_volume + 1.0 - both,
-            true,
         ),
         (
             "pinch − B",
@@ -381,33 +336,17 @@ fn a_wedge_in_a_reflex_corner_through_a_face_builds_in_every_op() {
             false,
             [18, 42, 28],
             pinch_volume - both,
-            true,
         ),
-        (
-            "pinch ∩ B",
-            Kind::Intersect,
-            false,
-            [13, 27, 18],
-            both,
-            true,
-        ),
+        ("pinch ∩ B", Kind::Intersect, false, [13, 27, 18], both),
         (
             "B ∪ pinch",
             Kind::Union,
             true,
             [18, 45, 29],
             pinch_volume + 1.0 - both,
-            true,
         ),
-        ("B ∩ pinch", Kind::Intersect, true, [13, 27, 18], both, true),
-        (
-            "B − pinch",
-            Kind::Subtract,
-            true,
-            [13, 30, 19],
-            1.0 - both,
-            true,
-        ),
+        ("B ∩ pinch", Kind::Intersect, true, [13, 27, 18], both),
+        ("B − pinch", Kind::Subtract, true, [13, 30, 19], 1.0 - both),
     ];
     every_op("reflex", &pinch, &b, &rows);
 }
