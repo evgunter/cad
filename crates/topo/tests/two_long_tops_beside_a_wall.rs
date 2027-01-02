@@ -161,62 +161,87 @@ fn a_cut_restates_its_floor_across_the_reverted_tool() {
     assert!(close(got, 5.0), "the cut's volume: {got}");
 }
 
-/// **The cut's floor edge stores the pair of two near-parallel records.**
-/// Pins today's behaviour, a defect filed as
-/// `work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`:
-/// at length 50, `A ∖ B`'s edge between the leaning top (`z = 0.3ε · x`)
-/// and the floor (on the level top's record, `z = 0`) lies at `x = 1`,
-/// and stores `Intersection` of those two records, whose own line runs
-/// at `x = 0`. Moves when that row is fixed.
-#[test]
-fn the_cut_floors_edge_stores_the_pair_of_two_near_parallel_records() {
-    let out = match topo::subtract(&walled(50.0), &the_tool(), tol()) {
-        Ok(BooleanResult::Body(bb)) => bb.body,
-        other => panic!("the cut builds: {:?}", other.map(|_| ())),
+/// Every edge of `body` that is a line of two planes less than `1e-3` apart,
+/// as what it stores: its middle read through its image in each plane, and
+/// where the two planes' own line crosses `y = 1/2`.
+fn stated_lines(body: &AtRestBody<f64>) -> Vec<([Point3<f64>; 2], f64)> {
+    let plane = |key| match body.get_surface(key) {
+        Ok(geom::Surface::Plane { frame }) => Some(*frame),
+        _ => None,
     };
-    // The two upward faces near z = 0: the leaning top and the floor.
-    let mut tops: Vec<(topo::SurfaceKey, Point3<f64>, geom_core::Vec3<f64>)> = Vec::new();
-    for (f, face) in out.faces() {
-        if let Ok(geom::Surface::Plane { frame, .. }) = out.face_surface(f) {
-            let n = frame.axis();
-            if n.z.abs() > 0.9 && frame.origin().z.abs() < 0.5 && frame.origin().z > -0.5 {
-                tops.push((face.surface, frame.origin(), n));
-            }
-        }
-    }
-    let leaning = tops.iter().find(|t| t.2.x != 0.0).expect("the leaning top");
-    let floor = tops
-        .iter()
-        .find(|t| t.2.x == 0.0 && t.1.z == 0.0)
-        .expect("the floor, on the level top's record");
-    let named: Vec<(f64, f64)> = out
-        .edges()
+    body.edges()
         .filter_map(|(e, _)| {
-            let curve = out.edge(e)?.certified()?;
+            let curve = body.edge(e)?.certified()?;
             let EdgeDescription::Intersection { pair, .. } = curve.description() else {
                 return None;
             };
-            let keys = pair.keys();
-            (keys.contains(&leaning.0) && keys.contains(&floor.0)).then(|| {
-                let (o, n) = (leaning.1, leaning.2);
-                // The pair's line: the leaning plane where it meets z = 0.
-                let line_x = o.x + n.z * o.z / n.x;
-                (curve.mid_point().x, line_x)
-            })
+            let [a, b] = pair.keys();
+            let (fa, fb) = (plane(a)?, plane(b)?);
+            let across = fa.axis().cross(fb.axis());
+            if across.norm() > 1e-3 {
+                return None;
+            }
+            let (_, row) = curve
+                .description()
+                .shared_row()
+                .expect("a line in two planes is stated by its image in each");
+            let (t0, t1) = curve.params();
+            let mid = |key, frame: geom::Frame<f64>| {
+                let image = row.image_on(*pair, key).expect("an image on each plane");
+                let at = image.eval(0.5 * (t0 + t1));
+                frame.origin() + frame.u_ref() * at.x + frame.axis().cross(frame.u_ref()) * at.y
+            };
+            // Each plane as `z = height + slope · x`; neither leans in `y`.
+            let [(ha, sa), (hb, sb)] = [fa, fb].map(|f| {
+                let (o, n) = (f.origin(), f.axis());
+                (o.z + n.x * o.x / n.z, -n.x / n.z)
+            });
+            Some(([mid(a, fa), mid(b, fb)], (hb - ha) / (sa - sb)))
         })
-        .collect();
-    assert_eq!(
-        named.len(),
-        1,
-        "one edge names the two tops' pair (an-edge-between-near-parallel-records-…): {named:?}"
-    );
-    let (edge_x, line_x) = named[0];
+        .collect()
+}
+
+/// The one line between two near-parallel records of `body` is the edge at
+/// `x = 1`, in both planes' charts, though the planes cross at `x = 0`.
+fn states_the_line_at_the_wall(what: &str, body: &AtRestBody<f64>) {
+    let lines = stated_lines(body);
+    let [(mids, planes_cross_at)] = lines[..] else {
+        panic!("{what}: one edge lies between the two records: {lines:?}");
+    };
+    let off = mids.map(|p| (p - Point3::new(1.0, 0.5, 0.0)).norm());
     assert!(
-        (edge_x - 1.0).abs() < 1e-6 && line_x.abs() < 1e-3,
-        "today the edge at x = 1 names a pair whose line runs at x = 0 \
-         (work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md); \
-         edge at {edge_x}, the pair's line at {line_x}"
+        off.iter().all(|off| *off < 2.0 * tol().eps()) && planes_cross_at.abs() < 1e-3,
+        "{what}: the stated line is {off:?} from the wall, the planes cross at \
+         x = {planes_cross_at}"
     );
+}
+
+/// **The cut's floor edge states the line it is** (DESIGN `[edges]`): at
+/// length 50, `A ∖ B`'s edge between the leaning top (`z = 0.3ε · x`) and the
+/// floor (on the level top's record, `z = 0`) lies at `x = 1`, and the two
+/// planes cross at `x = 0`. Red where the edge stores the pair and a point.
+#[test]
+fn the_cut_floors_edge_states_its_own_line() {
+    match topo::subtract(&walled(50.0), &the_tool(), tol()) {
+        Ok(BooleanResult::Body(bb)) => states_the_line_at_the_wall("the cut", &bb.body),
+        other => panic!("the cut builds: {:?}", other.map(|_| ())),
+    }
+}
+
+/// **A split's section edge states the line it is**, as the cut's does: the
+/// slab and the wall split by `z = 0`, whose lower half has the leaning top
+/// beside the section.
+#[test]
+fn a_splits_section_edge_states_its_own_line() {
+    let wall = block("the wall", (1.0, 2.0), (0.0, 1.0), (-1.0, 1.0));
+    let plane = topo::SplitPlane {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        normal: UnitVec3::exact_z(),
+    };
+    let split = topo::split(&united(&slab(-50.0, 1.0, 0.3), &wall), &plane, tol())
+        .unwrap_or_else(|e| panic!("the split builds: {e:?}"));
+    let below = split.below.body().expect("the lower half has material");
+    states_the_line_at_the_wall("the lower half", below);
 }
 
 /// The prism over `outline`, from `bottom` to `top` plus `lean · ε` per

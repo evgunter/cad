@@ -8028,9 +8028,8 @@ pub(crate) fn line_on_plane<T: Real>(
 /// **How far `image`, drawn on a plane, is from a line `carrier` at `t`**:
 /// across the plane from the carrier's foot there, and off it by the
 /// carrier's height. Both are linear in `t`, so over a span the distance is
-/// most at one of its ends. Read in the chart, where the image that the
-/// carrier's own foot draws is no distance from it at any size. `None` as
-/// [`line_on_plane`], and for an image that is no closed form.
+/// most at one of its ends. `None` as [`line_on_plane`], and for an image
+/// that is no closed form.
 pub(crate) fn line_image_miss<T: SpanLocate>(
     image: &Pcurve<T>,
     carrier: &Curve3<T>,

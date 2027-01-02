@@ -352,11 +352,10 @@ fn adopt_edges(
         // A crossing or a tangency of two analytic walls that is a row of
         // both their charts is stated as that row, as a native body states
         // it, and nothing is asked of how the walls meet along it
-        // ([`geom_brep::analytic_shared_row`], which says why two planes'
-        // is not).
+        // ([`geom_brep::analytic_shared_row`]).
         let row = match &edge.description {
             Description::Intersection | Description::Tangent | Description::SharedRow
-                if fs_plus != fs_minus && !Surface::are_planes(walls.map(|(_, wall)| wall)) =>
+                if fs_plus != fs_minus =>
             {
                 geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
             }

@@ -152,7 +152,10 @@ impl<T: Real> EdgeAuthority<T> {
 /// surface's chart-image certificate, owing no limb 3.
 #[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum CurveSelector<T: Real> {
-    /// The branch through this point, the carrier's mid-parameter point.
+    /// The branch through this point, the carrier's mid-parameter point. A
+    /// spec may say it of a line in two planes, which a construction that
+    /// holds their keys alone can't tell from a curve to be found. The door
+    /// stores that as the row it is, so no stored description holds one.
     Witness(geom_core::Point3<T>),
     /// A curve known in advance.
     Structural(Structural<T>),

@@ -214,9 +214,32 @@ fn home_of<T: Decide>(
     (key == stated || same()).then_some(key)
 }
 
+/// **The row that an edge's two faces' charts share along `span`**, where
+/// they do and the faces run on to opposite sides of the edge
+/// ([`crate::edge_wedge::edge_faces_run_on`]): it is certified on both by
+/// incidence alone, and nothing rests on how they meet. Where they are not
+/// read to run on they may stand over each other, and how they meet is all
+/// that holds them apart, so the caller decides it. `None` for an edge with
+/// no certified curve, or inside one record.
+pub(crate) fn row_where_faces_run_on<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    walls: [(geom_brep::SurfaceKey, &geom::Surface<T>); 2],
+    (carrier, interval): (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> Option<geom_brep::EdgeDescriptionSpec<T>> {
+    let [(s1, _), (s2, _)] = walls;
+    (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
+    let pair = geom_brep::SurfacePair::new(s1, s2);
+    let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
+    Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency). One that states a row the two faces' charts
-/// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
+/// share keeps it, and a line in two planes that run on to opposite sides of
+/// it is stated as that row, its image in each, at whatever angle they meet.
+/// Of any other: definitely transverse ⇒ `Intersection`
 /// with the chord-midpoint witness; definitely smooth ⇒ the row that two
 /// spline walls share, where it is a side of both their charts, and
 /// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — the intrinsic
@@ -310,16 +333,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
-        // An edge whose class is undecided is stated as the row that its
-        // two faces' charts share, where they do and the faces run on: it
-        // is certified by incidence alone, and nothing rests on its class.
-        let undecided_analytic_row = || {
-            existing.as_ref()?;
-            (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
-            let pair = geom_brep::SurfacePair::new(s1, s2);
+        let analytic_row = || {
             let walls = [(s1, surf1), (s2, surf2)];
-            let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
-            Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
+            row_where_faces_run_on(body, edge, walls, (carrier, interval), band)
         };
         let kind = carrier.kind();
         let refused = |e| of_attachment(edge, EdgeDescribeFailure::Intersection, kind, e);
@@ -336,10 +352,16 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             (sides.plus.half_edge, s1, surf1),
             (sides.minus.half_edge, s2, surf2),
         ];
+        if geom::Surface::are_planes([surf1, surf2])
+            && let Some(row) = analytic_row()
+        {
+            state_row(&mut pass, row)?;
+            continue;
+        }
         let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(class) => class,
             Err(crate::pcurves::SeamUnread::Lever(e)) => {
-                let Some(row) = undecided_analytic_row() else {
+                let Some(row) = analytic_row() else {
                     return Err(DescribeRefusal::undecided(edge, e.into()));
                 };
                 state_row(&mut pass, row)?;
@@ -438,7 +460,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     match must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band) {
                         Ok(reading) => reading,
                         Err(SeamRefusal::Undecided(escalation)) => {
-                            let Some(row) = undecided_analytic_row() else {
+                            let Some(row) = analytic_row() else {
                                 return Err(DescribeRefusal::undecided(edge, escalation));
                             };
                             state_row(&mut pass, row)?;

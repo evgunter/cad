@@ -36,17 +36,16 @@
 //! one loop passing the vertex twice and the kill taking both of its
 //! visits. The edges lie on one carrier by structure:
 //! - **planar**: both faces on `Plane` carriers of distinct keys, both
-//!   edges certified lines described as the `Intersection` of those
-//!   keys. Two planes that decidedly cross at the vertex meet in one
-//!   line, and two edges that store the pair are on it unless one of
-//!   their three vertices is shown to stand off it
-//!   ([`off_the_planes_line`]). An `Intersection` proves its line in both
-//!   planes, within ε, and nothing about the angle: two planes that barely
-//!   part are that near each other over a strip as wide as ε over their
-//!   sine, in which two edges can run two ways. So where the crossing is
-//!   not decided, or a vertex is shown to be off its line, the carriers
-//!   are read, as the last arm reads them, and coplanar faces sharing a
-//!   bent boundary are never joined.
+//!   edges certified lines stated by their images in the two planes. Two
+//!   planes that decidedly cross at the vertex meet in one line, and the
+//!   edges are on it unless one of their three vertices is shown to stand
+//!   off it ([`off_the_planes_line`]). Each statement proves its line in
+//!   both planes, within ε, and nothing about the angle: two planes that
+//!   barely part are that near each other over a strip as wide as ε over
+//!   their sine, in which two edges can run two ways. So where the crossing
+//!   is not decided, or a vertex is shown to be off its line, the two
+//!   stated lines are compared, as the last arm compares carriers, and
+//!   coplanar faces sharing a bent boundary are never joined.
 //! - **a locus of the surface pair**: both edges `Intersection`, or
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
@@ -1261,7 +1260,8 @@ fn joined_at<T: crate::props::AtRestPolicy>(
         };
         Ok(match class {
             geom_brep::DihedralClass::Transverse => either(Locus::Transverse),
-            geom_brep::DihedralClass::Smooth if either(Locus::Tangent) => {
+            // Two planes that touch are one, which holds every line in them.
+            geom_brep::DihedralClass::Smooth if !planes && either(Locus::Tangent) => {
                 // The faces touch at `w`. A row beside it may be a crease that
                 // closes there, and two creases may be of two signs: an edge
                 // ends where its crease turns. So each row has to touch along
@@ -1303,11 +1303,11 @@ fn joined_at<T: crate::props::AtRestPolicy>(
             geom_brep::DihedralClass::Smooth => false,
         })
     };
-    // A row of two analytic walls, and a line in two planes, is proved to lie
-    // on both faces and nothing of how they meet there. So where the pair
-    // does not decide, neither does what its reading escalated: the two are
-    // one where they run on one carrier.
-    let class_unproved = !beside_a_spline && (planes || [locus, kept_locus].contains(&Locus::Row));
+    // A row of two analytic walls is proved to lie on both faces and nothing
+    // of how they meet there. So where the pair does not decide, neither does
+    // what its reading escalated: the two are one where they run on one
+    // carrier.
+    let class_unproved = !beside_a_spline && [locus, kept_locus].contains(&Locus::Row);
     let regular = if class_unproved {
         let decided = |read: &Result<bool, JoinUndecided>| match read {
             Ok(one) => *one || !planes,
@@ -4966,7 +4966,7 @@ mod pair_carrier {
                 .find(|&v| point(&body, v).distance(at) < 1e-13)
                 .unwrap();
             // A run that refuses, or that leaves a vertex, stops.
-            match join_all(&mut body, band(), tol, &|v| v == w, &BTreeSet::new()) {
+            match join_all(&mut body, band(), tol, &|v| v == w, &Default::default()) {
                 Ok((joins, ..)) if joins.len() == 1 => taken.push(at),
                 _ => break,
             }

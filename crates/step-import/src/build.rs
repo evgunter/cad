@@ -1028,16 +1028,12 @@ fn posed(
 /// alone ([`geom_brep::analytic_shared_row`]). The printed carrier is that
 /// row, also where the build reads the walls tangent and finds the curve
 /// that they touch along beside it. `None` where it does not certify on a
-/// wall at the run's ε, and for two planes, whose line the build finds
-/// wherever it reads them as two.
+/// wall at the run's ε.
 fn shared_row(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     eps_band: geom_core::Band,
 ) -> Option<Chosen> {
-    if Surface::are_planes([sa, sb]) {
-        return None;
-    }
     let (t0, t1) = (spec.t0, spec.t1);
     let images = geom_brep::analytic_row_images([sa, sb], &spec.carrier, (t0, t1), eps_band)?;
     images

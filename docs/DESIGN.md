@@ -1265,9 +1265,7 @@ The type is `EdgeDescription<T>`
   surfaces meet. The statement is where this body trims its two faces, and
   every step of the kernel takes the edge to be there. It is no claim that
   the part fixes the place: within ε the kernel may have had to choose it.
-  Today's form is one image in each chart. *Not yet* for a line between two
-  planes
-  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
+  Today's form is one image in each chart.
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own

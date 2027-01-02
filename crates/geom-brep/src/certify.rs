@@ -300,9 +300,8 @@ pub enum CertCheck {
     WitnessMidpoint,
     /// A witness `Intersection`: the crossing angle at an interior
     /// sample, levered to the dihedral displacement margin — must be
-    /// definitely transverse, except along the line of two planes, which is
-    /// certified by incidence alone. A shared row's contact reading
-    /// (`row_contact`) escalates under it too.
+    /// definitely transverse. A shared row's contact reading (`row_contact`)
+    /// escalates under it too.
     Transversality,
     /// Intersection, rung 3: the uniqueness tube's lower bound on the
     /// crossing angle over its box chain, its certified clearance from
@@ -2879,8 +2878,9 @@ pub struct Certificate<T: Real> {
     carrier_off: Option<[(SurfaceKey, crate::OffBy); 2]>,
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where C2's limbs certify the edge (an
-    /// `Intersection` with no shared row), or an edge stated as a line of a
-    /// chart is a piece of a section they certified: `None` on every other.
+    /// `Intersection` with no shared row, or a line in two planes), or an
+    /// edge stated as a line of a chart is a piece of a section they
+    /// certified: `None` on every other.
     locus: Option<LocusCertificate<T>>,
     /// How the edge's two surfaces meet along it, with the support that
     /// was read over ([`crate::contact_certificate`]), where a reading of
@@ -2941,10 +2941,10 @@ impl<'a, T: Real> Proofs<'a, T> {
 impl<T: Real> Certificate<T> {
     /// The locus part of the certificate with the support it was
     /// proved over ([`LocusCertificate`]), of an `Intersection` with no
-    /// shared row: the edge's
-    /// own curve, and a span that holds the edge's interval. A door that
-    /// keeps an edge's curve and surfaces hands the edge's certificate to
-    /// [`EdgeCurve::attach`] ([`Kept::of_edge`]), whose check 6 reads it.
+    /// shared row or of a line in two planes: the edge's own curve, and a
+    /// span that holds the edge's interval. A door that keeps an edge's curve
+    /// and surfaces hands the edge's certificate to [`EdgeCurve::attach`]
+    /// ([`Kept::of_edge`]), whose check 6 reads it.
     #[must_use]
     pub fn locus(&self) -> Option<&LocusCertificate<T>> {
         self.locus.as_ref()
@@ -2961,8 +2961,9 @@ impl<T: Real> Certificate<T> {
     /// **How far the carrier lies from `surface`**, one of an
     /// `Intersection`'s pair, over the whole edge, as the limb that decided
     /// it read it ([`crate::OffBy`]). `None` for a surface that is not the
-    /// pair's, on every other description, and under a shared row, whose
-    /// images' envelopes are computed at the body's scalar.
+    /// pair's, on every other description, and under a shared row that is no
+    /// line in two planes, whose images' envelopes are computed at the
+    /// body's scalar.
     ///
     /// The keys are of the body that the edge was certified in: a
     /// certificate handed to another body names nothing there until its
@@ -8332,10 +8333,16 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
     }
 
-    // ---- A line in two planes: each image the edge stores, against its own
-    // plane and the carrier. ----
-    if let (Resolved::PlanesLine { surfs, .. }, Some((_, row))) =
-        (&resolved, canonical.shared_row())
+    // ---- A line stated in two planes: each image, against its own plane and
+    // the carrier. One that the door draws is the carrier's own foot, which
+    // stands off it by the height that check 4 reads. ----
+    if let (
+        Resolved::PlanesLine {
+            surfs,
+            line: PlanesLine::Stated,
+        },
+        Some((_, row)),
+    ) = (&resolved, canonical.shared_row())
     {
         for ((key, plane), image) in surfs.iter().zip(row.images()) {
             for t in [t0, t1] {

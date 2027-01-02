@@ -2751,6 +2751,25 @@ pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::
             crate::pcurves::seam_face(body, h, surface, existing.as_ref(), band)
                 .ok_or(undescribed(crate::EdgeDescribeFailure::Unplaced))
         };
+        if geom::Surface::are_planes([surf_self, surf_other])
+            && let Some(line) = crate::describe::row_where_faces_run_on(
+                body,
+                edge,
+                [(s_self, surf_self), (s_other, surf_other)],
+                (carrier, interval),
+                band,
+            )
+        {
+            let carrier = carrier.kind();
+            pass.restate_edge(
+                crate::policy_lane::KernelSite::SectionIntersection,
+                edge,
+                line,
+                tol,
+            )
+            .map_err(|e| of_attachment(edge, carrier, e))?;
+            continue;
+        }
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
         match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {

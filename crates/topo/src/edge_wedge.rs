@@ -363,8 +363,9 @@ pub fn edge_faces_run_on<T: crate::props::AtRestPolicy>(
 /// **Whether an edge's two surfaces touch along it**: it states a tangency
 /// (`TangentIntersection`), or a shared row, which states nothing of how its
 /// walls meet, and its whole wedge reads smooth. `false` for a row whose
-/// class is undecided: a reader that takes the edge for tangent has a
-/// tangency of its own to certify.
+/// class is undecided, and for a line in two planes, which touch along no
+/// one curve: a reader that takes the edge for tangent has a tangency of its
+/// own to certify.
 pub(crate) fn states_or_reads_tangent<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -378,8 +379,13 @@ pub(crate) fn states_or_reads_tangent<T: crate::props::AtRestPolicy>(
         curve.description(),
         EdgeDescription::TangentIntersection { .. }
     );
+    let in_two_planes = || {
+        let walls = crate::edge_faces(body, edge);
+        geom::Surface::are_planes(walls.map(|f| body.proven_face(f).expect_described()))
+    };
     stated
         || curve.description().shared_row().is_some()
+            && !in_two_planes()
             && matches!(
                 edge_wedge_fold_class(body, edge, band),
                 Some(WedgeClass::Seam { .. } | WedgeClass::End { .. })

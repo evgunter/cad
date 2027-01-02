@@ -1471,30 +1471,6 @@ where
     Ok((turn, swept))
 }
 
-/// What is asked first of an edge between two walls ([`rest_by_wedge`]).
-#[derive(Clone, Copy)]
-enum AskedFirst {
-    /// Whether it is a row of both charts that the walls run on from.
-    Row,
-    /// Whether the walls cross: they are two planes, whose line their pair
-    /// names ([`geom_brep::analytic_shared_row`]).
-    Crossing,
-}
-
-impl AskedFirst {
-    fn of<T: Decide + topo::AtRestPolicy>(body: &Body<T>, edge: EdgeKey) -> Self {
-        let walls = topo::edge_faces(body, edge).map(|face| {
-            body.get_surface(face_surface_key(body, face))
-                .unwrap_or_else(|_| unreachable!("{edge:?}'s walls carry their surfaces"))
-        });
-        if geom::Surface::are_planes(walls) {
-            Self::Crossing
-        } else {
-            Self::Row
-        }
-    }
-}
-
 /// **An edge described where it rests**, once both its faces exist
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
 /// sweep verbs store a join, rim or hinge by.
@@ -1502,9 +1478,7 @@ impl AskedFirst {
 /// Where the faces run on to opposite sides of the edge
 /// ([`topo::edge_faces_run_on`]), an edge that is a row of both walls'
 /// charts is stated as that row ([`rest_shared_row`]), and how the walls
-/// meet is not asked. Two planes that cross name their line by their pair,
-/// so they are asked first whether they do, and their edge is the row where
-/// that is undecided. Where the faces are not read to run on, they may
+/// meet is not asked. Where the faces are not read to run on, they may
 /// stand over each other, and how they meet is all that holds them apart, so
 /// it is decided before a row is stated.
 ///
@@ -1523,10 +1497,6 @@ impl AskedFirst {
 ///
 /// On a kernel bug: an edge this sweep minted with a certified carrier
 /// whose wedge cannot be read, or as [`store_demanded`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: where the row states two planes' edge, its undecided class decides nothing"
-)]
 pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1534,39 +1504,19 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let row_where_they_run_on = |body: &mut Body<T>| {
-        Ok::<_, E>(
-            topo::edge_faces_run_on(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
-        )
-    };
-    let demanded = |body: &Body<T>| {
-        topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+    if topo::edge_faces_run_on(body, edge, band) && rest_shared_row(body, edge, band, tol)? {
+        return Ok(());
+    }
+    let demanded = topo::edge_wedge_description(body, edge, band)
+        .unwrap_or_else(|| {
             unreachable!(
                 "{edge:?} was minted by this sweep with a certified carrier between two walls"
             )
         })
-    };
-    let demanded = match AskedFirst::of(body, edge) {
-        AskedFirst::Row => {
-            if row_where_they_run_on(body)? {
-                return Ok(());
-            }
-            let demanded = demanded(body).map_err(refuse)?;
-            if rest_shared_row(body, edge, band, tol)? {
-                return Ok(());
-            }
-            demanded
-        }
-        AskedFirst::Crossing => {
-            let demanded = geom_core::k_stats::sealed(|| demanded(body));
-            let row = demanded.look().is_err() && row_where_they_run_on(body)?;
-            let demanded = demanded.splice_where(|_| !row);
-            if row {
-                return Ok(());
-            }
-            demanded.map_err(refuse)?
-        }
-    };
+        .map_err(refuse)?;
+    if rest_shared_row(body, edge, band, tol)? {
+        return Ok(());
+    }
     store_demanded(body, edge, demanded, tol)?;
     Ok(())
 }

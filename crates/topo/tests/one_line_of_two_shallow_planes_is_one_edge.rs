@@ -44,7 +44,7 @@ fn turn(k: u8) -> RigidMotion<f64> {
     let f = f64::from(k);
     RigidMotion::turned(
         Point3::new(0.0, 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(
+        UnitVec3::along(Vec3::new(
             (f * 1.7).sin(),
             (f * 0.9).cos(),
             0.4 + (f * 2.3).sin(),

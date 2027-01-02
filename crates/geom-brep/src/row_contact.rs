@@ -55,13 +55,10 @@ pub enum RowContact {
 /// is that edge's finding. Neither asks how the two walls meet along the
 /// row.
 ///
-/// **Which edges are stated so.** Between two walls that are not both
-/// planes, every edge that is such a row: the two surfaces may meet in
-/// several curves, or in a strip where they part by less than ε, and the row
-/// says which curve it is with no angle read. Two planes that cross do so in
-/// one line, which the pair names, so their edge is the pair's
-/// `Intersection`, and is stated as the row where the angle does not tell
-/// that they cross. [`geom::Surface::are_planes`] tells the two apart.
+/// **Which edges are stated so.** Every edge that is such a row: the two
+/// surfaces may meet in several curves, or in a strip where they part by less
+/// than ε, as two planes do that barely lean apart, and the row says which
+/// curve it is with no angle read.
 pub fn analytic_shared_row<T: Decide>(
     pair: crate::SurfacePair,
     walls: [(SurfaceKey, &Surface<T>); 2],
@@ -85,9 +82,10 @@ pub fn analytic_shared_row<T: Decide>(
 ///
 /// Where the two walls are read to hold no such row now, an offset cap
 /// cutting a cone off its axis or a wall that has become a spline, the edge
-/// is the pair's curve through its middle. No finding is lost there: that
-/// curve's certificate asks that it lies on both walls, as the row's does,
-/// and also that they cross. A description that is no shared row, and a row
+/// is the pair's curve through its middle, which the certificate takes as a
+/// request for the row where that is a line in two planes. No finding is lost
+/// there: that curve's certificate asks that it lies on both walls, as the
+/// row's does, and also that they cross. A description that is no shared row, and a row
 /// of two spline walls, come back as they are.
 #[must_use]
 pub fn row_on_its_walls<T: Decide>(
@@ -121,13 +119,21 @@ pub fn row_on_its_walls<T: Decide>(
 /// The two walls' images of `carrier` over `(t0, t1)` where each is a row
 /// of its wall's analytic chart, clear of the chart's singular points:
 /// [`analytic_shared_row`]'s pick for a reader that holds the two surfaces
-/// and no key of theirs.
+/// and no key of theirs. Of a line in two planes they are its feet
+/// (`pcurve_cache::line_on_plane`), and how far it stands off either is the
+/// certificate's to read.
 pub fn analytic_row_images<T: Decide>(
     [wa, wb]: [&Surface<T>; 2],
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> Option<[Pcurve<T>; 2]> {
+    if let (Some(a), Some(b)) = (
+        crate::pcurve_cache::line_on_plane(carrier, wa),
+        crate::pcurve_cache::line_on_plane(carrier, wb),
+    ) {
+        return Some([a, b]);
+    }
     let image = |wall: &Surface<T>| {
         crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()
     };
