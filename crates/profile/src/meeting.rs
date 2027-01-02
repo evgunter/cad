@@ -88,7 +88,7 @@ impl PairUnread {
 /// lowering, by the kind the segment was classified as, with what the segment's checks
 /// showed of its own ends ([`crate::seg::Landed`]). A full turn has no
 /// ends, its vertex joining the carrier to itself.
-fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+pub(crate) fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     let (a, b) = (seg.a, seg.b);
     let (span, whole) = match &seg.kind {
         // `Gate::VertexSeparation` decided the chord a length, so it has a

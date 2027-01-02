@@ -2048,7 +2048,7 @@ impl<T: StoresFoot> Profile<T> {
         self.validate_with(
             tol,
             &mut CanonGuide::Recording(Vec::new()),
-            Consistency::Decide,
+            r1_consistency(),
         )
     }
 
@@ -2067,7 +2067,7 @@ impl<T: StoresFoot> Profile<T> {
         &self,
         tol: Tol,
     ) -> Result<(ValidatedProfile<T>, CanonicalStructure), ProfileError> {
-        recording_loops(self.plane, &self.loops, tol, Consistency::Decide)
+        recording_loops(self.plane, &self.loops, tol, r1_consistency())
     }
 
     /// **Guided validation** of a table:
@@ -2094,7 +2094,7 @@ impl<T: StoresFoot> Profile<T> {
         self.validate_with(
             tol,
             &mut CanonGuide::Guided(structure.clone()),
-            Consistency::Decide,
+            r1_consistency(),
         )
     }
 
@@ -4411,4 +4411,9 @@ mod point_in_loop_rows {
         assert!(answered > 500, "{answered}");
         assert_eq!((wrong, parted, split), (0, 0, 0), "{shown:?}");
     }
+}
+
+/// The review's switch: a table's loops taken as a construction's, over the box and at a member.
+fn r1_consistency() -> Consistency {
+    if std::env::var_os("R1_BYCON").is_some() { Consistency::ByConstruction } else { Consistency::Decide }
 }

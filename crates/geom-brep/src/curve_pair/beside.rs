@@ -268,7 +268,11 @@ fn parted_by_lines<T: geom::StoresFoot>(
             let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
                 return false;
             };
-            far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| apart(&far, &near_a))
+            {
+                let mode = super::plane::r1::mode();
+                (mode == 11 || mode == 12 || far_a.is_none_or(|far| apart(&far, b)))
+                    && (mode == 10 || mode == 12 || far_b.is_none_or(|far| apart(&far, &near_a)))
+            }
         }
         [(x, y), (z, w)] if x != z && y != w => {
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));

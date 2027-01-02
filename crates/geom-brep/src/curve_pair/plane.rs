@@ -653,17 +653,27 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             parted((a, b), &self.vertices) || parted((b, a), &vertices)
         };
         let why = "a member shown apart has no meeting, and its box is asked of the carriers";
-        let spans_first = !self.vertices.is_empty()
-            && spans_are_cheaper::<T>(a.carrier().kind(), b.carrier().kind())
-            && shown_two_curves((a, b), band);
+        let mode = r1::mode();
+        let spans_first = mode != 1
+            && (mode == 3 || !self.vertices.is_empty())
+            && (mode == 5
+                || mode == 6 && [a, b].iter().any(|s| s.carrier().kind() == CurveKind::Ellipse)
+                || mode == 7 && matches!(T::WITNESS, geom_core::Witness::Exact)
+                || spans_are_cheaper::<T>(a.carrier().kind(), b.carrier().kind()))
+            && (mode == 4 || shown_two_curves((a, b), band));
+        r1::tell(u8::from(spans_first));
         if spans_first && read_first(why, true, parted) {
+            r1::tell(2);
             return Ok(Meetings {
                 shared: None,
-                points: super::at_vertices((a, b), &self.vertices, band),
+                points: super::at_vertices((a, b), &self.vertices[..if mode == 9 { 1 } else { self.vertices.len() }], band),
                 beside: Box::default(),
                 undecided: None,
                 took_in: Box::default(),
             });
+        }
+        if mode == 2 {
+            return Err(MeetFault::Desync.into());
         }
         let read = geom_core::k_stats::sealed(|| {
             super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
@@ -694,7 +704,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 })
         };
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
-        if spans_first || !(open && read_first(why, true, || other_way() || parted())) {
+        if spans_first && mode != 8 || !(open && read_first(why, true, || other_way() || parted())) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
@@ -892,3 +902,29 @@ impl<T: Decide> Chart<T> {
 
 #[cfg(test)]
 mod chart_rows;
+
+/// The review's switch: 0 as the PR has it, 1 the order off, 2 the spans alone; and mutants: 3
+/// no shared end asked for, 4 two curves not asked for, 5 neither scalar nor kind, 6 no
+/// scalar, 7 no kind, 8 the spans asked twice, 9 one vertex told of two, 10 the second leg's
+/// rest not read, 11 the first's, 12 neither.
+#[doc(hidden)]
+pub mod r1 {
+    use core::cell::Cell;
+    thread_local! {
+        static MODE: Cell<u8> = Cell::new(std::env::var("R1_MODE").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
+        static TOLD: Cell<u8> = const { Cell::new(0) };
+    }
+    pub fn set(mode: u8) {
+        MODE.set(mode);
+    }
+    pub(crate) fn mode() -> u8 {
+        MODE.get()
+    }
+    pub(crate) fn tell(what: u8) {
+        TOLD.set(what);
+    }
+    /// 0 the spans were not asked first, 1 they were and did not part, 2 they did.
+    pub fn told() -> u8 {
+        TOLD.get()
+    }
+}
