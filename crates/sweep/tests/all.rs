@@ -2221,6 +2221,8 @@ mod walls_of_one_solid_that_cross;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs"]
+mod a_bodys_own_wall_is_read_at_both_ends_of_a_touch;
 #[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
 mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_plane_a_loft_only_touches.rs"]
@@ -2235,3 +2237,9 @@ mod an_elbow_unites_with_what_is_cut_from_it;
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
+
+#[path = "ops_beside_a_blocks_own_seat.rs"]
+mod ops_beside_a_blocks_own_seat;
+
+#[path = "a_table_of_wedges_on_one_line.rs"]
+mod a_table_of_wedges_on_one_line;

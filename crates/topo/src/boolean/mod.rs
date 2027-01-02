@@ -9982,18 +9982,26 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         .collect();
     let joined: Vec<_> = vv.iter().map(|c| (c.record.a, c.record.b)).collect();
     let pair_stars = sectors::PairStars::of([(&a, &tips[0]), (&b, &tips[1])], &joined, band)?;
+    // Each vertex's sectors, cut where the other's faces turn their side
+    // along them ([`sectors::PairStars::sectors`]).
+    let pair_sectors = joined
+        .iter()
+        .map(|&pair| {
+            pair_stars.sectors(
+                [&a, &b],
+                pair,
+                |fa, fb| declared.verified_one_carrier(Operand::A, fa, Operand::B, fb),
+                |own, f, other| declared.beside_rim(own, f, own.other(), other),
+                band,
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let beside = sectors_beside(&vv, &pair_sectors);
+    let operands = [a_operand, b_operand];
     let mut classified = Vec::with_capacity(vv.len());
     let mut line_touches = Vec::new();
     for (i, c) in vv.iter().map(|c| c.record).enumerate() {
-        // Each vertex's sectors, cut where the other's faces turn their
-        // side along them ([`sectors::PairStars::sectors`]).
-        let [a_sectors, b_sectors] = pair_stars.sectors(
-            [&a, &b],
-            (c.a, c.b),
-            |fa, fb| declared.verified_one_carrier(Operand::A, fa, Operand::B, fb),
-            |own, f, other| declared.beside_rim(own, f, own.other(), other),
-            band,
-        )?;
+        let [a_sectors, b_sectors] = pair_sectors[i].clone();
         // A touching vertex whose partner runs along the face, which
         // refuses should the pair read a sector pair on one plane.
         let mut along = None;
@@ -10094,6 +10102,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             band,
             &recl::Reversed::default(),
             held_faces(&touches, c),
+            recl::Beside::of(operands, &beside[i]),
             &mut touched,
             &tips,
         )?;
@@ -10249,6 +10258,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             band,
             &reversed,
             held_faces(&touches, vv[i].record),
+            recl::Beside::of(operands, &beside[i]),
             &mut retouched,
             &tips,
         )?;
@@ -10462,7 +10472,9 @@ fn riding_edges<T: Decide>([a, b]: [&Body<T>; 2], settled: &[SettledPair]) -> Ve
 /// its edge does not end at the pair's vertex;
 /// [`BooleanError::ClassificationInvariant`] where a touch is read at
 /// other than its two ends: an end with no vertex record is a bound D1
-/// never infers.
+/// never infers. Both ends read the material that each solid has about the
+/// line, whichever of its vertices at the point hold it
+/// ([`recl::EdgeEdge::touch`]).
 fn touch_rows<T: Real>(
     a: &Body<T>,
     b: &Body<T>,
@@ -10523,6 +10535,33 @@ fn held_faces<T: Real>(
             partner,
         })
     })
+}
+
+/// **Each vertex pair's sectors of the two operands' other vertices at its
+/// point**, A's then B's: those that the other operand's vertex of the pair
+/// pairs with too ([`recl::EdgeEdge::touch`]).
+fn sectors_beside<'s, T: geom_core::Real>(
+    vv: &[KindRow<'_, VvContact>],
+    sectors: &'s [[Vec<sectors::BoolSector<T>>; 2]],
+) -> Vec<[Vec<&'s [sectors::BoolSector<T>]>; 2]> {
+    // The pairs of each vertex, by the operand it is of.
+    let mut pairs: [std::collections::BTreeMap<VertexKey, Vec<usize>>; 2] = Default::default();
+    for (i, c) in vv.iter().map(|c| c.record).enumerate() {
+        for (of, v) in pairs.iter_mut().zip([c.a, c.b]) {
+            of.entry(v).or_default().push(i);
+        }
+    }
+    vv.iter()
+        .map(|c| c.record)
+        .enumerate()
+        .map(|(i, c)| {
+            let beside = |slot: usize, partner: &[usize]| {
+                let others = partner.iter().filter(|&&o| o != i);
+                others.map(|&o| &sectors[o][slot][..]).collect()
+            };
+            [beside(0, &pairs[1][&c.b]), beside(1, &pairs[0][&c.a])]
+        })
+        .collect()
 }
 
 /// A vertex that touches a face and pairs ([`vtxfac::cone_classes`]).

@@ -14,3 +14,5 @@ An orchestrator holds the track. What stands today:
   - `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`. The cause of each scene is traced before anything is built. Tier: single, full, letter M.
 - **`two-boxes-certify-over-a-member-whose-enters-read-has-another-sign` stays behind the P0**, whose change to the same readings its seeds are to be run on.
 - `a-run-between-two-vertices-at-one-point-is-refused` may have no pose left since BORDERS' PR 12180; it is measured again when it opens.
+
+- 2027-01-02 — **From CLEAVETAIL, a crossing on this program's ground** (PR 11429, `cleavetail/touch-own-wall`): a touch is read by all of each solid at its point, so `a ∪ b` of the wedge through the corner in `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it` builds, and `b ∪ a` ends at the join's `NotSameFace` with the two that already did. The row and its test say so. The join is not touched.

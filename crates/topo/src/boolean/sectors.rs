@@ -2613,6 +2613,21 @@ fn within_side<T: Decide>(
         .map_err(|why| BooleanError::with_read(why, Some(read)))
 }
 
+/// **Whether the sector `s` holds the ray `dir` strictly inside it**, `dir` a
+/// direction in its face's plane: past each of its bounds, and one that `dir`
+/// is decided short of answers whatever the other reads.
+pub(super) fn face_holds_ray<T: Decide>(
+    s: &BoolSector<T>,
+    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let past = |which| {
+        let ray = (dir, Some(reach.lever()));
+        Ok(within_side(s, which, ray, DeclarationRead::Moot, band)? == Sign::Positive)
+    };
+    every_holds([&|| past(Which::Start), &|| past(Which::End)])
+}
+
 /// **Which rays of `line` lie within every one of `sectors`**:
 /// `(+line, −line)`, each `true` where [`within`] holds it in all.
 ///
@@ -3832,7 +3847,7 @@ fn crescent<T: Decide>(
 /// where none decides against; and one whose standing aborts (a kernel
 /// fault) ends the reading at once, read past by nothing. Each reading
 /// is read only where none before it answered.
-fn every_holds<const N: usize>(
+pub(super) fn every_holds<const N: usize>(
     readings: [&dyn Fn() -> Result<bool, BooleanError>; N],
 ) -> Result<bool, BooleanError> {
     // any-climb: pin — a_conjunction_answers_past_a_margin_and_never_past_a_fault
@@ -3849,8 +3864,8 @@ fn every_holds<const N: usize>(
 /// **Whether any one of a disjunction's readings holds**, as a ladder
 /// over them ([`climb`], [`Answering::Any`]): [`every_holds`]'s dual,
 /// a reading that holds answering `true`.
-fn any_holds<const N: usize>(
-    readings: [&dyn Fn() -> Result<bool, BooleanError>; N],
+pub(super) fn any_holds<R: Fn() -> Result<bool, BooleanError>>(
+    readings: impl IntoIterator<Item = R>,
 ) -> Result<bool, BooleanError> {
     // any-climb: pin — a_conjunction_answers_past_a_margin_and_never_past_a_fault
     let climbed = climb(Answering::Any, readings, |read| {

@@ -1013,7 +1013,7 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
 /// flankers' arm `arm`: the membership tie on a curved flank (the
 /// review's probe, undeclared).
 fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
-    use super::super::recl::{Wedge, resolve_edge_edge};
+    use super::super::recl::{Wedge, alone, resolve_edge_edge};
     use super::super::sectors::BoolSector;
     let tol = Tol::witness();
     let o = Point3::new(0.0, 0.0, 0.0);
@@ -1077,6 +1077,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
         band(),
         [None, None],
         [&[], &[]],
+        alone([&ca, &cb]),
         Wedge::at_bound(&sa, 0),
         Wedge::at_bound(&sb, 0),
         None,
@@ -1494,7 +1495,7 @@ fn planar_flank_membership(against: bool, rest: bool) -> Result<(), BooleanError
 
 /// [`planar_flank_membership`] at the flankers' arm `arm`.
 fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(), BooleanError> {
-    use super::super::recl::{Wedge, resolve_edge_edge};
+    use super::super::recl::{Wedge, alone, resolve_edge_edge};
     use super::super::sectors::BoolSector;
     let tol = Tol::witness();
     let o = Point3::new(0.0, 0.0, 0.0);
@@ -1564,6 +1565,7 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
         band(),
         [None, None],
         [&[], &[]],
+        alone([&pa.body, &pb.body]),
         Wedge::at_bound(&sa, 0),
         Wedge::at_bound(&sb, 0),
         None,
