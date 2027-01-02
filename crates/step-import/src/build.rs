@@ -50,8 +50,7 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::section_domain::{
-    Standing, Width, clears_its_cuts, read_past_an_edge, read_widening, reads_the_domain,
-    seed_shares,
+    Standing, clears_its_cuts, read_past_an_edge, read_widening, reads_the_domain, seed_shares,
 };
 use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
@@ -1096,19 +1095,15 @@ fn read_section(
             };
             near((&spec.carrier, about), 1.0)
         };
-        read_widening(&seed_shares(), from, |place, got| match got {
+        read_widening(&seed_shares(), from, |got| match got {
             Ok(Err(verdict)) if verdict.march_in_band() => Standing::PassedOver,
-            // What a second march refuses can be of where it began too.
-            Ok(Err(_)) | Err(_) if place != Width::First => Standing::PassedOver,
             Ok(_) | Err(_) => Standing::Answers,
         })
     } else {
         read_past_an_edge(
             |wide| near(seed, wide),
-            |width, got| match got {
-                Err(source) if width != Width::First || reads_the_domain(source) => {
-                    Standing::PassedOver
-                }
+            |got| match got {
+                Err(source) if reads_the_domain(source) => Standing::PassedOver,
                 Ok(_) | Err(_) => Standing::Answers,
             },
         )
@@ -1868,7 +1863,7 @@ fn served_pair(
     };
     let section = read_past_an_edge(
         |wide| over(wide, file.band()),
-        |_, got| got.as_ref().map_or_else(refused, |_| Standing::Answers),
+        |got| got.as_ref().map_or_else(refused, |_| Standing::Answers),
     );
     let at_file = match classified(section, true)? {
         geom_brep::SectionRead::Built(section) => section,
@@ -1900,7 +1895,7 @@ fn served_pair(
             };
             (section, carried)
         },
-        |width, (section, carried)| match (section, carried) {
+        |(section, carried)| match (section, carried) {
             (Err(e), _) => refused(e),
             (Ok(_), Some((Ok(carried), Some(at)))) => {
                 let component = carried.components()[*at].carrier().curve();
@@ -1909,10 +1904,10 @@ fn served_pair(
                     false => Standing::Answers,
                 }
             }
-            // A branch that does not certify can fail past the edge.
+            // A branch that does not certify can fail past the edge, where two
+            // walls run on toward a tangency.
             (Ok(_), Some((Err(_), _))) => Standing::PassedOver,
-            (Ok(_), _) if width == Width::First => Standing::Answers,
-            (Ok(_), _) => Standing::PassedOver,
+            (Ok(_), _) => Standing::Answers,
         },
     );
     let (geom_brep::SectionRead::Built(_), Some((carried, on_it))) =
@@ -2133,8 +2128,9 @@ fn running_beside(
 }
 
 /// Whether `component` is a branch its domain cuts too close to the printed
-/// edge ([`clears_its_cuts`]), which an end with no foot on it is. A loop is
-/// cut nowhere, and a closed form is no fit.
+/// edge ([`clears_its_cuts`]). A loop is cut nowhere, and a closed form is no
+/// fit. An end with no foot on it is off the branch and beside no cut: what
+/// holds the edge to the branch ([`on_description`]) refuses it.
 fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
     let Curve3::Nurbs(branch) = component else {
         return false;
@@ -2142,7 +2138,7 @@ fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool 
     let foot = |t| spline_param(branch, spec.carrier.eval(t), file.band());
     match (foot(spec.t0), foot(spec.t1)) {
         (Ok(Some(from)), Ok(Some(to))) => !clears_its_cuts(branch, (from, to)),
-        _ => true,
+        _ => false,
     }
 }
 

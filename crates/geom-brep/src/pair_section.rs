@@ -3858,6 +3858,8 @@ fn march_over_the_ball(
     };
     // A branch a reading here refuses is read again on shorter spans, and
     // the refusal stands once it has none left to halve (`ssi::refine`).
+    // It is marched over the ball that the section was listed over, whose sphere
+    // is where its listed cut ends stand.
     loop {
         let carried: Vec<_> = out.iter().map(carry).collect();
         let refused = |k: usize| matches!(&carried[k], Err(e) if e.spans_may_answer());

@@ -157,18 +157,6 @@ pub fn reads_the_domain(source: &Indeterminate) -> bool {
     .any(|read| source.predicate == read.erased())
 }
 
-/// Which of a ladder's balls a reading is of ([`read_widening`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Width {
-    /// The first.
-    First,
-    /// A later one, read because none before it answered or its answer is cut
-    /// beside what is asked for ([`Standing::Cut`]).
-    Later,
-    /// The edge's own, read last ([`read_past_an_edge`]).
-    Own,
-}
-
 /// What a caller makes of one ball's reading ([`read_widening`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
@@ -184,22 +172,16 @@ pub enum Standing {
 
 /// **The first of `widths` whose reading answers**; where none does, the
 /// widest that is only cut close, and else the first reading (module docs).
-/// What a wider ball may be believed on is the caller's: where the first
-/// ball holds all that is asked for, a wider one's refusal can be of
-/// something past it, and is no answer; where the first is a guess
-/// (`replace_face`'s, of where a moved edge lands), it may be one.
+/// What a reading stands as is the caller's ([`Standing`]).
 pub fn read_widening<T: Real, R>(
     widths: &[T],
     mut read: impl FnMut(T) -> R,
-    standing: impl Fn(Width, &R) -> Standing,
+    standing: impl Fn(&R) -> Standing,
 ) -> R {
-    let mut width = Width::First;
     let mut cut = None;
     let climbed = climb(Answering::First, widths.iter().copied(), |wide| {
         let got = read(wide);
-        let stands = standing(width, &got);
-        width = Width::Later;
-        match stands {
+        match standing(&got) {
             Standing::Answers => Rung::Answers(got),
             Standing::Cut => {
                 cut = Some(got);
@@ -220,17 +202,17 @@ pub fn read_widening<T: Real, R>(
 
 /// **A section near an edge, read past the edge** ([`read_widening`] over
 /// [`widths_past_an_edge`]), and over the edge's own ball where no wider one
-/// answers. That ball holds the edge and least besides, so what refuses a
-/// wider one can lie past the edge: two walls that run toward a tangency
-/// there, whose branch does not certify. The section it cuts at the edge's
-/// end is then the answer there is, and the caller's own checks hold it.
+/// answers: a section can lie in the band along the sphere of each of them, or
+/// its branch fail past the edge in each. The section that the edge's own ball
+/// cuts at the edge's end is then the answer there is, and the caller's own
+/// checks hold it.
 pub fn read_past_an_edge<T: Real, R>(
     mut read: impl FnMut(T) -> R,
-    standing: impl Fn(Width, &R) -> Standing,
+    standing: impl Fn(&R) -> Standing,
 ) -> R {
     let stood = core::cell::Cell::new(false);
-    let got = read_widening(&widths_past_an_edge(), &mut read, |width, got| {
-        let stands = standing(width, got);
+    let got = read_widening(&widths_past_an_edge(), &mut read, |got| {
+        let stands = standing(got);
         stood.set(stood.get() || stands != Standing::PassedOver);
         stands
     });
@@ -238,7 +220,7 @@ pub fn read_past_an_edge<T: Real, R>(
         return got;
     }
     let own = read(T::one());
-    match standing(Width::Own, &own) {
+    match standing(&own) {
         Standing::PassedOver => got,
         Standing::Answers | Standing::Cut => own,
     }
@@ -428,14 +410,7 @@ mod tests {
                 asked.push(wide);
                 wide
             },
-            |width, wide| {
-                let expected = match *wide == 1.0 {
-                    true => Width::First,
-                    false => Width::Later,
-                };
-                assert_eq!(width, expected);
-                stands(*wide)
-            },
+            |wide| stands(*wide),
         );
         (got, asked)
     }
@@ -470,10 +445,7 @@ mod tests {
                 asked.push(wide);
                 wide
             };
-            let got = read_past_an_edge(read, |width, wide| {
-                assert_eq!(width == Width::Own, *wide == 1.0);
-                stands(*wide)
-            });
+            let got = read_past_an_edge(read, |wide| stands(*wide));
             (got, asked)
         };
         assert_eq!(asked(&|_| Answers), (1.25, vec![1.25]));
