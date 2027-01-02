@@ -828,6 +828,9 @@ pub fn route_pose<T: Decide>(
         Err(SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what }) => {
             refused(what)
         }
+        Err(SectionError::ApexPastReach(_)) => {
+            refused("a cone's apex stands farther off than the kernel reads at this tolerance")
+        }
         // The section value's readings of the pose disagree: the pose is
         // not classified, and a gate must not admit what it cannot
         // classify.
@@ -1017,6 +1020,11 @@ pub enum SectionError {
         /// The scalar.
         scalar: &'static str,
     },
+    /// A cone's stored apex stands past the box the run's rounding reach
+    /// reads (the geom-core README, "Stored lengths"), and the section is read
+    /// along its rulings, which a far apex places no better than its own
+    /// rounding: a limit of the kernel.
+    ApexPastReach(crate::session_box::PastReach),
     /// A cap of the kernel's was reached with the section still being
     /// read, and no margin stands in the band: the sweep along a ruled
     /// operand's rulings, or of a torus's turn for the gap to its partner
@@ -1133,6 +1141,8 @@ impl SectionError {
             // until row 2 is typed (`Refusal::Unbuilt`,
             // `work/standing/row-2-is-a-typed-standing-in-code.md`).
             Self::RoutesToGeneralRung { .. } | Self::NoMarch { .. } => Ok(Refusal::Limit),
+            // The run's rounding reach (row 2).
+            Self::ApexPastReach(_) => Ok(Refusal::Limit),
             // The kernel's own cap, which no call hands a factor
             // ([`geom_core::work::Allowed::fixed`]), so it is no
             // [`Refusal::Capped`].
@@ -1241,6 +1251,13 @@ impl SectionError {
                 "the section of a plane and a spline surface is read by marching it, which \
                  the `{scalar}` scalar does not do. Recourse: run the operation at `f64`"
             ),
+            Self::ApexPastReach(past) => {
+                write!(
+                    f,
+                    "a cone's section is not read: {past}. {}",
+                    past.recourse()
+                )
+            }
             Self::Spent(cap) => write!(
                 f,
                 "the section was not read whole: {cap} with the reading unfinished. {}",

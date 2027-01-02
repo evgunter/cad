@@ -160,6 +160,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                     | SectionError::Pinched { .. }
                     | SectionError::Unordered { .. }
                     | SectionError::NoMarch { .. }
+                    | SectionError::ApexPastReach(_)
                     | SectionError::Spent(_)
                     | SectionError::Unaccounted { .. }),
                 ) => unreachable!(

@@ -369,6 +369,8 @@ pub(super) fn sectionless(why: &SectionError) -> CandidateRead {
         SectionError::Spent(_) | SectionError::Unaccounted { .. } => Unread,
         // No arm is built, or none at this scalar.
         SectionError::RoutesToGeneralRung { .. } | SectionError::NoMarch { .. } => Unread,
+        // A cone's apex farther off than its section is read from.
+        SectionError::ApexPastReach(_) => Unread,
         // The section exists, by its pose, and was not built: its curve has
         // no size or no carrier here.
         SectionError::Carrier(_) | SectionError::Size { .. } | SectionError::Spiric(_) => Unread,

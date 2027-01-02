@@ -414,6 +414,22 @@ impl<T: Decide> Carrier<T> {
         (held + self.axis * h, self.cone.radius_at(h))
     }
 
+    /// **The stored apex within the box the run's rounding reach reads** (the
+    /// geom-core README, "Stored lengths"): past it the circle beside the
+    /// region stands no nearer its place than the apex's own rounding. It goes
+    /// with the apex, once a cone is held at a circle of the piece it serves.
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::ApexPastReach`] where it is not shown within.
+    fn within_reach(&self, band: Band) -> Result<(), SectionError> {
+        let apex = geom::StoredExtent::one(geom::StoredPoint::Apex, self.apex, T::zero());
+        match crate::session_box::stored_past_reach(apex, band) {
+            Some(past) => Err(SectionError::ApexPastReach(past)),
+            None => Ok(()),
+        }
+    }
+
     /// The cone as a partner's form, about its circle beside `p`.
     fn form_beside(&self, p: Point3<T>) -> Form<T> {
         let (centre, rho) = self.circle_beside(p);
@@ -680,6 +696,12 @@ impl<T: Decide> ConeRuledPose<T> {
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
         };
+        // The circles a closed form lists are read from no apex's rounding.
+        if circles.is_none() {
+            for cone in [one, two].iter().flatten() {
+                cone.within_reach(band)?;
+            }
+        }
         let stance = match apex.sign {
             Sign::Positive | Sign::Negative => ConeStance::Sheets,
             Sign::Zero => Self::apex_stance(&ruled, region, band)?,
@@ -1993,6 +2015,57 @@ mod wall_rows {
             let off = w.cross(axis).norm();
             assert!(off <= 32.0 * 0.5 * f64::EPSILON * 1e6, "{wall:?}: {off:e}");
         }
+    }
+
+    /// **A cone whose apex is past the run's stored extent is refused by its
+    /// section's sweep**, as a limit naming the apex, and one within it is
+    /// read: an upright cone of radius 1 m at the region, leant on by a rod of
+    /// half its radius through its axis, at the run's ε. A pair on one axis is
+    /// listed in circles whatever the apex's distance.
+    ///
+    /// Mutant, red: `Carrier::within_reach` unasked, or asked of the pair on
+    /// one axis.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn a_cone_past_the_stored_extent_is_refused_by_its_sweep() {
+        use geom_core::ladder::Refusal;
+
+        use crate::session_box::{Kept, STORED_APEX_RECOURSE};
+        use crate::{SectionError, SectionRead};
+
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let bound = band.stored_extent_width().get();
+        let region = ExtentBall::fixture(Point3::origin(), 2.5);
+        let read = |apex: f64, axis: Vec3<f64>| {
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, -apex), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle((1.0 / apex).atan()),
+            ));
+            let rod = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_y()),
+                radius: geom::Radius::fixture(0.5, tol),
+            };
+            crate::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band)
+        };
+        let level = Vec3::unit_x();
+        match read(0.9 * bound, level) {
+            Ok(SectionRead::Built(_)) | Err(SectionError::Escalated(_)) => {}
+            other => panic!("within the extent: {other:?}"),
+        }
+        match read(1.1 * bound, level) {
+            Err(e @ SectionError::ApexPastReach(past)) => {
+                assert_eq!(past.what, Kept::Extent(geom::StoredPoint::Apex));
+                assert_eq!(e.refusal(), Ok(Refusal::Limit));
+                assert!(e.to_string().ends_with(STORED_APEX_RECOURSE), "{e}");
+            }
+            other => panic!("past the extent: {other:?}"),
+        }
+        let coaxial = read(1.1 * bound, Vec3::unit_z());
+        assert!(
+            !matches!(coaxial, Err(SectionError::ApexPastReach(_))),
+            "{coaxial:?}"
+        );
     }
 }
 

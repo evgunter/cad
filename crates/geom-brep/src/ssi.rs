@@ -1616,6 +1616,9 @@ impl SsiError {
                        accounted",
             },
             E::Spent(cap) => Self::SectionSpent(cap),
+            E::ApexPastReach(_) => Self::UnsupportedCertificate {
+                what: "a cone's apex stands farther off than the kernel reads at this tolerance",
+            },
             E::Size { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's section circle is past what the representation \
                        carries",

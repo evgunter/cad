@@ -378,7 +378,7 @@ diagonal is the reach. At the least admitted ε that is the session box
 itself. A carrier held about a point of the piece it serves is asked
 that point alone. A carrier past the scaled box is refused as a limit of
 the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). *Not
-yet*: a cone's apex is not asked (Where a carrier is held, below).
+yet*: a cone's apex is not asked there (Where a carrier is held, below).
 
 ### Re-posing, never charging
 
@@ -691,8 +691,10 @@ only by a reading over a region that reaches it.
 *Not yet*:
 
 - a cone is stored at its apex, which stands far off wherever a wall is
-  nearly parallel to its axis. So no apex is asked its stored extent,
-  and a reading from a far one is outside what "Stored lengths" promises
+  nearly parallel to its axis. So where the session box is asked of a
+  piece, its apex is not asked its stored extent, and a reading from a far
+  one is outside what "Stored lengths" promises. Only a cone's section read
+  along its rulings asks it, and refuses the cone past it
   (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
 - the plane of a split drawn in the editor is held at its point nearest
   the world's origin, which can be outside the box

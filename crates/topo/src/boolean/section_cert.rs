@@ -1722,6 +1722,8 @@ pub(super) fn of_pair_section<T: Decide>(
             | SectionError::Carrier(_)
             | SectionError::Size { .. }
             | SectionError::Spiric(_)
+            // A cone too slender for the run's rounding reach.
+            | SectionError::ApexPastReach(_)
             | SectionError::Unaccounted { .. },
         ) => return Section::Intractable,
         Err(SectionError::NoMarch { scalar }) => return Section::NoLane(scalar),
