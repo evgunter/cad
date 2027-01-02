@@ -2,11 +2,12 @@
 id: a-half-edges-row-proves-again-what-its-edge-proved
 kind: issue
 title: A half-edge's row on a spline wall proves again what its edge's certificate proved
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
 refs: [plane-nurbs-certificate-bound-does-not-refine-with-eps]
+branch: ssi/half-edge-reads-the-edges-proof
 ---
 
 `crates/geom-brep/README.md` C2 says that limbs 1 and 2 on a spline chart are
