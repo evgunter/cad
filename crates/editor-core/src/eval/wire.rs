@@ -8024,7 +8024,7 @@ fn path_refusal<T: crate::mate::SolveScalar>(
                 leg,
                 radius: Told::computed(&radius, Dimension::Length),
                 turned: drawn_clears.then(|| Told::about(&turned, Dimension::Length, 3)),
-                reach: Told::at_least(&least, Dimension::Length),
+                reach: Told::computed(&least, Dimension::Length),
                 source: Arc::new(e),
             }
         }
