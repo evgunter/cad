@@ -2,10 +2,13 @@
 id: equations-are-solved-along-a-path-from-a-witness-with-a-proof
 kind: unit
 title: A system of equations is solved along a straight path from a witness, with a proof that the solution is unique all the way
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: H
+closed: 2027-01-02
+pr: 11573
+branch: sketching/solve-from-a-witness
 ---
 
 DESIGN `[sketches.drawing]` and `[sketches.solve]`; W2, W3, W6 and W7 in
@@ -42,3 +45,10 @@ The spike's seven sketches, as equations, build from their edits of 1%,
 half and three times as the report has them. The triangle stops at its
 wall, and the four-bar figure (sides 50, 30, 50, 30, its angle from 20° to
 −20°) stops at 0°.
+
+## Closed
+
+Built as `geom_core::homotopy`; its module docs hold the argument. Left
+open in rows of their own:
+`a-direction-told-by-its-cosine-is-not-followed-close-to-its-line` and
+`stating-a-system-of-equations-is-slow-and-has-no-bound`.

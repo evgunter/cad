@@ -2,12 +2,12 @@
 id: main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6
 kind: issue
 title: Main red at ε 1e-6: near_tangent_pierce_poses' w60 nt e1 a4 d1e-7 prism ∪ cube fails tier 3′ CensusUndecidable
-status: parked
+status: dispatched
 opened: 2026-11-01
 priority: P1
 cost: M
 branch: splitdoor/pierce-beside-a-touch
-blocked_on: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
+refs: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
