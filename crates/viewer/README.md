@@ -1922,7 +1922,8 @@ decisions are:
   Two that ask the copy to face opposite ways are said to, with the sense
   that would agree where one would, and one press takes it. Where one of the
   two says both, one press keeps it alone. A button is offered only where the
-  draft then lands.
+  draft then lands, and stands above the refusal's words, where it is seen
+  first.
 - **The next pick starts another pair, unless a mate was pressed to be
   picked again.** A click on a mate's name, its kind or its picks makes it
   the one that picks fill. Working the sense or the offset of a mate that

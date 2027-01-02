@@ -18007,6 +18007,23 @@ mod properties_pane_tests {
             .collect()
     }
 
+    /// **The press that answers two mates refused together is read before
+    /// the refusal's words**: drawn above them.
+    ///
+    /// Red where the button is drawn under the words, or not at all.
+    #[test]
+    fn rv_the_offer_stands_above_the_refusal() {
+        let (mut driven, _) = rv_refused_tubes(false);
+        let painted = driven.quiet();
+        let button = Driven::only(&painted, RV_BUTTON);
+        let words = painted
+            .iter()
+            .find(|(run, _)| run.starts_with(crate::pane::create::PENDING))
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("the refusal is said: {painted:?}"));
+        assert!(button.y < words.top(), "{button:?} over {words:?}");
+    }
+
     /// **A mate on a pattern's member comes off as any other does**: by the
     /// offer, which keeps one of two, and by
     /// `remove`, which lets the mate it was refused over land. Red if there
