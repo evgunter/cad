@@ -382,13 +382,13 @@ fn a_text_that_draws_nothing_refuses_by_its_reason() {
     };
     for blank in ["", " ", "\t ", "\n"] {
         assert!(
-            matches!(text(blank), TextFault::Letters(LetterFault::Blank)),
+            matches!(text(blank), TextFault::Letters(why) if *why == LetterFault::Blank),
             "{blank:?}"
         );
     }
     let missing = text("A漢");
     assert!(
-        matches!(&missing, TextFault::Letters(LetterFault::Reader { .. })),
+        matches!(&missing, TextFault::Letters(why) if matches!(**why, LetterFault::Reader { .. })),
         "{missing:?}"
     );
     assert!(missing.to_string().contains('漢'), "{missing}");
@@ -412,8 +412,8 @@ fn a_text_that_draws_nothing_refuses_by_its_reason() {
 #[test]
 fn a_text_written_in_place_is_saved_and_loaded_with_its_names() {
     let text = TextEntry {
-        text: Operand::Text("R2".into()),
-        font: Operand::Font(Font::straight()),
+        text: editor_core::TextDecl::from("R2").into(),
+        font: Font::straight().into(),
         ..entry()
     };
     let doc = ProfileDoc::empty_derived("in-place", tol());
