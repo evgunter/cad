@@ -1580,7 +1580,7 @@ impl<T: Decide> Found<T> {
         let pair = Pair::of(a, b, on_turn);
         let gap = || {
             let middles = geom_core::k_stats::sealed(|| {
-                let one_place = [(a, ta), (b, tb)].into_iter().all(|(span, t)| {
+                let one_place = [(a, pair.ta), (b, pair.tb)].into_iter().all(|(span, t)| {
                     let along = span.speed_sup().get() * geom_core::width(t);
                     pose::spread_held(along, band).is_ok()
                 });

@@ -622,6 +622,37 @@ fn a_shallow_crossing_is_placed_to_the_zero() {
     }
 }
 
+/// **A place is held to the zero where it is handed out**: an arc of a circle
+/// 25 m in radius, its parameters up to 10,000 turns out, across a line. A move
+/// by turns widens a parameter with their count, past the zero before the
+/// hundredth. Red where the spread is read before the move.
+#[test]
+fn a_place_many_turns_out_is_held_to_the_zero() {
+    let i = <Interval as Real>::from_f64;
+    let flat = frame(false);
+    let radius = 25.0;
+    let round = Curve3::Circle(Circle::new(flat, Size::fixture(radius))).fixture_at(Stated(i));
+    let (line, length) = Line::chord(Point3::new(0.0, 7.5, 0.0), Point3::new(50.0, 7.5, 0.0));
+    let line = Curve3::Line(line).fixture_at(Stated(i));
+    let key = SurfaceKey::default();
+    let frame = flat.fixture_at(i);
+    let record = Charted::record(key, &Surface::Plane { frame });
+    for turns in [0.0, 1.0, 10.0, 100.0, 1000.0, 10000.0] {
+        let arc = Span::new(&round, (i(turns * TAU - 1.0), i(turns * TAU + 1.0)));
+        let across = Span::new(&line, (i(0.0), i(length)));
+        let held = InOnePlane::on_record(&record, [(key, arc), (key, across)]).unwrap();
+        let got = held.meet(band());
+        assert!(got.is_ok() || turns > 1.0, "{turns} turns out: {got:?}");
+        for m in got.iter().flat_map(|m| &m.points) {
+            let Hit::On { t, .. } = m.on_a else {
+                panic!("{turns} turns out: {m:?}")
+            };
+            let wide = radius * t.ends().unwrap().width() / Z;
+            assert!(wide <= 1.0, "{turns} turns out: {wide} zeros wide");
+        }
+    }
+}
+
 /// **A root that nothing shows to be where its box is, and whose box reads
 /// past a span's end, is refused and not called no meeting**: two pairs of
 /// ellipses that cross a second time at a shallow angle, past the first's end.
