@@ -82,6 +82,41 @@ fn wall_over(ring: &[(f64, f64)], rows: [(f64, f64); 3], period: f64) -> NurbsSu
     .unwrap()
 }
 
+/// **A wall of revolution on one rational net**: [`barrel`]'s rows, or a
+/// straight wall's (`straight`), turned about the `z` axis from `(1, 0)`.
+/// The unit circle is two quartic arcs over `[0, 1]`, tangent-continuous at
+/// their joint and at the seam: each is the rational quadratic of a half
+/// turn, whose middle weight is nothing, times `1 + 2t(1 − t)`, which leaves
+/// every weight positive.
+///
+/// # Panics
+///
+/// Never: the net is written out.
+#[must_use]
+pub fn round_barrel(straight: bool) -> NurbsSurface<f64> {
+    let ring = [
+        (1.0, 0.0, 1.0),
+        (1.0, 0.5, 1.0),
+        (0.0, 4.0, 1.0 / 3.0),
+        (-1.0, 0.5, 1.0),
+        (-1.0, -0.5, 1.0),
+        (0.0, -4.0, 1.0 / 3.0),
+        (1.0, -0.5, 1.0),
+        (1.0, 0.0, 1.0),
+    ];
+    let rows = if straight { STRAIGHT } else { BARREL };
+    let knots = [vec![0.0; 5], vec![0.5; 3], vec![1.0; 5]].concat();
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 4).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        ring.iter()
+            .flat_map(|&(x, y, _)| rows.map(|(s, z)| Point3::new(s * x, s * y, z)))
+            .collect(),
+        ring.iter().flat_map(|&(.., w)| [w; 3]).collect(),
+    )
+    .unwrap()
+}
+
 /// **[`barrel`] over `[0, period]` with its middle row's `columns` moved**,
 /// each to the `(x, y)` beside it at `z = 1/2`. Column `k` of the 18 reaches
 /// the sixteenths of the period from `k − 2` to `k + 1`, and no rim, so a
@@ -148,7 +183,8 @@ fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
 }
 
 /// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
-/// edge: the wall's own arcs, joined at its knots, and the row it is.
+/// edge: the wall's own arcs, joined at its knots, and the row it is. On a
+/// weighted wall it is the wall's own row ([`iso_rim`]), within one turn.
 pub(crate) fn rim(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
@@ -156,6 +192,9 @@ pub(crate) fn rim(
     (a, b): (f64, f64),
     z: f64,
 ) -> EdgeCurveSpec<f64> {
+    if wall.weights().iter().any(|&w| w != 1.0) {
+        return iso_rim(wall, key, axis, (a, b), z);
+    }
     let mut cuts = vec![a];
     cuts.extend(
         (1..32)
@@ -844,7 +883,8 @@ fn iso_rim(
         .step_by(3)
         .copied()
         .collect();
-    let weights = vec![1.0; control.len()];
+    let weights = wall.weights().iter().skip(row).step_by(3).copied();
+    let weights = weights.collect();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(
             key,
