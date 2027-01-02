@@ -266,14 +266,6 @@ pub(super) fn contraction(
     eta.is_certified().then_some(eta)
 }
 
-/// The Greville abscissae of a cubic's knots.
-pub(super) fn greville(ku: &KnotVector) -> Vec<f64> {
-    let knots = ku.knots();
-    (0..ku.control_count())
-        .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
-        .collect()
-}
-
 /// The spline on `ku` that takes `values` at the `greville` abscissae, along
 /// the whole width of the band: refused where there is none.
 pub(super) fn spline_through(ku: &KnotVector, greville: &[f64], values: &[f64]) -> PatchSpans {
@@ -401,7 +393,7 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Un
         && (0..across).all(|j| weight(j).next() == weight(j).next_back());
 
     let from = net.from;
-    let greville = greville(ku);
+    let greville: Vec<f64> = ku.greville_abscissae().collect();
     let (c, points) = spine_again(band, fit, ku, &greville, closes)?;
     let through = |values: &[f64]| spline_through(ku, &greville, values);
     let track = |channels: Channels, points: Vec<Point3<f64>>| Track {
