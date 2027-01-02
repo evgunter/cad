@@ -32,7 +32,7 @@ use test_utils::fuzz;
 use crate::Segment;
 use crate::meeting::read;
 use crate::plane_differential::stored_apart;
-use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
+use crate::seg::{Consistency, PairRefusal, Seg, SharedEnds, build_seg};
 use crate::validate::Meeting;
 
 type Lane = Sym<Interval>;
@@ -284,6 +284,27 @@ fn a_joint_of_an_ellipse_arc_and_an_arc_cleared_over_a_box_crosses_nowhere_else(
     judged(fuzz::scaled(40), |ellipses| ellipses);
 }
 
+/// How the legs `arc` and `other` from `v`, of the sizes `[size, long]`, are read: the arc
+/// stops at `v` where `stops`, and is the second of the two where `swapped`. `None` where
+/// one is no segment.
+fn joined<T: geom::StoresFoot>(
+    (arc, other): (Leg, Leg),
+    v: Point2<T>,
+    [size, long]: [T; 2],
+    (stops, swapped): (bool, bool),
+    ends: SharedEnds,
+    band: Band,
+) -> Option<Result<Meeting, PairRefusal>> {
+    let arc = arc.seg(v, size, stops, band)?;
+    let other = other.seg(v, long, !stops, band)?;
+    Some(if swapped {
+        read(&other, &arc, &[ends], band)
+    } else {
+        read(&arc, &other, &[ends], band)
+    })
+}
+
+/// **A joint that a box clears is clear at each member, in truth and as `f64` reads it.**
 /// Joints of `draws` drawn, of those that `takes` takes, told whether an ellipse arc
 /// meets another arc. How many of each kind of turn the reader
 /// clears, over a box within the escalation and past it, and how many cross.
@@ -367,20 +388,15 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
         left -= 1;
         let stops = rng.below(2) == 0;
         let swapped = rng.below(2) == 0;
+        let ends = if stops == swapped {
+            SharedEnds::StartToEnd
+        } else {
+            SharedEnds::EndToStart
+        };
         let clear = in_session(|| {
             let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
-            let arc = arc.seg(v, param("size", size, wide), stops, band)?;
-            let other = other.seg(v, param("long", long, wide), !stops, band)?;
-            let ends = if stops == swapped {
-                SharedEnds::StartToEnd
-            } else {
-                SharedEnds::EndToStart
-            };
-            let met = if swapped {
-                read(&other, &arc, &[ends], band)
-            } else {
-                read(&arc, &other, &[ends], band)
-            };
+            let sizes = [param("size", size, wide), param("long", long, wide)];
+            let met = joined((arc, other), v, sizes, (stops, swapped), ends, band)?;
             Some(matches!(met, Ok(Meeting::Clear)))
         });
         let Some(clear) = clear else { continue };
@@ -392,6 +408,23 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
             (-1.0, -1.0),
         ];
         members.extend((0..4).map(|_| (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))));
+        for &(x, y) in members.iter().filter(|_| clear) {
+            let v = Point2::new(0.3 + y * wide, -0.2 + x * wide);
+            let met = joined(
+                (arc, other),
+                v,
+                [size + x * wide, long + y * wide],
+                (stops, swapped),
+                ends,
+                band,
+            );
+            assert!(
+                matches!(met, Some(Ok(Meeting::Clear))),
+                "cleared over a box, and its member ({x}, {y}) reads {met:?}: {arc:?} of {size:e} \
+                 and {other:?} of {long:e} to ±{wide:e} — {}",
+                fuzz::replay()
+            );
+        }
         let past = members
             .into_iter()
             .map(|(x, y)| {

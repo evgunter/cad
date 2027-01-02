@@ -253,7 +253,8 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 /// pair only by proofs that hold at every member of a box. On the way it tries roads
 /// that a wide box leaves open, and goes past them: a leg read whole before the half of
 /// it beside the corner, the carriers before the spans. A subdivision takes what is open
-/// on the record as its cue to split, and no split changes this answer. A pair that
+/// on the record as its cue to split, and no split changes this answer: each member is
+/// read clear too (`boxed_joint_fuzz`). A pair that
 /// meets, or that is refused, keeps what it left open: a member may meet in another way,
 /// and a refusal rests on it.
 #[expect(
