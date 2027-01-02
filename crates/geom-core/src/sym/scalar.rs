@@ -14,7 +14,7 @@
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
 //! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`, `unit_along`,
-//! `cross_of_units`) is a
+//! `cross_of_units`, `meet_of_planes`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -117,6 +117,8 @@ pub(super) enum Posed {
     AxisOffset = 9,
     /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
     SphereOffset = 10,
+    /// [`Real::direction_angle`], over `y` and `x`.
+    DirectionAngle = 11,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
     /// `by`, `apex`, `k` and `slope` (thirteen operands).
     ConeRadialX = 14,
@@ -148,11 +150,14 @@ pub(super) enum Posed {
     /// [`Real::cross_of_units`]'s three entries over `u` and `v` (six
     /// operands): the first's payload, the others the two after it.
     CrossOfUnits = 37,
+    /// [`Real::meet_of_planes`]'s three entries over the normals and the sides
+    /// (twelve operands): the first's payload, the others the two after it.
+    MeetOfPlanes = 40,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 24] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -163,6 +168,7 @@ impl Posed {
         Self::AxisRadialZ,
         Self::AxisOffset,
         Self::SphereOffset,
+        Self::DirectionAngle,
         Self::ConeRadialX,
         Self::ConeRadialY,
         Self::ConeRadialZ,
@@ -175,6 +181,7 @@ impl Posed {
         Self::SlopeCos,
         Self::UnitAlong,
         Self::CrossOfUnits,
+        Self::MeetOfPlanes,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -188,7 +195,7 @@ impl Posed {
     /// How many payloads the reading takes, one an entry.
     const fn entries(self) -> u64 {
         match self {
-            Self::NearestUnit | Self::UnitAlong | Self::CrossOfUnits => 3,
+            Self::NearestUnit | Self::UnitAlong | Self::CrossOfUnits | Self::MeetOfPlanes => 3,
             Self::NearestRotation => 9,
             Self::DifferenceDot
             | Self::HarmonicBelly
@@ -200,6 +207,7 @@ impl Posed {
             | Self::AxisRadialZ
             | Self::AxisOffset
             | Self::SphereOffset
+            | Self::DirectionAngle
             | Self::ConeRadialX
             | Self::ConeRadialY
             | Self::ConeRadialZ
@@ -304,6 +312,10 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::CrossOfUnits, r) => {
                 T::cross_of_units([x[0], x[1], x[2]], [x[3], x[4], x[5]])[r]
             }
+            (Posed::MeetOfPlanes, r) => {
+                let (a, b, c) = dot_of(x);
+                T::meet_of_planes([a, b, c], [x[9], x[10], x[11]])[r]
+            }
             (Posed::NearestRotation, i) => {
                 let (a, b, c) = dot_of(x);
                 T::nearest_rotation([a, b, c])[i / 3][i % 3]
@@ -315,6 +327,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::SphereOffset, _) => {
                 T::sphere_offset([x[0], x[1], x[2]], [x[3], x[4], x[5]], x[6])
             }
+            (Posed::DirectionAngle, _) => x[0].direction_angle(x[1]),
             (Posed::ConeRadialX, _) => cone_foot(x).radial[0],
             (Posed::ConeRadialY, _) => cone_foot(x).radial[1],
             (Posed::ConeRadialZ, _) => cone_foot(x).radial[2],
@@ -696,6 +709,14 @@ impl<T: Real> Sym<T> {
         Self::reading(Posed::HarmonicBelly, plain, &belly_operands(curve, o, n))
     }
 
+    /// [`Real::direction_angle`]: a reading over the angle of the unit
+    /// direction, `atan2(y/ρ, x/ρ)`.
+    pub(super) fn posed_direction_angle(y: Self, x: Self) -> Self {
+        let rho = (x.powi(2) + y.powi(2)).sqrt();
+        let plain = (y / rho).atan2(x / rho);
+        Self::reading(Posed::DirectionAngle, plain, &[y, x])
+    }
+
     /// [`Real::sin_of_a_twelfth`]: a reading over the `Sin` node of
     /// `τ/12`, numbered `T`'s `1/2`; the tier folds a constant angle
     /// itself (`trig_at_rational_pi`, rule H's settle).
@@ -770,6 +791,26 @@ impl<T: Real> Sym<T> {
         let operands = [u[0], u[1], u[2], v[0], v[1], v[2]];
         core::array::from_fn(|r| {
             let payload = Posed::CrossOfUnits as u64 + r as u64;
+            Self::minted(
+                Self::reading_node(payload, plain[r], &operands),
+                value[r],
+                &operands,
+            )
+        })
+    }
+
+    /// [`Real::meet_of_planes`]: three readings over Cramer's rule, all
+    /// numbered by one call.
+    pub(super) fn posed_meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_meet_of_planes(normals, sides);
+        let value = T::meet_of_planes(normals.map(|n| n.map(|x| x.value)), sides.map(|x| x.value));
+        let [a, b, c] = normals;
+        let [d, e, f] = sides;
+        let operands = [
+            a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d, e, f,
+        ];
+        core::array::from_fn(|r| {
+            let payload = Posed::MeetOfPlanes as u64 + r as u64;
             Self::minted(
                 Self::reading_node(payload, plain[r], &operands),
                 value[r],
@@ -1293,6 +1334,24 @@ pub(super) mod readings {
     pub(in crate::sym) fn plain_cross_of_units<T: Real>(x: T, y: T) -> T {
         let [u, v] = units(x, y);
         let [a, b, d] = crate::real::plain_cross(u, v);
+        a + b * c(4.0) + d * c(9.0)
+    }
+
+    /// Three planes square to nothing, and how far each is off.
+    fn planes<T: Real>(x: T, y: T) -> ([[T; 3]; 3], [T; 3]) {
+        let normals = [long(x, y), long(y, x), [y, T::zero() - x, c(3.0)]].map(T::unit_along);
+        (normals, [x, c(0.5), y])
+    }
+
+    pub(in crate::sym) fn read_meet_of_planes<T: Real>(x: T, y: T) -> T {
+        let (normals, sides) = planes(x, y);
+        let [a, b, d] = T::meet_of_planes(normals, sides);
+        a + b * c(4.0) + d * c(9.0)
+    }
+
+    pub(in crate::sym) fn plain_meet_of_planes<T: Real>(x: T, y: T) -> T {
+        let (normals, sides) = planes(x, y);
+        let [a, b, d] = crate::real::plain_meet_of_planes(normals, sides);
         a + b * c(4.0) + d * c(9.0)
     }
 

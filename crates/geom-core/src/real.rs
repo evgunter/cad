@@ -276,6 +276,54 @@ pub(crate) fn plain_cross<T: Real>(u: [T; 3], v: [T; 3]) -> [T; 3] {
     [c.x, c.y, c.z]
 }
 
+/// The point at the distance `sides[i]` along each `normals[i]`, by Cramer's
+/// rule: [`Real::meet_of_planes`] over the reals.
+pub(crate) fn plain_meet_of_planes<T: Real>(normals: [[T; 3]; 3], sides: [T; 3]) -> [T; 3] {
+    let [a, b, c] = normals.map(|[x, y, z]| crate::Vec3::new(x, y, z));
+    let det = a.dot(b.cross(c));
+    let x = (b.cross(c) * sides[0] + c.cross(a) * sides[1] + a.cross(b) * sides[2]) / det;
+    [x.x, x.y, x.z]
+}
+
+/// **[`Real::meet_of_planes`] at `f64`**: from the point of one plane nearest
+/// the origin, one of the two at the narrowest angle, along that plane to the
+/// other two.
+///
+/// Each of those is read against the first: with `w` the sign of their
+/// normals' product, `e = n − w·a` is a short vector where they are near
+/// parallel, and what the plane still asks of the first one's point `s_a·a` is
+/// `s − (n·a)·s_a = (s − w·s_a) + w·s_a·|e|²/2`, the normals being unit. So a
+/// product near 1 is never subtracted from 1, and two planes alike in normal
+/// and side slide the point by their short difference alone.
+fn meet_from_the_narrowest_pair(normals: [[f64; 3]; 3], sides: [f64; 3]) -> [f64; 3] {
+    let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let sines = [(0, 1), (1, 2), (2, 0)].map(|(i, j)| {
+        let m = f64::cross_of_units(normals[i], normals[j]);
+        dot(m, m)
+    });
+    // A pick between forms of one point, and no decision about the planes.
+    let first = if sines[0] <= sines[1] && sines[0] <= sines[2] {
+        0
+    } else if sines[1] <= sines[2] {
+        1
+    } else {
+        2
+    };
+    let [a, b, c] = [0, 1, 2].map(|k| normals[(first + k) % 3]);
+    let [side, of_b, of_c] = [0, 1, 2].map(|k| sides[(first + k) % 3]);
+    let against = |n: [f64; 3], s: f64| {
+        let way = if dot(a, n) < 0.0 { -1.0 } else { 1.0 };
+        let e: [f64; 3] = core::array::from_fn(|i| n[i] - a[i] * way);
+        let from = side * way;
+        (e, (s - from) + from * dot(e, e) * 0.5)
+    };
+    let ((_, to_b), (off_c, to_c)) = (against(b, of_b), against(c, of_c));
+    let (ab, ca) = (f64::cross_of_units(a, b), f64::cross_of_units(c, a));
+    // `c · (a × b)`, and `a` is square to its own cross.
+    let det = dot(off_c, ab);
+    core::array::from_fn(|i| a[i] * side + (ca[i] * to_b + ab[i] * to_c) / det)
+}
+
 /// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
 /// over its length ([`plain_unit_along`]), taken again where that brings
 /// the length nearer one by at least a float's spacing at 1: where `1 + d`
@@ -1186,6 +1234,25 @@ pub trait Real:
     #[must_use]
     fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3];
 
+    /// **The point where three planes meet, posed so it is on all three where
+    /// two are near parallel** ([`UnitVec3::meet`](crate::UnitVec3::meet)):
+    /// the `x` with `normals[i] · x = sides[i]`, the normals unit. By
+    /// Cramer's rule each term is as long as its side and their sum is
+    /// divided by the determinant, so between two near-parallel planes the
+    /// point leaves them by a roundoff over their sine.
+    ///
+    /// At a value scalar the two planes at the narrowest angle are read one
+    /// against the other, by the short vector between their normals. So the
+    /// point is on each plane to some roundoffs of its own distance and of the
+    /// sides. Where the third nearly holds the line of those two, the sine at
+    /// which the line meets it divides them, as it does by Cramer's rule.
+    /// At an enclosure it is Cramer's rule as written, which encloses it. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s own,
+    /// and its derivative or form is the plain formula's. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3];
+
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
     /// that axis, posed so their digits are their own** ([`AxisFoot`]).
@@ -1609,6 +1676,19 @@ pub trait Real:
 
     /// The four-quadrant arctangent of `self` (= y) and `x`, in (−π, π].
     fn atan2(self, x: Self) -> Self;
+
+    /// **[`Self::atan2`] of a direction that has a length**: the angle of
+    /// `(x, y)`, `self = y`, where the caller has decided that the two are
+    /// not both zero.
+    ///
+    /// It is the number `atan2` reads. What it adds is the expression a
+    /// symbolic scalar keeps: `atan2(y/ρ, x/ρ)`, `ρ = √(x² + y²)`, whose
+    /// sine and cosine are the two quotients. **It has no value where both
+    /// are zero**, where the expression divides by zero: a value scalar
+    /// answers poison there, and an enclosure that holds the origin is
+    /// uncertified, as `atan2`'s own is. So a caller that decided wrongly
+    /// gets no angle, and not an identity about one.
+    fn direction_angle(self, x: Self) -> Self;
 
     /// The smaller of two values — a **lattice operation for geometry
     /// values** (bounding-box corners), never control flow. It returns
@@ -2994,7 +3074,7 @@ pub mod bounds_allowlist {
     //! `topo::AtRestPolicy::anchor_place` supplies it. No production site
     //! calls the slide since a cylinder's closed form reads its axis origin
     //! as stored
-    //! (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
+    //! (`work/leafrecord/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
     //!
     //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
     //! an enclosure, anchoring at it whole widens the slid datum by that
@@ -3697,6 +3777,12 @@ impl Real for f64 {
         plain_cross(sum, apart).map(|x| x * 0.5)
     }
 
+    /// From one of the two planes at the narrowest angle, the others read
+    /// against it.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        meet_from_the_narrowest_pair(normals, sides)
+    }
+
     /// The double-double reading where it already holds the belly
     /// ([`crate::exact::harmonic_belly_near`]), else the exact expansions,
     /// each rounded once, and past their range the exact dyadic values
@@ -4033,6 +4119,13 @@ impl Real for f64 {
     }
 
     fn atan2(self, x: Self) -> Self {
+        libm::atan2(self, x)
+    }
+
+    fn direction_angle(self, x: Self) -> Self {
+        if self == 0.0 && x == 0.0 {
+            return f64::NAN;
+        }
         libm::atan2(self, x)
     }
 

@@ -41,39 +41,43 @@ past the escalation of each other are not read. It covers the pairs with an
 ellipse arc, and the switch turns it on for all. Each segment is now lowered to
 its span once, held there, and no longer once for every pair that it is in.
 
-**Measured** with the switch simulated on 5016b6549a and this change, release
-with debug assertions on, one box, ε = 1e-9, µs for the whole pair pass.
+**Measured** with the switch simulated on main at 8a495057fb (PR 11943 in it) and this change, release
+with debug assertions on, one box, ε = 1e-9, µs for the whole pair pass. "Asked" is the reader of the
+pairs that the boxes do not part, with the lowering and the screen in it. Each span is held throughout
+but in the column that says otherwise.
 
-Sixty sides at stored points, **before each span was held**, so these are upper bounds on what
-lands:
+At stored points:
 
-| | `seg` | the reader, no screen | with the screen |
+| | `seg` | the reader, every pair | asked |
 |---|---|---|---|
-| lines, `f64` | 249 | 7,236 | 268 |
-| lines, `Interval` | 867 | 31,433 | 1,142 |
-| lines, `Sym<Interval>` | 6,416 | 331,685 | 12,992 |
-| a star, 68 of whose far pairs have boxes that overlap, `Sym<Interval>` | 9,327 | 311,338 | 20,646 |
-| every other side an arc, `Sym<Interval>` | 19,137 | 1,867,382 | 37,020 |
+| nine lines, `Sym<Interval>` | 172 | 4,557 | 1,736 |
+| sixty lines, `f64` | 290 | 8,476 | 367 |
+| sixty lines, `Interval` | 1,008 | 34,408 | 1,566 |
+| sixty lines, `Sym<Interval>` | 6,315 | 227,009 | 14,378 |
+| a star, 68 of whose far pairs have boxes that overlap, `Sym<Interval>` | 9,469 | 233,548 | 26,713 |
+| every other side an arc, `Sym<Interval>` | 11,436 | 1,845,526 | 31,966 |
 
 Every pair of these had one answer by both readers.
 
-What holding each span takes off, `Sym<Interval>`, sizes known to a millimetre:
+What holding each span takes off, `Sym<Interval>`, sizes known to a millimetre, of the pairs asked:
 
 | | `seg` | lowered for each pair | held |
 |---|---|---|---|
-| sixty lines | 5,158 | 28,156 | 21,121 |
-| the same, turned by 0.4 rad | 5,252 | 39,295 | 20,777 |
-| nine lines | 119 | 3,297 | 2,349 |
-| the same, turned | 120 | 5,020 | 2,524 |
-| a slot, turned | 96 | 1,685 | 1,082 |
-| a D | 17 | 2,689 | 2,566 |
+| sixty lines | 5,334 | 36,075 | 28,767 |
+| the same, turned by 0.4 rad | 5,457 | 52,249 | 31,229 |
+| nine lines | 141 | 4,486 | 3,375 |
+| the same, turned | 142 | 6,805 | 3,718 |
+| a slot, turned | 113 | 2,013 | 1,271 |
+| a D | 24 | 758 | 694 |
 
-So sixty sides are within 1.1 to 2.2 times `seg`'s at stored points, and sixty lines four times it
-over a box. **A smaller sketch is not**: more of its pairs are corners. The review's own run has 24 sides,
-every third an arc, at 4.9 times `seg` at a `Sym` point and 7.7 to 9.6 over a box, and nine lines at 12
-and 19 to 23. All are one day's figures on one machine, taken by scratch probes that are not kept. On
-`editor-core`'s suite, by the lane that measures the switch, without the held spans, a
-guided `validate` at `Sym<Interval>` goes from 0.10 ms to 0.98 at the median and from
-0.8 to 12.7 at the most (460 of them). The suite itself takes 39.2 s for 38.8.
+So sixty sides are within 1.3 to 2.8 times `seg`'s at stored points, and sixty lines some five to six
+times it over a box. **A smaller sketch is not**: more of its pairs are corners. Nine lines are at 10 to 13
+times `seg` at a `Sym` point and at 24 to 26 over a box. All are one day's figures on one machine, by scratch
+probes that are not kept; of three runs the last is tabled, and a ratio moved by up to a third between them.
+
+Before PR 11943 was in, nine lines were at 11 and 19 to 23 on that box, and a D at some 130 times `seg` where
+it is now at 29. Then too, on `editor-core`'s suite, by the lane that measures the switch, without the
+held spans, a guided `validate` at `Sym<Interval>` went from 0.10 ms to 0.98 at the median and from
+0.8 to 12.7 at the most (460 of them), and the suite itself took 39.2 s for 38.8.
 
 A corner is `a-corner-is-read-by-its-carriers-before-its-spans`.

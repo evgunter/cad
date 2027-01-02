@@ -91,6 +91,9 @@
 // `EditError::SectionIdsRefused`, and `StrutId` and `StrutIdFault` for
 // its match's struts; `BoundShapeFault` for
 // `EditError::BoundShape`.
+// `ShellOpen` is what `Node::Shell` and `DocEdit::SetShellOpen` hold, and
+// the kernel's `Opening`, `OpenFaces` and `OpeningMode` are what it is
+// written with.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
 // keeps it across a reshaping (`keep_grid`); `StepHandleRefusal` is
@@ -99,8 +102,8 @@
 pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
-    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
+    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, ShellOpen,
+    SlotValue, StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
     slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
@@ -152,8 +155,8 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
-    RecipeNodeId, ScrewStance, SeatRead, SlotDimension, SlotId, SlotKind, Spell, StationMove,
-    SweepMotion, TubeWindow, extrude_translation, key_covers, straight,
+    RecipeNodeId, ScrewExtent, ScrewStance, SeatRead, SlotDimension, SlotId, SlotKind, Spell,
+    StationMove, SweepMotion, TubeWindow, extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -168,7 +171,6 @@ pub use editor_core::{
 // one spelling of a mention, the speaker a refusal holding bare ids is
 // said by, the nodes a door kept beside a refusal it carries whole, and
 // the full-width id a machine channel prints.
-pub use editor_core::PassedOn;
 pub use editor_core::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
     SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,
@@ -666,6 +668,14 @@ pub use editor_core::{
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
 pub use topo::coincidence;
+// What a claim about a mould answers: whether a body releases, and
+// whether faces have a least draft, each with the evidence it was
+// decided on.
+pub use editor_core::mould::{
+    ClaimedFace, DraftShort, DraftVerdict, LeastDraftRefusal, ReleaseUndercut, ReleaseUnproven,
+    ReleaseVerdict,
+};
+pub use topo::{OpenFaces, Opening, OpeningMode};
 
 // The profile description node type and its document alias, plus the
 // refusal of the door that reads a step's profile edges — matchable

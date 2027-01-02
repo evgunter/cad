@@ -69,7 +69,7 @@ use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
-use pncad::topo::AtRestBody;
+use pncad::topo::{AtRestBody, OpenFaces, Opening, OpeningMode};
 use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
@@ -112,8 +112,9 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame, PullSense,
-    Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame,
+    PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
+    ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -1000,6 +1001,9 @@ pub struct PlaceHere {
     pub body: crate::placement::OffTargetBody,
     /// The one act.
     pub op: SessionOp,
+    /// The rows each of its mates says
+    /// ([`crate::placement::PlacementProposal::wrote`]).
+    pub wrote: Vec<Vec<usize>>,
     /// What it leaves behind, if anything.
     pub leaves: Option<String>,
 }
@@ -2494,6 +2498,19 @@ impl DocSession {
         })
     }
 
+    /// **What a claim about a mould fails on**, as the picture can draw it
+    /// ([`crate::marks::undercut`]): `None` unless `assertion` is one that
+    /// failed in the run the picture is drawn from, by [`Self::witness`]'s
+    /// gate.
+    pub fn mould_failure(&self, assertion: RecipeNodeId) -> Option<nodes::MouldFailure> {
+        if self.names_ahead_of_the_picture() {
+            return None;
+        }
+        self.name_run()?;
+        let (doc, eval) = self.landed_pair()?;
+        nodes::mould_failure(doc, eval, assertion)
+    }
+
     /// **Whether names are judged by a run the picture is not drawn
     /// from** ([`Self::name_run`]: a door's run of the shown document
     /// while its landing is owed). A reader that maps a held name onto
@@ -3467,6 +3484,18 @@ impl DocSession {
                 let mut entities: Vec<SiteEntity> = match &row.readout {
                     Some(nodes::Readout::Clearance(cleared)) => {
                         cleared.faces().into_iter().filter_map(named).collect()
+                    }
+                    Some(nodes::Readout::Mould(moulded)) => {
+                        // On the body the claim is of, as its faces are
+                        // named there.
+                        let output = nodes::moulded_body(&run.doc, *id)
+                            .and_then(|body| eval.read_port(body.read));
+                        (moulded.faces().iter())
+                            .map(|name| SiteEntity {
+                                output,
+                                name: Some(name.clone()),
+                            })
+                            .collect()
                     }
                     _ => Vec::new(),
                 };
@@ -4657,6 +4686,7 @@ impl DocSession {
             | SessionOp::AddAssertion { .. }
             | SessionOp::AssertQuieting { .. }
             | SessionOp::AssertSolids { .. }
+            | SessionOp::AssertMould { .. }
             | SessionOp::Place { .. }
             | SessionOp::AddPattern { .. }
             | SessionOp::AddFusedPattern { .. }
@@ -4706,6 +4736,10 @@ impl DocSession {
             SessionOp::DrawFree { node } => {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
+            SessionOp::SetOpeningMode { node, mode } => match self.opening_mode_edit(node, mode) {
+                Ok(edit) => self.commit_written(edit),
+                Err(refusal) => OpOutcome::refused(refusal),
+            },
             // The node changed is what the person is at, whatever they
             // picked for it.
             SessionOp::Repick { node, slot, pick } => {
@@ -4787,6 +4821,7 @@ impl DocSession {
                 relation,
                 bound,
             } => self.assert_solids(of, relation, bound),
+            SessionOp::AssertMould { of, pull, claim } => self.assert_mould(of, &pull, claim),
             SessionOp::Place { body, target, name } => self.place(body, target, name),
             SessionOp::AddPattern { input, count, rule } => {
                 self.add_pattern(input, count, rule, PatternOutputChoice::Instances)
@@ -6849,6 +6884,16 @@ impl DocSession {
 
     /// **The re-pick's write** ([`SessionOp::Repick`]).
     fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
+        if let Repicked::Opening { target, open } = pick {
+            return match self.shell_open(target, open) {
+                Ok(open) => self.commit_written(DocEdit::SetShellOpen {
+                    node,
+                    open,
+                    fresh: Vec::new(),
+                }),
+                Err(refusal) => OpOutcome::refused(refusal),
+            };
+        }
         match self.repicked(slot, pick) {
             Ok(read) if slot == OperandSlot::Frame => {
                 let frame = read.parts().0.clone();
@@ -6858,6 +6903,48 @@ impl DocSession {
             Ok(read) => self.commit_written(crate::combine::repick_write(node, slot, read)),
             Err(refusal) => OpOutcome::refused(refusal),
         }
+    }
+
+    /// **What a shell re-picked opens**: `open` as picked on `target`.
+    fn shell_open(
+        &self,
+        target: RecipeNodeId,
+        open: Option<Opening<OpenFaces<StableName>>>,
+    ) -> Result<pncad::document::ShellOpen<Formula>, Refusal> {
+        let read = self.body_picked_on(target)?;
+        let (names, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
+        let (body, names) = self.names_on(target, read, names)?;
+        let open = mode.and_then(|mode| Opening::of_list(names, mode));
+        Ok(pncad::document::ShellOpen::authored(body, open))
+    }
+
+    /// **How a shell's walls end, written** ([`SessionOp::SetOpeningMode`]):
+    /// the faces it opens stay the ones it reads.
+    fn opening_mode_edit(
+        &self,
+        node: RecipeNodeId,
+        mode: OpeningMode,
+    ) -> Result<DocEdit<ProfileProgram>, Refusal> {
+        let doc = self.committed_doc();
+        let opened = match doc.node(node) {
+            Some(Node::Shell { open, .. }) => open.opening(),
+            _ => None,
+        };
+        let faces = opened
+            .ok_or_else(|| Refusal::NothingOpened {
+                node: doc.spoken(node),
+            })?
+            .faces;
+        Ok(DocEdit::SetShellOpen {
+            node,
+            open: pncad::document::ShellOpen::Faces(Opening {
+                faces: Operand::Var(faces),
+                mode,
+            }),
+            fresh: Vec::new(),
+        })
     }
 
     /// **What a re-pick writes into `slot`** ([`SessionOp::Repick`]): the
@@ -6928,6 +7015,9 @@ impl DocSession {
                 )
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
+            Repicked::Opening { .. } => {
+                unreachable!("what a shell opens is written whole (`Self::repick`)")
+            }
             Repicked::Entities { target, names } => {
                 let read = self.body_picked_on(target)?;
                 let (body, names) = self.names_on(target, read, names)?;
@@ -7090,6 +7180,32 @@ impl DocSession {
             relation,
             bound,
         ))
+    }
+
+    /// **Assert a claim about a mould** ([`SessionOp::AssertMould`]): the
+    /// body read where it is drawn, a pattern's by the member the picked
+    /// faces are on ([`Self::names_on`]), and the pull off the plane as a
+    /// draft's is ([`pull_of`]). A pull in another space than the body's
+    /// refuses at the insert door.
+    fn assert_mould(
+        &self,
+        of: RecipeNodeId,
+        pull: &ToolPlane,
+        claim: MouldClaim,
+    ) -> Result<Creating, Refusal> {
+        let pull = pull_of(self.committed_plane(pull)?, PullSense::AlongTheNormal);
+        let body = self.body_picked_on(of)?;
+        let node = match claim {
+            MouldClaim::Releases { on } => {
+                let (body, _) = self.names_on(of, body, vec![on])?;
+                Node::releases(body, pull)
+            }
+            MouldClaim::LeastDraft { faces, angle } => {
+                let (body, faces) = self.names_on(of, body, faces)?;
+                Node::least_draft(body, Some(faces), pull, angle)
+            }
+        };
+        Ok(creating(move |run| run.insert(node)))
     }
 
     /// **One seat of an assertion, read** where it is drawn
@@ -7514,9 +7630,13 @@ impl DocSession {
         &self,
         target: RecipeNodeId,
         thickness: Formula,
-        open: Vec<StableName>,
+        open: Option<Opening<OpenFaces<StableName>>>,
     ) -> Result<Creating, Refusal> {
-        let (body, open, takeover) = self.picked_on(target, open)?;
+        let (faces, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
+        let (body, faces, takeover) = self.picked_on(target, faces)?;
+        let open = mode.and_then(|mode| Opening::of_list(faces, mode));
         let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
@@ -8201,7 +8321,7 @@ impl DocSession {
             // The shape row's choice, against the shape the claim has.
             DocEdit::SetBoundShape { node, shape } => matches!(
                 doc.node(*node),
-                Some(Node::Assertion(claim)) if claim.shape() == *shape
+                Some(Node::Assertion(claim)) if claim.shape() == Some(*shape)
             ),
             // The match row's choice, against the match the loft has: the
             // sections are the loft's own ([`loft_match_edit`]).
@@ -8221,6 +8341,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetDrawnOn { .. }
+            | DocEdit::SetShellOpen { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }
@@ -9013,6 +9134,7 @@ impl DocSession {
         });
         match tried {
             Ok((copy, proposal, Tried::Lands(leaves))) => {
+                let wrote = proposal.wrote();
                 let op = SessionOp::PlaceAndSetBundle {
                     body: body.read.clone(),
                     into,
@@ -9022,7 +9144,12 @@ impl DocSession {
                     target: proposal.target,
                     constraints: proposal.bundle,
                 };
-                relating.here = Some(PlaceHere { body, op, leaves });
+                relating.here = Some(PlaceHere {
+                    body,
+                    op,
+                    wrote,
+                    leaves,
+                });
             }
             // It writes to nothing already there, so it breaks nothing.
             Ok((_, _, Tried::Breaks(_) | Tried::StillHeld)) => {}
@@ -9072,7 +9199,7 @@ impl DocSession {
         savable(&after.doc, self.tol)?;
         let ran = self.try_out(&after.doc, kept).map_err(stopped)?;
         let stood = Self::standing_at(&after.doc, placement, ran, kept)?.evaluation;
-        draft.land(proposal.op());
+        draft.land(proposal.op(), proposal.wrote());
         let _ = draft.landed(&after.doc);
         let then = draft
             .proposal(&after.doc, &stood, self.tol)
@@ -11642,7 +11769,7 @@ mod tests {
     fn a_gaps_note_is_the_answer_kept_for_the_tools_pair() {
         use super::{FaceSelection, PatternDirection, PatternRuleSpec, SessionOp};
         use crate::combine::{AssertionMeasure, AssertionTool, LOOK_AWAY};
-        use pncad::select::{EntityKind, NamePat, Selector, select};
+        use pncad::select::{EntityKind, NamePat, Selector};
         let tol = Tol::witness();
         for copied in [false, true] {
             let (doc, [block, _], [left, _]) = crate::test_support::two_blocks_apart(tol);
@@ -11666,7 +11793,7 @@ mod tests {
             let doc = session.committed_doc();
             let read = doc.read_of_body(node, 0).expect("a body");
             let eval = session.evaluation().expect("landed");
-            let faces = select(
+            let faces = editor_core::test_support::selected(
                 eval,
                 read,
                 &Selector::of(NamePat::of_kind(EntityKind::Face)),
@@ -11956,7 +12083,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -11981,8 +12113,7 @@ mod tests {
         assert_eq!(session.run_for_draft(&tool).err(), Some(waits));
     }
 
-    /// **A draft reads what a mate put in as written reads.** The one mate
-    /// offered for two (`OneMate::put`) is put in as it is written
+    /// **A draft reads what a mate put in as written reads**
     /// (`PlacementEditor::add_written`): it holds no pick, and until the
     /// bundle lands the placement does not read what it reads. Red if
     /// [`crate::placement::PlacementEditor::reads`] lists picks alone: over
@@ -12019,7 +12150,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: on,
             body: 0,
@@ -12111,7 +12247,12 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: body,
-                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    body,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: copy,
             body: 0,

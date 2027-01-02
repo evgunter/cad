@@ -1,12 +1,20 @@
 ---
 id: the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces
 kind: issue
-title: The self-intersection certificate reads no departure at a crease that closes at both ends, so a loft with a turned seam is Uncertified
+title: The self-intersection certificate reads no departure where a rim's crease turns between a cap and a wall, so a tilted circle elbow is Uncertified
 status: open
 opened: 2026-12-24
 priority: P2
 cost: M
 ---
+
+**The half between two walls is done** (2026-12-29): a seam that turns is two
+pieces of one stored spline, and one graph over both parts its walls
+(`injective::one_spline`). `rectangle_to_split_circle(-30.0)`, measured below as
+refused, is embedded (`a_seam_that_turns_is_two_edges::lofts_whose_seams_turn_are_embedded`).
+What stands is a **rim** that turns between a cap and a wall: two arcs of a
+circle, along which the wall's side has no parameters
+(`embedgate/a-spline-walls-side-over-two-arcs-of-a-circle-has-no-parameters-on-it`).
 
 A loft's seam that turns from convex to concave is two edges, with a
 vertex where its walls lie flat (DESIGN `[topology.conventions]`). **The

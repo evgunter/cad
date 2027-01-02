@@ -299,6 +299,8 @@ where
                             }
                             AssertionVerdict::Unevaluated { .. } => {}
                             AssertionVerdict::Clearance(report) => d.s(&report.serialize()),
+                            AssertionVerdict::Releases(verdict) => d.s(&format!("{verdict:?}")),
+                            AssertionVerdict::LeastDraft(verdict) => d.s(&format!("{verdict:?}")),
                         }
                     }
                 }

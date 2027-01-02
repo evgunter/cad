@@ -969,6 +969,11 @@ impl Real for Interval {
         crate::real::plain_cross(u, v)
     }
 
+    /// Cramer's rule, which encloses it.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        crate::real::plain_meet_of_planes(normals, sides)
+    }
+
     /// **The exact foot at the inputs' middles, and each input's width once.**
     /// At the middles the exact expansions are enclosed
     /// ([`stated_axis_foot`]), which is the whole reading where every
@@ -1537,6 +1542,11 @@ impl Real for Interval {
         Self(self.0.atan2(x.0))
     }
 
+    /// `atan2`, which answers a box that holds the origin uncertified.
+    fn direction_angle(self, x: Self) -> Self {
+        self.atan2(x)
+    }
+
     /// The interval **envelope** minimum `[min(a.lo, b.lo),
     /// min(a.hi, b.hi)]` — the tight enclosure of `min(x, y)` over the
     /// operand enclosures, the lattice-operation reading of [`Real::min`]
@@ -1740,6 +1750,10 @@ impl crate::spline::SpanLocate for Interval {
 
     fn point_value(self) -> Option<f64> {
         self.ends()?.point()
+    }
+
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.same_structure(other)
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {

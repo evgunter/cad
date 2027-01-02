@@ -80,13 +80,15 @@ class LeaningExtrude(unittest.TestCase):
         loaded = load(doc.save())
         self.stands(loaded, node, (2.0 * math.tan(math.radians(20)), 0.0, 2.0))
 
-    def test_a_leaning_disc_refuses_and_says_what_it_takes(self):
+    def test_a_leaning_disc_builds_and_one_too_flat_names_its_slide(self):
         doc = Doc()
         disc = doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m)))
         node = doc.insert(Node.extrude(disc, 1 * m, slide=(0.5 * m, 0 * m)))
+        evaluate(doc).value(node)
+        flat = doc.insert(Node.extrude(disc, 1e-6 * m, slide=(100 * m, 0 * m)))
         with self.assertRaises(EvaluationError) as caught:
-            evaluate(doc).value(node)
-        self.assertIn("holds an arc", str(caught.exception))
+            evaluate(doc).value(flat)
+        self.assertIn("slide the far end less or extrude deeper", str(caught.exception))
 
 
 if __name__ == "__main__":

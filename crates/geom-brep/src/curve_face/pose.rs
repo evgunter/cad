@@ -83,7 +83,8 @@ geom_core::decisions! {
         Disc,
         /// A line climbs steeper or shallower than the cone.
         ConeLead,
-        /// A line lies on the cone over its span.
+        /// A line lies on the cone over its span; or a conic on the cone or
+        /// the spheroid, its residual over the floor.
         ConeOnSurface,
         /// A line passes through the cone's apex.
         ConeApex,
@@ -91,7 +92,8 @@ geom_core::decisions! {
         ConeApexSpread,
         /// How deep a line's vertex sits in the cone.
         ConeDepth,
-        /// A line touches the cone at its vertex.
+        /// A line touches the cone at its vertex; or a conic the cone or the
+        /// spheroid at an extreme, its residual over the floor.
         ConeGraze,
         /// A line touches the spheroid at its vertex.
         SpheroidGraze,
@@ -284,7 +286,8 @@ pub enum PoseRung {
     Noise,
     /// Whether a residual is constant along the carrier, and its value.
     Coaxial,
-    /// A first harmonic's extremes.
+    /// A first harmonic's extremes, and a round span's distance from an
+    /// elliptic wall.
     Extreme,
     /// The relative curvature across a double root.
     Kappa,
@@ -430,6 +433,13 @@ pub(super) struct Refused<T> {
     window: Option<(T, T)>,
 }
 
+impl<T> Refused<T> {
+    /// `why`, over the stretch `window` of the span.
+    pub(super) const fn over(why: PoseRefusal, window: Option<(T, T)>) -> Self {
+        Self { why, window }
+    }
+}
+
 impl<T> From<PoseRefusal> for Refused<T> {
     fn from(why: PoseRefusal) -> Self {
         Self { why, window: None }
@@ -530,13 +540,7 @@ pub(super) fn past_a_clearance<R>(
     let read = geom_core::k_stats::sealed(read);
     let says = says(read.look());
     if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
-        // Spliced under a step and not dropped, so that the K samples still
-        // reach the sink.
-        let read = geom_core::k_stats::step(
-            "the run meets the surface nowhere, which the record says once",
-            || read.splice(),
-            |_| true,
-        );
+        let read = read.stepped("the run meets the surface nowhere, which the record says once");
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return read;
     }
@@ -878,6 +882,14 @@ pub(super) fn culled<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             ((m - frame.origin()).norm() - radius.get(), T::one())
         }
+        // The image's distance from its sphere, at most the point's.
+        geom::Surface::Spheroid { frame, radii } => {
+            let onto = geom::ToSphere::of(frame, radii);
+            (
+                onto.vector(m - onto.centre()).norm() - onto.radius(),
+                T::one(),
+            )
+        }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
@@ -1030,7 +1042,7 @@ pub(super) fn within<T: ScalarLanes>(
         &surface.value_view(),
         band,
     ) {
-        Ok(BandReading::Within { margin }) => Ok(Some(margin)),
+        Ok(BandReading::Within { margin, .. }) => Ok(Some(margin)),
         Ok(BandReading::Off { .. }) => Ok(None),
         Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::in_band(PoseRung::WithinBand)(diag)),
         Err(BandRefusal::Limit(limit)) => Err(PoseRefusal::KernelLimit(limit)),
@@ -2701,10 +2713,16 @@ fn line_cone<T: ScalarLanes>(
 
 // ------------------------------------------------- conic × quadric
 
+/// **The pose of a conic that the walk reads** ([`Formed::Ladder`]).
+pub(super) fn ladder<T: Real>() -> Pose<T> {
+    Pose::Isolated(Form(Formed::Ladder))
+}
+
 /// **The conic × quadric arm** ([`Door::ConicQuadric`]): its lane choice
 /// and the zero lane's rungs (`super::conic_quadric`'s module docs).
 /// A circle against a sphere has `A₂ ≡ 0` by kind and takes the zero lane
-/// with no decision; a cone reads its apex first, whole.
+/// with no decision; a cone reads its apex first, whole. An elliptic
+/// cylinder has a reading of its own ([`super::conic_elliptic`]).
 fn conic_quadric<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -2715,6 +2733,9 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
+    if let geom::Surface::EllipticCylinder { .. } = surface {
+        return super::conic_elliptic::read(span, surface, band);
+    }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
@@ -2740,7 +2761,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|F|/|res|`.
+    /// and a spheroid its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2777,9 +2798,10 @@ pub(crate) fn quadric_harmonics<T: Decide>(
         }
         _ => {
             let ladder = door::quadric_ladder(conic, surface)?;
+            let short = matches!(surface, geom::Surface::Spheroid { .. });
             QuadricHarmonics::Lane {
                 h: ladder.h,
-                cone: None,
+                cone: short.then_some(ladder.h.floor),
             }
         }
     })
@@ -2836,6 +2858,10 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
             let ladder = door::quadric_ladder(&conic, surface)?;
             Some(lane_noise(&ladder.h))
         }
+        (_, geom::Surface::Spheroid { .. }) => {
+            let ladder = door::quadric_ladder(&conic, surface)?;
+            Some(lane_noise(&ladder.h) / ladder.h.floor)
+        }
         _ => None,
     }
 }
@@ -2847,8 +2873,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// the within-band reader has excluded `Lies` ([`unless_lies`]). It
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
-/// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|F|/|res|` where `F` is a cone's form.
+/// `conic_quadric::ladder_lane_fuzz`). `cone` is the floor on `|F|/|res|`
+/// where `F` is a cone's form or a spheroid's.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,

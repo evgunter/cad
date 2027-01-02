@@ -759,13 +759,19 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A feature's slot rows**: its bound shape, for an assertion,
-    /// then one row per value ([`Self::slot_row_ui`]).
+    /// **A feature's slot rows**: its bound shape, for an assertion, and
+    /// how its walls end, for a shell that opens faces, then one row per value ([`Self::slot_row_ui`]).
     fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
             self.ops.push(SessionOp::SetBoundShape { node, shape });
+        }
+        if let Some(Node::Shell { open, .. }) = self.session.committed_doc().node(node)
+            && let Some(opening) = open.opening()
+            && let Some(mode) = super::create::opening_mode_row(ui, opening.mode)
+        {
+            self.ops.push(SessionOp::SetOpeningMode { node, mode });
         }
         for row in rows {
             self.slot_row_ui(ui, node, row);
@@ -1083,6 +1089,12 @@ impl ViewerBehavior<'_> {
                         let none = Formula::zero(Dimension::Length);
                         Some(formula(row.offset().unwrap_or(&none), Dimension::Length))
                     }
+                    PlacementField::WholeOffset(id) => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        let none = Formula::zero(Dimension::Length);
+                        let by = editor.whole_offset(row?)?.unwrap_or(&none);
+                        Some(formula(by, Dimension::Length))
+                    }
                 }
             }
         }
@@ -1127,6 +1139,10 @@ impl ViewerBehavior<'_> {
                 match field {
                     PlacementField::Offset(key) if by.dim() == Dimension::Length => {
                         editor.set_offset(editor.live_row(*key)?, Some(by));
+                    }
+                    PlacementField::WholeOffset(id) if by.dim() == Dimension::Length => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        editor.set_whole_offset(row?, Some(by));
                     }
                     PlacementField::Value(coord) if by.dim() == coord.dimension() => {
                         editor.type_value(coord.clone(), by);
@@ -1563,7 +1579,8 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
+            crate::group::in_product_for(doc, var, body)
+                .is_some_and(|listed| listed.shows(doc, body))
         });
         let Settled {
             answer: act,
@@ -2524,9 +2541,10 @@ const WHOLE_NUMBER: &str = "whole number";
 /// its claim can take ([`crate::combine::shape_choices`]), the one it
 /// has chosen. It is named by what it chooses, and the value's row under
 /// it is the bound. Answers
-/// the shape a click chose, where it is another.
+/// the shape a click chose, where it is another, and draws nothing for a
+/// claim with no choice of bound.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
-    let held = claim.shape();
+    let held = claim.shape()?;
     let mut chosen = held;
     crate::widgets::row(ui, |ui| {
         ui.label("must be");
@@ -4467,7 +4485,7 @@ mod tests {
     fn the_entity_headers_delete_is_the_feature_its_label_names() {
         use crate::nodes::PickedName;
         use crate::session::FaceSelection;
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         let node = |n| RecipeNodeId::new(0, test_utils::refusal::tagged(n));
         let (named, drawn) = (node(3), node(5));
         let face = |path| FaceSelection {
@@ -4499,7 +4517,7 @@ mod tests {
                 Some(named)
             ),
         );
-        let cap = face(vec![RoleSeg::Cap(CapEnd::End)]);
+        let cap = face(vec![editor_core::test_support::synthetic_cap(CapEnd::End)]);
         let (said, feature) = super::entity_header(&PickedName::face(&cap), by);
         assert_eq!(
             (said.to_string(), feature),
@@ -4812,7 +4830,7 @@ mod verdict_tests {
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
     };
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use pncad::select::{Resolution, ResolutionFailure, ResolveError, ResolveIndeterminate};
 
     use super::standing_verdict;
@@ -4826,7 +4844,7 @@ mod verdict_tests {
         StableName {
             kind,
             node: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         }
     }
 
@@ -4941,7 +4959,12 @@ mod verdict_tests {
         let name = StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         };
         let face = |resolution: Resolution| Standing::Face {
             face: FaceSelection {
@@ -5004,7 +5027,7 @@ mod verdict_tests {
         let stranded = StableName {
             kind: EntityKind::Face,
             node: deleted,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         };
         let (over_doc, _) = drawn_over(
             &face(Resolution::Failed(ResolutionFailure {
@@ -5041,7 +5064,12 @@ mod verdict_tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -5124,7 +5152,12 @@ mod verdict_tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,

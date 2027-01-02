@@ -88,3 +88,16 @@ decision to cite. That differs from an operand's edge read on its own
 operand's face only through the op (a face a coplanar merge kept on
 that operand's key, holding the other operand's region): the op decided
 that one, and owes the row.
+
+## 2026-12-27 — a line that nothing cites takes the parting's own row (PR 11874)
+
+`line_backing` no longer leaves a chord unrecorded. Where both ends are the face's own
+vertices and no record cites a decision of the line, the parting cites its own row of it, at
+the margin that `holding` read, under one line site for both floors, `DecisionSite::LineOnFace`
+(`LineOnCurvedFace` until then, and the Python tag `line_on_face`). Such a line comes with an operand that holds no
+record of its own touch, a solid read from a STEP file: the operand carries no decision, so
+the operation that acts on the reading states it. `LineBacking::Structure` is gone.
+
+**What is left here**: a plane line that has records still cites them and not the parting's own row,
+until a minted edge has an input spelling. `EdgeInFaceGap::Unbacked` stays for a line with an
+end that nothing decides.

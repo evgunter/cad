@@ -298,7 +298,31 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 ///   and ε; one between two ellipse arcs, since it has no reading along an ellipse;
 ///   and a touch
 ///   ([row](../../../work/ovoid/a-corners-own-crossing-is-refused-by-the-plane-reader.md)).
+///
+/// **A pair found clear leaves nothing undecided on the record.** The reader clears a
+/// pair only by proofs that hold at every member of a box. On the way it tries roads
+/// that a wide box leaves open, and goes past them: a leg read whole before the half of
+/// it beside the corner, the carriers before the spans. A subdivision takes what is open
+/// on the record as its cue to split, and no split changes this answer: each member is
+/// read clear too (`boxed_joint_fuzz`). A pair that
+/// meets, or that is refused, keeps what it left open: a member may meet in another way,
+/// and a refusal rests on it. What is dropped is what the numbers left undecided: a mark
+/// that a question went unread stays, and a subdivision then splits for nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a clear pair's proofs hold at every member, past the roads that a box left open; any other outcome is spliced whole"
+)]
 pub(crate) fn read<T: StoresFoot>(
+    [a, b]: [SketchSpan<T>; 2],
+    shared: &[SharedEnds],
+    band: Band,
+) -> Result<Meeting, PairRefusal> {
+    geom_core::k_stats::sealed(|| read_whole([a, b], shared, band))
+        .splice_where(|read| !matches!(read, Ok(Meeting::Clear)))
+}
+
+/// [`read`], with every reading on the record.
+fn read_whole<T: StoresFoot>(
     [a, b]: [SketchSpan<T>; 2],
     shared: &[SharedEnds],
     band: Band,
@@ -308,18 +332,12 @@ pub(crate) fn read<T: StoresFoot>(
     let (met, fault) = match pair.meet(band) {
         // What it leaves undecided is beside a run, which answers.
         Ok(met) => (met, None),
-        Err(refusal) => (
-            geom_brep::curve_pair::Meetings {
-                shared: refusal.shared,
-                points: refusal.found,
-                beside: refusal.beside,
-                undecided: None,
-                // A refusal does not say, and it stands where no meeting
-                // answers.
-                took_in: Box::default(),
-            },
-            Some(refusal.fault),
-        ),
+        // It does not say what a stretch took in, and stands where no meeting
+        // answers.
+        Err(refusal) => {
+            let fault = refusal.fault;
+            (refusal.so_far(), Some(fault))
+        }
     };
     if met.shares_a_run() {
         return Ok(Meeting::Overlap);
@@ -340,8 +358,7 @@ pub(crate) fn read<T: StoresFoot>(
         MeetingKind::AtEnd | MeetingKind::Along => Some(Meeting::Touch),
         MeetingKind::Undecided => None,
     };
-    let points = met.points.iter().chain(&met.beside);
-    let found: Vec<_> = points
+    let found: Vec<_> = (met.every())
         .filter(|m| !at_shared_vertex(m))
         .map(kind)
         .chain(met.took_in.iter().filter_map(|(at, m)| {

@@ -3,7 +3,7 @@
 //! where the path can meet the carrier; the pieces it reads; each piece's
 //! value ([`over_segment`]); and a body whose embedding question asks it
 //! over a family. The body it was built for is extruded:
-//! `sweep`'s `a_notched_plate_over_a_family_ends_at_its_pairs`.
+//! `sweep`'s `a_notched_plate_over_a_wide_family_is_embedded`.
 
 use super::*;
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, Which, embedded};

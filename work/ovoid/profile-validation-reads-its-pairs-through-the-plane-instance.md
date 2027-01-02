@@ -121,21 +121,86 @@ took an arc's ends from the numbers, and over a box those say as much as the box
 It is now told what the segment's own checks showed (`seg::Landed`), and a line's two
 roots at a smooth joint are one place.
 
-Outlines of four to eight segments, 60 of each, two or three sizes known to the box, at
-`Sym<Interval>` and guided by the nominal's record. How many validate:
+Outlines of four to six segments, 60 of each, half of them turned, the place and both sizes
+known to the box, each pair read by both at 1e-9. How many have every pair clear
+(`an_outline_that_seg_clears_over_a_box_is_cleared` in `crates/profile/src/boxed_joint_fuzz.rs`
+makes the table again at `CAD_FUZZ_EFFORT=6`):
 
-| | ± 0.01: `seg` | the reader, before | now | ± 0.1: `seg` | the reader, before | now |
+| | ± 0.001: `seg` | the reader | ± 0.01: `seg` | the reader | ± 0.1: `seg` | the reader |
 |---|---|---|---|---|---|---|
-| rounded rectangle | 60 | 0 | 60 | 34 | 0 | 60 |
-| slot | 60 | 0 | 60 | 48 | 0 | 60 |
-| chord and half circle | 60 | 0 | 60 | 60 | 0 | 60 |
-| plate with a round bump | 60 | 0 | 60 | 0 | 0 | 60 |
-| oval of four smooth arcs | 0 | 0 | 60 | 0 | 0 | 30 |
+| rectangle | 60 | 60 | 60 | 60 | 60 | 60 |
+| L | 60 | 60 | 60 | 60 | 59 | 58 |
+| slot | 60 | 60 | 60 | 60 | 59 | 60 |
+| chord and half circle (D) | 34 | 60 | 33 | 60 | 0 | 37 |
+| plate with a round bump | 30 | 60 | 30 | 60 | 0 | 37 |
+| oval of four smooth arcs | 0 | 60 | 0 | 60 | 0 | 3 |
 
-No outline that `seg` validates was lost, along the axes or turned by 0.4 rad (24 of each).
+**An L turned and known to ± 0.1 can be lost where `seg` clears it.** Of 3,000 drawn, `l` of 1
+to 2 m, `r` of 0.25 to 0.8 m and any turn, `seg` clears 2,821 and the reader leaves 94 of those
+open (the table's L's are of these sizes, half of them not turned). Narrower strips lose more.
+At ± 0.03 and less none of some 500 was lost, nor of 500 a fifth the size at ± 0.0075. Nor was any rectangle of ordinary shape; one
+narrow for its box, 0.23 by 0.059 known to ± 0.024, was, in a review's draws. **The plane's
+reader is the one that loses them, so the switch does not mend it: it brings it.** What those
+94 leave open, sides counted from the one at the start:
 
-*Not yet*: a lens of two arcs, and two segments that cross away from their corner, were
-not drawn over a box.
+| pair | open at `EdgePairPose` | pairs |
+|---|---|---|
+| sides 2 and 4, parallel | `Tilt` 28, `Overlap` 16 | 44 |
+| sides 3 and 5, parallel | `Offset` | 36 |
+| sides 2 and 3, a corner | `Overlap` | 14 |
+| sides 3 and 4, a corner | `Overlap` | 2 |
+
+An L of 1.003 and 0.411 m, turned by 1.01, left its corner of 3 and 4 open at
+`geom::CarrierRead::Gap`. The distance of
+two parallel sides is read as the length of a turned vector, each coordinate of which holds the
+place and both sizes. `seg` reads the same gap across one side's own direction, where the rest
+cancels, and by the sides of a line that the other's ends are on, whichever way the overlap and
+the tilt read.
+
+A turned rectangle is an everyday sketch, so the switch waits for this: the reader asks which
+side of each line the other's ends are on, as `seg` does.
+
+*Not yet*: no row here draws a lens of two arcs over a box, or two segments that cross away
+from their corner. A review drew 5,000 pairs of circles and lines that share no end or both, and
+cleared some 2,000 with no crossing.
+
+**`seg`'s own kinds have the gap of the sharp corner, and a wider one.** Corners drawn off
+the axes, sizes of 0.4 m and more known to ± 1e-3 to ± 0.1. How many each clears:
+
+| | drawn | `seg` | the reader |
+|---|---|---|---|
+| two circles, under 0.5 rad between them | 12 | 0 | 0 |
+| two circles, at any angle | 17 | 0 | 14 |
+| a circle and a line, under 0.5 rad | 48 | 0 | 0 |
+| a circle and a line, at any angle | 35 | 0 | 24 |
+
+Of all the corners drawn, `seg` clears one that the reader does not: an arc of radius 1.8e-7 m beside a line,
+known to 3 ε. It needs nothing.
+
+## `editor-core` with the reader in place
+
+The `ci` set (3,906 tests) at 1e-9, 17,551 validations, each put to both readers with a
+pair far apart passed over. **No profile that `seg` accepts is refused.** 60 differ, and
+both refuse those, under another name.
+
+11 tests are red, and all pin a number or a name that moves rightly:
+
+- **Fewer decisions on the record**: `Regions::ask` keeps nothing of a pair found clear, so
+  a rectangle's six pairs go from each of two validations, 79 to 67. Seven in
+  `kstats_bracket_rows` and `asm2a_instantiate`, and the golden keys of `m10_6_ci_rows_interval`.
+- **More decisions in the drive's count**, which holds what a pair's reading tried too:
+  517 to 602 in `the_drive_report_reads_word_for_word`, and 625 to 709 numeric in
+  `m10_8_the_shipped_set_is_inert_on_straight_geometry`.
+- **Another name for a refusal**: `a_wide_interval_binding_aborts_typed_rather_than_certifying`
+  names `Gate::CarrierLineCircle`, and gets `MeetingUndecided` on `EdgePairPose::Swing`.
+
+Four more were red, and were a defect: over a box a pair was found clear with readings
+left open on the record, which a drive splits on. `profile::meeting::read` drops them now,
+for a clear pair alone.
+
+What a validation costs, median and worst, ms: `f64` 0.007 / 0.1 to 0.029 / 0.3,
+`Interval` 0.016 / 0.2 to 0.096 / 1.5, `Sym<Interval>` 0.10 / 0.8 to 0.98 / 12.7
+([its row](the-plane-instance-costs-a-profile-many-times-what-seg-does.md)).
 
 ## What changes (named in the tree, 2026-11-22)
 

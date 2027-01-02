@@ -143,7 +143,7 @@ use pncad::step_import::{
     NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
     SnapRelation, StepImportError,
 };
-use pncad::sweep::blend::{BlendError, UnbuiltEnd};
+use pncad::sweep::blend::{BlendError, UnbuiltEnd, UngrownWhy};
 use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     ScrewSweepError, SegmentError, SkinError, TubeError,
@@ -325,6 +325,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::Band(e) => band_error_tag(e),
         R::Family { .. } => "family",
         R::NoMember { .. } => "no_member",
+        R::Unmarked { .. } => "unmarked",
         _ => unmirrored_select_tag(UnmirroredSelect::Refusal),
     }
 }
@@ -525,6 +526,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
         SlotId::DraftAngle => "draft_angle",
+        SlotId::LeastDraft => "least_draft",
         SlotId::RevolveAngle => "revolve_angle",
         SlotId::TubeMajorRadius => "tube_major_radius",
         SlotId::TubeMinorRadius => "tube_minor_radius",
@@ -535,6 +537,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Heading => "heading",
         SlotId::Climb => "climb",
         SlotId::Turns => "turns",
+        SlotId::ScrewLength => "length",
         SlotId::AcrossX => "across_x",
         SlotId::AcrossY => "across_y",
         SlotId::Profile { .. } => "program",
@@ -596,6 +599,8 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Source => "source",
         S::Measured(..) => "measured",
         S::Cleared(_) => "cleared",
+        S::Released => "released",
+        S::Leaning => "leaning",
         S::Tool => "tool",
         S::From => "from",
         S::Cut(_) => "cut",
@@ -607,6 +612,16 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Body => "body",
         S::Plane => "plane",
         S::Space => "target_space",
+    }
+}
+
+/// The stable tag for why a least draft claim asks nothing
+/// (`LeastDraftRefusal`).
+pub fn least_draft_refusal_tag(refusal: &pncad::document::LeastDraftRefusal) -> &'static str {
+    use pncad::document::LeastDraftRefusal as R;
+    match refusal {
+        R::NoFaces => "no_faces",
+        R::Angle(_) => "angle",
     }
 }
 
@@ -662,6 +677,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
         EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
+        EditError::SetShellOpenOnNonShell { .. } => "set_shell_open_on_non_shell",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -1117,6 +1133,8 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // The draft, as the shell.
         C::Draft => "draft",
         C::DraftLaneUnsupported => "draft_lane_unsupported",
+        // A least draft claim that asks nothing.
+        C::LeastDraft => "least_draft",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1280,10 +1298,11 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Naming(inner) => Some(naming_error_tag(inner)),
         // The step's own refusal crosses in the message.
         NodeErrorKind::FoldStep { .. } => None,
-        NodeErrorKind::Shell(inner) => Some(shell_error_tag(inner)),
+        NodeErrorKind::Shell { error, .. } => Some(shell_error_tag(error)),
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
         NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
         NodeErrorKind::DraftLaneUnsupported { .. } => None,
+        NodeErrorKind::LeastDraft { error } => Some(least_draft_refusal_tag(error)),
         NodeErrorKind::WitnessBifurcation(_) => None,
         NodeErrorKind::Part { .. } => None,
         NodeErrorKind::Mate(_) => None,
@@ -1339,6 +1358,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
         EditError::SetDrawnOnNonProfile { .. } => None,
+        EditError::SetShellOpenOnNonShell { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
@@ -1448,6 +1468,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::BoundShape { fault, .. } => Some(match fault {
             pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
             pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
+            pncad::document::BoundShapeFault::OneShape => "one_shape",
             pncad::document::BoundShapeFault::Unchanged { .. } => "unchanged",
         }),
     }
@@ -1498,8 +1519,7 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::TangentJointOnFullTurn { .. } => "tangent_joint_on_full_turn",
         ProfileError::TangencyContradicted { .. } => "tangency_contradicted",
         ProfileError::SliverLoop { .. } => "sliver_loop",
-        ProfileError::MultipleOuterLoops { .. } => "multiple_outer_loops",
-        ProfileError::NestingTooDeep { .. } => "nesting_too_deep",
+        ProfileError::NestingContradicted { .. } => "nesting_contradicted",
         ProfileError::RayCastingExhausted { .. } => "ray_casting_exhausted",
         ProfileError::Escalated { .. } => "escalated",
         ProfileError::Structure(_) => "structure",
@@ -1544,7 +1564,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
         ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
-        ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
+        ExtrudeError::WallFlattened { .. } => "wall_flattened",
         ExtrudeError::ExtrusionEscalated { .. } => "extrusion_escalated",
         ExtrudeError::CosurfaceEscalated { .. } => "cosurface_escalated",
         ExtrudeError::SliverJoin { .. } => "sliver_join",
@@ -1672,7 +1692,17 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::ReachSpent { .. } => "reach_spent",
         BlendError::KnifeEdge { .. } => "knife_edge",
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
+        BlendError::SetbackDoesNotFit { .. } => "setback_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
+        BlendError::Unfitted { .. } => "unfitted",
+        BlendError::UnbuiltRun { .. } => "unbuilt_run",
+        BlendError::Ungrown(ungrown) => match ungrown.why {
+            UngrownWhy::Stops { .. }
+            | UngrownWhy::ContactsMeet { .. }
+            | UngrownWhy::Folds { .. } => "ungrown",
+            // A limit of the kernel's reading, and no fact about the part.
+            UngrownWhy::Undecided { .. } => "growth_undecided",
+        },
         BlendError::ChainNotG1 { .. } => "chain_not_g1",
         BlendError::ConvexitySignFlip { .. } => "convexity_sign_flip",
         BlendError::UnbuiltEnd(end) => unbuilt_end_tag(*end),
@@ -1719,6 +1749,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
         UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
+        UnbuiltEnd::RoundMixedCorner { .. } => "unbuilt_end_round_mixed_corner",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -1766,6 +1797,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::Escalated => "escalated",
         BooleanErrorKind::PoisonedCarrierDatum => "poisoned_carrier_datum",
         BooleanErrorKind::TangencyUnsupported => "tangency_unsupported",
+        BooleanErrorKind::TouchEndsBesideEdge => "touch_ends_beside_edge",
         BooleanErrorKind::RimCuspArmUnbuilt => "rim_cusp_arm_unbuilt",
         BooleanErrorKind::RimOverlapArmUnbuilt => "rim_overlap_arm_unbuilt",
         BooleanErrorKind::HeldPierceUnbuilt => "held_pierce_unbuilt",
@@ -1784,6 +1816,8 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
+        BooleanErrorKind::RunBetweenVertices => "run_between_vertices",
+        BooleanErrorKind::SelfTouchUnread => "self_touch_unread",
         BooleanErrorKind::ClassificationInvariant => "classification_invariant",
         BooleanErrorKind::CrossingInsertion => "crossing_insertion",
         BooleanErrorKind::CurvedPairUnsupported => "curved_pair_unsupported",
@@ -1829,7 +1863,8 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
-        BooleanErrorKind::LineWedges => "line_wedges",
+        BooleanErrorKind::FaceCutApart => "face_cut_apart",
+        BooleanErrorKind::CoincidentWedges => "coincident_wedges",
     }
 }
 
@@ -1932,6 +1967,7 @@ pub fn profile_refusal_tag(err: &ProfileRefusal) -> &'static str {
     match err {
         ProfileRefusal::Invalid(_) => "invalid_profile",
         ProfileRefusal::Empty => "empty_profile",
+        ProfileRefusal::SeveralRegions { .. } => "several_regions",
         ProfileRefusal::Segment(inner) => segment_error_tag(inner),
     }
 }
@@ -2044,11 +2080,13 @@ pub fn screw_sweep_error_tag(err: &ScrewSweepError) -> &'static str {
     match err {
         ScrewSweepError::Band(_) => "band",
         ScrewSweepError::EmptyProfile => "empty_profile",
+        ScrewSweepError::SeveralRegions { .. } => "several_regions",
         ScrewSweepError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ScrewSweepError::NotCertifying => "not_certifying",
         ScrewSweepError::Axis { .. } => "axis",
         ScrewSweepError::NoClimb => "no_climb",
         ScrewSweepError::NoRise => "no_rise",
+        ScrewSweepError::NoLength => "no_length",
         ScrewSweepError::MeetsAxis => "meets_axis",
         ScrewSweepError::OutlineOpen => "outline_open",
         ScrewSweepError::DegenerateArc { .. } => "degenerate_arc",
@@ -2207,6 +2245,7 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
 /// witness.
 pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
     match err {
+        ShellError::ModeNotBuilt { .. } => "mode_not_built",
         ShellError::Band { .. } => "band",
         ShellError::Thickness { .. } => "thickness",
         ShellError::NoSolid => "no_solid",
@@ -2218,6 +2257,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::CavityCrosses { .. } => "cavity_crosses",
         ShellError::CavityUncertified { .. } => "cavity_uncertified",
         ShellError::Face { .. } => "face",
+        ShellError::NoFlatEnd { .. } => "no_flat_end",
         ShellError::OpenFaceStale { .. } => "open_face_stale",
         ShellError::OpenFaceRepeated { .. } => "open_face_repeated",
         ShellError::OpenFacesExhaustShell { .. } => "open_faces_exhaust_shell",
@@ -2225,6 +2265,8 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::OpenFaceChartPartial { .. } => "open_face_chart_partial",
         ShellError::Insert { .. } => "insert",
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
+        ShellError::OpeningTouched { .. } => "opening_touched",
+        ShellError::OpeningFilled { .. } => "opening_filled",
         ShellError::Rim { .. } => "rim",
         ShellError::Escalated { .. } => "escalated",
         ShellError::RimSeamMixed { .. } => "rim_seam_mixed",
@@ -2244,6 +2286,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::WallStale { .. } => "wall_stale",
         DraftError::WallRepeated { .. } => "wall_repeated",
         DraftError::NotPlanar { .. } => "not_planar",
+        DraftError::BlendSupport { .. } => "blend_support",
         DraftError::NeighbourNotPlanar { .. } => "neighbour_not_planar",
         DraftError::Angle { .. } => "angle",
         DraftError::ParallelToNeutral { .. } => "parallel_to_neutral",
@@ -3579,7 +3622,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
         S::ArcOnFace => "arc_on_face",
-        S::LineOnCurvedFace => "line_on_curved_face",
+        S::LineOnFace => "line_on_face",
     }
 }
 
@@ -3636,6 +3679,9 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::PlanarBoundaryEscalated { .. } => "planar_boundary_escalated",
         ValidationError::SliverDihedral { .. } => "sliver_dihedral",
         ValidationError::MixedDihedral { .. } => "mixed_dihedral",
+        ValidationError::EdgeTurnFolds { .. } => "edge_turn_folds",
+        ValidationError::TurnFolds { .. } => "turn_folds",
+        ValidationError::TurnUndecidedAtRest { .. } => "turn_undecided_at_rest",
         ValidationError::NoDihedralArm { .. } => "no_dihedral_arm",
         ValidationError::TransverseNotIntrinsic { .. } => "transverse_not_intrinsic",
         ValidationError::ScaffoldAtRest { .. } => "scaffold_at_rest",
@@ -3679,6 +3725,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopCrossesItself { .. } => "loop_crosses_itself",
         ValidationError::LoopSelfMeetingUndecided { .. } => "loop_self_meeting_undecided",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
+        ValidationError::EdgeIntoCornerUnparted { .. } => "edge_into_corner_unparted",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",

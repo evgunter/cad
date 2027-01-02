@@ -8,7 +8,7 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::{ConstructedProfile, SketchPlane, Start, start};
 use step_import::{ImportOptions, StepImport, import_step};
-use sweep::{RevolveAxis, ScrewSection, screw_sweep};
+use sweep::{RevolveAxis, ScrewExtent, ScrewSection, screw_sweep};
 use topo::AtRestBody;
 
 /// The axis of every screw here, the sketch's second.
@@ -39,7 +39,7 @@ pub(super) fn rod(pitch: f64, turns: f64) -> AtRestBody<f64> {
         plane: SketchPlane::zx(),
         axis: axis(),
     };
-    screw_sweep(section, pitch, turns, tol)
+    screw_sweep(section, pitch, ScrewExtent::Turns(turns), tol)
         .expect("the rod is swept")
         .body
 }
@@ -61,7 +61,7 @@ fn spring(pitch: f64, turns: f64) -> AtRestBody<f64> {
         profile: &profile,
         axis: axis(),
     };
-    screw_sweep(section, pitch, turns, tol)
+    screw_sweep(section, pitch, ScrewExtent::Turns(turns), tol)
         .expect("the spring is swept")
         .body
 }
@@ -88,7 +88,7 @@ pub(super) fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64, f64) {
 
 /// `body` out to a file and back: its cells the ones that went out, and its
 /// volume theirs within the two pads.
-fn comes_back(what: &str, body: &AtRestBody<f64>) {
+fn comes_back(what: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let (cells, volume, pad) = read(body);
     let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
@@ -104,6 +104,7 @@ fn comes_back(what: &str, body: &AtRestBody<f64>) {
         (measured - volume).abs() <= pad + back_pad,
         "{what}: {measured} ± {back_pad} is {volume} ± {pad}"
     );
+    body
 }
 
 /// Whether the run's ε is one that the long screws are asked at; `what` is
@@ -123,9 +124,21 @@ fn long_ones(what: &str) -> bool {
     asked
 }
 
+/// The rod that comes back has no screw, so its walls are meshed on their
+/// fits' own chart: at a tenth of a millimetre in some ten times the
+/// triangles that the rod sent out takes
+/// (`crates/mesh/README.md`, "The sizing rule").
 #[test]
 fn a_rod_of_one_turn_comes_back() {
-    comes_back("a rod of one turn", &rod(1e-3, 1.0));
+    let sent = rod(1e-3, 1.0);
+    let back = comes_back("a rod of one turn", &sent);
+    let count = |body: &AtRestBody<f64>| -> usize {
+        let mesh = mesh::tessellate(body, 1e-4, Tol::witness()).unwrap();
+        mesh.patches.iter().map(|p| p.triangles.len()).sum()
+    };
+    let (sent, back) = (count(&sent), count(&back));
+    assert!(sent <= 2_700, "{sent}");
+    assert!((12_000..=29_000).contains(&back), "{back}");
 }
 
 #[test]

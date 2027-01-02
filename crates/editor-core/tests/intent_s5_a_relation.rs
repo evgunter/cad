@@ -37,9 +37,12 @@ fn slab(seed: &str) -> (ProfileDoc, editor_core::VarId) {
         },
     );
     let (doc, measured) = fixture::measure(
-        doc,
+        doc.clone(),
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],
-        &[cap_ref(slab, CapEnd::Start), cap_ref(slab, CapEnd::End)],
+        &[
+            cap_ref(&doc, slab, CapEnd::Start),
+            cap_ref(&doc, slab, CapEnd::End),
+        ],
     );
     (doc, measured.outputs[0])
 }
@@ -102,7 +105,11 @@ fn equal_decides_a_measured_distance() {
                 "the sliver band, not {reason:?}"
             ),
             AssertionVerdict::Holds { .. } => {}
-            AssertionVerdict::Clearance(_) => panic!("a value claim's verdict is no clearance's"),
+            AssertionVerdict::Clearance(_)
+            | AssertionVerdict::Releases(_)
+            | AssertionVerdict::LeastDraft(_) => {
+                panic!("a value claim's verdict is no other claim's")
+            }
         }
     }
 }

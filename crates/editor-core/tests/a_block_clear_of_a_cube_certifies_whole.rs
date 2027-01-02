@@ -288,7 +288,7 @@ fn beside(
 
 /// **A block in a notch is not shown clear**, 0.05 off it: no one direction
 /// parts the two faces. Pinned at what it gives
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
 /// the parts whose heights are past the gap certify, and the rest is refused.
 #[test]
 fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
@@ -454,7 +454,7 @@ fn standing_in(outline: &[(f64, f64)], part: LoopProgram<Formula>, proud: (f64, 
 /// the two are apart throughout. A post beside a cut certifies whole; a block
 /// in a notch, but for the eighth on each side of flush, where the two tops
 /// are in the band of one plane and no direction parts them
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 /// Red where the box says whether the pair leaves a name.
 #[test]
 fn a_part_whose_top_slides_through_flush_certifies_on_both_sides() {
@@ -519,5 +519,39 @@ fn a_ridge_that_crosses_a_tooth_is_not_shown_apart() {
         let both = ["census_edge_edge", "census_backstop_solids"].repeat(2);
         let expected = if touch { both } else { vec![] };
         assert_eq!(named, expected, "{off} off the tooth");
+    }
+}
+
+/// **Two parts that rest on one another certify as one slides past the
+/// other's end**: a block on the top of an angle, over its notch, whose end
+/// passes the level of the point of the angle's arm. The touch is one at every
+/// member, and the two ends are nowhere near. Red where the extents of two
+/// parts that touch on record are compared: the levels are open over the box,
+/// and nothing rests on them.
+#[test]
+fn a_block_that_rests_certifies_as_its_end_slides_past_the_others() {
+    let pointed = [
+        (0.0, 0.0),
+        (0.9, 0.0),
+        (1.0, 0.2),
+        (0.9, 0.4),
+        (0.4, 0.4),
+        (0.4, 1.0),
+        (0.0, 1.0),
+    ];
+    for swapped in [false, true] {
+        let mut r = Recorder::new();
+        let low = LoopProgram::polygon(pointed.to_vec()).unwrap();
+        let low = solid(&mut r, low, len(1.0), [0.0; 3], None);
+        let end = slides(&mut r, (-1e-3, 1e-3), 1.0);
+        let block = LoopProgram::polygon_expr([
+            [len(0.2), len(0.6)],
+            [end.clone(), len(0.6)],
+            [end, len(0.9)],
+            [len(0.2), len(0.9)],
+        ]);
+        let block = solid(&mut r, block, len(0.5), [0.0, 0.0, 1.0], None);
+        fused(&mut r, [low, block], swapped);
+        assert_eq!(certifies_whole(&format!("swapped {swapped}"), &r), 1);
     }
 }

@@ -34,7 +34,10 @@ use crate::recognize;
 use crate::recognize_curve;
 use crate::signed_zero;
 use crate::units::{self, Scale, UnitKind};
-use crate::{CurvePromotion, FaceCensus, NormalizationKind, PassedOver, StructureNormalization};
+use crate::{
+    CurvePromotion, FaceCensus, NormalizationKind, PassedOver, PromotedCurveKind,
+    StructureNormalization,
+};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 
 /// A resolved model: the shape content plus the ε_in each part of it was
@@ -282,6 +285,11 @@ impl FaceSpec {
     pub(crate) fn outer(&self) -> Option<&LoopSpec> {
         self.loops.iter().find(|l| l.role == BoundRole::Outer)
     }
+
+    /// The way round the face's boundary runs in its surface's chart.
+    pub(crate) fn drawn(&self) -> geom_brep::PolygonOrientation {
+        geom_brep::PolygonOrientation::of_face(geom_brep::FaceSense::of_same_sense(self.sense))
+    }
 }
 
 /// One `FACE_BOUND` / `FACE_OUTER_BOUND` as read: what the file said
@@ -393,10 +401,11 @@ pub(crate) struct Resolver<'a> {
     /// The normalizations minted so far, carried out as data
     /// ([`crate::StructureNormalization`]) — never silent.
     normalizations: std::cell::RefCell<Vec<StructureNormalization>>,
-    /// The curve promotions fired so far, keyed by carrier entity id
-    /// so a carrier read once per incident edge records once
+    /// The curve promotions fired so far, keyed by carrier entity id and
+    /// kind, so a carrier read once per incident edge records once, and
+    /// one that two parts read as two kinds once for each
     /// ([`crate::CurvePromotion`]) — never silent.
-    curve_promotions: std::cell::RefCell<BTreeMap<u64, CurvePromotion>>,
+    curve_promotions: std::cell::RefCell<BTreeMap<(u64, PromotedCurveKind), CurvePromotion>>,
     /// What was passed over so far ([`said`]).
     passed_over: std::cell::RefCell<Vec<PassedOver>>,
 }
@@ -1070,7 +1079,7 @@ impl Within<'_, '_> {
             }
             // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V. A conic
             // sweeps the cylinder over its shadow square to the vector,
-            // circular or elliptic by the kernel's one door for the form,
+            // circular or elliptic by the kernel's door for the wall,
             // at any lean; the vector's length is a parameter's and no
             // parameter crosses the wire. Any other swept curve refuses,
             // named with the surface.
@@ -1629,12 +1638,13 @@ impl Within<'_, '_> {
                         if let Some(covers) = covers {
                             self.kept.partial_promotions.borrow_mut().insert(id, covers);
                         }
-                        // One record for a curve that two parts read, its
-                        // residual the larger of theirs.
+                        // One record for a curve that two parts read as one
+                        // kind, its residual the larger of theirs.
                         let mut promotions = self.curve_promotions.borrow_mut();
-                        if promotions.get(&id).is_none_or(|p| p.residual < residual) {
+                        let of = (id, kind);
+                        if promotions.get(&of).is_none_or(|p| p.residual < residual) {
                             promotions.insert(
-                                id,
+                                of,
                                 CurvePromotion {
                                     curve: id,
                                     kind,
@@ -1787,17 +1797,23 @@ impl Within<'_, '_> {
         let past = bounds.iter().flat_map(|b| &b.uses).any(|u| {
             asked.insert(u.edge)
                 && edges.get(&u.edge).is_some_and(|e| {
-                    let ends = vertices.get(&e.start).zip(vertices.get(&e.end));
-                    let trim = ends.map_or((e.t0, e.t1), |(&start, &end)| {
-                        let trim = (e.t0, e.t1);
-                        let ends = (start, end, e.start == e.end);
-                        geometry::taken(&e.carrier, trim, ends, self.budget())
-                    });
+                    let trim = self.taken(e, vertices);
                     recognize::runs_past_a_period(kind, &e.carrier, trim, self.budget())
                 })
         });
         citing.past.insert(surface_id, past);
         past
+    }
+
+    /// The stretch of its carrier that edge `e` runs over, which is a part of
+    /// a spline that it is trimmed out of ([`geometry::taken`]).
+    fn taken(&self, e: &EdgeSpec, vertices: &BTreeMap<u64, Point3<f64>>) -> (f64, f64) {
+        let trim = (e.t0, e.t1);
+        let ends = vertices.get(&e.start).zip(vertices.get(&e.end));
+        ends.map_or(trim, |(&start, &end)| {
+            let ends = (start, end, e.start == e.end);
+            geometry::taken(&e.carrier, trim, ends, self.budget())
+        })
     }
 
     /// One `ADVANCED_FACE`, its bounds and their loops, accumulating
@@ -1960,9 +1976,12 @@ impl Within<'_, '_> {
             return Err(chart::OuternessRefusal::RoundTheTorus.refused(id, self.budget()));
         }
         let outer = match bounds {
-            CurvedBounds::Nested => {
-                CurvedBounds::Outer(self.outer_bound_index(id, &surface, &bound_specs, edges)?)
-            }
+            CurvedBounds::Nested => CurvedBounds::Outer(self.outer_bound_index(
+                id,
+                &surface,
+                &bound_specs,
+                (edges, vertices),
+            )?),
             decided => decided,
         };
         let role = |i: usize| match outer {
@@ -2027,7 +2046,7 @@ impl Within<'_, '_> {
         id: u64,
         surface: &Surface<f64>,
         bounds: &[BoundSpec],
-        edges: &BTreeMap<u64, EdgeSpec>,
+        (edges, vertices): (&BTreeMap<u64, EdgeSpec>, &BTreeMap<u64, Point3<f64>>),
     ) -> Result<usize, StepImportError> {
         let stated: Vec<usize> = bounds
             .iter()
@@ -2045,7 +2064,23 @@ impl Within<'_, '_> {
             .iter()
             .map(|b| ring_samples(&b.uses, edges))
             .collect::<Result<_, _>>()?;
-        let inferred = chart::infer_outer(surface, &rings, self.budget());
+        let mut inferred = chart::infer_outer(surface, &rings, self.budget());
+        // **A cone's chart has no azimuth at the apex**, and a bound through
+        // it or close by it is read along the axis instead. Where that does
+        // not answer either, what the chart said of the bounds stands; and so
+        // does the one bound that the file states outer, which only another
+        // found to be outer contradicts.
+        if matches!(surface, Surface::Cone(_)) && inferred.is_err_and(|e| !e.decided()) {
+            let taken = |e: &EdgeSpec| self.taken(e, vertices);
+            let fine: Vec<Vec<Point3<f64>>> = bounds
+                .iter()
+                .map(|b| sampled(&b.uses, edges, PER_EDGE_ALONG_THE_AXIS, taken))
+                .collect::<Result<_, _>>()?;
+            match chart::outer_along_the_axis(surface, &fine, self.budget()) {
+                Err(refusal) if stated.len() == 1 || !refusal.decided() => {}
+                read => inferred = read,
+            }
+        }
         // **On a sphere no bound is outer by the geometry**: each has a disc
         // on either side, so a file may state any, or none, and which one
         // the kernel's face leads with is the import's to choose. The one
@@ -2742,7 +2777,22 @@ pub(crate) fn ring_samples(
     /// steps stay well inside the chart unwrapper's quarter-period
     /// window (τ/16 there), so a wrap is detected as a wrap.
     const PER_EDGE: usize = 16;
-    let mut out = Vec::with_capacity(uses.len() * PER_EDGE);
+    sampled(uses, edges, PER_EDGE, |e| (e.t0, e.t1))
+}
+
+/// Samples per edge of a cone's bound seen along its axis
+/// ([`chart::outer_along_the_axis`]), where a rim is an arc: a full turn in
+/// one edge stands off its polygon by 1e-4 of its radius.
+const PER_EDGE_ALONG_THE_AXIS: usize = 256;
+
+/// [`ring_samples`] at `per_edge` to an edge, each over its `span`.
+fn sampled(
+    uses: &[EdgeUse],
+    edges: &BTreeMap<u64, EdgeSpec>,
+    per_edge: usize,
+    span: impl Fn(&EdgeSpec) -> (f64, f64),
+) -> Result<Vec<Point3<f64>>, StepImportError> {
+    let mut out = Vec::with_capacity(uses.len() * per_edge);
     for use_ in uses {
         // The miss is impossible (`bound` inserts every use's edge), but
         // its surfacing stays a typed refusal — the conservative choice
@@ -2751,13 +2801,14 @@ pub(crate) fn ring_samples(
             id: use_.edge,
             what: "internal: an edge use without a resolved edge",
         })?;
-        for k in 0..PER_EDGE {
+        let (t0, t1) = span(spec);
+        for k in 0..per_edge {
             #[allow(clippy::cast_precision_loss)]
-            let f = k as f64 / PER_EDGE as f64;
+            let f = k as f64 / per_edge as f64;
             // Traversal order: the reversed use walks the interval
             // backwards, so the polygon is the loop's own cycle.
             let f = if use_.forward { f } else { 1.0 - f };
-            out.push(spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f));
+            out.push(spec.carrier.eval(t0 + (t1 - t0) * f));
         }
     }
     Ok(out)
@@ -4692,7 +4743,8 @@ mod part_bands {
                 r.read_in(rep, rep, band).unwrap().curve(9, 8).unwrap();
             }
             let promotions = r.curve_promotions.borrow();
-            promotions[&8].residual
+            assert_eq!(promotions.len(), 1, "one kind, one record");
+            promotions[&(8, crate::PromotedCurveKind::Circle)].residual
         };
         let (metres, centimetres) = (residual(&[19]), residual(&[901]));
         assert!(metres > centimetres, "{metres:e} against {centimetres:e}");

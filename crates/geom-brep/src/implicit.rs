@@ -116,7 +116,7 @@
 //! honestly escalates).
 
 use geom::{Conic, Surface};
-use geom_core::canonical_form::{self, Unweighted};
+use geom_core::canonical_form::{self, FormTerm, Unweighted};
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
@@ -357,10 +357,19 @@ pub(crate) fn elliptic_distance_floor<T: Real>(
     section: geom::SectionAxes<T>,
     p: Point3<T>,
 ) -> T {
-    let two = T::from_f64(2.0);
     let form = StretchedForm::elliptic(frame, section, p);
-    let (off, g2) = (form.g.abs(), form.grad.norm_squared());
-    two * off / (g2.sqrt() + (g2 + two * off / section.least().powi(2)).sqrt())
+    elliptic_reach(
+        T::from_f64(2.0) * form.g.abs(),
+        form.grad.norm_squared(),
+        section.least(),
+    )
+}
+
+/// [`elliptic_distance_floor`]'s bound off `2|G|`, `|g|²` and the shorter
+/// semi-axis: it rises with the first and falls with the second, so a lower
+/// bound on the one and an upper bound on the other bound it from below.
+pub(crate) fn elliptic_reach<T: Real>(twice: T, slope2: T, least: T) -> T {
+    twice / (slope2.sqrt() + (slope2 + twice / least.powi(2)).sqrt())
 }
 
 /// **How far `p` stands off an elliptic cylinder's wall at least**
@@ -424,9 +433,18 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
         Surface::EllipticCylinder { frame, section } => {
             let form = StretchedForm::elliptic(frame, section, p);
             let w = p - frame.origin();
-            form.residual()
-                .max(w.dot(frame.u_ref()).abs() - section.semi_u())
-                .max(w.dot(frame.v_ref()).abs() - section.semi_v())
+            let (x, y) = (w.dot(frame.u_ref()), w.dot(frame.v_ref()));
+            let flat = (x.abs() - section.semi_u()).max(y.abs() - section.semi_v());
+            let steep = form.grad.norm();
+            if (T::one() / steep).is_bounded() {
+                form.residual().max(flat)
+            } else {
+                // The gradient is zero on the axis, where `flat` is the
+                // greater. Inside the wall both are negative, and the
+                // greater is `G` over the greater of `|∇G|` and `G/flat`,
+                // which no enclosure about the axis holds zero in.
+                form.g / steep.max(form.g / flat)
+            }
         }
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
@@ -863,12 +881,16 @@ pub struct ConicForm<T: Real> {
     /// `F` along the conic.
     pub f: geom::ConicPoly<T>,
     /// The length the m² form is divided by: `2r` on a sphere or a wall,
+    /// `2a²/m` on a spheroid of equatorial radius `a` and lesser radius `m`,
     /// the carrier's reach from the apex on a cone.
     pub per: T,
     /// A floor on `|F| / |res|` along the carrier, `res` the surface's
-    /// [`implicit_residual`]: `1` on a sphere or a wall, where `F` IS the
-    /// residual. Its ceiling is `1` on every kind, so `|F| ≤ |res|`
-    /// everywhere and a definite sign of `F` is the residual's.
+    /// [`implicit_residual`], a spheroid's the distance from it: `1` on a
+    /// sphere or a wall, where `F` IS the residual, and
+    /// [`conic_spheroid_form`] and [`conic_cone_form`] state theirs. Its
+    /// ceiling is `1` on every kind, so `|F| ≤ |res|` (on a spheroid to first
+    /// order in the distance over the radius, as a sphere's residual is of
+    /// its distance) and a definite sign of `F` is the residual's.
     pub floor: T,
 }
 
@@ -881,15 +903,19 @@ fn quadric_form<T: Real>(
     axis: Option<geom_core::UnitVec3<T>>,
 ) -> ConicForm<T> {
     let per = T::from_f64(2.0) * r;
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let r2 = Rounded::exact(r).square();
-    let square = conic.position().squared_distance(origin, axis);
-    let f = canonical_form::round(r2, &square, &Unweighted).divided(per);
     ConicForm {
-        f,
+        f: round_form(&conic.position().squared_distance(origin, axis), r, per),
         per,
         floor: T::one(),
     }
+}
+
+/// `(square − r²)/per`, `square` a point's squared distance from what the
+/// surface is round about, along a conic.
+fn round_form<T: Real>(square: &geom::ConicPoly<T>, r: T, per: T) -> geom::ConicPoly<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let r2 = Rounded::exact(r).square();
+    canonical_form::round(r2, square, &Unweighted).divided(per)
 }
 
 /// [`ConicForm`] of `conic` against the wall `(origin, w_axis,
@@ -914,6 +940,35 @@ pub fn conic_sphere_form<T: Real>(
     quadric_form(conic, s_center, s_radius, None)
 }
 
+/// [`ConicForm`] of `conic` against the spheroid of `radii` about
+/// `(centre, axis)`: `(|⊥q|² + (a/c)²·(q·â)² − a²)·m/2a²`, `q = C(θ) −
+/// centre` and `m` the lesser radius. It is the residual of the sphere of
+/// radius `m` at the point's image there ([`geom::ToSphere`]), and not the
+/// spheroid's [`implicit_residual`].
+///
+/// The map draws points together, by `m` over the greater radius at most.
+/// So how far an image stands off the sphere is at most how far its point
+/// stands off the spheroid, and at least that times
+/// [`ConicForm::floor`], the ratio.
+#[must_use]
+pub fn conic_spheroid_form<T: Real>(
+    conic: &dyn Conic<T>,
+    (centre, axis): (Point3<T>, geom_core::UnitVec3<T>),
+    radii: geom::SpheroidRadii<T>,
+) -> ConicForm<T> {
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let per = T::from_f64(2.0) * a * (a / radii.least());
+    let position = conic.position();
+    let across = position.squared_distance(centre, Some(axis));
+    let along = position.height(centre, axis.get()).square();
+    let square = FormTerm::plus(&across, &along.divided((c / a).powi(2)));
+    ConicForm {
+        f: round_form(&square, a, per),
+        per,
+        floor: radii.least() / a.max(c),
+    }
+}
+
 /// [`ConicForm`] of `conic` against the cone `(apex, c_axis,
 /// slope)`: its quadric form `Q = cos²α·|⊥q|² − sin²α·(q·â)²`,
 /// `q = C(θ) − apex`, over the carrier's reach from the apex
@@ -930,6 +985,11 @@ pub fn conic_sphere_form<T: Real>(
 /// ([`geom::ConicPoly::range_over_turn`]). It vanishes where the carrier
 /// may reach the apex, where the cone's gradient does. `R` is the
 /// greatest of `|q|²` over the turn, read the same way.
+///
+/// The bounds hold for the apex that it is given. *Not yet* for the cone held
+/// at a circle whose apex that is: at `f64` a derived apex carries a rounding
+/// that nothing here charges
+/// (`work/oneround/a-cone-sections-form-derives-its-apex-at-f64-as-if-it-were-exact.md`).
 #[must_use]
 pub fn conic_cone_form<T: Real>(
     conic: &dyn Conic<T>,
@@ -944,7 +1004,8 @@ pub fn conic_cone_form<T: Real>(
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = canonical_form::cone((cos_a.square(), sin_a.square()), &wall, &height.square());
+    let axial2 = FormTerm::scaled(&height.square(), sin_a.square());
+    let q = canonical_form::cone(cos_a.square(), &wall, &axial2);
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
@@ -958,7 +1019,10 @@ pub fn conic_cone_form<T: Real>(
 /// **A bound on a conic's chart form `|f|` over its whole turn**, in the
 /// form's own units, which the projected row converts to metres
 /// (`pcurve_cache::projected::Meters`): on a sphere or a wall
-/// `|⊥(p − o)|² − r²` (m²), on a cone `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
+/// `|⊥(p − o)|² − r²` (m²), on a spheroid the sphere's of radius `a` with
+/// heights scaled by `a/c` (m², [`conic_spheroid_form`]), on an elliptic
+/// cylinder its round image's ([`crate::RoundWall::of`]), on a cone
+/// `cos²α·|⊥q|² − sin²α·(q·â)²` (m²),
 /// on a torus `F` (m⁴, [`ConicTorusForm`]). Each is the form's range over
 /// the turn ([`geom::ConicPoly::range_over_turn`]), which holds every
 /// coefficient's rounding and the evaluation's: on a quadric times
@@ -966,7 +1030,7 @@ pub fn conic_cone_form<T: Real>(
 /// [`conic_cone_form`]), on a torus as it stands ([`conic_torus_form`]).
 /// The charge is what makes the bound hold at `f64`: the torus's
 /// degree-four form cancels to `R⁴·ε` of its terms, which is `R²·ε/r`
-/// in metres. `None` off those four kinds.
+/// in metres. `None` off those kinds.
 #[must_use]
 pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>) -> Option<T> {
     let sup = |f: &geom::ConicPoly<T>| {
@@ -979,6 +1043,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             let center = frame.origin();
             quadric(conic_sphere_form(conic, center, radius.get()))
         }
+        Surface::Spheroid { frame, radii } => quadric(conic_spheroid_form(
+            conic,
+            (frame.origin(), frame.axis_unit()),
+            radii,
+        )),
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
             quadric(conic_cylinder_form(
@@ -1015,9 +1084,11 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             );
             sup(&h.f)
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (lo, hi) = crate::elliptic_wall::conic_form(conic, &frame, section);
+            lo.abs().max(hi.abs()) * section.greatest().powi(2)
+        }
         Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
