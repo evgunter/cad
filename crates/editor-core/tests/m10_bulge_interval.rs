@@ -280,10 +280,6 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// (`profile/an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`).
 /// Nothing else moved.
 ///
-/// **An extrude holds two slides**, so each extrude of a profile that
-/// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
-/// 2/0, proved, a straight extrude's slides being the constant zero.
-///
 /// **A pair's screens come first** (`profile::seg`'s `line_arc`): each line
 /// × arc pair asks whether the carriers miss, then whether either keeps clear
 /// of the other's carrier, before it asks how the carriers meet, so a pair
@@ -306,7 +302,7 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // `profile::Gate::CircleSide` decisions the registered rim used to carry are
     // numeric at the nominal, the crossing found through the half
     // chord's root
-    // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+    // (`work/boxwidth/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
     (profile::Gate::ArcSpan.erased(), [4, 6]),
     (editor_core::AssertionRead::Bound.erased(), [0, 1]),
     (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
@@ -332,7 +328,6 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (geom_brep::WedgeRead::Sign.erased(), [0, 112]),
     (geom_brep::WedgeRead::Wedge.erased(), [0, 224]),
     (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
-    (sweep::ExtrusionRead::Obliquity.erased(), [2, 0]),
     (geom_brep::IntervalSpan::Forward.erased(), [0, 36]),
     (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
     (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
@@ -554,10 +549,6 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
 /// nominal: this copy's mated directions agree, and their identity turn
 /// decides its pole verdict and its conditioning like any other pair,
 /// `MateRead::ChartPole` 0/1 and `least_turn_conditioning` 0/1.
-///
-/// **An extrude holds two slides**, so each extrude of a profile that
-/// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
-/// 2/0, proved, a straight extrude's slides being the constant zero.
 #[test]
 fn m10_bulge_the_bosss_split_at_the_nominal() {
     let tol = Tol::witness();
@@ -590,7 +581,6 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::WedgeRead::Sign.erased(), [0, 70]),
             (geom_brep::WedgeRead::Wedge.erased(), [0, 140]),
             (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
-            (sweep::ExtrusionRead::Obliquity.erased(), [2, 0]),
             (geom_brep::IntervalSpan::Forward.erased(), [0, 24]),
             (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
             (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),

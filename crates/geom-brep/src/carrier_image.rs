@@ -979,6 +979,9 @@ where
     KnotVector::unit_segment(core::num::NonZeroUsize::MIN)
         .on_domain(t0, t1)
         .map_err(|e| domain_refusal(t0, t1, &e))?;
+    if let Some(image) = side_from_a_pole(carrier, wall) {
+        return Ok((image, domain));
+    }
     let read = Read { carrier, span };
     let refused = |halt| match halt {
         Halt::Refused(refusal) => refusal,
@@ -995,6 +998,59 @@ where
         }
         Err(halt) => Err(refused(halt)),
     }
+}
+
+/// **The image of a carrier that is a side of `wall`'s chart running from a
+/// pole of it**, on the unit interval: the side's own line, run either way.
+/// `None` for any other carrier.
+///
+/// Beside a pole the carrier's points have feet all along the collapsed side,
+/// so the foot path does not start there. The side's row is the carrier number
+/// for number, which says the image with no foot read. The edge has no proof to
+/// read a line off (`FittedLane::proved_line`): it is one that its body was
+/// built with, asked for beside the plane for the first time.
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: a proposal read off the
+// carrier's own numbers, at carrier_image's bound; reads the wall's domain through its middles
+fn side_from_a_pole<T: Decide + Bounds>(
+    carrier: &Curve3<T>,
+    wall: &NurbsSurface<T>,
+) -> Option<NurbsCurve2<f64>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let Curve3::Nurbs(_) = carrier else {
+        return None;
+    };
+    let poles = crate::chart_singularity::collapsed_sides(wall);
+    let ends = |(lo, hi): (T, T)| (mid(lo), mid(hi));
+    let (u0, u1) = ends(wall.knot_values_u().domain());
+    let (v0, v1) = ends(wall.knot_values_v().domain());
+    crate::ssi::boundary::SIDES
+        .into_iter()
+        .filter(|side| poles.iter().any(|(pole, _)| pole.fixed != side.fixed))
+        .find_map(|side| {
+            let high = side.end == ChartEnd::High;
+            let (row, ends) = match side.fixed {
+                ChartAxis::U => {
+                    let u = if high { u1 } else { u0 };
+                    let row = crate::nurbs_iso::boundary_iso_u(wall, high).ok()?;
+                    (row, [Point2::new(u, v0), Point2::new(u, v1)])
+                }
+                ChartAxis::V => {
+                    let v = if high { v1 } else { v0 };
+                    let row = crate::nurbs_iso::boundary_iso_v(wall, high).ok()?;
+                    (row, [Point2::new(u0, v), Point2::new(u1, v)])
+                }
+            };
+            let row = Curve3::Nurbs(std::sync::Arc::new(row));
+            let [a, b] = if row.same_content_by(carrier, T::same_value) {
+                ends
+            } else if row.reversed().same_content_by(carrier, T::same_value) {
+                [ends[1], ends[0]]
+            } else {
+                return None;
+            };
+            let knots = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+            NurbsCurve2::new(knots, vec![a, b], vec![1.0; 2]).ok()
+        })
 }
 
 /// `image` moved whole laps until its point at the unit fraction `middle`
@@ -1508,7 +1564,8 @@ fn lands(rectangle: [(f64, f64); 2], a: &Foot, b: &Foot) -> Option<(usize, f64)>
 fn chain_degree<T: geom_core::Real>(carrier: &Curve3<T>) -> usize {
     match carrier {
         Curve3::Nurbs(net) => net.degree().max(IMAGE_DEGREE),
-        // A periodic carrier is a cubic, as its clamped view is.
+        // As its clamped view's.
+        Curve3::Periodic(loop_) => loop_.degree().max(IMAGE_DEGREE),
         _ => IMAGE_DEGREE,
     }
 }
@@ -1556,7 +1613,7 @@ where
 /// The Greville abscissae of a clamped knot list: one per control point,
 /// the first and last the domain's ends exactly, and a knot of full
 /// multiplicity exactly itself.
-fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
+pub(crate) fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
     let n = knots.len() - degree - 1;
     (0..n)
         .map(|j| {

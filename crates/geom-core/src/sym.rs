@@ -3807,8 +3807,8 @@ pub fn table() -> Option<u64> {
 /// it proves nothing, and nothing built over it is shared), so
 /// whatever keeps a `Sym` value across calls reads this
 /// before it serves one: [`decisions_are_thread_portable`] does, and so
-/// does the NURBS speed meter's memo, which serves and fills only while
-/// it is false.
+/// do `geom`'s memos of a spline's readings and of a cover's, which serve
+/// and fill only while it is false.
 #[must_use]
 pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())
@@ -6494,6 +6494,12 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// rounded number need not be.
     fn point_value(self) -> Option<f64> {
         self.own_number().point_value()
+    }
+
+    /// The number and the node: two nodes that hold one value here may
+    /// part under another assignment.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.node() == other.node() && self.own_number().structure_ends().is_some()
     }
 
     fn structure_positive(self) -> bool {

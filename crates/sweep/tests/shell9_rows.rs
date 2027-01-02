@@ -30,7 +30,7 @@ fn top(body: &Body<f64>, y: f64) -> Vec<topo::FaceKey> {
 }
 
 fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[topo::FaceKey]) {
-    let out = topo::shell_open(
+    let out = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol()),
         t,
         open,
