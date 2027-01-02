@@ -242,9 +242,10 @@ impl Offer {
                 if let SessionOp::AssertQuieting { quieting } = &commit.op {
                     return Some(match quieting.measure() {
                         MeasureVerb::Solids => "Assert this many pieces",
-                        MeasureVerb::Distance | MeasureVerb::Angle | MeasureVerb::Gap => {
-                            "Assert that this holds"
-                        }
+                        MeasureVerb::Distance
+                        | MeasureVerb::Angle
+                        | MeasureVerb::Gap
+                        | MeasureVerb::Diameter => "Assert that this holds",
                     });
                 }
                 matches!(commit.op, SessionOp::Recount { .. })
@@ -880,6 +881,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::ShellLaneUnsupported { .. }
         | K::Draft { .. }
         | K::DraftLaneUnsupported { .. }
+        | K::LeastDraft { .. }
         | K::WitnessBifurcation { .. }
         | K::SpaceMismatch { .. }
         | K::CrossingUnverified { .. }
@@ -1178,6 +1180,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }
+        | Refusal::NothingOpened { .. }
         | Refusal::SeveralBodies { .. }
         | Refusal::StepClear(_)
         | Refusal::Frame(_)
@@ -1215,6 +1218,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::Stopped(_)
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
+        | Refusal::UsedUp(_)
         | Refusal::NotInTheProduct { .. }
         | Refusal::PieceRead { .. }
         | Refusal::GroupApart { .. }
@@ -1250,6 +1254,8 @@ fn parse_heard(error: &ParseError) -> Vec<Heard> {
         | ParseError::UnknownUnit { .. }
         | ParseError::UnknownFunction { .. }
         | ParseError::WrongArity { .. }
+        | ParseError::UnknownSizeLength { .. }
+        | ParseError::NoNumber { .. }
         | ParseError::Dimension { .. } => Vec::new(),
     }
 }

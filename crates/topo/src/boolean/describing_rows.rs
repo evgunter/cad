@@ -7,8 +7,9 @@
 use geom_core::k_stats::{Recorded, detached};
 use geom_core::{Band, Point3, Tol};
 
-use super::describe_edges;
 use crate::Body;
+use crate::cover::holds_asked::{self, Asked};
+use crate::describe::describe_edges;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::test_support_fixtures::prism;
 use crate::wedge_reach::{Describing, FacePoints, POINTS_WALKED};
@@ -90,42 +91,75 @@ fn a_split_tangent_edge_walks_its_faces_once() {
 /// describing every edge in one pass and in a pass for each logs the
 /// same decisions in the same order, and leaves the same curves. Two
 /// edges of the split wall's middle face each read its cover, so a
-/// cover held for the pass would log its decisions once. The cusp's tangent
+/// cover held for the pass would be asked of its points once. The cusp's tangent
 /// edge is restated as its walls' tangency.
 #[test]
 fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     let cusp = crate::tier3_tests::cusp_prism(Tol::witness()).body;
     for (name, body, covered) in [("split wall", split_wall(), true), ("cusp", cusp, false)] {
         let edges = edges(&body);
-        let logged = |work: &dyn Fn(&mut Body<f64>)| -> (Recorded, String) {
+        let logged = |work: &dyn Fn(&mut Body<f64>)| -> ((Recorded, String), Asked) {
             let mut body = body.clone();
-            let ((), log) = detached(|| work(&mut body));
+            let (((), log), asked) = holds_asked::during(|| detached(|| work(&mut body)));
             let curves: Vec<_> = edges
                 .iter()
                 .map(|&e| body.proven_edge(e).certified().cloned())
                 .collect();
-            (log.recorded().clone(), format!("{curves:?}"))
+            ((log.recorded().clone(), format!("{curves:?}")), asked)
         };
-        let together = logged(&|body| describe(body, &edges));
-        let apart = logged(&|body| {
+        let (together, covers) = logged(&|body| describe(body, &edges));
+        let (apart, covers_apart) = logged(&|body| {
             for &edge in &edges {
                 describe(body, &[edge]);
             }
         });
-        let covers = |log: &Recorded| {
-            let holds = crate::cover::CoverRead::HoldsPoint.erased();
-            let read = log.verdicts.iter().filter(|v| v.predicate == holds);
-            read.count()
-        };
         assert_eq!(
-            covers(&apart.0) > 0,
+            covers_apart.held > 0,
             covered,
             "{name}: whether an edge reads a cover"
         );
         let tangent = apart.1.contains("TangentIntersection");
         assert_eq!(tangent, !covered, "{name}: whether an edge is tangent");
-        assert_eq!(covers(&together.0), covers(&apart.0), "{name}: covers");
+        assert_eq!(covers, covers_apart, "{name}: covers");
         assert!(together == apart, "{name}: the logs or the curves differ");
+    }
+}
+
+/// **An undecided edge is described only where its faces run on**: a wall
+/// of a box laid back a hair off its neighbour's plane, over the far side
+/// of the edge between them, is stated as the line's row in both; laid over
+/// the neighbour itself, a blade, it is refused.
+#[test]
+fn an_undecided_edge_is_a_row_only_where_its_faces_run_on() {
+    let tol = Tol::witness();
+    let lean = 3.0 * band().zero();
+    for (over, described) in [(-1.0, true), (1.0, false)] {
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let made = prism::<f64>(&square, 1.0, tol);
+        let mut body = made.body;
+        let walls = [made.side_faces[0], made.side_faces[1]];
+        let edge = edges(&body)
+            .into_iter()
+            .find(|&e| {
+                walls
+                    .iter()
+                    .all(|f| crate::edge_faces(&body, e).contains(f))
+            })
+            .unwrap();
+        let normal = geom_core::Vec3::new(lean.sin(), over * lean.cos(), 0.0);
+        let laid = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                normal,
+                geom_core::Vec3::unit_z(),
+            ),
+        };
+        let key = body.get_face(walls[1]).unwrap().surface;
+        assert!(body.describe_slot_for_tests(key, laid));
+        let got = describe_edges(&mut body, [edge], &[], band(), tol);
+        assert_eq!(got.is_ok(), described, "laid {over}: {got:?}");
+        let stored = body.proven_edge(edge).certified().unwrap().description();
+        assert_eq!(stored.shared_row().is_some(), described, "laid {over}");
     }
 }
 

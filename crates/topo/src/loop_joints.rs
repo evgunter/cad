@@ -9,22 +9,15 @@
 //! slight corner. Smoothness is stated per edge: the third edge's wedge
 //! is what the joint is. It is read in this order: the two walls on one
 //! surface record, a seam by identity (`edge_wedge`'s
-//! `one_surface_seam`), no margin read; the third edge's stored
-//! description, an `Intersection` picked by a witness (a crease, no margin
-//! read) or a `TangentIntersection` (a tangency); and only then the
-//! whole-edge fold ([`crate::edge_wedge()`]), whose class must be a
-//! decided crease or seam. A stored tangency is a seam or an end, and an
-//! end is where the loop turns back on itself, so a stored tangency is
-//! read beside the fold: the store states the tangency, and the fold
-//! says which of the two it is. It must have a reach to read over
-//! ([`LoopJointRefusal::Unread`]).
-//!
-//! An `Intersection` picked structurally states no wedge: a row of both
-//! walls' charts ([`geom_brep::SharedRow`]) is certified at any contact
-//! order, and the class its certificate read
-//! ([`geom_brep::RowContact`]) is not kept. A fillet's section edge is
-//! such a row, along which the two bands touch or cross, so it is read off
-//! the fold.
+//! `one_surface_seam`), no margin read; then the whole-edge fold
+//! ([`crate::edge_wedge()`]), whose class must be a decided crease, seam or
+//! end. A decided end is a cusp of the loop, whatever the edge stores: the
+//! walls turn back on each other there. Only a stored tangency
+//! (`TangentIntersection`) stands in for a class the fold leaves
+//! undecided: it is a seam or an end, so the fold must have a reach to
+//! read over ([`LoopJointRefusal::Unread`]). A stored `Intersection`
+//! states where the edge lies and not how the walls meet along it, so it
+//! answers nothing here.
 
 use geom_core::Band;
 
@@ -49,10 +42,9 @@ pub enum JointRead {
     /// The two walls lie on one surface record with one sense: a seam by
     /// identity, no margin read.
     OneSurface,
-    /// The third edge's stored description states it: an `Intersection`
-    /// picked by a witness a crease, no margin read; a
-    /// `TangentIntersection` a tangency, whose fold, read beside it, says
-    /// whether the walls run on or turn back (module docs).
+    /// The third edge's stored `TangentIntersection` states it, a
+    /// tangency which the fold read beside it does not refute (module
+    /// docs): the kind is the store's, but the fold ran.
     Stored,
     /// The whole-edge fold decided it ([`crate::edge_wedge()`]), on a
     /// margin.
@@ -124,8 +116,8 @@ pub enum LoopJointRefusal {
         valence: usize,
     },
     /// The fold's class of the edge between the walls is neither a
-    /// decided crease nor a seam, where that edge states neither a
-    /// crease nor a tangency; or it is a lamina, where the edge states a
+    /// decided crease nor a seam, where that edge states no tangency; or
+    /// it is a lamina, where the edge states a
     /// tangency.
     Undecided {
         /// The vertex.
@@ -390,7 +382,7 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Result<(LoopJointKind, JointRead), NoJoint> {
-    use geom_brep::{CurveSelector as S, EdgeDescription as D, WedgeClass as C};
+    use geom_brep::{EdgeDescription as D, WedgeClass as C};
     if crate::edge_wedge::one_surface_seam_of(body, edge).is_some() {
         return Ok((LoopJointKind::Tangent, JointRead::OneSurface));
     }
@@ -399,29 +391,24 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         .and_then(|e| e.certified())
         .ok_or(NoJoint::Unread)?;
     let stored = match curve.description() {
-        D::Intersection {
-            selector: S::Witness(_),
-            ..
-        } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
         D::TangentIntersection { .. } => true,
-        // A shared row is certified at any contact order (module docs).
-        D::Intersection {
-            selector: S::Structural(geom_brep::Structural::SharedRow(_)),
-            ..
-        } => false,
-        D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
+        // A branch or a row states no class. A band's row has its own from
+        // the band's description, where the fold reads it.
+        D::Intersection { .. } | D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
     };
     let class =
         crate::edge_wedge::edge_wedge_fold_class(body, edge, band).ok_or(NoJoint::Unread)?;
     match (stored, class) {
+        // A stored tangency, and a row or a crossing of the two walls, which
+        // tells where the edge lies and not how they meet there: the walls of
+        // a drawn cusp are described by any of the three.
         (true, C::End { .. }) => Ok((LoopJointKind::Cusp, JointRead::Stored)),
+        (false, C::End { .. }) => Ok((LoopJointKind::Cusp, JointRead::Fold(class))),
         (true, C::Lamina) => Err(NoJoint::Undecided(class)),
         (true, _) => Ok((LoopJointKind::Tangent, JointRead::Stored)),
         (false, C::Crease) => Ok((LoopJointKind::Corner, JointRead::Fold(class))),
         (false, C::Seam { .. }) => Ok((LoopJointKind::Tangent, JointRead::Fold(class))),
-        (false, C::End { .. } | C::Lamina | C::Mixed(_) | C::InBand(_)) => {
-            Err(NoJoint::Undecided(class))
-        }
+        (false, C::Lamina | C::Mixed(_) | C::InBand(_)) => Err(NoJoint::Undecided(class)),
     }
 }
 

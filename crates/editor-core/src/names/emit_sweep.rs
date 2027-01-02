@@ -19,7 +19,7 @@ use super::emit::{NamingError, Rim, RimShare, edge_ends, ent, name1, rim_between
 use super::emit_topo::{EdgePieces, Lone, name_edge_pieces};
 use super::role::{
     CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, RoleSeg,
+    ProfileEdgeRef, ProfileVertexRef, RegionRef, RoleSeg,
 };
 use super::table::{EntityKey, NameTable};
 use crate::eval::ProfilePieces;
@@ -59,6 +59,15 @@ pub(crate) fn edge_at(pieces: &ProfilePieces, l: usize, k: usize) -> ProfileEdge
     match pieces.edge(l, k) {
         Some(piece) => piece,
         None => no_piece(l, &[k]),
+    }
+}
+
+/// The region canonical loop `l` bounds from outside.
+#[track_caller]
+fn region_at(pieces: &ProfilePieces, l: usize) -> RegionRef {
+    match pieces.region(l) {
+        Some(region) => region,
+        None => no_piece(l, &[]),
     }
 }
 
@@ -415,8 +424,15 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
     let body = &built.body;
     let mut t = Rows::new(node, core::slice::from_ref(pieces));
     t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
-    for (end, face) in [(CapEnd::End, built.top), (CapEnd::Start, built.bottom)] {
-        t.whole(EntityKind::Face, RoleSeg::Cap(end), EntityKey::Face(face))?;
+    for r in &built.regions {
+        for (end, face) in [(CapEnd::End, r.top), (CapEnd::Start, r.bottom)] {
+            let region = region_at(pieces, r.loops.outer);
+            t.whole(
+                EntityKind::Face,
+                RoleSeg::Cap(end, region),
+                EntityKey::Face(face),
+            )?;
+        }
     }
     for (l, walls) in built.walls.iter().enumerate() {
         // A wall's segments are canonical; the vertex the sweep starts
@@ -507,7 +523,11 @@ pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
     t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     let caps = [(CapEnd::End, built.top), (CapEnd::Start, built.bottom)];
     for (end, face) in caps {
-        t.whole(EntityKind::Face, RoleSeg::Cap(end), EntityKey::Face(face))?;
+        t.whole(
+            EntityKind::Face,
+            RoleSeg::Cap(end, region_at(pieces, 0)),
+            EntityKey::Face(face),
+        )?;
     }
     let rim = |wall: FaceKey, cap: FaceKey| match rim_between(body, wall, cap) {
         Rim::One(e) => e,
@@ -645,11 +665,15 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
     let body = &built.body;
     let mut t = Rows::new(node, core::slice::from_ref(pieces));
     t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
-    for (end, face) in [
-        (CapEnd::End, built.end_cap),
-        (CapEnd::Start, built.start_cap),
-    ] {
-        t.whole(EntityKind::Face, RoleSeg::Cap(end), EntityKey::Face(face))?;
+    for r in &built.regions {
+        for (end, face) in [(CapEnd::End, r.end_cap), (CapEnd::Start, r.start_cap)] {
+            let region = region_at(pieces, r.loops.outer);
+            t.whole(
+                EntityKind::Face,
+                RoleSeg::Cap(end, region),
+                EntityKey::Face(face),
+            )?;
+        }
     }
     // Where a strut meets a rim or the next slab's strut.
     let meet = |strut: EdgeKey, other: EdgeKey| {
@@ -925,7 +949,11 @@ fn name_loft_topology<T: Decide>(
     let mut runs = Runs::default();
     t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     for (end, face) in [(CapEnd::End, end_cap), (CapEnd::Start, start_cap)] {
-        t.whole(EntityKind::Face, RoleSeg::Cap(end), EntityKey::Face(face))?;
+        t.whole(
+            EntityKind::Face,
+            RoleSeg::Cap(end, region_at(&swept.pieces[swept.end(end)], 0)),
+            EntityKey::Face(face),
+        )?;
     }
     // The rim of loop `l`, segment `k`'s sub-arc `q` on the section below
     // slab `b`, or the end cap's past the last. A segment held flat
@@ -1209,27 +1237,30 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
 
     match &built.kind {
         sweep::RevolvedKind::Partial {
-            start_cap,
-            end_cap,
+            caps,
             start_meridians,
             end_meridians,
             ..
         } => {
-            // A half turn's caps are one face, its axis edges inside it
-            // and a meridian joined across a pole one edge in both
-            // chains (`sweep::RevolvedKind::Partial`): each is named once,
-            // by its start role.
-            t.whole(
-                EntityKind::Face,
-                RoleSeg::RevolveCap(MeridianEnd::Start),
-                EntityKey::Face(*start_cap),
-            )?;
-            if end_cap != start_cap {
+            // A region's half-turn caps are one face where it meets the
+            // axis, its axis edges inside it and a meridian joined across
+            // a pole one edge in both chains
+            // (`sweep::RevolvedKind::Partial`): each is named once, by its
+            // start role.
+            for (r, cap) in built.regions.iter().zip(caps) {
+                let role = |end| RoleSeg::RevolveCap(end, region_at(pieces, r.loops.outer));
                 t.whole(
                     EntityKind::Face,
-                    RoleSeg::RevolveCap(MeridianEnd::End),
-                    EntityKey::Face(*end_cap),
+                    role(MeridianEnd::Start),
+                    EntityKey::Face(cap.start),
                 )?;
+                if cap.end != cap.start {
+                    t.whole(
+                        EntityKind::Face,
+                        role(MeridianEnd::End),
+                        EntityKey::Face(cap.end),
+                    )?;
+                }
             }
             let walls = built.walls();
             for (l, (ss, es)) in start_meridians.iter().zip(end_meridians).enumerate() {
@@ -1518,7 +1549,7 @@ mod tests {
                 (Wall::Cylinder(r), Surface::Cylinder { radius, .. }) => {
                     (radius.get() - r).abs() < 1e-12
                 }
-                (Wall::Cone, Surface::Cone { .. }) => true,
+                (Wall::Cone, Surface::Cone(_)) => true,
                 _ => false,
             };
             assert!(
@@ -1591,7 +1622,13 @@ mod tests {
                 dir: geom_core::Vec2::new(0.0, 1.0),
             },
         };
-        let built = sweep::screw_sweep(section, 4.0 * rise, 0.25, Tol::witness()).expect("a wire");
+        let built = sweep::screw_sweep(
+            section,
+            4.0 * rise,
+            sweep::ScrewExtent::Turns(0.25),
+            Tol::witness(),
+        )
+        .expect("a wire");
         let pieces = ProfilePieces::numbered(&[1]);
         let table = name_screw_sweep(node(), &built, &pieces).expect("it is named");
         let key = |kind, path: Vec<RoleSeg>| match table.lookup(&named(kind, node(), path.clone()))

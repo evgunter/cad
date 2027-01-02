@@ -299,6 +299,8 @@ where
                             }
                             AssertionVerdict::Unevaluated { .. } => {}
                             AssertionVerdict::Clearance(report) => d.s(&report.serialize()),
+                            AssertionVerdict::Releases(verdict) => d.s(&format!("{verdict:?}")),
+                            AssertionVerdict::LeastDraft(verdict) => d.s(&format!("{verdict:?}")),
                         }
                     }
                 }
@@ -529,7 +531,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    let placed = r.against(slab, boss, &editor_core::Frame::IDENTITY);
+    let placed = r.against(slab, boss, &geom_core::RigidMotion::identity());
     let fused = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![slab.into(), placed.into()]),
     });

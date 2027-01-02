@@ -167,21 +167,28 @@ pub(super) struct Edits<'a> {
 fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
     use crate::mint::Minted;
     let mut doc = cut.clone();
-    let nodes = (cut.nodes.iter())
-        .flat_map(|(&id, node)| core::iter::once(Minted::Node(id)).chain(node.mints()));
-    let vars = cut.vars.keys().map(|&var| Minted::Var(var));
-    let held: Vec<Minted> = nodes.chain(vars).collect();
-    // A kind of id added compiles only once it is said here that it is
-    // among those: a door that drew one again would write it twice.
-    held.iter().for_each(|minted| match minted {
-        Minted::Node(_)
-        | Minted::Var(_)
-        | Minted::Step(_)
-        | Minted::Constraint(_)
-        | Minted::Section(_)
-        | Minted::Strut(_) => {}
-    });
-    doc.mint = crate::mint::Mint::holding(held);
+    // Where the cut holds the ids of each kind, since a door that drew one
+    // again would write it twice.
+    let of_kind = |kind: &fn(crate::MintId) -> Minted| -> Vec<Minted> {
+        let kind = kind(crate::MintId::new(0, 0));
+        match kind {
+            Minted::Node(_) => cut.nodes.keys().copied().map(Minted::Node).collect(),
+            Minted::Var(_) => cut.vars.keys().copied().map(Minted::Var).collect(),
+            Minted::Step(_) | Minted::Constraint(_) | Minted::Section(_) | Minted::Strut(_) => {
+                let one = core::mem::discriminant(&kind);
+                (cut.nodes.values().flat_map(crate::Node::mints))
+                    .filter(|minted| core::mem::discriminant(minted) == one)
+                    .collect()
+            }
+            Minted::Char(_) => (cut.vars.values())
+                .filter_map(|var| var.def().text())
+                .flat_map(crate::Text::ids)
+                .copied()
+                .map(Minted::Char)
+                .collect(),
+        }
+    };
+    doc.mint = crate::mint::Mint::holding(Minted::KINDS.iter().flat_map(of_kind));
     let names = doc.var_names_mut();
     for &var in named {
         let (ordinal, digest) = (var.0.ordinal(), var.0.digest());
@@ -351,7 +358,7 @@ impl<'a> Edits<'a> {
                 face: Box::new(side.seat.name.clone()),
             })
         };
-        // The axis a revolve outputs, which its bands are about.
+        // The axis a revolve or a screw outputs, which its walls are about.
         let output = |side: &Side<'_>| match stated::axis_of(doc, side.at).origin {
             Origin::Pose(read, None) if kind == VarKind::Axis => Some(MatePose::Read(read)),
             _ => None,
@@ -460,7 +467,7 @@ impl<'a> Edits<'a> {
         if cancel.is_canceled() {
             return Err(Canceled);
         }
-        let pose = |doc, ev| crate::SolvedPoses::of(doc, ev).relative_map(edit.placement);
+        let pose = |doc, ev| crate::SolvedPoses::of(doc, ev).relative(edit.placement);
         let (Some(from), Some(to)) = (pose(&part, before), pose(&mated.doc, &after)) else {
             return Ok(None);
         };
@@ -686,18 +693,22 @@ fn only(doc: &ProfileDoc, nodes: &BTreeSet<RecipeNodeId>) -> ProfileDoc {
 
 /// Whether a copy at `a` stands at `b`: its origin within the band, and
 /// each axis turned by no more, levered over the session's box.
-fn stands(a: &geom_core::Affine3<f64>, b: &geom_core::Affine3<f64>, tol: geom_core::Tol) -> bool {
+fn stands(
+    a: &geom_core::RigidMotion<f64>,
+    b: &geom_core::RigidMotion<f64>,
+    tol: geom_core::Tol,
+) -> bool {
     let Ok(band) = geom_core::Band::linear(tol) else {
         return false;
     };
     let arm = geom_core::tolerance::SESSION_BOX_EXTENT;
-    let near = |u: geom_core::Vec3<f64>, v: geom_core::Vec3<f64>, arm: f64| {
-        (u - v).norm() * arm <= band.zero()
+    let near = |u: geom_core::UnitVec3<f64>, v: geom_core::UnitVec3<f64>| {
+        (u.get() - v.get()).norm() * arm <= band.zero()
     };
-    near(a.translation, b.translation, 1.0)
-        && near(a.linear.c0, b.linear.c0, arm)
-        && near(a.linear.c1, b.linear.c1, arm)
-        && near(a.linear.c2, b.linear.c2, arm)
+    (a.origin() - b.origin()).norm() <= band.zero()
+        && near(a.u(), b.u())
+        && near(a.v(), b.v())
+        && near(a.w(), b.w())
 }
 
 /// `doc` with `edit`'s mate written, where the edit door takes it: a copy
@@ -844,7 +855,7 @@ mod tests {
             },
         );
         let body = body_of(&doc, revolve);
-        in_world(doc, body, &crate::Frame::IDENTITY, tol)
+        in_world(doc, body, &geom_core::RigidMotion::identity(), tol)
     }
 
     fn inserted(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
@@ -923,20 +934,17 @@ mod tests {
             v_degree: Formula::count(1),
         };
         let (doc, _) = inserted(doc, loft);
-        use crate::mint::Minted;
+        let declare = DocEdit::DeclareVar {
+            name: VarName::from_static("word"),
+            def: crate::VarDecl::text("AB"),
+        };
+        let doc = crate::apply(&doc, &declare, Tol::witness()).unwrap().doc;
         let drawn = doc.mint.log();
-        let kinds: [fn(&Minted) -> bool; 6] = [
-            |m| matches!(m, Minted::Node(_)),
-            |m| matches!(m, Minted::Var(_)),
-            |m| matches!(m, Minted::Step(_)),
-            |m| matches!(m, Minted::Constraint(_)),
-            |m| matches!(m, Minted::Section(_)),
-            |m| matches!(m, Minted::Strut(_)),
-        ];
-        assert!(
-            kinds.iter().all(|kind| drawn.iter().any(kind)),
-            "the premise"
-        );
+        for kind in crate::mint::Minted::KINDS {
+            let kind = kind(crate::MintId::new(0, 0));
+            let same = |minted| core::mem::discriminant(minted) == core::mem::discriminant(&kind);
+            assert!(drawn.iter().any(same), "the document draws no {kind}");
+        }
         assert_eq!(to_edit(&doc, &[]).mint.log(), drawn);
     }
 

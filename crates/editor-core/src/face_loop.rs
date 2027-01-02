@@ -108,8 +108,8 @@ pub enum FaceLoopFault {
         read: VarId,
         /// The side that arrives at the joint, and the one that leaves it.
         between: [NameRef; 2],
-        /// Why it does not read.
-        why: topo::LoopJointRefusal,
+        /// Why it does not read; boxed, so a refusal stays small.
+        why: Box<topo::LoopJointRefusal>,
     },
     /// Which way a round side turns cannot be told.
     Winding(geom_core::Indeterminate),

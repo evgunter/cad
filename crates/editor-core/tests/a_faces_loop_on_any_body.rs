@@ -19,17 +19,17 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    FaceLoopFault, FaceLoopKind, Formula, Frame, LoftMatch, LoftSection, LoopProgram, Node,
-    NodeErrorKind, OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram,
-    ProfileVertexRef, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution,
-    ResolveError, RoleSeg, RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
+    FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopProgram, Node, NodeErrorKind,
+    OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, ResolveError, RoleSeg,
+    RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
 };
 use geom_core::{Decide, Point3, Real, Tol};
 use topo::AtRestPolicy;
 
 use crate::a_faces_loop_as_a_reader_meets_it::{
-    NARROW, a_pipe, at_interval, body, circle, cut, end_cap, extruded, filleted_box, in_the_replay,
-    loops, over_the_box, run, set, slot, table, var,
+    NARROW, a_pipe, at_interval, body, cap, circle, cut, end_cap, extruded, filleted_box,
+    in_the_replay, loops, over_the_box, run, set, slot, table, var,
 };
 use crate::a_profile_holds_its_faces_own_loop::{
     Held, OUTLINE, draw, hole, hole_of, names, near, raised, refused, step_of, volume,
@@ -355,7 +355,7 @@ fn a_closed_circle_runs_along_a_path_and_through_a_loft() {
     );
     near(volume(&ev, onto), section, "the loft");
     let walls = |node| {
-        let wall = |seg: &RoleSeg| !matches!(seg, RoleSeg::Cap(_));
+        let wall = |seg: &RoleSeg| !matches!(seg, RoleSeg::Cap(..));
         let named = |(name, entry): (&StableName, &Entry)| {
             let faces = match entry {
                 Entry::Unique(_) => 1,
@@ -387,7 +387,7 @@ fn a_closed_circle_is_coiled_along_a_screw() {
         motion: SweepMotion::Screw {
             stance: ScrewStance::Beside { axis: axis.into() },
             climb: len(3.0),
-            turns: scl(0.5),
+            extent: editor_core::ScrewExtent::Turns(scl(0.5)),
         },
     };
     let (doc, wire) = insert(doc, coil);
@@ -488,7 +488,7 @@ fn a_tied_wall_is_carried_on_and_never_chosen_between() {
     // Both stand on the block's far end: a key through it and a boss.
     let on_the_end = |doc: ProfileDoc, at, (w, h), by| {
         let square = slot(at, (w, h)).into();
-        let (doc, profile) = draw(&doc, block, &end_cap(block), vec![square]).unwrap();
+        let (doc, profile) = draw(&doc, block, &end_cap(&doc, block), vec![square]).unwrap();
         raised(doc, profile, by)
     };
     let (doc, key) = on_the_end(doc, (-1.6, 0.0), (0.4, 0.4), -1.0);
@@ -578,7 +578,7 @@ fn a_rounded_tops_outline_is_smooth_where_two_bands_meet() {
     let base = ProfileDoc::empty_derived("own-loop-rounded", Tol::witness());
     let (base, plate) = extruded(base, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
     let edges = uprights(&base, plate);
-    let top = end_cap(plate);
+    let top = end_cap(&base, plate);
     for (upright, rim) in [(0.3, 0.05), (0.3, 0.1), (0.25, 0.125), (0.4, 0.2)] {
         let (doc, sides) = insert(
             base.clone(),
@@ -621,7 +621,7 @@ fn a_corner_that_a_fillet_ends_at_is_said_by_its_sides() {
     let (doc, plate) = extruded(doc, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
     let edges = uprights(&doc, plate);
     let (doc, sides) = insert(doc, Node::fillet(plate, len(0.3), edges));
-    let ring = loops(&run(&doc), sides, &end_cap(plate))[0].1.clone();
+    let ring = loops(&run(&doc), sides, &end_cap(&doc, plate))[0].1.clone();
     let (doc, rounded) = insert(doc, Node::fillet(sides, len(0.1), ring));
     let ev = run(&doc);
     let side = (planar(&ev, rounded).into_iter())
@@ -631,11 +631,16 @@ fn a_corner_that_a_fillet_ends_at_is_said_by_its_sides() {
     let (doc, profile) = draw(&doc, rounded, &side, vec![OUTLINE]).unwrap();
     let (loop_, of, fault) = refused(&doc, profile);
     assert_eq!((loop_, of), (0, FaceLoopKind::Outline));
-    let FaceLoopFault::Joint { between, why, .. } = fault else {
+    let FaceLoopFault::Joint {
+        between,
+        why: unread,
+        ..
+    } = fault
+    else {
         panic!("a joint refuses: {fault:?}")
     };
     assert!(matches!(
-        why,
+        *unread,
         topo::LoopJointRefusal::Valence { valence: 4, .. }
     ));
     let at = edges.iter().position(|e| *e == *between[0]).unwrap();
@@ -688,7 +693,7 @@ fn a_loop_stands_where_its_face_does() {
         );
         (faces(&ev, both), faces(&ev, node))
     };
-    let under = named(EntityKind::Face, plate, RoleSeg::Cap(CapEnd::Start));
+    let under = cap(&doc, plate, CapEnd::Start);
     assert_eq!(joined(&doc, plate, &under), (9, 9));
     let sides: Vec<StableName> = (planar(&run(&doc), plate).into_iter())
         .filter(|f| matches!(f.path.as_slice(), [RoleSeg::Lateral(_)]))
@@ -701,7 +706,7 @@ fn a_loop_stands_where_its_face_does() {
         if loops(&ev, plate, side)[0]
             .1
             .iter()
-            .any(|edge| loops(&ev, plate, &end_cap(plate))[0].1.contains(edge))
+            .any(|edge| loops(&ev, plate, &end_cap(&doc, plate))[0].1.contains(edge))
         {
             assert_eq!(joined(&doc, plate, side), (9, 9), "{side:?}");
         }
@@ -709,7 +714,8 @@ fn a_loop_stands_where_its_face_does() {
 
     let (doc, slab) = extruded(doc, vec![slot((0.0, 0.0), (9.0, 9.0)).into()], len(3.0));
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let tilt = Frame::rotate_then_translate([1.0, 0.0, 0.0], 0.2, [0.0, 0.0, 0.6], band).unwrap();
+    let tilt =
+        editor_core::rotate_then_translate([1.0, 0.0, 0.0], 0.2, [0.0, 0.0, 0.6], band).unwrap();
     let whole = Operand::output(plate, 0);
     let (doc, slab) = against(doc, whole.clone(), slab, &tilt);
     let (doc, slant) = insert(
@@ -721,7 +727,7 @@ fn a_loop_stands_where_its_face_does() {
     );
     let ev = run(&doc);
     let slanted = (planar(&ev, slant).into_iter())
-        .find(|f| !matches!(f.path[0], RoleSeg::Lateral(_) | RoleSeg::Cap(_)))
+        .find(|f| !matches!(f.path[0], RoleSeg::Lateral(_) | RoleSeg::Cap(..)))
         .unwrap();
     assert_eq!(loops(&ev, slant, &slanted).len(), 2, "with its hole");
     // The slant is covered. Two of the prism's seven walls run on along the
@@ -730,8 +736,8 @@ fn a_loop_stands_where_its_face_does() {
     assert_eq!(joined(&doc, slant, &slanted), (14, 9));
 
     let (doc, turned) = crate::fixture::xform(doc, plate, [1.0, 2.0, 3.0], [1.0, 1.0, 0.5], 1.1);
-    for cap in [CapEnd::Start, CapEnd::End] {
-        let cap = named(EntityKind::Face, plate, RoleSeg::Cap(cap));
+    for end in [CapEnd::Start, CapEnd::End] {
+        let cap = cap(&doc, plate, end);
         assert_eq!(joined(&doc, turned, &cap), (9, 9));
     }
 }
@@ -744,7 +750,11 @@ fn every_planar_face_of_a_body_lends_its_loops() {
     let (doc, plate) = extruded(doc, vec![slot((0.0, 0.0), (3.0, 2.0)).into()], len(1.0));
     let edges = uprights(&doc, plate);
     let (doc, rounded) = insert(doc, Node::fillet(plate, len(0.3), edges));
-    let (doc, open) = insert(doc, Node::shell(rounded, len(0.1), vec![end_cap(plate)]));
+    let top = end_cap(&doc, plate);
+    let (doc, open) = insert(
+        doc,
+        Node::shell(rounded, len(0.1), crate::fixture::flat(vec![top])),
+    );
     assert_eq!(every_face_raises("an open box", &doc, open), 11);
 
     let doc = ProfileDoc::empty_derived("own-loop-segment", Tol::witness());
@@ -825,8 +835,8 @@ fn a_wall_over_a_lofts_arcs_says_them_in_name_order() {
     let (doc, low) = half_disc(doc, 2.0);
     let (doc, high) = half_disc(doc, 1.0);
     let (doc, loft) = lofted(doc, low, high);
-    for (cap, r) in [(CapEnd::Start, 2.0), (CapEnd::End, 1.0)] {
-        let face = named(EntityKind::Face, loft, RoleSeg::Cap(cap));
+    for (end, r) in [(CapEnd::Start, 2.0), (CapEnd::End, 1.0)] {
+        let face = cap(&doc, loft, end);
         let parts = loops(&run(&doc), loft, &face)[0].1.len() - 1;
         assert!(parts > 1, "the arc is in {parts} parts");
         let (doc, _, solid) = whole_raised(&doc, &run(&doc), loft, &face, 0);
@@ -849,7 +859,7 @@ fn a_wall_over_a_lofts_arcs_says_them_in_name_order() {
 #[test]
 fn a_corner_beside_a_joined_side_is_offered() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let bore = loops(&run(&doc), pipe, &cap)[1].1.clone();
     // A key over the vertices at both ends of the bore's arcs, and, once it
     // is shorter, over the one at +x alone.
@@ -899,7 +909,7 @@ fn a_corner_beside_a_joined_side_is_offered() {
         match editor_core::resolve(ctx, at, name).unwrap() {
             Resolution::Resolved(_) => assert_eq!(name, now),
             Resolution::Failed(failure) => {
-                assert_eq!(failure.offers, [now.clone()], "{name:?}");
+                assert_eq!(failure.offers, std::slice::from_ref(now), "{name:?}");
                 offered += 1;
             }
             other => panic!("{other:?}"),
@@ -922,7 +932,7 @@ fn a_shortened_edge_refuses_past_a_union() {
         slot((0.0, 0.0), (2.0, 1.0)).into(),
     ];
     let (doc, plate) = extruded(doc, rings, len(1.0));
-    let top = end_cap(plate);
+    let top = end_cap(&doc, plate);
     let ring = loops(&run(&doc), plate, &top)[1].1.clone();
     let (doc, notched) = cut(doc, plate, plate, slot((0.0, 0.5), (0.4, 0.4)));
     let left = loops(&run(&doc), notched, &top)[1].1.clone();
@@ -963,14 +973,14 @@ fn a_shortened_edge_refuses_past_a_union() {
 #[test]
 fn a_hole_of_another_member_refuses() {
     let (doc, plate) = a_plate();
-    let ring = loops(&run(&doc), plate, &end_cap(plate))[1].1.clone();
+    let ring = loops(&run(&doc), plate, &end_cap(&doc, plate))[1].1.clone();
     let (doc, _, row) = crate::fixture::linear(doc, plate, [1.0, 0.0, 0.0], 6.0, 3);
     let drawn = |of: u32| {
         let edge = crate::fixture::read_member(row, &[of], ring[0].clone());
         editor_core::draw_on_face(
             &doc,
             BodyRead::member(row, &[1]),
-            end_cap(plate),
+            end_cap(&doc, plate),
             vec![OUTLINE, hole_of(edge)],
             OnFace::nearest(),
             &EvalOptions::default(),
@@ -982,7 +992,7 @@ fn a_hole_of_another_member_refuses() {
     let own = drawn(1);
     let (doc, solid) = raised(own.doc, own.profile, 0.5);
     let ev = run(&doc);
-    let face = area(&ev, plate, &end_cap(plate));
+    let face = area(&ev, plate, &end_cap(&doc, plate));
     near(volume(&ev, solid), face * 0.5, "the member's own hole");
     let other = drawn(2);
     assert_eq!(
@@ -999,7 +1009,7 @@ fn a_step_that_changes_kind_takes_its_pieces() {
     let (doc, pipe) = a_pipe();
     let round = || -> Held { circle([0.0; 2], len(0.3)).into() };
     for (first, then) in [(OUTLINE, round()), (round(), OUTLINE)] {
-        let (doc, profile) = draw(&doc, pipe, &end_cap(pipe), vec![first.clone()]).unwrap();
+        let (doc, profile) = draw(&doc, pipe, &end_cap(&doc, pipe), vec![first.clone()]).unwrap();
         let (doc, swept) = raised(doc, profile, 0.5);
         let rim = names(&run(&doc), swept)
             .into_iter()

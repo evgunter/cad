@@ -57,6 +57,7 @@ fn old_raw<T: Real>(chart: &ProjectedChart<T>, m: i32, n: i32, p: Vec3<T>) -> (T
         ProjectedChart::Cylinder => p.z,
         ProjectedChart::Cone { sin, cos, .. } => p.z * cos + sigma * rho * sin,
         ProjectedChart::Sphere => p.z.atan2(rho),
+        ProjectedChart::Spheroid { unstretch } => (p.z * unstretch).atan2(rho),
         ProjectedChart::Torus { major } => old_branch(n, rho - major, p.z),
     };
     (u, v)
@@ -103,6 +104,7 @@ fn charts<T: Real>(lift: impl Fn(f64) -> T) -> Vec<ProjectedChart<T>> {
             out.push(ProjectedChart::Cone {
                 sin: lift(a.sin()),
                 cos: lift(a.cos()),
+                radius: lift(0.0),
                 nappe,
             });
         }
@@ -176,7 +178,7 @@ fn compare<T: Real>(
                         v_off: T::zero(),
                         v_sign: T::one(),
                         pole: None,
-                        apex: Default::default(),
+                        ends: Default::default(),
                     };
                     let new = image.raw(p, 0);
                     let old = old_raw(&chart, m, n, p);
@@ -192,7 +194,7 @@ fn compare<T: Real>(
                     assert!(
                         same,
                         "{:?} m {m} n {n} at {:?}: new ({:?}, {:?}), old ({:?}, {:?})",
-                        chart.kind(),
+                        chart,
                         (bits(p.x), bits(p.y), bits(p.z)),
                         bits(new.x),
                         bits(new.y),

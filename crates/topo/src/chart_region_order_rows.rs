@@ -315,7 +315,7 @@ fn on_a_closed_surface_an_order_undecided_over_a_box_is_refused() {
     let build = |corners: &[(f64, Interval)], sense, sides| {
         let corner = |&(u, v): &(f64, Interval)| Point2::new(Interval::from_f64(u), v);
         let uv = super::FaceUv {
-            outer: corners.iter().map(corner).collect(),
+            outer: geom_brep::outline::Outline::straight(corners.iter().map(corner).collect()),
             rings: Vec::new(),
             first_row: None,
             sense,
@@ -363,9 +363,11 @@ fn a_sense_is_stated_against_the_charts_own_normal_on_every_kind() {
         frame: frame(),
         sheet: geom::SpindleSheet::fixture(major, 1.0, tol),
     };
-    let cone = || Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(0.6),
+    let cone = || {
+        Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(0.6),
+        ))
     };
     let kinds = [
         (Surface::Plane { frame: frame() }, 0.3),

@@ -19,8 +19,8 @@ use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::test_support::{evaluate, frame_on};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, DocEdit, DrawnOn, EditError, EntityKind, EvalOptions,
-    Evaluation, FaceLoop, FaceLoopFault, FaceLoopKind, Formula, Frame, LoopEntry, LoopProgram,
-    Node, NodeErrorKind, OnFace, Operand, PathFault, ProfileDoc, ProfileEdgeRef, ProfileProgram,
+    Evaluation, FaceLoop, FaceLoopFault, FaceLoopKind, Formula, LoopEntry, LoopProgram, Node,
+    NodeErrorKind, OnFace, Operand, PathFault, ProfileDoc, ProfileEdgeRef, ProfileProgram,
     ProfileVertexRef, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
     ProgramTarget, RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, StepId, Took,
     ValuePayload,
@@ -29,7 +29,7 @@ use geom_core::{Decide, Real, Tol};
 use topo::AtRestPolicy;
 
 use crate::a_faces_loop_as_a_reader_meets_it::{
-    Fixture, NARROW, a_pipe, at_interval, body, circle, cut, end_cap, extruded, filleted_box,
+    Fixture, NARROW, a_pipe, at_interval, body, cap, circle, cut, end_cap, extruded, filleted_box,
     in_the_replay, keyed_pipe, loops, over_the_box, resolves, run, set, slot, table,
 };
 use crate::fixture::resolver::{PartStore, with_resolver};
@@ -170,7 +170,7 @@ struct Piped {
 
 fn piped() -> Piped {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let bore = loops(&run(&doc), pipe, &cap)[1].1.clone();
     let held = vec![OUTLINE, hole(pipe, &bore[0])];
     let (doc, profile) = draw(&doc, pipe, &cap, held).unwrap();
@@ -377,7 +377,7 @@ fn a_fillet_upstream_renames_no_wall_it_leaves() {
 #[test]
 fn keyways_cut_under_an_elbow_key_it() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let bore = loops(&run(&doc), pipe, &cap)[1].1.clone();
     let (doc, copy) = insert(doc, stood(pipe));
     let held = vec![OUTLINE, hole(copy, &bore[0])];
@@ -429,15 +429,14 @@ fn keyways_cut_under_an_elbow_key_it() {
     // The bend has the pipe's own section.
     let ring = volume(&ev, three) / 2.0;
     assert!(ring < PI * (1.0 - 0.36), "the keys are cut");
-    let far = loops(
-        &ev,
-        bend,
-        &StableName {
-            kind: EntityKind::Face,
-            node: bend,
-            path: vec![RoleSeg::RevolveCap(editor_core::MeridianEnd::End)],
-        },
-    );
+    let far = names(&ev, bend)
+        .into_iter()
+        .find(|name| {
+            use editor_core::MeridianEnd::End;
+            matches!(name.path.as_slice(), [RoleSeg::RevolveCap(End, _)])
+        })
+        .unwrap();
+    let far = loops(&ev, bend, &far);
     assert_eq!(far.iter().map(|at| at.1.len()).collect::<Vec<_>>(), [2, 12]);
 }
 
@@ -447,7 +446,7 @@ fn keyways_cut_under_an_elbow_key_it() {
 fn a_divided_sides_old_wall_is_offered_its_parts() {
     let doc = ProfileDoc::empty_derived("own-loop-plate", Tol::witness());
     let (doc, plate) = extruded(doc, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
-    let top = end_cap(plate);
+    let top = end_cap(&doc, plate);
     let sides = loops(&run(&doc), plate, &top)[0].1.clone();
     let (doc, notched) = cut(doc, plate, plate, slot((0.0, 1.5), (0.6, 0.8)));
     let (doc, profile) = draw(&doc, plate, &top, vec![OUTLINE]).unwrap();
@@ -526,7 +525,7 @@ fn a_lunes_outline_is_drawn_through_its_cusp() {
         end(ProgramTarget::Start),
     ];
     let (doc, lune) = extruded(doc, vec![LoopProgram::Chain(chain).into()], len(1.0));
-    let (doc, profile) = draw(&doc, lune, &end_cap(lune), vec![OUTLINE]).unwrap();
+    let (doc, profile) = draw(&doc, lune, &end_cap(&doc, lune), vec![OUTLINE]).unwrap();
     let (doc, swept) = raised(doc, profile, 1.0);
     let ev = run(&doc);
     assert_eq!(walls(&ev, swept).len(), 3);
@@ -590,7 +589,7 @@ fn the_doors_refuse_a_loop_with_no_face() {
     let frame = frame_on(
         &doc,
         &Operand::output(pipe, 0),
-        &Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let off = Some(DrawnOn {
@@ -615,7 +614,7 @@ fn the_doors_refuse_a_loop_with_no_face() {
 
     let (doc, other) = cut(doc, pipe, pipe, slot((0.0, 0.55), (0.3, 0.5)));
     let elsewhere = vec![OUTLINE, hole(pipe, &bore[0])];
-    let drawn = draw(&doc, other, &end_cap(pipe), elsewhere);
+    let drawn = draw(&doc, other, &end_cap(&doc, pipe), elsewhere);
     assert_eq!(door_fault(drawn), (1, FaceLoopFault::OtherBody));
     // The frame taken from under a loop that stands refuses the same way.
     let free = DocEdit::SetDrawnOn {
@@ -638,13 +637,10 @@ fn an_edge_that_picks_out_no_one_hole_refuses() {
         slot((0.0, 0.0), (2.0, 1.0)).into(),
     ];
     let (doc, plate) = extruded(doc, loops_of, len(1.0));
-    let top = end_cap(plate);
+    let top = end_cap(&doc, plate);
     let base = run(&doc);
     let rings = loops(&base, plate, &top);
-    let start = StableName {
-        path: vec![RoleSeg::Cap(CapEnd::Start)],
-        ..top.clone()
-    };
+    let start = cap(&doc, plate, CapEnd::Start);
     let below = loops(&base, plate, &start)[1].1[0].clone();
     // The side of the hole at y = -0.5.
     let across = &rings[1].1[side_at(&base, plate, &rings[1].1, -0.5)];
@@ -840,10 +836,10 @@ fn a_kept_result_is_renamed_with_the_edges_it_is_named_by() {
         extruded(doc, rings, d)
     };
     let (doc, other) = twin(doc);
-    let (doc, profile) = draw(&doc, pipe, &end_cap(pipe), vec![OUTLINE]).unwrap();
+    let (doc, profile) = draw(&doc, pipe, &end_cap(&doc, pipe), vec![OUTLINE]).unwrap();
     let (doc, swept) = raised(doc, profile, 0.5);
     let was = run(&doc);
-    let doc = moved_to(&doc, profile, other, &end_cap(other));
+    let doc = moved_to(&doc, profile, other, &end_cap(&doc, other));
     let over = evaluate(
         &doc,
         Some(&was),
@@ -879,7 +875,7 @@ fn an_ellipses_side_is_drawn_on_its_ellipse() {
     let ended = |doc: ProfileDoc, rod: Operand, lean: f64, up: [f64; 3]| {
         let big = slot((0.0, 0.0), (6.0, 6.0));
         let (doc, slab) = extruded(doc, vec![big.into()], len(3.0));
-        let tilt = Frame::rotate_then_translate([1.0, 0.0, 0.0], lean, up, band).unwrap();
+        let tilt = editor_core::rotate_then_translate([1.0, 0.0, 0.0], lean, up, band).unwrap();
         let (doc, slab) = against(doc, rod.clone(), slab, &tilt);
         let from = BodyRead::plain(rod);
         let tool = slab.into();
@@ -909,7 +905,7 @@ fn an_ellipses_side_is_drawn_on_its_ellipse() {
     let ValuePayload::Profile(drawn) = &ev.usable(whole).unwrap().payload else {
         panic!("a profile")
     };
-    let [segment] = drawn.validated.loops()[0].segments() else {
+    let [segment] = drawn.validated.loops().next().unwrap().segments() else {
         panic!("one side")
     };
     let profile::SegmentKind::Ellipse { .. } = segment.kind else {
@@ -926,7 +922,8 @@ fn an_ellipses_side_is_drawn_on_its_ellipse() {
 fn a_placed_parts_face_lends_its_loops_as_the_copys() {
     let mut store = PartStore::new();
     let (part, pipe) = a_pipe();
-    let bore = loops(&run(&part), pipe, &end_cap(pipe))[1].1.clone();
+    let cap = end_cap(&part, pipe);
+    let bore = loops(&run(&part), pipe, &cap)[1].1.clone();
     let part = store.insert(place(part, pipe).0, Tol::witness());
     let host = ProfileDoc::empty_derived("own-loop-host", Tol::witness());
     let (host, copy) = insert(host, crate::fixture::mated_instance(part));
@@ -938,9 +935,7 @@ fn a_placed_parts_face_lends_its_loops_as_the_copys() {
     );
     let on = OnFace::nearest();
     let tol = Tol::witness();
-    let drawn =
-        editor_core::draw_on_face(&host, body, end_cap(pipe), held, on, &opts, &cancel, tol)
-            .unwrap();
+    let drawn = editor_core::draw_on_face(&host, body, cap, held, on, &opts, &cancel, tol).unwrap();
     let (doc, swept) = raised(drawn.doc, drawn.profile, 0.5);
     let ev: Evaluation<f64> = evaluate(&doc, None, &cancel, &opts, tol);
     near(
@@ -953,7 +948,7 @@ fn a_placed_parts_face_lends_its_loops_as_the_copys() {
     for edge in sides.iter().flat_map(|(_, edges)| edges) {
         assert_eq!(edge.node, copy);
         assert!(
-            matches!(edge.path.as_slice(), [RoleSeg::Copy(_)]),
+            matches!(edge.path.as_slice(), [RoleSeg::OfPart(_)]),
             "{edge:?}"
         );
     }
