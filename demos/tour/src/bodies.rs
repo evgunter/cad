@@ -10,14 +10,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use pncad::prelude::{Open, Start, Via, query};
+use pncad::prelude::{Start, Via, query, start};
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::chamfer::chamfer_edges;
 use pncad::sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use pncad::topo::LeafBody as _;
 
-use crate::booleans::finished;
+use crate::bool_bodies::slab;
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::{p2, polygon, v2, validated};
@@ -76,8 +76,7 @@ pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     // and stored verbatim, and the bulge is derived at lowering by the
     // same closed form the raw chain used, so nothing computed is
     // re-typed and the lowering is bit-identical.
-    let lp = Open
-        .at(p2(0.0, 0.0))
+    let lp = start(p2(0.0, 0.0))
         .line_to(p2(1.2, 0.0), tol)
         .expect("vase base")
         .line_to(p2(1.2, 0.3), tol)
@@ -120,8 +119,7 @@ pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
 pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
     // Algebra-authored (LIB-G1): the groove is an arc bound `Via` its
     // own deepest point, between two chord-derived line sides.
-    let lp = Open
-        .at(p2(0.4, 0.0))
+    let lp = start(p2(0.4, 0.0))
         .line_to(p2(0.9, 0.0), tol)
         .expect("sheave hub face")
         .line_to(p2(0.9, 0.25), tol)
@@ -195,7 +193,7 @@ pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
         "the groove must be a torus wall"
     );
     assert_eq!(
-        kind_count(|s| matches!(s, pncad::topo::Surface::Cone { .. })),
+        kind_count(|s| matches!(s, pncad::topo::Surface::Cone(_))),
         2,
         "the rim shoulders must be cone walls"
     );
@@ -312,40 +310,13 @@ fn stop(
 pub fn spacer<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
     let (x, y, z) = (4.0, 2.4, 1.0);
     let setback = 0.15;
-    let lp: ConstructedLoop<S> = Open
-        .at(p2(0.0, 0.0))
-        .line_to(p2(x, 0.0), tol)
-        .expect("spacer south")
-        .line_to(p2(x, y), tol)
-        .expect("spacer east")
-        .line_to(p2(0.0, y), tol)
-        .expect("spacer north")
-        .line_to(Start, tol)
-        .expect("spacer seam")
-        .into();
-    let pad = extrude(
-        &validated(SketchPlane::xy(), vec![lp], tol).expect("profile validation"),
-        Extrusion::straight(
-            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
-            //   demo's program wrote or computed at f64, entered at the scene's scalar
-            S::from_f64(z),
-            ExtrudeSide::Along,
-        ),
-        tol,
-    )
-    .expect("extrude spacer")
-    .body;
+    let pad = slab((0.0, x), (0.0, y), (0.0, z), tol);
     // "Every edge of it" — the kernel materializer.
     let edges = query::all_edges(&pad);
     // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
     //   program wrote or computed at f64, entered at the scene's scalar
-    let broken = chamfer_edges(
-        &finished("pad", pad, tol),
-        &edges,
-        S::from_f64(setback),
-        tol,
-    )
-    .expect("every edge of a rectangular pad breaks at 0.15");
+    let broken = chamfer_edges(&pad, &edges, S::from_f64(setback), tol)
+        .expect("every edge of a rectangular pad breaks at 0.15");
     let note = format!(
         "chamfer_edges over the plain body API: {} strips + {} corner patches, every face a \
          plane. `all twelve` is one call on this seat too (`query::all_edges`). Friction \
@@ -383,9 +354,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // 2026-08-30): `diechamfer` carries the chamfer verb on the
         // sheet, on a better part and at the SAME setback as
         // `diefillet`'s radius, so the two panels compare verbs. This
-        // scene's content is not its silhouette but the three
-        // FRICTIONS its note records about the plain-body seat, and a
-        // friction is narration. Standalone render, probe/corpus roles
+        // scene's content is not its silhouette but the friction its
+        // note records about the plain-body seat, and a friction is
+        // narration. Standalone render, probe/corpus roles
         // and the whole note are untouched.
         off_sheet(stop(
             "spacer",
@@ -514,8 +485,7 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     // The sphere zone rides the UNIT circle about the origin from its
     // equator to the 3-4-5 point (0.8, 0.6), where the pucker takes
     // over; the via point is that arc's own midpoint.
-    let lp: ConstructedLoop<S> = Open
-        .at(p2(0.2, 0.0))
+    let lp: ConstructedLoop<S> = start(p2(0.2, 0.0))
         .line_to(p2(1.0, 0.0), tol)
         .expect("bud base annulus")
         .arc_to(
@@ -575,8 +545,13 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
         .expect("the bud carries a mouth arc of radius 0.8");
     let mouth = query::rim_of(&body, seed).expect("the mouth arc names one whole rim");
     assert_eq!(mouth.len(), 1, "the bud has one mouth rim of radius 0.8");
-    pncad::sweep::blend::fillet_edges(&finished("body", body, tol), &mouth, S::from_f64(0.05), tol)
-        .expect("the sphere-cone mouth rim fillets")
-        .body
-        .into_body()
+    pncad::sweep::blend::fillet_edges(
+        &crate::booleans::finished("body", body, tol),
+        &mouth,
+        S::from_f64(0.05),
+        tol,
+    )
+    .expect("the sphere-cone mouth rim fillets")
+    .body
+    .into_body()
 }

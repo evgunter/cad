@@ -5,9 +5,9 @@
 //! A pose's construction ([`Key`]) is the construction of what it is
 //! read off, by its kind: a face's plane is that face's construction
 //! ([`super::construction`]); a carrier's axis is the axis of its
-//! cell, except that a band a revolve mints is about the revolve's own
-//! `axis` output, which is that rung's "projection of one
-//! construction" ([`axis_of`]; the revolve's caps are not); a revolve's
+//! cell, except that a band a revolve mints and a wall a screw sweeps are
+//! about that node's own `axis` output, which is that rung's "projection of
+//! one construction" ([`axis_of`]; the caps are not); such an
 //! `axis` output is itself; a flag's plane and a pivot's axis and point
 //! are those of the cell each is read off ([`pose_at`]); any other pose is
 //! the pose, through the role it is read through. Each mate of a pinning
@@ -486,11 +486,13 @@ impl Mates for Stated {
 }
 
 /// **The axis of the cell whose construction is `cell`**: a band a
-/// revolve of this document mints is about that revolve's `axis`
-/// output, read through the cell's maps (the minter's own statement,
-/// beside [`super::lies_on`]'s "a rim lies on its cap", checked against
-/// the symbolic evaluation by `coincidence_door`'s pin of every corpus
-/// revolve). Any other cell's axis is its own. A part's entity is named
+/// revolve of this document mints, and a wall a screw of it sweeps, is
+/// about that node's `axis` output, read through the cell's maps (the
+/// minter's own statement, beside [`super::lies_on`]'s "a rim lies on its
+/// cap"). `coincidence_door`'s pin checks it for every corpus revolve
+/// against the symbolic evaluation. A screw's wall is a fit, whose axis no
+/// symbol states, so `a_document_sweeps_along_a_screw` checks it on built
+/// bodies, at their values. Any other cell's axis is its own. A part's entity is named
 /// in the part's ids, which this document does not hold, so a band
 /// the walk stopped at an instance for is its own wall's, piece by
 /// piece: [`carrier`] cannot read the part's loop, so it does not
@@ -503,7 +505,13 @@ pub(crate) fn axis_of<P: crate::program::ProfilePayload>(
     let Origin::Minted(name) = &cell.origin else {
         return cell;
     };
-    if !matches!(name.path.as_slice(), [RoleSeg::Band(_)]) || in_a_part(doc, &cell) {
+    let about = match name.path.as_slice() {
+        [RoleSeg::Band(_)] => true,
+        // An extrude names its walls alike, and defines no axis.
+        [RoleSeg::Lateral(_)] => name.kind == crate::names::EntityKind::Face,
+        _ => false,
+    };
+    if !about || in_a_part(doc, &cell) {
         return cell;
     }
     match axis_output(doc, name.node) {
@@ -571,7 +579,7 @@ pub(crate) fn carrier<P: crate::program::ProfilePayload>(
 
 /// **Whether `step` of the profile `sweep` sweeps is a circle form**,
 /// whose pieces are arcs of one carrier: the loops
-/// [`crate::LoopProgram::carrier_radius`] answers one radius for.
+/// [`crate::LoopEntry::carrier_radius`] answers one radius for.
 fn on_one_carrier(doc: &crate::ProfileDoc, sweep: RecipeNodeId, step: &crate::StepId) -> bool {
     let (Some(Node::Extrude { profile, .. }) | Some(Node::Revolve { profile, .. })) =
         doc.node(sweep)
@@ -591,20 +599,27 @@ fn on_one_carrier(doc: &crate::ProfileDoc, sweep: RecipeNodeId, step: &crate::St
 /// **Whether the walk to `cell` stopped at a part's instance**, so its
 /// name is in the part's ids, which this document does not hold.
 pub(crate) fn in_a_part<P>(doc: &crate::doc::Doc<P>, cell: &Construction) -> bool {
-    matches!(
-        cell.maps.last(),
-        Some(Map::World(at)) if matches!(doc.node(*at), Some(Node::InstantiatePart { .. }))
-    )
+    part_of(doc, cell).is_some()
 }
 
-/// **The `axis` output of the node `node`**: a revolve's.
-fn axis_output<P>(doc: &crate::doc::Doc<P>, node: RecipeNodeId) -> Option<crate::VarId> {
-    let at = doc.node(node)?;
-    if !matches!(at, Node::Revolve { .. }) {
+/// **The part whose instance the walk to `cell` stopped at**, `None` where
+/// it ended in this document.
+pub(super) fn part_of<P>(
+    doc: &crate::doc::Doc<P>,
+    cell: &Construction,
+) -> Option<crate::ident::DocRef> {
+    let Some(Map::World(at)) = cell.maps.last() else {
         return None;
+    };
+    match doc.node(*at) {
+        Some(Node::InstantiatePart { doc_ref, .. }) => Some(*doc_ref),
+        _ => None,
     }
-    let port = at.outputs().iter().position(|p| p.name == "axis")?;
-    doc.output(node, u8::try_from(port).ok()?)
+}
+
+/// **The `axis` output of the node `node`**: a revolve's or a screw's.
+fn axis_output<P>(doc: &crate::doc::Doc<P>, node: RecipeNodeId) -> Option<crate::VarId> {
+    doc.output(node, doc.node(node)?.axis_port()?)
 }
 
 /// **A pose where it is read**.
@@ -620,8 +635,8 @@ pub(super) struct PoseAt {
 /// **A pose read where it stands, and the body it is read off**: a
 /// face's plane or a carrier's centre is its cell's construction, a
 /// carrier's axis its cell's axis ([`axis_of`]), read off the
-/// selection's body; a revolve's `axis` output is itself, read off the
-/// revolve's body; a flag or a pivot is itself, read off its first cell's
+/// selection's body; a revolve's or a screw's `axis` output is itself, read
+/// off that node's body; a flag or a pivot is itself, read off its first cell's
 /// body. A role of one is what the definition read it off: a flag's plane
 /// its face's, or the plane it cuts; a pivot's axis and point its cell's.
 /// Any other pose is itself through its role, read off no body, or off the

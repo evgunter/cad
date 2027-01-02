@@ -3,7 +3,10 @@
 //! dyadic pieces) dominates the true `‖S_u‖` and `‖S_v‖`, never reads
 //! above the whole-patch homogeneous recipe ([`recipe_a`], as
 //! `step-import`'s `derivative_sup` spelled it), and never above the
-//! polynomial control-difference bound at unit weights.
+//! polynomial control-difference bound at unit weights. The bound read
+//! off the net alone (`NurbsSurface::stretch_sup_of_net`), which is that
+//! recipe about a control point, dominates them too, and reads at most
+//! three times the recipe about the centroid.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -105,7 +108,11 @@ fn recipe_a(s: &NurbsSurface<f64>) -> (f64, f64) {
 
 /// One row, per direction: the `Interval` door's upper end is at least
 /// the sampled sup's certified floor, the `f64` door lies in the
-/// `Interval` door's bracket, and the bound is at most recipe A.
+/// `Interval` door's bracket, and the bound is at most recipe A. The
+/// bound off the net alone is held to the first two, and to three times
+/// recipe A: from a control point the net reaches at most twice as far as
+/// from the centroid `c`, and a difference of `w·(P − c)` moves by at most
+/// the reach times the weights' own.
 fn check(name: &str, s: &NurbsSurface<f64>) {
     let (mu, mv) = s.stretch_sup();
     let (iu, iv) = s.included::<geom_core::Interval>().stretch_sup();
@@ -124,6 +131,23 @@ fn check(name: &str, s: &NurbsSurface<f64>) {
         assert!(
             m <= a * (1.0 + 1e-12),
             "{name} ({dir}): the quotient bound {m} above recipe A's {a}"
+        );
+    }
+    let (nu, nv) = s.stretch_sup_of_net();
+    let (iu, iv) = s.included::<geom_core::Interval>().stretch_sup_of_net();
+    for (dir, m, mi, floor, a) in [
+        ("u", nu.get(), iu.get(), fu, au),
+        ("v", nv.get(), iv.get(), fv, av),
+    ] {
+        assert!(
+            mi.hi() >= floor && mi.lo() <= m && m <= mi.hi(),
+            "{name} ({dir}): the net's bound {m} / [{}, {}] under the sampled sup {floor}",
+            mi.lo(),
+            mi.hi()
+        );
+        assert!(
+            m <= 3.0 * a * (1.0 + 1e-12),
+            "{name} ({dir}): the net's bound {m} above three of recipe A's {a}"
         );
     }
 }
@@ -297,6 +321,27 @@ fn six_decades_of_weight_are_covered() {
     check("ruled six decades of weight", &s);
 }
 
+/// **The net's bound is met**: a line a metre long whose near end weighs a
+/// thousand times its far one runs at a thousand metres a parameter at the
+/// far end. All of it is the weights' share, on a control the net's first
+/// row does not hold: without that share, or with the net's reach read off
+/// the first row, the bound reads one.
+#[test]
+fn the_nets_bound_is_met_where_the_weights_carry_the_speed() {
+    let (near, far) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let unit = (vec![0.0, 0.0, 1.0, 1.0], 1);
+    let s = surface(
+        unit.clone(),
+        unit,
+        vec![near, near, far, far],
+        vec![1000.0, 1000.0, 1.0, 1.0],
+    );
+    assert_eq!(s.ders(1.0, 0.5).du.norm(), 1000.0);
+    let (u, v) = s.stretch_sup_of_net();
+    assert_eq!((u.get(), v.get()), (1000.0, 0.0));
+    check("a line its weights carry", &s);
+}
+
 /// **The bound is local, per cell.** Two `u` cells (bilinear, the two
 /// rows `10⁻³` apart), the far column's weight `10⁻³` and its points
 /// `10⁻³` from the middle column's: each cell's bound reads its own
@@ -324,4 +369,109 @@ fn each_cell_reads_its_own_least_weight() {
         mu.get()
     );
     check("a tiny weight in the far cell only", &s);
+}
+
+/// **The bound over a rectangle holds there, and is the rectangle's own.**
+/// It covers the sampled speed over it, stands at most the whole net's, and
+/// closes on the speed at a point as the rectangle does: at `1e-12` of the
+/// domain and at no width to a billionth, about a place far from the origin
+/// too.
+#[test]
+fn the_bound_over_a_rectangle_is_the_rectangles_own() {
+    let far = |p: &Point3<f64>| Point3::new(p.x + 1e3, p.y - 1e3, p.z);
+    let base = surface(
+        (vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2),
+        (vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2),
+        (0..12)
+            .map(|k| {
+                let (i, j) = (f64::from(k / 3), f64::from(k % 3));
+                Point3::new(i * i / 3.0, j + 0.2 * i, (i - j).sin())
+            })
+            .collect(),
+        (0..12).map(|k| 1.0 + 0.3 * f64::from(k % 5)).collect(),
+    );
+    let moved = NurbsSurface::new(
+        base.knot_values_u().clone(),
+        base.knot_values_v().clone(),
+        base.control().iter().map(far).collect(),
+        base.weights().to_vec(),
+    )
+    .unwrap();
+    for s in [&base, &moved] {
+        let (wu, wv) = s.stretch_sup();
+        for (u, v) in [
+            ((0.0, 0.3), (0.2, 0.9)),
+            ((0.3, 0.6), (0.0, 1.0)),
+            ((0.39, 0.41), (0.5, 0.52)),
+        ] {
+            let (bu, bv) = s.stretch_sup_over(u, v).unwrap();
+            let (bu, bv) = (bu.greatest().get(), bv.greatest().get());
+            for k in 0..441 {
+                let at = |(a, b): (f64, f64), i: i32| a + (b - a) * f64::from(i) / 20.0;
+                let d = s.ders(at(u, k / 21), at(v, k % 21));
+                let over = (d.du.norm() / bu).max(d.dv.norm() / bv) - 1.0;
+                assert!(over < 1e-12, "{u:?} {v:?}: {over:e}");
+            }
+            assert!(bu <= wu.get() && bv <= wv.get(), "{u:?} {v:?}: {bu} {bv}");
+        }
+        for (u, v) in [(0.0, 0.5), (0.2, 0.0), (0.7, 1.0), (1.0, 0.3)] {
+            let d = s.ders(u, v);
+            let from = |t: f64| t.min(1.0 - 1e-12);
+            for w in [0.0, 1e-12] {
+                let (a, b) = if w == 0.0 { (u, v) } else { (from(u), from(v)) };
+                let (bu, bv) = s.stretch_sup_over((a, a + w), (b, b + w)).unwrap();
+                for (got, want) in [(bu, d.du.norm()), (bv, d.dv.norm())] {
+                    let off = got.greatest().get() / want - 1.0;
+                    assert!(off.abs() < 1e-9, "({u}, {v}) at {w:e}: {off:e}");
+                }
+            }
+        }
+        assert!(s.stretch_sup_over((-0.1, 0.5), (0.0, 1.0)).is_none());
+        assert!(s.stretch_sup_over((0.5, 1.1), (0.0, 1.0)).is_none());
+        assert!(s.stretch_sup_over((f64::NAN, 0.5), (0.0, 1.0)).is_none());
+    }
+}
+
+/// **Over a net of boxes the bound is every member's**, and at a dual it is
+/// the value's.
+#[test]
+fn the_bound_over_a_rectangle_holds_at_every_member() {
+    let ([a, b, c], w) = arc(2.0, 0.0);
+    let up = |p: Point3<f64>, dz: f64| Point3::new(p.x, p.y, p.z + dz);
+    let sheet = |grown: f64| {
+        let net = [a, b, c].map(|p| [up(p, 0.0), up(p, 1.0 + grown)]);
+        (net.concat(), w.map(|w| [w, w]).concat())
+    };
+    let unit = |p: usize| KnotVector::bezier(p, (0.0, 1.0)).unwrap();
+    let boxed = {
+        let ((lo, w), (hi, _)) = (sheet(0.0), sheet(0.5));
+        let held = |a: f64, b: f64| geom_core::Interval::from_bounds(a.min(b), a.max(b));
+        let net = lo.iter().zip(&hi);
+        NurbsSurface::new(
+            geom_core::spline::Knots::from(unit(2))
+                .map(geom_core::Interval::from_f64)
+                .unwrap(),
+            geom_core::spline::Knots::from(unit(1))
+                .map(geom_core::Interval::from_f64)
+                .unwrap(),
+            net.map(|(p, q)| Point3::new(held(p.x, q.x), held(p.y, q.y), held(p.z, q.z)))
+                .collect(),
+            w.into_iter().map(geom_core::Interval::from_f64).collect(),
+        )
+        .unwrap()
+    };
+    let at = ((0.4, 0.45), (0.1, 0.2));
+    let (bu, bv) = boxed.stretch_sup_over(at.0, at.1).unwrap();
+    for grown in [0.0, 0.25, 0.5] {
+        let (net, w) = sheet(grown);
+        let member = NurbsSurface::new(unit(2), unit(1), net, w).unwrap();
+        let (mu, mv) = member.stretch_sup_over(at.0, at.1).unwrap();
+        assert!(mu.greatest().get() <= bu.greatest().get());
+        assert!(mv.greatest().get() <= bv.greatest().get());
+        let dual = member.fixture_at(geom_core::Dual::<f64>::constant);
+        let (du, _) = dual.stretch_sup_over(at.0, at.1).unwrap();
+        assert_eq!(du.greatest().get(), mu.greatest().get());
+    }
+    let of_the_greatest = bv.greatest().get() / 1.5;
+    assert!((1.0..1.05).contains(&of_the_greatest), "{bv:?}");
 }

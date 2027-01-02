@@ -80,7 +80,7 @@ fn allowances() -> Vec<(f64, f64)> {
 /// tier proved it, or which refusal.
 fn word(r: Result<Decided, Indeterminate>) -> String {
     match r {
-        Ok(d) => format!("{:?} proven {}", d.sign, d.margin.proven()),
+        Ok(d) => format!("{:?} proven {}", d.sign, d.margin.marked_proven()),
         Err(e) if e.margin.is_invalid() => "invalid".into(),
         Err(e) => format!("undecided(terminal {})", e.terminal_sliver),
     }
@@ -280,7 +280,7 @@ fn an_allowance_decides_as_the_lifted_spelling_did_at_sym() {
 }
 
 fn proven(m: Result<Decided, Indeterminate>) -> bool {
-    m.unwrap().margin.proven()
+    m.unwrap().margin.marked_proven()
 }
 
 /// **A bound that is exactly zero is still a bound**: no `Zero` is
@@ -517,7 +517,7 @@ fn a_bound_that_loosens_with_the_box_is_refined_where_every_sixteenth_decides() 
         with_session(budget(), || {
             let y = Interval::from_bounds(lo, hi);
             let past = (Interval::from_f64(s) * y * (Interval::from_f64(1.0) - y)).hi();
-            verdict_of(Margin::of(settled(1.31e-8)).less(past))
+            verdict_of(Margin::of(settled(1.31e-8)).less_reach(Reach::metres(past)))
         })
         .0
     };
@@ -680,69 +680,100 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
     );
 }
 
-/// **A refusal under a bound is terminal only where every smaller bound
-/// leaves the margin in the same band** (E6): one of zero takes a scaled
-/// margin and a bound alone to zero, so neither is ever terminal, and a
-/// difference is where its reading is in the band by itself, on the same
-/// side.
+/// **A refusal under a bound is terminal only where no smaller box can
+/// answer** (E6): a bound of zero takes a scaled margin and a floor alone to
+/// zero, so neither is ever terminal, and a length under a reach is where
+/// every length within the reach of it, less any part of the reach, is in one
+/// side of the band. Red where the reach is moved one way alone, and where it
+/// is not taken off again at the far candidate.
 #[test]
-fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
+fn a_bounds_refusal_is_terminal_only_where_no_smaller_box_answers() {
     let at = Interval::from_f64;
     let refused = |terminal: bool| format!("undecided(terminal {terminal})");
     for (got, terminal, what) in [
         (verdict_of(Margin::of(at(5e-9))), true, "no bound"),
         (
-            verdict_of(Margin::of(at(5e-9)).less(2e-9)),
+            verdict_of(Margin::of(at(5e-9)).less_reach(Reach::metres(1e-9))),
             true,
-            "less: in band at zero too",
+            "a reach: in band at every candidate",
         ),
         (
-            verdict_of(Margin::of(at(-3e-9)).less(2e-9)),
+            verdict_of(Margin::of(at(-3e-9)).less_reach(Reach::metres(1e-9))),
             true,
-            "less: the same, below",
+            "a reach: the same, below",
         ),
         (
-            verdict_of(Margin::of(at(5e-8)).less(4.5e-8)),
+            verdict_of(Margin::of(at(9.5e-9)).less_reach(Reach::metres(1e-9))),
             false,
-            "less: past the band at zero",
+            "a reach: past the band at the far candidate",
         ),
         (
-            verdict_of(Margin::of(at(0.0)).less(-5e-9)),
+            verdict_of(Margin::of(at(2.5e-9)).less_reach(Reach::metres(1e-9))),
             false,
-            "less: in the zero at zero",
+            "a reach: in the zero at the near candidate, less its own",
         ),
         (
-            verdict_of(Margin::of(at(-5e-9)).less(-1e-8)),
-            false,
-            "less: across the zero from it",
-        ),
-        (
-            verdict_of(Margin::of(at(5e-9)).less_unsettled(2e-9)),
-            false,
-            "a bound that can grow: in band at zero too, and past it at a larger one",
-        ),
-        (
-            verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(2e-9))),
+            verdict_of(Margin::of(at(5e-9)).plus_reach(Reach::metres(1e-9))),
             true,
-            "floored: in band at zero too",
+            "a reach added: in band at every candidate",
         ),
         (
-            verdict_of(Margin::of(at(5e-9)).either_way(Reach::metres(2e-8))),
+            verdict_of(Margin::of(at(8.5e-9)).plus_reach(Reach::metres(1e-9))),
+            false,
+            "a reach added: past the band at the far candidate, and its own",
+        ),
+        (
+            verdict_of(Margin::of(at(1.5e-9)).plus_reach(Reach::metres(1e-9))),
+            false,
+            "a reach added: in the zero at the near candidate",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-8)).less_reach(Reach::metres(4.5e-8))),
+            false,
+            "a reach: past the band at zero",
+        ),
+        (
+            verdict_of(Margin::of(at(0.0)).plus_reach(Reach::metres(5e-9))),
+            false,
+            "a reach: in the zero at zero",
+        ),
+        (
+            verdict_of(Margin::of(at(-5e-9)).plus_reach(Reach::metres(1e-8))),
+            false,
+            "a reach: across the zero from it",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).less(1e-9)),
+            false,
+            "a bare bound: final were it a reach, and past the band at a larger one",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(1e-9))),
             true,
-            "either way: in band alone, however far the reach",
+            "floored: in band at every candidate",
         ),
         (
-            verdict_of(Margin::of(at(-5e-9)).either_way(Reach::metres(2e-8))),
+            verdict_of(Margin::of(at(5e-9)).either_way(Some(Reach::metres(2e-9)))),
+            true,
+            "either way: in band at both ends",
+        ),
+        (
+            verdict_of(Margin::of(at(-5e-9)).either_way(Some(Reach::metres(2e-9)))),
             true,
             "either way: the same, below",
         ),
         (
-            verdict_of(Margin::of(at(1.2e-8)).either_way(Reach::metres(5e-9))),
+            verdict_of(Margin::of(at(5e-9)).either_way(Some(Reach::metres(2e-8)))),
+            false,
+            "either way: in band alone, and past it at a candidate",
+        ),
+        (
+            verdict_of(Margin::of(at(1.2e-8)).either_way(Some(Reach::metres(5e-9)))),
             false,
             "either way: past the band alone",
         ),
         (
-            verdict_of(Margin::of(at(1.2e-8)).within(Reach::metres(5e-9))),
+            verdict_of(Margin::of(at(1.2e-8)).within(Some(Reach::metres(5e-9)))),
             false,
             "within: the same of a distance",
         ),
@@ -781,7 +812,7 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
     }
 }
 
-/// **Putting the bound back never calls final what its reading alone would
+/// **A reach never calls final what its reading alone would
 /// not be**: a reading at each edge of the band and an ulp either side,
 /// under bounds whose difference rounds. Red where a sum that reaches an
 /// edge reads inside it.
@@ -791,14 +822,14 @@ fn a_reading_at_the_bands_edge_is_final_under_no_bound() {
     for r in margins() {
         let alone = verdict_of(Margin::of(Interval::from_f64(r)));
         for b in (0..200).map(|i| f64::from(i) * 4.9e-11) {
-            let under = verdict_of(Margin::of(Interval::from_f64(r)).less(b));
+            let under = verdict_of(Margin::of(Interval::from_f64(r)).less_reach(Reach::metres(b)));
             if under == "undecided(terminal true)" {
                 assert_eq!(alone, under, "{r:e} less {b:e}");
                 finals += 1;
             }
         }
     }
-    assert!(finals > 100, "vacuous: {finals}");
+    assert!(finals > 20, "vacuous: {finals}");
 }
 
 /// **A reading in the band is in the band whatever a split does**
@@ -813,16 +844,20 @@ fn a_ladder_keeps_a_margin_in_band_under_a_bound_at_every_scalar() {
             .erased()
     }
     let kept = |e: &Indeterminate| crate::ladder::in_band(e);
-    assert!(kept(&read(Margin::of(5e-8).less(4.5e-8))), "f64");
+    assert!(
+        kept(&read(Margin::of(5e-8).less_reach(Reach::metres(4.5e-8)))),
+        "f64"
+    );
     let at = Interval::from_f64;
-    let boxed = read(Margin::of(at(5e-8)).less(4.5e-8));
+    let boxed = read(Margin::of(at(5e-8)).less_reach(Reach::metres(4.5e-8)));
     assert!(
         kept(&boxed) && !boxed.terminal_sliver,
         "over a box: {boxed:?}"
     );
     let plain = read(Margin::of(at(5e-9)));
     assert!(kept(&plain) && plain.terminal_sliver, "no bound: {plain:?}");
-    let straddle = read(Margin::of(Interval::from_bounds(4.6e-8, 6e-8)).less(4.5e-8));
+    let straddle =
+        read(Margin::of(Interval::from_bounds(4.6e-8, 6e-8)).less_reach(Reach::metres(4.5e-8)));
     assert!(!kept(&straddle), "{straddle:?}");
     assert!(!kept(&boxed.beside_unsettled()), "beside one unsettled");
 }
@@ -848,7 +883,7 @@ fn a_question_is_in_band_where_each_of_its_attempts_is() {
                 Ok::<_, core::convert::Infallible>(
                     k_stats::decide(
                         crate::test_support::StandIn::Reading,
-                        Margin::of(r).less(b),
+                        Margin::of(r).less_reach(Reach::metres(b)),
                         band(),
                     )
                     .map_err(|e| k_stats::Ended {
@@ -870,15 +905,26 @@ fn a_question_is_in_band_where_each_of_its_attempts_is() {
 
 /// **The rule reads the door's enclosure at `Sym`**: a reading that is one
 /// length at every member and wide as an interval is final where it is in
-/// the band with and without its bound, on each side and for a reach added.
+/// the band at every candidate, on each side and for one added.
 #[test]
 fn the_rule_reads_the_doors_enclosure_at_sym() {
-    let read =
-        |c: f64, b: f64| with_session(budget(), || verdict_of(Margin::of(settled(c)).less(b))).0;
+    let read = |c: f64, b: f64| {
+        let reach = Reach::metres(b.abs());
+        let under = || {
+            let at = Margin::of(settled(c));
+            verdict_of(if b < 0.0 {
+                at.plus_reach(reach)
+            } else {
+                at.less_reach(reach)
+            })
+        };
+        with_session(budget(), under).0
+    };
     for (c, b, last, what) in [
-        (5e-9, 2e-9, true, "less"),
-        (3e-9, -2e-9, true, "a reach added"),
-        (-3e-9, 2e-9, true, "below"),
+        (5e-9, 1e-9, true, "a reach less"),
+        (3e-9, -1e-9, true, "a reach added"),
+        (-3e-9, 1e-9, true, "below"),
+        (9.5e-9, 1e-9, false, "past at a candidate"),
         (5e-8, 4.5e-8, false, "past at zero"),
         (5e-10, -4e-9, false, "zero at zero"),
     ] {
@@ -1118,23 +1164,120 @@ fn a_computed_lower_bound_is_positive_or_open() {
     rows::<Interval>(Interval::from_f64);
 }
 
-/// **A floor shows a miss past the band and nothing short of it**: a zero
-/// floor is an answer, and one in the band is refused as a sliver is.
+/// **A lower bound shows two things apart past the band, and nothing short of
+/// it**: in the band, at zero and below it is one answer and no refusal, and
+/// the record holds one verdict for all of them. A bound that is no number is
+/// refused.
 #[test]
-fn a_floor_shows_a_miss_or_does_not() {
-    fn rows<T: Decide>() {
-        let read = |x: f64| {
-            k_stats::decide_miss(AllowanceAsked::AllowanceRows, Margin::<T>::floor(x), band())
-                .map_err(|e| e.erased())
+fn a_floor_shows_apart_or_does_not() {
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        let left = |x: f64, less: Option<f64>| {
+            let bracket = k_stats::Bracket::open();
+            let name = AllowanceAsked::AllowanceRows;
+            let read = match less {
+                None => k_stats::decide_apart(name, DistanceFloor::<T, _>::bound(x), band()),
+                Some(e) => {
+                    k_stats::decide_apart(name, DistanceFloor::of(at(x)).less(at(e)), band())
+                }
+            };
+            let signs: Vec<Sign> = bracket.finish().verdicts.iter().map(|v| v.sign).collect();
+            (read.map_err(|e| e.erased()), signs)
         };
-        assert!(matches!(read(1.0), Ok(k_stats::Miss::Shown(_))));
-        assert_eq!(read(0.0), Ok(k_stats::Miss::NotShown));
-        assert_eq!(read(-1.0), Ok(k_stats::Miss::NotShown));
-        assert!(!read(5e-9).unwrap_err().margin.is_invalid());
-        assert!(read(f64::NAN).unwrap_err().margin.is_invalid());
+        for (x, less, shown) in [
+            (1.0, None, true),
+            (5e-9, None, false),
+            (0.0, None, false),
+            (-5e-9, None, false),
+            (-1.0, None, false),
+            (3e-8, Some(1e-8), true),
+            (1.5e-8, Some(1e-8), false),
+            (1e-8, Some(1.0), false),
+        ] {
+            let (read, signs) = left(x, less);
+            let read = read.unwrap();
+            assert_eq!(
+                matches!(read, k_stats::Apart::Shown(_)),
+                shown,
+                "{x} less {less:?}"
+            );
+            let said = if shown { Sign::Positive } else { Sign::Zero };
+            assert_eq!(signs, [said], "{x} less {less:?}");
+        }
+        for less in [None, Some(0.0)] {
+            let (read, signs) = left(f64::NAN, less);
+            assert!(read.unwrap_err().margin.is_invalid());
+            assert_eq!(signs, []);
+        }
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
+}
+
+/// **A floor that shows nothing escalates for a reader that needs the distance
+/// within ε, where it lies past ε and nowhere else**: the escalation is the
+/// floor's own, on the record, in band, and final only where a certifying
+/// scalar holds the floor.
+#[test]
+fn a_short_floor_past_zero_escalates_on_itself() {
+    fn rows<T: Decide>() {
+        for (x, open) in [(5e-9, true), (1e-9, false), (0.0, false), (-5e-9, false)] {
+            let bracket = k_stats::Bracket::open();
+            let floor = DistanceFloor::<T, _>::bound(x);
+            let read = k_stats::decide_apart(AllowanceAsked::AllowanceRows, floor, band());
+            let Ok(k_stats::Apart::NotShown(short)) = read else {
+                panic!("{x}: {read:?}");
+            };
+            let cause = short.escalate_past_zero();
+            let recorded = bracket.finish().escalations.len();
+            assert_eq!(
+                (cause.is_some(), recorded),
+                (open, usize::from(open)),
+                "{x}"
+            );
+            assert!(
+                cause.is_none_or(|c| c.in_band() && !c.terminal_sliver),
+                "{x}"
+            );
+        }
+        let held = DistanceFloor::of(T::from_f64(5e-9));
+        let read = k_stats::decide_apart(AllowanceAsked::AllowanceRows, held, band());
+        let Ok(k_stats::Apart::NotShown(short)) = read else {
+            panic!("{read:?}");
+        };
+        let cause = short.escalate_past_zero().unwrap();
+        assert!(cause.in_band());
+        let certifies = T::WITNESS == crate::real::Witness::Exact;
+        assert_eq!(cause.terminal_sliver, certifies);
     }
     rows::<f64>();
     rows::<Interval>();
+}
+
+/// **Over a box, a lower bound is undecided only across the band's far
+/// edge**: a smaller box may decide it, so the refusal is not final. Short of
+/// that edge at every member it is not shown, however far below zero it runs,
+/// where a length that runs so far below is no answer of
+/// [`k_stats::decide_past`]'s.
+#[test]
+fn a_floor_over_a_box_is_undecided_only_across_the_far_edge() {
+    let read = |lo: f64, hi: f64| {
+        let floor = DistanceFloor::of(Interval::from_bounds(lo, hi));
+        k_stats::decide_apart(AllowanceAsked::AllowanceRows, floor, band()).map_err(|e| e.erased())
+    };
+    for (lo, hi) in [(2e-9, 9e-9), (-1e-9, 9e-9), (-1.0, 9e-9), (-1.0, -0.5)] {
+        assert!(
+            matches!(read(lo, hi), Ok(k_stats::Apart::NotShown(_))),
+            "[{lo}, {hi}]"
+        );
+    }
+    assert!(matches!(read(1e-7, 1.0), Ok(k_stats::Apart::Shown(_))));
+    for (lo, hi) in [(5e-9, 1e-7), (-1.0, 1.0)] {
+        let open = read(lo, hi).unwrap_err();
+        assert!(
+            !open.terminal_sliver && !open.margin.is_invalid(),
+            "[{lo}, {hi}]"
+        );
+    }
 }
 
 /// **A distance held from above and measured below is one decision**: the

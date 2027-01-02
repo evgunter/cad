@@ -13,8 +13,8 @@ use crate::fixture::{fname, insert, insert_pinned, len};
 
 use editor_core::{
     AssertionRelation, CapEnd, CarriedCoincidence, CheckEvidence, CheckFinding, CheckId,
-    ChecksConfig, EvalOptions, FindingSubject, Frame, MeasurePrimitive, Node, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedRef,
+    ChecksConfig, EvalOptions, FindingSubject, MeasurePrimitive, Node, Operand, ProfileDoc,
+    RecipeNodeId, SitedRef,
 };
 use geom_core::Tol;
 
@@ -88,9 +88,30 @@ fn stacked_copies(label: &str) -> (ProfileDoc, SitedRef, SitedRef) {
     let (doc, big) = block(doc, (-0.5, 0.5), (-0.5, 0.5), 1.0);
     let (doc, small) = block(doc, (-0.3, 0.3), (-0.3, 0.3), 0.5);
     let (doc, p) = crate::fixture::place(doc, big);
-    let (doc, q) = crate::fixture::in_world(doc, small, &Frame::translation([0.0, 0.0, 1.0]));
-    let top = SitedRef::new(p, fname(big, RoleSeg::Cap(CapEnd::End)));
-    let bottom = SitedRef::new(q, fname(small, RoleSeg::Cap(CapEnd::Start)));
+    let (doc, q) = crate::fixture::in_world(
+        doc,
+        small,
+        &editor_core::test_support::shift([0.0, 0.0, 1.0]),
+    );
+    let top = SitedRef::new(
+        p,
+        fname(
+            big,
+            editor_core::test_support::cap_role(&doc, big, CapEnd::End, geom_core::Tol::witness()),
+        ),
+    );
+    let bottom = SitedRef::new(
+        q,
+        fname(
+            small,
+            editor_core::test_support::cap_role(
+                &doc,
+                small,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        ),
+    );
     (crate::fixture::assemble_world_copies(doc), top, bottom)
 }
 
@@ -133,7 +154,7 @@ fn host(
     let mut ids = Vec::new();
     for &along in at {
         let (next, id) = insert(doc, crate::fixture::mated_instance(doc_ref));
-        doc = crate::fixture::pin(next, id, &Frame::translation(along), &opts);
+        doc = crate::fixture::pin(next, id, &editor_core::test_support::shift(along), &opts);
         ids.push(id);
     }
     (doc, ids, opts)
@@ -280,7 +301,7 @@ fn a_carried_contact_is_quiet_by_the_parts_assertion_alone() {
     let piece = |at: &SitedRef| {
         Operand::select(
             Operand::pick(Operand::Node(ids[0]), vec![copy(at)]),
-            vec![at.name.clone()],
+            vec![crate::fixture::marked(ids[0], at.name.clone())],
         )
     };
     let (doc, assertion) = gap_zero(&doc, piece(&top), piece(&bottom));
@@ -447,9 +468,14 @@ fn a_leaf_under_two_middles_is_reported_once() {
     let opts = with_resolver(store);
     let top = ProfileDoc::empty_derived("carried-coincidence-two-mids-top", Tol::witness());
     let (top, a) = insert(top, crate::fixture::mated_instance(first));
-    let top = crate::fixture::pin(top, a, &Frame::translation([0.0; 3]), &opts);
+    let top = crate::fixture::pin(top, a, &editor_core::test_support::shift([0.0; 3]), &opts);
     let (top, b) = insert(top, crate::fixture::mated_instance(second));
-    let top = crate::fixture::pin(top, b, &Frame::translation([9.0, 0.0, 0.0]), &opts);
+    let top = crate::fixture::pin(
+        top,
+        b,
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        &opts,
+    );
     for top in [top.clone(), crate::fixture::assemble_world_copies(top)] {
         let found = unproven(&top, &opts);
         let rows = carried(&found);
@@ -714,9 +740,14 @@ fn two_pins_are_two_rows_each_said_from_its_own_version() {
     let opts = through(std::sync::Arc::new(versions));
     let doc = ProfileDoc::empty_derived("carried-coincidence-pins-host", Tol::witness());
     let (doc, a) = insert(doc, crate::fixture::mated_instance(one));
-    let doc = crate::fixture::pin(doc, a, &Frame::translation([0.0; 3]), &opts);
+    let doc = crate::fixture::pin(doc, a, &editor_core::test_support::shift([0.0; 3]), &opts);
     let (doc, b) = insert(doc, crate::fixture::mated_instance(two));
-    let doc = crate::fixture::pin(doc, b, &Frame::translation([9.0, 0.0, 0.0]), &opts);
+    let doc = crate::fixture::pin(
+        doc,
+        b,
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        &opts,
+    );
     let found = unproven(&doc, &opts);
     let rows = carried(&found);
     assert_eq!(rows.len(), 10, "five per pin: {found:?}");
@@ -832,9 +863,18 @@ fn a_part_instanced_twice_is_replayed_once() {
     let build = through(std::sync::Arc::new(building));
     let part = ProfileDoc::empty_derived("carried-coincidence-replay-part", Tol::witness());
     let (part, instance) = insert(part, crate::fixture::mated_instance(below_ref));
-    let part = crate::fixture::pin(part, instance, &Frame::translation([0.0; 3]), &build);
+    let part = crate::fixture::pin(
+        part,
+        instance,
+        &editor_core::test_support::shift([0.0; 3]),
+        &build,
+    );
     let (part, plate) = block(part, (0.5, 1.5), (0.5, 1.5), 0.5);
-    let (part, plate) = crate::fixture::in_world(part, plate, &Frame::translation([0.0, 0.0, 1.0]));
+    let (part, plate) = crate::fixture::in_world(
+        part,
+        plate,
+        &editor_core::test_support::shift([0.0, 0.0, 1.0]),
+    );
     let (part, union) = insert(
         part,
         Node::Union {
@@ -872,9 +912,14 @@ fn a_part_instanced_twice_is_replayed_once() {
         .count();
     let doc = ProfileDoc::empty_derived("carried-coincidence-replay-host", Tol::witness());
     let (doc, a) = insert(doc, crate::fixture::mated_instance(part_ref));
-    let doc = crate::fixture::pin(doc, a, &Frame::translation([0.0; 3]), &opts);
+    let doc = crate::fixture::pin(doc, a, &editor_core::test_support::shift([0.0; 3]), &opts);
     let (doc, b) = insert(doc, crate::fixture::mated_instance(part_ref));
-    let doc = crate::fixture::pin(doc, b, &Frame::translation([0.0, 40.0, 0.0]), &opts);
+    let doc = crate::fixture::pin(
+        doc,
+        b,
+        &editor_core::test_support::shift([0.0, 40.0, 0.0]),
+        &opts,
+    );
     let doc = crate::fixture::assemble_world_copies(doc);
     let (mut report, job) = split_door(&doc, &opts);
     let before = versions.resolves();

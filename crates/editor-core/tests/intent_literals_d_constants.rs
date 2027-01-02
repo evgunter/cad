@@ -89,7 +89,7 @@ fn definition_reads(doc: &ProfileDoc, blend: RecipeNodeId) -> Vec<VarId> {
         .and_then(|v| v.def().defined())
         .expect("the radius is a formula")
         .var_reads(&mut reads);
-    reads.into_iter().map(|(var, _)| var).collect()
+    reads.into_iter().map(|read| read.var).collect()
 }
 
 fn f64_of(expr: &Expr) -> f64 {
@@ -184,7 +184,7 @@ fn revolved(doc: ProfileDoc, angle: Formula) -> (ProfileDoc, RecipeNodeId) {
 fn theorems(
     run: impl Fn() -> geom_core::Sym<Interval>,
 ) -> (
-    Option<Result<geom_core::predicate::Sign, geom_core::predicate::Indeterminate>>,
+    Option<Result<geom_core::predicate::Sign, geom_core::predicate::OpenSign>>,
     u64,
 ) {
     use geom_core::predicate::{Band, Decide};

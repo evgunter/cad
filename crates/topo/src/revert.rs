@@ -23,7 +23,11 @@
 //!   `origin` unchanged — the frame stays right-handed with `v_ref`
 //!   flipping alongside), re-satisfying the convention that a face's
 //!   outward normal is its plane's stored normal. Negation is a
-//!   bitwise involution.
+//!   bitwise involution. A plane that a blend's band names as a support
+//!   is negated in the band's description too, the ball's side of it
+//!   renamed with the normal, so the description goes on naming the
+//!   surface that the support's face lies on; the band's certificate is
+//!   carried, and the finish derives it again.
 //! - **Chart images and pcurve rows on a plane**: the flipped `v_ref`
 //!   is the plane's chart reflected, `(u, v) ↦ (u, −v)`, so every
 //!   datum stated in that chart's coordinates is re-stated under the
@@ -176,8 +180,9 @@ impl<T: Real> Reversal<T> {
                 frame: frame.reversed(),
             }),
             Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
@@ -203,6 +208,22 @@ pub(crate) fn reverted_sense<T: Real>(
     match Reversal::of(surface) {
         Reversal::Chart(_) => sense,
         Reversal::Sense => !sense,
+    }
+}
+
+/// **A blend's support as the reverted body states it**: where the
+/// surface carries the reversal its chart is the reversed one, whose
+/// normal is negated, so the blend stands on the other side of it by name.
+/// The support's own face wears that chart in the reverted body, and the
+/// band's description goes on naming the surface its face lies on. `None`
+/// for a support whose chart stays.
+fn reversed_support<T: Real>(support: &geom::BlendSupport<T>) -> Option<geom::BlendSupport<T>> {
+    match Reversal::of(&support.surface) {
+        Reversal::Chart(surface) => Some(geom::BlendSupport {
+            surface,
+            side: support.side.flipped(),
+        }),
+        Reversal::Sense => None,
     }
 }
 
@@ -247,9 +268,9 @@ impl<T: Real> Body<T> {
         // carries its own reversal ([`Reversal::Chart`]). Read from the
         // SOURCE: revert is key-for-key, so the classification is valid
         // for the result too. A row whose half-edge no longer resolves
-        // is on no face, so it is on no such chart and travels as found
-        // — the dead-key exception `crate::pcurves`'s posture docs state
-        // for this door.
+        // is on no face, so it is on no such chart and travels as found:
+        // no refusal, because a split operand carries such rows, and the
+        // graft or the finish drops them.
         let turned_faces: BTreeSet<FaceKey> = self
             .face_views()
             .filter(|face| face.surface().is_ok_and(|s| Reversal::of(s).turns_chart()))
@@ -386,6 +407,8 @@ impl<T: Real> Body<T> {
                         unreachable!("revert: an approximating surface keeps its chart")
                     }
                 };
+            } else if let Some(restated) = slot.with_supports_restated(reversed_support) {
+                *slot = restated;
             }
         }
         // The reversed charts' images and rows go with their frames
@@ -402,9 +425,9 @@ impl<T: Real> Body<T> {
             // spiric WALL image, which lives on a torus chart by
             // construction and therefore cannot be on a reversed chart.
             // Reached only by a row already on the wrong face, which
-            // this door may not repair: it travels as found, the
-            // dead-key exception's posture one case over, and the
-            // at-rest pcurve validator is what reports it.
+            // this door may not repair: it travels as found, as a dead
+            // half-edge's row does, and the at-rest pcurve validator
+            // is what reports it.
             if on_turned_chart
                 && let Some(mirrored) =
                     curve.with_charts_v_mirrored(|surface| turned_charts.contains(&surface))

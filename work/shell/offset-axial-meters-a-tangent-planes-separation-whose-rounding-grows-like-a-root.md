@@ -2,8 +2,9 @@
 id: offset-axial-meters-a-tangent-planes-separation-whose-rounding-grows-like-a-root
 kind: issue
 title: solve_corner decides a plane's cut of a corner circle on the separation 2ρ·sinΔ, which a rounding u·amp in the plane's offset moves by about 2ρ·√(2u) near tangency, far past ε
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-28
 priority: P3
 cost: E
 ---
@@ -48,3 +49,11 @@ this meter: `solve_corner` carries that corner's azimuth and reads the plane
 there. What is left is a plane that cuts the wall close to tangency.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+**Closed 2026-12-28**, with
+`a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding`: one answer serves
+both. Square to the axis the plane is a line and the corner's circle a
+circle, so the azimuth is read as a profile's line and circle are. Where the
+plane's distance from tangency, `amp − |rhs|`, is not past the band, the old
+corner is carried and no separation is read. The separation is metered only
+past the band, where the root of a rounding is no longer in it.

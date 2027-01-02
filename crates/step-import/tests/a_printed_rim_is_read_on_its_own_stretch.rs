@@ -218,6 +218,11 @@ fn a_rim_across_a_neck_refuses_and_round_the_bulb_imports() {
 /// 0.1 mm, so the body comes in with it, while no point of the rim stands a
 /// tenth of a millimetre off the wall. Red if the move reported is the rim's
 /// alone.
+///
+/// The neck is 2e-5 m wide (`gen_neck.py 2e-5 cut 1.0E-4 6e-4`): inside the
+/// file's uncertainty, and past the escalation of the coarsest ε that the
+/// suite runs at, 1e-5 m, within which the wall's rim is not told from one
+/// that touches itself across its neck.
 #[test]
 fn a_bulb_a_rim_cuts_across_is_reported_at_its_depth() {
     let (_, moved) = imported("bulb_shallow_cut");

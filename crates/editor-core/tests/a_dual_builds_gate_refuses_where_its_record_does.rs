@@ -29,8 +29,8 @@
 use crate::corpus;
 use crate::fixture::{self, len, on_frame, square};
 use editor_core::{
-    Bodies, CancelToken, DocumentId, EvalOptions, Evaluation, Frame, Node, NodeStanding,
-    ProfileDoc, RecipeNodeId,
+    Bodies, CancelToken, DocumentId, EvalOptions, Evaluation, Node, NodeStanding, ProfileDoc,
+    RecipeNodeId,
 };
 use geom_core::{Decide, Dual64, Tol};
 
@@ -54,7 +54,7 @@ fn copies_apart(name: &'static str, x: [f64; 2], op: Option<u8>) -> (&'static st
             slide: editor_core::straight(),
         },
     );
-    let at = |x: f64| Frame::translation([x, 0.0, 0.0]);
+    let at = |x: f64| editor_core::test_support::shift([x, 0.0, 0.0]);
     let (doc, a) = editor_core::test_support::in_world(doc, source, &at(x[0]), tol);
     let (doc, b) = editor_core::test_support::in_world(doc, source, &at(x[1]), tol);
     let members = || Bodies::spelled(vec![a.into(), b.into()]);
@@ -276,7 +276,7 @@ const DERIVED_AT_A_GATHER: [&str; 1] = ["cut_cylinder"];
 /// finishes. It runs more in two places, each pinned: a `⊔` over
 /// finished arrivals, whose gate at `f64` carries their verdicts and at a
 /// dual derives them, since a dual's arrival hands the graft no verdict
-/// (`work/boxfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`),
+/// (`work/dualfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`),
 /// pinned by name; and a document that reads a trace, whose dual build
 /// runs its nominal build inside itself, pinned at twice its finishes.
 #[cfg(debug_assertions)]
@@ -332,7 +332,7 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
     }
     // The second exception: a document that reads a trace, whose dual
     // build runs a whole nominal `f64` build inside itself
-    // (`work/boxfinish/a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself.md`).
+    // (`work/dualfinish/a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself.md`).
     {
         use crate::intent_s6_c_trace as trace;
         let scene = trace::traced_boss(

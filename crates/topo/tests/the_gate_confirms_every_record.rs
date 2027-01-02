@@ -1,8 +1,7 @@
 //! **A finished body holds no record its gate did not confirm**
 //! (`[topology.tiers]`). A deciding door's gate reads each record it is
 //! handed where it lies, and a reading that is not the record's
-//! confirmation refuses, whatever it is: in the band, on a boundary the
-//! region door declines, contradicted. A `⊔`'s gate takes arrivals and
+//! confirmation refuses, whatever it is: in the band, stale, contradicted. A `⊔`'s gate takes arrivals and
 //! reads their records off them; one that does not confirm on the graft
 //! refuses there. A move carries the records it holds.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
@@ -95,20 +94,20 @@ fn a_record_the_census_reads_in_the_band_refuses() {
 }
 
 /// Two faces on one plane, facing each other, that meet at an edge
-/// alone, recorded as touching: the region door declines the pair
-/// (their boundaries touch), which is not a confirmation, and the gate
-/// refuses. Red on a gate that refuses only the stale and the
-/// contradicted.
+/// alone, recorded as touching: the region door declines the pair (their
+/// boundaries touch), the faces' own edges show that they share no area, so
+/// the record is stale, and the gate refuses. Red where an edge that two faces
+/// share confirms a record of them.
 #[test]
-fn a_record_the_region_door_declines_refuses() {
+fn a_record_of_two_faces_that_meet_at_an_edge_alone_is_stale() {
     let two = two_cubes(0.0, 1.0);
     let record = face_face(&two, face_at_x(&two, 1.0, 0.0), face_at_x(&two, 1.0, 1.0));
     let got = finish(Built::of(Body::clone(&two)).recording(record), tol());
-    let findings = got.expect_err("a pair the region door declines is not confirmed");
+    let findings = got.expect_err("two faces that share no area are no touch of two faces");
     assert!(
         matches!(
             findings.as_slice(),
-            [ValidationError::CensusUnsupported { .. }]
+            [ValidationError::StaleContactDeclaration { .. }]
         ),
         "{findings:?}"
     );

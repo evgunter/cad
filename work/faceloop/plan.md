@@ -11,7 +11,7 @@ unit's body is its spec.
    `topo::face_loop_joints`, the joint at each vertex of a face's loop,
    corner or tangent, at every lane.
 2. **U2** `a-profile-on-a-face-holds-that-faces-outline-or-a-hole` (H,
-   open): `LoopProgram::Boundary(Outer | Through(edge))`, its
+   open): a third arm of `LoopEntry` (`Outer`, or `Through(edge)`), its
    read, its lowering at each lane, its typed refusals, and the names
    of the walls it sweeps (step id plus source edge).
 
@@ -46,8 +46,8 @@ U2's row ("The design") answers what was asked here of the static doors, the
 hole's read, the arc after a smooth joint, the keyed rim, and `Through` an
 edge of the outline. One is left:
 
-1. **Click order** (U3): validation reads the outer loop off containment
-   (`MultipleOuterLoops`, `crates/profile/src/validate.rs`), so the click
+1. **Click order** (U3): validation reads which loops bound a region off
+   containment (`nest`, `crates/profile/src/structure.rs`), so the click
    should need no rule of its own. By reading; U3 checks it.
 
 ## Exit shape
