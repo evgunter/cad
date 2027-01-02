@@ -22,6 +22,13 @@ Found while merging main's screw sweeps into PR 11743. Two rules meet here:
 A thread's crest passes no point twice, so a pocket or a cross hole in it could
 be read. Not tried: no such body was built for this row.
 
+**The flanks refuse for another reason**, which is the row
+`trimmed-lane-inner-rule-has-no-composite-arm` (CURVE): they lie on no cylinder, so
+their bounds are read, but a polynomial wall of degree 5 has no rule for its volume
+once a second bound trims it. The crest is written at the same degree, so it needs
+that rule too. Shown on a two-turn spring with a pocket written into its file by
+hand, since the kernel does not cut one.
+
 ## Done when
 
 A screw's crest with a pocket in it, written by our own export, comes back; and a

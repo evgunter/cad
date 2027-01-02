@@ -596,12 +596,12 @@ pub enum StepImportError {
     /// construct** (`[import]`, D7 step 3): the description the file's
     /// statements are evidence of has no construction in this kernel, so
     /// no cache can be built from it, and no value the file printed stands
-    /// in.
+    /// in. Or a face whose measure has none, known before it is built.
     NotYetSupported {
         /// Which kind of entity `id` is.
         entity: BuiltEntity,
         /// The `EDGE_CURVE` entity instance, or the `VERTEX_POINT` the
-        /// build does not construct.
+        /// build does not construct, or the `ADVANCED_FACE`.
         id: u64,
         /// What has no construction: the pair or kind and why.
         what: String,

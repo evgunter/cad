@@ -1925,6 +1925,24 @@ impl Within<'_, '_> {
                     what: goes_round_again(kind),
                 });
             }
+            // A body is measured before it is given back, so a wall that no
+            // rule measures once a second bound trims it is refused here, and
+            // not when the whole body has been built.
+            if let Surface::Nurbs(wall) = &surface
+                && !geom_brep::props::quad::trimmed_lane_reads(wall)
+            {
+                return Err(StepImportError::NotYetSupported {
+                    entity: crate::BuiltEntity::Face,
+                    id,
+                    what: format!(
+                        "the area and the volume of a face with more than one bound on a spline \
+                         surface of degree {} in its second parameter",
+                        wall.knot_values_v().degree()
+                    ),
+                    lane: UNMEASURED_LANE,
+                    file: geom_core::FileCoincidence::new(self.budget().band().zero()),
+                });
+            }
             curved_bounds(&surface, &bound_specs, edges, self.budget().band())
                 .map_err(|what| StepImportError::Topology { id, what })?
         } else {
@@ -2791,6 +2809,10 @@ pub(crate) fn ring_samples(
     }
     Ok(ring)
 }
+
+/// The lane that would measure a trimmed spline wall of high degree.
+const UNMEASURED_LANE: &str = "the trimmed lane's composite inner rule \
+    (`work/curve/trimmed-lane-inner-rule-has-no-composite-arm.md`)";
 
 /// Why a face with several bounds is refused on a spline that lies on
 /// `kind`, where an edge of it goes round further than the kind's chart.
