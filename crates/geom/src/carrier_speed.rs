@@ -381,6 +381,17 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
     }
 }
 
+/// A bound on `|C‴(t)|` over every `t`: zero on a line, and on a conic its greatest
+/// speed, since its third derivative is its first turned back. Infinite on every other
+/// carrier, for which none is formed.
+pub fn jerk_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
+    match Kind::of(carrier) {
+        Kind::Line(_) => T::zero(),
+        Kind::Conic(c) => c.speed_hi(),
+        Kind::Spiric { .. } | Kind::Nurbs(_) | Kind::Loop(_) => T::from_f64(f64::INFINITY),
+    }
+}
+
 /// A bound on the carrier's curvature over every `t`: zero on a line,
 /// `speed_hi / speed_lo²` on a conic, and `|C″|/|C′|²` from
 /// [`accel_hi`] and [`speed_range`]'s floor on a spiric (its minor

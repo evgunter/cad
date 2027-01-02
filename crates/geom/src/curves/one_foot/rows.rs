@@ -667,12 +667,12 @@ fn a_moving_points_bracket_is_the_narrowest_and_found_at_once() {
     assert!(widest > 40, "the widest bracket is the {widest}th");
 }
 
-/// **The search walks down where the residual's slope says too much**: the
+/// **Every width is tried where the residual's slope says too much**: the
 /// point stands at the centre of curvature of `C(t) = (t − ½, (t − ½)²)` at
 /// its foot, where the residual is `−2(t − ½)³` and its slope there none, so
-/// the search starts at the widest bracket there is. The bracket is still
-/// the first that is proved of every width in turn. Red where the search
-/// stops at the first bracket that it proves.
+/// the slope asks for the widest bracket there is, and nothing proves that it
+/// has one root. The bracket is the first that is proved of every width in
+/// turn. Red where the widths below that one are not tried.
 #[test]
 fn a_foot_at_a_centre_of_curvature_has_the_narrowest_bracket() {
     let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
@@ -725,13 +725,14 @@ fn a_held_end_left_open_is_asked_once() {
 }
 
 /// **A foot that some width proves is never refused, or called a farthest point**, and is
-/// the one that the first such width holds: points between an ellipse's vertex and a
+/// the one that the first such width holds, in a bracket no more than four times as wide as
+/// the narrowest about it: points between an ellipse's vertex and a
 /// little past its centre of curvature there, where the residual's slope at a place says
 /// little of its slope beside it. The place searched from stands about the foot, and the
 /// search is held to nothing, or to end or start at that place.
 ///
-/// Red where the slope is taken at its word beside a centre of curvature, and where a held
-/// end is taken to have no root beside it whatever its own sign.
+/// Red where the search starts at the width that the slope asks for and no proof holds
+/// that it has one root, and where a held end is taken to have no root beside it whatever its own sign.
 #[test]
 fn no_foot_that_some_width_proves_is_refused() {
     use core::f64::consts::{FRAC_PI_2, PI};
@@ -775,6 +776,10 @@ fn no_foot_that_some_width_proves_is_refused() {
                                 told[0] += 1;
                                 let c = found.candidate();
                                 assert!(a <= c && c <= b, "{what}, and [{a}, {b}] is proved");
+                                let (at, end) = found.bracket();
+                                let about = first_proved(&residual, c, hold);
+                                let (_, (lo, hi), _) = about.expect("found about it");
+                                assert!(end - at <= 4.1 * (hi - lo), "{what}, and [{lo}, {hi}]");
                             }
                             (FootSearch::Farthest { .. }, Some((.., false))) => told[1] += 1,
                             (FootSearch::Unproved { .. }, None) | (FootSearch::End(_), _) => {
@@ -790,50 +795,177 @@ fn no_foot_that_some_width_proves_is_refused() {
     assert!(told.iter().all(|&n| n > 10), "premise: {told:?}");
 }
 
-/// **Where the residual's slope misleads the search at three places, a foot that a narrower
-/// width proves is still found**: a residual stated as such, with a slope of one wherever
-/// it is asked. It falls through its root a hundred-thousandth past the place searched
-/// from, and rises again at a thousandth. At the place the residual is a hundredth, so the
-/// search starts past both: where it has one sign at the two ends, and where it rises
-/// from the one to the other.
-///
-/// Red where the widths below the start are not tried before a refusal, and where they
-/// are not before a farthest point.
+/// A cubic of one span per three control points, its knots `span` apart with a corner
+/// at each between two.
+fn cubics(points: &[[f64; 2]], span: f64) -> Curve3<f64> {
+    let spans = points.len() / 3;
+    let mut knots = vec![0.0];
+    for k in 0..=spans {
+        #[allow(clippy::cast_precision_loss)]
+        knots.extend([k as f64 * span; 3]);
+    }
+    knots.push(*knots.last().unwrap());
+    let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+    let control = points
+        .iter()
+        .map(|&[x, y]| Point3::new(x, y, 0.0))
+        .collect();
+    let weights = vec![1.0; points.len()];
+    Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(knots, control, weights).unwrap(),
+    ))
+}
+
+/// **The foot is the one beside the place searched from, not another that a wide
+/// bracket holds too**: a cubic near a cusp, where the residual's slope at the place is
+/// small, so that the search would start at a bracket with three roots in it. Red where
+/// it starts there, and goes down from it while a narrower one is proved.
 #[test]
-fn a_foot_below_a_misleading_start_is_found() {
-    use geom_core::Real;
-    let i = Interval::from_f64;
-    for (before, what) in [
-        (0.01, "one sign at both ends"),
-        (-0.01, "rises from end to end"),
-    ] {
-        let residual = |s: f64| match s {
-            s if s < -2e-3 => before,
-            s if s < 1e-5 => 0.01,
-            s if s < 1e-3 => -0.01,
-            _ => 0.01,
-        };
-        let point = |s: f64| Point3::new(i(-residual(s)), i(0.0), i(0.0));
-        let along = Vec3::new(i(1.0), i(0.0), i(0.0));
-        let jet = |s: f64| (point(s), along, Vec3::new(i(0.0), i(0.0), i(0.0)));
-        let reads = super::Reads {
-            jet: &jet,
-            speed_hi: &|_, _| 1.0,
-            far: &|_, _| 1.0,
-            end: None,
-        };
-        let (at, first) = (0.0, super::first_widening((i(0.01), i(1.0)), 0.0));
-        let half = super::half_width(at, first);
-        assert_eq!(
-            (residual(at - half), residual(at + half)),
-            (before, 0.01),
-            "premise: {what}"
-        );
-        let found = super::proved(&reads, Point3::origin().map(i), at, None);
+fn a_bracket_with_three_roots_does_not_give_another_foot() {
+    let x = 0.003_227_607_165_677_8;
+    let (t, half) = (0.030_712_262_950, 1e-9);
+    let case = Case {
+        what: "a cubic near a cusp",
+        carrier: cubics(
+            &[[0.0, 0.0], [1.0 + x, 1.0], [-x, 1.0], [1.0, 0.0]],
+            0.104_212_077_968_039_05,
+        ),
+        q: Point3::new(-0.241_870_265_281_816_7, 0.912_919_850_893_769, 0.0),
+        seed: t,
+        exact: (t, t),
+    };
+    for from in [0.0, 1e-9, 7e-6] {
+        let (found, ..) = proved_over(&case, 0.0, t + from, Some((0.0, case.carrier.domain().1)));
         let FootSearch::Root(found) = found else {
-            panic!("{what}: {found:?}");
+            panic!("from {from}: {found:?}");
         };
-        let (a, b) = found.bracket();
-        assert!(a < 1e-5 && 1e-5 <= b && b < 1e-3, "{what}: [{a:e}, {b:e}]");
+        assert!(
+            (found.candidate() - t).abs() < half,
+            "from {from}: {found:?}"
+        );
+    }
+}
+
+/// **At a corner the narrowest bracket is the first tried**: the residual jumps there, so
+/// every width is proved, and its slope at the corner says that the root is far. Red
+/// where the search starts at the width that the slope asks for.
+#[test]
+fn a_foot_at_a_corner_is_found_at_once() {
+    let third = 1.0 / 3.0;
+    let case = Case {
+        what: "a corner",
+        carrier: cubics(
+            &[
+                [0.0, 0.0],
+                [third, third],
+                [2.0 * third, 2.0 * third],
+                [1.0, 1.0],
+                [1.0 + third, 2.0 * third],
+                [1.0 + 2.0 * third, third],
+                [2.0, 0.0],
+            ],
+            1.0,
+        ),
+        q: Point3::new(1.0, 3.0, 0.0),
+        seed: 1.0,
+        exact: (1.0, 1.0),
+    };
+    let (found, reads, _) = proved_over(&case, 0.0, 1.0, Some((0.0, 2.0)));
+    assert!(
+        matches!(found, FootSearch::Root(f) if f.candidate() == 1.0),
+        "{found:?}"
+    );
+    assert!(reads <= 9, "{reads} reads");
+}
+
+/// **The bounds on the residual's slope about a place hold at the places beside it**, on
+/// carriers with a bound on their third derivative and without one: at points on the
+/// carrier, about its centre of curvature and far off. And each of them proves a slope's
+/// sign somewhere.
+///
+/// Red where the bound leaves out a term in a derivative, or reads the speed at the place
+/// for the slowest.
+#[test]
+fn the_slope_bounds_hold_across_the_bracket() {
+    use geom_core::Real;
+    use geom_core::test_support::RawEnds as _;
+    let ellipse = Curve3::ellipse(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(0.1),
+        Vec3::unit_x(),
+    );
+    let mut proves = [0; 3];
+    for (what, carrier) in [
+        ("an ellipse", ellipse.unwrap()),
+        ("a circle", unit_circle()),
+        ("a cubic", cubic()),
+    ] {
+        let boxed: Curve3<Interval> = carrier.fixture_at(geom_core::lift::Embed);
+        for t in [0.3, 0.5, 0.7] {
+            let (c, d1, d2) = carrier.jet_at(t);
+            let normal = d2 - d1 * (d2.dot(d1) / d1.dot(d1));
+            let centre = normal * (d1.dot(d1) / normal.dot(normal));
+            for (share, along) in [(0.0, 0.0), (0.9, 0.0), (1.1, 0.0), (-9.0, 0.0), (0.0, 40.0)] {
+                let q = c + centre * share + d1 * along;
+                for half in [0.3, 0.1, 0.03, 0.01, 1e-3] {
+                    let bounds = super::with_reads(&boxed, |reads| {
+                        let jet = (reads.jet)(t);
+                        super::slope_bounds(reads, q.map(Interval::from_f64), jet, half, t)
+                    });
+                    let bounds = bounds.map(|b| b.lo());
+                    for (n, bound) in proves.iter_mut().zip(bounds) {
+                        *n += usize::from(bound > 0.0);
+                    }
+                    for k in -10..=10 {
+                        let s = t + half * f64::from(k) / 10.0;
+                        let (_, fall) = super::foot_equation(q, carrier.jet_at(s));
+                        let slack = 1e-12 * (1.0 + fall.abs());
+                        for (slope, bound) in [fall, fall, -fall].into_iter().zip(bounds) {
+                            assert!(
+                                bound.is_nan() || bound <= slope + slack,
+                                "{what} at {t}, {share}, {along}, {half}: {bound} at {s}, {slope}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(proves.iter().all(|&n| n > 10), "premise: {proves:?}");
+}
+
+/// **The search goes down while a narrower bracket is proved**: of points beside an
+/// ellipse, each bracket is the first proved of every width in turn. Red where the search
+/// keeps the bracket that it starts at.
+#[test]
+fn a_bracket_beside_the_carrier_is_the_narrowest() {
+    let carrier = Curve3::ellipse(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(0.4),
+        Vec3::unit_x(),
+    );
+    let carrier = carrier.unwrap();
+    for step in 0..60 {
+        let t = 0.05 * f64::from(step);
+        let (c, d1, _) = carrier.jet_at(t);
+        for out in [0.02, 0.3] {
+            let case = Case {
+                what: "an ellipse",
+                carrier: carrier.clone(),
+                q: c + Vec3::new(d1.y, -d1.x, 0.0) * out,
+                seed: t,
+                exact: (t, t),
+            };
+            let (root, _, residual) = proved_over(&case, 0.0, t + 1e-5, None);
+            let FootSearch::Root(root) = root else {
+                panic!("{out} off at {t}: {root:?}");
+            };
+            let (_, narrowest, _) = first_proved(&residual, root.candidate(), None).unwrap();
+            assert_eq!(root.bracket(), narrowest, "{out} off at {t}");
+        }
     }
 }

@@ -284,6 +284,19 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
     pub fn speed_hi_between_at(&self, a: f64, b: f64) -> T {
         crate::carrier_speed::speed_sup_between(self, at_place(a), at_place(b)).get()
     }
+
+    /// Bounds on the speed, and on the second and third derivative, over every
+    /// parameter between the places `a` and `b` ([`Self::speed_hi_between_at`],
+    /// [`crate::carrier_speed::accel_hi_over`], [`crate::carrier_speed::jerk_hi`]).
+    #[must_use]
+    pub fn rates_hi_between_at(&self, a: f64, b: f64) -> [T; 3] {
+        let (a, b) = (at_place(a), at_place(b));
+        [
+            crate::carrier_speed::speed_sup_between(self, a, b).get(),
+            crate::carrier_speed::accel_hi_over(self, (a, b)),
+            crate::carrier_speed::jerk_hi(self),
+        ]
+    }
 }
 
 impl<T: SpanLocate<Value = T>> NurbsSurface<T> {

@@ -15,11 +15,10 @@
 //!   root about its last iterate: a bracket across which `g` is proved
 //!   to change sign ([`geom_core::k_stats::prove`], `FootRead::Bracket`),
 //!   of widths that double from a unit in the last place. It is the
-//!   narrowest that a proof holds for, but where a wider one is proved on
-//!   the way to it and one between is not: the search starts at the width
-//!   that the residual at that iterate asks for (`first_widening`). No foot
-//!   is refused, or called a farthest point, before every width is tried.
-//!   The candidate is then bisected to the root inside it, on the residual's
+//!   narrowest that a proof holds for, or a wider one that is proved to hold
+//!   no root but that one's (`one_root`): the search starts at the width that
+//!   the residual at that iterate asks for (`first_widening`). No foot is
+//!   refused before every width is tried. The candidate is then bisected to the root inside it, on the residual's
 //!   `f64` sign, and a bracket proved about it again where that is
 //!   narrower.
 //!   A held end the residual is proved not to point into is the foot's
@@ -290,6 +289,10 @@ pub struct Reads<'a, V: Real> {
     /// A bound on the carrier's speed over every parameter between two
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
+    /// Bounds on the carrier's speed, and on its second and third derivative, over
+    /// every parameter between two places: infinite or NaN where there is none. A
+    /// proved bracket reads them, for whether it holds one root.
+    pub rates_hi: &'a dyn Fn(f64, f64) -> [V; 3],
     /// The scale the rounding of the carrier's points is relative to
     /// between two places ([`steep`]): the largest coordinate magnitude
     /// of a region that holds the carrier there. A posed bracket reads
@@ -342,9 +345,11 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         crate::Curve3::Line(_) => scale_over(a.min(b), a.max(b)),
     };
     let jet = |s: f64| carrier.jet_at(s);
+    let rates_hi = |a: f64, b: f64| carrier.rates_hi_between_at(a, b);
     f(&Reads {
         jet: &jet,
         speed_hi: &speed_hi,
+        rates_hi: &rates_hi,
         far: &far,
         end: None,
     })
@@ -547,45 +552,32 @@ fn proved<V: Decide<Value = V>>(
             !matches!(r, Ok(Sign::Positive | Sign::Negative))
         }
     };
-    // The first bracket that is proved of `widths` in turn.
-    let in_turn =
-        |t: f64, widths: core::ops::Range<usize>| widths.into_iter().find_map(|w| bracket_at(t, w));
-    // The narrowest such bracket. From the first width that the residual at
-    // `t` leaves room for, down while it is still proved, or up until it is.
-    // The widths below are passed over on the word of the residual's slope at
-    // `t`, so they are tried too where that slope does not hold as far as the
-    // first width, and before no foot is found.
+    // The narrowest such bracket of all, or one that holds no root but that one's:
+    // from the first width that the residual at `t` leaves room for, up while no
+    // width is proved and each is shown to hold one root at most, and down while a
+    // narrower one is proved. Whatever it holds, a narrower one that is proved
+    // holds too. Else every width that is left, in turn.
     let bracket_about = |t: f64| {
-        let (along, fall) = foot_equation(q, (reads.jet)(t));
-        let first = first_widening((along, fall), t);
-        let fall_beside = |t: f64| mid(foot_equation(q, (reads.jet)(clamp(t))).1);
-        let half = half_width(t, first);
-        if !holds(mid(fall), [fall_beside(t - half), fall_beside(t + half)]) {
-            return (!end_open(t))
-                .then(|| in_turn(t, 0..BRACKET_TRIES))
-                .flatten();
+        if end_open(t) {
+            return None;
         }
-        let Some(mut narrowest) = bracket_at(t, first) else {
-            if end_open(t) {
-                return None;
-            }
-            return match in_turn(t, first + 1..BRACKET_TRIES) {
-                Some(found) if found.2 => Some(found),
-                found => in_turn(t, 0..first).or(found),
+        let jet = (reads.jet)(t);
+        let first = first_widening(foot_equation(q, jet), t);
+        let mut next = first;
+        while next < BRACKET_TRIES && one_root(reads, q, jet, half_width(t, next), t) {
+            let Some(mut narrowest) = bracket_at(t, next) else {
+                next += 1;
+                continue;
             };
-        };
-        for narrower in (0..first).rev() {
-            let Some(proved) = bracket_at(t, narrower) else {
-                if !narrowest.2 {
-                    if let Some(below) = in_turn(t, 0..narrower) {
-                        splice_superseded(core::mem::replace(&mut narrowest, below).1);
-                    }
+            if next == first {
+                for proved in (0..first).rev().map_while(|w| bracket_at(t, w)) {
+                    splice_superseded(core::mem::replace(&mut narrowest, proved).1);
                 }
-                break;
-            };
-            splice_superseded(core::mem::replace(&mut narrowest, proved).1);
+            }
+            return Some(narrowest);
         }
-        Some(narrowest)
+        let mut left = (0..first).chain(next..BRACKET_TRIES);
+        left.find_map(|w| bracket_at(t, w))
     };
     let Some(((a, b), record, falls)) = bracket_about(t) else {
         return FootSearch::Unproved { last: t };
@@ -611,13 +603,46 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
-/// **Whether the residual's slope at a place, `fall`, is its slope about there too**: of
-/// one sign with those at the two ends `beside` it, and within a factor of two of each.
-/// Near a centre of curvature it is not, and says nothing of how far off a root is.
-fn holds(fall: f64, beside: [f64; 2]) -> bool {
-    beside
+/// **Whether the residual has one root at most within `half` of `t`, at every member**:
+/// its slope is proved to keep one sign there ([`slope_bounds`]).
+fn one_root<V: Decide<Value = V>>(
+    reads: &Reads<'_, V>,
+    q: Point3<V>,
+    jet: (Point3<V>, Vec3<V>, Vec3<V>),
+    half: f64,
+    t: f64,
+) -> bool {
+    slope_bounds(reads, q, jet, half, t)
         .into_iter()
-        .all(|at| (0.5..=2.0).contains(&(at / fall)))
+        .any(|bound| {
+            (bound.structure_ends().map(geom_core::Ends::pair)).is_some_and(|(lo, _)| lo > 0.0)
+        })
+}
+
+/// **Bounds on the residual's slope within `half` of `t`**: two that it falls by at least,
+/// and one that it rises by at least. `jet` is the carrier's at `t`.
+///
+/// The residual falls at `|C′|² − C″·(q − C)`. Over the bracket let `|C′| ≤ v`,
+/// `|C″| ≤ a` and `|C‴| ≤ j`, and let `q` be within `g` of the carrier, which is its
+/// distance at `t` and `v·half` more.
+/// - The fall changes at `3C′·C″ − C‴·(q − C)`, so it stays within
+///   `half·(3va + jg)` of what it is at `t`.
+/// - Where no `j` is known, it is at least `|C′|² − ag`, with `|C′|` at least
+///   what it is at `t` less `a·half`.
+fn slope_bounds<V: Decide<Value = V>>(
+    reads: &Reads<'_, V>,
+    q: Point3<V>,
+    jet: (Point3<V>, Vec3<V>, Vec3<V>),
+    half: f64,
+    t: f64,
+) -> [V; 3] {
+    let [v, a, j] = (reads.rates_hi)(t - half, t + half);
+    let (_, fall) = foot_equation(q, jet);
+    let half = V::from_f64(half);
+    let g = (q - jet.0).norm() + v * half;
+    let change = half * (V::from_f64(3.0) * v * a + j * g);
+    let slowest = (jet.1.norm() - a * half).max(V::zero());
+    [fall - change, slowest.powi(2) - a * g, -fall - change]
 }
 
 /// Half the width of the `widening`th bracket about `t` that the search
@@ -635,9 +660,9 @@ fn half_width(t: f64, widening: usize) -> f64 {
 ///
 /// It is an estimate and proves nothing. A narrower bracket can be proved too, where the
 /// residual's enclosure is wider at `t` than about it. And where the slope at `t` is not
-/// the slope beside it ([`holds`]), the width may be past the next root, where the sign
-/// change is lost again. So the search owes the widths below it a look before it finds no foot.
-/// The first of all where the number is none.
+/// the slope beside it, the width may be past the next root, where the sign change is lost
+/// again. So the search rests on it only where [`one_root`] holds.
+/// It is the first of all where the number is none.
 fn first_widening<V: Decide>((along, fall): (V, V), t: f64) -> usize {
     let far = along
         .structure_ends()
