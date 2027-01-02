@@ -284,12 +284,15 @@ fn slid<T: Decide>(outs: &[Out<f64>; 3], slides: Slides, far: f64, p: T) -> [Out
 /// **A corner that slides with a parameter answers over the whole of it as
 /// it does at each value**, or refuses. One of straight edges that answers at
 /// every value is answered over them all: they stand to each other as their
-/// directions do, wherever the point is and however long they get. Red where
-/// a gap is read as the difference of two places.
+/// directions do, wherever the point is and however long they get. Of those
+/// with an arc, nine in ten are. Red where a gap is read as the difference of
+/// two places, and where an arc is walked from a point that moves.
 #[test]
 fn a_corner_that_slides_answers_as_at_every_value() {
     let mut run = fuzz::start("a_corner_that_slides_answers_as_at_every_value");
     let (mut asked, mut answered, mut straights) = ([0; 3], [0; 3], 0);
+    // Corners with an arc that answer at every value, and over them all.
+    let mut bent = [[0; 2]; 3];
     for case in 0..fuzz::scaled(300) {
         let zero = BANDS[run.below(3)];
         let first = run.range(0.0, TAU);
@@ -333,8 +336,15 @@ fn a_corner_that_slides_answers_as_at_every_value() {
             for at in &values {
                 let there = word(&edge_side(&at[i], &at[j], member, band(zero)));
                 let decided = |w| !["in band", "unread"].contains(&w);
+                // Two edges some sixty degrees apart are so at a value and not
+                // over the box, which then tells the side they leave on.
+                let leaves = match (outs[i].tilt - outs[j].tilt).sin() > 0.0 {
+                    true => "left",
+                    false => "right",
+                };
+                let wide = there == "apart" && said == leaves;
                 assert!(
-                    !decided(said) || !decided(there) || said == there,
+                    !decided(said) || !decided(there) || said == there || wide,
                     "{what}: edges {i}, {j} {said} and {there}"
                 );
             }
@@ -356,6 +366,13 @@ fn a_corner_that_slides_answers_as_at_every_value() {
         let owed = straight && there.iter().all(Result::is_ok);
         assert!(!owed || read.is_ok(), "{what}: {read:?} and {there:?}");
         straights += usize::from(owed);
+        if !straight && there.iter().all(Result::is_ok) {
+            bent[k][0] += 1;
+            bent[k][1] += usize::from(read.is_ok());
+        }
     }
-    println!("{answered:?} of {asked:?} answered, {straights} straight");
+    println!("{answered:?} of {asked:?} answered, {straights} straight, bent {bent:?}");
+    // What refuses an arc is a dip near the zero, which few corners have.
+    let [all, read] = [0, 1].map(|k| bent.iter().map(|b| b[k]).sum::<usize>());
+    assert!(read * 10 >= all * 9, "{read} of {all} with an arc");
 }

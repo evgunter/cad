@@ -9,7 +9,7 @@
 
 use std::f64::consts::PI;
 
-use geom::{Conic as _, Curve3, Surface};
+use geom::{Curve3, Surface};
 use geom_brep::claim::corner::{Bound, Holds, corner_holds};
 use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt};
 use geom_brep::curve_pair::SpanEnd;

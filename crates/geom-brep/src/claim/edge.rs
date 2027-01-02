@@ -26,6 +26,9 @@
 //! - *Tangents 60° or more apart*: [`EdgeSide::Apart`].
 //! - *Two straight edges in one plane square to the normal*: the end of the
 //!   part, since the gap between them changes at one rate.
+//! - *A line or a circle and another, in one plane square to the normal, out
+//!   of a point that a parameter moves*: in closed form about that point, by
+//!   their directions and their bends.
 //! - *Any other two edges in one plane square to the normal*: a walk
 //!   out along the shorter edge, each piece's range of the signed distance
 //!   from the other edge bounded by its value and slope at the middle and
@@ -491,7 +494,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
     // Two edges stated alike are read by their data, whatever the face: no
     // subdivision proves two curves that coincide over more than a budget's
     // worth of pieces.
-    let stated = stated_apart(&values[roles.0], &values[roles.1])
+    let stated = stated_apart(&values[roles.0], &values[roles.1], band)
         .filter(|&(_, most)| at_least(band.zero_width().at(), most));
     let stated = stated.or_else(|| {
         let (traced, held) = off_its_conic(&values, face, band)?;
@@ -515,6 +518,12 @@ pub fn edge_side<T: crate::ScalarLanes>(
     // then the plane is decided.
     let lines = values.iter().all(|e| e.carrier.as_line().is_some())
         && (planar || !at_least(most_off, band.zero_width().at()));
+    // Two with a wall, out of a point that a parameter moves: no point
+    // scalar comes to this.
+    let moved = !lines
+        && firm == [true; 2]
+        && (planar || !at_least(most_off, band.zero_width().at()))
+        && met_unseen(&values, band);
     let by_the_wall = |(read, held): (usize, usize)| {
         let edges = [first, second];
         against_wall((edges[read], edges[held]), told((read, held)), face, band)
@@ -537,6 +546,21 @@ pub fn edge_side<T: crate::ScalarLanes>(
         } else if let Some((upto, most)) = stated {
             let found = together(most, band)?;
             Walked::Read { upto, found }
+        } else if moved
+            && matches!(
+                decide(EdgeSideRead::Plane, Margin::of(most_off), band),
+                Ok(Sign::Zero)
+            )
+        {
+            by_their_bends(&Pair {
+                part: &values[roles.0],
+                against: &values[roles.1],
+                n: normal,
+                lift: lift_between(values.each_ref(), (normal, at), lifts)?,
+                told: told(roles),
+                clears: band.escalate_width().at(),
+                band,
+            })?
         } else if let Some(read) = coplanar
             && (firm == [false; 2] || matches!(read, Ok(Walked::Read { .. })))
         {
@@ -706,6 +730,14 @@ enum Stood {
     Beside(NonzeroSign),
     /// Along the face's normal, to neither side.
     Over,
+}
+
+/// Whether an enclosure leaves open how far apart the two edges start. The
+/// caller has decided that they start at one point, and so that holds.
+fn met_unseen<V: Decide>([a, b]: &[EdgeRun<V>; 2], band: Band) -> bool {
+    let apart = (a.start() - b.start()).norm();
+    let zero = band.zero_width().at::<V>();
+    !at_least(zero, apart) && !at_least(apart, zero)
 }
 
 fn half<T: Real>() -> T {
@@ -1650,7 +1682,14 @@ fn lift_between<V: Decide>(
 /// content and left from one parameter the same way do not part. Points
 /// at one parameter are compared, so the share read ends where the other
 /// edge's parameters do. `None` for any other pair.
-fn stated_apart<V: Decide>(part: &EdgeRun<V>, against: &EdgeRun<V>) -> Option<(u64, V)> {
+///
+/// Each edge is read from the common point where an enclosure does not show
+/// how far apart they start ([`met_unseen`]).
+fn stated_apart<V: Decide>(
+    part: &EdgeRun<V>,
+    against: &EdgeRun<V>,
+    band: Band,
+) -> Option<(u64, V)> {
     let runs = |e: &EdgeRun<V>| e.params.1 - e.params.0;
     let upto = if at_least(runs(against), runs(part)) {
         SHARES
@@ -1667,7 +1706,11 @@ fn stated_apart<V: Decide>(part: &EdgeRun<V>, against: &EdgeRun<V>) -> Option<(u
             SpanEnd::Start => e.carrier.deriv(t),
             SpanEnd::Stop => -e.carrier.deriv(t),
         };
-        let ends = part.start() - against.start();
+        let ends = if met_unseen(&[part.clone(), against.clone()], band) {
+            Vec3::new(V::zero(), V::zero(), V::zero())
+        } else {
+            part.start() - against.start()
+        };
         let rates = away(part, ta) - away(against, tb);
         let bends = part.carrier.deriv2(ta) - against.carrier.deriv2(tb);
         let turn = (part.params.1 - part.params.0).abs();
@@ -1996,7 +2039,7 @@ fn two_lines<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, 
     };
     // An enclosure that reaches from its side to past the zero the other way
     // shows nothing of the common point but what the caller decided of it.
-    let other_way = pair.other_way(start * side.unit::<V>());
+    let other_way = pair.other_way(-start * side.unit::<V>());
     if !at_least(start * side.unit::<V>(), V::zero())
         && at_least(V::zero(), start * side.unit::<V>())
     {
@@ -2009,6 +2052,166 @@ fn two_lines<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, 
             at: part.param(upto),
             floor: end.abs(),
             margin: stood.margin,
+        }),
+    })
+}
+
+/// **A line or a circle as it leaves the common point**, by what does not
+/// move with the point: the walk reads places, and where a parameter moves
+/// the point, an enclosure of a place is as wide as the point's own.
+struct Leaves<V: Real> {
+    heading: Vec3<V>,
+    /// A circle's radius and which way it bends about the normal, and `None`
+    /// for a line.
+    bend: Option<(V, NonzeroSign)>,
+    /// The span, in radians on a circle and in metres on a line.
+    span: V,
+}
+
+impl<V: Decide> Leaves<V> {
+    /// `None` for any other carrier, and where its bend shows no one way
+    /// about `n`.
+    fn of(edge: &EdgeRun<V>, n: Vec3<V>) -> Option<Self> {
+        let (near, far) = edge.outward();
+        let heading = edge.heading(near);
+        let turn = (far - near).abs();
+        let Some(circle) = edge.carrier.as_circle() else {
+            edge.carrier.as_line()?;
+            return Some(Self {
+                heading,
+                bend: None,
+                span: turn * edge.carrier.deriv(near).norm(),
+            });
+        };
+        let way = n.dot(heading.cross(edge.carrier.deriv2(near)));
+        let way = if at_least(way, V::zero()) {
+            NonzeroSign::Positive
+        } else if at_least(V::zero(), way) {
+            NonzeroSign::Negative
+        } else {
+            return None;
+        };
+        Some(Self {
+            heading,
+            bend: Some((circle.radius(), way)),
+            span: turn,
+        })
+    }
+
+    /// The curvature, positive to the left.
+    fn curvature(&self) -> V {
+        self.bend
+            .map_or(V::zero(), |(radius, way)| way.unit::<V>() / radius)
+    }
+}
+
+/// **A line or a circle against another out of one point that is not known
+/// where**, in one plane. An edge of curvature `κ` is `s` metres out at
+/// `w(s)`, and the function `g = w·l′ − κ′·|w|²/2`, `l′` the left of the
+/// other's tangent and `κ′` its curvature, is positive to its left. With the
+/// two tangents `ψ` apart and `m = tan(κs/2)/κ`,
+///
+/// `g = (sin κs / κ)·(sin ψ + m·(κ·cos ψ − κ′))`,
+///
+/// whose second factor moves one way with `m`. So its two ends show the
+/// whole part's side, and where the tangents may stand `δ` the other way, no
+/// point stands off that way by more than `δ²/2(κ·cos ψ − κ′)`. The distance
+/// from the whole of the other's line or circle is `2g/(1 + √(1 − 2κ′g))`.
+///
+/// The part is read while the two turn by no more than half a radian
+/// together, in which the foot moves out along the other edge, and from the
+/// whole of it in by halves until its end is past the band and the part
+/// before it on that side.
+fn by_their_bends<V: StoresFoot<Value = V>>(
+    pair: &Pair<'_, V>,
+) -> Result<Walked<V>, EdgeSideRefusal> {
+    let (zero, band) = (V::zero(), pair.band);
+    let edges = [pair.part, pair.against].map(|edge| Leaves::of(edge, pair.n));
+    let [Some(part), Some(against)] = edges else {
+        return Ok(Walked::Spent);
+    };
+    let sine = pair.n.dot(against.heading.cross(part.heading));
+    let cosine = against.heading.dot(part.heading);
+    let other = against.curvature();
+    // The factor's rate in `m`.
+    let rate = part.curvature() * cosine - other;
+    let end = |share| {
+        let out = part.span * V::station(zero, V::one(), share, SHARES);
+        // Metres along the tangent and to the left, the metres run, and `m`.
+        let (along, left, run, m) = match part.bend {
+            None => (out, zero, out, out * half()),
+            Some((radius, way)) => (
+                radius * out.sin(),
+                radius * (V::one() - out.cos()) * way.unit(),
+                radius * out,
+                radius * (out * half()).tan(),
+            ),
+        };
+        let gap = along * (sine + m * rate);
+        let root = (V::one() - V::integer(2) * other * gap).max(zero).sqrt();
+        let off = V::integer(2) * gap / (V::one() + root);
+        let ahead = along * cosine - left * sine;
+        let beside = along * sine + left * cosine;
+        let foot = match against.bend {
+            None => ahead,
+            Some((radius, way)) => ahead.atan2(radius - beside * way.unit()),
+        };
+        let turns = (part.curvature().abs() + V::integer(2) * other.abs()) * run;
+        (
+            off,
+            run,
+            at_least(half(), turns) && at_least(against.span, foot),
+        )
+    };
+    let whole = end(SHARES);
+    // No point of the part stands farther off the other than this.
+    let most = whole.1 * sine.abs() + whole.1.powi(2) * half() * rate.abs();
+    let root = (V::one() - V::integer(2) * other.abs() * most)
+        .max(zero)
+        .sqrt();
+    let most = V::integer(2) * most / (V::one() + root);
+    let most = (most.powi(2) + pair.lift.powi(2)).sqrt();
+    if whole.2 && at_least(band.zero_width().at(), most) {
+        let found = together(most, band)?;
+        return Ok(Walked::Read {
+            upto: SHARES,
+            found,
+        });
+    }
+    // The most the part up to a share stands off the side its end stands on.
+    let other_way = |side: NonzeroSign| {
+        let (first, rate) = (sine * side.unit::<V>(), rate * side.unit::<V>());
+        if at_least(first, zero) {
+            return zero;
+        }
+        let back = (-first).max(zero);
+        pair.other_way(back.powi(2) * half() / rate)
+    };
+    let known = (0..HALVINGS).map(|k| SHARES >> k).find_map(|share| {
+        let (off, _, held) = end(share);
+        let side = if at_least(off, pair.clears) {
+            NonzeroSign::Positive
+        } else if at_least(-off, pair.clears) {
+            NonzeroSign::Negative
+        } else {
+            return None;
+        };
+        let most = other_way(side);
+        (held && at_least(band.zero_width().at(), most)).then_some((share, off, most))
+    });
+    let Some((share, off, most)) = known else {
+        return Ok(Walked::Spent);
+    };
+    let (side, margin) = stands_clear(off, pair.told, band)?;
+    one_sided(most, band)?;
+    Ok(Walked::Read {
+        upto: share,
+        found: Some(Found {
+            stands: Stood::Beside(side),
+            at: pair.part.param(share),
+            // The edges' own points at the common one stand within the zero.
+            floor: off.abs() - band.zero_width().at(),
+            margin,
         }),
     })
 }
