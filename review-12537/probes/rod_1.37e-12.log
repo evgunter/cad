@@ -1,0 +1,9 @@
+
+running 2 tests
+test a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order has been running for over 60 seconds
+test a_rod_crossing_a_cones_side_at_a_tangency::a_thin_rod_beside_the_tangency_builds has been running for over 60 seconds
+test a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order ... ok
+test a_rod_crossing_a_cones_side_at_a_tangency::a_thin_rod_beside_the_tangency_builds ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 132.68s
+

@@ -1,0 +1,7 @@
+
+running 1 test
+cells 200000 checks 2597452 bad 0 slopes unbounded 112577 pole 33536 zero 112750 tighter 64994 worst -0.417317508574934
+test pair_section::ruling::tests::review_i_centred ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4587 filtered out; finished in 1.47s
+

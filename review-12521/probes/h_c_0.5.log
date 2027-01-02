@@ -1,0 +1,42 @@
+
+running 1 test
+REF bar 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507078067398e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004238203765e-9, escalate: 1.0000000423820377e-8 }, predicate: "geom::CarrierRead::Gap" } })
+RHX restated 0.33749981250000005 -> 0.3375 run
+REF tube 0: EdgeUndescribed { edge: EdgeKey(13v5), failure: Chart, cause: Some(DescriptionUncertified { edge: Keyed(EdgeKey(13v5)), error: Escalated { check: StatedImage, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(8.497021716496129e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, pr
+REF two solids 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507078067398e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004238203765e-9, escalate: 1.0000000423820377e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF two solids rev 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507078067398e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004238203765e-9, escalate: 1.0000000423820377e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF bar 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050625429124e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000003055433724e-9, escalate: 1.0000003055433723e-8 }, predicate: "geom::CarrierRead::Gap" } })
+RHX restated 0.3749998125000035 -> 0.37500000000000167 run
+REF tube 1: EdgeUndescribed { edge: EdgeKey(27v1), failure: Chart, cause: Some(DescriptionUncertified { edge: Keyed(EdgeKey(27v1)), error: Escalated { check: StatedImage, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(8.49702612636556e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, pre
+REF two solids 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050625429124e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000003055433724e-9, escalate: 1.0000003055433723e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF two solids rev 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050625429124e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000003055433724e-9, escalate: 1.0000003055433723e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF bar 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740506772045338e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000013458595612e-9, escalate: 1.000000134585956e-8 }, predicate: "geom::CarrierRead::Gap" } })
+RHX restated 0.3374998125000003 -> 0.3375000000000018 run
+REF tube 2: EdgeUndescribed { edge: EdgeKey(22v5), failure: Chart, cause: Some(DescriptionUncertified { edge: Keyed(EdgeKey(22v5)), error: Escalated { check: StatedImage, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(8.497021865038672e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, pr
+REF two solids 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740506772045338e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000013458595612e-9, escalate: 1.000000134585956e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF two solids rev 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740506772045338e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000013458595612e-9, escalate: 1.000000134585956e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF bar 3: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740506490929043e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000021169011901e-9, escalate: 1.000000211690119e-8 }, predicate: "geom::CarrierRead::Gap" } })
+RHX restated 0.37499981249999953 -> 0.37499999999999717 run
+REF tube 3: EdgeUndescribed { edge: EdgeKey(22v7), failure: Chart, cause: Some(DescriptionUncertified { edge: Keyed(EdgeKey(22v7)), error: Escalated { check: StatedImage, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(8.49702609135475e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, pre
+REF bar 4: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740506825106911e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000002500991347e-9, escalate: 1.0000002500991347e-8 }, predicate: "geom::CarrierRead::Gap" } })
+RHX restated 0.3374998124999958 -> 0.337499999999994 run
+REF tube 4: EdgeUndescribed { edge: EdgeKey(22v5), failure: Chart, cause: Some(DescriptionUncertified { edge: Keyed(EdgeKey(22v5)), error: Escalated { check: StatedImage, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(8.497021599293365e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, pr
+REF bar 5: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050690004652e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000002972010704e-9, escalate: 1.0000002972010704e-8 }, predicate: "geom::CarrierRead::Gap" } })
+RHX restated 0.37499981249999936 -> 0.3749999999999941 run
+REF tube 5: EdgeUndescribed { edge: EdgeKey(27v1), failure: Chart, cause: Some(DescriptionUncertified { edge: Keyed(EdgeKey(27v1)), error: Escalated { check: StatedImage, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(8.497026114168952e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, pr
+REF two solids 5: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050690004652e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000002972010704e-9, escalate: 1.0000002972010704e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF two solids rev 5: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050690004652e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000002972010704e-9, escalate: 1.0000002972010704e-8 }, predicate: "geom::CarrierRead::Gap" } })
+TALLY     6 bar op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { mar
+TALLY     1 tube op EdgeUndescribed { edge: EdgeKey(13v5), failure: Chart, cause: Some(DescriptionUncertifi
+TALLY     2 tube op EdgeUndescribed { edge: EdgeKey(22v5), failure: Chart, cause: Some(DescriptionUncertifi
+TALLY     1 tube op EdgeUndescribed { edge: EdgeKey(22v7), failure: Chart, cause: Some(DescriptionUncertifi
+TALLY     2 tube op EdgeUndescribed { edge: EdgeKey(27v1), failure: Chart, cause: Some(DescriptionUncertifi
+TALLY     2 two Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { m
+TALLY     4 two solids op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminat
+TALLY     4 two solids rev op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterm
+TALLY     1 two-plane tool ok
+TALLY worst 0.001 eps.A
+test h::chains ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 13.43s
+

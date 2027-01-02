@@ -1,0 +1,99 @@
+   136 edge both build, one dump
+    64 edge both refuse alike
+     4 edge both refuse, words differ
+    75 end both build, one dump
+    53 end both refuse alike
+    12 end only new builds
+   116 flush both build, one dump
+    66 flush both refuse alike
+     2 flush both refuse, words differ
+    12 flush only new builds
+    84 rim both build, one dump
+    44 rim both refuse alike
+     4 rim only new builds
+   132 rod both build, one dump
+    36 rod both refuse alike
+    32 side Err ChargeEscalated(Escalation => Err ChargeEscalated(Escalation
+   148 side Err ChargeEscalated(Escalation => Off Above
+   100 side Err ChargeEscalated(Escalation => Off Below
+  1510 side Off Above => Off Above
+  1708 side Off Below => Off Below
+     8 side Tied Band Leaves(Above) => Tied Band Leaves(Above)
+   266 side Tied Band Rides => Tied Band Rides
+   428 sums ok
+     8 why a glued tangency lies outside the envelope this op's classification acts on (the
+     5 why an edge of the first operand touches or crosses a face of the other operand away
+     9 why an edge of the second operand touches or crosses a face of the other operand awa
+     6 why at an edge of the first operand against a curved face of the other, whether an e
+    15 why at an edge of the second operand against a curved face of the other, whether an
+     1 why edge 7v5 of the result lies in face 2v1, whose material parts it into two edges,
+     3 why the first operand's elliptic cylinder face may meet the second operand's plane f
+     1 why the second operand's elliptic cylinder face may meet the first operand's plane f
+     4 why the solids' boundaries do not cross, and the Boolean cannot be sure whether one
+    41 why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.
+    43 why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+     4 why where the surfaces of a face of each solid meet is undecided: margin -1.10905084
+     3 why where the surfaces of a face of each solid meet is undecided: margin -1.32585860
+     4 why where the surfaces of a face of each solid meet is undecided: margin -2.76968056
+     4 why where the surfaces of a face of each solid meet is undecided: margin -9.86743919
+     1 why where the surfaces of a face of each solid meet is undecided: margin 1.102616284
+     4 why where the surfaces of a face of each solid meet is undecided: margin 1.272921317
+     4 why where the surfaces of a face of each solid meet is undecided: margin 7.980487609
+     1 why where two faces of the two solids touch tangentially is undecided: margin 1.0534
+     4 why where two faces of the two solids touch tangentially is undecided: margin 1.6148
+     4 why where two faces of the two solids touch tangentially is undecided: margin 1.7235
+     4 why where two faces of the two solids touch tangentially is undecided: margin 1.7524
+     4 why where two faces of the two solids touch tangentially is undecided: margin 2.1180
+     4 why where two faces of the two solids touch tangentially is undecided: margin 2.8811
+     4 why where two faces of the two solids touch tangentially is undecided: margin 6.7323
+     4 why where two faces of the two solids touch tangentially is undecided: margin 8.6952
+     1 why whether a crossing lands strictly inside its edge is undecided: margin 1.4125692
+     3 why whether a crossing lands strictly inside its edge is undecided: margin 2.5362017
+     3 why whether a crossing lands strictly inside its edge is undecided: margin 4.4050237
+    15 why whether a point lies inside a face, on its boundary, or outside it is undecided:
+     4 why whether a vertex of one solid lies on a face of the other is undecided: margin -
+     5 why whether a vertex of one solid lies on a face of the other is undecided: margin 1
+     8 why whether a vertex of one solid lies on a face of the other is undecided: margin 2
+     5 why whether a vertex of one solid lies on a face of the other is undecided: margin 3
+     4 why whether a vertex of one solid lies on a face of the other is undecided: margin 5
+     4 why whether a vertex of one solid lies on a face of the other is undecided: margin 7
+     3 why whether a vertex of one solid on the plane of a face of the other lies on the se
+    12 why whether an edge leaves a curved face steeply enough against its bend to read whi
+     6 why whether an edge of one solid lies in, grazes or misses the plane of a face of th
+     3 why whether two cylinders' axes are parallel is undecided: margin 1.7901380878764142
+     4 why which way a ring run of the section winds is undecided: margin -2.26055662250201
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(9v3)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(9v3)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(3v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(3v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusEscalated { a: Edge(EdgeKey(20v1)), b: Face(FaceKey(1v1)), cause: Indeterminate { margin: MarginDiag(Value(1.9986685349749197e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "geom::CarrierRead::Gap" } }, CensusUndecidable 
+INVALID new union [CensusEscalated { a: Edge(EdgeKey(20v1)), b: Face(FaceKey(1v1)), cause: Indeterminate { margin: MarginDiag(Value(1.9986685349749197e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "geom::CarrierRead::Gap" } }, CensusUndecidable 
+SLOW union 126 rod squash 20 delta 5.9e-3 lie 1.00 r 0.3 l 0.98 6.00 9.520189772s
+SLOW cut 126 rod squash 20 delta 5.9e-3 lie 1.00 r 0.3 l 0.98 6.00 10.289627539s
+TIME 140s worst 2.5455705516224763e-5
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old rcut [CensusUndecidable { a: Face(FaceKey(3v3)), b: Face(FaceKey(13v5)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until ther
+INVALID new rcut [CensusUndecidable { a: Face(FaceKey(3v3)), b: Face(FaceKey(13v5)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until ther
+INVALID old union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(3v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(3v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+TIME 54s worst 1.0092511629267165e-4
+INVALID old rcut [CensusUndecidable { a: Face(FaceKey(10v5)), b: Face(FaceKey(1v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until ther
+INVALID new rcut [CensusUndecidable { a: Face(FaceKey(10v5)), b: Face(FaceKey(1v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until ther
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(6v1)), b: Face(FaceKey(1v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(6v1)), b: Face(FaceKey(1v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+TIME 78s worst 9.79303805731524e-5

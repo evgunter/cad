@@ -1,0 +1,6 @@
+20:31:34
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-d/crates/geom-brep)
+    Finished `test` profile [optimized + debuginfo] target(s) in 6m 03s
+  Executable unittests src/lib.rs (/root/.local/share/cad-work/review-d-target/debug/deps/geom_brep-579625dca8ac4344)
+EXIT 0
+20:37:37

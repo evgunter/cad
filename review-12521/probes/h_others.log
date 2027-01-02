@@ -1,0 +1,50 @@
+
+running 1 test
+loft twisted
+   face FaceKey(3v1) [None, None, None, None]
+   face FaceKey(4v1) [None, None, None, None]
+   face FaceKey(5v1) [None, None, None, None]
+   face FaceKey(9v1) [None, None, None, None]
+REF loft twisted off rim 0 false: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(8.715834424969407e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" }) }
+REF loft twisted off rim 0 true: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(8.715834424970771e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" }) }
+loft arcs
+   face FaceKey(3v1) [None, None, None, None]
+   face FaceKey(4v1) [None, None, None, None]
+   face FaceKey(5v1) [None, None, None, None]
+   face FaceKey(9v1) [None, None, None, None]
+loft cubic
+   face FaceKey(3v1) [None, None, None, None]
+   face FaceKey(4v1) [None, None, None, None]
+   face FaceKey(5v1) [None, None, None, None]
+   face FaceKey(9v1) [None, None, None, None]
+cone
+REF loft twisted off rim 1 false: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.0959394671417725e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" } })
+REF loft twisted off rim 1 true: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.095939467169555e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" } })
+test h::others has been running for over 60 seconds
+REF loft twisted off rim 3 false: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(8.715834424954254e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" }) }
+REF loft twisted off rim 3 true: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(8.715834425065965e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" }) }
+REF loft twisted off rim 4 false: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.095939467108163e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" } })
+REF loft twisted off rim 4 true: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.095939467167405e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" } })
+REF loft twisted off rim 6 false: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(8.715834425217982e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" }) }
+REF loft twisted off rim 6 true: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(8.715834425274468e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" }) }
+REF loft twisted off rim 7 false: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.0959394671244315e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" } })
+REF loft twisted off rim 7 true: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.095939467128039e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::BoundSideRead::SectorSideCurved" } })
+TALLY    16 cone off rim ok
+TALLY    16 cone thin ok
+TALLY    16 cone wide ok
+TALLY    16 loft arcs off rim ok
+TALLY    16 loft arcs thin ok
+TALLY    16 loft arcs wide ok
+TALLY    16 loft cubic off rim ok
+TALLY    16 loft cubic thin ok
+TALLY    16 loft cubic wide ok
+TALLY     4 loft twisted off rim ok
+TALLY     6 loft twisted off rim op CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: Margin
+TALLY     6 loft twisted off rim op Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate
+TALLY    16 loft twisted thin ok
+TALLY    16 loft twisted wide ok
+TALLY worst 37.448 eps.A
+test h::others ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 72 filtered out; finished in 172.09s
+

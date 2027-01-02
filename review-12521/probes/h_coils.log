@@ -1,0 +1,21 @@
+
+running 1 test
+   face FaceKey(3v1) [Some(0.9), None, Some(0.0), None]
+   face FaceKey(7v1) [Some(0.9), None, Some(0.0), None]
+   face FaceKey(3v1) [Some(0.49999999999999545), None, Some(0.0), None]
+   face FaceKey(7v1) [Some(0.49999999999999545), None, Some(0.0), None]
+test h::coils has been running for over 60 seconds
+TALLY    12 coil bar 0.0048 ok
+TALLY    12 coil bar 0.0048 rev ok
+TALLY    12 coil bar 0.005 ok
+TALLY    12 coil bar 0.005 rev ok
+TALLY    12 coil bar 0.0052 ok
+TALLY    12 coil bar 0.0052 rev ok
+TALLY    12 coil bar 0.007 ok
+TALLY    12 coil bar 0.007 rev ok
+TALLY    12 coil ok
+TALLY worst 0.000 eps.A
+test h::coils ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 84.08s
+

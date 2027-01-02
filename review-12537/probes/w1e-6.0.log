@@ -1,0 +1,38 @@
+
+running 1 test
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.4516893138925112e-8 slope 0.00012048607031073244 reach 0.5256209197976138 wall WallLever { section: 1.0138486827597795, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: 0.3838665259332831, y: 0.33294574666089394, z: 0.8612744162276806 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 2.220446049250313e-16 sin2 1.4516893138712861e-8 slope -0.00012048607030984426 reach 2.3063760223454524 wall WallLever { section: 1.0138486827597795, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: -0.3838665259332827, y: -0.3329457466608931, z: -0.8612744162276812 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.4516893138925112e-8 slope 0.00012048607031073244 reach 0.5256209197976138 wall WallLever { section: 1.0138486827597795, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: 0.3838665259332831, y: 0.33294574666089394, z: 0.8612744162276806 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 2.220446049250313e-16 sin2 1.4516893138712861e-8 slope -0.00012048607030984426 reach 2.3063760223454524 wall WallLever { section: 1.0138486827597795, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: -0.3838665259332827, y: -0.3329457466608931, z: -0.8612744162276812 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.4516893138925112e-8 slope 0.00012048607031073244 reach 0.5256209197976138 wall WallLever { section: 1.0138486827597795, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: 0.3838665259332831, y: 0.33294574666089394, z: 0.8612744162276806 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 2.220446049250313e-16 sin2 1.4516893138712861e-8 slope -0.00012048607030984426 reach 2.3063760223454524 wall WallLever { section: 1.0138486827597795, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: -0.3838665259332827, y: -0.3329457466608931, z: -0.8612744162276812 }
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+TIME 26s worst 2.971360488769152e-5
+      1   why an edge of the first operand touches or crosses a face of the other operand away
+      3   why an edge of the second operand touches or crosses a face of the other operand awa
+      1   why edge 31v3 of the result lies in face 4v1, whose material parts it into two edges
+      1   why edge 7v5 of the result lies in face 2v1, whose material parts it into two edges,
+      8   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      4   why where two faces of the two solids touch tangentially is undecided: margin 2.3518
+      1   why whether a crossing lands strictly inside its edge is undecided: margin 6.8888093
+      3   why whether a crossing lands strictly inside its edge is undecided: margin 7.2135634
+      4   why whether a point lies inside a face, on its boundary, or outside it is undecided:
+     11 edge both build, one dump
+     13 edge both refuse alike
+      7 end both build, one dump
+     13 end both refuse alike
+     20 flush both build, one dump
+     12 rod both build, one dump
+      4 rod both refuse alike
+     37 sums ok
+      8 side Err ChargeEscalated(Escalation => Off Above
+      8 side Err ChargeEscalated(Escalation => Off Below
+    136 side Off Above => Off Above
+    248 side Off Below => Off Below
+     32 side Tied Band Rides => Tied Band Rides
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 25.69s
+

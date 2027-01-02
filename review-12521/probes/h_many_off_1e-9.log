@@ -1,0 +1,22 @@
+
+running 1 test
+REF top #2 hand -1 slide 0.525 [0.25,1.1704] r 0.00284 0.00237: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(9v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF top rev #2 hand -1 slide 0.525 [0.25,1.1704] r 0.00284 0.00237: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(2v3), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF both #3 hand -1 slide 0.839 [0.25,1.1500] r 0.00225 0.00277: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(9v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF top #6 hand 1 slide 0.375 [0.25,1.2500] r 0.00252 0.00224: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(12v3), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut
+REF top rev #6 hand 1 slide 0.375 [0.25,1.2500] r 0.00252 0.00224: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(8v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF both #7 hand 1 slide 0.453 [0.25,1.1500] r 0.00218 0.00276: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(12v3), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut
+test h::many has been running for over 60 seconds
+TALLY    36 both ok
+TALLY     2 both op ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey
+TALLY    40 cut ok
+TALLY    38 order same row values true
+TALLY    38 top ok
+TALLY     2 top op ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(
+TALLY    38 top rev ok
+TALLY     2 top rev op ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: Solid
+TALLY worst 0.001 eps.A
+test h::many ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 79.51s
+

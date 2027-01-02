@@ -1,0 +1,47 @@
+
+running 1 test
+tool solids 2
+tool faces 4 solids 1
+REF far shank 0: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 1: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 2: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 3: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 4: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 5: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 6: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 7: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 8: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 9: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 10: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+tool solids 2
+tool faces 4 solids 1
+REF far shank 11: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+TALLY    12 far shank op ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: Sol
+TALLY    12 one tool of two planes ok
+TALLY    12 plate and bar meet ok
+TALLY    12 ring and bar tool ok
+TALLY worst 0.001 eps.A
+test h::fresh ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 46.84s
+

@@ -1,0 +1,40 @@
+
+running 1 test
+LOST 37 sin 6.321668187119245e-2 t 4.1454263256771623e-1 w 2.0116854393096247e-3 len 23.53437598327058 size 1.209381401485097 sin2 Interval(DInterval { lo: 0.0032865648630434384, hi: 0.004802308915038408, dec: Com }) 
+LOST 167 sin 7.38506950096706e-1 t 7.676335982174635e-1 w 1.4680375006484059e-2 len 72.63338866444766 size 1.9713364755304972 sin2 Interval(DInterval { lo: 0.48067616928053547, hi: 0.6152645422859342, dec: Com }) 
+LOST 497 sin 5.456067024885595e-1 t 1.0242813981560471e-1 w 3.968380717768405e-3 len 1.461884144343864 size 0.9356958072449763 sin2 Interval(DInterval { lo: 0.28243535240159884, hi: 0.31341246583757465, dec: Com }) 
+LOST 3455 sin 1.3651364613058123e-2 t 3.762498318516278e-2 w 6.510098581342782e-5 len 11.706345874750966 size 1.6941201150474967 sin2 Interval(DInterval { lo: 0.00018136422788750124, hi: 0.00019146207548453723, dec: Com }) 
+LOST 46143 sin 3.365353444767086e-2 t 9.783762274220862e-1 w 3.44119459616661e-3 len 18.891955793839177 size 0.7579913770763944 sin2 Interval(DInterval { lo: 0.0004978454525656688, hi: 0.0020403733702031037, dec: Com }) 
+LOST 92201 sin 3.2776863021102237e-1 t 9.256743759290146e-3 w 3.039676470011339e-4 len 89.92751504266379 size 6.67104808147106 sin2 Interval(DInterval { lo: 0.1067405600761811, hi: 0.10812639057819866, dec: Com }) 
+LOST 99789 sin 6.490843989208459e-1 t 8.442632189871028e-1 w 2.006158714217947e-1 len 0.22121417269830618 size 4.545252608848048 sin2 Interval(DInterval { lo: 0.0034491407626019107, hi: 1.9412213348141378, dec: Com }) 
+LOST 201609 sin 2.845515377092637e-1 t 6.500202970183276e-3 w 2.4710567526388014e-4 len 0.8416704861876438 size 3.6361954307321085 sin2 Interval(DInterval { lo: 0.08060928198941791, hi: 0.08133130087717251, dec: Com }) 
+   27041 box/sin 1e+0 sin2 reaches 0 old none new none
+   32189 box/sin 1e-1 sin2 off 0      old none new none
+    3921 box/sin 1e-1 sin2 off 0      old none new side
+       5 box/sin 1e-1 sin2 off 0      old side new none
+      49 box/sin 1e-1 sin2 off 0      old side new side
+   17987 box/sin 1e-1 sin2 reaches 0 old none new none
+     246 box/sin 1e-1 sin2 reaches 0 old none new side
+   35918 box/sin 1e-2 sin2 off 0      old none new none
+   13654 box/sin 1e-2 sin2 off 0      old none new side
+    1141 box/sin 1e-2 sin2 off 0      old side new none
+    4019 box/sin 1e-2 sin2 off 0      old side new side
+   20183 box/sin 1e-3 sin2 off 0      old none new none
+   21164 box/sin 1e-3 sin2 off 0      old none new side
+     241 box/sin 1e-3 sin2 off 0      old side new none
+   13023 box/sin 1e-3 sin2 off 0      old side new side
+    6644 box/sin 1e-4 sin2 off 0      old none new none
+   29699 box/sin 1e-4 sin2 off 0      old none new side
+       9 box/sin 1e-4 sin2 off 0      old side new none
+   18244 box/sin 1e-4 sin2 off 0      old side new side
+    1358 box/sin 1e-5 sin2 off 0      old none new none
+   33169 box/sin 1e-5 sin2 off 0      old none new side
+   20096 box/sin 1e-5 sin2 off 0      old side new side
+    2386 box/sin 1e-9 sin2 off 0      old none new none
+   61118 box/sin 1e-9 sin2 off 0      old none new side
+   36496 box/sin 1e-9 sin2 off 0      old side new side
+boxes 400000 wrong 0
+test boxes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; finished in 2.89s
+

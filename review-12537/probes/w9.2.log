@@ -1,0 +1,64 @@
+
+running 1 test
+INVALID union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(8v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(8v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+WRONG meet 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 0.15458452307684914 want 0.15454393085968557 own 3.4983173943638376e-5 pad 0e0
+WRONG union 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 13.590193437692532 want 13.5902340299097 own 3.4983173943638376e-5 pad 0e0
+WRONG cut 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 9.270193437692534 want 9.270234029909698 own 3.4983173943638376e-5 pad 0e0
+WRONG rcut 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 4.165415476923154 want 4.165456069140316 own 3.4983173943638376e-5 pad 0e0
+CHANGED Tied Charge Charge => Off Below n2-1 2.220446049250313e-16 sin2 1.770700454006504e-10 slope -8.731250472140961e-6 reach 0.08519143060097185 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: 0.09127777418728775, y: -0.9227547635432958, z: -0.3744222406556146 }
+CHANGED Tied Charge Charge => Off Below n2-1 0.0 sin2 1.7707004540527656e-10 slope -1.3284599385543494e-6 reach 2.0090815421248283 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: 0.09127777418728789, y: -0.9227547635432957, z: -0.37442224065561464 }
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 1.7707004540434975e-10 slope 1.3284599386098606e-6 reach 0.799581904192209 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: -0.09127777418728787, y: 0.9227547635432957, z: 0.3744222406556146 }
+both refuse, words differ: meet 20 edge squash 1 delta 1.3e-5 lie -0.10 r 0.3 l 0.80 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.615561274098504e-8] cannot be ")
+CHANGED Tied Charge Charge => Off Below n2-1 2.220446049250313e-16 sin2 1.770700454006504e-10 slope -8.731250472140961e-6 reach 0.08519143060097185 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: 0.09127777418728775, y: -0.9227547635432958, z: -0.3744222406556146 }
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 1.7707004540434975e-10 slope 1.3284599386098606e-6 reach 0.799581904192209 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: -0.09127777418728787, y: 0.9227547635432957, z: 0.3744222406556146 }
+both refuse, words differ: union 20 edge squash 1 delta 1.3e-5 lie -0.10 r 0.3 l 0.80 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.615561274098504e-8] cannot be ")
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 1.7707004540434975e-10 slope 1.3284599386098606e-6 reach 0.799581904192209 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: -0.09127777418728787, y: 0.9227547635432957, z: 0.3744222406556146 }
+both refuse, words differ: cut 20 edge squash 1 delta 1.3e-5 lie -0.10 r 0.3 l 0.80 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.615561274098504e-8] cannot be ")
+both refuse, words differ: rcut 20 edge squash 1 delta 1.3e-5 lie -0.10 r 0.3 l 0.80 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.843737338148431e-8] cannot be ")
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 5.250372089197961e-7 slope 7.233874596107581e-5 reach 5.999999999999999 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: -0.6248577895144432, y: 0.6270136019717711, z: -0.46519532008126346 } } dir Vec3 { x: -0.624867378326581, y: 0.6265754903882043, z: -0.4657723846988429 }
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 5.250372089197961e-7 slope 7.233874596107581e-5 reach 5.999999999999999 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: -0.6248577895144432, y: 0.6270136019717711, z: -0.46519532008126346 } } dir Vec3 { x: -0.624867378326581, y: 0.6265754903882043, z: -0.4657723846988429 }
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 5.250372089197961e-7 slope 7.233874596107581e-5 reach 5.999999999999999 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: -0.6248577895144432, y: 0.6270136019717711, z: -0.46519532008126346 } } dir Vec3 { x: -0.624867378326581, y: 0.6265754903882043, z: -0.4657723846988429 }
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+test walls has been running for over 60 seconds
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 1.0339328660626046e-12 slope -1.0168246616692589e-6 reach 0.6185896120941916 wall WallLever { section: 0.5472757920364067, formed: true, axis: Vec3 { x: -7.839891797408793e-17, y: -9.417382122145058e-17, z: 1.0 } } dir Vec3 { x: 7.254144036198556e-7, y: -7.125354791608575e-7, z: -0.9999999999994831 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 1.0339328654906877e-12 slope -4.566359315043841e-7 reach 1.3546668683553296 wall WallLever { section: 0.6183921679611925, formed: true, axis: Vec3 { x: -7.839891797408793e-17, y: -9.417382122145058e-17, z: 1.0 } } dir Vec3 { x: 7.25414403162241e-7, y: -7.125354792254181e-7, z: -0.9999999999994831 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 1.0339328660626046e-12 slope -1.0168246616692589e-6 reach 0.6185896120941916 wall WallLever { section: 0.5472757920364067, formed: true, axis: Vec3 { x: -7.839891797408793e-17, y: -9.417382122145058e-17, z: 1.0 } } dir Vec3 { x: 7.254144036198556e-7, y: -7.125354791608575e-7, z: -0.9999999999994831 }
+TIME 72s worst 6.370669875943591e-5
+      1   why an edge of the first operand touches or crosses a face of the other operand away
+      3   why an edge of the second operand touches or crosses a face of the other operand awa
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.3076
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.6549
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-3.8791
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-5.1203
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-5.7262
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [-9.7081
+      5   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.
+      7   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      1   why whether a crossing lands strictly inside its edge is undecided: margin 3.1431188
+      3   why whether a point lies inside a face, on its boundary, or outside it is undecided:
+      4 WRONG
+     20 edge both build, one dump
+      8 edge both refuse alike
+      4 edge both refuse, words differ
+     16 end both build, one dump
+      4 end both refuse alike
+     24 flush both build, one dump
+      4 flush both refuse alike
+     24 rod both build, one dump
+     16 rod both refuse alike
+     63 sums ok
+     20 side Err ChargeEscalated(Escalation => Off Above
+     12 side Err ChargeEscalated(Escalation => Off Below
+    408 side Off Above => Off Above
+    536 side Off Below => Off Below
+     52 side Tied Band Rides => Tied Band Rides
+     16 side Tied Charge Charge => Off Above
+     20 side Tied Charge Charge => Off Below
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 72.36s
+

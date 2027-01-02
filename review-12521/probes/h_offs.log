@@ -1,0 +1,89 @@
+
+running 1 test
+REF shank off -11 eps 0: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999992407e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF shank off -11 eps rev 0: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999961085e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF shank off -11 eps 1: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999988314e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF shank off -11 eps rev 1: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999957e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF shank off -11 eps 2: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999975605e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF shank off -11 eps rev 2: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.99999999994426e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF shank off -3 eps 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-3.000000000155656e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off -3 eps rev 0: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(-3.0000002166805748e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off -3 eps 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-3.000000005820745e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off -3 eps rev 1: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(-3.0000002714680187e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off -3 eps 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-3.0000000029624543e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off -3 eps rev 2: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(-3.000000292199202e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off -0.95 eps 0: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off -0.95 eps rev 0: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off -0.95 eps 1: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off -0.95 eps rev 1: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off -0.95 eps 2: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off -0.95 eps rev 2: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off -0.5 eps 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507077815667e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000000693838863e-9, escalate: 1.0000000693838863e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off -0.5 eps rev 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507077815667e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.000000693838863e-9, escalate: 1.0000000693838863e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off -0.5 eps 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507413356849e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000015685297332e-9, escalate: 1.0000001568529734e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off -0.5 eps rev 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507413356849e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000015685297332e-9, escalate: 1.0000001568529734e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off -0.5 eps 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507124299322e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.00000180549506e-9, escalate: 1.0000001805495061e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off -0.5 eps rev 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507124299322e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.00000180549506e-9, escalate: 1.0000001805495061e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.3 eps 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.6443042466216326e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004462673349e-9, escalate: 1.0000000446267335e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.3 eps rev 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.6443042466216326e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004462673349e-9, escalate: 1.0000000446267335e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.3 eps 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644304235209267e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000022118508586e-9, escalate: 1.0000002211850859e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.3 eps rev 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644304235209267e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000022118508586e-9, escalate: 1.0000002211850859e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.3 eps 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644304183613363e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000011709409458e-9, escalate: 1.0000001170940945e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.3 eps rev 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644304183613363e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000011709409458e-9, escalate: 1.0000001170940945e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.5 eps 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050707781829e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004220715784e-9, escalate: 1.0000000422071578e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.5 eps rev 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.74050707781829e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000004220715784e-9, escalate: 1.0000000422071578e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.5 eps 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507005930458e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000022048711377e-9, escalate: 1.0000002204871138e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.5 eps rev 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507005930458e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000022048711377e-9, escalate: 1.0000002204871138e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.5 eps 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507042308339e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000010998157035e-9, escalate: 1.0000001099815703e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.5 eps rev 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(7.740507042308339e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000010998157035e-9, escalate: 1.0000001099815703e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF shank off 0.95 eps 0: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off 0.95 eps rev 0: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off 0.95 eps 1: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off 0.95 eps rev 1: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off 0.95 eps 2: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off 0.95 eps rev 2: JoinDesync { what: "a site lies on no component of its section" }
+REF shank off 1.5 eps 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(1.4999999998609875e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off 1.5 eps rev 0: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(1.4999997783000357e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off 1.5 eps 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(1.4999999804213033e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off 1.5 eps rev 1: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(1.4999997533234987e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off 1.5 eps 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(1.4999999927699923e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off 1.5 eps rev 2: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(1.4999997747677704e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off 3 eps 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.9999999999388155e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off 3 eps rev 0: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(2.9999997901084095e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off 3 eps 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.9999999918211557e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off 3 eps rev 1: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(2.999999727110551e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+REF shank off 3 eps 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(3.000000027452952e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF shank off 3 eps rev 2: Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { margin: MarginDiag(Value(2.999999734076353e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::ScrewStandRead::Past" } })
+TALLY     3 shank off -0.5 eps op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Inde
+TALLY     3 shank off -0.5 eps rev op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: 
+TALLY     3 shank off -0.95 eps op JoinDesync { what: "a site lies on no component of its section" }
+TALLY     3 shank off -0.95 eps rev op JoinDesync { what: "a site lies on no component of its section" }
+TALLY     3 shank off -100 eps ok
+TALLY     3 shank off -100 eps rev ok
+TALLY     3 shank off -1000 eps ok
+TALLY     3 shank off -1000 eps rev ok
+TALLY     3 shank off -11 eps op Escalated(AskedReading { decision: Containment { decision: None, escalatio
+TALLY     3 shank off -11 eps rev op Escalated(AskedReading { decision: Containment { decision: None, escal
+TALLY     3 shank off -3 eps op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: I
+TALLY     3 shank off -3 eps rev op Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { ma
+TALLY     3 shank off -30 eps ok
+TALLY     3 shank off -30 eps rev ok
+TALLY     3 shank off 0.3 eps op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indet
+TALLY     3 shank off 0.3 eps rev op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: I
+TALLY     3 shank off 0.5 eps op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indet
+TALLY     3 shank off 0.5 eps rev op Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: I
+TALLY     3 shank off 0.95 eps op JoinDesync { what: "a site lies on no component of its section" }
+TALLY     3 shank off 0.95 eps rev op JoinDesync { what: "a site lies on no component of its section" }
+TALLY     3 shank off 1.5 eps op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: 
+TALLY     3 shank off 1.5 eps rev op Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { m
+TALLY     3 shank off 100 eps ok
+TALLY     3 shank off 100 eps rev ok
+TALLY     3 shank off 11 eps ok
+TALLY     3 shank off 11 eps rev ok
+TALLY     3 shank off 3 eps op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: In
+TALLY     3 shank off 3 eps rev op Escalated(AskedReading { decision: ScrewStand, diag: Indeterminate { mar
+TALLY worst 0.000 eps.A
+test h::offs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 72 filtered out; finished in 59.99s
+

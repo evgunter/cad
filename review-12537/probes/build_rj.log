@@ -1,0 +1,23 @@
+21:03:13
+   Compiling sweep v0.0.0 (/root/.local/share/cad-work/review-d/crates/sweep)
+warning: unused macro definition: `one_op_rows`
+   --> crates/sweep/tests/common/op_census.rs:243:14
+    |
+243 | macro_rules! one_op_rows {
+    |              ^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_macros)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `one_op_rows`
+   --> crates/sweep/tests/common/op_census.rs:280:16
+    |
+280 | pub(crate) use one_op_rows;
+    |                ^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `sweep` (test "rj") generated 2 warnings (run `cargo fix --test "rj" -p sweep` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.86s
+  Executable tests/review_i_rod.rs (/root/.local/share/cad-work/review-d-target/debug/deps/rj-ffe3a91e6438a8ae)
+EXIT 0
+21:03:19

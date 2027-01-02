@@ -1,0 +1,21 @@
+
+running 1 test
+RHX restated 0.5443058396336925 -> 0.5443058396338779 run
+RHX restated 0.5443058396336925 -> 0.5443058396338779 run
+RHX restated 0.5443058396336925 -> 0.5443058396338779 run
+RHX restated 0.5443058396336925 -> 0.5443058396338779 run
+RHX restated 0.14062500000019976 -> 0.1406250000001829 run
+RHX restated 0.14062500000019976 -> 0.1406250000001829 run
+test h::many has been running for over 60 seconds
+RHX restated 0.14062499999938843 -> 0.14062499999972314 run
+RHX restated 0.14062499999938843 -> 0.14062499999972314 run
+TALLY    24 both ok
+TALLY    24 cut ok
+TALLY    24 order same row values true
+TALLY    24 top ok
+TALLY    24 top rev ok
+TALLY worst 0.001 eps.A
+test h::many ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 87.80s
+

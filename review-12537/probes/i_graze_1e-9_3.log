@@ -1,0 +1,42 @@
+
+running 1 test
+moved 1 old 2: carried, 4 arcs 8 ends, length 12.357048164 of 12.357048190, residual 1.3658430559647496e-11, farthest 2.4e-3, not once 0, in 4.967581584s
+   arc 0 end 0 node 0: tangent 0.54°, chord/tangent off the ray at 1e-8..1e-4: ["0.51/0.48", "0.29/0.10", "0.01/0.01", "0.00/0.00", "0.00/0.00"]
+   arc 0 end 1 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 0 node 0: tangent 8.43°, chord/tangent off the ray at 1e-8..1e-4: ["6.76/5.23", "0.52/1.13", "0.01/0.03", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 1 node 1: tangent 0.53°, chord/tangent off the ray at 1e-8..1e-4: ["0.51/0.49", "0.37/0.23", "0.02/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 0 node 1: tangent 3.58°, chord/tangent off the ray at 1e-8..1e-4: ["3.17/2.78", "0.81/0.75", "0.00/0.07", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 1 node 0: tangent 8.44°, chord/tangent off the ray at 1e-8..1e-4: ["6.64/4.98", "0.16/1.12", "0.02/0.11", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 0 node 1: tangent 4.93°, chord/tangent off the ray at 1e-8..1e-4: ["4.02/3.18", "0.38/0.81", "0.01/0.01", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 1 node 0: tangent 3.96°, chord/tangent off the ray at 1e-8..1e-4: ["3.24/2.57", "0.35/0.61", "0.01/0.02", "0.00/0.00", "0.00/0.00"]
+moved 1 old 0: carried, 4 arcs 8 ends, length 12.357048164 of 12.357048190, residual 1.3651836171321024e-11, farthest 2.4e-3, not once 0, in 4.676932956s
+   arc 0 end 0 node 1: tangent 0.15°, chord/tangent off the ray at 1e-8..1e-4: ["0.15/0.15", "0.13/0.11", "0.01/0.04", "0.00/0.00", "0.00/0.00"]
+   arc 0 end 1 node 0: tangent 5.51°, chord/tangent off the ray at 1e-8..1e-4: ["4.72/3.97", "1.00/0.82", "0.00/0.03", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 0 node 0: tangent 12.63°, chord/tangent off the ray at 1e-8..1e-4: ["10.02/7.60", "0.30/1.97", "0.00/0.01", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 1 node 1: tangent 8.31°, chord/tangent off the ray at 1e-8..1e-4: ["6.86/5.52", "0.86/1.36", "0.01/0.02", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 1 node 0: tangent 3.99°, chord/tangent off the ray at 1e-8..1e-4: ["3.53/3.08", "0.85/0.88", "0.02/0.12", "0.00/0.00", "0.00/0.01"]
+   arc 3 end 0 node 1: tangent 3.47°, chord/tangent off the ray at 1e-8..1e-4: ["3.08/2.70", "0.79/0.73", "0.01/0.07", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 1 node 0: tangent 7.88°, chord/tangent off the ray at 1e-8..1e-4: ["6.34/4.92", "0.38/1.31", "0.01/0.02", "0.00/0.00", "0.00/0.00"]
+moved 1 rod first old 2: carried, 4 arcs 8 ends, length 12.357048164 of 12.357048190, residual 1.3658469811958962e-11, farthest 2.4e-3, not once 0, in 4.511755173s
+   arc 0 end 0 node 0: tangent 3.66°, chord/tangent off the ray at 1e-8..1e-4: ["3.23/2.82", "0.94/0.45", "0.00/0.02", "0.00/0.00", "0.00/0.00"]
+   arc 0 end 1 node 1: tangent 0.10°, chord/tangent off the ray at 1e-8..1e-4: ["0.10/0.10", "0.09/0.07", "0.01/0.03", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 0 node 0: tangent 15.92°, chord/tangent off the ray at 1e-8..1e-4: ["12.17/8.68", "0.60/1.82", "0.04/0.15", "0.00/0.00", "0.00/0.01"]
+   arc 1 end 1 node 1: tangent 4.07°, chord/tangent off the ray at 1e-8..1e-4: ["3.36/2.70", "0.40/0.72", "0.00/0.03", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 0 node 1: tangent 8.59°, chord/tangent off the ray at 1e-8..1e-4: ["6.98/5.49", "0.63/1.30", "0.01/0.05", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 1 node 0: tangent 12.31°, chord/tangent off the ray at 1e-8..1e-4: ["9.78/7.43", "0.25/1.98", "0.01/0.08", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 1 node 0: tangent 5.98°, chord/tangent off the ray at 1e-8..1e-4: ["4.86/3.83", "0.46/0.92", "0.01/0.03", "0.00/0.00", "0.00/0.00"]
+moved 1 rod first old 0: carried, 4 arcs 8 ends, length 12.357048164 of 12.357048190, residual 1.490590827038322e-11, farthest 2.4e-3, not once 0, in 4.602405761s
+   arc 0 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 0 end 1 node 0: tangent 7.67°, chord/tangent off the ray at 1e-8..1e-4: ["6.29/5.02", "0.76/1.12", "0.01/0.01", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 0 node 0: tangent 4.42°, chord/tangent off the ray at 1e-8..1e-4: ["3.72/3.08", "0.67/0.65", "0.01/0.03", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 1 node 1: tangent 6.45°, chord/tangent off the ray at 1e-8..1e-4: ["5.32/4.27", "0.68/1.00", "0.01/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 1 node 0: tangent 7.98°, chord/tangent off the ray at 1e-8..1e-4: ["6.36/4.88", "0.33/1.38", "0.00/0.00", "0.00/0.00", "0.00/0.01"]
+   arc 3 end 0 node 1: tangent 2.59°, chord/tangent off the ray at 1e-8..1e-4: ["2.32/2.07", "0.76/0.32", "0.00/0.02", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+test cone_pair_section::review_i_grazes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 18.80s
+

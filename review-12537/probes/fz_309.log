@@ -1,0 +1,166 @@
+
+running 1 test
+[fuzz] round-span-elliptic-wall: seed=0x0000000000000309 effort=1 — replay with CAD_FUZZ_SEED=0x0000000000000309
+GAP case 0 off 4.02 far 16582.02 within false
+GAP case 6 off 4.74 far 34675.06 within false
+GAP case 8 off 2.46 far 2314.58 within false
+GAP case 12 off 7.86 far 3339.41 within false
+GAP case 24 off 6.32 far 47261.19 within false
+GAP case 30 off 1.36 far 11115.91 within false
+GAP case 32 off 9.27 far 19284.16 within false
+GAP case 36 off 3.17 far 187762.47 within false
+GAP case 38 off 2.00 far 85107.75 within false
+GAP case 42 off 7.40 far 10862.11 within false
+GAP case 44 off 8.84 far 28444.23 within false
+GAP case 50 off 5.93 far 62885.11 within false
+GAP case 52 off 6.42 far 119230.88 within false
+GAP case 60 off 3.63 far 37713.02 within false
+GAP case 66 off 9.92 far 58576.97 within false
+GAP case 78 off 5.08 far 114947.02 within false
+GAP case 80 off 2.22 far 299727.04 within false
+GAP case 86 off 4.35 far 34854.41 within false
+GAP case 92 off 3.95 far 43213.53 within false
+GAP case 102 off 7.43 far 316.87 within false
+GAP case 104 off 7.45 far 139050.80 within false
+GAP case 108 off 1.70 far 179783.03 within false
+GAP case 112 off 6.94 far 3321202.40 within false
+GAP case 114 off 6.60 far 4173.33 within false
+GAP case 118 off 8.05 far 93188.35 within false
+GAP case 120 off 2.46 far 33577.93 within false
+GAP case 126 off 2.41 far 2948.03 within false
+GAP case 140 off 1.46 far 66779.93 within false
+GAP case 150 off 2.81 far 101071.18 within false
+GAP case 152 off 2.22 far 185038.81 within false
+GAP case 158 off 6.82 far 13763.98 within false
+GAP case 160 off 4.66 far 114263.54 within false
+GAP case 168 off 1.22 far 6713.49 within false
+GAP case 170 off 9.34 far 254618.83 within false
+GAP case 174 off 4.30 far 3809.07 within false
+GAP case 178 off 3.51 far 57515.38 within false
+GAP case 180 off 7.70 far 86167.44 within false
+GAP case 182 off 9.08 far 9330.70 within false
+GAP case 186 off 8.54 far 153807.48 within false
+GAP case 188 off 2.40 far 15825.66 within false
+GAP case 192 off 8.02 far 9975.86 within false
+GAP case 194 off 5.21 far 4433.80 within false
+GAP case 198 off 3.15 far 63891.69 within false
+GAP case 204 off 3.63 far 33369.81 within false
+GAP case 216 off 2.89 far 1867.80 within false
+GAP case 218 off 9.56 far 265730.97 within false
+GAP case 220 off 7.50 far 55316.32 within false
+GAP case 230 off 5.57 far 27043.59 within false
+GAP case 242 off 5.89 far 157627.12 within false
+GAP case 246 off 6.96 far 5242.19 within false
+GAP case 250 off 3.79 far 37880.17 within false
+GAP case 252 off 1.86 far 14546.37 within false
+GAP case 254 off 2.56 far 68579.86 within false
+GAP case 258 off 7.60 far 14320.11 within false
+GAP case 260 off 1.42 far 90540.68 within false
+GAP case 264 off 2.51 far 145960.43 within false
+GAP case 270 off 1.02 far 28899.96 within false
+GAP case 272 off 3.20 far 90833.13 within false
+GAP case 276 off 5.33 far 1052.66 within false
+GAP case 278 off 4.67 far 11186.20 within false
+GAP case 280 off 4.19 far 202020.75 within false
+GAP case 284 off 1.98 far 90244.84 within false
+GAP case 288 off 3.00 far 342.39 within false
+GAP case 290 off 7.09 far 60643.76 within false
+GAP case 294 off 3.69 far 434615.19 within false
+GAP case 296 off 1.24 far 9480.49 within false
+GAP case 300 off 6.79 far 20948.03 within false
+GAP case 308 off 5.97 far 89053.17 within false
+GAP case 312 off 7.70 far 33311.77 within false
+GAP case 318 off 3.54 far 77041.64 within false
+GAP case 320 off 2.93 far 61362.00 within false
+GAP case 326 off 8.83 far 16873.97 within false
+GAP case 330 off 8.05 far 628.71 within false
+GAP case 332 off 1.15 far 7534.08 within false
+GAP case 350 off 5.41 far 166147.21 within false
+GAP case 354 off 3.51 far 75646.47 within false
+GAP case 356 off 3.49 far 123056.00 within false
+GAP case 358 off 2.68 far 206217.78 within false
+GAP case 362 off 1.59 far 87059.44 within false
+GAP case 368 off 3.29 far 79127.16 within false
+GAP case 372 off 2.88 far 122676.33 within false
+GAP case 394 off 7.79 far 152628.83 within false
+GAP case 396 off 5.48 far 5180.35 within false
+GAP case 398 off 6.34 far 30467.66 within false
+GAP case 404 off 1.61 far 209645.05 within false
+GAP case 406 off 4.67 far 438277.51 within false
+GAP case 408 off 4.24 far 10574.26 within false
+GAP case 420 off 3.02 far 59489.86 within false
+GAP case 422 off 3.08 far 23456.53 within false
+GAP case 426 off 2.54 far 4840.23 within false
+GAP case 438 off 9.58 far 44728.99 within false
+GAP case 444 off 6.28 far 94395.63 within false
+GAP case 456 off 2.98 far 17189.89 within false
+GAP case 460 off 2.57 far 51239.74 within false
+GAP case 464 off 3.85 far 1177.92 within false
+GAP case 470 off 2.90 far 44600.27 within false
+GAP case 474 off 2.57 far 1943.81 within false
+GAP case 482 off 1.57 far 51689.09 within false
+GAP case 486 off 9.45 far 341688.59 within false
+GAP case 494 off 8.26 far 48902.96 within false
+GAP case 500 off 8.06 far 155262.20 within false
+GAP case 504 off 8.22 far 12446.56 within false
+GAP case 506 off 3.16 far 59576.25 within false
+GAP case 518 off 2.98 far 29774.27 within false
+GAP case 526 off 2.96 far 244409.28 within false
+GAP case 530 off 2.22 far 12911.66 within false
+GAP case 536 off 9.58 far 425194.66 within false
+GAP case 546 off 2.43 far 95077.97 within false
+GAP case 556 off 4.80 far 11590.61 within false
+GAP case 558 off 8.72 far 7108.36 within false
+GAP case 576 off 7.57 far 30131.64 within false
+GAP case 578 off 7.46 far 2264.36 within false
+GAP case 580 off 5.48 far 852280.21 within false
+GAP case 596 off 6.11 far 510540.34 within false
+GAP case 598 off 6.57 far 301210.32 within false
+GAP case 602 off 2.64 far 441057.12 within false
+GAP case 610 off 3.57 far 643362.37 within false
+GAP case 612 off 6.13 far 829920.55 within false
+GAP case 618 off 5.51 far 110369.45 within false
+GAP case 620 off 4.55 far 127828.92 within false
+GAP case 624 off 6.33 far 3874.70 within false
+GAP case 626 off 7.25 far 69421.32 within false
+GAP case 632 off 6.88 far 188602.62 within false
+GAP case 636 off 3.88 far 14276.91 within false
+GAP case 638 off 9.37 far 13805.47 within false
+GAP case 640 off 5.10 far 15646.87 within false
+GAP case 642 off 5.93 far 1203.12 within false
+GAP case 644 off 9.38 far 1598381.51 within false
+GAP case 650 off 7.08 far 22250.61 within false
+GAP case 656 off 1.47 far 72385.54 within false
+GAP case 660 off 5.78 far 7195.62 within false
+GAP case 666 off 1.60 far 196177.39 within false
+GAP case 668 off 6.49 far 310314.43 within false
+GAP case 674 off 4.55 far 7119.26 within false
+GAP case 678 off 9.26 far 27087.33 within false
+GAP case 680 off 5.60 far 21899.89 within false
+GAP case 684 off 6.16 far 837.60 within false
+GAP case 692 off 6.81 far 14394.83 within false
+GAP case 696 off 2.45 far 4151.53 within false
+GAP case 698 off 2.67 far 96994.84 within false
+GAP case 704 off 4.95 far 16652.24 within false
+GAP case 708 off 5.92 far 1485.38 within false
+GAP case 712 off 6.75 far 100397.08 within false
+GAP case 718 off 4.48 far 51457.12 within false
+GAP case 720 off 6.22 far 90400.33 within false
+GAP case 726 off 6.71 far 15717.61 within false
+GAP case 736 off 1.31 far 95977.61 within false
+GAP case 738 off 4.25 far 613.57 within false
+GAP case 740 off 9.25 far 558.63 within false
+GAP case 742 off 7.29 far 69859.54 within false
+
+thread 'curve_face::conic_elliptic_rows::a_round_span_is_apart_where_it_is_past_the_escalation' (10129) panicked at crates/geom-brep/src/curve_face/conic_elliptic_rows.rs:306:21:
+case 750, [0.2211668304051112, 0.2211668304051112], off by 0.441 ε: Walked (reproduce with CAD_FUZZ_SEED=0x0000000000000309 CAD_FUZZ_EFFORT=1): unread 0.00002137168548355043 off
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test curve_face::conic_elliptic_rows::a_round_span_is_apart_where_it_is_past_the_escalation ... FAILED
+
+failures:
+
+failures:
+    curve_face::conic_elliptic_rows::a_round_span_is_apart_where_it_is_past_the_escalation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4587 filtered out; finished in 8.99s
+

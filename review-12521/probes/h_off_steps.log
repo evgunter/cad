@@ -1,0 +1,90 @@
+
+running 1 test
+REF counterbore 3.00e-10 then shank 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644304246889935e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000006912315347e-9, escalate: 1.0000000691231535e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF cut twice 3.00e-10 then shank 0: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644304246889935e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000006912315347e-9, escalate: 1.0000000691231535e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF counterbore 3.00e-10 then shank 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.6443043194541385e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000006163163887e-9, escalate: 1.000000061631639e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF cut twice 3.00e-10 then shank 1: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.6443043194541385e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000006163163887e-9, escalate: 1.000000061631639e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF counterbore 3.00e-10 then shank 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644303998606421e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000024128632959e-9, escalate: 1.0000002412863296e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF cut twice 3.00e-10 then shank 2: Escalated(AskedReading { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(4.644303998606421e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.0000024128632959e-9, escalate: 1.0000002412863296e-8 }, predicate: "geom::CarrierRead::Gap" } })
+WRONG counterbore 9.00e-10 0: d 1.983325112507164e-14 = 0.280 eps.A pad 1.9925338353414144e-17
+REF counterbore 9.00e-10 then shank 0: JoinDesync { what: "a site lies on no component of its section" }
+REF cut twice 9.00e-10 then shank 0: JoinDesync { what: "a site lies on no component of its section" }
+WRONG counterbore 9.00e-10 1: d 1.9833251250803094e-14 = 0.280 eps.A pad 2.3504691138996454e-17
+REF counterbore 9.00e-10 then shank 1: JoinDesync { what: "a site lies on no component of its section" }
+REF cut twice 9.00e-10 then shank 1: JoinDesync { what: "a site lies on no component of its section" }
+WRONG counterbore 9.00e-10 2: d 1.9833251207789702e-14 = 0.280 eps.A pad 2.3502245993105747e-17
+REF counterbore 9.00e-10 then shank 2: JoinDesync { what: "a site lies on no component of its section" }
+REF cut twice 9.00e-10 then shank 2: JoinDesync { what: "a site lies on no component of its section" }
+REF counterbore 2.00e-9 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.0000000001399107e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 2.00e-9 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.0000000005428717e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 2.00e-9 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.999999960845438e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 5.00e-9 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-5.000000000078726e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 5.00e-9 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-5.000000001828259e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 5.00e-9 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-5.0000000181368855e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 9.00e-9 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.000000000141707e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 9.00e-9 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-8.999999989896347e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 9.00e-9 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.000000015482318e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 1.10e-8 0: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999977339e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF counterbore 1.10e-8 1: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999989103e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF counterbore 1.10e-8 2: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999995836e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF cut twice 1.10e-8 then shank 2: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF cut twice 2.00e-8 then shank 2: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF cut twice 1.00e-7 then shank 1: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF cut twice 1.00e-7 then shank 2: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF counterbore 1.00e-9 0: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000001241655e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 1.00e-9 1: Escalated(AskedReading { decision: Containment { decision: Some(Loop(Boundary)), escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(1.000015306241246e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom::CarrierRead::Gap" } })
+REF counterbore 1.00e-9 2: Escalated(AskedReading { decision: EdgeEnd(EndAtFace { operand: A, vertex: VertexKey(10v1), face: FaceKey(2v1), read: Plane }), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000003410059e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::EndRunRead::Off" } }
+REF counterbore 1.00e-8 0: Escalated(AskedReading { decision: Containment { decision: None, escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(9.999999999985326e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::SplineTrimRead::Side" } })
+REF counterbore 1.00e-8 1: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.999999986050129e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF counterbore 1.00e-8 2: Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.999999966766912e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::VertexFaceRead::Plane" } })
+REF cut twice 1.00e-5 then shank 0: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+REF cut twice 1.00e-5 then shank 1: ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { what: "a NURBS-face side's pieces lie on different chart lines, with no collapsed side of its chart between them — a stepped trim is outside the rectangle lane (the cut-
+TALLY     3 counterbore 1.00e-5 ok
+TALLY     3 counterbore 1.00e-5 then shank ok
+TALLY     3 counterbore 1.00e-5 then wide shank ok
+TALLY     3 counterbore 1.00e-6 ok
+TALLY     3 counterbore 1.00e-6 then shank ok
+TALLY     3 counterbore 1.00e-6 then wide shank ok
+TALLY     6 counterbore 1.00e-7 ok
+TALLY     6 counterbore 1.00e-7 then shank ok
+TALLY     6 counterbore 1.00e-7 then wide shank ok
+TALLY     2 counterbore 1.00e-8 op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag
+TALLY     1 counterbore 1.00e-8 op Escalated(AskedReading { decision: Containment { decision: None, escalat
+TALLY     1 counterbore 1.00e-9 op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag
+TALLY     1 counterbore 1.00e-9 op Escalated(AskedReading { decision: Containment { decision: Some(Loop(Bou
+TALLY     1 counterbore 1.00e-9 op Escalated(AskedReading { decision: EdgeEnd(EndAtFace { operand: A, verte
+TALLY     3 counterbore 1.10e-8 op Escalated(AskedReading { decision: Containment { decision: None, escalat
+TALLY     3 counterbore 2.00e-8 ok
+TALLY     3 counterbore 2.00e-8 then shank ok
+TALLY     3 counterbore 2.00e-8 then wide shank ok
+TALLY     3 counterbore 2.00e-9 op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag
+TALLY     3 counterbore 3.00e-10 ok
+TALLY     3 counterbore 3.00e-10 then shank op Escalated(AskedReading { decision: Coincidence(Section, Moot
+TALLY     3 counterbore 3.00e-10 then wide shank ok
+TALLY     3 counterbore 5.00e-9 op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag
+TALLY     3 counterbore 9.00e-10 WRONG
+TALLY     3 counterbore 9.00e-10 then shank op JoinDesync { what: "a site lies on no component of its secti
+TALLY     3 counterbore 9.00e-10 then wide shank ok
+TALLY     3 counterbore 9.00e-9 op Escalated(AskedReading { decision: Coincidence(VertexOnFace, Moot), diag
+TALLY     1 cut twice 1.00e-5 then shank ok
+TALLY     2 cut twice 1.00e-5 then shank op ResultInvalid { findings: NotFinished { findings: [VolumeUncomp
+TALLY     3 cut twice 1.00e-6 then shank ok
+TALLY     4 cut twice 1.00e-7 then shank ok
+TALLY     2 cut twice 1.00e-7 then shank op ResultInvalid { findings: NotFinished { findings: [VolumeUncomp
+TALLY     2 cut twice 1.00e-8 refused
+TALLY     1 cut twice 1.00e-8 then shank ok
+TALLY     3 cut twice 1.00e-9 refused
+TALLY     2 cut twice 1.10e-8 then shank ok
+TALLY     1 cut twice 1.10e-8 then shank op ResultInvalid { findings: NotFinished { findings: [VolumeUncomp
+TALLY     2 cut twice 2.00e-8 then shank ok
+TALLY     1 cut twice 2.00e-8 then shank op ResultInvalid { findings: NotFinished { findings: [VolumeUncomp
+TALLY     3 cut twice 2.00e-9 refused
+TALLY     3 cut twice 3.00e-10 then shank op Escalated(AskedReading { decision: Coincidence(Section, Moot),
+TALLY     3 cut twice 5.00e-9 refused
+TALLY     3 cut twice 9.00e-10 then shank op JoinDesync { what: "a site lies on no component of its section
+TALLY     3 cut twice 9.00e-9 refused
+TALLY worst 0.280 eps.A
+test h::steps ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 54.51s
+

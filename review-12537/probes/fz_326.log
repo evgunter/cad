@@ -1,0 +1,53 @@
+
+running 1 test
+[fuzz] round-span-elliptic-wall: seed=0x0000000000000326 effort=1 — replay with CAD_FUZZ_SEED=0x0000000000000326
+GAP case 0 off 3.70 far 668597.63 within false
+GAP case 6 off 9.20 far 244595.04 within false
+GAP case 8 off 7.81 far 1088096.74 within false
+GAP case 12 off 4.38 far 92571.38 within false
+GAP case 14 off 9.18 far 34962.96 within false
+GAP case 18 off 2.51 far 75029.83 within false
+GAP case 20 off 8.22 far 128336.56 within false
+GAP case 24 off 2.86 far 8157.80 within false
+GAP case 26 off 7.31 far 284871.30 within false
+GAP case 28 off 3.20 far 34508.83 within false
+GAP case 30 off 4.47 far 373531.37 within false
+GAP case 36 off 3.65 far 548.45 within false
+GAP case 42 off 8.54 far 723.94 within false
+GAP case 50 off 2.77 far 23635.60 within false
+GAP case 52 off 9.02 far 19302.25 within false
+GAP case 54 off 1.03 far 4577.13 within false
+GAP case 62 off 9.08 far 13859.50 within false
+GAP case 66 off 2.31 far 33494.29 within false
+GAP case 74 off 8.59 far 8907.76 within false
+GAP case 78 off 3.33 far 15120.09 within false
+GAP case 82 off 6.36 far 46589.99 within false
+GAP case 84 off 6.22 far 363316.11 within false
+GAP case 90 off 7.82 far 666.83 within false
+GAP case 102 off 2.55 far 269994.67 within false
+GAP case 110 off 6.02 far 3013.61 within false
+GAP case 116 off 7.13 far 146030.04 within false
+GAP case 122 off 4.92 far 145889.38 within false
+GAP case 126 off 2.92 far 9838.28 within false
+GAP case 128 off 9.85 far 7813.99 within false
+GAP case 134 off 7.87 far 1129981.57 within false
+GAP case 140 off 5.80 far 4146.17 within false
+GAP case 142 off 6.15 far 26077.45 within false
+GAP case 144 off 4.98 far 12327.14 within false
+GAP case 150 off 8.21 far 11855.50 within false
+GAP case 168 off 6.70 far 127617.65 within false
+GAP case 170 off 1.12 far 27548.57 within false
+GAP case 174 off 9.18 far 273221.66 within false
+
+thread 'curve_face::conic_elliptic_rows::a_round_span_is_apart_where_it_is_past_the_escalation' (10262) panicked at crates/geom-brep/src/curve_face/conic_elliptic_rows.rs:306:21:
+case 176, [0.3477363024011634, 0.24838307314368815], off by 0.754 ε: Walked (reproduce with CAD_FUZZ_SEED=0x0000000000000326 CAD_FUZZ_EFFORT=1): unread 0.000012022751888232793 off
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test curve_face::conic_elliptic_rows::a_round_span_is_apart_where_it_is_past_the_escalation ... FAILED
+
+failures:
+
+failures:
+    curve_face::conic_elliptic_rows::a_round_span_is_apart_where_it_is_past_the_escalation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4587 filtered out; finished in 2.83s
+

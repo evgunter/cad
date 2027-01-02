@@ -1,0 +1,8 @@
+
+running 3 tests
+test a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_bore ... ok
+test a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_post ... ok
+test a_box_and_a_leaned_wall_combine_as_their_twins::an_obround_leaned_shallow_combines_as_its_twin ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 20.58s
+

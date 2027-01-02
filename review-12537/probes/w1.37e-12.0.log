@@ -1,0 +1,57 @@
+
+running 1 test
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 -1.1102230246251565e-16 sin2 7.921639666849595e-15 slope 4.6723218585786874e-8 reach 0.20946041893315326 wall WallLever { section: 0.44444444444444453, formed: true, axis: Vec3 { x: 0.33675015845526673, y: -0.8953479911532871, z: -0.291464072431108 } } dir Vec3 { x: 0.3367500866121443, y: -0.8953480014000367, z: -0.29146412395983345 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 7.921639727578108e-15 slope 7.489394181561804e-8 reach 0.23039957244858128 wall WallLever { section: 0.44444444444444453, formed: true, axis: Vec3 { x: 0.33675015845526673, y: -0.8953479911532871, z: -0.291464072431108 } } dir Vec3 { x: 0.3367500866121442, y: -0.8953480014000367, z: -0.29146412395983395 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 -1.1102230246251565e-16 sin2 7.921639689269366e-15 slope -7.478623503809345e-8 reach 0.4989725807440485 wall WallLever { section: 0.6689618735264882, formed: true, axis: Vec3 { x: 0.33675015845526673, y: -0.8953479911532871, z: -0.291464072431108 } } dir Vec3 { x: 0.33675008661214423, y: -0.8953480014000367, z: -0.2914641239598336 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 7.921639702038946e-15 slope 7.478623453849309e-8 reach 0.4699234890448209 wall WallLever { section: 0.6689618838681348, formed: true, axis: Vec3 { x: 0.33675015845526673, y: -0.8953479911532871, z: -0.291464072431108 } } dir Vec3 { x: -0.33675008661214423, y: 0.8953480014000367, z: 0.29146412395983373 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 7.921639702038946e-15 slope -4.672322809207152e-8 reach 0.12249094950451044 wall WallLever { section: 0.44444444444444453, formed: true, axis: Vec3 { x: 0.33675015845526673, y: -0.8953479911532871, z: -0.291464072431108 } } dir Vec3 { x: -0.33675008661214423, y: 0.8953480014000367, z: 0.29146412395983373 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 -1.1102230246251565e-16 sin2 7.921639689269366e-15 slope -7.478623503809345e-8 reach 0.4989725807440485 wall WallLever { section: 0.6689618735264882, formed: true, axis: Vec3 { x: 0.33675015845526673, y: -0.8953479911532871, z: -0.291464072431108 } } dir Vec3 { x: 0.33675008661214423, y: -0.8953480014000367, z: -0.2914641239598336 }
+both refuse, words differ: rcut 9 end squash 1.5 delta 8.9e-8 lie 1.00 r 0.7 l 0.23 0.23: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: margin 5.425893822447664e-12 lies inside the amb")
+INVALID meet [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(9v3), b: EdgeKey(14v1), side: None }, witness: "(0.4564115440605856, 0.5183491216414657, -0.8061505324173027)", margin: Some(MarginDiag(Value(2
+INVALID meet [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(9v3), b: EdgeKey(14v1), side: None }, witness: "(0.4564115440605856, 0.5183491216414657, -0.8061505324173027)", margin: Some(MarginDiag(Value(2
+INVALID union [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(13v1), b: EdgeKey(17v1), side: None }, witness: "(0.4564115440606207, 0.5183491216410594, -0.806150532417362)", margin: Some(MarginDiag(Value(1
+INVALID union [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(13v1), b: EdgeKey(17v1), side: None }, witness: "(0.4564115440606207, 0.5183491216410594, -0.806150532417362)", margin: Some(MarginDiag(Value(1
+INVALID cut [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(13v1), b: EdgeKey(17v1), side: None }, witness: "(0.4564115440606207, 0.5183491216410594, -0.806150532417362)", margin: Some(MarginDiag(Value(1
+INVALID cut [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(13v1), b: EdgeKey(17v1), side: None }, witness: "(0.4564115440606207, 0.5183491216410594, -0.806150532417362)", margin: Some(MarginDiag(Value(1
+INVALID rcut [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(18v1), b: EdgeKey(21v1), side: None }, witness: "(0.45641154406076245, 0.5183491216394136, -0.8061505324176025)", margin: Some(MarginDiag(Value
+INVALID rcut [UnrecordedContact { contact: EdgeEdgeCross { a: EdgeKey(18v1), b: EdgeKey(21v1), side: None }, witness: "(0.45641154406076245, 0.5183491216394136, -0.8061505324176025)", margin: Some(MarginDiag(Value
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+TIME 17s worst 2.002775122189604e-6
+      1   why an edge of the first operand touches or crosses a face of the other operand away
+      3   why an edge of the second operand touches or crosses a face of the other operand awa
+      1   why edge 7v5 of the result lies in face 2v1, whose material parts it into two edges,
+      8   why two bodies could not be joined into one: a site lies on no component of its sect
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.0430
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.6486
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-2.9001
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-5.2755
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-5.8507
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-6.8157
+      7   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      5   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 4.
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 5.
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [1.91160
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [2.35815
+      1   why where the surfaces of a face of each solid meet is undecided: margin 5.425893822
+     11 edge both build, one dump
+     13 edge both refuse alike
+      8 end both build, one dump
+     11 end both refuse alike
+      1 end both refuse, words differ
+      8 flush both build, one dump
+     12 flush both refuse alike
+      4 rod both build, one dump
+     12 rod both refuse alike
+     23 sums ok
+     17 side Err ChargeEscalated(Escalation => Off Above
+      9 side Err ChargeEscalated(Escalation => Off Below
+    214 side Off Above => Off Above
+    300 side Off Below => Off Below
+     12 side Tied Band Rides => Tied Band Rides
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 16.81s
+

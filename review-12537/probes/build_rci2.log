@@ -1,0 +1,6 @@
+20:58:42
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-d/crates/geom-brep)
+    Finished `test` profile [optimized + debuginfo] target(s) in 21.61s
+  Executable tests/review_i_cone.rs (/root/.local/share/cad-work/review-d-target/debug/deps/rci-403852b43499912c)
+EXIT 0
+20:59:04

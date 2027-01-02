@@ -1,0 +1,31 @@
+
+running 6 tests
+SKIPPED (ε below 1e-7): a turn that a short reach would lose is one the edge does not certify at
+test a_plane_splits_a_leaned_wall::a_plane_a_hair_off_the_walls_direction_is_no_ruling_cut ... ok
+test an_arc_extrudes_along_any_lean::an_upright_vector_keeps_the_depths_walls_bit_for_bit ... ok
+test a_plane_splits_a_leaned_wall::a_vertex_beside_a_grazing_plane_is_read_against_the_walls_section ... ok
+test a_box_and_a_leaned_wall_combine_as_their_twins::an_edge_grazing_the_wall_is_undecided_as_a_walls_roots ... ok
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.4516893139120175e-8 slope 0.0001204860703115096 reach 0.5214752123460313 wall WallLever { section: 1.0138486827597821, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: 0.38386652593328363, y: 0.3329457466608944, z: 0.8612744162276802 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 1.451689313866556e-8 slope -0.00012048607030967773 reach 2.310519796145454 wall WallLever { section: 1.0138486827597821, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: -0.38386652593328247, y: -0.332945746660893, z: -0.8612744162276812 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.4516893139120175e-8 slope 0.0001204860703115096 reach 0.5214752123460313 wall WallLever { section: 1.0138486827597821, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: 0.38386652593328363, y: 0.3329457466608944, z: 0.8612744162276802 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 1.451689313866556e-8 slope -0.00012048607030967773 reach 2.310519796145454 wall WallLever { section: 1.0138486827597821, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: -0.38386652593328247, y: -0.332945746660893, z: -0.8612744162276812 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.4516893139120175e-8 slope 0.0001204860703115096 reach 0.5214752123460313 wall WallLever { section: 1.0138486827597821, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: 0.38386652593328363, y: 0.3329457466608944, z: 0.8612744162276802 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 1.451689313866556e-8 slope -0.00012048607030967773 reach 2.310519796145454 wall WallLever { section: 1.0138486827597821, formed: true, axis: Vec3 { x: 0.38376856464846787, y: 0.3329071501163349, z: 0.8613329891447761 } } dir Vec3 { x: -0.38386652593328247, y: -0.332945746660893, z: -0.8612744162276812 }
+TIME 2s worst 5.6979017699632095e-5
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      4 edge both build, one dump
+      4 edge both refuse alike
+      8 end both build, one dump
+      8 flush both build, one dump
+     15 sums ok
+      4 side Err ChargeEscalated(Escalation => Off Above
+      4 side Err ChargeEscalated(Escalation => Off Below
+    225 side Off Above => Off Above
+    129 side Off Below => Off Below
+    142 side Tied Band Rides => Tied Band Rides
+test walls ... ok
+test a_box_and_a_leaned_wall_combine_as_their_twins::a_body_of_round_and_elliptic_walls_combines_as_its_twin ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 2.51s
+

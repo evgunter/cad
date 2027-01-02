@@ -1,0 +1,88 @@
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 5a9cd73270b..8c6650a8860 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "rh"
++path = "tests/review_h.rs"
+diff --git a/crates/topo/src/describe.rs b/crates/topo/src/describe.rs
+index 602d6e3c88d..ec1daf51d2a 100644
+--- a/crates/topo/src/describe.rs
++++ b/crates/topo/src/describe.rs
+@@ -175,6 +175,7 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
+     new: &[EdgeKey],
+     tol: Tol,
+ ) -> Result<(), DescribeRefusal> {
++    if std::env::var_os("RH_OFF").is_some() { return Ok(()); }
+     let minted: BTreeSet<EdgeKey> = new.iter().copied().collect();
+     let walls: BTreeSet<FaceKey> = new
+         .iter()
+@@ -197,7 +198,7 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
+             let n = rows.len();
+             // From an edge that is no row, so that no run is met in its middle.
+             let Some(from) = rows.iter().position(|(_, row)| row.is_none()) else {
+-                continue;
++                println!("RHX closed rows {:?}", rows); continue;
+             };
+             let around: Vec<_> = (0..n).map(|i| rows[(from + i) % n]).collect();
+             for run in around.split(|(_, row)| row.is_none()) {
+@@ -205,9 +206,11 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
+                     .filter(|(edge, _)| !minted.contains(edge))
+                     .filter_map(|&(_, row)| row);
+                 let Some(kept) = old.next() else {
++                    if run.iter().any(|(_, r)| !r.unwrap().same_value(run[0].1.unwrap())) { println!("RHX all-new run of several values {:?}", run); }
+                     continue;
+                 };
+                 if old.any(|row| !row.same_value(kept)) {
++                    println!("RHX old conflict {:?}", run);
+                     continue;
+                 }
+                 stated.extend(run.iter().filter_map(|&(edge, row)| {
+@@ -226,7 +229,7 @@ pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
+         } = &mut description
+             && let geom_brep::Pcurve::IsoLine { line, .. } = &mut **image
+         {
+-            line.value = kept;
++            println!("RHX restated {:?} -> {:?} run", line.value, kept); line.value = kept;
+         }
+         let kind = curve.carrier().kind();
+         pass.restate_edge(
+@@ -248,6 +251,7 @@ fn row_stated<T: Decide>(body: &Body<T>, wall: FaceKey, edge: EdgeKey) -> Option
+         return None;
+     };
+     let here = body.get_face(wall)?.surface == on.surface && !on.wrap;
++    if !here { println!("RHX other slot wrap {}", on.wrap); }
+     match &*on.pcurve {
+         geom_brep::Pcurve::IsoLine { line, .. }
+             if here && line.axis == geom_brep::ssi::ChartAxis::V =>
+diff --git a/crates/topo/src/live.rs b/crates/topo/src/live.rs
+index 202a6630108..973ae89d148 100644
+--- a/crates/topo/src/live.rs
++++ b/crates/topo/src/live.rs
+@@ -528,7 +528,7 @@ impl<'a, T: Real> CycleLoop<'a, T> {
+     /// The loop's members in `next` order, each an edge
+     /// ([`EdgeMember`]): the walk the handle proved, every record on it
+     /// resolving.
+-    pub(crate) fn edges(self) -> Vec<EdgeMember<'a, T>> {
++    pub fn edges(self) -> Vec<EdgeMember<'a, T>> {
+         let body = self.body;
+         self.cycle()
+             .into_iter()
+@@ -632,10 +632,10 @@ fn read_loop<'a, T: Real>(
+ /// `he` (its record `half`), its edge resolved as `edge`, and the point
+ /// it starts at.
+ #[derive(Clone, Copy)]
+-pub(crate) struct EdgeMember<'a, T: Real> {
++pub struct EdgeMember<'a, T: Real> {
+     pub(crate) he: HalfEdgeKey,
+     pub(crate) half: &'a HalfEdge,
+-    pub(crate) edge: EdgeView<'a, T>,
++    pub edge: EdgeView<'a, T>,
+     pub(crate) point: Point3<T>,
+ }
+ 

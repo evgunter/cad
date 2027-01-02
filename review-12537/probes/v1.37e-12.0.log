@@ -1,0 +1,70 @@
+
+running 1 test
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 -2.220446049250313e-16 sin2 2.123683805008973e-12 slope -4.220517145214764e-7 reach 0.24236351190120944 wall WallLever { section: 0.9698584203119597, axis: Vec3 { x: 0.8043151749245739, y: -0.5241415873896297, z: -0.2799155153876456 } } dir Vec3 { x: 0.8043143617601641, y: -0.5241423223435528, z: -0.27991647574704626 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 -2.220446049250313e-16 sin2 2.123683805008973e-12 slope -4.220517145214764e-7 reach 0.24236351190120944 wall WallLever { section: 0.9698584203119597, axis: Vec3 { x: 0.8043151749245739, y: -0.5241415873896297, z: -0.2799155153876456 } } dir Vec3 { x: 0.8043143617601641, y: -0.5241423223435528, z: -0.27991647574704626 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 -2.220446049250313e-16 sin2 2.123683805008973e-12 slope -4.220517145214764e-7 reach 0.24236351190120944 wall WallLever { section: 0.9698584203119597, axis: Vec3 { x: 0.8043151749245739, y: -0.5241415873896297, z: -0.2799155153876456 } } dir Vec3 { x: 0.8043143617601641, y: -0.5241423223435528, z: -0.27991647574704626 }
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+SLOW meet 30 rod squash 4 delta 3.8e-1 lie -0.10 r 0.1 l 6.00 0.81 15.869644772s
+SLOW union 30 rod squash 4 delta 3.8e-1 lie -0.10 r 0.1 l 6.00 0.81 15.599919472s
+SLOW cut 30 rod squash 4 delta 3.8e-1 lie -0.10 r 0.1 l 6.00 0.81 14.955025378s
+test walls has been running for over 60 seconds
+SLOW rcut 30 rod squash 4 delta 3.8e-1 lie -0.10 r 0.1 l 6.00 0.81 16.55481672s
+INVALID old rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(9v3)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(9v3)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+SLOW meet 48 rod squash 20 delta 2.1e-1 lie 1.00 r 0.1 l 0.25 2.00 15.823971535s
+SLOW union 48 rod squash 20 delta 2.1e-1 lie 1.00 r 0.1 l 0.25 2.00 18.048214536s
+SLOW cut 48 rod squash 20 delta 2.1e-1 lie 1.00 r 0.1 l 0.25 2.00 16.960175672s
+INVALID old rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(3v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new rcut [CensusUndecidable { a: Face(FaceKey(7v3)), b: Face(FaceKey(3v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+SLOW rcut 48 rod squash 20 delta 2.1e-1 lie 1.00 r 0.1 l 0.25 2.00 19.07422827s
+INVALID old union [CensusEscalated { a: Edge(EdgeKey(20v1)), b: Face(FaceKey(1v1)), cause: Indeterminate { margin: MarginDiag(Value(2.737741781999283e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::CarrierRead::Gap" } }, CensusUndecidable { a: Fac
+INVALID new union [CensusEscalated { a: Edge(EdgeKey(20v1)), b: Face(FaceKey(1v1)), cause: Indeterminate { margin: MarginDiag(Value(2.737741781999283e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom::CarrierRead::Gap" } }, CensusUndecidable { a: Fac
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 3.718377576235663e-7 slope 6.412474664985179e-6 reach 0.005622160403834052 wall WallLever { section: 0.4444444444444444, axis: Vec3 { x: 0.6116794505877808, y: 0.3828517715101425, z: 0.6922952916062453 } } dir Vec3 { x: -0.6117351422237449, y: -0.38230077955619746, z: -0.6925505250299203 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 3.718377576235663e-7 slope 6.412474664985179e-6 reach 0.005622160403834052 wall WallLever { section: 0.4444444444444444, axis: Vec3 { x: 0.6116794505877808, y: 0.3828517715101425, z: 0.6922952916062453 } } dir Vec3 { x: -0.6117351422237449, y: -0.38230077955619746, z: -0.6925505250299203 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 3.718377576235663e-7 slope 6.412474664985179e-6 reach 0.005622160403834052 wall WallLever { section: 0.4444444444444444, axis: Vec3 { x: 0.6116794505877808, y: 0.3828517715101425, z: 0.6922952916062453 } } dir Vec3 { x: -0.6117351422237449, y: -0.38230077955619746, z: -0.6925505250299203 }
+both refuse, words differ: rcut 63 edge squash 1.5 delta 6.1e-4 lie 0.00 r 0.3 l 6.00 0.75: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.505249291682406e-11] cannot be")
+both refuse, words differ: meet 66 flush squash 1.5 delta 1.0e-5 lie -1.57 r 0.1 l 0.97 1.14: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: margin 3.61604999306986e-12 lies inside the ambi")
+both refuse, words differ: union 66 flush squash 1.5 delta 1.0e-5 lie -1.57 r 0.1 l 0.97 1.14: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: margin 3.61604999306986e-12 lies inside the ambi")
+both refuse, words differ: cut 66 flush squash 1.5 delta 1.0e-5 lie -1.57 r 0.1 l 0.97 1.14: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: margin 3.61604999306986e-12 lies inside the ambi")
+both refuse, words differ: rcut 66 flush squash 1.5 delta 1.0e-5 lie -1.57 r 0.1 l 0.97 1.14: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: margin 3.61604999306986e-12 lies inside the ambi")
+INVALID old union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+INVALID new union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise move the parts farther apart, until there
+TIME 193s worst 1.8367638314531476e-5
+      4   why an edge of the first operand touches or crosses a face of the other operand away
+      9   why an edge of the second operand touches or crosses a face of the other operand awa
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.9015
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.9127
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-8.2617
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 1.
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.
+     15   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+     11   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 4.
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 5.
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [4.96002
+      4   why where the surfaces of a face of each solid meet is undecided: margin 3.616049993
+      3   why whether a vertex of one solid on the plane of a face of the other lies on the se
+      3   why which way a ring run of the section winds is undecided: margin -3.09688732991197
+      1   why which way a ring run of the section winds is undecided: margin -3.09689426880588
+     24 edge both build, one dump
+     23 edge both refuse alike
+      1 edge both refuse, words differ
+     16 end both refuse alike
+     16 flush both build, one dump
+     16 flush both refuse alike
+      4 flush both refuse, words differ
+     28 rim both build, one dump
+     24 rod both build, one dump
+      8 rod both refuse alike
+     69 sums ok
+     16 side Err ChargeEscalated(Escalation => Off Above
+     32 side Err ChargeEscalated(Escalation => Off Below
+    492 side Off Above => Off Above
+    556 side Off Below => Off Below
+     40 side Tied Band Rides => Tied Band Rides
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 65 filtered out; finished in 192.64s
+

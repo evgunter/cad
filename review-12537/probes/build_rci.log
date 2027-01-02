@@ -1,0 +1,10 @@
+20:38:17
+   Compiling geom-core v0.0.0 (/root/.local/share/cad-work/review-d/crates/geom-core)
+   Compiling test-utils v0.0.0 (/root/.local/share/cad-work/review-d/crates/test-utils)
+   Compiling bvh v0.0.0 (/root/.local/share/cad-work/review-d/crates/bvh)
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-d/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-d/crates/geom-brep)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 14s
+  Executable tests/review_i_cone.rs (/root/.local/share/cad-work/review-d-target/debug/deps/rci-403852b43499912c)
+EXIT 0
+20:40:32

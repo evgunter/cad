@@ -1,0 +1,28 @@
+
+running 1 test
+INVALID union [CensusUndecidable { a: Face(FaceKey(3v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(3v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+TIME 14s worst 8.843200889507852e-5
+      2   why the Boolean's result is not a finished body, so no body is returned: a face's bo
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      4   why where the surfaces of a face of each solid meet is undecided: margin 2.419166592
+      4   why where two faces of the two solids touch tangentially is undecided: margin 1.5787
+      3   why whether a crossing lands strictly inside its edge is undecided: margin 8.8610584
+      1   why whether a point lies inside a face, on its boundary, or outside it is undecided:
+      8 edge both build, one dump
+     30 end both build, one dump
+      6 end both refuse alike
+     16 flush both build, one dump
+      8 flush both refuse alike
+      8 rod both build, one dump
+      4 rod both refuse alike
+     46 sums ok
+    200 side Off Above => Off Above
+    220 side Off Below => Off Below
+     52 side Tied Band Rides => Tied Band Rides
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 13.84s
+

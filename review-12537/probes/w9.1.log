@@ -1,0 +1,64 @@
+
+running 1 test
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.0355536260956302e-12 slope 1.0124129228850087e-6 reach 0.015064010853559798 wall WallLever { section: 0.9217430042515304, formed: true, axis: Vec3 { x: -0.4660467028899811, y: 0.25200863693851383, z: -0.8481109111630212 } } dir Vec3 { x: -0.4660473591202603, y: 0.25200920634694435, z: -0.8481103813616565 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.0355536443264658e-12 slope 1.0176215623491913e-6 reach 0.09999628812584675 wall WallLever { section: 0.9348219191081305, formed: true, axis: Vec3 { x: -0.4660467028899811, y: 0.25200863693851383, z: -0.8481109111630212 } } dir Vec3 { x: -0.46604735912026496, y: 0.2520092063469508, z: -0.848110381361652 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 1.0355536260956302e-12 slope 1.0124129228850087e-6 reach 0.015064010853559798 wall WallLever { section: 0.9217430042515304, formed: true, axis: Vec3 { x: -0.4660467028899811, y: 0.25200863693851383, z: -0.8481109111630212 } } dir Vec3 { x: -0.4660473591202603, y: 0.25200920634694435, z: -0.8481103813616565 }
+both refuse, words differ: rcut 10 flush squash 1.05 delta 1.0e-6 lie 1.57 r 0.1 l 0.72 6.00: Some("whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: ") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [1.2875033514515897e-10, 3.23762954895")
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 1.3747537441347616e-10 slope 2.3991429497243532e-6 reach 0.04861003186141824 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 } } dir Vec3 { x: -1.0920048606570727e-5, y: -4.269415983903286e-6, z: 0.9999999999312623 }
+both refuse, words differ: meet 25 edge squash 1 delta 1.2e-5 lie 0.00 r 0.1 l 0.72 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.697201271661888e-8] cannot be ")
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 1.3747537441347616e-10 slope 2.3991429497243532e-6 reach 0.04861003186141824 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 } } dir Vec3 { x: -1.0920048606570727e-5, y: -4.269415983903286e-6, z: 0.9999999999312623 }
+both refuse, words differ: union 25 edge squash 1 delta 1.2e-5 lie 0.00 r 0.1 l 0.72 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.697201271661888e-8] cannot be ")
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 1.3747537441347616e-10 slope 2.3991429497243532e-6 reach 0.04861003186141824 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 } } dir Vec3 { x: -1.0920048606570727e-5, y: -4.269415983903286e-6, z: 0.9999999999312623 }
+both refuse, words differ: cut 25 edge squash 1 delta 1.2e-5 lie 0.00 r 0.1 l 0.72 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.697201271661888e-8] cannot be ")
+both refuse, words differ: rcut 25 edge squash 1 delta 1.2e-5 lie 0.00 r 0.1 l 0.72 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.697302676995602e-8] cannot be ")
+INVALID union [CensusUndecidable { a: Face(FaceKey(1v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(1v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(1v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(1v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+CHANGED Tied Charge Charge => Off Below n2-1 0.0 sin2 2.0876988095020157e-12 slope -1.215830578638804e-6 reach 0.5399903894492658 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 } } dir Vec3 { x: 1.078403965533423e-6, y: -9.61635948071724e-7, z: 0.9999999999989562 }
+CHANGED Tied Charge Charge => Off Below n2-1 0.0 sin2 2.0876988095020157e-12 slope -1.215830578638804e-6 reach 0.5399903894492658 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 } } dir Vec3 { x: 1.078403965533423e-6, y: -9.61635948071724e-7, z: 0.9999999999989562 }
+CHANGED Tied Charge Charge => Off Below n2-1 0.0 sin2 2.0876988095020157e-12 slope -1.215830578638804e-6 reach 0.5399903894492658 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 } } dir Vec3 { x: 1.078403965533423e-6, y: -9.61635948071724e-7, z: 0.9999999999989562 }
+both refuse, words differ: meet 70 end squash 1 delta 1.2e-7 lie 1.00 r 0.7 l 2.00 0.38: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.7498783066642846e-8] cannot be")
+both refuse, words differ: union 70 end squash 1 delta 1.2e-7 lie 1.00 r 0.7 l 2.00 0.38: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.7498783066642846e-8] cannot be")
+both refuse, words differ: cut 70 end squash 1 delta 1.2e-7 lie 1.00 r 0.7 l 2.00 0.38: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.7498783066642846e-8] cannot be")
+both refuse, words differ: rcut 70 end squash 1 delta 1.2e-7 lie 1.00 r 0.7 l 2.00 0.38: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.7498783066642846e-8] cannot be")
+both refuse, words differ: meet 82 flush squash 1 delta 1.4e-6 lie -0.10 r 0.7 l 0.39 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.2809925765098563e-8] cannot be")
+both refuse, words differ: union 82 flush squash 1 delta 1.4e-6 lie -0.10 r 0.7 l 0.39 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.2809925765098563e-8] cannot be")
+both refuse, words differ: cut 82 flush squash 1 delta 1.4e-6 lie -0.10 r 0.7 l 0.39 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.2809925765098563e-8] cannot be")
+both refuse, words differ: rcut 82 flush squash 1 delta 1.4e-6 lie -0.10 r 0.7 l 0.39 6.00: Some("where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a d") => Some("where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.3068507061020106e-8] cannot be")
+TIME 18s worst 5.7434423753388586e-5
+      2   why an edge of the first operand touches or crosses a face of the other operand away
+      6   why an edge of the second operand touches or crosses a face of the other operand awa
+      2   why the Boolean's result is not a finished body, so no body is returned: a face's bo
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.6502
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-3.6165
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [-9.9625
+     16   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 2.
+      8   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [1.28750
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [7.81760
+      8   why whether a point lies inside a face, on its boundary, or outside it is undecided:
+      8 edge both build, one dump
+      8 edge both refuse alike
+      4 edge both refuse, words differ
+     30 end both build, one dump
+     18 end both refuse alike
+      4 end both refuse, words differ
+     20 flush both build, one dump
+      7 flush both refuse alike
+      5 flush both refuse, words differ
+      8 rod both build, one dump
+      8 rod both refuse alike
+     49 sums ok
+     12 side Err ChargeEscalated(Escalation => Off Above
+    412 side Off Above => Off Above
+    524 side Off Below => Off Below
+     48 side Tied Band Rides => Tied Band Rides
+     20 side Tied Charge Charge => Off Above
+     20 side Tied Charge Charge => Off Below
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 18.15s
+

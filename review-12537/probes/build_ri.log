@@ -1,0 +1,170 @@
+20:40:32
+   Compiling topo v0.0.0 (/root/.local/share/cad-work/review-d/crates/topo)
+   Compiling profile v0.0.0 (/root/.local/share/cad-work/review-d/crates/profile)
+   Compiling step-export v0.0.0 (/root/.local/share/cad-work/review-d/crates/step-export)
+   Compiling sweep v0.0.0 (/root/.local/share/cad-work/review-d/crates/sweep)
+   Compiling mesh v0.0.0 (/root/.local/share/cad-work/review-d/crates/mesh)
+warning: unused macro definition: `one_op_rows`
+   --> crates/sweep/tests/common/op_census.rs:243:14
+    |
+243 | macro_rules! one_op_rows {
+    |              ^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_macros)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `one_op_rows`
+   --> crates/sweep/tests/common/op_census.rs:280:16
+    |
+280 | pub(crate) use one_op_rows;
+    |                ^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/sweep/tests/review_g_bodies.rs:107:17
+    |
+107 | ...   let mut rod = |g: &mut Rng, l: Vec3<f64>| { let (lo, hi) = (g.r(0.5, 2.5), g.r(0.5, 2.5)); Rod { o: c - l * (lo * size), x, y...
+    |           ----^^^
+    |           |
+    |           help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/sweep/tests/review_g_bodies.rs:111:17
+    |
+111 | ...   let mut rod = |g: &mut Rng, ax: Vec3<f64>, q: f64| { let side = span(g, ax).0; let co = 1.0 / q; let z = ax * co + side * (1....
+    |           ----^^^
+    |           |
+    |           help: remove this `mut`
+
+warning: unused variable: `by`
+  --> crates/sweep/tests/review_i.rs:57:185
+   |
+57 | ...t.cos() + s2 * rot.sin(); let by = dir.cross(bx); let bx = if g.next() < 0.5 { bx } else { -bx }; let by = dir.cross(bx); let _ =...
+   |                                  ^^ help: if this is intentional, prefix it with an underscore: `_by`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:11:1
+   |
+11 | pub struct Rng(pub u64);
+   | ---^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(crate)`
+   |
+   = help: or consider exporting it for use by other crates
+   = note: requested on the command line with `-W unreachable-pub`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:13:5
+   |
+13 |     pub fn next(&mut self) -> f64 { self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15); let mut z = self.0; z = (z ^ (z >> 30)).wrappi...
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:14:5
+   |
+14 |     pub fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.next() }
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:15:5
+   |
+15 |     pub fn pick(&mut self, v: &[f64]) -> f64 { v[(self.next() * v.len() as f64) as usize] }
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:16:5
+   |
+16 |     pub fn unit(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1.0, 1.0), self.r(-1.0, 1.0), self.r(-1.0, 1.0)); if (0.1...
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:18:1
+   |
+18 | pub fn env<T: std::str::FromStr>(k: &str, d: T) -> T { std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d) }
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(crate)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:21:1
+   |
+21 | pub struct Rod { pub o: Point3<f64>, pub x: Vec3<f64>, pub y: Vec3<f64>, pub v: Vec3<f64>, pub r: f64, pub two: bool, pub sq: bool }
+   | ---^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(crate)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:25:5
+   |
+25 |     pub fn vol_(&self) -> f64 { self.vol() }
+   |     ---^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:41:5
+   |
+41 |     pub fn meet(&self, o: &[&Rod], n: usize) -> f64 {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:50:5
+   |
+50 |     pub fn body(&self, tol: Tol) -> AtRestBody<f64> {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(crate)`
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:63:1
+   |
+63 | pub fn say(e: &impl std::fmt::Debug, n: usize) -> String { format!("{e:?}").chars().take(n).collect() }
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(crate)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:85:1
+   |
+85 | pub fn span(g: &mut Rng, z: Vec3<f64>) -> (Vec3<f64>, Vec3<f64>) { let x = z.cross(g.unit()).normalize(); (x, z.cross(x)) }
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(crate)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/sweep/tests/review_g_bodies.rs:87:1
+   |
+87 | pub fn seam_at(r: &mut Rod, n: Vec3<f64>, turn: f64) { let (u, w) = ((r.x * n.dot(r.x) + r.y * n.dot(r.y)).normalize(), r.x.cross(r....
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(crate)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: `sweep` (test "ri") generated 18 warnings (run `cargo fix --test "ri" -p sweep` to apply 17 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 11m 27s
+  Executable tests/review_i.rs (/root/.local/share/cad-work/review-d-target/debug/deps/ri-0b2783a4ec50c692)
+EXIT 0
+20:51:59

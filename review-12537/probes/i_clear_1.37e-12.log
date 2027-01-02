@@ -1,0 +1,20 @@
+
+running 1 test
+[fuzz] review-i: seed=0xbd2a10a74d1145ad effort=1 — replay with CAD_FUZZ_SEED=0xbd2a10a74d1145ad
+test curve_face::conic_elliptic_rows::review_i_cut_edges has been running for over 60 seconds
+stopped at 2659
+    156 gap    old extreme  new extreme
+      6 gap    old walked   new extreme
+     20 meets  old extreme  new walked
+    421 meets  old walked   new walked
+      8 nigh   old apart    new apart
+     11 nigh   old extreme  new extreme
+     25 nigh   old extreme  new walked
+      8 nigh   old walked   new extreme
+     56 nigh   old walked   new walked
+    302 past   old apart    new apart
+slowest 11.340602ms bad 0
+test curve_face::conic_elliptic_rows::review_i_cut_edges ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4587 filtered out; finished in 96.01s
+

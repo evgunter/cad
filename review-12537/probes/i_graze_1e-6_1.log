@@ -1,0 +1,26 @@
+
+running 1 test
+turned 1 old 2: Refused(March(SeedInNode { mode: "realized (third-order Frenet approximant)", node: 0, depth: 0.12953660660664978 })) in 23.113737ms
+turned 1 old 0: carried, 4 arcs 8 ends, length 12.357048177 of 12.357048190, residual 1.2403616434889322e-8, farthest 2.4e-3, not once 0, in 3.213087413s
+   arc 0 end 0 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 0 end 1 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+turned 1 rod first old 2: Refused(March(SeedInNode { mode: "realized (third-order Frenet approximant)", node: 0, depth: 0.1295366066066499 })) in 21.720573ms
+turned 1 rod first old 0: carried, 4 arcs 8 ends, length 12.357048177 of 12.357048190, residual 1.240361588535696e-8, farthest 2.4e-3, not once 0, in 3.566053116s
+   arc 0 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 0 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 1 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 2 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 0 node 1: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+   arc 3 end 1 node 0: tangent 0.00°, chord/tangent off the ray at 1e-8..1e-4: ["0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00", "0.00/0.00"]
+test cone_pair_section::review_i_grazes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 66 filtered out; finished in 6.85s
+

@@ -1,0 +1,60 @@
+
+running 1 test
+INVALID union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(8v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(4v1)), b: Face(FaceKey(8v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+WRONG meet 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 0.15458452307684914 want 0.15454393085968557 own 3.4983173943638376e-5 pad 0e0
+WRONG union 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 13.590193437692532 want 13.5902340299097 own 3.4983173943638376e-5 pad 0e0
+WRONG cut 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 9.270193437692534 want 9.270234029909698 own 3.4983173943638376e-5 pad 0e0
+WRONG rcut 11 flush squash 1 delta 0.0e0 lie 0.01 r 0.3 l 6.00 6.00: 4.165415476923154 want 4.165456069140316 own 3.4983173943638376e-5 pad 0e0
+CHANGED Tied Charge Leaves(Below) => Off Below n2-1 2.220446049250313e-16 sin2 1.7707004540434975e-10 slope -1.328460004501597e-6 reach 2.0094574020935037 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: 0.09127777418728789, y: -0.9227547635432958, z: -0.37442224065561464 }
+CHANGED Tied Charge Leaves(Above) => Off Above n2-1 2.220446049250313e-16 sin2 1.7707004540251346e-10 slope 1.328460004446086e-6 reach 0.7992060442235336 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: -0.09127777418728783, y: 0.9227547635432958, z: 0.3744222406556146 }
+CHANGED Tied Charge Leaves(Below) => Off Below n2-1 2.220446049250313e-16 sin2 1.7707004540434975e-10 slope -1.328460004501597e-6 reach 2.0094574020935037 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: 0.09127777418728789, y: -0.9227547635432958, z: -0.37442224065561464 }
+CHANGED Tied Charge Leaves(Above) => Off Above n2-1 2.220446049250313e-16 sin2 1.7707004540251346e-10 slope 1.328460004446086e-6 reach 0.7992060442235336 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: -0.09127777418728783, y: 0.9227547635432958, z: 0.3744222406556146 }
+CHANGED Tied Charge Leaves(Below) => Off Below n2-1 2.220446049250313e-16 sin2 1.7707004540434975e-10 slope -1.328460004501597e-6 reach 2.0094574020935037 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: 0.09127777418728789, y: -0.9227547635432958, z: -0.37442224065561464 }
+CHANGED Tied Charge Leaves(Above) => Off Above n2-1 2.220446049250313e-16 sin2 1.7707004540251346e-10 slope 1.328460004446086e-6 reach 0.7992060442235336 wall WallLever { section: 1.0, formed: false, axis: Vec3 { x: 0.0912674830880645, y: -0.9227587894491169, z: -0.3744148274643649 } } dir Vec3 { x: -0.09127777418728783, y: 0.9227547635432958, z: 0.3744222406556146 }
+CHANGED Err ChargeEscalated(Escalation => Off Above n2-1 0.0 sin2 3.767947781397574e-15 slope 6.128135718958699e-9 reach 0.9796969240747969 wall WallLever { section: 0.8228076606395246, formed: true, axis: Vec3 { x: -4.9089091240028795e-18, y: -7.021640386686852e-18, z: 1.0 } } dir Vec3 { x: -4.79281710066115e-8, y: -3.8351508527927684e-8, z: 0.9999999999999981 }
+CHANGED Err ChargeEscalated(Escalation => Off Below n2-1 0.0 sin2 3.767947784041186e-15 slope -6.128135659887571e-9 reach 2.568579840238305 wall WallLever { section: 0.8228076606395246, formed: true, axis: Vec3 { x: -4.9089091240028795e-18, y: -7.021640386686852e-18, z: 1.0 } } dir Vec3 { x: 4.792817098498293e-8, y: 3.835150858942262e-8, z: -0.9999999999999981 }
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+INVALID union [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. The
+CHANGED Tied Charge Charge => Off Below n2-1 2.220446049250313e-16 sin2 2.790969993005945e-15 slope -5.276578515789332e-8 reach 0.18455957537061765 wall WallLever { section: 0.3, formed: false, axis: Vec3 { x: 0.5929399749568459, y: -0.3244784845741888, z: -0.736977543176597 } } dir Vec3 { x: -0.5929399810015112, y: 0.3244784349205168, z: 0.7369775601749755 }
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 2.7909700025506745e-15 slope 5.276578826651779e-8 reach 0.18455941517120203 wall WallLever { section: 0.3, formed: false, axis: Vec3 { x: 0.5929399749568459, y: -0.3244784845741888, z: -0.736977543176597 } } dir Vec3 { x: 0.5929399810015116, y: -0.32447843492051665, z: -0.7369775601749752 }
+CHANGED Tied Charge Charge => Off Above n2-1 2.220446049250313e-16 sin2 2.790970012160865e-15 slope 5.055402474418713e-8 reach 0.5954887685216088 wall WallLever { section: 0.3, formed: false, axis: Vec3 { x: 0.5929399749568459, y: -0.3244784845741888, z: -0.736977543176597 } } dir Vec3 { x: -0.5929399810015114, y: 0.32447843492051665, z: 0.7369775601749755 }
+CHANGED Tied Charge Charge => Off Below n2-1 0.0 sin2 2.7909699961323914e-15 slope -5.055402328701941e-8 reach 0.5954887749595521 wall WallLever { section: 0.3, formed: false, axis: Vec3 { x: 0.5929399749568459, y: -0.3244784845741888, z: -0.736977543176597 } } dir Vec3 { x: 0.5929399810015116, y: -0.3244784349205167, z: -0.7369775601749752 }
+CHANGED Tied Charge Charge => Off Below n2-1 2.220446049250313e-16 sin2 2.790969993005945e-15 slope -5.276578515789332e-8 reach 0.18455957537061765 wall WallLever { section: 0.3, formed: false, axis: Vec3 { x: 0.5929399749568459, y: -0.3244784845741888, z: -0.736977543176597 } } dir Vec3 { x: -0.5929399810015112, y: 0.3244784349205168, z: 0.7369775601749755 }
+CHANGED Tied Charge Charge => Off Above n2-1 0.0 sin2 2.7909700025506745e-15 slope 5.276578826651779e-8 reach 0.18455941517120203 wall WallLever { section: 0.3, formed: false, axis: Vec3 { x: 0.5929399749568459, y: -0.3244784845741888, z: -0.736977543176597 } } dir Vec3 { x: 0.5929399810015116, y: -0.32447843492051665, z: -0.7369775601749752 }
+SLOW meet 53 rod squash 20 delta 1.1e-2 lie 0.01 r 0.7 l 2.00 2.00 9.899991647s
+TIME 46s worst 4.059221716801176e-5
+      4   why the Boolean's result is not a finished body, so no body is returned: a solid's v
+      4   why two bodies could not be joined into one: a site lies on no component of its sect
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-1.6549
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-3.1933
+      1   why where the surfaces of a face of each solid meet is undecided: enclosure [-3.8791
+      3   why where the surfaces of a face of each solid meet is undecided: enclosure [-7.3479
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 3.
+      4   why where the surfaces of a face of each solid meet is undecided: enclosure [0e0, 4.
+      3   why where the surfaces of a face of each solid meet is undecided: margin 1.454756947
+      1   why where the surfaces of a face of each solid meet is undecided: margin 9.853067393
+      4 WRONG
+     12 edge both build, one dump
+     12 edge both refuse alike
+     16 end both build, one dump
+     12 flush both build, one dump
+      8 flush both refuse alike
+     12 rod both build, one dump
+      8 rod both refuse alike
+     39 sums ok
+      1 side Err ChargeEscalated(Escalation => Off Above
+      1 side Err ChargeEscalated(Escalation => Off Below
+    273 side Off Above => Off Above
+    321 side Off Below => Off Below
+     16 side Tied Band Rides => Tied Band Rides
+      8 side Tied Charge Charge => Off Above
+      8 side Tied Charge Charge => Off Below
+      4 side Tied Charge Leaves(Above) => Off Above
+      4 side Tied Charge Leaves(Below) => Off Below
+test walls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 45.68s
+
