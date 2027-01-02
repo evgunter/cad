@@ -211,7 +211,9 @@ pub(super) fn line_method<T: Decide>(
                 LineConeForm::OneWay => {
                     cone_root_read(line, (cone, slope), (t0, t1), band).to_vec()
                 }
-                LineConeForm::Twice => cone_roots_read(line, (cone, slope), (t0, t1), band).to_vec(),
+                LineConeForm::Twice => {
+                    cone_roots_read(line, (cone, slope), (t0, t1), band).to_vec()
+                }
             };
             for (t, slack, held) in read {
                 if held {
@@ -1034,6 +1036,20 @@ pub(super) fn apex_root_spread<T: Decide>(
     t1.abs().max(t2.abs()) * speed
 }
 
+/// **What a caller of [`line_cone_roots`] makes of roots that are all past its
+/// run**, beside a run shown clear of the cone: each caller says it, as a box may
+/// be read the one and a member of it the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PastTheRun {
+    /// The same: it counts crossings on the run alone, and what the reading leaves
+    /// is on no leaf's record. A ray is one attempt of several at one answer
+    /// (`geom_core::k_stats::read_in_turn`), and that answer alone is recorded.
+    IsClear,
+    /// A reading of its own, which stands on the record: a clearance left undecided
+    /// over a box stays open beside the roots.
+    IsAsked,
+}
+
 /// What [`line_cone_roots`] reads a line's run against a cone.
 #[derive(Clone, Copy, Debug)]
 pub enum ConeRoots<T> {
@@ -1123,6 +1139,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
+    past: PastTheRun,
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
     use super::pose::{Answers, ConeRead, PoseRefusal, PoseRung};
@@ -1198,14 +1215,12 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         super::pose::off_the_cone(line, (cone, slope), (t0, t1), band),
         || Ok(Ok(ConeRoots::Miss)),
         read,
-        // Roots read past the run are no crossing of a face to the reader, as a
-        // clear run is none, so nothing rests on which of the two it is told. What
-        // the reading leaves is no part of a leaf's record either. Its readers are
-        // rays, `topo`'s `ray_walk::walk` and `side_reader::side_at_infinity`, each
-        // ray one attempt of `k_stats::read_in_turn`, which records the one answer.
         |read| match read {
             Ok(Ok(ConeRoots::Miss)) => Answers::Shown,
-            Ok(Ok(_)) => Answers::Alike,
+            Ok(Ok(_)) => match past {
+                PastTheRun::IsClear => Answers::Alike,
+                PastTheRun::IsAsked => Answers::Unsaid,
+            },
             _ => Answers::Unsaid,
         },
     )
@@ -1890,6 +1905,7 @@ mod line_cone_rows {
                 geom::ConeSlope::fixture(1.0),
             ),
             span,
+            PastTheRun::IsClear,
             band(),
         )?;
         Ok(found.map(ConeRoots::edge))
@@ -2019,7 +2035,13 @@ mod line_cone_rows {
                 dir: geom::stated_direction(dir),
             };
             let near = line.param(cone.0.origin);
-            let got = line_cone_roots(line, cone, (near - 2.0, near + 2.0), band);
+            let got = line_cone_roots(
+                line,
+                cone,
+                (near - 2.0, near + 2.0),
+                PastTheRun::IsClear,
+                band,
+            );
             assert!(
                 if two {
                     matches!(got, Ok(Ok(ConeRoots::Two(..))))
@@ -2079,7 +2101,13 @@ mod line_cone_rows {
             f64::from_bits(0x4163_12d0_6000_0000),
         );
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let got = line_cone_roots(line, upright(core::f64::consts::FRAC_PI_4), run, band);
+        let got = line_cone_roots(
+            line,
+            upright(core::f64::consts::FRAC_PI_4),
+            run,
+            PastTheRun::IsClear,
+            band,
+        );
         assert!(
             matches!(got, Ok(Ok(ConeRoots::Miss) | Err(Unsettled::Tangency))),
             "a miss within rounding of a tangency reads a miss or a tangency, got {got:?}"
@@ -2108,7 +2136,7 @@ mod line_cone_rows {
             ],
         );
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let got = line_cone_roots(line, upright(0.3), (0.0, 2.0), band);
+        let got = line_cone_roots(line, upright(0.3), (0.0, 2.0), PastTheRun::IsClear, band);
         let Ok(Ok(ConeRoots::Two(ts))) = got else {
             panic!("two crossings, got {got:?}");
         };
@@ -2149,7 +2177,7 @@ mod line_cone_rows {
             f64::from_bits(0x4163_12d0_2000_0000),
         );
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let got = line_cone_roots(line, upright(1.2), run, band);
+        let got = line_cone_roots(line, upright(1.2), run, PastTheRun::IsClear, band);
         assert!(
             matches!(
                 got,
@@ -2342,6 +2370,7 @@ mod line_cone_rows {
                                 geom::ConeSlope::fixture_half_angle(alpha),
                             ),
                             span,
+                            PastTheRun::IsClear,
                             band,
                         )
                         .map(|found| found.map(ConeRoots::edge))
@@ -2411,12 +2440,18 @@ mod line_cone_rows {
         };
         let cone = upright(core::f64::consts::FRAC_PI_4);
         let foot = line.param(cone.0.origin);
-        let about = line_cone_roots(line, cone, (foot - 1.0, foot + 1.0), band);
+        let about = line_cone_roots(
+            line,
+            cone,
+            (foot - 1.0, foot + 1.0),
+            PastTheRun::IsClear,
+            band,
+        );
         assert!(
             matches!(about, Ok(Err(Unsettled::Degenerate))),
             "about the foot the lead reads Zero at the reach 1: got {about:?}"
         );
-        let from = line_cone_roots(line, cone, (foot, foot + 2.0), band);
+        let from = line_cone_roots(line, cone, (foot, foot + 2.0), PastTheRun::IsClear, band);
         assert!(
             from.is_err(),
             "from the foot on the lead reads in band at the reach 2: got {from:?}"

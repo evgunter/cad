@@ -10,8 +10,8 @@ use geom_core::test_support::members::{Tally, trial};
 use geom_core::{Band, Interval, Margin, Point3, Real, Tol, UnitVec3, Vec3};
 
 use super::OnSpan;
+use super::line_quadric::{ConeRoots, ConeRun, PastTheRun, line_cone_roots};
 use super::pose::EdgeFacePose;
-use super::line_quadric::{ConeRoots, ConeRun, line_cone_roots};
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
 
@@ -27,7 +27,14 @@ struct Asked {
 impl Asked {
     fn read(&self, band: Band) -> Option<Result<ConeRoots<f64>, Unsettled>> {
         let slope = geom::ConeSlope::fixture(self.slope);
-        line_cone_roots(self.line, (self.cone, slope), self.run, band).ok()
+        line_cone_roots(
+            self.line,
+            (self.cone, slope),
+            self.run,
+            PastTheRun::IsClear,
+            band,
+        )
+        .ok()
     }
 
     /// The line's point at `t` less the apex, its direction and the axis, in
@@ -391,6 +398,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
             line,
             (cone, slope),
             (T::zero(), along.norm() * f(1.5)),
+            PastTheRun::IsClear,
             band,
         )
         .ok()?
@@ -601,7 +609,14 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
         };
         let band = Band::linear(Tol::witness()).unwrap();
         let slope = geom::ConeSlope::fixture(f(RIGHT));
-        line_cone_roots(line, (cone, slope), (f(0.3), f(0.5)), band).ok()
+        line_cone_roots(
+            line,
+            (cone, slope),
+            (f(0.3), f(0.5)),
+            PastTheRun::IsClear,
+            band,
+        )
+        .ok()
     }
     let got = read(Interval::from_bounds(0.9, 1.02));
     let Some(Ok(ConeRoots::One((t, _)))) = got else {
@@ -753,7 +768,8 @@ fn an_answer_with_a_question_open_beside_it_is_not_closed() {
     let bracket = geom_core::k_stats::Bracket::open();
     let clear = off_the_cone(line, (cone, slope), (k(0.0), k(0.1)), band);
     let half = Interval::from_bounds(0.0, 1.0);
-    let read = || geom_core::k_stats::decide(EdgeFacePose::ConeLead, Margin::of(half), band).is_ok();
+    let read =
+        || geom_core::k_stats::decide(EdgeFacePose::ConeLead, Margin::of(half), band).is_ok();
     past_a_clearance(clear, || true, read, |_| Answers::Shown);
     let log = bracket.finish();
     let open: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();

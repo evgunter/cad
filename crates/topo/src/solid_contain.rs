@@ -251,7 +251,7 @@ use crate::validate::decide;
 use geom::cover::to_spheroid;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    ConeRoots, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
+    ConeRoots, PastTheRun, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
     line_spheroid_roots, line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
@@ -4664,7 +4664,9 @@ fn cone_door<T: geom_brep::ScalarLanes>(
     run: (T, T),
     band: Band,
 ) -> Result<ConeRoots<T>, RayFault<PointInSolidError>> {
-    line_cone_roots(ray.line(), cone, run, band)
+    // Each ray is one attempt of `ray_walk::walk` or `side_reader::side_at_infinity`,
+    // whose record is its answer.
+    line_cone_roots(ray.line(), cone, run, PastTheRun::IsClear, band)
         .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
         .map_err(|_| RayFault::Graze)
 }
