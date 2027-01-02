@@ -4273,7 +4273,7 @@ fn germ_order<T: Decide>(
     let mut ties: Vec<[usize; 2]> = Vec::new();
     // Of germs `i` and `j` along one direction, whether `i` comes after
     // `j` clockwise.
-    let after = |i: usize, j: usize, why| -> Result<bool, BooleanError> {
+    let after = |i: usize, j: usize, line: &crate::star::OneLine| -> Result<bool, BooleanError> {
         if member[i] != member[j] {
             if ties.iter().flatten().any(|&k| k == i || k == j) {
                 return Err(BooleanError::PinchRaysInAFace {
@@ -4284,11 +4284,9 @@ fn germ_order<T: Decide>(
             ties.push([i, j]);
             return tie_breaks_after(germs, (i, j), normal, band);
         }
-        match curving(Turn { from: j, to: i }, germs[i].1.min(germs[j].1))? {
-            Some(Sign::Negative) => Ok(true),
-            Some(Sign::Positive) => Ok(false),
-            Some(Sign::Zero) | None => Err(BooleanError::from(why)),
-        }
+        let bends = curving(Turn { from: j, to: i }, germs[i].1.min(germs[j].1));
+        let turn = line.ordered_by(bends, BooleanError::from)?;
+        Ok(turn == geom_core::NonzeroSign::Negative)
     };
     let pair = |i: usize, j: usize, arm| {
         if member[i] == member[j] {

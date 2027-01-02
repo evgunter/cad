@@ -753,6 +753,203 @@ fn a_split_and_an_inline_carry_a_key() {
     stays(&doc, Some(0));
 }
 
+/// Copies of `xs[key]` under no constraint, over the index `name` of
+/// `values` that `key` is written with, in the world.
+fn copies(
+    doc: ProfileDoc,
+    xs: RecipeNodeId,
+    (name, values): (&str, i64),
+    key: impl Fn(Formula) -> Vec<Formula>,
+) -> (ProfileDoc, VarId, RecipeNodeId) {
+    let (doc, i) = fixture::index(doc, name, values);
+    let of = BodyRead::indexed(xs, key(Formula::var(i, Dimension::Count)));
+    let here = editor_core::stand().bundle();
+    let (doc, ps) = insert(doc, Node::place(of, Operand::Var(VarId::WORLD), here));
+    (fixture::yielded(doc, ps), i, ps)
+}
+
+/// The block in a new space, repeated there over new indices `names`, 3 by 3,
+/// its copies standing by both.
+fn in_a_space() -> (ProfileDoc, RecipeNodeId, [VarId; 2], RecipeNodeId) {
+    let (doc, block) = doc();
+    let (doc, space) = insert(doc, Node::Space);
+    let space = doc.output(space, 0).expect("a space");
+    let (doc, k) = fixture::index(doc, "k", 3);
+    let (doc, j) = fixture::index_of(doc, "j", count(3), Some(k));
+    let by = vec![slide(TargetAxis::X, k, 2.0), slide(TargetAxis::Y, j, 2.0)];
+    let by = editor_core::Placed::of(&doc, Vec::new(), by).bundle();
+    let node = Node::place(BodyRead::plain(block), Operand::Var(space), by);
+    let (doc, xs) = insert(doc, node);
+    (fixture::yielded(doc, xs), block, [k, j], xs)
+}
+
+/// The placement `ps` flattened.
+#[track_caller]
+fn flattened(doc: &ProfileDoc, ps: RecipeNodeId) -> ProfileDoc {
+    let out = editor_core::flatten(doc, ps, Tol::witness());
+    let out = out.unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_kept(&out.doc);
+    out.doc
+}
+
+/// Flattening `ps` is refused for what `reader` reads of its copies.
+#[track_caller]
+fn untold(doc: &ProfileDoc, ps: RecipeNodeId, reader: RecipeNodeId) {
+    match editor_core::flatten(doc, ps, Tol::witness()).err() {
+        Some(editor_core::FlattenError::KeyUncarried {
+            placement,
+            reader: Some(held),
+        }) => assert_eq!((placement.id(), held.id()), (ps, reader)),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// **A flatten reads the member that the copy is of**: the placement's own
+/// read says it, by its indices, so a reader's counts of those are put in for
+/// them. Its copies are of one row at a count of their own (`g[2, i]`), of
+/// the members one further on (`g[i + 1, 0]`), and of both indices in the
+/// other order. A member read in a list, in a cut's tools, by a mirror, by
+/// way of a source, by a further placement and in a fillet's selection reads
+/// the same body after. Red if the key is passed on as a key of the
+/// placement's indices, or its counts by place.
+#[test]
+fn a_flatten_reads_the_member_that_the_copy_is_of() {
+    type Of = fn(Formula) -> Vec<Formula>;
+    let cases: [(&str, Of, [i64; 2]); 2] = [
+        ("a row", |i| vec![count(2), i], [4, 2]),
+        (
+            "one further on",
+            |i| vec![Formula::add(i, count(1)).unwrap(), count(0)],
+            [4, 0],
+        ),
+    ];
+    for (what, of, at) in cases {
+        let (doc, block, _, xs) = in_a_space();
+        let (doc, _, ps) = copies(doc, xs, ("i", 2), of);
+        let member = || BodyRead::member(ps, &[1]);
+        let (doc, list) = insert(doc, listing(vec![Spell::One(member())]));
+        let faces = editor_core::all_faces(&run(&doc), block);
+        let plane = || {
+            let face = Operand::select(member(), vec![faces[0].clone()]);
+            editor_core::pose::RoleRead::plain(fixture::plane(face))
+        };
+        let mirror = Node::Mirror {
+            body: member(),
+            plane: plane(),
+        };
+        let (doc, mirror) = insert(doc, mirror);
+        let (doc, one) = declared(doc, "one", member());
+        let (doc, through) = insert(doc, listing(vec![Spell::One(BodyRead::plain(one))]));
+        let here = editor_core::stand().bundle();
+        let further = Node::place(member(), Operand::Var(VarId::WORLD), here);
+        let (doc, further) = insert(doc, further);
+        let edge = editor_core::all_edges(&run(&doc), block)[0].clone();
+        let fillet = Node::Fillet {
+            radius: len(0.1),
+            selection: Operand::select(member(), vec![edge]),
+        };
+        let (doc, fillet) = insert(doc, fillet);
+        let drawn = |doc: &ProfileDoc| {
+            let ev = run(doc);
+            let bodies = [list, through, further].map(|id| corners(&ev, id));
+            assert_eq!(bodies, [(); 3].map(|()| BTreeSet::from([at])), "{what}");
+            let volume = |id| ev.value(id).and_then(|v| v.payload.one_body()).flatten();
+            [mirror, fillet].map(|id| {
+                let body = volume(id).unwrap_or_else(|| panic!("{what}: {:?}", ev.stand(id)));
+                let body = fixture::in_space(body);
+                let points = body.vertex_points();
+                (points.into_iter())
+                    .map(|(_, p)| [p.x, p.y, p.z].map(|v| (v * 1e6).round() as i64))
+                    .collect::<BTreeSet<_>>()
+            })
+        };
+        let before = drawn(&doc);
+        assert_eq!(drawn(&flattened(&doc, ps)), before, "{what}");
+    }
+}
+
+/// **A flatten reads the row that a row of copies is of**, less the members
+/// that the copies left out are of; and where the copies are of members that
+/// are no row, or that the family has more of, a read of all of them is
+/// refused before an edit, with its reader. Red if the splice is re-pointed
+/// at the whole family, or a left-out key kept by place.
+#[test]
+fn a_flatten_reads_the_row_that_the_copies_are_of_or_refuses() {
+    let (doc, _, _, xs) = in_a_space();
+    let less = |ps, key: &[i64]| {
+        let key = key.iter().map(|&n| count(n)).collect();
+        listing(vec![Spell::less(ps, vec![key])])
+    };
+    let (row, _, ps) = copies(doc.clone(), xs, ("i", 3), |i| vec![count(2), i]);
+    let (row, list) = insert(row, less(ps, &[1]));
+    let (row, all) = insert(row, listing(vec![Spell::all(BodyRead::plain(ps))]));
+    for doc in [&row, &flattened(&row, ps)] {
+        let ev = run(doc);
+        assert_eq!(corners(&ev, list), BTreeSet::from([[4, 0], [4, 4]]));
+        let whole = BTreeSet::from([[4, 0], [4, 2], [4, 4]]);
+        assert_eq!(corners(&ev, all), whole);
+    }
+
+    let (fewer, _, ps) = copies(doc.clone(), xs, ("i", 2), |i| vec![count(2), i]);
+    let (fewer, list) = insert(fewer, listing(vec![Spell::all(BodyRead::plain(ps))]));
+    untold(&fewer, ps, list);
+    let further = |i| vec![Formula::add(i, count(1)).unwrap(), count(0)];
+    let (further, _, ps) = copies(doc.clone(), xs, ("i", 2), further);
+    let (further, list) = insert(further, less(ps, &[1]));
+    untold(&further, ps, list);
+
+    // A key that is none of the copies'.
+    let (stale, i, ps) = copies(doc, xs, ("i", 3), |i| vec![count(2), i]);
+    let (stale, list) = insert(stale, listing(vec![Spell::One(BodyRead::member(ps, &[1]))]));
+    let (stale, h) = fixture::index(stale, "h", 1);
+    let (stale, _) = step(stale, seated(i, 3, Some(h)));
+    assert_unfit(&stale, list, &[i], &[h, i]);
+    untold(&stale, ps, list);
+}
+
+/// **A split and an inline keep the member that a copy of a family is of**,
+/// of a placement over an index of its own: in the part, and back in the
+/// host, and once what the inline leaves is flattened.
+#[test]
+fn a_split_and_an_inline_carry_a_key_of_copies() {
+    let (doc, _, _, xs) = in_a_space();
+    let (doc, _, ps) = copies(doc, xs, ("i", 2), |i| {
+        vec![Formula::add(i, count(1)).unwrap(), count(0)]
+    });
+    let entry = Spell::One(BodyRead::member(ps, &[1]));
+    let (doc, list) = insert(doc, listing(vec![entry]));
+    let here = geom_core::RigidMotion::identity();
+    let (doc, _) = fixture::in_world(doc, list, &here);
+    let cut: BTreeSet<_> = (doc.ids().into_iter())
+        .filter(|&id| id != RecipeNodeId::WORLD)
+        .collect();
+    let out = editor_core::split(
+        &doc,
+        &cut,
+        editor_core::DocumentId::derive("copies-in-a-part"),
+        Tol::witness(),
+        None,
+        &editor_core::Stop::default(),
+    )
+    .expect("splits");
+    let member = BTreeSet::from([[4, 0]]);
+    assert_eq!(corners(&run(&doc), list), member);
+    let in_part = out.node_map[&list];
+    assert_eq!(corners(&run(&out.part), in_part), member, "in the part");
+    let mut store = fixture::resolver::PartStore::default();
+    store.insert(out.part.clone(), Tol::witness());
+    let store: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
+    let back = editor_core::inline(&out.remainder, out.instance, &store, Tol::witness());
+    let back = back.expect("inlines");
+    let here = back.node_map[&in_part];
+    assert_eq!(corners(&run(&back.doc), here), member, "inlined");
+    let flat = flattened(
+        &fixture::round_trip::flat(&back),
+        back.node_map[&out.node_map[&ps]],
+    );
+    assert_eq!(corners(&run(&flat), here), member, "flattened");
+}
+
 /// **An edit of a list writes the entry that it writes**: the one beside it
 /// goes on naming no member, though it is stated again with it.
 #[test]

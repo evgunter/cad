@@ -353,6 +353,8 @@ mod a_pocket_in_a_closed_spline_wall;
 mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
+#[path = "a_point_beside_a_thin_ring_reads_outside_it.rs"]
+mod a_point_beside_a_thin_ring_reads_outside_it;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
 mod a_point_on_a_lofts_axis_is_inside_it;
 #[path = "a_point_past_a_spline_solids_reach.rs"]

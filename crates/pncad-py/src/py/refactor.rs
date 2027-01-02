@@ -46,13 +46,13 @@ use std::collections::BTreeSet;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{
     flatten_error_tag, inline_error_tag, interface_crossing_tag, split_error_tag, update_error_tag,
 };
 use pncad::document as d;
-use pncad::tolerance::Tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
 use super::step::{SectionId, StepId, StrutId};
@@ -472,7 +472,7 @@ pub(crate) fn split(
     part_id: &str,
     resolver: Option<&super::store::Workspace>,
 ) -> PyResult<SplitOutcome> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let part_id = document_id(part_id)?;
     let set: BTreeSet<d::RecipeNodeId> = cut.iter().map(|n| n.0).collect();
     // The cut's edits can need a solved frame of another part, so the
@@ -552,7 +552,7 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         E::VarNameConflict { name: p } => {
             (none(), none(), text(p.as_str()), none(), none(), none())
         }
-        E::UnreadPose { var } => (
+        E::UnreadInPart { var } | E::UnreadUncarried { var } => (
             none(),
             none(),
             text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
@@ -723,7 +723,7 @@ pub(crate) fn inline(
     instance: &NodeId,
     resolver: &super::store::Workspace,
 ) -> PyResult<InlineOutcome> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let store = resolver.resolver();
     let out = d::inline(&doc.inner, instance.0, &store, tol).map_err(|err| inline_err(py, &err))?;
     let node_map = pairs_in_order(&out.node_map, &out.doc);
@@ -756,14 +756,34 @@ fn flatten_err(py: Python<'_>, err: &d::FlattenError) -> PyErr {
         E::UnknownNode { id: n }
         | E::NotAPlacement { node: n }
         | E::NotTheIdentity { placement: n }
-        | E::NotANewSpace { placement: n } => (id(n), none(), none(), none()),
+        | E::NotANewSpace { placement: n }
+        | E::ProductOfMember { placement: n }
+        | E::PickOfMember { placement: n }
+        | E::AppearanceUncarried { placement: n } => (id(n), none(), none(), none()),
         // The other placement reading out of the space rides `by`.
         E::SpaceShared { placement, other } => (id(placement), id(other), none(), none()),
         E::ReadUncarried { reader } | E::SelectionSpansMembers { reader } => {
             (none(), id(reader), none(), none())
         }
+        // What reads the copies rides `by`, none for the product.
+        E::KeyUncarried { placement, reader } => (
+            id(placement),
+            reader.as_ref().map_or_else(none, id),
+            none(),
+            none(),
+        ),
+        E::MemberNameUncarried { placement, name } => {
+            let name = name_text(py, name.name()).map_or_else(|_| none(), |s| text(&s));
+            (id(placement), none(), name, none())
+        }
         // The copy's name, and the name the shape it copies holds.
         E::BothNamed { name, held } => (none(), none(), text(name.as_str()), text(held.as_str())),
+        E::UnreadUncarried { var } | E::PickOfNoPiece { pick: var, .. } => (
+            none(),
+            none(),
+            none(),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
+        ),
         E::Edit { .. } => (none(), none(), none(), none()),
     };
     typed_err(
@@ -835,11 +855,20 @@ impl FlattenOutcome {
 /// space (`not_a_new_space`), another placement reading out of the
 /// space (`space_shared`, `by` the other), a read of the copy naming no
 /// one shape it copies (`read_uncarried`), the copy and its shape both
-/// named (`both_named`, `name` the copy's and `param` the shape's).
+/// named (`both_named`, `name` the copy's and `param` the shape's), a
+/// named selection or pose of the copy that crosses only with a node that
+/// reads it (`unread_uncarried`, `param` it), a product that reads the copy
+/// of one member of a family (`product_of_member`), a pick that reaches
+/// into such a copy (`pick_of_member`), a pick into the copy that names no
+/// piece of it (`pick_of_no_piece`, `param` it), a held name of an entity as a member
+/// of the placement's own family of copies (`member_name_uncarried`, `name`
+/// it), a read of such copies that is of no one member and no row of what
+/// they copy (`key_uncarried`, `by` the reader), or appearance on the copy of a pick or of such a member
+/// (`appearance_uncarried`).
 #[pyfunction]
 pub(crate) fn flatten(py: Python<'_>, doc: &Doc, placement: &NodeId) -> PyResult<FlattenOutcome> {
     let out =
-        d::flatten(&doc.inner, placement.0, Tol::witness()).map_err(|err| flatten_err(py, &err))?;
+        d::flatten(&doc.inner, placement.0, run_tol()?).map_err(|err| flatten_err(py, &err))?;
     Ok(FlattenOutcome {
         doc: out.doc,
         edits: out.edits,

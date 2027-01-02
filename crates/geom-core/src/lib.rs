@@ -31,6 +31,7 @@ pub mod descent;
 pub mod dual;
 mod ends;
 pub mod exact;
+pub mod homotopy;
 pub mod interval;
 pub mod k_stats;
 pub mod ladder;

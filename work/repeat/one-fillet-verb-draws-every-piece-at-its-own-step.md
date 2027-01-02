@@ -13,7 +13,7 @@ branch: repeat/one-fillet
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2 *Fillet* and
 *Closure* (the seam fillet), and §2a item 4.
 
-**It does not land alone.** Rust has no overloading, so the new verb takes
+**It lands under a working name.** Rust has no overloading, so the new verb takes
 the name `fillet` only when the old one goes. This unit builds it in
 `crates/profile` under the working name `fillet_one`, and
 `the-four-fillet-verbs-and-their-arrival-states-retire` stacks on it, renames it and deletes the four old verbs. This unit

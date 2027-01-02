@@ -340,14 +340,13 @@ pub(crate) fn depressed_quartic_turns(p: f64, q_hat: f64) -> Vec<f64> {
 ///    **This arm has a band, and it costs root accuracy rather than a
 ///    count.** It is taken whenever `q̂/lever²` is in band, i.e. for a
 ///    `q̂` that is small rather than zero, and it then solves the quartic
-///    with `q̂` SET to zero: the nearby quartic, not the posed one. Its
-///    root is off by the dropped term over the quartic's slope there. The
-///    count is unaffected: it was certified from `Δ` before this branch was
-///    chosen.
-///    *Not yet:* for a line against a torus that is about `ε·R/(8r)` over
-///    the sine of the crossing, past the band at a thin tube, and the
-///    enclosure does not hold it
-///    (`work/oneround/a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing.md`).
+///    with `q̂` SET to zero: the nearby quartic, not the posed one. The
+///    root error is first order in the dropped term, `≈ q̂` over the
+///    quartic's slope at the root, which on a thin ring is many times the
+///    band. So a root is where to look for a crossing and no place:
+///    [`crate::curve_face::line_quadric::line_torus_roots`] reads the places
+///    on the line's own distance. The count is unaffected: it was certified
+///    from `Δ` before this branch was chosen.
 /// 3. **`split_lead` non-Positive**: the resolvent's largest real root
 ///    is not positive, which contradicts its own constant term `−q̂² < 0`
 ///    on the branch that computed it. [`Unsettled::Resolvent`]. It is

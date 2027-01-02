@@ -4,7 +4,7 @@ kind: issue
 title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
 status: open
 opened: 2026-10-22
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -116,3 +116,40 @@ harmonic disc (`rectangle_with_circle`'s ring alone, radius `1e-1` to
 A narrower fix for this half alone: read the one-loop sphere face's side
 as a count window, the way the torus's is, which no window end can leave
 undecided.
+
+## Bodies the kernel builds reach it (2027-01-02, main `15b92f8b5bd`)
+
+The open question above, whether a built body reaches round 0 undecided, is answered:
+an ordinary one does, and the Boolean refuses it. A ball bored by a rod whose edge
+passes close beside the ball's pole refuses at ε 1e-6 with `VolumeUncomputable`, at
+`FaceRead::AreaSide`. So does a rod cut to length by a ball, read from STEP. The cap is a sphere face
+of one loop (`require_sphere_sides`,
+`crates/geom-brep/src/props/quad/rotational.rs:2766`), read at `RoundWindow::at(0)`
+(`crates/topo/src/props.rs:986` and `:989`).
+
+**The smallest body**: a ball of radius 50 mm less a rod of radius 5 mm, parallel to
+the ball's axis and 7 mm off it, at ε 1e-6.
+
+**Since PR 11224** (`2db5e2c2fe7`, longer spans in a fitted section), whose first parent
+`0395ab8a0e8` answers nearly all of these. Round 0 has fewer pieces on a longer span,
+so its enclosure is wider: of a 4.3 cm ball's cap, a mean width of about 3.3 mm was
+read in [-2.8, 15.9] mm.
+
+300 balls of 1 to 20 cm, drawn so that the bore's edge passes within a few per cent
+of the radius of the pole (`draws-near-the-pole.txt`), at ε 1e-6:
+
+| tree | built | volume refused |
+|---|---|---|
+| `0395ab8a0e8` | 278 | 4 |
+| `2db5e2c2fe7` | 222 | 60 |
+| main `15b92f8b5bd` | 251 | 31 |
+| main, with round 0's two windows given a budget | 282 | **0** |
+
+The rest refuse in the join, alike on every tree. At ε 1e-9 none of the first 200
+refuses its volume on main. The last line is a probe and no cure: both windows were
+`within(1 << 22)`, and its cost was not measured. The STEP read answers under it too.
+
+P1, as an ordinary Boolean refuses; not P0, as none was seen at the default ε.
+The draws and their reader are in `review/fitted-spans-bisect/` of branch
+`importgate/review-region-bounds`. The STEP file is `full.step` in
+`review/PR-11562/third/bored-ball/` of `importgate/review-two-bands`.

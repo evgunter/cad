@@ -28,7 +28,9 @@ trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
     /// Whether a body that is turned is enclosed to far less than ε: a turn
     /// widens an enclosure to some hundreds of roundings.
     fn turns_are_sharp() -> bool;
-    /// Whether where a line meets a torus is enclosed to less than ε.
+    /// Whether every line that a ring is refuted by reads past the band: a
+    /// line that leans little on a tube is enclosed to some hundreds of
+    /// roundings there, and near that ε some are left open.
     fn rings_are_sharp() -> bool;
 }
 impl Lane for f64 {
@@ -1277,16 +1279,27 @@ fn rings<T: Lane>() {
 
     tube_halves::<T>();
     let two = |major: f64| beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));
-    let over = if T::rings_are_sharp() {
-        Says::Refuted
-    } else {
-        Says::Open
-    };
     // Turned, an interval's ring has no line that is certain to miss it.
-    if T::RINGS_TURN {
-        row("a ring partly over another", &two(1.4), Y, false, over);
+    let refuted = |name: &str, part: &Part<T>| {
+        if T::RINGS_TURN {
+            row(name, part, Y, false, Says::Refuted);
+        } else {
+            as_drawn(name, part, Y, false, Says::Refuted);
+        }
+    };
+    refuted("a ring well over another", &two(1.3));
+    let (name, over) = ("a ring partly over another", two(1.4));
+    if T::rings_are_sharp() {
+        refuted(name, &over);
     } else {
-        as_drawn("a ring partly over another", &two(1.4), Y, false, over);
+        // Each way tries its own lines, and the one that one way refutes by
+        // can be too wide for the other
+        // (`work/newverbs/a-pull-is-refuted-one-way-and-undecided-the-other.md`).
+        let both = asked_along(name, &over, pulled(Y)).map(|way| said(&way));
+        assert!(
+            both.contains(&Says::Refuted) && !both.contains(&Says::Proven),
+            "{name}: {both:?}"
+        );
     }
     row("a ring within another", &two(1.7), Y, true, Says::Proven);
 }
