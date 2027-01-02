@@ -24,8 +24,13 @@
 //! hundredth of the rounding ([`CLEAR`]). Over a box the panels are chosen at
 //! its middle, and nothing bounds it
 //! (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
+//!
+//! *Not yet*: nor does the enclosure of a rate hold the rate of an edge's
+//! strip, where the edge is no section of its spheroid by part of the band.
+//! Its value holds the strip ([`Stretch::slack`])
+//! (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`).
 
-use geom::Surface;
+use geom::{Curve3, Surface};
 use geom_core::scalar_map::Reads as _;
 use geom_core::{Band, Decide, Point3, Vec3};
 
@@ -53,7 +58,7 @@ const LONGEST: f64 = core::f64::consts::FRAC_PI_8;
 
 /// The times that an edge's span is halved at most. A branch point is
 /// `min(κ, 1/κ)` off the real line, which [`Branches`] tells from none to
-/// some `1e8` to one. Past that a panel is halved this often toward a place
+/// some `4e7` to one. Past that a panel is halved this often toward a place
 /// on the line, and read as it is.
 // work-bound: construction — a panel this short is read as it is
 const DEPTH: u32 = 48;
@@ -181,7 +186,13 @@ impl<T: Decide> Stretch<T> {
     ) -> Result<Vec<Vec<Carried<T>>>, PropsError> {
         let section = |e: &LoopEdge<T>| {
             let image = self.image(e.carrier.conic().ok_or_else(unbuilt)?);
-            let round = Round::of(&image, self.center, image.radius());
+            // A circle that leans is no section, and its image's radius
+            // falls by the ratio's square times what its plane leans.
+            let radius = match &e.carrier {
+                Curve3::Circle(circle) => circle.radius() / self.radius.get(),
+                _ => image.radius(),
+            };
+            let round = Round::of(&image, self.center, radius);
             self.read_as(e, &round, T::zero())
         };
         let each = |lp: &&[LoopEdge<T>]| with_vertices(lp).iter().map(section).collect();

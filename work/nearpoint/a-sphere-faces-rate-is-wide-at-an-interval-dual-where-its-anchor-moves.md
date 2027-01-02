@@ -26,6 +26,9 @@ Moving either off its distance is not wide (8e-12). A spheroid's face reads
 its sphere's form (`crates/geom-brep/src/props/curved.rs`, `sphere_region`),
 so it is as wide. The spheroid's own rule over its edges is not (1e-11).
 
+Areas are as wide on some faces, with no parallel among their edges: by 14
+times the face's size on one random face of 90.
+
 Which term is wide was not found. The candidates are what reads the anchor:
 `sphere_offset`, whose rate is the plain formula's, and `sphere_curvature`.
 

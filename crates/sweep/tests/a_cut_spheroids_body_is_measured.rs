@@ -93,7 +93,8 @@ fn a_spheroid_cut_by_a_plane_aslant_is_measured() {
 }
 
 /// **A dual measures the cut body, and its rates in the ratio**: the volume
-/// goes with it, and the area as its own values' differences do.
+/// goes with it, the area is the same oracle's as the certified measure's,
+/// and its rate is as its own values' differences.
 ///
 /// Mutant: a face with an edge aslant refused at a dual.
 #[test]
@@ -118,8 +119,16 @@ fn a_dual_measures_a_spheroid_cut_aslant() {
             .unwrap_or_else(|e| panic!("ratio {}: {e}", ratio.value));
         (read.closed.volume, read.closed.surface_area)
     };
-    for ratio in [0.1, 1.5, 10.0] {
+    for (ratio, curved) in [
+        (0.1, 2.4260265216966608),
+        (1.5, 5.813878792557767),
+        (10.0, 33.022147467847745),
+    ] {
         let (volume, area) = read(Dual64::variable(ratio));
+        let (sin, cos) = 0.7_f64.sin_cos();
+        let whole = curved + PI * 0.91 * (cos * cos + (ratio * sin).powi(2)).sqrt();
+        let miss = (area.value - whole).abs() / whole;
+        assert!(miss <= 1e-11, "{ratio}: the area is {miss} off");
         let ball = PI * 0.7 * 0.7 * (3.0 - 0.7) / 3.0;
         let off = (volume.value - ball * ratio).abs() + (volume.deriv - ball).abs();
         assert!(off <= 1e-12 * ratio.max(1.0), "{ratio}: {volume:?}");

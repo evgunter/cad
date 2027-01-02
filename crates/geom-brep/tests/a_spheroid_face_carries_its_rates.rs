@@ -18,7 +18,9 @@ use geom_brep::props::{
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Decide, Dual64, DualInterval, Point3, Real, Size, Tol, Vec3};
+use geom_core::{
+    Band, Decide, Dual64, DualInterval, ParamSymbol, Point3, Real, Size, Sym, Tol, Vec3,
+};
 
 fn band() -> Band {
     Band::linear_at(Tol::witness(), 1e-9).expect("the default ε's linear band")
@@ -576,6 +578,70 @@ fn an_enclosure_holds_the_area_inside_the_feet() {
             "{ratio}: {want} outside {area:?}, moved by {moved:e}"
         );
     }
+}
+
+/// **A side off the centre by part of the band carries its plane's own
+/// rate**, in its enclosure: the flux's in how far a side of a rectangle
+/// stands off, against the spheroid's own integral at 45 digits. About the
+/// plane that the closed form reads a meridian in it is `1.6e-10` off.
+///
+/// Mutant: a meridian read by the rule about that plane.
+#[test]
+fn a_side_off_the_centre_in_the_band_has_its_planes_rate() {
+    let planes = vec![
+        plane(0.0, 0.4, -0.3),
+        plane(FRAC_PI_2, 1.1 - FRAC_PI_2, 3e-10),
+        plane(PI, 0.4, -0.6),
+        plane(FRAC_PI_2, FRAC_PI_2, 0.0),
+    ];
+    let face = Face {
+        place: [0.5, -1.0, 2.0, 0.0, 0.0],
+        ..Face::of(1.0, 1.5, planes)
+    };
+    let seed = |i: usize, x: f64| {
+        DualInterval::new(
+            Interval::from_f64(x),
+            Interval::from_f64(f64::from(u8::from(i == 7))),
+        )
+    };
+    let rate = face.lifted(seed).read(false).unwrap().flux.deriv;
+    let want = -0.833_216_493_309_918_1;
+    assert!(
+        rate.lo() <= want && want <= rate.hi(),
+        "{want} outside {rate:?}"
+    );
+    assert!(rate.hi() - rate.lo() < 1e-10, "{rate:?}");
+}
+
+/// **A dual of structure reads a spheroid's face too**, its value the plain
+/// dual's.
+///
+/// Mutant: the rule asked for at a scalar with an arm of its own alone.
+#[test]
+fn a_symbol_of_a_dual_reads_a_face() {
+    let face = Face::of(1.0, 1.5, vec![plane(0.7, 0.3, 0.3)]);
+    let want = face.lifted(|i, x| Dual64::new(x, f64::from(u8::from(i == 1))));
+    let want = want.read(false).unwrap().area;
+    let budget = geom_core::sym::SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let (got, _) = geom_core::sym::with_session(budget, || {
+        let of = |i: usize, x: f64| {
+            if i == 1 {
+                let name = ParamSymbol::new(test_utils::symbol_id("ratio"));
+                Sym::param(name, Dual64::variable(x))
+            } else {
+                Sym::from_f64(x)
+            }
+        };
+        face.lifted(of).read(false).unwrap().area.value()
+    });
+    assert!(
+        (got.value - want.value).abs() <= 1e-14 * want.value.abs(),
+        "{got:?} {want:?}"
+    );
+    assert!((got.deriv - want.deriv).abs() <= 1e-13, "{got:?} {want:?}");
 }
 
 /// **An edge aslant off its spheroid refuses at a dual** as it does by the
