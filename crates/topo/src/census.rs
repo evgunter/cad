@@ -14032,6 +14032,10 @@ pub(crate) mod one_carrier;
 mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
+mod edge_records;
+#[cfg(test)]
+mod pbt_probe;
+#[cfg(test)]
 mod pierce_beside_touch;
 #[cfg(test)]
 mod pierce_fuzz;
