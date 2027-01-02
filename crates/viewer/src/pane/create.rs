@@ -4515,7 +4515,8 @@ impl ViewerBehavior<'_> {
         let none = || "the profile has no size to twist".to_owned();
         let [lo, hi] = crate::sketch::section_extent(value).ok_or_else(none)?;
         let built = || {
-            let middle = |k: usize| crate::climb::number(0.5 * (lo[k] + hi[k]), unit);
+            let middle =
+                |k: usize| crate::climb::number(pncad::geom::mid_param(lo[k], hi[k]), unit);
             Ok(([middle(0)?, middle(1)?], crate::climb::twist(value, unit)?))
         };
         let (at, start) = built()

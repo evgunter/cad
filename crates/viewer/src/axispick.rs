@@ -323,6 +323,10 @@ thread_local! {
     pub(crate) static COMPARED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
+/// Why the kernel would turn a section about no such axis, `None` for one
+/// that it takes.
+type Refuses<'a> = Box<dyn Fn(RevolveAxis<f64>) -> Option<NoTurn> + 'a>;
+
 /// **The lines of a profile or an outline whose value is `value`**: each
 /// piece in the value's canonical order, loop by loop, then the x and the
 /// y axis — the order [`crate::sketch::profile_lines`] draws them in. Each
@@ -335,63 +339,65 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
         line: ProfileLine::Along(piece),
         refused,
     };
-    let (mut out, refusal): (
-        Vec<Candidate>,
-        Box<dyn Fn(RevolveAxis<f64>) -> Option<NoTurn>>,
-    ) = match (&value.payload, turn.revolution(tol)) {
-        (ValuePayload::Profile(value), turn) => {
-            let refusal = move |axis| match turn {
-                Some(turn) => pncad::sweep::revolve_admits(&value.validated, axis, turn, tol)
-                    .err()
-                    .map(NoTurn::from),
-                None => {
-                    let profile = &value.validated;
-                    // A profile beside the axis is asked of no climb.
-                    pncad::sweep::screw_admits(&ScrewSection::Beside { profile, axis }, 1.0, tol)
+    let (mut out, refusal): (Vec<Candidate>, Refuses<'_>) =
+        match (&value.payload, turn.revolution(tol)) {
+            (ValuePayload::Profile(value), turn) => {
+                let refusal = move |axis| match turn {
+                    Some(turn) => pncad::sweep::revolve_admits(&value.validated, axis, turn, tol)
+                        .err()
+                        .map(NoTurn::from),
+                    None => {
+                        let profile = &value.validated;
+                        // A profile beside the axis is asked of no climb.
+                        pncad::sweep::screw_admits(
+                            &ScrewSection::Beside { profile, axis },
+                            1.0,
+                            tol,
+                        )
                         .err()
                         .map(NoTurn::from)
-                }
-            };
-            let mut out = Vec::new();
-            for (l, lp) in value.validated.loops().enumerate() {
-                for k in 0..lp.segments().len() {
-                    let piece = value.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
-                    let refused = match (turn, value.line_along(&piece)) {
-                        (None, _) => Some(NoTurn::Own),
-                        (Some(_), None) => Some(NoTurn::Arc),
-                        (Some(_), Some((origin, dir))) => refusal(RevolveAxis {
-                            origin,
-                            dir: dir.get(),
-                        }),
-                    };
-                    out.push(along(piece, refused));
-                }
-            }
-            (out, Box::new(refusal))
-        }
-        (ValuePayload::Path(value), None) => {
-            let out = (0..value.chain.legs().count())
-                .map(|k| {
-                    let piece = value.pieces.edge(0, k).and_then(|edge| edge.drawn())?;
-                    Some(along(piece, Some(NoTurn::Own)))
-                })
-                .collect::<Option<Vec<_>>>()?;
-            let outline = &value.chain;
-            let refusal = move |axis: RevolveAxis<f64>| {
-                let section = ScrewSection::Around {
-                    outline,
-                    plane: pncad::profile::SketchPlane::xy(),
-                    axis,
+                    }
                 };
-                let climb = (outline.end() - outline.start()).dot(axis.dir);
-                pncad::sweep::screw_admits(&section, climb.abs(), tol)
-                    .err()
-                    .map(NoTurn::from)
-            };
-            (out, Box::new(refusal))
-        }
-        _ => return None,
-    };
+                let mut out = Vec::new();
+                for (l, lp) in value.validated.loops().enumerate() {
+                    for k in 0..lp.segments().len() {
+                        let piece = value.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
+                        let refused = match (turn, value.line_along(&piece)) {
+                            (None, _) => Some(NoTurn::Own),
+                            (Some(_), None) => Some(NoTurn::Arc),
+                            (Some(_), Some((origin, dir))) => refusal(RevolveAxis {
+                                origin,
+                                dir: dir.get(),
+                            }),
+                        };
+                        out.push(along(piece, refused));
+                    }
+                }
+                (out, Box::new(refusal))
+            }
+            (ValuePayload::Path(value), None) => {
+                let out = (0..value.chain.legs().count())
+                    .map(|k| {
+                        let piece = value.pieces.edge(0, k).and_then(|edge| edge.drawn())?;
+                        Some(along(piece, Some(NoTurn::Own)))
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                let outline = &value.chain;
+                let refusal = move |axis: RevolveAxis<f64>| {
+                    let section = ScrewSection::Around {
+                        outline,
+                        plane: pncad::profile::SketchPlane::xy(),
+                        axis,
+                    };
+                    let climb = (outline.end() - outline.start()).dot(axis.dir);
+                    pncad::sweep::screw_admits(&section, climb.abs(), tol)
+                        .err()
+                        .map(NoTurn::from)
+                };
+                (out, Box::new(refusal))
+            }
+            _ => return None,
+        };
     for (axis, dir) in [
         (SketchAxis::X, Vec2::new(1.0, 0.0)),
         (SketchAxis::Y, Vec2::new(0.0, 1.0)),

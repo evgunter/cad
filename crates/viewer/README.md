@@ -645,6 +645,7 @@ changes the rule above.
 | `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::drive::drag_rate` | a measurement, run by hand: the pictures that a drag draws, and how long the last one takes |
+| `app::drive::screws` | tests of a screw made, seen and re-picked through the window: a spring, a rod and a twisted bar |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
