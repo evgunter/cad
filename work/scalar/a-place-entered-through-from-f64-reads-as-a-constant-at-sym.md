@@ -86,3 +86,10 @@ turn, `T::tau()` times the literal. The share is still a place entered as
 a literal, and the site stays on this row. What it mends is a quarter or
 an eighth of a turn, whose sine and cosine the symbolic tier knows and
 which was `f64`'s π/2 or π/4, whose it does not.
+
+## 2026-12-27: a ray's torus crossings, two sites
+
+`topo/src/solid_contain/torus_ray.rs` enters a turn of the ray's quartic
+(`line_torus_turns`' `f64`) in `elevation`, where the tube's side is read,
+and in `crossings`, where the turn is kept as an end of a crossing's
+stretch. No evaluator of a line at an `f64` place is asked there yet.

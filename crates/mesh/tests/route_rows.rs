@@ -342,11 +342,11 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "pipe cut on a tilt",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
-            // PR 10790's value (every frame a rotation). PR 10738 re-pinned it
-            // on its branch before PR 10790 joined it; on main its root's ulp
-            // no longer moves the bytes: PR 10738's parent and its merge both
-            // read this.
-            0x4a31_2b95_2160_7ee9,
+            // SECTCONE's PR 12113 value: a plane and a cylinder are read over
+            // their own region, so the tilted section starts at a new phase of
+            // the same locus. The K stream, the counts and the volume are
+            // unchanged; the bytes are the same at every ε.
+            0xbb49_940e_c95e_f3aa,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",

@@ -105,7 +105,7 @@ fn a_disc_covers_its_copy_moved_by_part_of_the_band() {
 
 /// *Not yet*: **two walls stored as splines side by side in one plane** meet
 /// along a line, and count as covering, since the reader reads no spline face
-/// (`work/boxfinish/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
+/// (`work/nearcopy/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
 #[test]
 fn a_pair_of_spline_faces_counts_unread() {
     let band = Band::linear(tol()).unwrap();

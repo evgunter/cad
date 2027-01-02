@@ -9,6 +9,7 @@ opened: 2026-12-27
 priority: P1
 cost: E
 refs: [the-f64-cavity-gate-refuses-thirty-two-valid-shells]
+pr: 11962
 ---
 
 `crates/topo/src/shell.rs` `cavity_embedded` asks the moved clone whether it is

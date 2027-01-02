@@ -21,7 +21,8 @@
 //!
 //! Each reference to a cell is a kernel `SitedRef` — a `StableName` and
 //! the node its carrier is READ AT — and it crosses as the `(NodeId,
-//! str)` pair `Mate` already takes each of its two face sides as. The
+//! str)` pair `Mate` already takes each of its two face sides as, or as
+//! `(Var, str)` where the node has several outputs. The
 //! type itself never crosses: a name is opaque text by the ordinal-28
 //! contract, and a read site is a node id, so a class wrapping the two
 //! would add ceremony and no reach. A `distance` or a `gap` reference
@@ -45,8 +46,6 @@ use pyo3::prelude::*;
 use crate::errors::dimension_tag;
 use pncad::document as d;
 
-use super::doc::NodeId;
-
 /// **Which measurement a measure computes**, and of which references.
 ///
 /// Five verbs. `distance` and `angle` are the two geometric readings,
@@ -54,8 +53,10 @@ use super::doc::NodeId;
 /// or edge is, and `solids` counts a body's solids.
 ///
 /// The shape is `StationMove`'s: a frozen value class of static
-/// constructors, one per kernel arm, spelled in snake case. Each reference is a `(node, name)` pair: the entity's stable
-/// name, and the node its carrier is READ AT. A text that is not a name
+/// constructors, one per kernel arm, spelled in snake case. Each
+/// reference is a `(node, name)` pair: the entity's stable name, and the
+/// node its carrier is READ AT, or its output where it has several
+/// (`Doc.output`). A text that is not a name
 /// refuses here with `ValueError`.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
@@ -75,29 +76,23 @@ enum Refs {
     Cell(MeasureRef),
 }
 
-/// **Where a cell is read**: a node, or one member of a family read by
+/// **Where a cell is read**: a node at its one output, a variable (one of
+/// several outputs, by `Doc.output`), or one member of a family read by
 /// index (`xs[i]`), whose cells are named by the member's own names.
-pub(crate) type CellAt = super::doc::MemberOr<NodeId>;
+pub(crate) type CellAt = super::doc::SelectAt;
 
-/// A `(node, name)` pair, or `(xs[i], name)`, as the operand a seat
-/// reads: the one-name selection of the body, or of the member.
+/// A `(node, name)` pair, `(output, name)` or `(xs[i], name)`, as the
+/// operand a seat reads: the one-name selection of the body, or of the member.
 pub(crate) fn sited((at, name): (CellAt, String)) -> PyResult<d::Operand> {
     let name = super::doc::name_from_text(&name)?;
     Ok(match at {
-        CellAt::Plain(node) => d::SitedRef::new(node.0, name).into(),
+        CellAt::Plain(at) => d::Operand::select(at.read(), vec![name]),
         CellAt::Member(read) => d::Operand::select(read.body(), vec![name]),
     })
 }
 
-/// The cell's `at` as it was passed.
-fn at_object(py: Python<'_>, at: &CellAt) -> PyResult<Py<PyAny>> {
-    Ok(match at {
-        CellAt::Plain(node) => Py::new(py, *node)?.into_any(),
-        CellAt::Member(read) => Py::new(py, read.clone())?.into_any(),
-    })
-}
-
-/// **One reference of a measure**: a `(node, name)` pair naming a cell,
+/// **One reference of a measure**: a `(node, name)` pair naming a cell
+/// (`(output, name)` where the node has several outputs),
 /// or, for a `distance` or a `gap`, a pose: one defined where it is read
 /// (`PoseDef`, such as `PoseDef.axis(...)` off a face), or a pose `Var`.
 #[derive(FromPyObject, Clone)]
@@ -124,7 +119,7 @@ impl MeasureRef {
     /// The reference as it was passed.
     fn object(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         Ok(match self {
-            Self::Cell((at, name)) => (at_object(py, at)?, name.clone())
+            Self::Cell((at, name)) => (body_object(py, at)?, name.clone())
                 .into_pyobject(py)?
                 .into_any()
                 .unbind(),
@@ -307,7 +302,7 @@ fn hash_read(read: &d::Operand, hasher: &mut std::collections::hash_map::Default
     }
 }
 
-/// The one body a count reads, as it was passed.
+/// Where a cell or a count's one body is read, as it was passed.
 fn body_object(py: Python<'_>, of: &super::doc::SelectAt) -> PyResult<Py<PyAny>> {
     use super::doc::{AtArg, MemberOr};
     Ok(match of {

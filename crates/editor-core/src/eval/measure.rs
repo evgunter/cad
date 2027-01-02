@@ -1670,10 +1670,10 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
             continue;
         }
         let mut reads = Vec::new();
-        if let Some(expr) = doc.var(id).and_then(|held| held.def().defined()) {
+        for expr in doc.var(id).map_or_else(Vec::new, |held| held.def().exprs()) {
             expr.var_reads(&mut reads);
         }
-        if reads.iter().any(|(read, _)| touched.contains(read)) {
+        if reads.iter().any(|read| touched.contains(&read.var)) {
             doc.bind_definition(id, &mut local);
             touched.insert(id);
         }
@@ -1699,7 +1699,7 @@ pub(crate) fn observe_formula<T: topo::AtRestPolicy + Decide, P>(
     let mut reads = Vec::new();
     formula.var_reads(&mut reads);
     let mut local = env.clone();
-    for (read, dim) in reads {
+    for crate::expr::VarRead { var: read, dim, .. } in reads {
         if doc.observed_outputs(read).is_empty() {
             continue;
         }
@@ -1721,15 +1721,18 @@ fn definitions_under<P>(
     let mut under = std::collections::BTreeSet::new();
     let mut stack = vec![var];
     while let Some(at) = stack.pop() {
-        let Some(expr) = doc.var(at).and_then(|held| held.def().defined()) else {
+        let exprs = doc.var(at).map_or_else(Vec::new, |held| held.def().exprs());
+        if exprs.is_empty() {
             continue;
-        };
+        }
         if !under.insert(at) {
             continue;
         }
         let mut reads = Vec::new();
-        expr.var_reads(&mut reads);
-        stack.extend(reads.into_iter().map(|(read, _)| read));
+        for expr in exprs {
+            expr.var_reads(&mut reads);
+        }
+        stack.extend(reads.into_iter().map(|read| read.var));
     }
     under
 }

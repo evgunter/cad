@@ -32,9 +32,8 @@
 //!   under-determined smooth join's lane;
 //! - `SharedRow` as the row of both charts that it is
 //!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
-//!   joints. Where one chart holds it as no row (a plane's axes askew to
-//!   it, a sphere's poles off it), or a ruling runs to a cone's apex, as the
-//!   must-carry rule describes it,
+//!   joints. Where one chart holds it as no row (a sphere's poles off it),
+//!   or a ruling runs to a cone's apex, as the must-carry rule describes it,
 //!   the pair among its answers, since the locus was built from both;
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped
@@ -350,32 +349,21 @@ fn adopt_edges(
             })
         };
         let walls = [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))];
-        // A row that runs to a cone's apex has no certificate there.
-        let row = if matches!(edge.description, Description::SharedRow) {
-            match geom_brep::row_reaches_a_singularity(walls, &edge.carrier, interval, band) {
-                Ok(true) => None,
-                Ok(false) => {
-                    geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
-                }
-                Err(error) => {
-                    return Err(StepImportError::Adoption {
-                        id: edge_id,
-                        attempt: Box::new(AdoptionAttempt {
-                            candidate: AdoptionCandidate::Intersection,
-                            refusal: topo::EulerOpError::DescriptionUncertified {
-                                edge: topo::EdgeSubject::Keyed(edge_key),
-                                error,
-                            },
-                        }),
-                        file,
-                    });
-                }
+        // A crossing or a tangency of two analytic walls that is a row of
+        // both their charts is stated as that row, as a native body states
+        // it, and nothing is asked of how the walls meet along it
+        // ([`geom_brep::analytic_shared_row`], which says why two planes'
+        // is not).
+        let row = match &edge.description {
+            Description::Intersection | Description::Tangent | Description::SharedRow
+                if fs_plus != fs_minus && !Surface::are_planes(walls.map(|(_, wall)| wall)) =>
+            {
+                geom_brep::analytic_shared_row(pair, walls, &edge.carrier, interval, band)
             }
-        } else {
-            None
+            _ => None,
         };
         let (candidate, mut description) = match &edge.description {
-            Description::SharedRow if let Some(selector) = row => (
+            _ if let Some(selector) = row => (
                 AdoptionCandidate::Intersection,
                 EdgeDescriptionSpec::Intersection { pair, selector },
             ),

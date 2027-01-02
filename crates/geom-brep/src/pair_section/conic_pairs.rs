@@ -9,8 +9,10 @@
 //! curve ([`ClassCarrier::Closed`]). A sphere or a spheroid side
 //! bounds its pair, so those pairs are read over that side's own ball and never the
 //! region. A plane has no bounded side, so plane × cylinder is read over
-//! the operation's region alone (C3): its tilt row is levered across the
-//! region ([`Reach::Ball`]), a loop clear of the region is not listed,
+//! the region its reader hands it alone (C3; inside the Boolean the
+//! region its own faces can share, `crate::reads_its_own_region`): its tilt
+//! row is levered across the region from its foot on the wall's axis
+//! ([`Reach`]), a loop clear of the region's ball is not listed,
 //! and its rulings are cut by the region as two parallel walls' are
 //! ([`super::cylinders`]), each a line over the span the region holds.
 //! A tangency is classification data: the touch point, or the tangent
@@ -242,8 +244,11 @@ impl<T: Decide> SphereSpherePose<T> {
     }
 }
 
-/// **A plane and a cylinder, their pose decided across the operation's
-/// region** ([`crate::plane_cylinder_section`] at [`Reach::Ball`]).
+/// **A plane and a cylinder, their pose decided across the region its
+/// reader hands** ([`crate::plane_cylinder_section`] at that [`Reach`]).
+/// Inside the Boolean that is the cover of the region its own faces can
+/// share ([`crate::reads_its_own_region`]), read by its window along the
+/// wall's axis.
 #[derive(Clone, Debug)]
 pub struct PlaneCylinderPose<T: Real> {
     plane: Surface<T>,
@@ -256,7 +261,9 @@ pub struct PlaneCylinderPose<T: Real> {
 
 impl<T: Decide> PlaneCylinderPose<T> {
     /// **Decides the pose of `a` and `b`**, a plane and a cylinder in
-    /// either order, across `region`. `None` for any other pair.
+    /// either order, across `reach`: its rows levered from the reach's
+    /// foot on the cylinder's axis ([`Reach::ruled_pivot_lever`]), and the
+    /// section cut by the reach's ball. `None` for any other pair.
     ///
     /// # Errors
     ///
@@ -265,7 +272,7 @@ impl<T: Decide> PlaneCylinderPose<T> {
     pub fn decide(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: ExtentBall<T>,
+        reach: &Reach<T>,
         band: Band,
     ) -> Option<Result<Self, SectionError>> {
         let (plane, cylinder, plane_first) = match (a, b) {
@@ -273,18 +280,17 @@ impl<T: Decide> PlaneCylinderPose<T> {
             (Surface::Cylinder { .. }, Surface::Plane { .. }) => (b, a, false),
             _ => return None,
         };
-        Some(
-            plane_cylinder_classified(plane, cylinder, &Reach::Ball(region), band).map(
-                |(section, _, tangent)| Self {
-                    plane: plane.clone(),
-                    cylinder: cylinder.clone(),
-                    plane_first,
-                    region,
-                    section,
-                    tangent,
-                },
-            ),
-        )
+        let region = reach.ball();
+        Some(plane_cylinder_classified(plane, cylinder, reach, band).map(
+            |(section, _, tangent)| Self {
+                plane: plane.clone(),
+                cylinder: cylinder.clone(),
+                plane_first,
+                region,
+                section,
+                tangent,
+            },
+        ))
     }
 
     /// The two surfaces in the order the pose was asked of.
@@ -306,8 +312,9 @@ impl<T: Decide> PlaneCylinderPose<T> {
 }
 
 /// **A plane and an elliptic cylinder, their pose decided across the
-/// operation's region** ([`crate::plane_elliptic_section`] at
-/// [`Reach::Ball`]).
+/// region its reader hands** ([`crate::plane_elliptic_section`] at that
+/// [`Reach`]). Inside the Boolean that is the cover of the region its own
+/// faces can share, as for [`PlaneCylinderPose`].
 #[derive(Clone, Debug)]
 pub struct PlaneEllipticPose<T: Real> {
     plane: Surface<T>,
@@ -320,8 +327,8 @@ pub struct PlaneEllipticPose<T: Real> {
 
 impl<T: Decide> PlaneEllipticPose<T> {
     /// **Decides the pose of `a` and `b`**, a plane and an elliptic
-    /// cylinder in either order, across `region`. `None` for any other
-    /// pair.
+    /// cylinder in either order, across `reach`, and cuts the section by
+    /// the reach's ball. `None` for any other pair.
     ///
     /// # Errors
     ///
@@ -329,7 +336,7 @@ impl<T: Decide> PlaneEllipticPose<T> {
     pub fn decide(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: ExtentBall<T>,
+        reach: &Reach<T>,
         band: Band,
     ) -> Option<Result<Self, SectionError>> {
         let (plane, wall, plane_first) = match (a, b) {
@@ -337,17 +344,16 @@ impl<T: Decide> PlaneEllipticPose<T> {
             (Surface::EllipticCylinder { .. }, Surface::Plane { .. }) => (b, a, false),
             _ => return None,
         };
+        let region = reach.ball();
         Some(
-            plane_elliptic_classified(plane, wall, &Reach::Ball(region), band).map(
-                |(section, tangent)| Self {
-                    plane: plane.clone(),
-                    wall: wall.clone(),
-                    plane_first,
-                    region,
-                    section,
-                    tangent,
-                },
-            ),
+            plane_elliptic_classified(plane, wall, reach, band).map(|(section, tangent)| Self {
+                plane: plane.clone(),
+                wall: wall.clone(),
+                plane_first,
+                region,
+                section,
+                tangent,
+            }),
         )
     }
 
@@ -386,6 +392,7 @@ pub(super) fn plane_sphere<T: Decide>(pose: PlaneSpherePose<T>) -> PairSection<T
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -408,6 +415,7 @@ pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSecti
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -429,6 +437,7 @@ pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -461,6 +470,7 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -489,6 +499,7 @@ pub(super) fn plane_elliptic<T: Decide>(pose: PlaneEllipticPose<T>, band: Band) 
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 

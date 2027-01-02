@@ -44,39 +44,44 @@ zip. PR 4364 merged 2026-10-09T21:06Z.
 
 ## Where it stands
 
-**2026-12-26, for whoever takes this up cold.** The sitting of 2026-12-24
-stops early, since the account's usage ran short (Ev, in chat): what was
-begun is finished, and nothing new was begun. `log.md` has the entries.
+**2026-12-28, handed back `ready`, for whoever takes this up cold.** The
+sitting of 2026-12-24 finished what it had begun and began nothing new (Ev, in
+chat). Nothing of it is in flight: PR 11177 (a corner that moves is placed on
+the edge that holds it) and PR 11224 (a fitted section holds only the spans
+that its proof needs) are in. The last review's probes for the second are on
+`sect/review-11224-r1`, `review-11224-r1/`.
 
-**Two PRs are begun, and are finished first if they are still open:**
+**In order:**
 
-- **PR 11177** (`sect/corner-root`): a flat face that moves places each corner
-  along the edge that holds it. One review with three rounds; its one major,
-  corners at the edge of a spline cap, is cured in c787f9718. Before the merge:
-  all of `sweep`, `step-import`, `editor-core`'s shell and offset rows and the
-  three older pose families on the last head, and the reviewer's word on
-  c787f9718. Probes are on `sect/review-11177`.
-- **PR 11224** (`sect/fitted-spans`): a fitted section holds only the spans that
-  its proof needs. It is a dual unit under `docs/OPUS-FIRST-PROTOCOL.md`; the
-  draw, both reports, their blind coding and the figures are on
-  `analysis/opus-first/sect-fitted-spans`, and the row
-  `docs/opus-first-log/rows/PR-11224.md` is owed as its LAST commit. Before the
-  merge: a reviewer's word on the certificate edits at 76909a760f, both
-  reviewers' sweeps against main with no loss, `sweep` at 1e-9 and 1e-6, and a
-  body that says what they show. The SSI lane stacked on it (PR 11627)
-  reports three red gates and five `geom-brep` rows red at 1e-6 that main
-  passes, in the PR's comments: both are cured or answered first.
-
-**Then, in order:**
-
-1. `one-kind-for-the-square-root-curves-is-timed-beside-the-fit` (P1, parked on
-   PR 11224): ten pins through a cylinder, timed again; by PR 10856 a curve has
-   a kind where the kind is worth its cost, and speed is measured. The latency
-   row waits for this alone.
-2. `an-edge-a-plane-cuts-on-a-spline-wall-is-proved-again-past-its-searchs-pivot`
-   (P1, LATHE's finding, free for LATHE to build).
-3. The three rod and cone rows at the least ε are timed again after PR 11224
+1. `a-path-reading-offers-no-detour-on-a-sphere-a-torus-a-spline-wall-or-to-an-island-chord`
+   (P0): plain bodies reach it, among them a ball bored square to its poles
+   and a ball with a drum. The row names the readings that lack a detour and
+   the candidate.
+2. `one-kind-for-the-square-root-curves-is-timed-beside-the-fit` (P1). It no
+   longer waits: ten pins through a cylinder, timed again on the compact fit.
+   By PR 10856 a curve has a kind where the kind is worth its cost, and speed is
+   measured. One ball and rod take about 1.3 s at 1e-9 where they took 3.2, and
+   half a second was the aim. The latency row waits for this alone.
+3. **Two rows on carriers past ε of the section**, each certified against either
+   surface alone, and read together:
+   `a-one-span-branch-is-carried-hundreds-of-eps-off-its-section-at-a-small-angle`
+   (P1, the one-span Hermite door) and
+   `the-gaps-left-unmeasured-out-of-a-node-stand-a-branch-past-eps` (P1). The
+   pass that measures the gaps between samples (`sampled_between`,
+   `crates/geom-brep/src/ssi/refine.rs`) is what neither door runs in full.
+4. What PR 11224 made worse than it was, none of it a wrong body:
+   `a-short-loops-last-chart-window-spans-two-rays-of-its-node` (P2),
+   `a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there`
+   (P2), `two-builds-at-the-least-eps-refuse-on-fitted-spans` (P3) and
+   `what-the-fitted-spans-left` (P3).
+5. The three rod and cone rows at the least ε are timed again
    (`work/green/main-red-seventeen-slow-rows-no-row-holds-at-d35fffba5b.md`).
+
+**Two things that this sitting learned late.** A unit that changes a carrier
+runs the default set of every crate that depends on `geom-brep`, `topo` first,
+before its review, and the whole of `sweep` at 1e-9 and 1e-6: the reviews of
+PR 11224 found none of the five losses that those runs found. And a merge of main
+is made just before the last runs, not after them.
 
 ## The rows merged back (2026-11-02)
 

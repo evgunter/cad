@@ -398,7 +398,10 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
     let px = read(&x);
     assert_eq!(
         seam_of(&x, &near, &px, &read(&same)),
-        Some([edge(1), edge(2)])
+        Some(Seam {
+            edges: [edge(1), edge(2)],
+            span: None,
+        })
     );
     assert_eq!(seam_of(&x, &near, &px, &read(&other)), None, "another edge");
 }

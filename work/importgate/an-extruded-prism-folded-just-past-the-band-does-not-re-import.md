@@ -39,6 +39,20 @@ each top off the other's plane:
 | 10.02 to 12 ε | refuses at `VertexBuilt` |
 | 40 ε | refuses at `EdgeOnDescription` |
 
+A line drawn into an arc and typed to 4 to 9 decimals
+(`crates/sweep/tests/a_joint_typed_a_hair_off_tangent_builds.rs`, its sketches
+at turns 0 and 0.7, extruded) meets the same refusal at `VertexBuilt`, where
+the joint reads a decided shallow corner. Refused of tried, on the way out
+and back:
+
+| ε | joint decided | joint undecided |
+|---|---|---|
+| 1e-9 | 21 of 381 | 1 of 27 |
+| 1e-6 | 0 of 154 | 0 of 36 |
+| 1.37e-12 | 236 of 382 | 4 of 49 |
+
+At the parent of PR 10868, 236 of 379 refused at 1e-9.
+
 ## What to find out
 
 No cause is established. A guess: the section of two planes that nearly
