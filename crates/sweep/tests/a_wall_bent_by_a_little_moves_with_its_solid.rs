@@ -157,11 +157,9 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
 /// concur"), or where its two corners are asked to keep the edge's stored
 /// direction (`TogetherEdgeDisagreement`). The bored ones go through the door
 /// that moves curved walls.
-#[test]
-fn a_bent_prism_shells_square_or_turned() {
+fn shells_square_or_turned(prisms: impl Iterator<Item = Bent>) {
     let tol = Tol::witness();
-    let bored = every(0.0).map(|bent| Bent { bore: 0.1, ..bent });
-    for bent in every(0.0).chain(every(0.45)).chain(bored) {
+    for bent in prisms {
         let l = bent.long;
         let t = if bent.bore == 0.0 { 0.1 } else { 0.05 } * l;
         let body = bent.body();
@@ -182,6 +180,66 @@ fn a_bent_prism_shells_square_or_turned() {
         let allowed = 4.0 * l * l * tol.eps() + 1e-13 * l.powi(3);
         assert!((got - want).abs() < allowed, "{bent:?}: {got} for {want}");
     }
+}
+
+/// The prisms of [`every`] whose bend is `bands` over its length. They and
+/// their sizes are shared out among the rows, each a fraction of a second.
+fn bent_by(bands: f64, off: f64) -> impl Iterator<Item = Bent> {
+    every(off).filter(move |bent| bent.bands == bands)
+}
+
+/// Those of [`bent_by`] that are `long`, each with a hole through it.
+fn bored(bands: f64, long: f64) -> impl Iterator<Item = Bent> {
+    (bent_by(bands, 0.0).filter(move |bent| bent.long == long))
+        .map(|bent| Bent { bore: 0.1, ..bent })
+}
+
+/// [`shells_square_or_turned`], bent by 40 bands.
+#[test]
+fn a_slightly_bent_prism_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(40.0, 0.0));
+}
+
+/// [`shells_square_or_turned`], bent by 1e4 bands.
+#[test]
+fn a_bent_prism_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(1e4, 0.0));
+}
+
+/// [`shells_square_or_turned`], bent by 40 bands, a wall stored off its corners.
+#[test]
+fn a_slightly_bent_prism_off_its_corners_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(40.0, 0.45));
+}
+
+/// [`shells_square_or_turned`], bent by 1e4 bands, a wall stored off its corners.
+#[test]
+fn a_bent_prism_off_its_corners_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(1e4, 0.45));
+}
+
+/// [`shells_square_or_turned`], bored, 1 m long and bent by 40 bands.
+#[test]
+fn a_bored_slightly_bent_prism_a_metre_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(40.0, 1.0));
+}
+
+/// [`shells_square_or_turned`], bored, 100 m long and bent by 40 bands.
+#[test]
+fn a_bored_slightly_bent_prism_a_hundred_metres_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(40.0, 100.0));
+}
+
+/// [`shells_square_or_turned`], bored, 1 m long and bent by 1e4 bands.
+#[test]
+fn a_bored_bent_prism_a_metre_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(1e4, 1.0));
+}
+
+/// [`shells_square_or_turned`], bored, 100 m long and bent by 1e4 bands.
+#[test]
+fn a_bored_bent_prism_a_hundred_metres_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(1e4, 100.0));
 }
 
 /// **A thin shell of a wall stored half an ε off its corners moves them by
