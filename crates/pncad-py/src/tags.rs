@@ -540,6 +540,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
         SlotId::DraftAngle => "draft_angle",
+        SlotId::LeastDraft => "least_draft",
         SlotId::RevolveAngle => "revolve_angle",
         SlotId::TubeMajorRadius => "tube_major_radius",
         SlotId::TubeMinorRadius => "tube_minor_radius",
@@ -612,6 +613,8 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Source => "source",
         S::Measured(..) => "measured",
         S::Cleared(_) => "cleared",
+        S::Released => "released",
+        S::Leaning => "leaning",
         S::Tool => "tool",
         S::From => "from",
         S::Cut(_) => "cut",
@@ -623,6 +626,16 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Body => "body",
         S::Plane => "plane",
         S::Space => "target_space",
+    }
+}
+
+/// The stable tag for why a least draft claim asks nothing
+/// (`LeastDraftRefusal`).
+pub fn least_draft_refusal_tag(refusal: &pncad::document::LeastDraftRefusal) -> &'static str {
+    use pncad::document::LeastDraftRefusal as R;
+    match refusal {
+        R::NoFaces => "no_faces",
+        R::Angle(_) => "angle",
     }
 }
 
@@ -1135,6 +1148,8 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // The draft, as the shell.
         C::Draft => "draft",
         C::DraftLaneUnsupported => "draft_lane_unsupported",
+        // A least draft claim that asks nothing.
+        C::LeastDraft => "least_draft",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1302,6 +1317,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
         NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
         NodeErrorKind::DraftLaneUnsupported { .. } => None,
+        NodeErrorKind::LeastDraft { error } => Some(least_draft_refusal_tag(error)),
         NodeErrorKind::WitnessBifurcation(_) => None,
         NodeErrorKind::Part { .. } => None,
         NodeErrorKind::Mate(_) => None,
@@ -1468,6 +1484,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::BoundShape { fault, .. } => Some(match fault {
             pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
             pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
+            pncad::document::BoundShapeFault::OneShape => "one_shape",
             pncad::document::BoundShapeFault::Unchanged { .. } => "unchanged",
         }),
     }

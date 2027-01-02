@@ -60,8 +60,57 @@ pub(super) fn least_way<T: Decide>(
     visits: usize,
     band: Band,
 ) -> Result<f64, NotApart> {
-    let [a, b] = [pieces(a), pieces(b)].map(|run| run.ok_or(NotApart::Unread));
-    let (a, b) = (a?, b?);
+    let read = |from: Option<Point3<T>>| {
+        let run = |span| pieces(span, from).ok_or(NotApart::Unread);
+        nets_apart((&run(a)?, &run(b)?), normal, visits, band)
+    };
+    match (read(None), moves_with(a, b)) {
+        (Err(NotApart::NotShown), Some(from)) => read(Some(from)),
+        (read, _) => read,
+    }
+}
+
+/// **A point for two spans' nets to be stated from**, where they are boxes that may move
+/// together: the end of `a` nearest an end of `b`, as their boxes' middles stand. `None`
+/// at a point scalar, and where the scalar leaves a box less itself wider than the box,
+/// since then a net less the point is only the wider for it.
+///
+/// A sketch whose place is known to a tenth of a metre has each span known so, and the
+/// distance between two of them far better. Where a radius is boxed too, what is near the
+/// point is known best.
+fn moves_with<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> Option<Point3<T>> {
+    let wide = |xs: [T; 3]| {
+        xs.iter().try_fold(0.0f64, |most, x| {
+            let ends = x.structure_ends()?;
+            Some(most.max(ends.hi() - ends.lo()))
+        })
+    };
+    let (from, to) = (
+        <[_; 2]>::from(a.end_points()),
+        <[_; 2]>::from(b.end_points()),
+    );
+    let off = |p: Point3<T>, q: Point3<T>| (p - q).norm().middle().unwrap_or(f64::INFINITY);
+    let near = |p: Point3<T>| off(p, to[0]).min(off(p, to[1]));
+    let p = if near(from[1]) < near(from[0]) {
+        from[1]
+    } else {
+        from[0]
+    };
+    let less = |x: T, y: T| x - y;
+    let (own, left) = (
+        wide([p.x, p.y, p.z])?,
+        wide([p.x, p.y, p.z].map(|x| less(x, x)))?,
+    );
+    (left < own).then_some(p)
+}
+
+/// [`least_way`] of two spans' nets.
+fn nets_apart<T: Decide>(
+    (a, b): (&Run<3>, &Run<3>),
+    normal: Vec3<T>,
+    visits: usize,
+    band: Band,
+) -> Result<f64, NotApart> {
     let [x, y, z] = [normal.x, normal.y, normal.z].map(|c| {
         c.structure_ends()
             .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
@@ -93,13 +142,14 @@ pub(super) fn least_way<T: Decide>(
         let points = |net: &Net<3>| net.nodes().iter().map(Node::point).collect::<Vec<_>>();
         Way::AtLeast(strip(&points(p), &points(q), turned))
     };
-    search((&a, &b), need, visits, size, way).map_err(|_| NotApart::NotShown)
+    search((a, b), need, visits, size, way).map_err(|_| NotApart::NotShown)
 }
 
 /// **A span as Bézier pieces**, each node an enclosure of its scalar's
 /// bracket, its two ends holding the points the span names there too
-/// ([`Span::joined`]); `None` where it has none ([`NotApart::Unread`]).
-fn pieces<T: Decide>(span: &Span<'_, T>) -> Option<Run<3>> {
+/// ([`Span::joined`]); `None` where it has none ([`NotApart::Unread`]). Each is stated
+/// less `from`, where there is one, taken off at the scalar.
+fn pieces<T: Decide>(span: &Span<'_, T>, from: Option<Point3<T>>) -> Option<Run<3>> {
     let (t0, t1) = span.params();
     let nets = |pieces: Vec<Bezier<T>>| pieces.into_iter().map(|piece| piece.net).collect();
     let mut pieces: Vec<Vec<Weighted<T>>> = match span.carrier() {
@@ -119,7 +169,7 @@ fn pieces<T: Decide>(span: &Span<'_, T>) -> Option<Run<3>> {
         .map(|net| {
             Net::new(
                 net.into_iter()
-                    .map(Weighted::lifted)
+                    .map(|node| node.less(from).lifted())
                     .collect::<Option<_>>()?,
             )
         })
@@ -170,6 +220,17 @@ impl<T: Decide> Weighted<T> {
     /// The node widened to hold `p` as well.
     fn hold(&mut self, p: Point3<T>) {
         self.held = Some(p);
+    }
+
+    /// The node less the point `from`.
+    fn less(mut self, from: Option<Point3<T>>) -> Self {
+        if let Some(from) = from {
+            for (x, o) in self.at.iter_mut().zip([from.x, from.y, from.z]) {
+                *x = *x - o * self.weight;
+            }
+            self.held = self.held.map(|p| Point3::origin() + (p - from));
+        }
+        self
     }
 
     fn lifted(self) -> Option<Node<3>> {

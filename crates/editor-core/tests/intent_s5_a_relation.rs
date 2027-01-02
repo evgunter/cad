@@ -105,7 +105,11 @@ fn equal_decides_a_measured_distance() {
                 "the sliver band, not {reason:?}"
             ),
             AssertionVerdict::Holds { .. } => {}
-            AssertionVerdict::Clearance(_) => panic!("a value claim's verdict is no clearance's"),
+            AssertionVerdict::Clearance(_)
+            | AssertionVerdict::Releases(_)
+            | AssertionVerdict::LeastDraft(_) => {
+                panic!("a value claim's verdict is no other claim's")
+            }
         }
     }
 }
