@@ -853,7 +853,7 @@ fn on_its_side<T: Lane>(profile: &[(f64, f64)], y: (f64, f64)) -> Body<T> {
 /// from convex to concave. It drafts where the neutral plane is level with
 /// that edge, and refuses where the plane is tilted along it, though the
 /// body would be sound
-/// (`work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
+/// (`work/demould/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
 #[test]
 fn a_wall_that_passes_its_neighbours_plane_drafts_from_a_level_plane_alone() {
     let (lean, turn) = (TWO.tan(), (3.0 * DEG).tan());
