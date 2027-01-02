@@ -1950,8 +1950,12 @@ mod tests {
             assert!(mean.is_bounded());
             mean
         }
-        let boxed = mean(geom_core::Interval::from_f64);
-        assert!(geom_core::Bounds::lo(boxed) <= 0.25 && geom_core::Bounds::hi(boxed) >= 0.75);
+        let boxed: geom_core::Interval = mean(geom_core::Real::from_f64);
+        let (lo, hi) = {
+            use geom_core::test_support::RawEnds as _;
+            (boxed.lo(), boxed.hi())
+        };
+        assert!(lo <= 0.25 && hi >= 0.75, "[{lo}, {hi}]");
         assert!((0.25..=0.75).contains(&mean(f64::from)));
     }
 
