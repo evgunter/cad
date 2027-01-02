@@ -4979,8 +4979,9 @@ mod tests {
     /// boss of half-angle 0.1° and radius 1 at the origin, and a partner as
     /// slender about `x`, of radius 0.3 there, their apexes 594 m apart. The
     /// ruling at the height `y` beside the partner stands `0.3 − |y|` within it
-    /// to a part in a hundred, and the floor on that is under it, of its sign,
-    /// and no less than a twentieth of it.
+    /// to a part in a hundred, and the floor on that is
+    /// `(0.3 + |y|)/6.5` of it: `E = 4(0.3² − y²)` over twenty times the 1.3 that
+    /// the region's lengths sum to.
     ///
     /// Mutant, red: the floor over the distance between the apexes alone.
     #[test]
@@ -5007,12 +5008,12 @@ mod tests {
             ),
             lever: ExtentBall::fixture(Point3::origin(), 2.0).lever_from(apex),
         };
-        for y in [-0.9, -0.5, -0.31, -0.2, 0.0, 0.1, 0.29, 0.4, 0.8] {
+        for y in [-0.9, -0.5, -0.35, -0.2, 0.0, 0.1, 0.25, 0.4, 0.8] {
             let clearance = rho - f64::abs(y);
             let floor = cone.discriminant(&Cell::at(f64::asin(y))).mid();
-            let share = floor / clearance;
+            let share = (rho + f64::abs(y)) / 6.5;
             assert!(
-                (0.05..1.0).contains(&share),
+                (floor / clearance / share - 1.0).abs() < 0.1,
                 "at y = {y} the floor {floor:e} on {clearance}"
             );
         }
