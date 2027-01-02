@@ -246,3 +246,13 @@ REQUEST-CHANGES, the same fault as the first, found independently, with two more
 families that go to the author. Its question on `PATHS-DESIGN.md` §2: the new
 paragraph describes rounding and changes no clause, so it needs no sign-off. Both
 reviewers read the fixed head again.
+
+## 2027-01-02, 17:55Z: the pen lands with one family refused more often
+
+The new form cures both reviews' MAJORs. A short leg and then a long one straight
+on is refused more often than on main: 5 mm and then 70 m, 900 m out at 1e-9, 14%
+against 0.4%. Validation carries the line of the short stored chord out to the long
+leg's end, and each stored corner is now rounded by itself. Ruled: it lands with
+that near the top of the body, since these are typed refusals where main has silent
+errors. The cure, in the validator, is this program's at P1 and the pen lane's next
+unit, before the shallow legs.
