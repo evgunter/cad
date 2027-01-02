@@ -2081,6 +2081,72 @@ fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
     );
 }
 
+/// **A traced loop whose replay refuses still draws the legs before the
+/// refusal** beside a loop that does not resolve, and is not named as one.
+#[test]
+fn review_11664_a_traced_loop_that_refuses_beside_an_unresolved_one() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let (doc, _) = fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::new("hr").expect("a name"),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.05)),
+        },
+    );
+    let hr = Formula::named(VarName::new("hr").expect("a name"), Dimension::Length);
+    let frame = frame_at_origin(&doc, cylinder);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let mut chain = boss_steps();
+    chain.truncate(5);
+    // Straight back over the leg before: an undeclared cusp.
+    chain.push(ProgramStep::LineTo(ProgramTarget::Point(
+        len2([REACH, BACK]).into(),
+    )));
+    chain.push(ProgramStep::LineTo(ProgramTarget::Point(
+        len2([REACH, 0.0]).into(),
+    )));
+    chain.push(ProgramStep::Toward {
+        dx: scl(0.0),
+        dy: scl(1.0),
+    });
+    chain.push(ProgramStep::LineTo(ProgramTarget::OnTrace {
+        face: 0,
+        crossing: TraceCrossing::first(TracePassage::Leave),
+    }));
+    chain.push(ProgramStep::LineTo(ProgramTarget::Start));
+    let node = Node::Profile(ProfileProgram {
+        loops: vec![
+            LoopProgram::Circle {
+                centre: len2([3.0, 3.0]).into(),
+                radius: hr,
+            },
+            LoopProgram::Chain(chain),
+        ],
+        ids: Vec::new(),
+        on: Some(DrawnOn {
+            frame,
+            faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
+        }),
+    });
+    let (doc, p) = fixture::insert(doc, node);
+    let var = doc.var_named("hr").expect("declared");
+    let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: var.into() });
+    let ev = eval(&doc);
+    let written = ev.written(p).expect("kept");
+    assert!(
+        matches!(
+            written.loops[..],
+            [
+                editor_core::WrittenLoop::Unresolved { .. },
+                editor_core::WrittenLoop::Cut { drawn: Some(_), .. }
+            ]
+        ),
+        "{:?}",
+        written.loops
+    );
+    assert_eq!(written.named, [editor_core::eval::WrittenPlace::Stop(0)]);
+}
+
 /// **A traced piece builds wherever the same piece typed by value does**,
 /// on a body its map has moved: the body stands `900` along the world's
 /// `x`, its axis that way, and a sketch leant `1/met` over its wall meets
