@@ -1,6 +1,6 @@
 # POINTLINK: the plan
 
-No orchestrator holds the track. Live state is the tail of `work/pointlink/log.md` and the item files beside this plan.
+An orchestrator holds the track. Live state is the tail of `work/pointlink/log.md` and the item files beside this plan.
 
 The branch prefix is **`pointlink/`**. The away-channel tag is `(POINTLINK orchestrator)`.
 
@@ -56,10 +56,14 @@ is.**
        line, in the face, and ask a curved wall at every such edge.
      - `arc::line_on` reads side and sweep at one reach, so by reading it can
        only refuse too much. No pose shows it.
-2. `a-links-least-is-asked-of-an-edge-alone`. Nothing is begun.
+2. `a-links-least-is-asked-of-an-edge-alone`, and
+   `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`. Neither waits
+   for the P0.
 3. Behind the P0: the tilted cut, the edge-face red, and the two boxes.
 4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, opens when
-   11904 lands. Its form must also answer two vertices at one point in two
+   11904 lands. Measure first whether any pose still reaches its limit: a
+   boolean divides such a face at its output now (`boolean/cut_apart.rs`), and
+   seed 1 builds. Its form must also answer two vertices at one point in two
    solids of one operand
    (`a-block-met-with-one-that-a-ring-parted-refuses-in-one-order`, which PR
    11982 files).

@@ -44,7 +44,7 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 // `Tol` is here for a different reason one rung down: it is the first
 // argument of every authoring call that decides anything, and a
 // prelude that cannot name it is a prelude you cannot author from.
-// `Tol::witness()` is the one line a program writes before modelling
+// `Tol::try_witness()` is the one line a program writes before modelling
 // — see `crate::tolerance`.
 //
 // **`BandField` is NOT here, and that is a measured decision, not an
@@ -438,12 +438,13 @@ pub use sweep::blend::{
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
 // `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
-// `LoftMatch` is an argument of `loft_body`, and `sweep_places` gives the
-// planes of a loft along a curve.
+// `LoftMatch` is an argument of `loft_body`, and `StrutEnd` what an author
+// writes its struts with. `sweep_places` gives the planes of a loft along a
+// curve.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
     LoftMatch, Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind,
-    Seam, SideWall, TubeError, TubeWindow, extrude, loft_body, revolve, sweep_places,
+    Seam, SideWall, StrutEnd, TubeError, TubeWindow, extrude, loft_body, revolve, sweep_places,
     tube_along_arc, tube_along_arc_hollow,
 };
 

@@ -2,7 +2,7 @@
 id: a-links-least-is-asked-of-an-edge-alone
 kind: issue
 title: A link's least along a segment is asked of an edge's link alone, and is built for a vertex's too
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M

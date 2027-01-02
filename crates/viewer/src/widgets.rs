@@ -3385,6 +3385,18 @@ pub(crate) fn path_step_fields(
             let label = axis.to_string();
             number_arg(ui, args, row, written(*axis), &label, at);
         }
+        // A `fillet_one` is no row's step (`sketch::offered_verbs`), so its
+        // two sides have no fields.
+        Step::FilletOne(fillet) => {
+            number_arg(
+                ui,
+                args,
+                row,
+                StepArg::Radius,
+                "fillet r",
+                fillet.radius_mut(),
+            );
+        }
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
         Step::LineTo(target) => target_fields(ui, salt, (args, row, false), None, target),
         Step::ArcOnto(target) => directed_target_fields(ui, salt, (args, row), target),

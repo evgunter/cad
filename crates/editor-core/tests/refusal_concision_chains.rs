@@ -5858,6 +5858,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 radius: gl(0.1),
                 corners: Vec::new(),
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6128,6 +6129,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 }],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6154,6 +6156,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: Some(0),
+                asked: None,
             },
         ),
         (
@@ -6187,6 +6190,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6214,6 +6218,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6251,6 +6256,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: Some(1),
+                asked: None,
             },
         ),
         (
@@ -6262,6 +6268,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     reason: CornerReason::OutsideAnchors(CornerWindow::BehindIncomingRay),
                 }],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6273,6 +6280,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     reason: CornerReason::PointOffTrimmedRun,
                 }],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6290,6 +6298,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         ("Band", P::Band(band_error())),

@@ -1,9 +1,11 @@
 ---
 id: two-arcs-of-an-apex-node-are-read-as-one-where-the-sphere-cuts-beside-it
 kind: issue
-title: "A cone pair whose apex is a node a little inside the region's ball desyncs in some poses, two of its four arcs read as one"
+title: A cone pair whose apex is a node a little inside the region's ball desyncs in some poses, two of its four arcs read as one
 status: open
 opened: 2027-01-02
+priority: P2
+cost: M
 ---
 
 Found beside PR 12424, which did not cause it and does not cure it: main gives
@@ -34,7 +36,9 @@ apex 6e-7 m outside. Main desyncs on these too, or for another reason.
 outside the ball, are now carried in 7 to 18 s (the same review). The steps beside
 such an apex are held to a quarter of what they leave to it
 (`CUT_GRADE`, `crates/geom-brep/src/ssi/march.rs`), and every one is a span that
-the certificate covers.
+the certificate covers. Measured in
+`a-section-cut-beside-a-cones-apex-is-carried-in-thousands-of-spans`: the grading is
+not the cost.
 
 ## Done when
 

@@ -134,14 +134,14 @@ pub struct Row {
 
 /// One leaf over the whole box at `Sym<Interval>`, under the driver's
 /// own symbolic dials.
-pub fn sym_leaf(links: usize, doc: &ProfileDoc) -> Row {
+pub fn sym_leaf(links: usize, doc: &ProfileDoc, tol: Tol) -> Row {
     let opts = whole_box(doc);
     let dials = SymbolicDials::default();
     let t0 = Instant::now();
     let (bad, counts) =
         pncad::geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
             let ev: Evaluation<Sym<Interval>> =
-                evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
+                evaluate(doc, None, &CancelToken::new(), &opts, tol)
                     .expect("nothing stops the run");
             failures(&ev)
         });
@@ -201,7 +201,7 @@ pub fn narration(tol: Tol) {
     );
     for links in 1..=LINKS {
         let built: Chain = study(links, tol);
-        let row = sym_leaf(links, &built.doc);
+        let row = sym_leaf(links, &built.doc, tol);
         print_row(&row);
         assert_row(&row);
     }
@@ -358,7 +358,7 @@ pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
     let (boxes, _) =
         pncad::geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
             let ev: Evaluation<Sym<Interval>> =
-                evaluate(&built.doc, None, &CancelToken::new(), &opts, Tol::witness())
+                evaluate(&built.doc, None, &CancelToken::new(), &opts, tol)
                     .expect("nothing stops the run");
             // **The premise, checked here and not assumed by the caller.**
             // An enclosure read off a leaf that refused is not an
@@ -385,7 +385,7 @@ pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
                     // Where the pin stands in the world: its frame composed
                     // through the one door a picture composes by.
                     let placed = pncad::topo::Body::clone(
-                        &pncad::export::body_in_space(body, Tol::witness())
+                        &pncad::export::body_in_space(body, tol)
                             .expect("a pin composes into the world"),
                     );
                     let (x, y) = crate::chain::pin_axis(&placed);
