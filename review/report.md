@@ -31,9 +31,10 @@ the same new place. Both runs answer "found", so the record does not part (by re
 The body says of a gap that "it is a proved bracket all the same, with a longer reach", and that none of
 the three "can give a foot that is not one". The first is false here. The second is true and hides this:
 it is a foot, and not the one asked for. In long waves (`wave(1000.0, ..)`, `wave(100.0, ..)`) it happens
-more: 4 of 400 points at a centre of curvature, domain from 1000; 3 of the 12 cases at ε 1e-6 that
-`p7_callers` drew where the searches part. At those three `Curve3::foot` gave its seed back where it had
-given a nearer foot before (gap 0.055 before, 0.075 now, in one).
+more: 4 of 400 points at a centre of curvature, domain from 1000; of 12 cases that
+`p7_callers` drew where the searches part, `settle_foot` admits another foot in 4 at ε 1e-6, 3 at 1e-9 and
+none at 1.37e-12. In three that I read, `Curve3::foot` gave its seed back where it had given a nearer foot
+before (gap 0.055 before, 0.075 now, in one).
 
 **M2. No foot where there was one, and not only at the widest widths.** `one_foot.rs:551-555`. DEMONSTRATED
 (`p7_population`, `p7_lanes`, `p7_callers`).
@@ -94,8 +95,9 @@ rows of `geom`: the half of `end_open` that keeps a foot has no row.
 
 1. **The same bracket: broken**, by M1, M2 and n2. Held on lines and on circles but for one wider bracket,
    on every generic point, and at `Sym<Interval>` (240 searches, six kinds of carrier, 0 differ; few of
-   them stand where M1 and M2 live). ε does not enter the search (read), and the callers' answers part
-   alike at 1e-6, 1e-9 and 1.37e-12 (run), but for `foot`, whose admission does read it. In the suites
+   them stand where M1 and M2 live). ε does not enter the search (read), and only the admission
+   reads it: of the 12 cases above, `settle_foot` admitted 9, 7 and 3 before at ε 1e-6, 1e-9 and 1.37e-12,
+   and 4, 3 and 0 now, each of these another foot (run). In the suites
    nothing parts: table below.
 2. **The three ways are all, and cost what the body says: broken.** A gap costs another foot (M1) or a
    refusal (M2). I built inputs for the first two, and none for the third (n4). No caller that I read or
