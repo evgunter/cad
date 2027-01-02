@@ -153,7 +153,7 @@ pub(super) enum Posed {
     /// [`Real::meet_of_planes`]'s three entries over the normals and the sides
     /// (twelve operands): the first's payload, the others the two after it.
     MeetOfPlanes = 40,
-    /// [`Real::sum`] over its terms, the last first ([`sum_operands`]).
+    /// [`crate::real::sum`] over its terms, held last first ([`SymSum`]).
     Sum = 43,
 }
 
@@ -343,7 +343,10 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             }
             (Posed::SlopeSin, _) => x[0].slope_sin_cos().0,
             (Posed::SlopeCos, _) => x[0].slope_sin_cos().1,
-            (Posed::Sum, _) => T::sum(&sum_operands(x)),
+            (Posed::Sum, _) => {
+                let terms: Vec<T> = x.iter().rev().copied().collect();
+                crate::real::sum(&terms)
+            }
         },
     })
 }
@@ -353,13 +356,6 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
 /// and the `*_of` beside it is what [`number`] reads them back with.
 fn dot_operands<X: Copy>(q: [X; 3], o: [X; 3], n: [X; 3]) -> [X; 9] {
     [q[0], q[1], q[2], o[0], o[1], o[2], n[0], n[1], n[2]]
-}
-
-/// A sum's terms turned about, either way. They are held last first, so
-/// that a chain's sums, each one term longer than the one before, share
-/// the group entries of the terms they share ([`group`]).
-fn sum_operands<X: Copy>(terms: &[X]) -> Vec<X> {
-    terms.iter().rev().copied().collect()
 }
 
 fn dot_of<X: Copy>(x: &[X]) -> ([X; 3], [X; 3], [X; 3]) {
@@ -472,6 +468,72 @@ fn group(ids: &[SymId]) -> SymId {
         payload: ids.len() as u64,
         kids,
     })
+}
+
+/// **`Sym`'s running sum**: the plain sum's expression, and `T`'s sum for
+/// the number. Read past two terms it is a reading ([`Posed::Sum`]) whose
+/// group holds the terms last first, so that the sum one term longer links
+/// the entries it shares, and neither makes nor walks them again.
+#[derive(Clone, Copy, Debug)]
+pub struct SymSum<T: Real> {
+    plain: Sym<T>,
+    number: T::Sum,
+    terms: u64,
+    /// The last term and the one before it.
+    last: [SymId; 2],
+    /// The group of every term, and the group of all but the last: an
+    /// entry holds two terms ([`held`]), so the next sum links the second.
+    /// Unrecorded for one term, whose group nothing links.
+    groups: [SymId; 2],
+}
+
+impl<T: Real> crate::real::RunningSum<Sym<T>> for SymSum<T> {
+    fn of(first: Sym<T>) -> Self {
+        Self {
+            plain: first,
+            number: T::Sum::of(first.value),
+            terms: 1,
+            last: [first.node, SymId::UNRECORDED],
+            groups: [SymId::UNRECORDED; 2],
+        }
+    }
+
+    fn and(self, term: Sym<T>) -> Self {
+        let terms = self.terms + 1;
+        let ([last, before], [all, but_last]) = (self.last, self.groups);
+        let here = match terms {
+            2 => group(&[term.node, last]),
+            3 => group(&[term.node, last, before]),
+            _ => intern(SymNode {
+                op: SymOp::Group,
+                payload: terms,
+                kids: [term.node, last, but_last],
+            }),
+        };
+        Self {
+            plain: self.plain + term,
+            number: self.number.and(term.value),
+            terms,
+            last: [term.node, last],
+            groups: [here, all],
+        }
+    }
+
+    fn read(self) -> Sym<T> {
+        if self.terms <= 2 {
+            return self.plain;
+        }
+        // What the number rests on is the plain sum's, over the same terms.
+        Sym {
+            value: self.number.read(),
+            node: intern(SymNode {
+                op: SymOp::Reading,
+                payload: Posed::Sum as u64,
+                kids: [self.plain.node, self.groups[0], SymId::UNRECORDED],
+            }),
+            ..self.plain
+        }
+    }
 }
 
 impl<T: Copy> Sym<T> {
@@ -709,17 +771,6 @@ impl<T: Real> Sym<T> {
     pub(super) fn posed_difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
         let plain = crate::real::plain_difference_dot(q, o, n);
         Self::reading(Posed::DifferenceDot, plain, &dot_operands(q, o, n))
-    }
-
-    /// [`Real::sum`]: a reading over the plain sum, and the plain sum
-    /// itself where that is what `T` answers.
-    pub(super) fn posed_sum(terms: &[Self]) -> Self {
-        let plain = crate::real::plain_sum(terms);
-        if terms.len() <= 2 {
-            plain
-        } else {
-            Self::reading(Posed::Sum, plain, &sum_operands(terms))
-        }
     }
 
     /// [`Real::harmonic_belly`]: a reading over the plain formula.
@@ -1235,11 +1286,12 @@ pub(super) mod readings {
 
     /// Two small steps taken far out, and the way back.
     pub(in crate::sym) fn sum<T: Real>(x: T, y: T) -> T {
-        T::sum(&out_and_back(x, y))
+        crate::real::sum(&out_and_back(x, y))
     }
 
     pub(in crate::sym) fn plain_sum<T: Real>(x: T, y: T) -> T {
-        crate::real::plain_sum(&out_and_back(x, y))
+        let [a, b, c, d] = out_and_back(x, y);
+        a + b + c + d
     }
 
     fn out_and_back<T: Real>(x: T, y: T) -> [T; 4] {

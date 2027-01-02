@@ -814,6 +814,37 @@ impl<T: Real, D: Tangent<T>> Neg for Dual<T, D> {
     }
 }
 
+/// A dual's running sum: `T`'s on the value, and the plain sum, whose
+/// derivative is the sum's.
+#[derive(Clone, Copy, Debug)]
+pub struct DualSum<T: Real, D> {
+    value: T::Sum,
+    plain: Dual<T, D>,
+}
+
+impl<T: KinkJacobian, D: Tangent<T>> crate::real::RunningSum<Dual<T, D>> for DualSum<T, D> {
+    fn of(first: Dual<T, D>) -> Self {
+        Self {
+            value: T::Sum::of(first.value),
+            plain: first,
+        }
+    }
+
+    fn and(self, term: Dual<T, D>) -> Self {
+        Self {
+            value: self.value.and(term.value),
+            plain: self.plain + term,
+        }
+    }
+
+    fn read(self) -> Dual<T, D> {
+        Dual {
+            value: self.value.read(),
+            ..self.plain
+        }
+    }
+}
+
 /// [`Real`] for duals over any sealed base scalar: value channel = the
 /// plain-`T` computation (bit-identical, the module-level contract),
 /// derivative channel = the chain rule in fixed, documented association
@@ -822,6 +853,8 @@ impl<T: Real, D: Tangent<T>> Neg for Dual<T, D> {
 /// poisons alongside through its arithmetic (division by a poisoned or
 /// zero denominator, multiplication by a poisoned factor).
 impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
+    type Sum = DualSum<T, D>;
+
     /// **`T`'s.** The dual's value channel is bit-identical to the
     /// plain-`T` computation of the same recipe (the module-level
     /// contract), so what a comparison here proves is exactly what one
@@ -964,14 +997,6 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self {
             value: T::difference_dot(q.map(|x| x.value), o.map(|x| x.value), n.map(|x| x.value)),
             ..plain
-        }
-    }
-
-    fn sum(terms: &[Self]) -> Self {
-        let values: Vec<T> = terms.iter().map(|x| x.value).collect();
-        Self {
-            value: T::sum(&values),
-            ..crate::real::plain_sum(terms)
         }
     }
 

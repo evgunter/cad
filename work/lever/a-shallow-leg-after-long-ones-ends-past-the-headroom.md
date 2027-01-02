@@ -4,7 +4,7 @@ kind: issue
 title: A nearly level leg until a height, drawn after long legs, can end past the headroom from its written numbers, and nothing says so
 status: open
 opened: 2027-01-02
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -42,14 +42,17 @@ Nearly level outlines folded back by turns, which that survey also draws, stay
 inside at 1e-9 out to 10 km and 1:50000. At 1.37e-12 they pass it from 1 km at
 1:10000, 2 km at 1:2000 and 10 km at every fall drawn.
 
-**Declined (the orchestrator, 2027-01-02)**, before the longer legs were
-drawn, and easy to reopen:
+**The order of work (the orchestrator, 2027-01-02).** An earlier decision not to
+refuse here is withdrawn: it rested on nothing passing at ε = 1e-9.
 
-- **Refusing where the replay at `Interval` encloses the end wider than the
-  headroom.** At the least ε the last place of a 1 km coordinate is already
-  about a twelfth of ε.
-- **Double-double arithmetic for outlines**, which refuses nothing and would
-  cure it. Not built, and its cost was not measured.
+1. **The cure**: legs and headings held more exactly in the pen alone, with its
+   cost measured.
+2. **If that is too dear or does not reach, a typed refusal**, from a bound on
+   what the legs and the turns have lost, divided by the slope.
+
+**Declined**: refusing where the replay at `Interval` encloses the end wider
+than the headroom. At the least ε the last place of a 1 km coordinate is
+already about a twelfth of ε.
 
 **What closes it**: such a corner is placed within the headroom, or the step
 says that it is not.

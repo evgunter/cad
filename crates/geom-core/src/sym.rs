@@ -6038,6 +6038,8 @@ impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F
 }
 
 impl<T: Real> Real for Sym<T> {
+    type Sum = scalar::SymSum<T>;
+
     /// **Never the same: no certificate is read by its support at the
     /// symbolic tier.** A derivation here mints fresh unknowns (a hull
     /// bound enters as [`Sym::opaque`]), so deriving again on the same
@@ -6199,10 +6201,6 @@ impl<T: Real> Real for Sym<T> {
 
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
         Self::posed_harmonic_belly(curve, o, n)
-    }
-
-    fn sum(terms: &[Self]) -> Self {
-        Self::posed_sum(terms)
     }
 
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {

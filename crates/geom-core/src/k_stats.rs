@@ -5935,8 +5935,26 @@ impl crate::sym::LaneBox for Probe {
     }
 }
 
+/// `f64`'s ([`crate::real::Compensated`]).
+#[cfg(feature = "probe")]
+impl crate::real::RunningSum<Probe> for crate::real::Compensated {
+    fn of(first: Probe) -> Self {
+        crate::real::RunningSum::<f64>::of(first.0)
+    }
+
+    fn and(self, term: Probe) -> Self {
+        crate::real::RunningSum::<f64>::and(self, term.0)
+    }
+
+    fn read(self) -> Probe {
+        Probe(crate::real::RunningSum::<f64>::read(self))
+    }
+}
+
 #[cfg(feature = "probe")]
 impl Real for Probe {
+    type Sum = crate::real::Compensated;
+
     /// **Never the same**: the recording scalar's K samples are its
     /// purpose, so no certificate is read by its support here; each is
     /// derived where it is asked, and records its margins.
@@ -6047,11 +6065,6 @@ impl Real for Probe {
             o.map(|x| x.0),
             n.map(|x| x.0),
         ))
-    }
-
-    fn sum(terms: &[Self]) -> Self {
-        let values: Vec<f64> = terms.iter().map(|x| x.0).collect();
-        Self(f64::sum(&values))
     }
 
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {

@@ -523,6 +523,60 @@ impl Neg for Interval {
         Self(-self.0)
     }
 }
+/// **`Interval`'s running sum**, held as a point and a box of what is left
+/// of it: the point moves to the middle of the next sum, and the box takes
+/// the term less that move, which is rounded at the box's own size.
+#[derive(Clone, Copy, Debug)]
+pub struct Centred {
+    /// The terms' plain sum: the answer for two terms or one, and where
+    /// `split` is `None`.
+    plain: Interval,
+    terms: usize,
+    /// The point and the box. `None` once a term has no certificate or the
+    /// point would leave the format.
+    split: Option<(f64, Interval)>,
+}
+
+impl Centred {
+    fn moved(at: f64, left: Interval, term: Interval) -> Option<(f64, Interval)> {
+        let next = at + (0.5 * term.0.lo() + 0.5 * term.0.hi());
+        if !term.is_certified() || !next.is_finite() {
+            return None;
+        }
+        let (from, to) = (Interval::from_f64(at), Interval::from_f64(next));
+        // `at − next + term`, in the two orders: the one that starts with
+        // the nearer pair loses nothing.
+        let rest = Interval::meet_readings((from - to) + term, || (term - to) + from);
+        Some((next, left + rest))
+    }
+}
+
+impl crate::real::RunningSum<Interval> for Centred {
+    fn of(first: Interval) -> Self {
+        Self {
+            plain: first,
+            terms: 1,
+            split: Self::moved(0.0, Interval::zero(), first),
+        }
+    }
+
+    fn and(self, term: Interval) -> Self {
+        Self {
+            plain: self.plain + term,
+            terms: self.terms + 1,
+            split: self
+                .split
+                .and_then(|(at, left)| Self::moved(at, left, term)),
+        }
+    }
+
+    fn read(self) -> Interval {
+        match self.split {
+            Some((at, left)) if self.terms > 2 => Interval::from_f64(at) + left,
+            _ => self.plain,
+        }
+    }
+}
 
 /// [`Real`] over enclosures: every operation returns an IEEE 1788
 /// decorated enclosure of the true image — outward-padded rather than
@@ -532,6 +586,8 @@ impl Neg for Interval {
 /// deterministic per D9 (bit-identical enclosures across platforms at
 /// pinned dependency versions).
 impl Real for Interval {
+    type Sum = Centred;
+
     fn same_value(self, other: Self) -> bool {
         self.same_enclosure(other)
     }
@@ -924,30 +980,6 @@ impl Real for Interval {
             return plain();
         }
         enclose_expansion(&e, 0.0)
-    }
-
-    /// The running sum is held as a point and a box of what is left of it:
-    /// the point moves to the middle of the next sum, and the box takes
-    /// the term less that move, which is rounded at the box's own size.
-    fn sum(terms: &[Self]) -> Self {
-        let plain = || crate::real::plain_sum(terms);
-        if terms.len() <= 2 || !terms.iter().all(|x| x.is_certified()) {
-            return plain();
-        }
-        let middle = |x: &Self| 0.5 * x.0.lo() + 0.5 * x.0.hi();
-        let (mut at, mut left) = (0.0, Self::zero());
-        for x in terms {
-            let next = at + middle(x);
-            if !next.is_finite() {
-                return plain();
-            }
-            let (from, to) = (Self::from_f64(at), Self::from_f64(next));
-            // `at − next + x`, in the two orders: the one that starts with
-            // the nearer pair loses nothing.
-            left = left + Self::meet_readings((from - to) + *x, || (*x - to) + from);
-            at = next;
-        }
-        Self::from_f64(at) + left
     }
 
     /// `m`, which encloses the rotation.

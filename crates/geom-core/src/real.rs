@@ -355,14 +355,81 @@ fn corrected_unit(v: [f64; 3]) -> [f64; 3] {
     held
 }
 
-/// **The terms added one at a time, in order**: the reading a scalar falls
-/// back to where its own ([`Real::sum`]) does not apply, and the whole of
-/// it for two terms or fewer.
+/// **A sum taken a term at a time and rounded once**, when it is read:
+/// what a position reached by many steps is, where adding them one at a
+/// time would round each at the size of wherever the steps before it had
+/// got to. A term costs the same however many came before it.
+///
+/// What [`RunningSum::read`] gives, by scalar:
+///
+/// - `f64`: within the last place of the exact sum, and a term of order
+///   `u²·Σ|partial sums|`, whatever cancels (each `+`'s remainder is
+///   kept, [`crate::exact::two_sum`]). Where a partial sum is not finite,
+///   the plain sum is the answer, its overflow or its poison.
+/// - An enclosure (`Interval`): an enclosure of every member's sum, wider
+///   than it by the rounding of the answer and of the remainders, and not
+///   by one of each partial sum.
+/// - `Dual<T>`: `T`'s on the value, beside the plain sum's derivative.
+/// - `Sym<T>`: the plain sum's expression, numbered by `T`'s.
+///
+/// One term is itself and two are their `+`. Each term is taken as given:
+/// what it was rounded by before stays.
+pub trait RunningSum<T>: Copy + Debug + Send + Sync + 'static {
+    /// The sum of `first` alone.
+    #[must_use]
+    fn of(first: T) -> Self;
+    /// This sum and `term`.
+    #[must_use]
+    fn and(self, term: T) -> Self;
+    /// The sum, rounded once.
+    #[must_use]
+    fn read(self) -> T;
+}
+
+/// `terms` summed in order ([`RunningSum`]); none is zero.
 #[must_use]
-pub fn plain_sum<T: Real>(terms: &[T]) -> T {
+pub fn sum<T: Real>(terms: &[T]) -> T {
     match terms {
         [] => T::zero(),
-        [first, rest @ ..] => rest.iter().fold(*first, |sum, &x| sum + x),
+        [first, rest @ ..] => rest
+            .iter()
+            .fold(T::Sum::of(*first), |sum, &x| sum.and(x))
+            .read(),
+    }
+}
+
+/// `f64`'s running sum: the plain one, and every `+`'s remainder added up
+/// beside it.
+#[derive(Clone, Copy, Debug)]
+pub struct Compensated {
+    plain: f64,
+    lost: f64,
+}
+
+impl RunningSum<f64> for Compensated {
+    fn of(first: f64) -> Self {
+        Self {
+            plain: first,
+            lost: 0.0,
+        }
+    }
+
+    fn and(self, term: f64) -> Self {
+        let (plain, lost) = crate::exact::two_sum(self.plain, term);
+        Self {
+            plain,
+            lost: self.lost + lost,
+        }
+    }
+
+    fn read(self) -> f64 {
+        let sum = self.plain + self.lost;
+        // Nothing lost is the plain sum, a negative zero's sign too.
+        if self.lost != 0.0 && sum.is_finite() {
+            sum
+        } else {
+            self.plain
+        }
     }
 }
 
@@ -655,6 +722,9 @@ pub trait Real:
     /// at every `impl Real` in the tree: `Exact` ⇔ a separated pair is
     /// refused `Contradicted`, `Inexact` ⇔ `Disputed`.
     const WITNESS: Witness;
+
+    /// This scalar's sum of many terms ([`RunningSum`]).
+    type Sum: RunningSum<Self>;
 
     /// **This scalar's name, as a refusal names it** — prose written to
     /// sit inside "at the … scalar" (`"interval"`, `"dual"`), and the
@@ -1111,27 +1181,6 @@ pub trait Real:
     /// so a scalar states its reading.
     #[must_use]
     fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self;
-
-    /// **The sum of `terms`, rounded once**: what a position reached by many
-    /// steps is, where adding them one at a time would round each at the
-    /// size of wherever the steps before it had got to. None is zero, one
-    /// is itself, two are their `+`.
-    ///
-    /// - `f64`: within the last place of the exact sum, and a term of order
-    ///   `u²·Σ|partial sums|`, whatever cancels (each `+`'s remainder is
-    ///   kept, [`crate::exact::two_sum`]). Where a partial sum is not
-    ///   finite, the plain sum is the answer, its overflow or its poison.
-    /// - An enclosure (`Interval`): an enclosure of every member's sum,
-    ///   wider than it by the rounding of the answer and of the
-    ///   remainders, and not by one of each partial sum.
-    /// - `Dual<T>`: `T`'s on the value, beside the plain sum's derivative.
-    /// - `Sym<T>`: the plain sum's expression, numbered by `T`'s.
-    ///
-    /// Each term is taken as given: what it was rounded by before stays.
-    /// There is no default, as for [`Real::difference_dot`]: the plain sum
-    /// ([`plain_sum`]) is what this exists to replace.
-    #[must_use]
-    fn sum(terms: &[Self]) -> Self;
 
     /// **The belly `√(A² + B²) − |D|` of a first harmonic read across a
     /// plane, posed so its digits are the belly's own**: the height
@@ -3704,6 +3753,8 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     reason = "the one home of `libm`'s trig at f64 (clippy.toml, the system libm)"
 )]
 impl Real for f64 {
+    type Sum = Compensated;
+
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
     }
@@ -3771,25 +3822,6 @@ impl Real for f64 {
         } else {
             plain_difference_dot(q, o, n)
         }
-    }
-
-    /// Every `+`'s remainder added up beside the running sum.
-    fn sum(terms: &[Self]) -> Self {
-        let plain = || plain_sum(terms);
-        let [first, rest @ ..] = terms else {
-            return plain();
-        };
-        if rest.len() < 2 {
-            return plain();
-        }
-        let (mut at, mut lost) = (*first, 0.0);
-        for &x in rest {
-            let (sum, rest) = crate::exact::two_sum(at, x);
-            at = sum;
-            lost += rest;
-        }
-        let v = at + lost;
-        if v.is_finite() { v } else { plain() }
     }
 
     /// The polar step.
@@ -4653,7 +4685,7 @@ mod tests {
 
     proptest! {
         /// **A sum keeps its own digits whatever its partial sums pass
-        /// through** ([`Real::sum`]): steps of 1e-3 to 1e3, and then back
+        /// through** ([`RunningSum`]): steps of 1e-3 to 1e3, and then back
         /// to near zero. At `f64` it is within the last place of the
         /// exact sum; over points and over boxes the enclosure holds both
         /// ends of the members' sums, and adds to their distance what the
@@ -4675,7 +4707,7 @@ mod tests {
             };
             let sum = exact(&terms).estimate();
             let ulp = |x: f64| f64::EPSILON * x.abs();
-            let got = f64::sum(&terms);
+            let got = super::sum::<f64>(&terms);
             // A second-order term in the partial sums, 4e4 at most.
             let second = 1e-26;
             prop_assert!((got - sum).abs() <= ulp(sum) + second, "{got:e} against {sum:e}");
@@ -4689,7 +4721,7 @@ mod tests {
                     ends.iter().map(|&(lo, hi)| Interval::from_bounds(lo, hi)).collect();
                 let lo = exact(&ends.iter().map(|e| e.0).collect::<Vec<_>>());
                 let hi = exact(&ends.iter().map(|e| e.1).collect::<Vec<_>>());
-                let sum = Interval::sum(&held);
+                let sum = super::sum(&held);
                 let under = |end: f64, x: &Expansion| {
                     let mut gap = x.clone();
                     gap.add(-end);
@@ -4760,14 +4792,15 @@ mod tests {
     #[test]
     fn a_sum_past_the_format_is_the_plain_sums() {
         let big = f64::MAX;
-        assert_eq!(f64::sum(&[big, big, 1.0]), f64::INFINITY);
-        assert_eq!(f64::sum(&[1.0, f64::NEG_INFINITY, 1.0]), f64::NEG_INFINITY);
-        assert!(f64::sum(&[1.0, f64::NAN, 1.0]).is_nan());
-        assert!(
-            !crate::Interval::sum(&[big, big, -big].map(crate::Interval::from_f64)).is_poison()
+        assert_eq!(super::sum::<f64>(&[big, big, 1.0]), f64::INFINITY);
+        assert_eq!(
+            super::sum::<f64>(&[1.0, f64::NEG_INFINITY, 1.0]),
+            f64::NEG_INFINITY
         );
-        assert_eq!(f64::sum(&[]).to_bits(), 0.0_f64.to_bits());
-        assert_eq!(f64::sum(&[-0.0]).to_bits(), (-0.0_f64).to_bits());
+        assert!(super::sum::<f64>(&[1.0, f64::NAN, 1.0]).is_nan());
+        assert!(!super::sum(&[big, big, -big].map(crate::Interval::from_f64)).is_poison());
+        assert_eq!(super::sum::<f64>(&[]).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(super::sum::<f64>(&[-0.0]).to_bits(), (-0.0_f64).to_bits());
     }
 
     /// One draw of the far-centred belly row
