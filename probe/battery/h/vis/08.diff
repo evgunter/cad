@@ -1,0 +1,13 @@
+diff --git a/crates/editor-core/tests/m10_4_stackup_interval.rs b/crates/editor-core/tests/m10_4_stackup_interval.rs
+index ce9ac681ee2..e1337e0f1fe 100644
+--- a/crates/editor-core/tests/m10_4_stackup_interval.rs
++++ b/crates/editor-core/tests/m10_4_stackup_interval.rs
+@@ -398,7 +398,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
+ /// **The slab with a measured thickness**: a unit square extruded by
+ /// `depth`, measured cap to cap — a magnitude-slot parameter whose
+ /// sensitivity is exactly 1.
+-fn slab(half: f64) -> (ProfileDoc, VarId) {
++pub(crate) fn slab(half: f64) -> (ProfileDoc, VarId) {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: name("depth"),

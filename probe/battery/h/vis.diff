@@ -1,0 +1,243 @@
+diff --git a/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs b/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
+index 0c464ef0f69..f3b23cf3931 100644
+--- a/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
++++ b/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
+@@ -29,7 +29,7 @@ use geom_core::{SymRules, Tol};
+ 
+ /// How the rectangle is spelled.
+ #[derive(Clone, Copy, Debug)]
+-enum Form {
++pub(crate) enum Form {
+     /// The pen, turning by `turn/4`.
+     PenTurns,
+     /// The pen, turning by `π/2` written in radians.
+@@ -39,7 +39,7 @@ enum Form {
+ }
+ 
+ /// The width `w = 1 ± half`, depth and height 1, and its profile node.
+-fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: VarName::from_static("w"),
+diff --git a/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs b/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
+index ddab57cedcb..23ecf11cb23 100644
+--- a/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
++++ b/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
+@@ -83,7 +83,7 @@ fn named(name: &'static str) -> Formula {
+ 
+ /// The slab, its far top corner at `x = v` where `two` names a second
+ /// variable and at `x = w` otherwise.
+-fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
+     let mut r = Recorder::new();
+     // The quotient hop's boxes sit inside the band, so `v − w` reads
+     // Zero over the whole box with nothing to prove it.
+diff --git a/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs b/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs
+index 31ae554631d..6d85f692aa7 100644
+--- a/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs
++++ b/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs
+@@ -47,7 +47,7 @@ fn turned(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
+ /// separation alone, which is thirteen half-widths wide: no leaf certifies.
+ #[test]
+ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
+-    let half = (Tol::witness().eps() * 1e-3).sqrt();
++    let half: f64 = std::env::var("ZZ_W").ok().and_then(|v| v.parse().ok()).unwrap_or((Tol::witness().eps() * 1e-3).sqrt());
+     let mut r = Recorder::new();
+     let radius = VarName::from_static("radius");
+     r.push(DocEdit::DeclareVar {
+@@ -106,13 +106,14 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
+ 
+     let analyzed = analyzed_box(&r.doc, &AnalysisPolicy::default());
+     let config = DriveConfig {
+-        max_leaves: 4,
++        max_leaves: 1, max_depth: 0,
+         ..DriveConfig::default()
+     };
+     let stop = editor_core::Stop::default();
+     let verdict =
+         drive(&r.doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
+     let receipt = verdict.receipt();
++    println!("ROD {half} c{} r{} {:?}", receipt.certified, receipt.refused, verdict.refused().first().map(|l| format!("{:?}", l.reason)));
+     let refused = verdict.refused().first().map(|l| &l.reason);
+     assert_eq!(
+         (receipt.certified, receipt.refused),
+diff --git a/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs b/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
+index 335528cec9e..3d056be0be7 100644
+--- a/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
++++ b/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
+@@ -44,7 +44,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
+ }
+ 
+ /// Two blocks united, holding no contact record.
+-fn united(r: &mut Recorder) -> RecipeNodeId {
++pub(crate) fn united(r: &mut Recorder) -> RecipeNodeId {
+     let a = block(r, 0.0);
+     let b = block(r, 0.004);
+     let b = r.against(a, b, &geom_core::RigidMotion::identity());
+@@ -83,7 +83,7 @@ fn touching(r: &mut Recorder) -> RecipeNodeId {
+ /// The gathered copies of `member`, `theta` uniform over `±half` about 0, and
+ /// `takers` unions each of the gather alone. Returns the document, the
+ /// gather and the takers.
+-fn gathered(
++pub(crate) fn gathered(
+     member: fn(&mut Recorder) -> RecipeNodeId,
+     half: f64,
+     takers: usize,
+diff --git a/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs b/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
+index 57e589f2a7b..1aa0aeba5d1 100644
+--- a/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
++++ b/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
+@@ -23,7 +23,7 @@ use geom_core::Tol;
+ 
+ /// The slab of depth `1 ± half`, under a one-member union where
+ /// `taken`.
+-fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
++pub(crate) fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: VarName::from_static("depth"),
+diff --git a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs
+index 8e60e5da828..8995657775b 100644
+--- a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs
++++ b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs
+@@ -23,7 +23,7 @@ use editor_core::{
+ use geom_core::Tol;
+ 
+ /// The cut, and the pocket under it where `roof` is given.
+-fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
++pub(crate) fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
+     let doc = ProfileDoc::empty_derived("boxfinish-m20-pruning", Tol::witness());
+     let (doc, _) = step(
+         doc,
+diff --git a/crates/editor-core/tests/docm9_range.rs b/crates/editor-core/tests/docm9_range.rs
+index 3fb17a048fd..9c74ea90310 100644
+--- a/crates/editor-core/tests/docm9_range.rs
++++ b/crates/editor-core/tests/docm9_range.rs
+@@ -176,7 +176,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
+ 
+ /// A slab with a SECOND, annotated parameter that the query is not
+ /// about — the document the one-field contract has to pin.
+-fn two_param_slab() -> ProfileDoc {
++pub(crate) fn two_param_slab() -> ProfileDoc {
+     let mut r = Recorder::new();
+     declare(&mut r, "depth", 1.0);
+     r.push(DocEdit::DeclareVar {
+diff --git a/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs b/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
+index 92e5dca8b15..cb2e127cb9b 100644
+--- a/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
++++ b/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
+@@ -142,7 +142,7 @@ fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
+ }
+ 
+ /// A gap measure: the document after it and the measure.
+-fn gap_node(doc: &ProfileDoc, outer: &SitedRef, inner: &SitedRef) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn gap_node(doc: &ProfileDoc, outer: &SitedRef, inner: &SitedRef) -> (ProfileDoc, RecipeNodeId) {
+     crate::fixture::measure_node(
+         doc,
+         MeasurePrimitive::Gap { outer: 0, inner: 1 },
+@@ -186,7 +186,7 @@ fn wall(bore: bool, r: f64) -> impl Fn(V) -> f64 {
+ /// **A pin and a bore, posed off the axes, the radius `r` toleranced**,
+ /// and the cube's edge crossing the wall at a slant: the document, the
+ /// wall, the edge and its foot vertex.
+-fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRef) {
++pub(crate) fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRef) {
+     let doc = ProfileDoc::empty_derived("gap-round-wall", Tol::witness());
+     let (doc, _) = step(
+         doc,
+@@ -222,7 +222,7 @@ fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRe
+ /// Where the cube's edge stands for each wall: across the pin, passing
+ /// within the radius of its axis, and across the bore's hollow with its
+ /// ends in the plate.
+-fn corner(bore: bool) -> V {
++pub(crate) fn corner(bore: bool) -> V {
+     let mid = add(AT, turned([0.0, 0.0, 1.0]), 1.0);
+     if bore {
+         [mid[0] + 0.2, mid[1] - 0.1, mid[2] - 0.5]
+diff --git a/crates/editor-core/tests/m10_3_driver_interval.rs b/crates/editor-core/tests/m10_3_driver_interval.rs
+index 37dbe09725f..c2efe691b2a 100644
+--- a/crates/editor-core/tests/m10_3_driver_interval.rs
++++ b/crates/editor-core/tests/m10_3_driver_interval.rs
+@@ -192,7 +192,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
+ /// profile geometry, reachable only through the lift's guided second
+ /// pass, and the depth feeds a magnitude slot. Before this unit the
+ /// first of those reached the interval lane as a constant.
+-fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
++pub(crate) fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: name("hole_r"),
+diff --git a/crates/editor-core/tests/m10_4_stackup_interval.rs b/crates/editor-core/tests/m10_4_stackup_interval.rs
+index ce9ac681ee2..e1337e0f1fe 100644
+--- a/crates/editor-core/tests/m10_4_stackup_interval.rs
++++ b/crates/editor-core/tests/m10_4_stackup_interval.rs
+@@ -398,7 +398,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
+ /// **The slab with a measured thickness**: a unit square extruded by
+ /// `depth`, measured cap to cap — a magnitude-slot parameter whose
+ /// sensitivity is exactly 1.
+-fn slab(half: f64) -> (ProfileDoc, VarId) {
++pub(crate) fn slab(half: f64) -> (ProfileDoc, VarId) {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: name("depth"),
+diff --git a/crates/editor-core/tests/m10_5_r1_probes_interval.rs b/crates/editor-core/tests/m10_5_r1_probes_interval.rs
+index ba5939e30d6..559126195de 100644
+--- a/crates/editor-core/tests/m10_5_r1_probes_interval.rs
++++ b/crates/editor-core/tests/m10_5_r1_probes_interval.rs
+@@ -952,7 +952,7 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
+ /// parameter: nominal 0.5 of clearance to each wall and to the floor.
+ /// The macroscopic question is "does the slider keep ≥ c to the
+ /// channel across the placement tolerance?"
+-fn channel_and_slider(place_half: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
++pub(crate) fn channel_and_slider(place_half: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+     let mut r = Recorder::new();
+     declare_with(&mut r, "place", 0.0, place_half);
+     let channel = extruded(
+diff --git a/crates/editor-core/tests/m10_6_ci_rows_interval.rs b/crates/editor-core/tests/m10_6_ci_rows_interval.rs
+index 8d97e43f3c1..f6f02d5812a 100644
+--- a/crates/editor-core/tests/m10_6_ci_rows_interval.rs
++++ b/crates/editor-core/tests/m10_6_ci_rows_interval.rs
+@@ -217,7 +217,7 @@ fn registry() -> Vec<Entry> {
+ /// Authored here rather than imported from `demos/tour`, which is a
+ /// detached workspace the kernel must not depend on: the SHAPE is the
+ /// worked example's and the numbers are stop 2's.
+-fn distributed_plate() -> ProfileDoc {
++pub(crate) fn distributed_plate() -> ProfileDoc {
+     const SPACING: f64 = 3.1e-3;
+     const RADIUS: f64 = 1.25e-3;
+     let spread = half();
+diff --git a/crates/editor-core/tests/m10_6_r1_probes_interval.rs b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
+index b28e3f97d5e..ed3b4df8c02 100644
+--- a/crates/editor-core/tests/m10_6_r1_probes_interval.rs
++++ b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
+@@ -430,7 +430,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
+ /// A plate whose web is `distance(wall 0, wall 2) = 2`, placed by a
+ /// uniform parameter, with an assertion `web ≥ bound`. No
+ /// clearance anywhere.
+-fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
++pub(crate) fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
+     web_across(
+         &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)],
+         bound,
+@@ -735,7 +735,7 @@ fn report_key_tells_two_budgets_apart() {
+ // ------------------------------------------ 5. row 1's three reds
+ 
+ /// The unit's neck with the bound / the pairing / the box as arguments.
+-fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
+     neck_related(bound, wall_b, law, AssertionRelation::AtLeast)
+ }
+ 
+diff --git a/crates/editor-core/tests/read_door_cost_interval.rs b/crates/editor-core/tests/read_door_cost_interval.rs
+index d6c5bfbb3a7..6627fac831b 100644
+--- a/crates/editor-core/tests/read_door_cost_interval.rs
++++ b/crates/editor-core/tests/read_door_cost_interval.rs
+@@ -20,7 +20,7 @@ use geom_core::Tol;
+ 
+ /// A 2×2 plate with a round hole, extruded: the hole's radius, the
+ /// extrude's depth and the hole's centre `x`, each `± half`.
+-fn three_parameter_plate(half: f64) -> ProfileDoc {
++pub(crate) fn three_parameter_plate(half: f64) -> ProfileDoc {
+     let mut doc = ProfileDoc::empty_derived("three-parameter-plate", Tol::witness());
+     for (n, v) in [("hole_r", 0.25), ("depth", 0.5), ("hole_x", 1.0)] {
+         doc = step(

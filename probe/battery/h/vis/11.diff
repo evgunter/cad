@@ -1,0 +1,22 @@
+diff --git a/crates/editor-core/tests/m10_6_r1_probes_interval.rs b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
+index b28e3f97d5e..ed3b4df8c02 100644
+--- a/crates/editor-core/tests/m10_6_r1_probes_interval.rs
++++ b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
+@@ -430,7 +430,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
+ /// A plate whose web is `distance(wall 0, wall 2) = 2`, placed by a
+ /// uniform parameter, with an assertion `web ≥ bound`. No
+ /// clearance anywhere.
+-fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
++pub(crate) fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
+     web_across(
+         &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)],
+         bound,
+@@ -735,7 +735,7 @@ fn report_key_tells_two_budgets_apart() {
+ // ------------------------------------------ 5. row 1's three reds
+ 
+ /// The unit's neck with the bound / the pairing / the box as arguments.
+-fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
+     neck_related(bound, wall_b, law, AssertionRelation::AtLeast)
+ }
+ 

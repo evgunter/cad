@@ -1,0 +1,5 @@
+loft_width
+loft_height
+loft_placed
+loft_other
+loft_other_union

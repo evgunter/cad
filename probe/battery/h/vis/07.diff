@@ -1,0 +1,13 @@
+diff --git a/crates/editor-core/tests/m10_3_driver_interval.rs b/crates/editor-core/tests/m10_3_driver_interval.rs
+index 37dbe09725f..c2efe691b2a 100644
+--- a/crates/editor-core/tests/m10_3_driver_interval.rs
++++ b/crates/editor-core/tests/m10_3_driver_interval.rs
+@@ -192,7 +192,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
+ /// profile geometry, reachable only through the lift's guided second
+ /// pass, and the depth feeds a magnitude slot. Before this unit the
+ /// first of those reached the interval lane as a constant.
+-fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
++pub(crate) fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: name("hole_r"),

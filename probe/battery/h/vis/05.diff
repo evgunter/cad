@@ -1,0 +1,13 @@
+diff --git a/crates/editor-core/tests/docm9_range.rs b/crates/editor-core/tests/docm9_range.rs
+index 3fb17a048fd..9c74ea90310 100644
+--- a/crates/editor-core/tests/docm9_range.rs
++++ b/crates/editor-core/tests/docm9_range.rs
+@@ -176,7 +176,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
+ 
+ /// A slab with a SECOND, annotated parameter that the query is not
+ /// about — the document the one-field contract has to pin.
+-fn two_param_slab() -> ProfileDoc {
++pub(crate) fn two_param_slab() -> ProfileDoc {
+     let mut r = Recorder::new();
+     declare(&mut r, "depth", 1.0);
+     r.push(DocEdit::DeclareVar {

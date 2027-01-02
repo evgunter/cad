@@ -1,0 +1,54 @@
+disc on disc, spin sub
+disc on disc, spin int
+disc on disc, spin uni
+disc on disc wide, spin sub
+disc on disc wide, spin int
+disc on disc wide, spin uni
+ball-sqtube off seam, height sub
+ball-sqtube off seam, height int
+ball-sqtube off seam, height uni
+ball-sqtube off seam, bore sub
+ball-sqtube off seam, bore int
+ball-sqtube off seam, bore uni
+ball-rod off seam, height sub
+ball-rod off seam, height int
+ball-rod off seam, height uni
+ball-sqtube mid, height sub
+ball-sqtube mid, height int
+ball-sqtube mid, height uni
+ball-sqtube mid, bore sub
+ball-sqtube mid, bore int
+ball-sqtube mid, bore uni
+ball-sqtube high, height sub
+ball-sqtube high, height int
+ball-sqtube high, height uni
+ball-sqtube high, bore sub
+ball-sqtube high, bore int
+ball-sqtube high, bore uni
+ball-rod off-centre, height sub
+ball-rod off-centre, height int
+ball-rod off-centre, height uni
+rod-rod crossing, radius sub
+rod-rod crossing, radius int
+rod-rod crossing, radius uni
+rod-rod crossing, height sub
+rod-rod crossing, height int
+rod-rod crossing, height uni
+box-rod through, radius sub
+box-rod through, radius int
+box-rod through, radius uni
+box-ball sunk, height sub
+box-ball sunk, height int
+box-ball sunk, height uni
+box-cone, height sub
+box-cone, height int
+box-cone, height uni
+rod-rod parallel, offset sub
+rod-rod parallel, offset int
+rod-rod parallel, offset uni
+plate-sqtube about its axis 30, slide sub
+plate-sqtube about its axis 30, slide int
+plate-sqtube about its axis 30, slide uni
+plate-sqtube tilted 30, slide sub
+plate-sqtube tilted 30, slide int
+plate-sqtube tilted 30, slide uni

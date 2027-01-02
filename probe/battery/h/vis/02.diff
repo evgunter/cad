@@ -1,0 +1,29 @@
+diff --git a/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs b/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs
+index 31ae554631d..6d85f692aa7 100644
+--- a/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs
++++ b/crates/editor-core/tests/a_flared_rod_certifies_over_a_box_on_its_radius.rs
+@@ -47,7 +47,7 @@ fn turned(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
+ /// separation alone, which is thirteen half-widths wide: no leaf certifies.
+ #[test]
+ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
+-    let half = (Tol::witness().eps() * 1e-3).sqrt();
++    let half: f64 = std::env::var("ZZ_W").ok().and_then(|v| v.parse().ok()).unwrap_or((Tol::witness().eps() * 1e-3).sqrt());
+     let mut r = Recorder::new();
+     let radius = VarName::from_static("radius");
+     r.push(DocEdit::DeclareVar {
+@@ -106,13 +106,14 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
+ 
+     let analyzed = analyzed_box(&r.doc, &AnalysisPolicy::default());
+     let config = DriveConfig {
+-        max_leaves: 4,
++        max_leaves: 1, max_depth: 0,
+         ..DriveConfig::default()
+     };
+     let stop = editor_core::Stop::default();
+     let verdict =
+         drive(&r.doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
+     let receipt = verdict.receipt();
++    println!("ROD {half} c{} r{} {:?}", receipt.certified, receipt.refused, verdict.refused().first().map(|l| format!("{:?}", l.reason)));
+     let refused = verdict.refused().first().map(|l| &l.reason);
+     assert_eq!(
+         (receipt.certified, receipt.refused),

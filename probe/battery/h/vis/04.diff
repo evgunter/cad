@@ -1,0 +1,13 @@
+diff --git a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs
+index 8e60e5da828..8995657775b 100644
+--- a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs
++++ b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_nowhere.rs
+@@ -23,7 +23,7 @@ use editor_core::{
+ use geom_core::Tol;
+ 
+ /// The cut, and the pocket under it where `roof` is given.
+-fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
++pub(crate) fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
+     let doc = ProfileDoc::empty_derived("boxfinish-m20-pruning", Tol::witness());
+     let (doc, _) = step(
+         doc,
