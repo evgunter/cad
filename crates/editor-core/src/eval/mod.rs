@@ -308,10 +308,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
         let doc = self.parts.documents().remove(doc_ref)?;
-        Some(match crate::persist::canonical_bytes(&doc, tol) {
-            Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
-                HeldVersion::Version(bytes)
-            }
+        Some(match crate::persist::Version::of(&doc, tol) {
+            Ok(version) if version.pin() == doc_ref.pin => HeldVersion::Version(version),
             Ok(_) | Err(_) => HeldVersion::OffPin,
         })
     }
@@ -6395,8 +6393,8 @@ impl PriorSeat {
 /// ([`Evaluation::held_version`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeldVersion {
-    /// The version's canonical bytes, which hash to its pin.
-    Version(Vec<u8>),
+    /// The version, of that pin.
+    Version(crate::persist::Version),
     /// A document read for the pin whose canonical bytes do not hash to
     /// it, or that does not serialize: no version of that pin.
     OffPin,
