@@ -71,10 +71,10 @@ fn cylinders(swept: &ScrewSwept<f64>) -> Vec<Option<(f64, bool)>> {
 /// *Red where* the one cylinder that the joined faces go on is the bar's, and
 /// the edges between the crest and its flanks are described again on it.
 ///
-/// `None` at a tolerance of 1e-7 and looser, where it refuses: the flanks are
-/// fits, and each is off its screw by more than such a tolerance beside the
-/// crest, so whether the bar meets it is undecided, or by which side an edge
-/// of it leaves the bar
+/// `None` where it refuses, as it may at a tolerance of 1e-7 and looser: the
+/// flanks are fits, and each is off its screw by more than such a tolerance
+/// beside the crest, so whether the bar meets it is undecided, or where its edge
+/// does, or by which side that edge leaves the bar
 /// (`work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`).
 fn shanked(
     what: &str,
@@ -99,11 +99,14 @@ fn joined_alike(
             return Some(made(what, join));
         }
         match join() {
+            Ok(BooleanResult::Body(body)) => Some(body),
             Err(
                 BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. },
             ) if matches!(
                 asked.decision(),
-                BooleanDecision::ScrewStand | BooleanDecision::PierceCurvature
+                BooleanDecision::ScrewStand
+                    | BooleanDecision::PierceCurvature
+                    | BooleanDecision::CurveMeeting
             ) =>
             {
                 None
@@ -446,28 +449,21 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
 }
 
 /// **A thread's volume is known to what its walls are**, however long it is:
-/// to a share of the tolerance over its area, which does not grow with its
-/// turns; and its area is its walls', the crest's and the root's in closed
-/// form. The bracket holds the thread that was written, and not only the one
-/// whose walls are fitted.
+/// its bracket is as wide as the edges beside its crest and its root are charged
+/// for, by length, and it holds the thread that was written, and not only the
+/// one whose walls are fitted. Its area is its walls', the crest's and the
+/// root's in closed form.
 ///
-/// *Red where* the edges beside the crest and the root are charged nothing for
-/// how far their helix is from the wall's stored column.
+/// *Red where* those edges are charged nothing for how far their helix is from
+/// the wall's stored column.
 #[test]
 fn a_threads_volume_is_known_to_what_its_walls_are() {
     let pose = Pose::upright();
     let thread = m6(0.1 * P);
-    let width = |turns: f64| {
+    for turns in [0.6, 3.0, 12.0] {
         let swept = wound(&pose, &thread, P, turns);
-        let measured = topo::mass_properties(
-            &swept.body,
-            tol(),
-            topo::test_support::pinned_resolution(tol()),
-        )
-        .unwrap()
-        .met()
-        .expect("the resolution is met")
-        .enclosure();
+        let what = format!("{turns} turns");
+        let measured = super::sections_swept_along_a_screw::finest(&what, &swept);
         let want = turns * M6.within(R);
         let (lo, hi) = measured.volume.expect("a volume").pair();
         assert!(
@@ -485,13 +481,7 @@ fn a_threads_volume_is_known_to_what_its_walls_are() {
             "{turns}: {area:e} for {:e}",
             walls + ends
         );
-        let share = (hi - lo) / (tol().eps() * area);
-        println!("{turns} turns: {share} of a tolerance over the area");
-        share
-    };
-    for turns in [0.6, 3.0, 12.0] {
-        let share = width(turns);
-        assert!(share <= 0.5, "{turns}: {share}");
+        super::sections_swept_along_a_screw::as_wide_as_charged(&what, &swept, &measured);
     }
 }
 
@@ -636,6 +626,37 @@ fn a_face_clear_of_the_thread_stands_at_any_height() {
             let bored = made(&what, || topo::subtract(&thread, &bore, tol()));
             let want = whole - bar_volume(radius, turns * P - h);
             holds_walls(&what, &bored, want, 2);
+        }
+    }
+}
+
+/// **How near a face is to be asked**: as far from the vertex as a plane in the
+/// band crosses the edge, which climbs one in nineteen. A washer whose hole
+/// clears the crest by half of that is asked and refuses, and one that clears it
+/// by three times that is not, and builds.
+///
+/// *Red where* the band is not read over the edge's climb.
+#[test]
+fn a_washer_is_asked_as_far_out_as_the_edge_could_cross_it() {
+    let (pose, turns, eps) = (Pose::upright(), 2.0, tol().eps());
+    let thread = pose.thread((0.1 * P, 1.0), (0.0, turns * P));
+    let h = (1.0 + ScrewSeam::FIRST_CUT) * P + 3.0 * eps;
+    let reach = 10.5 * eps * (TAU * R).hypot(P) / P;
+    for (clears, asked) in [(0.5, true), (3.0, false)] {
+        let (from, hole) = (h - 0.4e-3, R + clears * reach);
+        let what = format!("a hole {clears} reaches wider");
+        let washer = made(&what, || {
+            let hole = pose.bar(hole, (from - P, h + P));
+            topo::subtract(&pose.plate((from, h)), &hole, tol())
+        })
+        .body;
+        match topo::union(&thread, &washer, tol()) {
+            Ok(BooleanResult::Body(both)) if !asked => {
+                let ring = 1.0e-4 * 0.4e-3 - bar_volume(hole, 0.4e-3);
+                holds_walls(&what, &both, turns * M6.within(R) + ring, 2);
+            }
+            Err(why) if asked => assert!(of_a_vertex(&why), "{what}: {why}"),
+            other => panic!("{what}: {other:?}"),
         }
     }
 }

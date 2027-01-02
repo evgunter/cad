@@ -1207,7 +1207,8 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
     else {
         return Ok(false);
     };
-    // The farthest along the edge that a plane in the band crosses it.
+    // How far along the edge, by its tangent at the vertex, a plane in the band
+    // crosses it.
     let crossing = band.escalate() / rise;
     if !comes_within((y, face), (p - through.1 * off, through.1), crossing) {
         return Ok(true);
@@ -2370,6 +2371,15 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Some(SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace) => {
             let mut hit = false;
             for (end, clear) in [(u, pu), (v, pv)].into_iter().zip(clear) {
+                // What is read here is whether the end is within the tolerance
+                // of a point of the face. A clear face has no such point: the
+                // end's foot on the plane is farther from the region than the
+                // whole band over the edge's climb, which is at most one, so
+                // than the tolerance, and the end is no nearer to a point of the
+                // plane than its foot is. That the plane passes within the
+                // tolerance is so, and is nothing to the face. Nor is a
+                // crossing lost with the read: `cross` found the edge's own,
+                // and the trim placed it, before the ends were asked.
                 if clear {
                     continue;
                 }

@@ -552,12 +552,12 @@ cannot say otherwise: one end is no nearer to the axis than the other by more
 than the rounding of a section and an axis turned in their sketch, which no
 tolerance decides. Two such sides in one line, one after the other, are both
 fits. So is a side whose numbers hold more than that rounding, from an outline
-moved far off and back, an axis spun by many turns in radians, or a half turn
-typed to twelve digits; an exact turn, or a datum for the axis, draws the
-cylinder. Two turns of it meet only if its section, read flat, meets itself. Its volume
-follows from its section, and where it meets a plane, a cylinder or a
-cone on its own axis is known in advance. What is proved of one turn is
-proved of all.
+moved by its own size or more and back near the sketch's origin, an axis spun
+by many turns in radians, or a half turn typed to twelve digits; an exact
+turn, or a datum for the axis, draws the cylinder. Two turns of it meet only
+if its section, read flat, meets itself. Its volume follows from its section,
+and where it meets a plane, a cylinder or a cone on its own axis is known in
+advance. What is proved of one turn is proved of all.
 
 **A thread is built as real geometry. Whether one can also be written
 without its geometry is open**, because many threads in one part or one
