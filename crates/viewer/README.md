@@ -268,9 +268,8 @@ face** make a profile with nothing in it. While a profile on a face is
 selected and no tool is open, a click on an edge of that face adds the
 loop the edge is on: the face's outline, or the hole through the edge. The
 editor says so while the profile is empty, and the status line says which
-loop was added. So
-an elbow on the end of a pipe is the outer rim, the bore's rim and
-**Revolve…**, with no number typed.
+loop was added. So an elbow on the end of a pipe is the outer rim, the
+bore's rim and **Revolve…**, with no number typed.
 
 - The profile holds the loop as the face has it, so it follows the body.
   The loops may be clicked in any order. The far end of what is swept from
@@ -286,8 +285,7 @@ an elbow on the end of a pipe is the outer rim, the bore's rim and
   a face or a profile's outline. To select an edge of the face itself,
   deselect the profile first.
 - An edge of the face that picks out no one loop of it writes nothing, and
-  says why. One is a rim whose two halves have one name, on a face that is
-  cut in two between them.
+  says why. One is a rim that a cut left in pieces on two faces.
 - A loop with a side on a curve that no profile step draws is added as any
   other is, and the profile's badge says which curve it cannot draw.
 - The profile editor previews the loops that steps draw, and beside them

@@ -392,18 +392,19 @@ fn tied_rims(ev: &Evaluation<f64>, on: RecipeNodeId, end: &StableName) -> [Stabl
     })
 }
 
-/// **A tie whose places are in two loops picks out neither**: a pipe's end
-/// slotted across where its halves meet, so that each half of a rim bounds a
-/// face of its own. The edge is on the face all the same, and is none of
-/// another face's.
+/// **An edge in pieces on two faces picks out no loop of either**: a pipe's
+/// end slotted across where the halves of its rims meet, so that the two
+/// halves that had the bore's one name bound a face each. The edge is on both
+/// faces all the same, and on no other.
 #[test]
-fn a_tie_over_two_faces_picks_out_no_loop() {
+fn a_tied_edge_cut_onto_two_faces_picks_out_no_loop() {
     let part = turned(true);
     let end = &part.ends[0];
     let (doc, first) = draw(&part.doc, part.node, end, part.held(end, true)).unwrap();
     let (doc, pipe) = raised(doc, first, 0.5);
     let ev = run(&doc);
-    let [rim, _] = tied_rims(&ev, pipe, &far_end(&ev, pipe));
+    let far = far_end(&ev, pipe);
+    let [_, bore] = tied_rims(&ev, pipe, &far);
     // A slot across the far end, on the plane where the halves meet.
     let across = slot((0.0, -0.5), (4.0, 0.5));
     let (doc, tool) = extruded(doc, vec![across.into()], len(0.2));
@@ -414,33 +415,27 @@ fn a_tie_over_two_faces_picks_out_no_loop() {
     };
     let (doc, parted) = insert(doc, parted);
     let ev = run(&doc);
-    let faces = planar(&ev, parted);
-    let has = |face: &StableName| (loops(&ev, parted, face).iter()).any(|(_, r)| r.contains(&rim));
-    let (on, off): (Vec<_>, Vec<_>) = faces.iter().partition(|face| has(face));
-    let ([half, _], [elsewhere, ..]) = (on.as_slice(), off.as_slice()) else {
-        panic!("a half of the rim on each of two faces: {on:?}, {off:?}")
-    };
-    let (doc, empty) = draw(&doc, parted, half, Vec::new()).unwrap();
-    let (doc, other) = draw(&doc, parted, elsewhere, Vec::new()).unwrap();
-    let ev = run(&doc);
-    let at = |profile| at_edge((&doc, &ev), profile, (parted, &rim));
-    let refused = at(empty).unwrap_err();
-    assert!(matches!(refused, LoopAtEdgeError::Tied(_)), "{refused:?}");
-    assert!(refused.is_on_the_face());
-    assert_eq!(at(other).unwrap(), LoopAtEdge::NotOnTheFace);
-
-    // A hole written by it refuses as any reference to one of a tie does.
-    let (doc, written) = draw(&doc, parted, half, vec![hole(parted, &rim)]).unwrap();
-    let ev = run(&doc);
-    match ev.node_error(written).map(|error| &error.kind) {
-        Some(NodeErrorKind::SelectResolve { error, .. }) => {
-            assert!(
-                matches!(**error, ResolveError::Ambiguous { .. }),
-                "{error:?}"
-            );
+    let mut halves = 0;
+    for face in planar(&ev, parted) {
+        let (doc, empty) = draw(&doc, parted, &face, Vec::new()).unwrap();
+        let at = at_edge((&doc, &run(&doc)), empty, (parted, &bore));
+        if face.path[0] != far.path[0] {
+            assert_eq!(at.unwrap(), LoopAtEdge::NotOnTheFace, "{face:?}");
+            continue;
         }
-        other => panic!("no one hole: {other:?}"),
+        halves += 1;
+        let why = at.unwrap_err();
+        assert!(why.is_on_the_face(), "{why:?}");
+        let partly =
+            matches!(&why, LoopAtEdgeError::NoOneLoop(w) if **w == FaceLoopFault::PartlyOff);
+        assert!(partly, "{why:?}");
+        let (doc, written) = draw(&doc, parted, &face, vec![hole(parted, &bore)]).unwrap();
+        assert_eq!(
+            refused(&doc, written),
+            (0, FaceLoopKind::Hole, FaceLoopFault::PartlyOff)
+        );
     }
+    assert_eq!(halves, 2, "the end is in two");
 }
 
 /// A path that runs 1 straight and then a quarter turn of radius 3.

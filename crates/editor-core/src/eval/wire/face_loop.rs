@@ -79,8 +79,7 @@ pub(super) fn face_loops<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let refuse = refused(li, of);
             let at = match drawn.loop_of(doc, env, (li, of))? {
                 Ok(at) => at,
-                Err(NoLoop::Fault(fault)) => return Err(refuse(fault)),
-                Err(NoLoop::Tied(tied)) => return Err(tied),
+                Err(fault) => return Err(refuse(fault)),
             };
             let step = (program.ids.get(li).and_then(|ids| ids.first()))
                 .copied()
@@ -123,11 +122,10 @@ pub(in crate::eval) fn loop_at_edge<T: topo::AtRestPolicy + crate::mate::SolveSc
     };
     let (of, at) = match on.hole_by(&left) {
         Ok(at) => (FaceLoop::Hole { edge }, at),
-        Err(NoLoop::Fault(FaceLoopFault::OnTheOutline)) => {
+        Err(FaceLoopFault::OnTheOutline) => {
             (FaceLoop::Outline, outline_of(on.framed.body(), on.face))
         }
-        Err(NoLoop::Fault(fault)) => return Err(LoopAtEdgeError::NoOneLoop(Box::new(fault))),
-        Err(NoLoop::Tied(tied)) => return Err(LoopAtEdgeError::Tied(Box::new(tied))),
+        Err(fault) => return Err(LoopAtEdgeError::NoOneLoop(Box::new(fault))),
     };
     let held = (program.loops.iter().enumerate()).find(|(li, lp)| {
         lp.of_face()
@@ -222,16 +220,6 @@ struct LeftBy {
     named: Option<BTreeSet<EdgeKey>>,
     /// Whether some of the edge has no record, so that `left` is not all.
     unfollowed: bool,
-    /// The refusal of the name as one edge, where it is a tie.
-    tied: Option<NodeErrorKind>,
-}
-
-/// Why an edge picks out no one hole.
-enum NoLoop {
-    Fault(FaceLoopFault),
-    /// Its name is a tie whose places are not all in one loop: the
-    /// selection's own refusal.
-    Tied(NodeErrorKind),
 }
 
 impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
@@ -293,31 +281,23 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
         doc: &crate::doc::Doc<ProfileProgram>,
         env: &VarEnv<T>,
         (li, of): (usize, &FaceLoop),
-    ) -> Result<Result<LoopKey, NoLoop>, NodeErrorKind> {
+    ) -> Result<Result<LoopKey, FaceLoopFault>, NodeErrorKind> {
         let edge = match of {
             FaceLoop::Outline => return Ok(Ok(outline_of(self.framed.body(), self.face))),
             FaceLoop::Hole { edge } => *edge,
         };
         let left = self.left_of(doc, (OperandSlot::HoleEdge(li), edge), env)?;
-        Ok(left
-            .map_err(NoLoop::Fault)
-            .and_then(|left| self.hole_by(&left)))
+        Ok(left.and_then(|left| self.hole_by(&left)))
     }
 
     /// The hole that `by`, all that is left of an edge, lies in. **Each place
     /// of a tie is some of the edge**, so a tie whose places are all in one
     /// hole picks it out: which hole is asked, and not which edge.
-    fn hole_by(&self, by: &LeftBy) -> Result<LoopKey, NoLoop> {
+    fn hole_by(&self, by: &LeftBy) -> Result<LoopKey, FaceLoopFault> {
         if by.unfollowed {
-            return Err(NoLoop::Fault(FaceLoopFault::Unfollowed));
+            return Err(FaceLoopFault::Unfollowed);
         }
-        let found = hole_of(self.framed.body(), self.face, &by.left);
-        found.map_err(|fault| match (&fault, &by.tied) {
-            (FaceLoopFault::SeveralLoops { .. } | FaceLoopFault::PartlyOff, Some(tied)) => {
-                NoLoop::Tied(tied.clone())
-            }
-            _ => NoLoop::Fault(fault),
-        })
+        hole_of(self.framed.body(), self.face, &by.left)
     }
 
     /// Whether the edge that `by` is read of is an edge of the face: one
@@ -352,20 +332,17 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
         let [name] = select.names.as_slice() else {
             unreachable!("a singleton selection holds one name (`Select::fault`)")
         };
-        let as_one = || {
+        let Some(left) = self.table.all_left_of(name) else {
             let refuse = |error| NodeErrorKind::SelectResolve {
                 slot,
                 var: edge,
                 reference: 0,
                 error,
             };
-            ladder::resolve_key::<EdgeKey, _>(name, doc, self.read, &self.table, refuse)
-        };
-        let Some(left) = self.table.all_left_of(name) else {
-            return match as_one() {
-                Err(gone) => Err(gone),
-                Ok(_) => unreachable!("a name that resolves has a row"),
-            };
+            let gone = ladder::resolve_key::<EdgeKey, _>(name, doc, self.read, &self.table, refuse);
+            return Err(gone
+                .err()
+                .unwrap_or_else(|| unreachable!("a name that resolves has a row")));
         };
         let here = |edges: &[names::EntityRef]| -> BTreeSet<EdgeKey> {
             (edges.iter().filter(|e| e.body == self.at))
@@ -379,7 +356,6 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> DrawnOnFace<T> {
                 elsewhere: left.edges.iter().any(|e| e.body != self.at),
             },
             unfollowed: left.unfollowed,
-            tied: (left.named.len() > 1).then(as_one).and_then(Result::err),
         }))
     }
 }

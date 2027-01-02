@@ -84,10 +84,6 @@ pub enum LoopAtEdgeError {
     Lower(Box<crate::EditError>),
     /// The face or the edge does not read against the evaluation.
     Read(Box<crate::NodeErrorKind>),
-    /// The edge is on the face, and its name is on another edge too, which
-    /// is in another loop or off the face: the refusal of the name as one
-    /// edge (`names/README.md`, N5).
-    Tied(Box<crate::NodeErrorKind>),
     /// The edge is on the face, and picks out no one loop of it.
     NoOneLoop(Box<FaceLoopFault>),
 }
@@ -97,7 +93,7 @@ impl LoopAtEdgeError {
     #[must_use]
     pub fn is_on_the_face(&self) -> bool {
         match self {
-            Self::Tied(_) | Self::NoOneLoop(_) => true,
+            Self::NoOneLoop(_) => true,
             Self::Lower(_) | Self::Read(_) => false,
         }
     }
@@ -107,7 +103,7 @@ impl crate::Say for LoopAtEdgeError {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Lower(error) => crate::say!(f, Said(&**error, by)),
-            Self::Read(error) | Self::Tied(error) => crate::say!(f, Said(&**error, by)),
+            Self::Read(error) => crate::say!(f, Said(&**error, by)),
             Self::NoOneLoop(fault) => crate::say!(f, Said(&**fault, by)),
         }
     }
@@ -293,14 +289,12 @@ impl crate::Say for FaceLoopFault {
             Self::SeveralLoops { loops } => {
                 write!(
                     f,
-                    "the edge was cut, and what is left of it lies in {loops} loops of the face"
+                    "the edge is in pieces, and they lie in {loops} loops of the face"
                 )?;
                 "name an edge that is in the one hole you mean"
             }
             Self::PartlyOff => {
-                f.write_str(
-                    "the edge was cut, and part of what is left of it is no longer on the face",
-                )?;
+                f.write_str("the edge is in pieces, and not all of them are on the face")?;
                 "name an edge that is in the one hole you mean"
             }
             Self::Unfollowed => {

@@ -506,72 +506,65 @@ fn the_far_end_of_an_elbow_lends_its_rims_too() {
 }
 
 /// **An edge of the face that picks out no one loop is refused, and not
-/// selected**: a pipe's end slotted in two where the halves of its rims meet,
-/// so that one name is on both of the faces left. The same name on a face
-/// that the profile is not drawn on is no click of the gesture.
+/// selected**: a side of a plate's top, picked before a trench across the top
+/// left it in pieces on two faces. On a face that has none of it, it is no
+/// click of the gesture.
 #[test]
 fn an_edge_of_no_one_loop_is_refused_and_says_why() {
     let tol = Tol::witness();
-    let (mut session, _, end) = turned_pipe(tol);
-    let first = of_both_rims(&mut session, end);
-    let long = SessionOp::AddExtrude {
-        profile: first,
-        distance: len(LONG),
+    let (session, plate) = plate(tol);
+    let doc = session.committed_doc();
+    let sides = rims(&session, &cap(doc, plate, CapEnd::End)).remove(0);
+    let (doc, whole) = common::placed_read(doc, Operand::from(plate), tol);
+    let across = LoopProgram::Rectangle {
+        centre: [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ],
+        width: len(0.01),
+        height: len(0.1),
     };
-    let pipe = session_insert(&mut session, long);
-    let doc = session.committed_doc().clone();
-    let (doc, whole) = common::placed_read(&doc, Operand::output(pipe, 0), tol);
-    // Across the far end, on the plane where the halves meet.
-    let slot = LoopProgram::Rectangle {
-        centre: [Formula::zero(Dimension::Length), len(-LONG)],
-        width: len(0.1),
-        height: len(LONG),
-    };
-    let (doc, tool) = raised(&doc, vec![slot], 0.002, tol);
-    let (doc, tool) = common::placed_at(&doc, tool, [0.0, 0.0, -0.001], tol);
-    let cut = Node::Subtract {
-        from: whole.into(),
+    let (doc, tool) = raised(&doc, vec![across], 0.02, tol);
+    let (doc, tool) = common::placed_at(&doc, tool, [0.0, 0.0, 0.005], tol);
+    let trench = Node::Subtract {
+        from: whole,
         tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(tool))]),
     };
-    let (doc, cut) = inserted(&doc, cut, tol);
+    let (doc, cut) = inserted(&doc, trench, tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     stands(&session, cut);
 
-    // A face left of an end, an edge of it that is also another's, and a
-    // face that has no edge of the name.
     let ev = session.evaluation().expect("landed");
-    let faces: Vec<_> = (all_faces(ev, cut).into_iter())
+    let faces = all_faces(ev, cut).into_iter();
+    let (tops, rest): (Vec<_>, Vec<_>) = faces
+        .filter(|face| face_carrier_kind(ev, cut, face) == Ok(SurfaceKind::Plane))
         .map(|name| picked_face(cut, name))
+        .partition(|face| matches!(face.name.path[0], RoleSeg::Cap(CapEnd::End, _)));
+    assert_eq!(tops.len(), 2, "the top is in two: {tops:?}");
+    let left: Vec<_> = (tops.iter().flat_map(|top| rims(&session, top).concat()))
+        .map(|edge| edge.name)
         .collect();
-    let edges: Vec<_> = faces.iter().map(|f| rims(&session, f).concat()).collect();
-    let has = |at: usize, edge: &EdgeSelection| edges[at].iter().any(|e| e.name == edge.name);
-    let flat = |at: &usize| face_carrier_kind(ev, cut, &faces[*at].name) == Ok(SurfaceKind::Plane);
-    let (of, edge) = (0..faces.len())
-        .filter(flat)
-        .find_map(|at| {
-            let shared = |edge: &&EdgeSelection| {
-                (0..faces.len())
-                    .filter(flat)
-                    .any(|other| other != at && has(other, edge))
-                    && edges[at].iter().filter(|e| e.name == edge.name).count() == 1
-            };
-            edges[at].iter().find(shared).map(|edge| (at, edge.clone()))
-        })
-        .expect("one name over two faces");
-    let off = (0..faces.len())
-        .find(|&at| !has(at, &edge))
-        .expect("a face without it");
-    let (of, off) = (faces[of].clone(), faces[off].clone());
-    let profile = drawn_on(&mut session, of);
-    assert!(session.takes_loop_at(profile, &edge));
-    let why = refused(&mut session, take(profile, &edge));
-    assert!(
-        matches!(why, FaceLoopRefused::Unread(LoopAtEdgeError::Tied(_))),
-        "{why:?}"
-    );
-    let elsewhere = drawn_on(&mut session, off);
-    assert!(!session.takes_loop_at(elsewhere, &edge));
+    let mut cut_side = sides.into_iter().filter(|side| !left.contains(&side.name));
+    let side = EdgeSelection {
+        node: cut,
+        ..cut_side.next().expect("the trench cuts two sides")
+    };
+    for top in tops {
+        let profile = drawn_on(&mut session, top);
+        assert!(session.takes_loop_at(profile, &side));
+        match refused(&mut session, take(profile, &side)) {
+            FaceLoopRefused::Unread(LoopAtEdgeError::NoOneLoop(why)) => {
+                assert_eq!(*why, FaceLoopFault::PartlyOff);
+            }
+            why => panic!("{why:?}"),
+        }
+    }
+    let under = (rest.into_iter())
+        .find(|face| matches!(face.name.path[0], RoleSeg::Cap(CapEnd::Start, _)))
+        .expect("the underside");
+    let elsewhere = drawn_on(&mut session, under);
+    assert!(!session.takes_loop_at(elsewhere, &side));
 }
 
 /// **A block drawn before a face's loop is never taken for it**: a run that
