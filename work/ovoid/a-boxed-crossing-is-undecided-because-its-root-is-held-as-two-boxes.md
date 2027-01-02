@@ -4,7 +4,7 @@ kind: issue
 title: A crossing of two curves in one plane is undecided over any box wider than about the tolerance
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P2
 cost: H
 ---
 
@@ -96,6 +96,11 @@ known where they meet. By reading, and not tried: the root there should be the f
 own, on both spans, and not be read again as two boxes.
 
 ## What it costs
+
+**No corner waits on it since PR 11943**, which is why it is P2: a corner whose carriers refuse is
+read again from its spans. The half ellipse on walls that turn, below, certifies in one leaf over ±1e-3 and
+over ±0.1. The two arcs that share a corner certify in one over ±1e-3 and in 8 over ±0.1. What is left is a pair that does
+cross, which is refused either way. The figures below were taken before that PR.
 
 **At a corner between an ellipse arc and a wall whose direction moves, the driver's leaves.**
 Measured on PRs 11866 and 11796 together, with the choice of form's log mended
