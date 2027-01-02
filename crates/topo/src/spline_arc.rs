@@ -270,14 +270,14 @@ mod tests {
         (p.x, p.y)
     }
 
-    /// **An arc whose net refuses is read as nothing**: no point placed off
-    /// it, no crossing counted, no height it is shown short of. A weight of
-    /// the least positive `f64` is one a curve may hold, and half of it is
-    /// zero, so no piece inside the span has a net. Red where a refused net
-    /// reads as an empty one, which misses every ray and is short of every
-    /// height.
+    /// **A piece whose net refuses decides nothing**: its ball has no
+    /// reach, its crossing is unsettled, and its arc is shown short of no
+    /// height. A curve may hold the least positive `f64` as a weight, and
+    /// half of it is zero, so a piece that ends at its span's middle has no
+    /// net. Red where a refused net reads as an empty one, which misses every
+    /// ray and is short of every height.
     #[test]
-    fn an_arc_whose_pieces_have_no_net_is_not_read() {
+    fn a_piece_with_no_net_decides_nothing() {
         let least = f64::from_bits(1);
         let curve = geom::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -285,13 +285,14 @@ mod tests {
             vec![least; 2],
         )
         .unwrap();
-        let arc = SplineArc::new(&Arc::new(curve), (0.25, 0.75)).unwrap();
-        assert!(arc.net(&arc.roots[0]).is_none(), "the premise");
+        let arc = SplineArc::new(&Arc::new(curve), (0.0, 0.5)).unwrap();
+        let piece = arc.roots[0];
+        assert!(arc.net(&piece).is_none(), "the premise");
         let band = Band::linear(Tol::witness()).unwrap();
         let q = Point3::new(0.5, 5.0, Z);
-        assert!(arc.contact(q, ROWS, band).is_err());
+        assert!(arc.ball(&piece).reach.is_nan());
         let (d, side) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(-1.0, 0.0, 0.0));
-        assert_eq!(arc.crossings(q, d, side, band), None);
+        assert_eq!(arc.cross(&piece, Ray { q, d, side }, band), None);
         assert!(!arc.short_of_as(ROWS.clear(), q, d, band));
     }
 
