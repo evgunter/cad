@@ -2,9 +2,11 @@
 id: a-level-edge-that-ends-on-a-walls-seam-refuses-its-sense-at-import
 kind: issue
 title: An imported level edge that ends on a closed spline wall's seam refuses its sense
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
+cost: C
+closed: 2027-01-02
 ---
 
 ## What
@@ -34,6 +36,9 @@ start. On a loop, the edge's other end says which of the two it is.
 A level edge ends there wherever the Boolean cuts a round spline wall across its
 seam, since it puts a vertex on the seam.
 
-## Done when
+## Closed
 
-The file imports.
+The file imports, with its counts and its volume
+(`a_level_edge_that_ends_on_a_seam_reads_back`). The cause was as read: the edge runs
+with the curve built for it, so an edge that ends where a closed one starts ends at
+the high end of its domain, and `spline_end_param` is told which end it reads.
