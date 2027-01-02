@@ -1,0 +1,111 @@
+name: allfeat trial
+on:
+  push:
+    branches: [vigil/allfeat-trial]
+permissions:
+  contents: read
+env:
+  NEXTEST_VERSION: "0.9.140"
+  MATURIN_VERSION: "1.14.1"
+  TY_VERSION: "0.0.39"
+jobs:
+  all-features:
+    # The suite with every workspace feature on at once: the probe-gated
+    # suites, the test-only meters and payload features, which no other
+    # row executes together. Default eps, the ci profile's set (the slow
+    # set is left to the rows above). Two things are held out, each
+    # with the open row that owns it:
+    # - viewer, whose `app` feature needs the GPU stack the viewer job
+    #   installs and runs;
+    # - topo's `per-op-postcondition` scalpel, under which mfkrh leaves
+    #   an orphan surface across 21 sweep rows
+    #   (work/topo/mfkrh-leaves-an-orphan-surface-under-the-per-op-scalpel.md;
+    #   the row that brings the scalpel back is
+    #   work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md).
+    name: suite under --all-features (default eps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      HELD_OUT_FEATURES: topo/per-op-postcondition
+      # As in ci.yml's test job: integration tests and four unit-test
+      # harnesses build at opt-level 0 (the wrapper says which and why).
+      RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
+      RUST_MIN_STACK: "8388608"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      # No rust-cache: a warm build saves about 5 of 32 minutes here, and a
+      # whole --all-features target would compete for the repo's cache
+      # quota with the PR gate's.
+      - name: read the nextest pin from ci.yml
+        id: nextest
+        run: echo "version=$(scripts/ci-pin.py NEXTEST_VERSION)" >> "$GITHUB_OUTPUT"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ steps.nextest.outputs.version }}
+      - name: every workspace feature but the held-out ones
+        id: features
+        run: |
+          set -o pipefail
+          features=$(cargo metadata --no-deps --format-version 1 | python3 -c '
+          import json, os, sys
+          held = set(os.environ["HELD_OUT_FEATURES"].split())
+          pkgs = {p["name"]: p["features"] for p in json.load(sys.stdin)["packages"]}
+          def reaches(pkg, feat, seen):
+              # Every pkg/feature this one turns on, through workspace forwards.
+              if (pkg, feat) in seen or feat not in pkgs.get(pkg, {}):
+                  return
+              seen.add((pkg, feat))
+              for e in pkgs[pkg][feat]:
+                  if e.startswith("dep:"):
+                      continue
+                  dep, _, f = e.replace("?/", "/").partition("/")
+                  if f:
+                      reaches(dep, f, seen)
+                  else:
+                      reaches(pkg, dep, seen)
+          missing = {h for h in held if h.partition("/")[2] not in pkgs.get(h.partition("/")[0], {})}
+          if missing:
+              sys.exit(f"held-out features that no member declares: {sorted(missing)}")
+          out = []
+          for pkg, feats in pkgs.items():
+              if pkg == "viewer":
+                  continue
+              for f in sorted(feats):
+                  seen = set()
+                  reaches(pkg, f, seen)
+                  if f != "default" and not {a + "/" + b for a, b in seen} & held:
+                      out.append(pkg + "/" + f)
+          print(",".join(out))
+          ')
+          echo "features: $features"
+          echo "list=$features" >> "$GITHUB_OUTPUT"
+      - name: both builds, and the suite twice on each
+        env:
+          FEATURES: ${{ steps.features.outputs.list }}
+        run: |
+          sed -n 's/^model name[[:space:]]*: /TRIAL cpu /p' /proc/cpuinfo | head -1
+          for v in off now; do
+            if [ "$v" = off ]; then export CARGO_PROFILE_DEV_LTO=off CARGO_PROFILE_TEST_LTO=off; else unset CARGO_PROFILE_DEV_LTO CARGO_PROFILE_TEST_LTO; fi
+            sudo swapoff /capped-build.swap 2>/dev/null || true; sudo rm -f /capped-build.swap
+            rm -rf target; t=$SECONDS
+            scripts/capped-build.sh 20G 12G cargo test --workspace --exclude viewer --features "$FEATURES" --no-run --message-format json-render-diagnostics > "$RUNNER_TEMP/build.json" 2> "$RUNNER_TEMP/err" || { tail -30 "$RUNNER_TEMP/err"; exit 1; }
+            echo "TRIAL build $v $((SECONDS-t)) s, $(grep 'its peak' "$RUNNER_TEMP/err"), target $(du -sm target | cut -f1) MB"
+            for n in 1 2; do
+              cargo nextest run --profile ci --workspace --exclude viewer --features "$FEATURES" --no-fail-fast > "$RUNNER_TEMP/run" 2>&1 || true
+              echo "TRIAL suite $v $n $(grep Summary "$RUNNER_TEMP/run" | tr -s ' ')"
+              sed -n '/Summary/,$p' "$RUNNER_TEMP/run" | grep -E '^ *(FAIL|TIMEOUT|SIG)' | sed -E 's/\[[^]]*\]//;s/\([^)]*\)//' | sort -u | sed "s/^/TRIAL red $v $n /"
+              grep -c 'Compiling' "$RUNNER_TEMP/run" | sed "s/^/TRIAL recompiled $v $n /"
+            done
+          done
