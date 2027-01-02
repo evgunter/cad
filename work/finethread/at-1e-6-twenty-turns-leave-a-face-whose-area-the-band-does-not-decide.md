@@ -2,10 +2,11 @@
 id: at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide
 kind: issue
 title: At 1e-6 a thread of twenty turns leaves a face whose area the band does not decide, so all four twenty-turns quarters are red since PR 11577
-status: open
+status: parked
 opened: 2026-12-28
 priority: P2
 cost: E
+blocked_on: [12428]
 ---
 
 

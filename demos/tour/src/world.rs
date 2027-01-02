@@ -6,9 +6,9 @@
 //! - [`place_in_world`]: the copy in the world where it stands
 //!   ([`stand`]: the identity bundle, no mate and the constant `0` on
 //!   every freedom), so it follows every variable its body reads;
-//! - [`in_world_by`]: the copy in the world moved by values on the
+//! - [`set_in_world`]: the copy in the world moved by values on the
 //!   world's axes, as written;
-//! - [`against`]: the copy placed into another body's space by values
+//! - [`seat`] and [`against`]: the copy placed into another body's space by values
 //!   on that space's axes — how a construction combined with another
 //!   joins its space;
 //! - [`on_axis`]: a revolve's copy mated by its own axis to a frame's
@@ -18,19 +18,19 @@
 //! whole bundle.
 //!
 //! **Reading a document back**: [`evaluated`] runs it, and [`body_of`]
-//! is the one body a node made, where it stands in its space
-//! ([`held_of`] keeps the finished body).
+//! is the one body a node made, where it stands in its space, as the
+//! evaluation finished it.
 //!
 //! **The product** is what a document says it is about, and the scene
 //! says it: one copy in the world ([`product_in_world`], and
 //! [`with_product`] for a document already finished), or a `⊔` of
-//! several ([`set_product`]). Nothing is its product until the scene
-//! sets it.
+//! several ([`product_of`], and [`set_product`] for a document already
+//! finished). Nothing is its product until the scene sets it.
 //!
 //! **Two kinds of helper write to a document.** One that takes a
 //! [`Recording`] adds to it, and answers the refusal of an edit for the
-//! scene to pass up: [`prism`], [`seat`], [`on_axis`] and
-//! [`product_in_world`]. One that takes a [`Doc`] answers a new one, and
+//! scene to pass up: [`prism`], [`seat`], [`set_in_world`], [`on_axis`],
+//! [`product_in_world`] and [`product_of`]. One that takes a [`Doc`] answers a new one, and
 //! panics on a refusal, in the refusal's own words.
 //!
 //! A body placed against another joins the space that one is in. A
@@ -45,7 +45,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
 /// What a placement left: the document and the placement it minted.
 pub struct Placed {
@@ -86,21 +86,6 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> D
     apply(&doc, &set, tol)
         .unwrap_or_else(|err| panic!("the product is set: {err}"))
         .doc
-}
-
-/// **The product said anew** as `bodies` ([`set_product`]): the `⊔` the
-/// product read before is deleted first ([`without_product`]), so the product
-/// is set anew rather than beside it.
-///
-/// # Panics
-///
-/// If `bodies` is empty or an edit refuses.
-pub fn replace_product(
-    doc: &Doc<ProfileProgram>,
-    bodies: &[Operand],
-    tol: Tol,
-) -> Doc<ProfileProgram> {
-    set_product(&without_product(doc, tol), bodies, tol)
 }
 
 /// **The document without the `⊔` that its product reads**: that node is
@@ -189,6 +174,27 @@ pub fn seat(
     Ok(Seated { copy, space })
 }
 
+/// **`body` set in the world**: a copy of it moved by `values` on the
+/// world's axes as written, each freedom no value names written `0`.
+/// The spins are a chain of turns about the world's `x`, `y` and `z`
+/// through the copy's origin, and the slides carry it from there.
+/// Answers the placement, whose output is the copy.
+///
+/// # Errors
+///
+/// The insert door's refusal.
+pub fn set_in_world(
+    rec: &mut Recording<'_, ProfileProgram>,
+    body: impl Into<Operand>,
+    values: Vec<(Coord<Operand>, Formula)>,
+) -> Result<RecipeNodeId, EditError> {
+    rec.insert(Node::place(
+        BodyRead::plain(body.into()),
+        world(),
+        Answer::unmated(values).bundle(),
+    ))
+}
+
 /// **One copy of `body` in the world, where the body stands
 /// ([`stand`]), set as the document's product.**
 ///
@@ -209,6 +215,29 @@ pub fn product_in_world(
     ))?;
     rec.apply(DocEdit::SetProduct {
         product: Some(Operand::Node(copy)),
+    })?;
+    Ok(())
+}
+
+/// **`copies`, placed already, set side by side as the document's
+/// product**: a `⊔` of them in the order given.
+///
+/// # Errors
+///
+/// The edit that refuses.
+pub fn product_of(
+    rec: &mut Recording<'_, ProfileProgram>,
+    copies: impl IntoIterator<Item = RecipeNodeId>,
+) -> Result<(), EditError> {
+    let members = copies
+        .into_iter()
+        .map(|copy| BodyRead::plain(Operand::Node(copy)))
+        .collect();
+    let all = rec.insert(Node::Assemble {
+        members: pncad::document::Bodies::spelled(members),
+    })?;
+    rec.apply(DocEdit::SetProduct {
+        product: Some(Operand::Node(all)),
     })?;
     Ok(())
 }
@@ -240,25 +269,8 @@ pub fn place_in_world(doc: &Doc<ProfileProgram>, body: impl Into<Operand>, tol: 
     written(doc, body.into(), world(), stand(), tol)
 }
 
-/// One copy of `body` in the world placed by `values` on the world's
-/// axes as written — the spins a chain of turns about the world's `x`,
-/// `y` and `z` through the copy's origin, the slides where they carry
-/// it — each freedom no value names written `0`.
-///
-/// # Panics
-///
-/// If an edit refuses.
-pub fn in_world_by(
-    doc: &Doc<ProfileProgram>,
-    body: impl Into<Operand>,
-    values: Vec<(Coord<Operand>, Formula)>,
-    tol: Tol,
-) -> Placed {
-    written(doc, body.into(), world(), Answer::unmated(values), tol)
-}
-
 /// A copy of `body` placed into `target`'s space by `values` on that
-/// space's axes, as written ([`in_world_by`]'s rule). The placement's
+/// space's axes, as written ([`set_in_world`]'s rule). The placement's
 /// output is the copy, in `target`'s space.
 ///
 /// # Panics
@@ -415,34 +427,22 @@ pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
 }
 
 /// **The one body that `node` made**, where it stands in its space
-/// ([`in_its_space`]), as the evaluation holds it.
+/// ([`in_its_space`]), as the evaluation finished it.
 ///
 /// # Panics
 ///
 /// If the node refused, naming its refusal, or made anything but one body.
-pub fn held_of<S: crate::scalar::Scalar>(
-    ev: &Evaluation<S>,
-    node: RecipeNodeId,
-    tol: Tol,
-) -> std::sync::Arc<pncad::topo::AtRestBody<S>> {
-    let value = ev
-        .value(node)
-        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
-    match value.payload.one_body() {
-        Some(Some(body)) => in_its_space(body, tol),
-        _ => panic!("expected one body, got {:?}", value.payload),
-    }
-}
-
-/// [`held_of`]'s body, a copy of its own.
-///
-/// # Panics
-///
-/// As [`held_of`].
 pub fn body_of<S: crate::scalar::Scalar>(
     ev: &Evaluation<S>,
     node: RecipeNodeId,
     tol: Tol,
-) -> Body<S> {
-    Body::clone(&held_of(ev, node, tol))
+) -> AtRestBody<S> {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
+    let body = match value.payload.one_body() {
+        Some(Some(body)) => in_its_space(body, tol),
+        _ => panic!("expected one body, got {:?}", value.payload),
+    };
+    std::sync::Arc::unwrap_or_clone(body)
 }

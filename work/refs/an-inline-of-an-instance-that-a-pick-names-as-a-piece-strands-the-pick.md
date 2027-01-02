@@ -2,7 +2,9 @@
 id: an-inline-of-an-instance-that-a-pick-names-as-a-piece-strands-the-pick
 kind: issue
 title: an inline of an instance that is a piece of an assembly leaves every pick of that piece naming nothing
-status: open
+status: closed
+closed: 2027-01-02
+pr: 11500
 opened: 2026-12-25
 priority: P2
 ---
@@ -24,6 +26,12 @@ of `refactor.rs` that handles a pick. Not run on main.
 **Wanted:** each pick whose `of` holds the read of what goes is defined over
 the read of what takes its place, as the member is.
 
-**A split does the same** (2026-12-29, run on main and on PR 11250's branch).
-Of a kept `⊔(x, y)`, `x` goes into the part: the split returns `Ok`, and a pick
-whose path starts at `x` then names no piece at step 1. The cure is the same.
+A split does the same, and has a row of its own:
+`work/refs/a-split-strands-a-pick-whose-path-starts-at-what-it-cuts.md`.
+
+## Closed
+
+Fixed for an inline by `MovedReads`
+(`crates/editor-core/src/refactor/moved_reads.rs`): a step of a pick's path that
+names the instance's copy is a read of it, and is written again as the member
+is. Test: `a_pick_whose_path_passes_through_the_instance_is_kept`.

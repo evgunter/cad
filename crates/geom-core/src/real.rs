@@ -1649,10 +1649,14 @@ pub trait Real:
     ///
     /// Declared, never defaulted: a scalar that records structure must
     /// not record it as zero, since a rule and its integral are two reals
-    /// ([`crate::Sym`] answers an opaque value). A dual's tangent is the
-    /// rule's own, a zero here: it certifies nothing
-    /// ([`Real::Carries`]).
-    fn left_out(self) -> Self;
+    /// ([`crate::Sym`] answers an opaque value).
+    ///
+    /// `rests` names every number that the remainder moves with, and the
+    /// most that it moves by for each ([`crate::RestsOn`]). A dual over an
+    /// enclosure encloses the remainder's rate by it, and one over a value
+    /// scalar carries the rule's own rate, a zero here. A scalar with no
+    /// tangent does not ask.
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self;
 
     /// **The sine of a twelfth of a turn**, exactly `1/2`. Defaults to
     /// the literal. A scalar that records structure keeps the sine of
@@ -2901,7 +2905,7 @@ pub mod bounds_allowlist {
     //! `geom_brep::ssi::certify`'s `partner_before_image_miss`, the one
     //! order in which that refusal and an analytic partner's limbs are
     //! read, rides at the same bound: it reads no bracket, and the bound
-    //! is `incidence_limbs`'s, which it calls on the partner.
+    //! is `analytic_limbs`'s, which it calls on the partner.
     //!
     //! **2026-11-12 (under the M7-8 / C2 precedent; retroactive Ev review)
     //! — `geom_brep::edge_nurbs`'s `curved_nurbs_limbs`**, the lane's
@@ -4076,7 +4080,7 @@ impl Real for f64 {
         libm::sincos(self)
     }
 
-    fn left_out(self) -> Self {
+    fn left_out(self, _: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
         self * 0.0
     }
 

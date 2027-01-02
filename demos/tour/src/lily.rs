@@ -274,7 +274,7 @@ pub fn stem_tubes<S: Scalar>(tol: Tol) -> StemTubes<S> {
 /// interiors are disjoint, so the union's volume is the parts' sum.
 fn glued<S: Scalar>(what: &str, a: &AtRestBody<S>, b: &AtRestBody<S>, tol: Tol) -> BooleanBody<S> {
     let parts = volume(a, tol) + volume(b, tol);
-    expect_seamed(what, check(try_union(a, b, tol), parts, tol), parts)
+    expect_seamed(what, check(try_union(a, b, tol), parts), parts)
 }
 
 /// `first`, and its copies a third and two thirds of a turn round the

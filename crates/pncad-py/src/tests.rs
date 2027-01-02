@@ -374,6 +374,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Mc => "McRefusal",
             ErrorClass::Range => "RangeRefusal",
             ErrorClass::StepHandle => "StepHandleError",
+            ErrorClass::Tolerance => "ToleranceError",
         }
     }
     for class in [
@@ -416,6 +417,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Mc,
         ErrorClass::Range,
         ErrorClass::StepHandle,
+        ErrorClass::Tolerance,
     ] {
         assert_eq!(class.class_name(), expected(class));
     }
@@ -5938,7 +5940,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 36,
+        literals: 37,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
             holds: "the 37 class names, against a SECOND exhaustive match, so a new \

@@ -45,7 +45,7 @@ A first solid, an 80 × 40 × 8 mm plate, validated and measured:
 ```
 use pncad::prelude::*;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let mm = |v: f64| (v * MM).meters();
 let rect: ClosedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
@@ -66,15 +66,17 @@ assert!((props.volume - 2.56e-5).abs() < 1e-18);
 (`MM`, `CM`, `M`, `IN`, `DEG`, `RAD`) are there to keep your own units
 visible: `25.0 * MM` builds a `Length`, and `.meters()` unwraps it.
 
-**`Tol::witness()` commits the run's tolerance ε**, the distance within
-which two things are one. There is one ε per run, and it never changes
-after. The witness `tol` holds no value and costs nothing. A function
+**`Tol::try_witness()` commits the run's tolerance ε**, the distance
+within which two things are one. There is one ε per run, and it never
+changes after. The witness `tol` holds no value and costs nothing. A function
 takes it when its answer depends on ε, so one that does not, like
 `validate_closed`, is telling you that its answer is exact.
 
 Set ε with `CAD_TOLERANCE_EPS`, or with `Tolerance::init` before the
-first witness. `pncad::tolerance` reports what a run committed to, and
-where that came from.
+first witness. Where the variable holds a tolerance the kernel refuses,
+`try_witness` returns an error that names the least one it admits, and
+the run stops: it is never given another. `pncad::tolerance` reports what
+a run committed to, and where that came from.
 
 ### 1.3 Python: build, and a first model
 
@@ -178,7 +180,7 @@ algebra is `docs/PATHS-DESIGN.md`.
 ```
 use pncad::prelude::*;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // The algebra: open at a point, walk the legs, close at the seam.
 let mm = |v: f64| (v * MM).meters();
 let outline: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
@@ -188,7 +190,7 @@ let outline: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(Start, tol)?
     .into();
 assert_eq!(outline.vertices().len(), 4);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 `line_to(Start)` closes the loop. A corner that is tangent by accident,
@@ -199,7 +201,7 @@ A round is constructed, and never a flag:
 ```
 use pncad::prelude::*;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let mm = |v: f64| (v * MM).meters();
 let rounded: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(40.0), mm(0.0)), tol)?  // sharp corner here, arriving east
@@ -212,7 +214,7 @@ let rounded: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
 // Five vertices: two sharp corners, and the arc's two tangent points
 // where the fourth corner used to be.
 assert_eq!(rounded.vertices().len(), 5);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 **The rounded corner is never written.** You give the ray that leaves
@@ -307,7 +309,7 @@ tangent follows from those.
 ```
 use pncad::prelude::*;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // Enter on the R = 5 circle at its east point, travelling
 // counterclockwise; round where that circle meets the line y = 3.
 let blended: ConstructedLoop<f64> = Open
@@ -325,7 +327,7 @@ let blended: ConstructedLoop<f64> = Open
 // The entry, the trim point on the circle, the arc's far tangent
 // point, and the straight side's end.
 assert_eq!(blended.vertices().len(), 4);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 The circle meets `y = 3` at `(±4, 3)`. The arrival passes `(0, 3)`
@@ -355,7 +357,7 @@ which is the corner that is rounded:
 ```
 use pncad::prelude::*;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let swept: ConstructedLoop<f64> = start(p2(0.0, 0.0))
     .line_to(p2(2.0, 0.0), tol)?
     .tangent()
@@ -367,7 +369,7 @@ let swept: ConstructedLoop<f64> = start(p2(0.0, 0.0))
 // The two ends of the first edge, the fillet's two ends, and (0, 1.5).
 // (3, 1) is on the arc, and is no vertex.
 assert_eq!(swept.vertices().len(), 5);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ```python
@@ -726,10 +728,10 @@ a profile into a body:
 ```
 use pncad::prelude::*;
 
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness()?;
     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
         .line_to(p2(x.1, y.0), tol)?
         .line_to(p2(x.1, y.1), tol)?
@@ -771,10 +773,10 @@ finds, not only the first.
 
 ```
 use pncad::prelude::*;
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
@@ -816,10 +818,10 @@ gathers the same solids without those records, so validating its body at
 
 ```
 use pncad::prelude::*;
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
@@ -844,10 +846,10 @@ It reads a finished body, which is what every operation returns:
 
 ```
 use pncad::prelude::*;
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
@@ -943,10 +945,10 @@ of display, and ε is part of the model.
 
 ```
 use pncad::prelude::*;
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
@@ -980,10 +982,10 @@ Two independent computations of one quantity, compared:
 ```
 use pncad::prelude::*;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
@@ -1031,10 +1033,10 @@ STEP (AP214) for exchange, and STL for the mesh:
 ```
 use pncad::prelude::*;
 use pncad::step_import::StepImport;
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
-#     let tol = Tol::witness();
+#     let tol = Tol::try_witness()?;
 #     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
@@ -2028,7 +2030,7 @@ A profile's geometry is part of the recipe: its coordinates are
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // Author a plate with a round hole. Both the outline and the hole
 // are programs; every coordinate is an expression.
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
@@ -2090,7 +2092,7 @@ an index:
 ```
 use pncad::prelude::*;
 use pncad::document::straight;
-# let tol = Tol::witness();
+# let tol = Tol::try_witness()?;
 # let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 # let outline = LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)]).expect("corners");
 # let hole = LoopProgram::Circle { centre: [len(1.0), len(1.0)], radius: len(0.25) };
@@ -2153,7 +2155,7 @@ identifier.
 use pncad::prelude::*;
 use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis, straight};
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let lit = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 // ONE expression, shared: BOTH holes' radius reads `hole_r`.
 let hole = |cx: f64, cy: f64| LoopProgram::Circle {
@@ -2318,7 +2320,7 @@ use pncad::prelude::*;
 use pncad::analysis::{AnalysisPolicy, MeasureUnavailable, analyzed_box, box_mass, tail_mass};
 use pncad::document::{Distribution, FreeValue};
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let mut doc = Doc::<ProfileProgram>::empty_derived("guide-distributions", tol);
 
 let declare = |doc: &Doc<ProfileProgram>, name: &'static str, value: FreeVar| {

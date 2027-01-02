@@ -80,7 +80,7 @@ use pncad::topo::Body;
 use pncad::trace::{Chain, drawn_profile};
 
 use crate::booleans::volume;
-use crate::world::{evaluated, held_of, prism, seat, slides};
+use crate::world::{body_of, evaluated, prism, seat, slides};
 use crate::{SceneBody, TourStop, View};
 
 /// The foot's half-depth: the half runs `0 ≤ z ≤ FOOT`.
@@ -386,13 +386,13 @@ fn part_volume(foot: f64) -> f64 {
 /// stop reads at its closed form for a foot `foot` high.
 fn checked(r: &Recipe, doc: &Doc<ProfileProgram>, foot: f64, tol: Tol) -> Evaluation<f64> {
     let ev = evaluated(doc, tol);
-    let read = |id| volume(&held_of(&ev, id, tol), tol);
+    let read = |id| volume(&body_of(&ev, id, tol));
     // Alone, since an ear sunk into the foot makes the same half.
     assert_volume("the ear", read(r.ear), ear_volume(foot));
     assert_volume("the half", read(r.half), half_volume(foot));
     assert_volume("the mirror image", read(r.image), half_volume(foot));
     assert_volume("the clevis", read(r.part), part_volume(foot));
-    let part = held_of(&ev, r.part, tol);
+    let part = body_of(&ev, r.part, tol);
     assert_eq!(part.solids().count(), 1, "the ears stand on the foot");
     assert_symmetric_about_the_mid_plane(&part);
     assert_rims("the bore", &part, BORE_R, &[GAP, HUB_FACE]);
@@ -401,7 +401,7 @@ fn checked(r: &Recipe, doc: &Doc<ProfileProgram>, foot: f64, tol: Tol) -> Evalua
     // as past the other.
     let end = HUB_FACE + PIN_PROUD;
     assert_volume("the pin", read(r.pin), PI * PIN_R * PIN_R * 2.0 * end);
-    let pin = held_of(&ev, r.pin, tol);
+    let pin = body_of(&ev, r.pin, tol);
     assert_eq!(pin.vertex_points().count(), 4, "two to each end");
     assert_rims("the pin", &pin, PIN_R, &[end]);
     ev
@@ -452,7 +452,7 @@ pub fn stop(tol: Tol) -> TourStop {
         "the pin's play over a thinned foot"
     );
     let (want, thin) = (part_volume(FOOT_H), part_volume(FOOT_THIN));
-    let body = |id| crate::world::body_of(&ev, id, tol);
+    let body = |id| body_of(&ev, id, tol);
     TourStop {
         name: "clevis",
         caption: String::new(),
@@ -485,10 +485,10 @@ pub fn stop(tol: Tol) -> TourStop {
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("clevis", [0.62, 0.48, 0.80], body(r.part))
+            SceneBody::finished("clevis", [0.62, 0.48, 0.80], body(r.part))
                 .named(&ev, r.part)
                 .of_node(&ev, r.part, tol),
-            SceneBody::plain("clevis_pin", [0.78, 0.80, 0.84], body(r.pin))
+            SceneBody::finished("clevis_pin", [0.78, 0.80, 0.84], body(r.pin))
                 .named(&ev, r.pin)
                 .of_node(&ev, r.pin, tol),
         ],

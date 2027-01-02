@@ -4,7 +4,7 @@ kind: issue
 title: A fate cut's mef or mekr into a complete spline face refuses PcurveMint SplineChart: the cut is a real edge on the chart, whose row only the fitted lane derives
 status: open
 opened: 2026-10-31
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -60,3 +60,8 @@ wall already stores an image of, so it now takes that image
 
 A cut that runs along no edge of the wall (`fate::chord`) still refuses as
 filed, and still has no witness.
+
+## Back to P2 (PARTING, 2027-01-02)
+
+It was P1 while SECTARMS held it. Its own witness builds since then, and what is left,
+a `fate::chord` that runs along no edge of the wall, has never been witnessed.

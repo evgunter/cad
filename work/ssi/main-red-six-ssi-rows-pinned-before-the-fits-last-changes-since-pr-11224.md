@@ -63,6 +63,10 @@ named the pair β = 3, which it no longer reaches; it is on this one now.
   halved before the fit are the first place to look.
 - The sliver: ask for the two arms where the tube is narrower than the gap
   between them, read what the later walls answer, and find the 400 seconds.
+  Read 2026-12-31 at e0e44c742c0: ten stacks of ten are in
+  `ssi::refine::sampled_between`, which fits every sample again each round and
+  reads the miss at every gap. One curve grows from 4 samples by 10 to 20 a
+  round and had 9,439 when the row was stopped after 25 s.
 
 ## Confirmed by GREEN lane A (2026-12-30)
 

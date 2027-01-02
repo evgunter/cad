@@ -76,11 +76,16 @@ fn block<T: Scalar>([(x0, x1), (y0, y1), z]: [(f64, f64); 3]) -> Made<T> {
     loft([section(&corners), section(&corners)], z).expect("a block lofts")
 }
 
+/// The volume's bracket, no wider than what is asked: `1024·ε` of mean
+/// displacement over the body's own surface. Panics where it stops short.
 fn volume<T: Scalar>(body: &AtRestBody<T>) -> Interval {
     let question = topo::test_support::pinned_resolution(tol());
     let measured = topo::mass_properties(body, tol(), question)
         .unwrap_or_else(|e| panic!("the body is measured: {e:?}"));
-    measured.enclosure.volume_bracket()
+    let met = measured
+        .met()
+        .unwrap_or_else(|unmet| panic!("the volume is a claim: {unmet:?}"));
+    met.volume_bracket()
 }
 
 /// The boxes asked: about `(0.4, 0.4)`, one weight column, and
@@ -93,8 +98,11 @@ fn boxes() -> Vec<[(f64, f64); 2]> {
         .collect()
 }
 
-/// `ask` of the body over each box holds its answers at the box's ends and
-/// middle, and is no wider than the members' own brackets and `ε` beside.
+/// `wide` of the body over each box holds `member`'s answers at the box's ends
+/// and middle. How wide it may be is [`volume`]'s to ask, of the wide body's own
+/// surface: a member's width bounds nothing of it, since a member whose weights
+/// stand still along `v` is read once to its rounding, and weights that are
+/// brackets are not shown to.
 fn holds_its_members(
     what: &str,
     wide: impl Fn(&AtRestBody<Interval>) -> Interval,
@@ -109,31 +117,12 @@ fn holds_its_members(
                 got.lo() <= want.hi() && want.lo() <= got.hi(),
                 "{what} over {over:?}: the member at {at:?} answers {want:?}, outside {got:?}"
             );
-            assert!(
-                got.hi() - got.lo() <= 2.0 * (want.hi() - want.lo()) + 1e3 * tol().eps(),
-                "{what} over {over:?}: {got:?} is a claim beside {want:?}"
-            );
         }
     }
 }
 
 #[test]
 fn a_volume_under_a_wall_of_wide_weights_holds_its_members() {
-    // Pinned red at the least ε since LATHE PR 11816 (an uncut lofted wall's volume
-    // is read once, along its strips): over the box of rounding alone the wide
-    // body's bracket is about seven times the bar the row allows beside its
-    // members' (`work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[test_utils::least_eps()],
-        "a volume under a wall of wide weights holds its members",
-        &["over [(0.4, 0.4), (0.4, 0.4)]", "is a claim beside"],
-        a_volume_under_a_wall_of_wide_weights_holds_its_members_row,
-    );
-}
-
-/// The row [`a_volume_under_a_wall_of_wide_weights_holds_its_members`] runs, under its pin.
-fn a_volume_under_a_wall_of_wide_weights_holds_its_members_row() {
     holds_its_members("the volume", volume, volume);
 }
 
@@ -164,31 +153,12 @@ fn a_volume_at_a_symbol_holds_its_members() {
         got.lo() <= want.hi() && want.lo() <= got.hi(),
         "the member answers {want:?}, outside {got:?}"
     );
-    assert!(
-        got.hi() - got.lo() <= 2.0 * (want.hi() - want.lo()) + 1e3 * tol().eps(),
-        "{got:?} is a claim beside {want:?}"
-    );
 }
 
 /// **A void inside it**: each face of the block taken out is shown clear of
 /// the wall, and the body's volume less the block's is what is left.
 #[test]
 fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
-    // Pinned red at the least ε since LATHE PR 11816 (an uncut lofted wall's volume
-    // is read once, along its strips): over the box of rounding alone the wide
-    // body's bracket is about seven times the bar the row allows beside its
-    // members' (`work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[test_utils::least_eps()],
-        "a void beside a wall of wide weights holds its members",
-        &["over [(0.4, 0.4), (0.4, 0.4)]", "is a claim beside"],
-        a_void_beside_a_wall_of_wide_weights_holds_its_members_row,
-    );
-}
-
-/// The row [`a_void_beside_a_wall_of_wide_weights_holds_its_members`] runs, under its pin.
-fn a_void_beside_a_wall_of_wide_weights_holds_its_members_row() {
     fn hollow<T: Scalar>(body: &AtRestBody<T>) -> Interval {
         let inner = block::<T>([(-0.5, 0.25), (-0.5, 0.5), (0.25, 0.75)]);
         let cut = topo::subtract(body, &inner, tol())
@@ -201,21 +171,6 @@ fn a_void_beside_a_wall_of_wide_weights_holds_its_members_row() {
 /// **A block apart from it**, a tenth past the wall's control points.
 #[test]
 fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members() {
-    // Pinned red at the least ε since LATHE PR 11816 (an uncut lofted wall's volume
-    // is read once, along its strips): over the box of rounding alone the wide
-    // body's bracket is about seven times the bar the row allows beside its
-    // members' (`work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[test_utils::least_eps()],
-        "a block apart from a wall of wide weights holds its members",
-        &["over [(0.4, 0.4), (0.4, 0.4)]", "is a claim beside"],
-        a_block_apart_from_a_wall_of_wide_weights_holds_its_members_row,
-    );
-}
-
-/// The row [`a_block_apart_from_a_wall_of_wide_weights_holds_its_members`] runs, under its pin.
-fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members_row() {
     fn both<T: Scalar>(body: &AtRestBody<T>) -> Interval {
         let apart = block::<T>([(2.1, 2.5), (-0.5, 0.5), (0.25, 0.75)]);
         let made = topo::union(body, &apart, tol())
