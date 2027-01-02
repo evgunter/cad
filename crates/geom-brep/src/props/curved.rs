@@ -2240,7 +2240,7 @@ fn cylinder_shape<T: Decide>(
         .unwrap_or(radial);
     let from = pick(rho, fallback, radial);
     let along = rho.select_le_zero(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
-    let e = from / from.norm();
+    let e = from.normalize();
     // The strip's flux about the anchor's foot, and what the far form
     // reads of it beside.
     let (mut strip, mut leant) = (T::zero(), T::zero());
@@ -2514,8 +2514,7 @@ fn wall_pieces<T: Decide>(
 ) -> Result<(T, T), PropsError> {
     let (axis, radius) = (record.axis.get(), record.radius);
     let half = T::from_f64(0.5);
-    #[allow(clippy::cast_precision_loss)]
-    let whole = T::from_f64(winding as f64);
+    let whole = T::integer(winding);
     let mismatch = || PropsError::Defect {
         what: "a cylinder loop whose edges and parsed levels differ in number",
     };

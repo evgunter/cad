@@ -2184,6 +2184,7 @@ pub(super) fn with_its_strip(mut face: RotationalFaceQ) -> RotationalFaceQ {
         }
         for (i, &(_, (u, v))) in ends.iter().enumerate() {
             let ((u1, v1), _) = ends[(i + 1) % ends.len()];
+            // period: fixture — a test helper's own turn.
             let tau = core::f64::consts::TAU;
             let turn = (u1 - u) - tau * ((u1 - u) / tau).round();
             strip += 0.5 * r2 * (0.5 * (v + v1) - anchor) * turn;
