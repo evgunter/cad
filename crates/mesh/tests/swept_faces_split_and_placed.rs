@@ -27,7 +27,7 @@ fn fixtures() -> Vec<(&'static str, topo::AtRestBody<f64>)> {
             sphere_band(core::f64::consts::TAU - 0.08),
         ),
         ("cone", cone()),
-        ("mirror nappe (pi + 0.05)", mirror_nappe(pi + 0.05)),
+        ("diamond (pi + 0.05)", diamond(pi + 0.05)),
         ("washer", washer()),
         ("donut", donut()),
         ("wedge(pi/2)", wedge(pi / 2.0)),
@@ -110,11 +110,11 @@ fn axis_wedge(theta: f64) -> topo::AtRestBody<f64> {
     .body
 }
 
-/// The mirror-nappe diamond (`review_m2_pr6_walk_shapes.rs`'s
-/// `diamond_profile`): a downward-opening cone under a partial
-/// revolve, so the nappe walls carry junction u/v assignments —
-/// the other hardest-walk shape.
-fn mirror_nappe(theta: f64) -> topo::AtRestBody<f64> {
+/// The diamond (`review_m2_pr6_walk_shapes.rs`'s `diamond_profile`):
+/// two cone walls, one widening and one narrowing, under a partial
+/// revolve, so they carry junction u/v assignments, the other
+/// hardest-walk shape.
+fn diamond(theta: f64) -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 1.0),

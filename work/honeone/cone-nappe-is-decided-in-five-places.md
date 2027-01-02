@@ -3,10 +3,10 @@ id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
 status: dispatched
+branch: honeone/one-nappe
 opened: 2026-09-08
 priority: P1
 cost: H
-branch: honeone/one-nappe
 ---
 
 
@@ -180,3 +180,49 @@ Report, with every site: `cone-nappe.md` on `analysis/honeone/re-read-1225`, by 
 Ev approved it, and `docs/DESIGN.md` `[surfaces]` says it. The cone's axis runs from the apex into its nappe. A point's distance to it is `√(e² + min(s, 0)²)`, with `e = ρ·cos α − h·sin α` and `s = h·cos α + ρ·sin α`, so that behind the apex the nearest point is the apex.
 
 ONEROUND's `a-cone-is-stored-in-steps-form-with-its-apex-derived` is in flight and edits the same mints. The two are built in an order agreed with its orchestrator: with this rule, its stored radius is a length and a narrowing wall turns its axis.
+
+## The build, re-censused and cut (2026-12-29)
+
+On `honeone/one-nappe`, off ONEROUND's `oneround/cone-image-from-the-held-point` with main `1d9d98c769e` merged.
+
+**The mints.** Production code makes a cone, or gives one another axis, in few places, and only two of them could put the wall behind the apex:
+
+| Mint | Its axis |
+|---|---|
+| `revolve::surfaces::wall_surface` | the authored heading, whichever way the wall narrows: **turns** where it narrows |
+| step-import's `CONICAL_SURFACE` | the file's, whose cone is the double cone: **read from the face** (`step-import::cone_half`) |
+| the coaxial chamfer (`blend::arms::coaxial_chamfer`), recognition (`recognize::estimate_cone`) | runs into the wall already |
+| `ConeOffset::cone`, `transform`, `step-import`'s `snap::carry` (private, in `snap.rs`), the seam turns of `blend::junction`, `blend::surgery` and `on_surface`, `quad_lane` | carries its source's |
+
+There is no draft on main yet (PR 11600). Sections mint none. Export writes the held circle and its axis, a radius of 0 or more, which is what STEP asks for.
+
+**The readers** are those of the census of 2026-12-25, and since then `replace_face`'s and `tangent_sectors`' use of `offset_nappe`, `step-import::normalize::nappe_at`, `pcurve_cache`'s slant and rim signs, now asked of `Cone::above_apex` and `Cone::radius_along`. `ConeApex::nappe` joins them with PR 12099.
+
+**The cut.** Each lands on its own:
+
+1. **The mints**: the revolve turns the axis, import reads the half once, and the test bodies are built so. A debug build checks it of every cone face of a body that tier 3 finds nothing in. No type or refusal goes yet.
+2. **The distance**, to the half: the implicit reading, its gradient, the foot and the chart inverse, and with them the incidence that a boundary is held to. From here a boundary off its half is refused as one off its surface.
+3. **The readers and the types**: `Nappe`, `NappeStraddles`, `NappeSpanning`, `BothNappes`, `TwoNappes`, `Placed::OffNappe` and `NappeGap`, `ProjectedChart::Cone`'s `nappe`, the sign in `pcurve_cache`, and the double cone's locus.
+4. **The sections**: one branch of a hyperbola, the ruling on the half, no meeting with the other half. The *Not yet* in `[surfaces]` goes, and the design pages are put right.
+
+The distance comes before the readers go, and not after: `NappeStraddles` and `NappeSpanning` are today what refuses a face on both halves, since every incidence is read against the double cone, which holds both. Taken out first, nothing would refuse it.
+
+**An offset past the apex.** The offset of a half is the half whose apex has slid by `d/sin α`. Inward, a point nearer the old apex than `|d|/tan α` along its slant lands behind the new one, where the half is not: that part of the wall is gone, and a wall that reaches into it is refused (`ReplaceFaceError::ApexWindow`), as today. Outward, the new half runs on from the image of the old apex to its own; no face reaches that part unless its boundary is derived there.
+
+SHELL's PR 12078 merged to main while the first part was built, and adds three readers for the third: `offset_axial::cone_side`, `replace_face::tips_outside` (`ReplaceFaceError::ApexInsideFace`), and the pick of a hyperbola's branch in `offset_derive::section_components`. With one half to a surface, `cone_side` goes, or reads the surface. `work/shell/a-corner-at-a-cones-apex-ties-between-the-nappes.md` may close with it.
+
+The first part also takes one step of the fourth: `geom_brep::carrier_eq` reads a cone's axis as a direction, so the two halves are two carriers. Without it, the union of two funnels tip to tip, each with a wall of its own, refused.
+
+**Text for the third part.** These still describe a stored cone as both halves, or as standing on either, and are put right with the readers that they explain:
+
+- `docs/GERM-CONE-SECTOR-SPEC.md` and the nappe rows of `docs/predicate-dimension-audit.md`;
+- `crates/topo/README.md`, `crates/topo/src/link/README.md` and `crates/geom-brep/README.md`;
+- geom: `surfaces.rs` (the chart's paragraph, and the note at its tests) and `surfaces/cone.rs` (the signs of `above_apex` and its neighbours);
+- geom-brep: `offset.rs` (`Nappe`, the pushforward's two halves);
+- topo: `offset_nappe.rs` (the module's page) and `replace_face.rs`;
+- sweep: `blend/reach.rs` and `blend/reach/grown.rs`;
+- step-import: `build.rs`, `recognize.rs`, `normalize.rs` and `normalize/singularity.rs`, which read the side of the apex again after `cone_half` has read the half.
+
+**What reports a face behind its apex, once the readers are gone.** Until the third part it is the readers' refusals, and `validate::behind_its_apex` in a debug build (which the release profile here is too, by its `debug-assertions`). That check does not see a face whose every corner is within the band of the apex, nor one that runs behind it between two corners ahead of it, and it is not asked of a body with another finding. The distance to the half, of the second part, refuses such a boundary as off its surface; the third part shows that by a body for each of the three, or keeps a typed finding.
+
+**No built body reaches `Nappe::Mirror`** since the first part. The branches that read it are held by unit rows alone until they go.

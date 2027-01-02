@@ -27,7 +27,7 @@ rim tolerance still refuses — the moved rims leave the unmoved caps by
 - widening upward (`common::cone_nappe::opening_frustum`), both signs,
   and narrowing upward at `d > 0`: `ReanchorOffCarrier { gap }`, the gap
   `|d|·sin α` to 1e-15;
-- narrowing upward (`mirror_frustum`) at `d < 0`: `Op { error:
+- narrowing upward (`narrowing_frustum`) at `d < 0`: `Op { error:
   RechartFalsifies { edge, Surface1Residual, sample 0 } }` on a rim
   edge — the same contact, refused at the edge's re-chart onto the cap
   before any rim vertex is re-anchored, and carrying no gap.
@@ -35,7 +35,7 @@ rim tolerance still refuses — the moved rims leave the unmoved caps by
 When the caps were two half-discs every case reached the vertex
 re-anchor first. The rows that measured the gap
 (`shell6_nappe_home::the_per_chart_doors_reach_is_a_threshold_in_the_rim_tolerance`,
-`…::the_apex_window_gate_fires_on_both_nappes_at_the_same_reach`,
+`…::the_apex_window_gate_fires_at_the_same_reach_whichever_way_the_wall_narrows`,
 `shell6_r1_probes::r1_e2e_hollow_both_frustums_from_the_consumers_seat`,
 `sf2b_r2_probes::r2_per_chart_door_on_a_mirror_nappe_cone`) now accept
 either through `common::cone_nappe::rim_refusal_gap` and check the gap

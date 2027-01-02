@@ -3,10 +3,10 @@
 //! the prism's floor beside a wall meets the wall in an arc from the
 //! floor's rim back to it, which the join reads as the carried component
 //! the section value lists. Every operation builds, at the volume an
-//! independent quadrature of the slices gives, the cone's face on either
-//! nappe of its frame. The section is of carriers, and a cone's carrier
-//! has a second nappe its face does not hold: a cone wholly inside the
-//! prism, whose far nappe alone meets a wall, joins as the nested bodies
+//! independent quadrature of the slices gives, the cone
+//! standing on its base or on its tip. A cone is one half of the double
+//! cone, and the other half is no part of it: a cone wholly inside the
+//! prism, whose other half alone meets a wall, joins as the nested bodies
 //! it is.
 //!
 //! Each run is at the witness tolerance. Red against main before the
@@ -22,32 +22,30 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 /// at height `2v`, over two metres.
 const PRISM_VOLUME: f64 = 9.0;
 
-/// The nappe of its frame a cone's face lies on.
+/// Which end of the cone is the lower.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Nappe {
-    /// The one the frame's axis points into: the base above the apex.
-    Opening,
-    /// The other: the apex above the base.
-    Mirror,
+enum Stands {
+    /// The apex above the base.
+    OnItsBase,
+    /// The base above the apex.
+    OnItsTip,
 }
 
 /// The cone of base radius `r` and height `h` about `y`, its lower end
 /// at the origin, its seam turned off the prism's planes, moved by
-/// `pose`: its base below for the mirror nappe, its apex below for the
-/// opening one.
-fn cone(nappe: Nappe, r: f64, h: f64, pose: Affine3<f64>, t: Tol) -> AtRestBody<f64> {
+/// `pose`: its cone's axis runs from the apex to the
+/// base, whichever is below.
+fn cone(stands: Stands, r: f64, h: f64, pose: Affine3<f64>, t: Tol) -> AtRestBody<f64> {
     let at = |x, y| (Point2::new(x, y), 0.0);
-    let profile = match nappe {
-        Nappe::Mirror => vec![at(0.0, 0.0), at(r, 0.0), at(0.0, h)],
-        Nappe::Opening => vec![at(0.0, 0.0), at(r, h), at(0.0, h)],
+    let profile = match stands {
+        Stands::OnItsBase => vec![at(0.0, 0.0), at(r, 0.0), at(0.0, h)],
+        Stands::OnItsTip => vec![at(0.0, 0.0), at(r, h), at(0.0, h)],
     };
     let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 0.37);
     let body = revolved_about_y(profile, sweep::Revolution::Full, t);
     let placed =
         topo::transform_rigid(&body, &geom_core::test_support::rigid(&(pose * spin), t)).unwrap();
-    // The face's nappe, read off its own surface: the side of the apex the
-    // solid's middle lies on along the frame's axis.
-    let half = if nappe == Nappe::Opening { h } else { 0.0 };
+    let half = if stands == Stands::OnItsTip { h } else { 0.0 };
     let base = (pose * spin).transform_point(Point3::new(0.0, half, 0.0));
     let held = placed
         .faces()
@@ -55,11 +53,7 @@ fn cone(nappe: Nappe, r: f64, h: f64, pose: Affine3<f64>, t: Tol) -> AtRestBody<
             Ok(topo::Surface::Cone(cone)) => Some((base - cone.apex()).dot(cone.axis())),
             _ => None,
         });
-    assert_eq!(
-        held.expect("the cone's face") > 0.0,
-        nappe == Nappe::Opening,
-        "the {nappe:?} nappe's face"
-    );
+    assert!(held.expect("the cone's face") > 0.0, "{stands:?}");
     finished("the cone", placed, t)
 }
 
@@ -169,7 +163,7 @@ fn standing(x: f64, y: f64, t: Tol) -> AtRestBody<f64> {
         core::f64::consts::FRAC_PI_2,
     );
     let to = Affine3::translation(Vec3::new(x, y, -0.5));
-    cone(Nappe::Mirror, 0.75, 1.5, to * up, t)
+    cone(Stands::OnItsBase, 0.75, 1.5, to * up, t)
 }
 
 /// [`standing`] turned over about the prism's middle height, `z = 1`: its
@@ -183,7 +177,7 @@ fn hanging(x: f64, y: f64, t: Tol) -> AtRestBody<f64> {
         core::f64::consts::FRAC_PI_2,
     );
     let to = Affine3::translation(Vec3::new(x, y, 1.0));
-    cone(Nappe::Opening, 0.75, 1.5, to * up, t)
+    cone(Stands::OnItsTip, 0.75, 1.5, to * up, t)
 }
 
 /// The standing cone's volume.
@@ -192,10 +186,10 @@ const STANDING: f64 = core::f64::consts::PI * 0.75 * 0.75 * 1.5 / 3.0;
 /// **A cone across the prism's flat wall and its floor**: the wall is
 /// the plane `y = 1`, `0.1` from the cone's axis, so their arc is a
 /// hyperbola's, from the floor's rim back to it. The apex stands at half
-/// the wall's height, so the hyperbola's other branch, on the nappe the
-/// cone's face does not hold, crosses the same wall above it.
+/// the wall's height, so the hyperbola's other branch, on the half that
+/// is no part of the cone, crosses the same wall above it.
 #[test]
-fn a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation() {
+fn a_cone_standing_on_its_base_across_a_flat_wall_builds_every_operation() {
     let t = Tol::witness();
     every_operation_builds(
         "the flat wall",
@@ -208,9 +202,9 @@ fn a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation() {
 /// **A cone across the prism's ruled wall and its floor**: at height `z`
 /// the wall's line runs from `(1, 1)` to `(1 + k, −1)`,
 /// `k = 0.375·z(2 − z)`, so the wall is no quadric and the arc no conic. The
-/// cone's far nappe crosses the wall above the apex here too.
+/// cone's other half crosses the wall above the apex here too.
 #[test]
-fn a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation() {
+fn a_cone_standing_on_its_base_across_a_ruled_wall_builds_every_operation() {
     let t = Tol::witness();
     let inside = |z: f64| {
         let k = 0.375 * z * (2.0 - z);
@@ -224,28 +218,28 @@ fn a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation() {
     );
 }
 
-/// **A cone on its opening nappe across the prism's flat wall and its
+/// **A cone standing on its tip across the prism's flat wall and its
 /// ceiling** ([`hanging`]): the mirror of the standing cone's row, the
-/// far nappe crossing the wall below the apex.
+/// other half crossing the wall below the apex.
 #[test]
-fn a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation() {
+fn a_cone_standing_on_its_tip_across_a_flat_wall_builds_every_operation() {
     let t = Tol::witness();
     every_operation_builds(
-        "the opening nappe",
+        "on its tip",
         &hanging(0.1, 0.9, t),
         (STANDING, cone_inside_the_prism(|_| 0.1)),
         t,
     );
 }
 
-/// **A cone whose far nappe alone meets a wall is nested.** The cone lies
+/// **A cone whose other half alone meets a wall is nested.** The cone lies
 /// inside the prism, its axis square to the ruled wall's line at height 1
 /// and its apex 8 cm short of it, its base behind: the carriers meet in a
-/// loop on the wall about the axis, on the nappe the face does not hold,
+/// loop on the wall about the axis, on the half that is no part of the cone,
 /// which no operation may cut. Red with that loop's witness read as in
 /// the cone's face: the operation refuses to cut it in.
 #[test]
-fn a_cone_whose_far_nappe_alone_meets_a_wall_is_nested() {
+fn a_cone_whose_other_half_alone_meets_a_wall_is_nested() {
     let t = Tol::witness();
     let volume = core::f64::consts::PI * 0.5 * 0.5 / 3.0;
     // The wall's line at height 1 runs from (1, 1) to (1.375, −1).
@@ -253,9 +247,9 @@ fn a_cone_whose_far_nappe_alone_meets_a_wall_is_nested() {
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), -out.y.acos());
     let base = Vec3::new(1.1875, 0.0, 1.0) - out * 1.08;
     every_operation_builds(
-        "the far nappe",
+        "the other half",
         &cone(
-            Nappe::Mirror,
+            Stands::OnItsBase,
             0.5,
             1.0,
             Affine3::translation(base) * turn,

@@ -426,6 +426,11 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     /// **An axis read off geometry**: a face's carrier axis (a
     /// cylinder's, a cone's or a torus's), or an
     /// edge's line (a straight edge's line, a circular edge's axis).
+    ///
+    /// It runs the way the carrier stores it. A cone's runs from its apex
+    /// into the wall, whichever way the wall was swept, so an edit that
+    /// takes a wall from widening along a heading to narrowing along it
+    /// turns the axis over, and what is mated, slid or spun by it with it.
     Axis {
         /// The face or edge.
         of: R,
@@ -480,7 +485,8 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     },
     /// **A pivot read off geometry**: a circular edge's axis and centre,
     /// a cone's axis and apex, a torus's axis and centre. Any other
-    /// carrier refuses typed.
+    /// carrier refuses typed. A cone's axis runs from its apex into the
+    /// wall, as [`Self::Axis`] reads it.
     Pivot {
         /// The face or edge.
         of: R,

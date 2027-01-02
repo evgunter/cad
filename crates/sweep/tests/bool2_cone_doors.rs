@@ -27,10 +27,10 @@
 //! - **the pierce arm** across the wall, both sides, at a generic
 //!   azimuth no schedule ray runs along;
 //! - **the apex**: ON the boundary of an apex-closed cone (it is the
-//!   solid's tip) — and the MIRROR NAPPE, whose points the infinite
-//!   double cone contains and this solid does not. A quadratic without
-//!   the nappe test answers those `In`, and a quadratic without the
-//!   slant window answers the mirror nappe's SURFACE `OnBoundary`;
+//!   solid's tip) — and the double cone's OTHER HALF, whose points the
+//!   line × cone quadratic holds and this solid does not. Without the
+//!   test of the half, that quadratic answers those `In`, and one without
+//!   the slant window answers the other half's SURFACE `OnBoundary`;
 //! - **the slant window**, on a frustum: a point exactly on the cone's
 //!   CARRIER but past the face's own extent is outside the solid, not
 //!   on its boundary;
@@ -309,14 +309,14 @@ fn cone_pierce_reads_the_material_side_across_the_wall() {
     }
 }
 
-/// **The mirror nappe is not this solid.** The infinite double cone
+/// **The double cone's other half is not this solid.** The double cone
 /// contains the whole axis above the apex and its entire upper sheet;
-/// the body does not. These are the rows a quadratic with no nappe test
-/// gets wrong — `In` for the axis points, `OnBoundary` for the points
-/// on the mirror sheet itself — and they are wrong in the direction
+/// the body does not. These are the rows a quadratic with no test of the
+/// half gets wrong — `In` for the axis points, `OnBoundary` for the points
+/// on the other half itself — and they are wrong in the direction
 /// that silently corrupts a boolean rather than refusing it.
 #[test]
-fn the_mirror_nappe_and_the_neighbourhood_of_the_apex() {
+fn the_other_half_and_the_neighbourhood_of_the_apex() {
     let body = cone();
     let d = away();
     // Just below the apex, on the axis: inside (the wall is `d/√2` off).
@@ -324,27 +324,26 @@ fn the_mirror_nappe_and_the_neighbourhood_of_the_apex() {
         pis(&body, Point3::new(0.0, 1.0 - d, 0.0)),
         SolidContainment::In
     );
-    // Just above it, on the axis: the mirror nappe's interior.
+    // Just above it, on the axis: inside the double cone's other half.
     assert_eq!(
         pis(&body, Point3::new(0.0, 1.0 + d, 0.0)),
         SolidContainment::Out,
-        "the mirror nappe's axis is outside the solid"
+        "the other half's axis is outside the solid"
     );
-    // ON the mirror sheet (ρ = y − 1), where the carrier's residual
-    // vanishes for the WRONG nappe and only the nappe sign tells them
-    // apart.
+    // ON the other half (ρ = y − 1), where the double cone's residual
+    // vanishes and only the side of the apex tells the two apart.
     for (h, phi) in [(0.3_f64, 0.4_f64), (1.0, 2.5)] {
         let (s, c) = phi.sin_cos();
         let q = Point3::new(h * c, 1.0 + h, h * s);
         assert_eq!(
             pis(&body, q),
             SolidContainment::Out,
-            "a point ON the mirror nappe is outside, not on the boundary"
+            "a point ON the other half is outside, not on the boundary"
         );
     }
 }
 
-/// **The slant window trims the carrier, not just the nappe.** A
+/// **The slant window trims the carrier, and not just the half.** A
 /// frustum's cone face is a band of its carrier; a point exactly on the
 /// carrier but past either end of that band is outside the SOLID, and
 /// answering `OnBoundary` there would be the infinite cone's answer,
@@ -410,9 +409,9 @@ fn an_exhausted_schedule_says_that_every_ray_grazed() {
 /// nothing but the azimuth trim can be separating them.
 ///
 /// The quadrant is `x > 0, z < 0` (the fan walls are the planes `x = 0`
-/// and `z = 0`), which in the cone chart is `u ∈ (−π, −π/2)`: the
-/// window is stated in CHART azimuth, and this face lies on the `v < 0`
-/// nappe, where the chart's radial is the negation of the physical one.
+/// and `z = 0`). The window is stated in CHART azimuth, and the cone's
+/// axis runs down into this wall, against the revolve's, so the chart's
+/// azimuth runs against the revolve's too.
 #[test]
 fn the_azimuth_window_selects_the_swept_quadrant() {
     let body = quarter_cone();

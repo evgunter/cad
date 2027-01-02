@@ -16,7 +16,7 @@
 //! | sphere | centre, radius | `CarrierEqRead::SphereCenter`, `CarrierEqRead::SphereRadius` |
 //! | cylinder | axis line, radius | `CarrierEqRead::CylAxisParallel` (·arm), `CarrierEqRead::CylAxisOffset`, `CarrierEqRead::CylRadius` |
 //! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `TorusDatum::AxisTilt` (·the larger major radius), `TorusDatum::Centre`, `TorusDatum::MajorRadius`, `TorusDatum::MinorRadius`, `TorusCoincidenceRead::Coincident` |
-//! | cone | apex, axis line, slope | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (the sine of the half-angles' difference, ·arm) |
+//! | cone | apex, axis direction, slope | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisDirection` (·arm), `CarrierEqRead::ConeHalfAngle` (the sine of the half-angles' difference, ·arm) |
 //!
 //! The lever arms: an ANGULAR margin (two normalized directions
 //! crossed) is dimensionless, so it is metered at the extent over which
@@ -88,8 +88,9 @@ geom_core::decisions! {
         CylRadius,
         /// Two cones share an apex.
         ConeApex,
-        /// Two cones' axes are parallel.
-        ConeAxisParallel,
+        /// Two cones' axes are one direction: opposite ones are the two
+        /// halves of a double cone, two surfaces.
+        ConeAxisDirection,
         /// Two cones share a half-angle.
         ConeHalfAngle,
         /// Two cones' axes make an acute angle.
@@ -331,9 +332,9 @@ pub enum CarrierDesc<T: geom_core::Real> {
         outward: bool,
     },
     /// A cone, by apex, the unit axis direction, and the slope. The
-    /// carrier is the DOUBLE cone: a face's chart may place it on either
-    /// nappe, so the axis is a LINE and its direction sign carries no
-    /// material information. Angular data are metered from the apex,
+    /// carrier is the half of the double cone that the axis runs into, so
+    /// two descriptions whose axes are opposite are two carriers, which
+    /// meet at the apex alone. Angular data are metered from the apex,
     /// where the two carriers' displacement is the apexes' alone.
     Cone {
         /// The apex.
@@ -793,9 +794,11 @@ pub fn cylinder_data_at<T: Decide>(
     }
 }
 
-/// The cone's data: the apexes' separation, and the axis lines'
-/// parallelism and the half-angles' difference, each by its sine
-/// levered at `arm`, the reach from the apex.
+/// The cone's data: the apexes' separation, the chord between the axes'
+/// directions, and the half-angles' difference by its sine, the two
+/// angles levered at `arm`, the reach from the apex. The chord and not
+/// the axes' cross product, which is zero on the two halves of a double
+/// cone too.
 fn cone_data<T: Decide>(
     (p1, a1, t1): (Point3<T>, Vec3<T>, geom::ConeSlope<T>),
     (p2, a2, t2): (Point3<T>, Vec3<T>, geom::ConeSlope<T>),
@@ -804,8 +807,8 @@ fn cone_data<T: Decide>(
     vec![
         (CarrierEqRead::ConeApex, Margin::norm3(p1 - p2)),
         (
-            CarrierEqRead::ConeAxisParallel,
-            Margin::levered(a1.cross(a2).norm(), arm),
+            CarrierEqRead::ConeAxisDirection,
+            Margin::levered((a1 - a2).norm(), arm),
         ),
         (
             CarrierEqRead::ConeHalfAngle,
@@ -1099,11 +1102,12 @@ fn reading<T: Decide>(
 /// angle** (`CarrierEqRead::ConeAxesAcute`, decided at the rounding band on the
 /// axes' cosine). [`reading`]'s cone arm turns the axes by their LINE
 /// tilt, the nearer of `|a₁ − a₂|` and `|a₁ + a₂|`, which bounds the
-/// move of a double cone; a face lies on one nappe, and the nappe its
-/// description names turns by the directed chord `|a₁ − a₂|`. Within a
+/// move of a double cone; the half that a description names turns by the
+/// directed chord `|a₁ − a₂|`. Within a
 /// right angle the two chords are one; past it, or undecided, the pair
 /// has no bound here (`None`), so two cones whose axes point apart
-/// (opposite nappes, whose bound would read zero) are never held one.
+/// (the two halves of a double cone, whose bound would read zero) are
+/// never held one.
 ///
 /// A sound bound at an enclosure scalar (its upper end), and the bound
 /// to rounding at `f64`, as [`reading`]'s. A reader holding two
@@ -1311,11 +1315,6 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// **Two cone descriptions are one carrier when they describe one
-    /// double cone**: its axis reversed is the same carrier, since a
-    /// face's chart may put it on either nappe. An axis tilted so the
-    /// generators part by a thousand bands across the extent is another
-    /// carrier, and a half-angle off by a few bands is in band.
     /// **The inventory's refusals name the inventory**: the literal the
     /// refusals `concat!` is [`INVENTORY`] in its order, and each kind
     /// in it has a description.
@@ -1323,12 +1322,12 @@ mod tests {
     fn two_cones_are_bounded_over_a_region_only_within_a_right_angle() {
         // A point of the up cone (half-angle 0.5 about +z, apex at the
         // origin), one unit up its axis: it stands about one unit off the
-        // down cone, whose nappe is the other one.
+        // down cone, the other half of its double cone.
         let up = cone([0.0; 3], [0.0, 0.0, 1.0], 0.5, true);
         let p = Point3::new(0.5_f64.tan(), 0.0, 1.0);
         let ball = crate::ExtentBall::fixture(p, 0.25);
         for (what, axis) in [
-            ("opposite nappes", [0.0, 0.0, -1.0]),
+            ("the two halves of a double cone", [0.0, 0.0, -1.0]),
             ("axes past a right angle", [0.3, 0.0, -1.0]),
             ("axes at a right angle", [1.0, 0.0, 0.0]),
         ] {
@@ -1374,8 +1373,13 @@ mod tests {
         }
     }
 
+    /// **Two cone descriptions are one carrier when they describe one half
+    /// of one double cone**: the axis reversed is the other half, another
+    /// carrier, whichever way the two faces are turned. An axis tilted so
+    /// the generators part by a thousand bands across the extent is another
+    /// carrier, and a half-angle off by a few bands is in band.
     #[test]
-    fn a_cone_is_one_carrier_under_its_reversed_axis() {
+    fn a_cones_reversed_axis_is_another_carrier() {
         let b = band();
         let arm = 2.0;
         let one = cone([0.0, 1.0, 0.0], [0.0, 1.0, 0.0], 0.5, true);
@@ -1383,23 +1387,23 @@ mod tests {
             pair_door_reading(&one, other, &ConsumedExtent::arm(arm), b)
                 .map(PairDoorReading::verdict)
         };
-        for (what, other) in [
-            ("itself", one),
-            (
-                "reversed",
-                cone([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], 0.5, true),
+        assert!(
+            matches!(
+                read(&one),
+                Ok(CarrierVerdict::One {
+                    relation: CarrierRelation::SameOriented,
+                    ..
+                })
             ),
-        ] {
+            "itself: one carrier, {:?}",
+            read(&one)
+        );
+        for outward in [true, false] {
+            let half = cone([0.0, 1.0, 0.0], [0.0, -1.0, 0.0], 0.5, outward);
             assert!(
-                matches!(
-                    read(&other),
-                    Ok(CarrierVerdict::One {
-                        relation: CarrierRelation::SameOriented,
-                        ..
-                    })
-                ),
-                "{what}: one carrier, {:?}",
-                read(&other)
+                matches!(read(&half), Ok(CarrierVerdict::Apart(_))),
+                "the other half: another carrier, {:?}",
+                read(&half)
             );
         }
         let tilt = 1000.0 * b.escalate() / arm;

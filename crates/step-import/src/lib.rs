@@ -263,6 +263,7 @@ mod assemble;
 mod build;
 mod chart;
 mod classes;
+mod cone_half;
 // `chart`'s randomized sweep, in a module of its own so the per-file test
 // gate can skip it without skipping `chart`'s deterministic rows.
 #[cfg(test)]

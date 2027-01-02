@@ -638,10 +638,9 @@ fn a_cone_face_bounded_by_a_section_ellipse_meshes_on_the_cone_row() {
                 "{what}: the cone faces' ellipse half-edges store the focal-section image: \
                  {images:?}"
             );
-            let nappe = if name == "narrowing" { -1.0 } else { 1.0 };
             assert!(
-                nappes(half).iter().all(|&s| s == nappe),
-                "{what}: its cone faces lie on the {nappe} nappe: {:?}",
+                nappes(half).iter().all(|&s| s == 1.0),
+                "{what}: its cone faces' axes run into them: {:?}",
                 nappes(half)
             );
             assert_at_every(&what, half, &[5e-3, 1e-3, 2e-4], &want);
@@ -767,7 +766,7 @@ fn nappes(body: &topo::AtRestBody<f64>) -> Vec<f64> {
 }
 
 /// **A cone face through its apex meshes at every scale and pose, and
-/// on either nappe.** The chart lane triangulates a cone face in its
+/// whichever way its axis runs.** The chart lane triangulates a cone face in its
 /// development (`mesh::trimmed`, "The development"), where the apex is
 /// one point and a ruling a ray from it, so no triangle lies along a
 /// ruling ([`geometry`]'s shape bound reds one), and the lattice, the
@@ -782,8 +781,8 @@ fn nappes(body: &topo::AtRestBody<f64>) -> Vec<f64> {
 ///   `2·10⁻⁴`, whose triangles are the lattice's thinnest;
 /// - a shifted funnel, `(0, 133.3)`, `(612.3, 911.1)`, `(0, 911.1)`, at
 ///   `δ = 0.18`, cut at `y = 533`;
-/// - two funnels apex to apex, unioned: the lower one's face lies on
-///   its surface's `v < 0` nappe and runs through its apex.
+/// - two funnels apex to apex, unioned: each one's face runs through
+///   the apex on its own cone, whose axis runs into it.
 #[test]
 fn a_cone_face_through_its_apex_meshes_at_every_scale_and_pose() {
     let n = Vec3::new(0.3f64.sin(), 0.3f64.cos(), 0.0);
@@ -887,12 +886,10 @@ fn a_cone_face_through_its_apex_meshes_at_every_scale_and_pose() {
     );
     let union = topo::union(&up, &down, tol()).expect("the funnels unite at their apex");
     let union = &union.body().expect("a body").body;
-    let mut on = nappes(union);
-    on.sort_by(f64::total_cmp);
     assert_eq!(
-        on,
-        vec![-1.0, 1.0],
-        "one face on each nappe, each funnel's whole turn, none on both"
+        nappes(union),
+        vec![1.0, 1.0],
+        "a face for each funnel, its whole turn, its axis running into it"
     );
     assert_at_every(
         "the funnels apex to apex",

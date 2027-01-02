@@ -88,7 +88,7 @@ The 24 cone/cone tests of the per-solid census
 
 The 11 lost each refuse on a Cone/Plane pair across a section arc:
 `reach_cone_split::a_tilted_cone_cut_is_never_misread_by_containment`
-(0.2 s, the cheapest), `…::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes`,
+(0.2 s, the cheapest), `…::tilted_cuts_across_the_elliptic_range_are_exact_either_way_up`,
 `…::cuts_through_a_cap_and_the_apex_region`,
 `near_circular_sections::a_near_square_split_of_a_frustum_validates_its_halves`,
 `cone_operand_rows::the_tilted_planes_ellipse_builds_its_closed_forms`,

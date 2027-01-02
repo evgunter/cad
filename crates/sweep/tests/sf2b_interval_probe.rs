@@ -175,9 +175,10 @@ fn interval_offset_charts_together_partial_wedge() {
 
 /// **The cone frustum at `T = Interval`** — the only fixture here whose
 /// corner reaches `topo::OffsetNappeRead::Nappe` and `topo::OffsetAxialRead::Side`. The
-/// generator's branch is chosen from the corner's own side of the apex
-/// and the caller's distance is turned over for the mirror nappe, both
-/// DECIDED; at this scalar an ambiguous side escalates rather than
+/// generator's branch is chosen from the corner's own side of the apex,
+/// DECIDED, and the caller's distance is turned by the face's own reading,
+/// decided too (the identity here, since the cone's axis runs into its
+/// wall); at this scalar an ambiguous side escalates rather than
 /// picking, which is the property the row is here for.
 #[test]
 fn interval_offset_charts_together_cone_frustum() {

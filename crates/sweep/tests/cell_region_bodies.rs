@@ -928,7 +928,7 @@ fn a_full_revolve_is_sound() {
 
 /// **A cone face decides cells**: the frustum's slanted wall, a quarter
 /// turn of it, drops the cells of the other three quarters and of the
-/// mirror nappe.
+/// chart behind the apex.
 #[test]
 fn a_cone_wall_decides_its_cells() {
     let g = run_revolve(

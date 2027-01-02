@@ -7,7 +7,8 @@
 //!
 //! Every revolution surface takes the call's **shared azimuthal
 //! frame** about the authored axis ([`AxisFrame::chart`]) — `axis` the
-//! authored heading placed, `u_ref = u₃` towards the profile,
+//! authored heading placed (a cone's the way its wall widens,
+//! [`AxisFrame::opening`]), `u_ref = u₃` towards the profile,
 //! re-anchored on the placed axis line via [`AxisFrame::foot3`] and
 //! never re-squared — so identical-by-construction surfaces are bitwise
 //! identical and every seam sits on the angle-0 meridian (module docs).
@@ -34,8 +35,14 @@ pub(super) fn wall_surface<T: Decide, E>(
             frame: frame.chart().with_origin(frame.foot3(seg.a)),
             radius,
         },
-        WallKind::Cone { apex_axial, slope } => Surface::Cone(geom::Cone::at_apex(
-            frame.chart().with_origin(frame.foot3_at(apex_axial)),
+        WallKind::Cone {
+            apex_axial,
+            slope,
+            widens,
+        } => Surface::Cone(geom::Cone::at_apex(
+            frame
+                .opening(widens)
+                .with_origin(frame.foot3_at(apex_axial)),
             slope,
         )),
         WallKind::Sphere { center_sk, radius } => Surface::Sphere {

@@ -128,26 +128,16 @@ fn name(e: &ReplaceFaceError<f64>) -> String {
 /// the closed form; then ask the per-chart door for the same faces.
 #[test]
 fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
-    for (what, r0, r1, want_nappe) in [
-        (
-            "narrowing upward (below apex)",
-            R_WIDE,
-            R_NARROW,
-            Nappe::Mirror,
-        ),
-        (
-            "widening upward (above apex)",
-            R_NARROW,
-            R_WIDE,
-            Nappe::Opening,
-        ),
+    for (what, r0, r1) in [
+        ("narrowing upward (below apex)", R_WIDE, R_NARROW),
+        ("widening upward (above apex)", R_NARROW, R_WIDE),
     ] {
         let body = frustum(r0, r1);
         let group = cone_faces(&body);
         for &f in &group {
             assert_eq!(
                 topo::face_nappe(&body, f, band()).unwrap(),
-                want_nappe,
+                Nappe::Opening,
                 "{what}"
             );
         }
@@ -411,7 +401,7 @@ fn offset_volume(r0: f64, z0: f64, r1: f64, z1: f64, d_mint: f64, d: f64) -> f64
         + cap(c1, big1, zb, c1 + big1)
 }
 
-/// **Is the per-chart cone offset reachable?** On both nappes: a cone
+/// **Is the per-chart cone offset reachable?** Whichever way the wall narrows: a cone
 /// between two spheres that hold its transported rims at exactly one
 /// inward `d`. If the door BUILDS, the minted cone must be the home's
 /// turn of the request and the body must shrink. The opposite sign, for
@@ -421,22 +411,14 @@ fn offset_volume(r0: f64, z0: f64, r1: f64, z1: f64, d_mint: f64, d: f64) -> f64
 /// the finished body.
 #[test]
 fn r1_per_chart_cone_offset_reachability_attack() {
-    for (what, r0, r1, want_nappe) in [
-        (
-            "widening upward (above apex)",
-            R_NARROW,
-            R_WIDE,
-            Nappe::Opening,
-        ),
-        (
-            "narrowing upward (below apex)",
-            R_WIDE,
-            R_NARROW,
-            Nappe::Mirror,
-        ),
+    for (what, r0, r1, up) in [
+        ("widening upward (above apex)", R_NARROW, R_WIDE, 1.0),
+        ("narrowing upward (below apex)", R_WIDE, R_NARROW, -1.0),
     ] {
         let d_door = -T; // inward at the face
-        let d_mint = want_nappe.turn(d_door);
+        // The closed forms' apex slides along `+y`, which runs into the wall
+        // that widens upward and out of the other.
+        let d_mint = up * d_door;
         let (body, _apex_y) = sphere_capped_cone(r0, 0.0, r1, H, d_mint);
         assert_eq!(
             topo::validate_geometric(&body, Tol::witness()),
@@ -448,7 +430,7 @@ fn r1_per_chart_cone_offset_reachability_attack() {
         for &f in &group {
             assert_eq!(
                 topo::face_nappe(&body, f, band()).unwrap(),
-                want_nappe,
+                Nappe::Opening,
                 "{what}"
             );
         }
@@ -482,7 +464,7 @@ fn r1_per_chart_cone_offset_reachability_attack() {
                         Err(e) => panic!("{what} d={d}: the built body finishes: {e:?}"),
                     };
                     let minted = cone_of(&work, cone_faces(&work)[0]);
-                    let want = geom_brep::offset_surface(&old, want_nappe.turn(d), band()).unwrap();
+                    let want = geom_brep::offset_surface(&old, d, band()).unwrap();
                     println!(
                         "[r1] {what} d={d} chosen={chosen}: BUILT volume {v0} -> {v1}, tier3 {tier3:?}"
                     );
@@ -491,7 +473,7 @@ fn r1_per_chart_cone_offset_reachability_attack() {
                         assert_eq!(
                             format!("{minted:?}"),
                             format!("{want:?}"),
-                            "{what}: the door's mint is the home's turn"
+                            "{what}: the door's mint is the surface's own offset"
                         );
                         assert!(
                             v1 < v0,

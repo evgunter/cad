@@ -204,7 +204,7 @@ fn assert_sweep_refuses(
     }
 }
 
-/// Widening upward: apex at `y = −1`, the face on the `v > 0` nappe.
+/// Widening upward: apex at `y = −1`, the axis running up into the wall.
 const WIDENING: Frustum = Frustum {
     y0: 0.0,
     y1: 1.0,
@@ -212,7 +212,7 @@ const WIDENING: Frustum = Frustum {
     k: 0.5,
 };
 
-/// Narrowing upward: apex at `y = 2`, the face on the mirror nappe.
+/// Narrowing upward: apex at `y = 2`, the axis running down into the wall.
 const NARROWING: Frustum = Frustum {
     y0: 0.0,
     y1: 1.0,
@@ -516,7 +516,7 @@ fn every_op_of_a_rod_across_a_cone_wall_answers_its_truth() {
 const ROD_ON_THE_NARROWING_WALL: f64 = 0.011_169_165_5;
 
 /// **Lines crossing a cone wall**: a cube turned so no face of it is a
-/// ruling's plane, straddling the wall of each nappe's frustum. Its
+/// ruling's plane, straddling the wall of each frustum. Its
 /// twelve edges cross the wall where the oracle says, and nowhere else.
 /// On the base every such pair refused `CurvedPierceUnsupported`.
 #[test]
@@ -562,24 +562,24 @@ fn arcs_crossing_a_cone_wall_split_where_the_oracle_crosses() {
     }
 }
 
-/// **A segment from inside one nappe to inside the other.** A thin
-/// brick beside the full cone's axis runs from inside the cone, past its
-/// apex, into the mirror nappe. Both ends of each long edge read inside
+/// **A segment from inside the cone to inside the double cone's other
+/// half.** A thin brick beside the full cone's axis runs from inside the
+/// cone, past its apex, into the other half. Both ends of each long edge read inside
 /// the double cone, and between them the edge crosses the cone's wall
-/// just below the apex and the mirror nappe just above it. The convexity
+/// just below the apex and the other half just above it. The convexity
 /// argument that clears a line with both ends inside a wall or a sphere
 /// does not hold for a cone, whose residual carries `−|h|`: read so, the
-/// wall crossing was skipped. The mirror nappe's root is told off.
+/// wall crossing was skipped. The other half's root is told off.
 #[test]
-fn a_segment_between_the_nappes_crosses_the_wall_below_the_apex() {
+fn a_segment_between_the_halves_crosses_the_wall_below_the_apex() {
     let other = brick((-0.03, -0.01), (0.5, 1.5), (-0.01, 0.01));
     assert_split_matches_oracle("a thin brick past the full cone's apex", FULL, &other);
 }
 
-/// **Roots on the far nappe** are not the face's: a thin brick below
+/// **Roots on the double cone's other half** are not the face's: a thin brick below
 /// the widening frustum's floor, reaching down past the cone's apex,
 /// crosses the double cone twice per long edge outside the face's
-/// window, once on each nappe, and the floor once. Only the floor is
+/// window, once on each half, and the floor once. Only the floor is
 /// crossed.
 #[test]
 fn roots_off_the_faces_window_and_nappe_are_not_its_crossings() {

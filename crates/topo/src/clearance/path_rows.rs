@@ -223,25 +223,25 @@ fn a_path_that_may_bow_to_the_trim_or_crosses_a_stop_is_not_in_the_face() {
     assert!(!runs(&pierced, through[0], through[1]), "through a vertex");
 }
 
-/// **A path stays on one nappe of a cone, wherever the cone is held**: heads
+/// **A path ends at the apex of a cone, wherever the cone is held**: heads
 /// down a ruling of a cone's cap, as built and a hundred-millionth off it,
 /// through an apex that no vertex of the face marks (tier 3 refuses such a
 /// body: it is where the apex is no stop). Each ends at the level past the
-/// apex, the cap's nearest point from there on, and not on the other nappe,
-/// which is the carrier's and not the face's. A head that stays short of the
+/// apex, the cap's nearest point from there on. A head that stays short of the
 /// apex runs its length.
 ///
-/// The cone is held at its apex, and at circles on both of its nappes, each
-/// within the heads' reach and past it. Red where a path may cross from one
-/// nappe to the other: the heads take all they are asked, 0.4 past the apex.
-/// Red too where a nappe is read as the sign of `v`: from a circle past the
-/// reach they take all, and from one within it the short head is refused.
+/// The cone is held at its apex, and at circles within the heads' reach and
+/// past it. Red where a path may run on past the apex onto the other half of
+/// the double cone: the heads take all they are asked, 0.4 past the apex. Red
+/// too where the side of the apex is read as the sign of `v`: from a circle
+/// past the reach they take all, and from one within it the short head is
+/// refused.
 #[test]
 fn a_head_through_an_apex_stays_on_the_faces_nappe() {
     use crate::test_support_fixtures::{cone_cap, cone_cap_held};
     let level = head_level(band());
     let along = Vec3::new(0.5f64.sin(), 0.0, 0.5f64.cos());
-    for held in [0.0, 0.2, 0.8, -0.2, -0.8] {
+    for held in [0.0, 0.2, 0.8] {
         let (body, face) = if held == 0.0 {
             cone_cap(0.5, 1.0, Tol::witness())
         } else {

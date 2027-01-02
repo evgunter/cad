@@ -13,7 +13,7 @@
 //! rim_tolerance`, `r2p4` is that suite's `a_face_whose_corners_reach_
 //! its_apex_refuses_at_both_doors`, `r2p6` is `the_displacement_moves_
 //! the_face_along_its_own_outward_normal`, and `r2p8` is
-//! `both_doors_mint_the_turned_offset_on_both_nappes`.
+//! `both_doors_mint_the_turned_offset_whichever_way_the_wall_narrows`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
@@ -60,11 +60,11 @@ fn frustum(r0: f64, r1: f64, h: f64) -> Body<f64> {
     revolved(&[(0.0, 0.0), (r0, 0.0), (r1, h), (0.0, h)])
 }
 
-fn mirror_frustum() -> Body<f64> {
+fn narrowing_frustum() -> Body<f64> {
     frustum(R_WIDE, R_NARROW, H)
 }
 
-fn opening_frustum() -> Body<f64> {
+fn widening_frustum() -> Body<f64> {
     frustum(R_NARROW, R_WIDE, H)
 }
 
@@ -100,7 +100,7 @@ fn corners(body: &Body<f64>, face: FaceKey) -> Vec<Point3<f64>> {
 }
 
 // ---------------------------------------------------------------
-// P2. `shell6_nappe_home::the_apex_window_gate_fires_on_both_nappes…`
+// P2. `shell6_nappe_home::the_apex_window_gate_fires_at_the_same_reach…`
 //     has an inner assertion whose second disjunct is true for every
 //     non-straddling operand.
 // ---------------------------------------------------------------
@@ -115,8 +115,8 @@ fn corners(body: &Body<f64>, face: FaceKey) -> Vec<Point3<f64>> {
 fn r2p2_the_apex_window_rows_inner_assertion_short_circuits() {
     let tol = Tol::witness();
     for (what, body) in [
-        ("narrowing upward (mirror)", mirror_frustum()),
-        ("widening upward (opening)", opening_frustum()),
+        ("narrowing upward (axis down)", narrowing_frustum()),
+        ("widening upward (axis up)", widening_frustum()),
     ] {
         let faces = cone_faces(&body);
         let mut work = topo::Body::clone(&body);
@@ -164,9 +164,9 @@ fn r2p2_the_apex_window_rows_inner_assertion_short_circuits() {
 
 /// **The re-baselined `verbs_offd` row, re-derived from the fixture.**
 /// `coned_tube`'s outer wall: apex at `y = 0.9`, `tan α = 4/3`,
-/// `cos α = 0.6`, window `v ∈ [−1.0, −0.5]` (mirror nappe). The door
-/// turns `d`, so `shift = −d·cot α` and the near end's realized margin
-/// is `0.5 + 0.75·d`. It goes negative at `d < −2/3`, so `d = −1.5`
+/// `cos α = 0.6`, its axis down into the wall and its window
+/// `v ∈ [0.5, 1.0]`, so `shift = d·cot α` and the near end's realized
+/// margin is `0.5 + 0.75·d`. It goes negative at `d < −2/3`, so `d = −1.5`
 /// crosses the apex and `d = +1.5` runs away from it. Both asserted
 /// against the kernel, and the geometry named: on this wall the
 /// face-outward direction points AWAY from the apex, so the crossing
@@ -195,17 +195,15 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let nappe = topo::face_nappe(&body, face, band()).expect("the wall has a nappe");
     assert_eq!(
         nappe,
-        Nappe::Mirror,
-        "[r2p5] the outer wall is below its apex"
+        Nappe::Opening,
+        "[r2p5] the axis runs down into the outer wall"
     );
 
     let cot = 1.0 / slope.get();
     for d in [-1.5, 1.5] {
         let shift = nappe.turn(d) * cot;
-        let v_near = vs.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        // The gate's own `sense` on the mirror nappe, spelled as a
-        // negation rather than a product by −1.
-        let realized = -(v_near + shift);
+        let v_near = vs.iter().cloned().fold(f64::INFINITY, f64::min);
+        let realized = v_near + shift;
         let mut work = topo::Body::clone(&body);
         let got = topo::replace_face_offset(&mut work, face, d, tol, geom_core::WorkAllowance::ONE);
         println!("[r2p5] d={d:+}: shift={shift} v_near={v_near} realized={realized} -> {got:?}");
@@ -259,8 +257,8 @@ fn frustum_wall_closed_form(r0: f64, r1: f64, h: f64) -> f64 {
 fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
     let tol = Tol::witness();
     for (what, r0, r1) in [
-        ("frustum BELOW its apex (mirror)", R_WIDE, R_NARROW),
-        ("frustum ABOVE its apex (opening)", R_NARROW, R_WIDE),
+        ("frustum BELOW its apex (axis down)", R_WIDE, R_NARROW),
+        ("frustum ABOVE its apex (axis up)", R_NARROW, R_WIDE),
     ] {
         let body = topo::test_support::finished("body", frustum(r0, r1, H), tol);
         let v_solid = topo::test_support::pinned_volume("props", &body, tol).volume;

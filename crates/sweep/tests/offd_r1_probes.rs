@@ -1,8 +1,8 @@
 //! **OFF-D PR-1 review probes** (`replace_face_offset`, PR #1043,
 //! frozen head `34ee2537`). Runs the implementer did not run:
 //!
-//! - the apex-window predicate on the OPENING nappe (the acceptance
-//!   suite's only cone is the mirror-nappe form), both the pass and the
+//! - the apex-window predicate on a wall that WIDENS along the revolve's
+//!   axis (the acceptance suite's only cone narrows), both the pass and the
 //!   crossing, plus a large away-from-apex `d` (the sign is monotone
 //!   the right way);
 //! - a cone whose rim pair IS routed (`cone × plane`): the C5 gate must
@@ -54,8 +54,8 @@ fn revolved(points: &[(f64, f64)]) -> Body<f64> {
 }
 
 /// A tube whose outer wall is a cone BELOW (apex under the body, so the
-/// face sweeps `v > 0` — the OPENING nappe) and a cylinder above. The
-/// acceptance suite's cone is the mirror form (apex above, `v < 0`);
+/// cone's axis runs up into the wall) and a cylinder above. The
+/// acceptance suite's cone has its apex above and its axis runs down;
 /// this is the other one.
 fn cone_up_tube() -> Body<f64> {
     revolved(&[(0.4, 0.0), (0.8, 0.3), (0.8, 0.6), (0.4, 0.6)])
@@ -63,15 +63,13 @@ fn cone_up_tube() -> Body<f64> {
 
 /// A frustum with PLANAR caps: the cone's rim pair is `cone × plane`,
 /// which the C5 table routes — the one cone configuration where the
-/// route gate must NOT fire. Mirror-nappe form (apex above the body).
-fn frustum_mirror() -> Body<f64> {
+/// route gate must NOT fire. Its apex is above the body.
+fn frustum_narrowing() -> Body<f64> {
     revolved(&[(0.2, 0.0), (0.6, 0.0), (0.4, 0.6), (0.2, 0.6)])
 }
 
-/// The same routed configuration on the OPENING nappe (apex below the
-/// body): the generator arm's `copysign` is the identity here, so this
-/// fixture isolates the parallel arm.
-fn frustum_opening() -> Body<f64> {
+/// The same routed configuration with its apex below the body.
+fn frustum_widening() -> Body<f64> {
     revolved(&[(0.2, 0.0), (0.4, 0.0), (0.6, 0.6), (0.2, 0.6)])
 }
 
@@ -178,11 +176,11 @@ fn dump(body: &Body<f64>) -> String {
     format!("{body:?}")
 }
 
-/// **Opening nappe, the pass.** On the apex-below cone the window is
+/// **An apex below, the pass.** On the widening wall the window is
 /// `v ∈ [0.5, 1.0]` and `d = -0.05` shifts it toward the apex by
 /// `0.0375` — nowhere near zero, so the predicate must pass and the
-/// door must fall THROUGH it. A predicate whose mirror-nappe derivation
-/// broke the primary form would refuse HERE.
+/// door must fall THROUGH it. A predicate that took the apex to be above
+/// the wall would refuse HERE.
 ///
 /// **This row does not pin an ordering** — on this fixture the C5 gate
 /// cannot fire at all (both of the cone's neighbours are cylinders, and
@@ -193,7 +191,7 @@ fn dump(body: &Body<f64>) -> String {
 /// that pair's coaxial section — a circle of the untouched cylinder's
 /// own radius.
 #[test]
-fn opening_nappe_small_d_passes_the_apex_predicate() {
+fn a_small_d_toward_the_apex_passes_the_apex_predicate() {
     for d in [-0.05_f64, 0.05] {
         let mut body = cone_up_tube();
         let face = cone_face(&body);
@@ -214,21 +212,20 @@ fn opening_nappe_small_d_passes_the_apex_predicate() {
     }
 }
 
-/// **Opening nappe, the crossing.** `cot α = 0.75`, window inf `0.5`:
+/// **An apex below, the crossing.** `cot α = 0.75`, window inf `0.5`:
 /// `d = -1.0` shifts the inf to `-0.25`, across the apex, and the
-/// refusal must be `ApexWindow` on THIS nappe as it is on the mirror
-/// one — the mirror-nappe derivation of the predicate applied to the
-/// primary form is what this fixture isolates.
+/// refusal must be `ApexWindow` on a wall that widens as it is on one
+/// that narrows.
 ///
 /// **This row no longer pins an ORDERING**, and its old name said it
 /// did. On `cone_up_tube` the C5 gate cannot fire at any `d`: both of
 /// the cone's neighbours are cylinders and that pair is routed, so
 /// "before the route gate" names a race with nothing in the other lane.
 /// What still carries the apex predicate's PLACE in the sequence is the
-/// mirror-nappe crossing row in the acceptance suite, whose fixture has
+/// narrowing wall's crossing row in the acceptance suite, whose fixture has
 /// an unrouted neighbour.
 #[test]
-fn opening_nappe_apex_crossing_refuses_typed() {
+fn a_widening_walls_apex_crossing_refuses_typed() {
     let mut body = cone_up_tube();
     let face = cone_face(&body);
     let e = topo::replace_face_offset(
@@ -247,7 +244,7 @@ fn opening_nappe_apex_crossing_refuses_typed() {
 }
 
 /// **The sign is monotone the right way.** A large `d` AWAY from the
-/// apex (`+5.0` on the opening nappe, window landing at `[4.25, 4.75]`)
+/// apex (`+5.0` on the widening wall, window landing at `[4.25, 4.75]`)
 /// must not trip the predicate — a `|shift|`-shaped bug would refuse
 /// here. It builds: the moved cone's meridian is the old one moved `5`
 /// along its normal, cut by the two untouched cylinders, and the body
@@ -318,42 +315,23 @@ fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
 /// the moved cone's section with its untouched cap — the axis-normal
 /// circle — and each corner where the cone's seam meets it, so the
 /// rims stay on their caps rather than moving axially with the cone.
-///
-/// Opening-nappe fixture: the generator arm's `copysign` is the
-/// identity.
+/// The apex is below the wall on one frustum and above it on the other, so
+/// the cone's axis runs with the revolve's on one and against it on the
+/// other.
 #[test]
-fn the_routed_opening_cone_reaches_past_c5_and_its_rims_stay_on_the_caps() {
-    let mut body = frustum_opening();
-    let face = cone_face(&body);
-    topo::replace_face_offset(
-        &mut body,
-        face,
-        0.01,
-        Tol::witness(),
-        geom_core::WorkAllowance::ONE,
-    )
-    .expect("the cone moves between its caps");
-    assert_rims_on_caps(&body, face);
-}
-
-/// The same routed configuration on the MIRROR nappe — the nappe the
-/// suite's own cone lives on. Here the generator arm's `copysign`
-/// negates the mint's continuous-extension normal field
-/// (`geom_brep::offset`'s complete-locus fine print), so the seam's
-/// transport additionally has to follow the mint across the apex.
-#[test]
-fn the_routed_mirror_cone_reaches_past_c5_and_its_rims_stay_on_the_caps() {
-    let mut body = frustum_mirror();
-    let face = cone_face(&body);
-    topo::replace_face_offset(
-        &mut body,
-        face,
-        0.01,
-        Tol::witness(),
-        geom_core::WorkAllowance::ONE,
-    )
-    .expect("the cone moves between its caps");
-    assert_rims_on_caps(&body, face);
+fn a_routed_cone_reaches_past_c5_and_its_rims_stay_on_the_caps() {
+    for mut body in [frustum_widening(), frustum_narrowing()] {
+        let face = cone_face(&body);
+        topo::replace_face_offset(
+            &mut body,
+            face,
+            0.01,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("the cone moves between its caps");
+        assert_rims_on_caps(&body, face);
+    }
 }
 
 /// **Whole-body bit-identity on every `Err` path the suite planted —
@@ -749,17 +727,20 @@ fn an_offset_as_deep_as_the_walls_collapses_their_seams() {
 /// **The apex window reads the rims as derived.** A frustum with a tiny
 /// top radius: its rims are sections with the held caps, so moving the
 /// cone inward by `d = −0.39` slides the apex between the caps and
-/// would land the far rim on the other nappe, though the old window
+/// would land the far rim behind it, though the old window
 /// shifted by `d·cot α` still clears it. The door refuses `ApexWindow`
-/// on the window it actually derived, on both nappes.
+/// on the window it actually derived, whichever way the wall narrows.
 #[test]
 fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
     for (what, pts) in [
         (
-            "opening",
+            "widening",
             [(0.01, 0.0), (0.4, 0.0), (0.6, 0.6), (0.01, 0.6)],
         ),
-        ("mirror", [(0.01, 0.0), (0.6, 0.0), (0.4, 0.6), (0.01, 0.6)]),
+        (
+            "narrowing",
+            [(0.01, 0.0), (0.6, 0.0), (0.4, 0.6), (0.01, 0.6)],
+        ),
     ] {
         let mut body = revolved(&pts);
         let face = cone_face(&body);

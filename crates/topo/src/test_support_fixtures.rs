@@ -191,43 +191,27 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
     z: f64,
     tol: Tol,
 ) -> FaceKey {
-    cone_cap_on(body, (alpha, z), (Vec3::unit_z(), 0.0), tol)
+    cone_cap_on(body, (alpha, z), 0.0, tol)
 }
 
-/// [`cone_cap`] with its cone held at the circle at height `h`, on the
-/// axis that opens on that side of the apex: the cap lies on the opening
-/// nappe from a circle above, and on the mirror nappe from one below.
+/// [`cone_cap`] with its cone held at the circle at height `held`.
 ///
 /// # Panics
 ///
-/// Where the fixture's own construction refuses (a kernel bug), and at
-/// `h = 0`, which is no circle.
-pub fn cone_cap_held(alpha: f64, z: f64, h: f64, tol: Tol) -> (Body<f64>, FaceKey) {
-    assert!(h != 0.0, "a circle off the apex");
+/// Where the fixture's own construction refuses (a kernel bug), and where
+/// `held` is not above the apex.
+pub fn cone_cap_held(alpha: f64, z: f64, held: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    assert!(held > 0.0, "a circle of the cone");
     let mut body = Body::new();
-    let along = Vec3::unit_z() * h.signum();
-    let face = cone_cap_on(&mut body, (alpha, z), (along, h.abs()), tol);
+    let face = cone_cap_on(&mut body, (alpha, z), held, tol);
     (body, face)
 }
 
-/// [`cone_cap`] on the cone whose axis runs the other way, so that the same
-/// face lies on its mirror nappe.
-///
-/// # Panics
-///
-/// Where the fixture's own construction refuses (a kernel bug).
-pub fn cone_cap_mirrored(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
-    let mut body = Body::new();
-    let face = cone_cap_on(&mut body, (alpha, z), (-Vec3::unit_z(), 0.0), tol);
-    (body, face)
-}
-
-/// [`cone_cap_into`] on the cone of axis `along`, `±z`, held `held` along
-/// it from its apex.
+/// [`cone_cap_into`] with its cone held `held` up its axis from its apex.
 fn cone_cap_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (alpha, z): (f64, f64),
-    (along, held): (Vec3<f64>, f64),
+    held: f64,
     tol: Tol,
 ) -> FaceKey {
     use core::f64::consts::{FRAC_PI_2, PI};
@@ -238,10 +222,9 @@ fn cone_cap_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
         Vec3::new(f(0.0), f(0.0), f(1.0)),
         Vec3::new(f(1.0), f(0.0), f(0.0)),
     );
-    let axis = Vec3::new(f(along.x), f(along.y), f(along.z));
     let cone = || {
         let slope = geom::ConeSlope::fixture_half_angle(f(alpha));
-        let frame = geom::Frame::new(p(0.0, 0.0, along.z * held), axis, unit_x);
+        let frame = geom::Frame::new(p(0.0, 0.0, held), unit_z, unit_x);
         Surface::Cone(if held == 0.0 {
             geom::Cone::at_apex(frame, slope)
         } else {

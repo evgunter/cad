@@ -5,8 +5,8 @@
 //! crate's or the suite's): every emitted triangle is densely sampled
 //! and its true distance to the KEYED face's surface locus must be
 //! ≤ δ + ε + rounding. Hard shapes: apex fans, coarse-δ torus,
-//! near-pole sphere caps, tall thin cylinder patches, mirror-nappe
-//! cones, many-band domes.
+//! near-pole sphere caps, tall thin cylinder patches, cones that
+//! narrow upward, many-band domes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -176,9 +176,8 @@ fn tall_thin_bar() -> topo::AtRestBody<f64> {
     .body
 }
 
-/// Mirror-nappe ring: triangle (1,0)-(2,1)-(1,2) revolved fully —
-/// an upward cone wall, a downward (mirror-nappe) cone wall, and a
-/// cylinder wall; genus 1, no axis contact.
+/// The diamond ring: triangle (1,0)-(2,1)-(1,2) revolved fully — a cone
+/// wall that widens upward, one that narrows, and a cylinder wall; genus 1, no axis contact.
 fn diamond_ring() -> topo::AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
@@ -277,7 +276,7 @@ fn survives_chordal_hunt_tall_thin_cylinder() {
 }
 
 #[test]
-fn survives_chordal_hunt_mirror_nappe_cones() {
+fn survives_chordal_hunt_cones_both_ways_up() {
     let body = diamond_ring();
     for delta in [0.5, 0.05, 0.01] {
         hunt_chordal_violation(&body, delta);
