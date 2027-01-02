@@ -52,6 +52,55 @@ fn crossing<T: Lane>(part: &Body<T>, d: f64) -> [geom::SurfaceKind; 2] {
 
 const ROUND: [geom::SurfaceKind; 2] = [geom::SurfaceKind::Cylinder; 2];
 
+/// A square pocket in the top and a slot in the `x = 4` side, both of flat
+/// faces alone, and the pocket's floor moved from `z = 1.5` to `to`. The slot
+/// starts at `y = from`, with its top at `z = 1`, and the pocket ends at
+/// `y = 2`.
+fn a_pocket_sunk_beside_a_slot<T: Lane>(from: f64, to: f64) -> Result<(), ReplaceFaceError<T>> {
+    let part: Body<T> = less(
+        less(block(), boxed((2.0, 3.5), (1.0, 2.0), (1.5, 3.0))),
+        boxed((3.0, 5.0), (from, 2.8), (0.5, 1.0)),
+    );
+    let floor = facing::<T>(&part, [0.0, 0.0, 1.0], [2.0, 1.0, 1.5]);
+    let mut out = part.clone();
+    let by = T::from_f64(to - 1.5);
+    topo::replace_face_offset(&mut out, floor, by, tol(), WorkAllowance::ONE).map(|_| ())
+}
+
+/// **Two flat faces refuse only where they are shown to overlap.** A pocket
+/// sunk into a slot refuses. Where it comes within a few ε of the slot, from
+/// above or by its end, whether they meet is not decided, and it is served.
+fn flat_faces_that_come_close<T: Lane>() {
+    let near = 3.0 * tol().eps();
+    for (from, to) in [(1.9, 0.9), (1.5, 0.7)] {
+        let refused = a_pocket_sunk_beside_a_slot::<T>(from, to).expect_err("they cross");
+        assert!(
+            matches!(refused, ReplaceFaceError::MovedFacesMeet { .. }),
+            "{from}, {to}: {refused:?}"
+        );
+    }
+    for (from, to) in [
+        (1.9, 1.2),
+        (1.9, 1.0 + near),
+        (2.1, 0.9),
+        (2.0, 0.9),
+        (2.0 - near, 0.9),
+    ] {
+        a_pocket_sunk_beside_a_slot::<T>(from, to)
+            .unwrap_or_else(|e| panic!("{from}, {to}: {e}\n{e:?}"));
+    }
+}
+
+#[test]
+fn flat_faces_refuse_only_where_they_overlap() {
+    flat_faces_that_come_close::<f64>();
+}
+
+#[test]
+fn flat_faces_refuse_only_where_they_overlap_at_interval() {
+    flat_faces_that_come_close::<Interval>();
+}
+
 /// Two blind holes in the wall, one square to it and one at 45° that comes
 /// up to it and passes behind it.
 fn a_hole_past_a_hole<T: Lane>() {

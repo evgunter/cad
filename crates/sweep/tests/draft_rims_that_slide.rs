@@ -19,7 +19,7 @@ use geom_core::{Point2, Vec3};
 use super::draft_curved_neighbours::{along_x, bar, ends, volume_is, with};
 use super::draft_plane_walls::keys;
 use crate::common::draft_scene::{
-    DEG, Done, Lane, at_rest, block, facing, from_level, less, rect, slab, tol,
+    DEG, Done, Lane, at_rest, block, boxed, facing, from_level, less, rect, slab, tol,
 };
 
 /// A round tool of radius `r` in the block's `x = 4` wall: its axis meets
@@ -163,6 +163,38 @@ fn a_small_angle_drafts_a_holed_wall() {
 #[test]
 fn a_small_angle_drafts_a_holed_wall_at_interval() {
     small_angles::<geom_core::Interval>();
+}
+
+/// **A turn as small as ε drafts a holed wall too.** The new edge's corner, or
+/// its far side, is then within ε of the rim of the ball that its section was
+/// read over, and which side of it is no question of the wall's.
+fn angles_about_epsilon<T: Lane>() {
+    let cube = || boxed::<T>((0.0, 4.0), (0.0, 4.0), (0.0, 4.0));
+    let eps = tol().eps();
+    for (r, from, to) in [
+        (0.7, [5.0, 2.0, 2.0], [-3.0, 2.0, 2.0]),
+        (0.01, [5.0, 2.0, 2.3], [-3.0, 2.0, -0.1]),
+    ] {
+        let run = f64::hypot(from[0] - to[0], from[2] - to[2]);
+        let held = 64.0 - PI * r * r * 4.0 * run / (from[0] - to[0]);
+        let operand = at_rest::<T>(less(cube(), bar(from, to, r)));
+        for turn in [0.5, 1.0, 2.0, 3.0, 5.0, 8.0] {
+            for angle in [turn * eps, -turn * eps] {
+                let what = format!("radius {r}, by {turn} ε");
+                drafts::<T>(&operand, 1.0, angle / DEG, held, &what);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_angle_about_epsilon_drafts_a_holed_wall() {
+    angles_about_epsilon::<f64>();
+}
+
+#[test]
+fn an_angle_about_epsilon_drafts_a_holed_wall_at_interval() {
+    angles_about_epsilon::<geom_core::Interval>();
 }
 
 /// **A rim that moves past its own width keeps its sense**: small pockets
