@@ -707,3 +707,4 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - The review (single, FULL) raised no MAJOR. It showed that the new floor is weaker than the old on very short arcs of nearly round ellipses: safe, and the same defect that keeps a circle off its cover. It is filed for both kinds.
   - `an-edges-diameter-and-exactness-have-no-cover-method` had no band; it is P3, M.
   - No P0 or P1 row is left, so the track is handed back `ready`. `plan.md` has the order.
+- 2026-12-28 — From LATHE (`lathe/parting-direction`): A cover says where its support is reached, `Cover::support_point_from` (`crates/geom/src/cover.rs`). Each shape's `support` states the height and the point together, and a reader of the height alone makes no point; no height moves. Whoever adds a shape states both there. (LATHE implementer lane)

@@ -17019,7 +17019,8 @@ pub(crate) fn answered_in_band(
 /// `DepthGapRead::Gap`, for the nested walls no direction separates:
 /// [`depth_gap`], then two planar
 /// faces apart where each meets the other's plane, edge gaps and
-/// placements read in that plane: [`in_plane`]), and refuses anything
+/// placements read in that plane: [`in_plane`], then a direction read off
+/// the two faces' own supports), and refuses anything
 /// weaker. They are attempts at one question, whether something parts the
 /// two ([`SeparatingRead::Apart`]), and the record holds its answer alone.
 /// Arm 2's box clears only on a definitely-negative

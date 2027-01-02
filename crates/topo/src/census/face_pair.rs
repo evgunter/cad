@@ -45,7 +45,10 @@ use crate::entity::FaceKey;
 ///   wall ([`elliptic_gap::apart_from_a_wall`]): the wall goes round the
 ///   other face, or stands off it, whole or in slabs along a rim;
 /// - for two planar faces, a gap where one meets the other's plane
-///   ([`in_plane::apart_in_plane`]).
+///   ([`in_plane::apart_in_plane`]);
+/// - a gap along a direction read off the two faces' own supports
+///   ([`crate::separating::parted_between`]), for two that pass each other
+///   along a way that no face of theirs looks.
 ///
 /// The direction gaps are less `pad` on each face; the depth and
 /// in-plane gaps less each face's [`crate::boxes::sweep_pad`]. Each
@@ -54,9 +57,8 @@ use crate::entity::FaceKey;
 /// proves the loci disjoint, whatever the ones before it said, and they are
 /// attempts at one question ([`crate::separating::any_parts`]). A direction
 /// is only aimed along: one that its reading leaves undecided is not tried, which
-/// can lose a proof and turns no answer. Every reading is of the two faces alone, so
-/// the verdict does not depend on how the pair is turned. A face with no
-/// cover is never apart.
+/// can lose a proof and turns no answer. Every reading is of the two faces alone.
+/// A face with no cover is never apart.
 ///
 /// The aimed range places a carrier's crest in a face through its region
 /// ([`crate::contain::curved_face_placement`]), and narrows only on a
@@ -267,7 +269,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     (pad, allowed): (f64, BandWidth),
     band: Band,
 ) -> Option<bool> {
-    use crate::separating::{Item, any_parts, apart, parted_by, planar_axis};
+    use crate::separating::{Item, any_parts, apart, parted_between, parted_by, planar_axis};
     use core::cell::LazyCell;
     use geom_core::k_stats::{Undecided, step, undecided_in};
     /// One proof that the pair is apart.
@@ -277,6 +279,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         Depth,
         Wall,
         Plane,
+        Between,
     }
     let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
     let kind = |body: &Body<T>, f| body.proven_face(f).surface().ok().map(geom::Surface::kind);
@@ -324,6 +327,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         Test::Depth,
         Test::Wall,
         Test::Plane,
+        Test::Between,
     ];
     any_parts(tests, |test| {
         let (parts, lacked): (Option<bool>, Option<&Undecided>) = match test {
@@ -368,6 +372,15 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
                 } else {
                     Some(false)
                 };
+                (parts, None)
+            }
+            // A face with no cover is the depth's to name here too.
+            Test::Between => {
+                let ((reads, _), _) = &*aims;
+                let parts = reads.as_ref().map_or(Some(false), |(rx, ry)| {
+                    let held = (rx.cover(), ry.cover());
+                    parted_between(xi, yi, held, pad, band, (&of_x, &of_y))
+                });
                 (parts, None)
             }
         };

@@ -35,8 +35,9 @@
 //!    apart from each face of the other: either its box misses the
 //!    other's box, or, behind a box overlap, the one face-pair reading
 //!    parts the two faces ([`crate::census::faces_stand_apart`]: a gap along a
-//!    direction that turns with the pair, or in depth about an axis or
-//!    centre either face proposes). Boxes are supersets of what they
+//!    direction that turns with the pair, the last of them read off the two
+//!    faces' own supports, or in depth about an axis or centre either face
+//!    proposes). Boxes are supersets of what they
 //!    enclose, an affine image of a superset is a superset of the affine
 //!    image, and each gap is read off covers that hold their faces, so
 //!    either proves the two faces' loci disjoint.

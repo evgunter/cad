@@ -341,11 +341,18 @@ impl<T: Bounds> Walk<T> for LowerEnds {
 
 /// **Each number's bracket's middle** ([`crate::param::bracket_mid`] of
 /// [`crate::SpanLocate::unasked_ends`]), NaN at poison: the walk of
-/// a record's middles ([`crate::scalar_map::Reads::bracket_middles`]).
+/// a record's middles ([`crate::scalar_map::Reads::bracket_middles`]), and the
+/// lift of a size whose frame its reader makes at `f64` itself.
 pub struct Middles(());
 
 impl Middles {
-    pub(crate) fn new() -> Self {
+    /// The lift.
+    #[expect(
+        clippy::new_without_default,
+        reason = "a lift is named where it is used"
+    )]
+    #[must_use]
+    pub fn new() -> Self {
         Self(())
     }
 }

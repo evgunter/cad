@@ -225,6 +225,7 @@ use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
+use crate::nearest_points::{Step, nearest_to_origin};
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
@@ -9629,9 +9630,8 @@ const NEAREST_SHARE: f64 = 1e-12;
 
 /// **The vector between the nearest points of two point sets' hulls**, from
 /// `b`'s to `a`'s, in plain `f64`: the point nearest the origin of the hull
-/// of all differences, walked to by the simplex of differences nearest it
-/// (Gilbert, Johnson and Keerthi). Where the hulls meet it is `None` or any
-/// direction. A choice, and nothing is certified of it.
+/// of all differences ([`nearest_to_origin`]). Where the hulls meet it is
+/// `None` or any direction. A choice, and nothing is certified of it.
 ///
 /// **Two other choosers stand beside it, and neither does here**, where two
 /// sets a metre long stand a band apart:
@@ -9651,67 +9651,17 @@ fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
             .copied()
             .min_by(|p, q| at(p).total_cmp(&at(q)))
     };
-    let mut nearest = *a.first()? - *b.first()?;
-    let mut simplex = vec![nearest];
-    for _ in 0..NEAREST_STEPS {
-        let next = least_along(a, nearest)? - least_along(b, -nearest)?;
-        if (nearest - next).dot(nearest) <= NEAREST_SHARE * nearest.dot(nearest) {
-            break;
-        }
-        simplex.push(next);
-        let (to, face) = nearest_of_simplex(&simplex)?;
-        if to.dot(to) >= nearest.dot(nearest) {
-            break;
-        }
-        simplex = face.into_iter().map(|(k, _)| simplex[k]).collect();
-        nearest = to;
-    }
+    let nearest = nearest_to_origin(
+        *a.first()? - *b.first()?,
+        NEAREST_STEPS,
+        Step::Nearer,
+        |nearest| {
+            let next = least_along(a, nearest)? - least_along(b, -nearest)?;
+            let no_nearer = (nearest - next).dot(nearest) <= NEAREST_SHARE * nearest.dot(nearest);
+            (!no_nearer).then_some(next)
+        },
+    );
     (nearest.dot(nearest) > 0.0).then_some(nearest)
-}
-
-/// Some of a simplex's corners, each by its index and its share of a point:
-/// positive shares that add up to one, but for rounding.
-type Shares = Vec<(usize, f64)>;
-
-/// The point nearest the origin of the corners, edges and triangles of a
-/// simplex of at most four corners, and the corners of the one it lies in,
-/// each with its share of the point: of those whose line's or plane's nearest
-/// point has every share positive, the one whose point is nearest.
-fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Shares)> {
-    let mut best: Option<(Vec3<f64>, Shares)> = None;
-    for faces in 1_u32..1 << corners.len() {
-        let face: Vec<usize> = (0..corners.len())
-            .filter(|k| faces & (1 << k) != 0)
-            .collect();
-        let found = match *face.as_slice() {
-            [i] => Some((corners[i], vec![(i, 1.0)])),
-            [i, j] => {
-                let (p, d) = (corners[i], corners[j] - corners[i]);
-                let t = -p.dot(d) / d.dot(d);
-                (t > 0.0 && t < 1.0).then(|| (p + d * t, vec![(i, 1.0 - t), (j, t)]))
-            }
-            [i, j, k] => {
-                let p = corners[i];
-                let (d, e) = (corners[j] - p, corners[k] - p);
-                let n = d.cross(e);
-                let nn = n.dot(n);
-                let (s, t) = (-p.cross(e).dot(n) / nn, -d.cross(p).dot(n) / nn);
-                (s > 0.0 && t > 0.0 && s + t < 1.0).then(|| {
-                    let shares = vec![(i, 1.0 - s - t), (j, s), (k, t)];
-                    (n * (p.dot(n) / nn), shares)
-                })
-            }
-            _ => None,
-        };
-        if let Some((point, shares)) = found
-            && best
-                .as_ref()
-                .is_none_or(|(b, _)| point.dot(point) < b.dot(*b))
-        {
-            best = Some((point, shares));
-        }
-    }
-    best
 }
 
 /// **How far `piece` stands from a plane face's part of `cell`, from

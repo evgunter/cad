@@ -160,9 +160,7 @@ pub(crate) fn face_read_within<T: geom_brep::ScalarLanes>(
 }
 
 impl<T: geom_core::Real> Read<T> {
-    /// The face's cover, for a row that reads the box the depths are
-    /// measured off.
-    #[cfg(test)]
+    /// The face's cover, which the depths are measured off.
     pub(crate) fn cover(&self) -> &Cover<T> {
         &self.cover
     }

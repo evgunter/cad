@@ -30,11 +30,11 @@ fn rim_point(phi: f64) -> (Point3<f64>, Vec3<f64>) {
 }
 
 /// What tier 3′ leaves unread of the drum and what touches its rim, though the
-/// touch is on record: the rim's wall and `flat` flat faces of the drum's own
-/// against the other's faces.
+/// touch is on record: the rim's wall and flat faces of the drum's own
+/// against the other's faces, `walls` and `flat` pairs of them.
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
-fn left(flat: usize) -> Vec<&'static str> {
-    let pairs = [vec!["Cylinder-Plane"; 3], vec!["Plane-Plane"; flat]];
+fn left(walls: usize, flat: usize) -> Vec<&'static str> {
+    let pairs = [vec!["Cylinder-Plane"; walls], vec!["Plane-Plane"; flat]];
     [pairs.concat(), vec!["Solid-Solid"]].concat()
 }
 
@@ -90,7 +90,7 @@ fn a_corner_on_an_ellipse_rim_is_confirmed_on_its_arc() {
             let found = topo::validate_pseudomanifold(&y.body, y.contacts(), tol)
                 .err()
                 .unwrap_or_default();
-            assert_eq!(unread(&y.body, &found), left(flat), "{at}");
+            assert_eq!(unread(&y.body, &found), left(3, flat), "{at}");
             assert_eq!(read(found), [], "{at}: tier 3′ confirms the record");
             let other = ellipses
                 .iter()
@@ -156,7 +156,7 @@ fn a_box_edge_crossing_an_ellipse_rim_is_an_edge_edge_record() {
         let found = topo::validate_pseudomanifold(&y.body, y.contacts(), tol)
             .err()
             .unwrap_or_default();
-        assert_eq!(unread(&y.body, &found), left(2), "phi {phi}");
+        assert_eq!(unread(&y.body, &found), left(2, 2), "phi {phi}");
         assert_eq!(read(found), [], "phi {phi}: tier 3′ confirms the crossing");
     }
 }

@@ -311,6 +311,7 @@ FROM_PLACE_STEPS=(
   crates/topo/src/cover/cut_net.rs:cut_at
   crates/topo/src/draft/added.rs:place
   crates/topo/src/pcurves_rings.rs:window_half
+  crates/topo/src/separating.rs:aimed_along
   crates/topo/src/solid_contain/curved_edges/approach.rs:chosen
   crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split

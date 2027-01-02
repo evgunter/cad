@@ -541,8 +541,9 @@ fn a_touch_whose_run_passes_over_the_faces_edge_is_that_edges() {
         let bound = edge_between(&body, p, q);
         let edges = (Cell::Edge(arc), Cell::Edge(bound));
         assert_eq!(findings(&body, &[edges]), [], "the touch {what} the face");
-        // A record of two edges says nothing of the faces beside them.
-        let mut left = vec!["Cylinder-Plane"; 4];
+        // A record of two edges says nothing of the faces beside them. The two
+        // pairs of a wall and a flat face that do not hold the touch part.
+        let mut left = vec!["Cylinder-Plane"; 2];
         left.extend(["Plane-Plane", "Plane-Plane", "Solid-Solid"]);
         assert_eq!(unread(&body, &[edges]), left, "the touch {what} the face");
         let stale = ValidationError::StaleContactDeclaration {

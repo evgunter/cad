@@ -323,6 +323,7 @@ mod moved_cells;
 pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;
+mod nearest_points;
 pub mod null;
 pub mod offset_axial;
 pub mod offset_derive;

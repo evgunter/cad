@@ -18,7 +18,8 @@
 //! and reads both items' supports either way along each, off their
 //! covers ([`crate::cover::face_cover`], [`crate::cover::edge_cover`]),
 //! so the gap between two of them does not depend on how the pair is
-//! turned.
+//! turned. Where nothing fixed to the pair's faces parts it, the supports
+//! propose a direction themselves ([`parted_between`]).
 //!
 //! The one reading of two faces behind a box overlap,
 //! `census::faces_apart`, starts with [`apart`] and reads on past it
@@ -42,6 +43,7 @@ use geom_core::{Band, Decide, DistanceFloor, Margin, Point3, Real, Sign, UnitVec
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
+use crate::nearest_points::{Step, nearest_to_origin};
 use crate::validate::{decide, shown_apart};
 
 geom_core::decisions! {
@@ -499,6 +501,95 @@ pub(crate) fn parted_by<T: Decide>(
     }
 }
 
+/// How many directions [`between`] looks along.
+// work-bound: construction — which direction is proposed turns on how many are taken, where no step ends the walk first
+const STEPS: usize = 24;
+
+/// **Whether a direction read off the two items' own supports parts them**
+/// ([`between`]), for a pair that no direction of theirs parts: `held` is each
+/// item's plain cover, which proposes, and `covers` its cover along the
+/// direction, as [`parted_by`] reads it. The gap along the direction is the
+/// proof, decided as along any other. `None` where a cover has no number to look
+/// by or is refused along it; `Some(false)` where nothing is proposed.
+///
+/// **The direction is a choice** (`[scalars]`): found at `f64` on the two covers'
+/// middles ([`Cover::middle`]), and one direction for every member of a box. So a gap along it is
+/// decided for each member. That none is there is said of the direction
+/// proposed: a member far enough from the middle may find another that parts it.
+pub(crate) fn parted_between<T: Decide>(
+    (x, xi): (&Body<T>, Item<T>),
+    (y, yi): (&Body<T>, Item<T>),
+    held: (&Cover<T>, &Cover<T>),
+    pad: f64,
+    band: Band,
+    covers: (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
+) -> Option<bool> {
+    let anchors = [anchor(x, xi), anchor(y, yi)];
+    let [Some(p), Some(q)] = anchors else {
+        return Some(false);
+    };
+    // Both are read from one point, the same whichever of the two is first.
+    let from = mean([p, q])?;
+    let middles = (held.0.middle()?, held.1.middle()?);
+    let Some(d) = between(
+        (&middles.0, &middles.1),
+        middle(q - p)?,
+        middle(from - Point3::origin())?,
+    ) else {
+        return Some(false);
+    };
+    let dir = UnitVec3::new(aimed_along(d), SeparatingRead::Axis, band).ok()?;
+    apart_along(covers, from, dir, pad, band)
+}
+
+/// **The direction from `x` to `y` that parts them farthest, of those that the
+/// walk to their nearest points looks along** ([`nearest_to_origin`]), from the
+/// vector `start` between a point of each. The two supports along a direction
+/// are reached at two points, and the vector between those is the walk's next.
+///
+/// Nothing a step comes to is a proof, and no tolerance ends the walk: it ends
+/// after [`STEPS`], or where no step is left to take. `None` for a start of no length,
+/// or one whose first step is no number.
+///
+/// **The other order is the mirror**: `between((y, x), -start, from)` looks along
+/// the same directions turned about, number for number, and finds this one so.
+fn between(
+    (x, y): (&Cover<f64>, &Cover<f64>),
+    start: Vec3<f64>,
+    from: Vec3<f64>,
+) -> Option<Vec3<f64>> {
+    let from = Point3::origin() + from;
+    let mut widest: Option<(f64, Vec3<f64>)> = None;
+    nearest_to_origin(start, STEPS, Step::Borne, |z| {
+        let (d, length) = z.direction_and_length();
+        if length == 0.0 {
+            return None;
+        }
+        let across = y.support_point_from(from, -d) - x.support_point_from(from, d);
+        let gap = across.dot(d);
+        if !gap.is_finite() {
+            return None;
+        }
+        if widest.is_none_or(|(most, _)| gap > most) {
+            widest = Some((gap, d));
+        }
+        // A gap as wide as the vector is long is the widest there is.
+        (gap < length).then_some(across)
+    });
+    widest.map(|(_, d)| d)
+}
+
+/// The middle of `v`'s box ([`geom_core::SpanLocate::middle`]); `None` for no number.
+fn middle<T: Decide>(v: Vec3<T>) -> Option<Vec3<f64>> {
+    Some(Vec3::new(v.x.middle()?, v.y.middle()?, v.z.middle()?))
+}
+
+/// **A direction the code chose to look along, at the lane's scalar**: a place
+/// ([`Real::from_place`]), one direction for every member of a box.
+fn aimed_along<T: Real>(d: Vec3<f64>) -> Vec3<T> {
+    d.map(|x| T::from_place(x))
+}
+
 /// [`parted_by`] along one direction, each item read from `from`: `None`
 /// where one has no cover.
 fn apart_along<T: Decide>(
@@ -681,6 +772,9 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
 }
 
 #[cfg(test)]
+mod wall_pairs_fuzz;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::Surface;
@@ -689,7 +783,9 @@ mod tests {
     use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol};
 
     use super::*;
-    use crate::test_support_fixtures::{brick, geometric_cube, mapped_cube};
+    use crate::test_support_fixtures::{
+        CylFrame, brick, cyl_wall_sheet, geometric_cube, mapped_cube,
+    };
 
     /// The axes read off every face of `a` and of `b`.
     fn axes_of<T: geom_brep::ScalarLanes>(a: &Body<T>, b: &Body<T>, band: Band) -> usize {
@@ -1157,6 +1253,172 @@ mod tests {
             parted_by(OperandAxes::new().of(&small, &plate, band)),
             "the pair's axes hold the one that parts it, read after its near twin"
         );
+    }
+
+    /// What stands on a plate's top in the rows below: a wall of radius 0.25
+    /// lying along it, or one lying across the top of another.
+    #[derive(Clone, Copy, Debug)]
+    enum Lies {
+        OnAPlate,
+        AcrossAWall,
+    }
+
+    /// Two faces that touch at `gap` zero, along a ruling or at a point, and
+    /// stand `gap` apart above it; both then turned by `angle` and moved `far`.
+    fn touching<T: crate::props::AtRestPolicy>(
+        lies: Lies,
+        gap: T,
+        angle: T,
+        far: f64,
+    ) -> [(Body<T>, FaceKey); 2] {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // The wall's lowest ruling is at height zero, or its highest.
+        let wall = |axis: Vec3<f64>, up: f64| {
+            let mut body = Body::<T>::new();
+            let frame = CylFrame {
+                origin: Point3::origin() + axis * -0.35 + Vec3::unit_z() * (0.25 * up),
+                axis,
+                radius: 0.25,
+                u_ref: Vec3::unit_z() * -up,
+            };
+            let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.1), (0.0, 1.2), tol);
+            (body, face)
+        };
+        let (sin, cos) = 0.4f64.sin_cos();
+        let above = wall(Vec3::new(cos, sin, 0.0), 1.0);
+        let below = match lies {
+            Lies::OnAPlate => {
+                let plate = brick::<T>((-1.0, 1.0), (-0.8, 0.7), (-0.2, 0.0), tol);
+                let up = |f| planar_axis(&plate, f, band).unwrap().get().z;
+                let z = |f| up(f).middle().unwrap();
+                let top = plate.faces().map(|(f, _)| f).find(|&f| z(f) > 0.5);
+                let top = top.unwrap();
+                (plate, top)
+            }
+            Lies::AcrossAWall => wall(Vec3::new(-sin, cos, 0.0), -1.0),
+        };
+        let k = T::from_f64;
+        let lift = RigidMotion::translation(Vec3::new(k(0.0), k(0.0), gap)).unwrap();
+        let away = Vec3::new(k(far), k(-0.7 * far), k(0.4 * far));
+        let away = RigidMotion::translation(away).unwrap();
+        let round = turn((1.0, 2.0, 3.0), angle, band);
+        let placed = |(body, face): (Body<T>, FaceKey), by: &[&RigidMotion<T>]| {
+            let moved = by.iter().fold(body, |body, by| {
+                crate::transform::transform_rigid(&body, by).unwrap()
+            });
+            (moved, face)
+        };
+        [
+            placed(below, &[&round, &away]),
+            placed(above, &[&lift, &round, &away]),
+        ]
+    }
+
+    /// Whether the direction found between the two parts them ([`parted_between`]).
+    pub(super) fn found_apart<T: geom_brep::ScalarLanes>(
+        [x, y]: &[(Body<T>, FaceKey); 2],
+    ) -> Option<bool> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (x, y) = ((&x.0, Item::Face(x.1)), (&y.0, Item::Face(y.1)));
+        let of = |(body, item)| cover(body, item, band).unwrap();
+        let (cx, cy) = (of(x), of(y));
+        let along: (&CoverAlong<'_, T>, &CoverAlong<'_, T>) =
+            (&|_| Some(cx.clone()), &|_| Some(cy.clone()));
+        let pad = crate::boxes::sweep_pad(band);
+        parted_between(x, y, (&cx, &cy), pad, band, along)
+    }
+
+    /// **Two faces that touch are never parted, and no pose turns that**: at
+    /// the touch, a zero of the band either side of it and in the band's
+    /// sliver, turned and moved off, in either order. A tenth of a millimetre
+    /// clear they are. Red where the gap that the iteration reads for itself
+    /// stands for the one decided, and, for the clear pairs, where the vectors
+    /// that hold the shortest are not kept.
+    #[test]
+    fn a_direction_found_parts_no_touching_pair_at_any_pose() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
+            for (angle, far) in [(0.0, 0.0), (0.7, 0.0), (2.1, 30.0), (4.4, 100.0)] {
+                for (gap, apart) in [
+                    (0.0, false),
+                    (-zero, false),
+                    (zero, false),
+                    (5.0 * zero, false),
+                    (1e-4, true),
+                ] {
+                    let what = format!("{lies:?}, {gap:e} apart, turned {angle}, {far} away");
+                    let [x, y] = touching::<f64>(lies, gap, angle, far);
+                    assert_eq!(found_apart(&[x.clone(), y.clone()]), Some(apart), "{what}");
+                    assert_eq!(found_apart(&[y, x]), Some(apart), "{what}, the other first");
+                }
+            }
+        }
+    }
+
+    /// **One direction serves a whole box**: two faces 5 mm apart, turned together
+    /// through a box of a thousandth of a radian, are parted at every member, and
+    /// the record holds nothing open. Two that touch are not parted, nor two that
+    /// overlap. Red where the iteration reads a cover only where its numbers are
+    /// no wider than points.
+    #[test]
+    fn a_direction_found_over_a_box_parts_every_member() {
+        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
+            for (gap, apart) in [(5e-3, true), (0.0, false), (-5e-3, false)] {
+                let (answer, open) = leaf(|angle| {
+                    let pair = touching(lies, Sym::<Interval>::from_f64(gap), angle, 0.0);
+                    let bracket = Bracket::open();
+                    let answer = found_apart(&pair);
+                    (answer, bracket.finish().escalations)
+                });
+                assert_eq!(answer, Some(apart), "{lies:?}, {gap:e} apart");
+                assert!(open.is_empty() || !apart, "{lies:?}, {gap:e}: {open:?}");
+            }
+        }
+    }
+
+    /// **Like walls crossed square, a micrometre past the pads and the band, part
+    /// whichever way they are turned.** Their corners lie as far to one side as to
+    /// the other, so a step that turns the direction can bring the vector nearer by
+    /// less than rounding shows. Red where the walk stops at one that reads no
+    /// nearer, at the two tolerances whose pads are under a micrometre.
+    #[test]
+    fn a_direction_is_found_between_like_walls_however_they_are_turned() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let gap = 1e-6 + 2.0 * crate::boxes::sweep_pad(band) + 2.0 * band.escalate();
+        for turned in 0..24 {
+            let pair = touching::<f64>(Lies::AcrossAWall, gap, 0.26 * f64::from(turned), 0.0);
+            assert_eq!(found_apart(&pair), Some(true), "turn {turned}");
+        }
+    }
+
+    /// **The other order looks along the same directions turned about, number for
+    /// number**, so which of two faces is first never turns the answer. Red
+    /// where each support is read from its own face's anchor.
+    #[test]
+    fn a_direction_found_in_the_other_order_is_its_mirror() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for lies in [Lies::OnAPlate, Lies::AcrossAWall] {
+            for angle in [0.0, 0.7, 2.1, 4.4] {
+                let [x, y] = touching::<f64>(lies, 1e-3, angle, 30.0)
+                    .map(|(body, f)| {
+                        (
+                            anchor(&body, Item::Face(f)),
+                            cover(&body, Item::Face(f), band),
+                        )
+                    })
+                    .map(|(p, cover)| (p.unwrap(), cover.unwrap()));
+                let from = |p, q| mean([p, q]).unwrap() - Point3::origin();
+                let one = between((&x.1, &y.1), y.0 - x.0, from(x.0, y.0)).unwrap();
+                let other = between((&y.1, &x.1), x.0 - y.0, from(y.0, x.0)).unwrap();
+                let back = -other;
+                assert_eq!(
+                    [one.x, one.y, one.z],
+                    [back.x, back.y, back.z],
+                    "{lies:?}, turned {angle}"
+                );
+            }
+        }
     }
 
     /// **Whether two items are apart leaves its answer and no direction

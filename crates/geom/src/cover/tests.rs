@@ -169,6 +169,57 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
     }
 }
 
+/// **A part turn read square to its plane answers a point of itself**, where
+/// every point of it stands as high: an arc, and the level rim of a ball's or a
+/// ring's patch whose azimuths are a part turn, each either way along its axis. Red where the whole turn's answer,
+/// the centre, is given for a part.
+#[test]
+fn a_part_turn_read_square_to_its_plane_answers_a_point_of_it() {
+    // Square to the world's axes a direction along this one reads no height at
+    // all; leaned, it reads what rounding leaves.
+    let leaned = Vec3::new(0.3, -0.5, 0.8).normalize();
+    for axis in [Vec3::unit_z(), leaned] {
+        let frame = Frame::new(Point3::new(2.0, 1.0, -3.0), axis, Vec3::new(1.0, 0.0, 0.0));
+        let part = |lo, hi| CoverSpan::from(ParamWindow::new(lo, hi));
+        let from = Point3::new(0.5, 0.5, 0.5);
+        for (lo, hi) in [(0.2, 1.5), (-1.0, -0.9), (3.0, 5.5)] {
+            let arc = Cover::arc(&frame, (1.5, 0.7), part(lo, hi)).unwrap();
+            let round = Cover::arc(&frame, (1.5, 1.5), part(lo, hi)).unwrap();
+            for (what, cover) in [("an ellipse's arc", arc), ("a circle's", round)] {
+                for e in [axis, -axis] {
+                    let at = from + cover.support_point_from(from, e);
+                    let off = cover.nearest_from(&Site::Point(at));
+                    assert!(off < 1e-12, "{what} over ({lo}, {hi}): {off} off it");
+                }
+            }
+            for (what, major) in [("a ball's patch", 0.0), ("a ring's", 1.5)] {
+                let patch = Cover::patch(&frame, (major, 0.5), part(lo, hi), part(-0.6, 0.4));
+                for e in [axis, -axis] {
+                    let at = from + patch.as_ref().unwrap().support_point_from(from, e);
+                    let (x, y) = frame.in_plane(at);
+                    // Its azimuth is in the part: the nearest turn of it to the middle.
+                    let middle = 0.5 * (lo + hi);
+                    let azimuth = y.atan2(x);
+                    let turns = ((middle - azimuth) / TAU).round();
+                    let inside = (azimuth + turns * TAU - middle).abs() <= 0.5 * (hi - lo) + 1e-12;
+                    assert!(inside, "{what} over ({lo}, {hi}): at the azimuth {azimuth}");
+                }
+            }
+        }
+    }
+}
+
+/// Whether the region is a meet's anywhere in its expression.
+fn meets(node: &super::Node<f64>) -> bool {
+    use super::Node;
+    match node {
+        Node::Piece(_) => false,
+        Node::Meet(_) => true,
+        Node::Hull(chain) => chain.iter().any(meets),
+        Node::Convex(inner) | Node::Within(inner, _) => meets(inner),
+    }
+}
+
 /// **The two scalars' obligations** (`[simple.conditioned]`): at
 /// `Interval` every bound encloses every sample, with nothing to spare;
 /// at `f64` every bound is the same real-arithmetic value to rounding,
@@ -200,9 +251,34 @@ fn check(case: &Case) {
     };
     let mut frames = vec![BoxAxes::World];
     frames.extend(case.dirs.iter().map(|&e| BoxAxes::aimed(unit_at(e))));
+    // The cover's middle, from either scalar: the region, to rounding.
+    let middles = [case.at_f64.middle(), case.at_iv.middle()].map(Option::unwrap);
     for &e in &case.dirs {
         let (sf, si) = (case.at_f64.support(e), case.at_iv.support(ivec(e)));
         same(sf, si, "support");
+        for middle in &middles {
+            same(middle.support(e), si, "support at the middle");
+        }
+        // The point is where the height is read, and on what is covered but
+        // for a meet's, which is a point of one operand.
+        let from = Point3::new(0.3 * scale, -0.2 * scale, 0.1 * scale);
+        let at = case.at_f64.support_point_from(from, e);
+        let high = case.at_f64.support_from(from, e);
+        assert!(
+            (at.dot(e) - high).abs() <= tol,
+            "{}",
+            what(&format!("the point {at:?} stands off {high} along {e:?}"))
+        );
+        let off = if meets(&case.at_f64.0) {
+            0.0
+        } else {
+            case.at_f64.nearest_from(&Site::Point(from + at))
+        };
+        assert!(
+            off <= tol,
+            "{}",
+            what(&format!("the point along {e:?} is {off} off the cover"))
+        );
         for s in &case.samples {
             let x = (*s - Point3::origin()).dot(ivec(e)).lo();
             assert!(
@@ -3094,6 +3170,10 @@ fn a_region_widened_by_a_length_moves_every_bound_out_by_it() {
         1.0 + pad * 2f64.sqrt(),
         "support along an unnormalised direction",
     );
+    let corner = wide.support_point_from(Point3::origin(), Vec3::new(1.0, 1.0, 0.0));
+    let out = pad / 2f64.sqrt();
+    let off = (corner - Vec3::new(1.0 + out, out, 0.0)).norm();
+    close(off, 0.0, "the point it is read at, past the segment's end");
     let far = Site::Point(Point3::new(3.0, 0.0, 0.0));
     close(wide.nearest_from(&far), 1.75, "nearest");
     close(wide.farthest_from(&far), 3.25, "farthest");
