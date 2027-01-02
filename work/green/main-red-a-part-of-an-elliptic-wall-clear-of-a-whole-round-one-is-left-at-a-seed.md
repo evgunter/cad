@@ -30,6 +30,11 @@ along parallel rims shows, and then the row asks for too much.
 **Red once more, 2026-12-30**, in the review of PR 12311, which changes nothing
 that this test reads. That seed was lost. It was green after that on 61 seeds.
 
+**And 2027-01-02**, at `CAD_FUZZ_SEED=0xe537e106ead361e1` with `CAD_FUZZ_EFFORT=1`:
+1 pair of 270, 0.0516 apart by the oracle. It is the slow set of PR 11359 at
+`cc932c97afe`, which changes no reading that this test calls
+(`apart_from_a_wall`, and the covers of `crates/geom`). Not replayed on main.
+
 ## Done when
 
 The test is green at that seed, and what `few` says of parallel rims is so.

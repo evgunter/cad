@@ -133,6 +133,23 @@ impl<T: Real> Position<T> {
         Turn::of(self.held)
     }
 
+    /// **What `v` is off the second principal direction `axis × û`**, which
+    /// it stores rounded: `axis × û − v`, each component compensated
+    /// ([`Real::difference_dot`]), so good to second order. The conic that
+    /// the stored numbers state turns by the exact product
+    /// ([`super::Conic::running_point`]): that one is the conic, and `v` is
+    /// how a point of it is evaluated. A bound on a reading holds of both.
+    fn second_off(&self) -> Vec3<T> {
+        let (a, u, v) = (self.axis, self.u, self.v);
+        let origin = [T::zero(); 3];
+        let less = -T::one();
+        Vec3::new(
+            T::difference_dot([a.y, -a.z, v.x], origin, [u.z, u.y, less]),
+            T::difference_dot([a.z, -a.x, v.y], origin, [u.x, u.z, less]),
+            T::difference_dot([a.x, -a.y, v.z], origin, [u.y, u.x, less]),
+        )
+    }
+
     /// **The height along `n`**, `(a·(u·n), b·(v·n))` turned to the
     /// polynomial's form ([`Self::turn`]), read off `n`'s
     /// part across the conic's plane with no cancellation as the conic
@@ -175,25 +192,41 @@ impl<T: Real> Position<T> {
             |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
         let compensated =
             |value: T, products: T| unit * value.abs() + T::from_f64(COMPENSATED) * products;
-        let origin = [T::zero(); 3];
         // The stated pair `(a·(u·n), b·(v·n))`, each to its own bound,
         // turned to the polynomial's form with the turn's rounding.
-        let stated = |w: Vec3<T>, k: T| {
-            let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
+        // It is formed twice, off `v` and off `axis × û`, whose difference
+        // goes into the one dot: `off` below measures both, and nothing
+        // charges `v`'s own rounding. Here the pair is read along one
+        // direction, so the difference is taken along it, where it may
+        // cancel; [`Self::squared_distance`] reads `v` across two and
+        // carries the difference in each component.
+        let stated = |w: Vec3<T>, (off, terms): (Vec3<T>, Vec3<T>), k: T| {
+            let dot = T::difference_dot([w.x, w.y, w.z], [-off.x, -off.y, -off.z], [n.x, n.y, n.z]);
             let value = k * dot;
             // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
             Rounded {
                 value,
-                error: unit * value.abs() + k.abs() * compensated(dot, products(w, n)),
+                error: unit * value.abs() + k.abs() * compensated(dot, products(terms, n)),
             }
         };
-        let (sp, sq) = self
-            .turn()
-            .back_rounded((stated(self.u, a), stated(self.v, b)));
-        let off = |plain: T, run: Rounded<T>| {
-            let apart = (plain - run.value).abs();
+        let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+        // The products that `v` is formed of, which it may cancel.
+        let (x, y) = (self.axis, self.u);
+        let pair = |p: T, q: T| p.abs() + q.abs();
+        let formed = Vec3::new(
+            pair(x.y * y.z, x.z * y.y),
+            pair(x.z * y.x, x.x * y.z),
+            pair(x.x * y.y, x.y * y.x),
+        );
+        let along_u = stated(self.u, (zero, self.u), a);
+        let turned = |second| self.turn().back_rounded((along_u, second));
+        let (sp, sq) = turned(stated(self.v, (zero, self.v), b));
+        let (xp, xq) = turned(stated(self.v, (self.second_off(), formed), b));
+        let off = |plain: T, (run, crossed): (Rounded<T>, Rounded<T>)| {
+            let apart = (plain - run.value).abs().max((plain - crossed.value).abs());
+            let error = run.error.max(crossed.error);
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            exact(plain).with_charge(apart + rounding_charge(apart) + run.error)
+            exact(plain).with_charge(apart + rounding_charge(apart) + error)
         };
         let d = self.at - o;
         let h = crate::frame::plane_offset(o, n, self.at);
@@ -201,8 +234,8 @@ impl<T: Real> Position<T> {
         let mut c = ConicPoly::zero(self.form());
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         c.c[0][0] = exact(h).with_charge(compensated(h, products(d, n)));
-        c.c[1][0] = off(p, sp);
-        c.c[0][1] = off(q, sq);
+        c.c[1][0] = off(p, (sp, xp));
+        c.c[0][1] = off(q, (sq, xq));
         let reach = n.norm();
         c.mag[0][0] = products(d, n);
         c.mag[1][0] = am * reach;
@@ -217,12 +250,18 @@ impl<T: Real> Position<T> {
     /// `U′ = a·⊥u`, `V′ = b·⊥v`. Of degree two, its constant the stored
     /// point's own squared distance, so beside the stored point every
     /// reading holds at the arc's scale however far the centre lies.
+    ///
+    /// Each coefficient's bound is to first order. A coefficient that is
+    /// itself of second order, or nothing but rounding, can pass its own by
+    /// that order; a value read at a parameter carries its evaluation's
+    /// charge too ([`ConicPoly::jet_at`]), which covers it.
     #[must_use]
     pub fn squared_distance(&self, o: Point3<T>, axis: Option<UnitVec3<T>>) -> ConicPoly<T> {
         use geom_core::running::{dot, exact_vec};
         type V3<X> = [Rounded<X>; 3];
         // Each coefficient in running arithmetic, the stored numbers, the
-        // stored directions and `o` taken as exact: its bound is its own
+        // stored directions and `o` taken as exact, and the second direction
+        // within what it is off ([`Self::second_off`]): its bound is its own
         // operations' rounding.
         let perp = |x: V3<T>| -> V3<T> {
             match axis {
@@ -242,12 +281,21 @@ impl<T: Real> Position<T> {
             exact(s) - exact(o)
         });
         let e = perp(d);
-        let scaled = |v: Vec3<T>, k: T| -> V3<T> {
-            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            let p = perp(exact_vec(v));
+        let scaled = |v: V3<T>, k: T| -> V3<T> {
+            let p = perp(v);
             core::array::from_fn(|i| p[i] * exact(k))
         };
-        let (up, vp) = (scaled(self.u, a), scaled(self.v, b));
+        // A direction's components, each within what it is off.
+        let stored = |w: Vec3<T>, off: Vec3<T>| -> V3<T> {
+            let parts = [(w.x, off.x), (w.y, off.y), (w.z, off.z)];
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+            parts.map(|(w, off)| exact(w).with_charge(off.abs()))
+        };
+        let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+        let (up, vp) = (
+            scaled(stored(self.u, zero), a),
+            scaled(stored(self.v, self.second_off()), b),
+        );
         // Turned to the polynomial's form ([`Self::turn`]), the stored
         // phase exact.
         let turned: [(Rounded<T>, Rounded<T>); 3] =
@@ -285,12 +333,26 @@ impl<T: Real> Position<T> {
     /// as `S + (u·cos + v·sin)·r`, the same point to its rounding).
     #[must_use]
     pub fn point_at(&self, theta: T) -> Point3<T> {
+        self.at + self.past_stored(theta)
+    }
+
+    /// **The point at `theta` less `o`**, `(S − o) + (U·κ + V·σ)`: each
+    /// term at its own size, so it rounds by the conic's reach from `o`
+    /// however far both stand from the world's origin, where
+    /// [`Self::point_at`] less `o` rounds by that distance.
+    #[must_use]
+    pub fn offset_at(&self, theta: T, o: Point3<T>) -> Vec3<T> {
+        (self.at - o) + self.past_stored(theta)
+    }
+
+    /// `U·κ + V·σ` at `theta`, the point there less the stored one.
+    fn past_stored(&self, theta: T) -> Vec3<T> {
         let (k, s) = match self.held {
             Held::Centre => kappa_sigma(self.held, theta),
             Held::Arc { phase } => super::offsets(theta, phase),
         };
         let (a, b) = self.semi;
-        self.at + (self.u * (a * k) + self.v * (b * s))
+        self.u * (a * k) + self.v * (b * s)
     }
 }
 
