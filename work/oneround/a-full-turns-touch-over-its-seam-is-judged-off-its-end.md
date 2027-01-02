@@ -13,4 +13,6 @@ priority: P3
 
 One pose: a cone of half-angle 0.9859932228976293 with the circle's point 3.6781549458358557e-3 m from its apex, an ellipse of semi-axes 1.4142503742278743e-5 and 2.800386516346738e-6, true roots 0.1331 and 6.28319, met at 6.349 and held at the start. The draw's frame is not in this record.
 
+**`oneround/conic-distance-pose` mends the first half**: its end arm asks `joined`. Its count of the true roots still reads each by the copy nearest mid-arc. Whoever lands second closes this row, or leaves it with what is left.
+
 **Done when** the judge reads an end and its roots by the copies nearest that end, and a row of a full-turn arc seamed inside a touch is judged right.
