@@ -10022,8 +10022,8 @@ mod a_thread_is_cut_from_its_size {
 
     use pncad::document::{
         AssertionVerdict, BooleanValue, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation,
-        Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ThreadName, ThreadSize,
-        ThreadTable, ValuePayload, VarDecl, VarName, evaluate, parse_formula,
+        Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, ThreadName,
+        ThreadSize, ThreadTable, ValuePayload, VarDecl, VarName, evaluate, parse_formula,
     };
     use pncad::prelude::StableName;
     use pncad::select::{CapEnd, EntityKind, PieceRole, ProfileEdgeRef, RegionRef, RoleSeg};
@@ -10167,6 +10167,238 @@ mod a_thread_is_cut_from_its_size {
             .within(pncad::topo::Budget::readings(65_536.0));
         let props = pncad::topo::mass_properties(&*body, tol, read).expect("its volume");
         props.met().expect("met").volume * 1.0e9
+    }
+
+    /// What of the body `node` stands at a height and turned so far: sixteen
+    /// points on a circle about half a thread's depth from its crest, each
+    /// solid or not. Lengths are in millimetres and `turned` in turns.
+    fn around(
+        ev: &Evaluation<f64>,
+        node: RecipeNodeId,
+        radius: f64,
+    ) -> impl Fn(f64, f64) -> Vec<bool> {
+        use pncad::geom_core::{Band, Point3};
+        use pncad::topo::{SolidContainment as S, point_in_solid};
+        let tol = Tol::witness();
+        let Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) =
+            ev.value(node).map(|value| &value.payload)
+        else {
+            panic!("not built: {:?}", ev.node_error(node))
+        };
+        let body = body.holding().finished(tol).expect("finished");
+        move |turned, z| {
+            let solid = |k: u32| {
+                let (sin, cos) = (2.0 * PI * ((f64::from(k) + 0.377) / 16.0 + turned)).sin_cos();
+                let at = [radius * cos, radius * sin, z].map(|x| x * 1.0e-3);
+                let at = Point3::new(at[0], at[1], at[2]);
+                match point_in_solid(&*body, at, Band::linear(tol).expect("a band"), tol) {
+                    Ok(S::In) => true,
+                    Ok(S::Out) => false,
+                    other => panic!("{other:?} at {at:?}"),
+                }
+            };
+            (0..16).map(solid).collect()
+        }
+    }
+
+    /// Holds the M6 thread in `node` to stand from the height `low` to
+    /// `high` and no further, and to climb to the right: a quarter of a
+    /// pitch up it is a quarter of a turn on, and is not one back.
+    fn winds(ev: &Evaluation<f64>, node: RecipeNodeId, of: Threading, [low, high]: [f64; 2]) {
+        let radius = match of {
+            Threading::Shank => (6.0 - FIT - 0.93 * DEPTH) / 2.0,
+            Threading::Hole => (6.0 + FIT - 0.93 * DEPTH) / 2.0,
+        };
+        let at = around(ev, node, radius);
+        let cut = |z: f64| at(0.0, z).iter().any(|&solid| !solid);
+        for (z, want) in [
+            (low + 0.05, true),
+            ((low + high) / 2.0, true),
+            (high - 0.05, true),
+            (low - 0.05, false),
+            (high + 0.05, false),
+        ] {
+            // Past the face that the thread starts at there is no body.
+            if at(0.0, z).iter().any(|&solid| solid) {
+                assert_eq!(cut(z), want, "a thread at {z}, of {low} to {high}");
+            }
+        }
+        for z in [low + 0.1, high - 0.35] {
+            let here = at(0.0, z);
+            assert_eq!(at(0.25, z + 0.25), here, "right-handed from {z}");
+            assert_ne!(at(-0.25, z + 0.25), here, "left-handed from {z}");
+        }
+    }
+
+    /// The name that `name` of the output of `read` has in the body `node`
+    /// that was cut from it.
+    fn kept(
+        doc: &ProfileDoc,
+        node: RecipeNodeId,
+        read: RecipeNodeId,
+        name: StableName,
+    ) -> StableName {
+        StableName {
+            kind: name.kind,
+            node,
+            path: vec![RoleSeg::From {
+                read: doc.outputs(read)[0],
+                of: name.into(),
+            }],
+        }
+    }
+
+    /// A thread from either end is right-handed, and runs from the face that
+    /// it starts at for its length.
+    #[test]
+    fn a_shanks_thread_climbs_to_the_right_from_either_end() {
+        for (cap, runs) in [(CapEnd::End, [3.0, 6.0]), (CapEnd::Start, [0.0, 3.0])] {
+            let (doc, cut) = blank(Threading::Shank, "screw.diameter", cap);
+            let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+            winds(&built(&cut.recorded.doc), cut.body, Threading::Shank, runs);
+        }
+    }
+
+    /// The same in a hole right through a plate.
+    #[test]
+    fn a_holes_thread_climbs_to_the_right_from_either_face() {
+        if coarse() {
+            return;
+        }
+        for cap in [CapEnd::End, CapEnd::Start] {
+            let (doc, cut) = blank(Threading::Hole, DRILLED, cap);
+            let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+            let ev = built(&cut.recorded.doc);
+            assert_eq!(said(&ev, &cut), vec![Said::Holds; cut.checks.len()]);
+            winds(&ev, cut.body, Threading::Hole, [0.0, LENGTH]);
+        }
+    }
+
+    /// A stud: one bar with a thread at each end.
+    #[test]
+    fn a_bar_is_threaded_at_both_ends() {
+        let (doc, far) = blank(Threading::Shank, "screw.diameter", CapEnd::End);
+        let (_, near) = blank(Threading::Shank, "screw.diameter", CapEnd::Start);
+        let length = || f("2 mm");
+        let far = Thread {
+            length: length(),
+            ..far
+        };
+        let first = thread(&doc, &far, Tol::witness()).expect("a thread");
+        let doc = first.recorded.doc.clone();
+        let near = Thread {
+            body: first.body.into(),
+            length: length(),
+            ..near
+        };
+        let second = thread(&doc, &near, Tol::witness()).expect("a second thread");
+        let ev = built(&second.recorded.doc);
+        for cut in [&first, &second] {
+            assert!(
+                ev.node_error(cut.body).is_none(),
+                "{:?}",
+                ev.node_error(cut.body)
+            );
+            assert_eq!(said(&ev, cut), [Said::Holds; 5]);
+        }
+        winds(&ev, second.body, Threading::Shank, [4.0, 6.0]);
+        winds(&ev, second.body, Threading::Shank, [0.0, 2.0]);
+    }
+
+    /// In a hole with a floor the tap stops where it is asked to.
+    #[test]
+    fn a_blind_holes_thread_stops_at_its_length() {
+        if coarse() {
+            return;
+        }
+        let (doc, cut) = blind();
+        let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+        let ev = built(&cut.recorded.doc);
+        assert!(
+            ev.node_error(cut.body).is_none(),
+            "{:?}",
+            ev.node_error(cut.body)
+        );
+        assert_eq!(said(&ev, &cut), vec![Said::Holds; cut.checks.len()]);
+        winds(&ev, cut.body, Threading::Hole, [0.0, 2.0]);
+    }
+
+    /// The hole that suits every size of the table.
+    const DRILLED: &str = "screw.diameter - screw.pitch + 0.05 mm";
+
+    /// A block with a hole 4.5 mm deep in its lower face, and a thread 2 mm
+    /// long to cut in it.
+    fn blind() -> (ProfileDoc, Thread) {
+        use pncad::document::{BodyRead, Coord, Placed, TargetAxis as A};
+        let (doc, cut) = blank(Threading::Shank, "3 * screw.diameter", CapEnd::Start);
+        let block = cut.end.node;
+        let zero = || Formula::zero(Dimension::Length);
+        let round = LoopProgram::Circle {
+            centre: [zero(), zero()],
+            radius: f(&format!("({DRILLED}) / 2")),
+        };
+        let program = ProfileProgram {
+            loops: vec![round.into()],
+            ids: Vec::new(),
+            on: None,
+        };
+        let (doc, drawn) = super::insert(doc, Node::Profile(program));
+        let Some(Node::Profile(program)) = doc.node(drawn) else {
+            panic!("a profile")
+        };
+        let rim = ProfileEdgeRef::Piece {
+            step: program.ids[0][0],
+            role: PieceRole::Piece(0),
+            member: Vec::new(),
+        };
+        let (doc, drill) = super::insert(
+            doc,
+            Node::Extrude {
+                profile: drawn.into(),
+                distance: f("4.5 mm"),
+                slide: pncad::document::straight(),
+            },
+        );
+        let still = || Formula::zero(Dimension::Angle);
+        let onto = Placed {
+            mates: Vec::new(),
+            values: vec![
+                (Coord::slide(A::X), zero()),
+                (Coord::slide(A::Y), zero()),
+                (Coord::slide(A::Z), zero()),
+                (Coord::spin(A::X), still()),
+                (Coord::spin(A::Y), still()),
+                (Coord::spin(A::Z), still()),
+            ],
+        };
+        let space = Operand::Var(doc.operand_space(&Operand::from(block)).expect("a space"));
+        let drilling = Node::place(BodyRead::plain(Operand::from(drill)), space, onto.bundle());
+        let (doc, tool) = super::insert(doc, drilling);
+        let (from, placed) = (Operand::from(block).into(), tool);
+        let tool = tool.into();
+        let (doc, holed) = super::insert(doc, Node::Subtract { from, tool });
+        let wall = StableName {
+            kind: EntityKind::Face,
+            node: drill,
+            path: vec![RoleSeg::Lateral(rim.into())],
+        };
+        // The mouth is where the block's face meets the drill's wall.
+        let rim = StableName {
+            kind: EntityKind::Edge,
+            node: holed,
+            path: vec![RoleSeg::Seam {
+                a: cut.end.clone().into(),
+                b: kept(&doc, holed, placed, wall).into(),
+            }],
+        };
+        let cut = Thread {
+            body: holed.into(),
+            of: Threading::Hole,
+            rim,
+            length: f("2 mm"),
+            ..cut
+        };
+        (doc, cut)
     }
 
     /// How each assertion of the thread comes out.
