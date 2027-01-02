@@ -15,10 +15,6 @@
 //!   this crate's lanes, and the readers in `topo` that call these doors
 //!   (the conic × quadric ladder, the ray × torus quartic, the section
 //!   ruling walk).
-//!
-//! A carrier of one row passed through from a decision declared elsewhere
-//! (`half_angle::RootSlack`'s `row`) is a plain site in a wrapper, not a
-//! bundle, and has no const here.
 
 use crate::curve_face::{CircleTorusRead, ConicQuadricRead, EllipseTorusRead, LineQuadricRead};
 use crate::curve_pair::{EdgePairPose, SpanRead};

@@ -41,3 +41,12 @@ No wrong answer is known, and none was looked for by a draw.
   against the exact side.
 - Where it finds one: a spline's distance off its own patch near a root,
   read as the analytic carriers' residual is.
+
+## 2027-01-02: a leg's crossings are not this
+
+A leg of a region door (`region.rs`, `Crossings::closest`) is ordered by spans alone too, on every surface, and a shallow crossing's span says nothing of the residual's rounding over the slope. It reads no wrong side by it. Drawn on a sphere's faces: a leg that crosses one edge at a slope of 1e-6 to 0.1 and another 0.3 to 1e4 ε along, beside the corner where they meet, in both orders, at 1e-6, 1e-9 and 1.37e-12: 39,012 paths a seed, two seeds, 0 wrong.
+
+- A shallow crossing beside a corner is joined to the corner by its run, so both edges' crossings stand at one point and the path is set aside.
+- Take the joining away, and 247 crossings are reported on the wrong side of the other edge's. Still none reads a wrong side. The shallow edge leaves the corner one way and keeps within the rounding of the leg over the whole stretch its crossing may be displaced by, so the side it gives is the same wherever on it the crossing is placed.
+
+No cone is read there: a leg meets an edge on the leg's plane, on the edge's plane, or on a sphere (`curve_pair::on_surface`). So the two crossings above are what is left of this row.

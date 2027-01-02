@@ -162,7 +162,7 @@ fn an_arc_ending_just_beside_a_shallow_crossing_meets_at_that_end() {
     }
 }
 
-/// The located root on the other doors that walk a slack meter: a turned
+/// The located root on two other doors: a turned
 /// cross-section of a cylinder of radius 100 (conic × quadric), and the
 /// near-Villarceau ellipse on R 1 / r 0.25 (ellipse × torus), each arc
 /// ending 1e-5 m (the cylinder) or 1e-6 m (the ellipse) beside a crossing.
