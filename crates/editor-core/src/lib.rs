@@ -35,6 +35,7 @@ pub mod drive;
 pub mod edit;
 pub mod eval;
 pub mod expr;
+pub mod face_loop;
 mod finding;
 pub mod formula;
 pub mod ident;
@@ -249,11 +250,11 @@ pub use product::{
     product, product_named, product_recorded, product_underway,
 };
 pub use program::{
-    DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
-    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
-    StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    DrawnOn, FaceLoop, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal,
+    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
+    ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage,
+    TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
@@ -273,6 +274,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use face_loop::{FaceLoopFault, FaceLoopKind, FaceLoopRefusal};
 pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,

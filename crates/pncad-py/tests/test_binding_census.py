@@ -1175,9 +1175,14 @@ BOUND_AS = {
     "TraceSense": "Chain.along_trace",
     "TraceRefusal": "EvaluationError.inner_kind",
     "TraceStepFault": "EvaluationError.inner_kind",
+    # A loop of the face that a profile is drawn on: Python writes none,
+    # and reads why one refused as the `face_loop` class, its fault at the
+    # inner kind.
+    "FaceLoopRefusal": "EvaluationError.inner_kind",
+    "FaceLoopFault": "EvaluationError.inner_kind",
     # Resolving a program refuses where its evaluation does: Python
     # resolves no program apart from a document's evaluation, and its
-    # two arms cross there as `expr` and `trace`.
+    # arms cross there as `expr`, `trace` and `face_loop`.
     "ProgramResolveFault": "EvaluationError.kind",
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
@@ -1904,6 +1909,12 @@ FAMILIES: dict[str, str] = {
     # which the table keeps unique, so every door answers; what Python
     # cannot hold is the IDENTITY a rename will keep, and that is the
     # unit's PR 3 (readers read ids, the `Var` handle of spec row 13).
+    "B-FACE-LOOP": (
+        "a profile drawn on a face may hold that face's outline or one of its "
+        "holes, and no Python door writes such a loop "
+        "(work/pydoor/a-faces-loop-has-no-python-spelling.md). Its refusals "
+        "cross, as `inner_kind`."
+    ),
     "B-VAR-ID": (
         "a variable's minted identity in Python — `VarId`, its `VarKind`, "
         "its `VarDef`, the `Var` entry and the `VarRef` a door takes. "
@@ -3380,6 +3391,11 @@ NOT_BOUND = {
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     "LoopEntry": INTERIOR,
+    # A loop of the face a profile is drawn on, and which one a refusal
+    # says it is. No Python door writes one yet
+    # (`work/pydoor/a-faces-loop-has-no-python-spelling.md`).
+    "FaceLoop": f"{GAP}: B-FACE-LOOP the outline or a hole of the face a profile is drawn on",
+    "FaceLoopKind": f"{GAP}: B-FACE-LOOP which of the two a refusal is about",
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
