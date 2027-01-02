@@ -85,3 +85,7 @@ path = "tests/all.rs"
 [[test]]
 name = "rev_m2"
 path = "tests/rev_m2.rs"
+
+[[test]]
+name = "rev_m2_bound"
+path = "tests/rev_m2_bound.rs"

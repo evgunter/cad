@@ -47,6 +47,12 @@ type V<T> = Vec3<T>;
 
 /// `at[i]` is the number at `T`; choices are made on `c.params`.
 fn measure<T: Rule>(c: &Case, at: &[T]) -> Result<FaceContribution<T>, PropsError> {
+    let (surface, loops, sense) = built(c, at);
+    let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
+    curved_face_loops(&surface, &refs, sense, band())
+}
+
+fn built<T: Rule>(c: &Case, at: &[T]) -> (Surface<T>, Vec<Vec<LoopEdge<T>>>, FaceSense) {
     let (a, k) = (at[0], at[1]);
     let centre = Point3::new(at[2], at[3], at[4]);
     let ((sa, ca), (sb, cb)) = (at[5].sin_cos(), at[6].sin_cos());
@@ -144,9 +150,42 @@ fn measure<T: Rule>(c: &Case, at: &[T]) -> Result<FaceContribution<T>, PropsErro
         let points = edges.iter().map(LoopEdge::traversal_start).collect();
         loops.push(state_vertex_points(edges, points).unwrap());
     }
-    let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
     let sense = if c.against { FaceSense::AGAINST } else { FaceSense::ALONG };
-    curved_face_loops(&surface, &refs, sense, band())
+    (surface, loops, sense)
+}
+
+/// Whether the dual reads and refuses as the certified quadrature does, and
+/// whether its value lies in that one's enclosure, to 1e-13 of its size.
+#[test]
+fn certified() {
+    use geom_core::scalar_map::Reads as _;
+    let (mut alike, mut apart) = (0, 0);
+    for c in cases() {
+        let (surface, loops, sense) = built::<f64>(&c, &c.params);
+        let on: Vec<Vec<LoopEdge<Interval>>> =
+            loops.iter().map(|l| l.iter().map(|e| e.read_brackets()).collect()).collect();
+        let refs: Vec<&[LoopEdge<Interval>]> = on.iter().map(Vec::as_slice).collect();
+        let want = geom_brep::props::spheroid_face_rounds::<f64>(
+            &surface.read_brackets(), &refs, &[], sense, Point3::origin(), band(),
+            geom_brep::props::quad::RoundWindow::at(0), &mut |_, _| Ok(true),
+        )
+        .map(|run| [run.bounds.area, run.bounds.flux]);
+        let d: Vec<_> = c.params.iter().map(|&x| Dual64::constant(x)).collect();
+        let got = measure::<Dual64>(&c, &d).map(|r| [r.area.value, r.flux.value]);
+        let fine = match (&got, &want) {
+            (Ok(g), Ok(w)) => g.iter().zip(w).all(|(g, w): (&f64, &Interval)| {
+                let pad = 1e-13 * (1.0 + w.hi().abs()) + 2.0 * (w.hi() - w.lo());
+                w.lo() - pad <= *g && *g <= w.hi() + pad
+            }),
+            (Err(_), Err(_)) => true,
+            _ => false,
+        };
+        if fine { alike += 1 } else {
+            apart += 1;
+            println!("{}: dual {got:?} certified {want:?}", c.id);
+        }
+    }
+    println!("alike {alike}, apart {apart}");
 }
 
 fn mid<T: Rule>(x: T) -> f64 {

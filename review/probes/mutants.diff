@@ -1,0 +1,159 @@
+diff --git a/crates/geom-brep/src/props/curved/spheroid.rs b/crates/geom-brep/src/props/curved/spheroid.rs
+index cfe2d1291ce..2c5dcdbce4a 100644
+--- a/crates/geom-brep/src/props/curved/spheroid.rs
++++ b/crates/geom-brep/src/props/curved/spheroid.rs
+@@ -96,8 +96,11 @@ pub(super) struct Stretch<T: Real> {
+ 
+ impl<T: Decide> Stretch<T> {
+     pub(super) fn of(frame: geom::Frame<T>, radii: SpheroidRadii<T>) -> Self {
++        let o = frame.origin();
++        let st = |x: T| T::from_f64(x.middle().unwrap_or(0.0));
++        let o = if rule::mutant("centre-still") { Point3::new(st(o.x), st(o.y), st(o.z)) } else { o };
+         Self {
+-            center: frame.origin(),
++            center: o,
+             axis: frame.axis_unit(),
+             radius: radii.equatorial(),
+             polar: radii.polar_radius(),
+@@ -222,7 +225,7 @@ impl<T: Decide> Stretch<T> {
+             let great = |frame| Round::great(&image, frame);
+             let own = frame.turned_onto(image.p).with_origin(self.center);
+             (
+-                great(Frame::new(self.center, image.axis(), image.p)),
++                great(if rule::mutant("own-axis") { own } else { Frame::new(self.center, image.axis(), image.p) }),
+                 great(own),
+             )
+         } else {
+@@ -539,7 +542,9 @@ impl<T: Decide> OnSphere<T> {
+             return Err(PropsError::DegenerateFace);
+         }
+         // No budget is held here, so what this reads is charged to none.
+-        self.edges_apart(band, &mut 0)?;
++        if !rule::mutant("no-apart") {
++            self.edges_apart(band, &mut 0)?;
++        }
+         Ok(FaceContribution {
+             flux: self.flux(region, loops)?,
+             area: area(),
+diff --git a/crates/geom-brep/src/props/curved/spheroid/aslant.rs b/crates/geom-brep/src/props/curved/spheroid/aslant.rs
+index b1da1351ba3..5f7e7e147b5 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/aslant.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/aslant.rs
+@@ -273,7 +273,9 @@ pub fn spheroid_face_rounds<T: Decide>(
+     let mut pairs = 0;
+     let apart = image.edges_apart(band, &mut pairs);
+     run.charge_entry(pairs * W_PAIR);
+-    apart?;
++    if !super::rule::mutant("no-apart") {
++        apart?;
++    }
+     let sum = sum + image.joins(&region).sum;
+     let slack = by.slack(image.strips);
+     let area =
+diff --git a/crates/geom-brep/src/props/curved/spheroid/rule.rs b/crates/geom-brep/src/props/curved/spheroid/rule.rs
+index 74f3d8b2a62..1d270672745 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/rule.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/rule.rs
+@@ -29,6 +29,15 @@ use super::{OnSphere, Stretch, over_the_axis, whole_mean, with_vertices};
+ use crate::props::loop_area::OCTET;
+ use crate::props::{FaceContribution, LoopEdge, PropsError};
+ 
++/// Review: which mutant runs, by `M2_MUT`.
++pub(super) fn mutant(name: &str) -> bool {
++    std::env::var("M2_MUT").is_ok_and(|m| m == name)
++}
++/// `x` with no rate, at its middle.
++fn still<T: Decide>(x: T) -> T {
++    T::from_f64(place(x))
++}
++
+ mod sealed {
+     pub trait Sealed {}
+ }
+@@ -84,7 +93,7 @@ where
+         // off its iso circle as it was.
+         Self {
+             value: closed.value,
+-            deriv: rule().deriv,
++            deriv: if mutant("closed-rate") { closed.deriv } else { rule().deriv },
+         }
+     }
+ 
+@@ -165,10 +174,10 @@ impl Branches {
+         // period: angle — an angle by construction at f64, where a panel's
+         // length is chosen and no value is read
+         let turn = core::f64::consts::TAU;
+-        h <= LONGEST
++        h <= if mutant("longest") { 3.2 } else { LONGEST }
+             && !self.at.iter().any(|&(re, im)| {
+                 let off = (x - re) - turn * ((x - re) / turn).round();
+-                libm::hypot(off, im) < CLEAR * h
++                libm::hypot(off, im) < if mutant("clear0") { 0.0 } else if mutant("clear1") { 1.0 } else if mutant("clear3") { 3.0 } else { CLEAR } * h
+             })
+     }
+ }
+@@ -184,8 +193,11 @@ fn along<T: Decide>(
+     round: &Round<T>,
+     (t0, t1): (T, T),
+ ) -> T {
++    let axis = if mutant("axis-still") { Vec3::new(still(axis.x), still(axis.y), still(axis.z)) } else { axis };
++    let whole = if mutant("whole-still") { still(whole) } else { whole };
++    let (t0, t1) = if mutant("ends-still") { (still(t0), still(t1)) } else { (t0, t1) };
+     let (up, x, y) = (
+-        round.frame.axis() * round.height,
++        round.frame.axis() * if mutant("height-still") { still(round.height) } else { round.height },
+         round.frame.u_ref() * round.radius,
+         round.frame.v_ref() * round.radius,
+     );
+@@ -236,12 +248,14 @@ impl<T: Decide> OnSphere<T> {
+         let by = self.by;
+         let ratio = by.ratio();
+         let whole = whole_mean(ratio);
+-        let edges = self.loops.iter().flatten().zip(&self.rounds);
+-        let sum = edges.fold(self.joins(region).sum, |sum, (e, round)| {
++        let take = if mutant("one-loop") { 1 } else { usize::MAX };
++        let edges = self.loops.iter().take(take).flatten().zip(&self.rounds);
++        let joins = if mutant("no-joins") { T::zero() } else { self.joins(region).sum };
++        let sum = edges.fold(joins, |sum, (e, round)| {
+             let read = along((ratio, whole), by.axis.get(), round, (e.t0, e.t1));
+-            if e.forward { sum + read } else { sum - read }
++            if e.forward || mutant("forward") { sum + read } else { sum - read }
+         });
+-        whole * region.area - by.radius.get().powi(2) * sense.signed(sum)
++        whole * region.area - by.radius.get().powi(2) * if mutant("sense") { sum } else { sense.signed(sum) }
+     }
+ }
+ 
+diff --git a/crates/sweep/tests/a_cut_spheroids_body_is_measured.rs b/crates/sweep/tests/a_cut_spheroids_body_is_measured.rs
+index f02598cebb0..8f1c3ae2253 100644
+--- a/crates/sweep/tests/a_cut_spheroids_body_is_measured.rs
++++ b/crates/sweep/tests/a_cut_spheroids_body_is_measured.rs
+@@ -216,3 +216,28 @@ fn a_bite_and_what_it_takes_are_the_whole_spheroid() {
+         assert!(miss <= 1e-11, "{ratio}: the areas are {miss} off");
+     }
+ }
++
++/// Review: the cut body's value at `f64` and at a dual.
++#[test]
++fn m2_values_at_both_scalars() {
++    let half_disc = [(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)];
++    fn cap<T: topo::AtRestPolicy + geom_core::Bounds>(chain: Vec<(Point2<T>, T)>) -> Body<T> {
++        let ball = finished("the ball", revolved_about_y_at(chain, Revolution::Full, tol()), tol());
++        let block = brick::<T>((-3.0, 3.0), (0.3, 3.0), (-3.0, 3.0), tol());
++        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), T::from_f64(0.7));
++        let block = topo::transform_rigid(&block, &geom_core::test_support::rigid(&turn, tol()));
++        let block = finished("the box", block.unwrap(), tol());
++        let cap = topo::intersect(&ball, &block, tol()).unwrap();
++        Body::clone(&cap.body().unwrap().body)
++    }
++    let plain = cap::<f64>(half_disc.map(|(x, y, b)| (Point2::new(x, y), b)).to_vec());
++    let of = Dual64::constant;
++    let dual = cap::<Dual64>(half_disc.map(|(x, y, b)| (Point2::new(of(x), of(y)), of(b))).to_vec());
++    for ratio in [0.1, 1.5, 10.0] {
++        let along = (Point3::origin(), Vec3::unit_y());
++        let a = ts::measure_unvalidated_structural(&ts::stretched_along(&plain, along, ratio, tol()), tol()).unwrap();
++        let b = ts::measure_unvalidated_structural(&ts::stretched_along(&dual, along, of(ratio), tol()), tol()).unwrap();
++        println!("ratio {ratio}: volume {:?} dual {:?} same bits {}", a.closed.volume, b.closed.volume.value, a.closed.volume.to_bits() == b.closed.volume.value.to_bits());
++        println!("ratio {ratio}: area {:?} dual {:?} same bits {}", a.closed.surface_area, b.closed.surface_area.value, a.closed.surface_area.to_bits() == b.closed.surface_area.value.to_bits());
++    }
++}
