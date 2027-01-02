@@ -4120,7 +4120,16 @@ pub(crate) fn march_cone_ruled(
         // excludes the apex (`Over::excludes_apex`), the measure the sweep,
         // this march and the coverage below are cut by, so the sheet's
         // passes through it lie outside the domain, and none is listed.
-        (crate::pair_section::ConeStance::Clear, false, false) => Vec::new(),
+        // Its cube is handed unlisted, as a node's the region is decided
+        // clear of is: a branch that runs toward it is cut where it leaves
+        // the domain, and its steps beside the apex are graded
+        // (`march::NodeCube::outruns`), so no span the certificate fits
+        // reaches the apex, where the cone's normal has no enclosure.
+        (crate::pair_section::ConeStance::Clear, false, false) => vec![march::NodeCube::bare(
+            enclose::cone_apex(ruled.0).ok_or(wrong)?,
+            half,
+            false,
+        )],
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes
             .iter()
             .enumerate()
