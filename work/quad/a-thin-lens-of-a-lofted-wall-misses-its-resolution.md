@@ -8,6 +8,7 @@ priority: P2
 cost: M
 closed: 2027-01-02
 branch: quad/lune-pad-at-its-box
+pr: 12542
 ---
 
 ## Seen (SECTARMS, PR 10281, 2026-12-24)

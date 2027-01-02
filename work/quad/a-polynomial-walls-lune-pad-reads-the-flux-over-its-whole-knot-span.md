@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2027-01-02
 branch: quad/lune-pad-at-its-box
+pr: 12542
 ---
 
 ## Seen (ONEROUND, 2026-12-27)
