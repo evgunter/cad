@@ -28,7 +28,7 @@ width carries the axis origin's distance from the anchor: the
 lever, holds at `f64` (and `Sym`) but not for an enclosure's width.
 
 Measured against 60-digit mpmath references
-(`scripts/oracles/cylinder_face_mpmath.py` over
+(`scripts/oracles/cylinder_strip_mpmath.py` since 2027-01-02, over
 `a_cylinder_face_reads_no_datum_at_a_lever.rs`'s records, all
 contained):
 

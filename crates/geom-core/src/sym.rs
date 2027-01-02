@@ -1137,7 +1137,7 @@ enum SymOp {
     /// **One number for the whole box** ([`Numbered`]), minted under a
     /// name as an opaque value is and carrying its number beside the name
     /// ([`SymNode::numbered`]). A read over the run's box takes its number
-    /// as its enclosure; it is not a function of the parameters, since a
+    /// as its enclosure, or the range it bounds ([`SymNode::held_ends`]); it is not a function of the parameters, since a
     /// build at other values would take another, so the normal form keeps
     /// it an indeterminate of its own (the node's id, which hashes its
     /// name and number together) and the re-valuation instrument reads no
@@ -1226,6 +1226,10 @@ enum Numbered {
     /// **A margin's bound** ([`Real::from_bound`]), formed for one
     /// decision. A Zero that keeps one was not read at a choice.
     Bound,
+    /// **A remainder's bound** ([`Real::left_out`]): the real is within it
+    /// of zero at every member of the box. A read over the box takes the
+    /// whole range for the real, and no reading at one point has it.
+    Left,
 }
 
 impl SymOp {
@@ -1264,6 +1268,7 @@ impl SymOp {
             Self::Group => 30,
             Self::Numbered(Numbered::Place) => 31,
             Self::Numbered(Numbered::Bound) => 32,
+            Self::Numbered(Numbered::Left) => 33,
         }
     }
 
@@ -1377,6 +1382,18 @@ impl SymNode {
             SymOp::Numbered(_) => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
             _ => None,
         }
+    }
+
+    /// **What a read over the box takes a [`SymOp::Lit`] or
+    /// [`SymOp::Numbered`] node for**: its number, and within a remainder's
+    /// ([`Numbered::Left`]) of zero. `None` for any other node.
+    fn held_ends(&self) -> Option<(f64, f64)> {
+        let x = self.held_number()?;
+        Some(if self.op == SymOp::Numbered(Numbered::Left) {
+            (-x, x)
+        } else {
+            (x, x)
+        })
     }
 
     /// The indeterminate a [`SymOp::Numbered`] node is: the node's own
@@ -5475,8 +5492,8 @@ impl Path {
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
 /// [`SymOp::Opaque`] value (computed apart from the parameter symbols),
-/// a [`Numbered::Place`] (a number the code chose) or a
-/// [`Numbered::Bound`] (a margin's), each of which the tier keeps as an
+/// a [`Numbered::Place`] (a number the code chose), a
+/// [`Numbered::Bound`] (a margin's) or a [`Numbered::Left`] (a remainder's), each of which the tier keeps as an
 /// unknown of its own. Read off the form's indeterminates, through every
 /// atom's arguments; where the walk froze a node on its budget, or poisoned
 /// the form, the form says nothing past that node, and the node's DAG is
@@ -6300,24 +6317,31 @@ impl<T: Real> Real for Sym<T> {
         self.sin_cos_pair()
     }
 
-    /// Opaque: a remainder is no function of its bound. So the read door
-    /// cannot narrow it afterwards, and the bound is read through the door
-    /// here ([`Sym::door_ends`]): the greatest size of its ends, and its own
-    /// number where that is its read. What it rests on is read as numbers,
-    /// since a rate is a number's here.
+    /// **An unknown of its own that carries its bound**
+    /// ([`Numbered::Left`]): a remainder is no function of its bound, so no
+    /// identity is proved through it, and a read over the box takes its
+    /// whole range. The bound is read through the door here
+    /// ([`Sym::door_ends`]), the greatest size of its ends, which no read
+    /// narrows afterwards; and off its own number where that is its read, as
+    /// a bound that the box does not move. Opaque at a lane that speaks for
+    /// no box, and where neither read is certified. What it rests on is read
+    /// as numbers, since a rate is a number's here.
     fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
         let rests = || rests().map(|x| x.own_number());
-        let most = self
-            .door_ends()
-            .and_then(Bounds::ends)
-            .map(|e| Real::max(e.lo().abs(), e.hi().abs()))
-            .filter(|most| most.is_finite());
-        Self::opaque(match most {
+        let most = |ends: crate::Interval| {
+            let ends = CertifiedEnclosure::certified_bracket(ends)?;
+            Some(Real::max(ends.lo().abs(), ends.hi().abs())).filter(|most| most.is_finite())
+        };
+        if let Some(most) = self.door_ends().and_then(most) {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound on the
-            // value at every member, read off its ends and held in the opaque remainder's number
-            Some(most) => T::from_f64(most).left_out(rests),
-            None => self.own_number().left_out(rests),
-        })
+            // value at every member, read off its ends and held in the remainder's number
+            return Self::remainder(T::from_f64(most).left_out(rests), most);
+        }
+        let own = self.own_number().left_out(rests);
+        match self.over_its_box().and_then(most) {
+            Some(most) => Self::remainder(own, most),
+            None => Self::opaque(own),
+        }
     }
 
     fn less_sin(self) -> Self {

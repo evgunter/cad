@@ -253,7 +253,8 @@ enum Deck {
 
 /// The face of `loops` on `chart`, its chart term about `about`, every
 /// swapped edge projected, and the closed-form chart term `A⃗` the
-/// harmonic face carries.
+/// harmonic face carries, each taken from the axis' point at its terms'
+/// level, with the strip's part that its caller reads ([`with_its_strip`]).
 fn face(
     chart: Chart,
     loops: &[Vec<Edge>],
@@ -263,8 +264,14 @@ fn face(
 ) -> (RotationalFaceQ, RotationalFaceQ) {
     let band = Band::linear(Tol::witness()).unwrap();
     let surface = chart.surface();
-    let lever = chart.o - about;
-    let lever = [pt(lever.x), pt(lever.y), pt(lever.z)];
+    let up = match deck {
+        Deck::AsMinted => chart.axis,
+        Deck::Mirrored => -chart.axis,
+    };
+    let from = |loops: &[Vec<EdgeTermQ>]| {
+        let lever = chart.o + up * level_anchor(loops).unwrap() - about;
+        [pt(lever.x), pt(lever.y), pt(lever.z)]
+    };
     let mirror = |e: TrimEdgeQ| match deck {
         Deck::AsMinted => e,
         Deck::Mirrored => TrimEdgeQ {
@@ -334,29 +341,30 @@ fn face(
     }
     // The swapped carriers' exact terms, read independently of the lane
     // ([`channel_vector_area`]), taken off the closed part.
-    let whole = dot(lever, vector_area);
-    let closed = whole - dot(lever, swapped_va);
+    let lever = from(&swapped);
+    let closed = dot(lever, vector_area) - dot(lever, swapped_va);
     let cylinder = RotationalChartQ::Cylinder {
         radius: pt(chart.r),
     };
+    let as_harmonic: Vec<Vec<EdgeTermQ>> = loops
+        .iter()
+        .map(|edges| {
+            edges
+                .iter()
+                .map(|e| EdgeTermQ::Harmonic(mirror(e.harmonic)))
+                .collect()
+        })
+        .collect();
     let harmonic = RotationalFaceQ {
         chart: cylinder,
         chart_term: ChartTermQ {
-            closed: whole,
+            closed: dot(from(&as_harmonic), vector_area),
             lever: [Interval::zero(); 3],
             rationals: Vec::new(),
             spirics: Vec::new(),
             ribbon: 0.0,
         },
-        loops: loops
-            .iter()
-            .map(|edges| {
-                edges
-                    .iter()
-                    .map(|e| EdgeTermQ::Harmonic(mirror(e.harmonic)))
-                    .collect()
-            })
-            .collect(),
+        loops: as_harmonic,
     };
     let swapped = RotationalFaceQ {
         chart: cylinder,
@@ -369,7 +377,7 @@ fn face(
         },
         loops: swapped,
     };
-    (harmonic, swapped)
+    (with_its_strip(harmonic), with_its_strip(swapped))
 }
 
 /// Both faces' enclosures hold the closed forms `flux`, `area`.
@@ -556,7 +564,7 @@ fn with_framed(
         .map(|e| EdgeTermQ::Harmonic(e.harmonic))
         .collect();
     loops[index] = edge;
-    let face = RotationalFaceQ {
+    let face = with_its_strip(RotationalFaceQ {
         chart: RotationalChartQ::Cylinder {
             radius: pt(chart.r),
         },
@@ -568,7 +576,7 @@ fn with_framed(
             ribbon: 0.0,
         },
         loops: vec![loops],
-    };
+    });
     let band = Band::linear(Tol::witness()).unwrap();
     rotational_cut_face_rounds::<f64>(
         &face,

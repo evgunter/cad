@@ -12,8 +12,13 @@
 //! w = √((a·sin u)² + (b·cos u)²)
 //! ```
 //!
-//! the circular wall's forms at `a = b = r`. The flux is as elementary as
-//! there. The area reads `u` too, by its cosine and sine alone.
+//! on the surface alone. The flux is elementary, and the area reads `u` too,
+//! by its cosine and sine alone. At `a = b = r` they are the circular
+//! wall's without the strip out to its stored boundary
+//! (`[geom-brep.face-anchored.strip]`), which the circular wall's hold: its
+//! `F` is `½·(3r² − ρ²)·(v − v_a)` at a frame point `ρ` from the axis, and
+//! `3/2·r²·(v − v_a)` at a level alone and on a line or a conic, whose `ρ²`
+//! part is the chart term's (`rotational.rs`, the cylinder).
 //!
 //! **The frame point stands on the round image** ([`crate::RoundWall`]): its
 //! two components off the axis are stretched along the section's axes until
@@ -55,17 +60,25 @@ impl WallQ {
         }
     }
 
-    /// The flux density per unit of the chart: `a·b`.
+    /// What an image carries of the flux per unit of the chart: `a·b`, and
+    /// `3/2·r²` on the circular wall.
     pub(super) fn flux(self) -> Interval {
         match self {
-            Self::Round(r) => r.sqr(),
+            Self::Round(r) => pt(1.5) * r.sqr(),
             Self::Elliptic([a, b]) => a * b,
         }
     }
 
+    /// The sup of [`Self::flux`] per unit of area.
+    pub(super) fn density(self) -> Interval {
+        match self {
+            Self::Round(r) => pt(1.5) * r,
+            Self::Elliptic(_) => self.reach(),
+        }
+    }
+
     /// The farthest the wall stands from its axis: the most that a radian of
-    /// the azimuth moves a point of it, and the flux density's sup per unit
-    /// of area about the chart's origin.
+    /// the azimuth moves a point of it.
     pub(super) fn reach(self) -> Interval {
         match self {
             Self::Round(r) => r,
@@ -104,7 +117,7 @@ impl WallQ {
         match self {
             Self::Round(r) => {
                 let g = r * up;
-                [r * g, g]
+                [pt(1.5) * r * g, g]
             }
             Self::Elliptic(_) => [self.flux() * up, self.speeds() * up],
         }
@@ -123,9 +136,13 @@ impl WallQ {
             .scale(pt(p.v_sign))
             .add(Jet::cst(p.v_off - pt(anchor)));
         match self {
+            Self::Round(r) if !p.holds_its_strip() => [up.scale(self.flux()), up.scale(r)],
             Self::Round(r) => {
-                let g = up.scale(r);
-                [g.scale(r), g]
+                let [x, y, _] = at.p;
+                let rho2 = x.sqr().add(y.sqr()).mul(at.w.recip().sqr());
+                let half = pt(0.5);
+                let density = Jet::cst(pt(3.0) * half * r.sqr()).sub(rho2.scale(half));
+                [up.mul(density), up.scale(r)]
             }
             Self::Elliptic(_) => [up.scale(self.flux()), up.mul(self.speed_at(at))],
         }

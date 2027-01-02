@@ -547,6 +547,26 @@ impl<T> Sym<T> {
         }
     }
 
+    /// **What a rule leaves out** ([`crate::Real::left_out`]), within `most`
+    /// of zero at every member of the box: `value` is its range at the lane
+    /// scalar, named as [`Self::place`] names a place, so two remainders are
+    /// two unknowns whatever their bounds.
+    #[must_use]
+    pub(super) fn remainder(value: T, most: f64) -> Self {
+        let (scope, ordinal) = mint::take();
+        Self {
+            value,
+            node: intern(SymNode::numbered(
+                super::Numbered::Left,
+                scope,
+                ordinal,
+                most,
+            )),
+            rests: Rests::NONE,
+            number_of: NumberOf::ItsNode,
+        }
+    }
+
     /// A value carrying NO tracked expression: **its own fresh
     /// indeterminate**, so its form is an unknown and every decision
     /// that depends on it is the numeric one.

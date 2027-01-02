@@ -16,6 +16,7 @@
 //! (`work/nearpoint/a-cylinder-wall-reads-its-vector-area-at-the-axis-origins-radial-lever.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::a_cylinder_face_reads_its_strip::oracle_line;
 use crate::shared::point::{p3, v3};
 use crate::shared::topo::{edge, stored_centre};
 use core::f64::consts::PI;
@@ -221,38 +222,48 @@ const fn case(
 
 #[rustfmt::skip]
 const CASES: [Case; 29] = [
-    case((Metre, 10.0, 1), false, 0.0, [0.004166145864334242, 1.0, 0.01665833531718441], [3e-13, 2e-15]),
-    case((Metre, 250.0, 1), false, 0.0, [0.0001666666333333365, 1.0, 0.0006666661333518751], [5e-12, 2e-15]),
-    case((Metre, 2500.0, 1), false, 0.0, [1.6666666633333336e-05, 1.0, 6.666666594638846e-05], [6e-11, 2e-15]),
-    case((Metre, 12500.0, 1), false, 0.0, [3.3333333330666674e-06, 1.0, 1.3333333077778753e-05], [3e-10, 2e-15]),
-    case((Metre, 10.0, 1), true, 0.0, [191.816425573845, 0.9999999999999656, 0.01665833531720028], [2e-10, 2e-12]),
-    case((Metre, 250.0, 1), true, 0.0, [191.8922432579285, 0.9999999999999635, 0.000666666133345589], [4e-9, 6e-12]),
-    case((Metre, 2500.0, 1), true, 0.0, [191.89221990679331, 0.999999999999975, 6.666666587083045e-05], [5e-8, 5e-11]),
-    case((Metre, 12500.0, 1), true, 0.0, [191.89220780152382, 0.9999999999997358, 1.333333379041147e-05], [3e-7, 3e-10]),
-    case((Metre, 10.0, 1), true, 1e4, [191.81642557393346, 1.0000000000004265, 0.016658335317209998], [7e-9, 7e-11]),
-    case((Metre, 250.0, 1), true, 1e4, [191.89224325801712, 1.0000000000004265, 0.0006666661332500724], [2e-8, 7e-11]),
-    case((Metre, 2500.0, 1), true, 1e4, [191.8922199068812, 1.000000000000433, 6.66666659031826e-05], [5e-8, 2e-10]),
-    case((Metre, 12500.0, 1), true, 1e4, [191.89220780165292, 1.0000000000004075, 1.3333334041463179e-05], [3e-7, 3e-10]),
-    case((Metre, 10.0, 1), true, 2e5, [191.8164255745685, 1.000000000003747, 0.016658335314805428], [2e-7, 2e-9]),
-    case((Metre, 250.0, 1), true, 2e5, [191.8922432586591, 1.000000000003747, 0.0006666661308672016], [2e-7, 2e-9]),
-    case((Metre, 2500.0, 1), true, 2e5, [191.89221990751884, 1.000000000003747, 6.666666176905388e-05], [2e-7, 2e-9]),
-    case((Metre, 12500.0, 1), true, 2e5, [191.89220780229147, 1.000000000003747, 1.3333330955978256e-05], [4e-7, 3e-9]),
-    case((Half, 10.0, 1), false, 0.0, [114.15926535897931, 31.41592653589793, 314.1592653589793], [2e-13, 0.0]),
-    case((Half, 10.0, 1), true, 0.0, [3952.0033557471015, 31.415926535896848, 314.15926535896864], [2e-10, 2e-12]),
-    case((FourRadians, 10.0, 1), false, 0.0, [218.14051463486365, 40.0, 475.6802495307928], [2e-13, 0.0]),
-    case((FourRadians, 10.0, 1), true, 2e5, [3707.882270596916, 40.000000000149875, 475.6802495325418], [8e-8, 2e-9]),
+    case((Metre, 10.0, 1), false, 0.0, [0.004166145864333879, 1.0, 0.016658335317184046], [3e-13, 2e-14]),
+    case((Metre, 250.0, 1), false, 0.0, [0.00016666663335167516, 1.0, 0.0006666661333702137], [5e-12, 2e-14]),
+    case((Metre, 2500.0, 1), false, 0.0, [1.6666666446388455e-05, 1.0, 6.666666575944359e-05], [6e-11, 2e-14]),
+    case((Metre, 12500.0, 1), false, 0.0, [3.3333330817787506e-06, 1.0, 1.3333332826490837e-05], [3e-10, 2e-14]),
+    case((Metre, 10.0, 1), true, 0.0, [191.81642557385206, 0.9999999999999917, 0.016658335317216697], [2e-10, 2e-12]),
+    case((Metre, 250.0, 1), true, 0.0, [191.89224325794152, 0.9999999999999841, 0.0006666661333575796], [4e-9, 6e-12]),
+    case((Metre, 2500.0, 1), true, 0.0, [191.89221990676052, 0.9999999999999375, 6.666666552909723e-05], [5e-8, 5e-11]),
+    case((Metre, 12500.0, 1), true, 0.0, [191.89220780196817, 0.9999999999997556, 1.333333428122047e-05], [3e-7, 3e-10]),
+    case((Metre, 10.0, 1), true, 1e4, [191.8164255740072, 1.0000000000004536, 0.01665833531726851], [7e-9, 7e-11]),
+    case((Metre, 250.0, 1), true, 1e4, [191.89224325811983, 1.0000000000009672, 0.0006666661331084414], [2e-8, 7e-11]),
+    case((Metre, 2500.0, 1), true, 1e4, [191.89221990691567, 1.0000000000008291, 6.666666567321138e-05], [5e-8, 2e-10]),
+    case((Metre, 12500.0, 1), true, 1e4, [191.89220780222928, 1.0000000000004272, 1.3333335072386596e-05], [3e-7, 3e-10]),
+    case((Metre, 10.0, 1), true, 2e5, [191.81642557401602, 0.9999999999975979, 0.016658335312439775], [2e-7, 2e-9]),
+    case((Metre, 250.0, 1), true, 2e5, [191.89224325774933, 1.0000000000224925, 0.0006666661284520389], [2e-7, 2e-9]),
+    case((Metre, 2500.0, 1), true, 2e5, [191.89221990759333, 1.0000000000100546, 6.666665576702201e-05], [2e-7, 2e-9]),
+    case((Metre, 12500.0, 1), true, 2e5, [191.89220780241035, 0.9999999999989948, 1.3333328312481464e-05], [4e-7, 3e-9]),
+    case((Half, 10.0, 1), false, 0.0, [114.15926535897933, 31.41592653589793, 314.1592653589793], [2e-13, 5e-15]),
+    case((Half, 10.0, 1), true, 0.0, [3952.003355747236, 31.415926535896848, 314.1592653589688], [2e-10, 2e-12]),
+    case((FourRadians, 10.0, 1), false, 0.0, [218.14051463486365, 40.0, 475.6802495307929], [2e-13, 8e-15]),
+    case((FourRadians, 10.0, 1), true, 2e5, [3707.882270591034, 40.000000000150465, 475.6802495325212], [8e-8, 2e-9]),
     case((SevenEighths, 10.0, 1), false, 0.0, [473.2420279051958, 54.97787143782138, 620.4893924968686], [3e-13, 2e-15]),
-    case((SevenEighths, 10.0, 1), true, 0.0, [1941.9213772969838, 54.97787143781948, 620.4893924968472], [8e-11, 2e-12]),
-    case((SevenEighths, 10.0, 1), true, 1e4, [1941.9213772978792, 54.977871437844826, 620.489392497133], [2e-9, 7e-11]),
-    case((Half, 10.0, 5), false, 0.0, [114.15926535897931, 31.41592653589793, 314.1592653589793], [3e-13, 5e-15]),
-    case((Half, 10.0, 5), true, 0.0, [3952.0033557471015, 31.415926535896848, 314.1592653589686], [3e-10, 2e-12]),
-    case((Half, 10.0, 6), false, 0.0, [114.15926535897931, 31.41592653589793, 314.1592653589793], [3e-13, 5e-15]),
-    case((Half, 10.0, 6), true, 0.0, [3952.0033557471015, 31.415926535896848, 314.1592653589686], [4e-10, 2e-12]),
-    case((Half, 10.0, 20), false, 0.0, [114.15926535897931, 31.41592653589793, 314.1592653589793], [6e-13, 2e-14]),
-    case((Half, 10.0, 20), true, 0.0, [3952.0033557471015, 31.415926535896848, 314.15926535896847], [8e-10, 2e-12]),
+    case((SevenEighths, 10.0, 1), true, 0.0, [1941.9213772970352, 54.977871437819495, 620.4893924968474], [8e-11, 2e-12]),
+    case((SevenEighths, 10.0, 1), true, 1e4, [1941.9213772984149, 54.977871437845096, 620.489392497133], [2e-9, 7e-11]),
+    case((Half, 10.0, 5), false, 0.0, [114.15926535897933, 31.41592653589793, 314.1592653589793], [3e-13, 5e-15]),
+    case((Half, 10.0, 5), true, 0.0, [3952.003355747236, 31.415926535896848, 314.1592653589688], [3e-10, 2e-12]),
+    case((Half, 10.0, 6), false, 0.0, [114.15926535897933, 31.41592653589793, 314.1592653589793], [3e-13, 5e-15]),
+    case((Half, 10.0, 6), true, 0.0, [3952.003355747236, 31.415926535896848, 314.15926535896875], [4e-10, 2e-12]),
+    case((Half, 10.0, 20), false, 0.0, [114.15926535897933, 31.41592653589793, 314.1592653589793], [6e-13, 2e-14]),
+    case((Half, 10.0, 20), true, 0.0, [3952.003355747236, 31.415926535896848, 314.1592653589687], [8e-10, 2e-12]),
 ];
 
 impl Case {
+    /// What a placed strip's `f64` area and shape term may miss its record's
+    /// by: the turn from each rim's end to its ruling, and the stand of each
+    /// ruling's, are read off those four points
+    /// (`[geom-brep.face-anchored.strip]`), which round at their coordinates
+    /// and at their carriers' own, a ruling's origin lying as far off as the
+    /// axis', over a metre of height.
+    fn ends_rounding(&self) -> f64 {
+        4.0 * f64::EPSILON * (600.0 + self.r + self.lift)
+    }
+
     fn record(&self) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
         split_strip(self.r, self.width, self.placed, self.lift, self.pieces)
     }
@@ -323,12 +334,12 @@ fn a_turned_and_moved_strip_keeps_its_shape_term() {
         let (shape, _, area) = read(&surface, &edges);
         let s = c.shape;
         assert!(
-            (shape - s).abs() <= 1e-13 * c.area,
+            (shape - s).abs() <= 1e-13 * c.area + c.ends_rounding(),
             "{}: shape {shape:e} against {s:e}",
             what(c)
         );
         assert!(
-            (area - c.area).abs() <= 8.0 * f64::EPSILON * c.area,
+            (area - c.area).abs() <= c.ends_rounding(),
             "{}: area {area:e} against {:e}",
             what(c),
             c.area
@@ -348,12 +359,12 @@ fn an_axis_origin_far_along_the_axis_moves_no_shape_term() {
         let (shape, _, area) = read(&surface, &edges);
         let s = c.shape;
         assert!(
-            (shape - s).abs() <= 5e-13 * c.area,
+            (shape - s).abs() <= 5e-13 * c.area + c.ends_rounding(),
             "{}: shape {shape:e} against {s:e}",
             what(c)
         );
         assert!(
-            (area - c.area).abs() <= 8.0 * f64::EPSILON * c.area,
+            (area - c.area).abs() <= c.ends_rounding(),
             "{}: area {area:e} against {:e}",
             what(c),
             c.area
@@ -449,19 +460,19 @@ const BANDS: [Banded; 12] = [
     ),
     banded(
         (100.0, 1.0, 0.0, true),
-        [62831.85307179384, 628.3185307179384],
+        [62831.85307179385, 628.3185307179385],
         [8e-14, 5e-16],
         [1e-9, 7e-12],
     ),
     banded(
         (1000.0, 1e-6, 0.0, false),
-        [core::f64::consts::TAU, 0.006283185307179586],
+        [core::f64::consts::TAU, 0.006283185307179587],
         [3e-14, 2e-16],
         [8e-12, 3e-15],
     ),
     banded(
         (1000.0, 1e-6, 0.0, true),
-        [6.283185346915693, 0.0062831853469156925],
+        [6.283185346915692, 0.0062831853469156925],
         [3e-13, 1e-16],
         [3e-2, 3e-5],
     ),
@@ -473,7 +484,7 @@ const BANDS: [Banded; 12] = [
     ),
     banded(
         (1e-6, 1.0, 0.0, true),
-        [6.2831852601793364e-12, 6.2831853071793715e-6],
+        [6.2831853071793705e-12, 6.283185307179371e-06],
         [3e-14, 2e-15],
         [2e-8, 4e-12],
     ),
@@ -485,7 +496,7 @@ const BANDS: [Banded; 12] = [
     ),
     banded(
         (1e-6, 1.0, 1.0, true),
-        [6.2831852601793364e-12, 6.2831853071793715e-6],
+        [6.2831853071793705e-12, 6.283185307179371e-06],
         [3e-14, 3e-16],
         [2e-8, 4e-12],
     ),
@@ -497,7 +508,7 @@ const BANDS: [Banded; 12] = [
     ),
     banded(
         (100.0, 1.0, PI, true),
-        [62831.85307179384, 628.3185307179384],
+        [62831.85307179385, 628.3185307179385],
         [2e-12, 2e-14],
         [2e-9, 8e-12],
     ),
@@ -509,7 +520,7 @@ const BANDS: [Banded; 12] = [
     ),
     banded(
         (1e-6, 1.0, PI, true),
-        [6.2831852601793364e-12, 6.2831853071793715e-6],
+        [6.2831853071793705e-12, 6.283185307179371e-06],
         [3e-14, 3e-16],
         [2e-8, 4e-12],
     ),
@@ -522,10 +533,11 @@ const BANDS: [Banded; 12] = [
 /// end at `t1` rather than back from `t1 − τ`, its flux missed by
 /// `2.2e-8` of itself. Its interval flux reads wider than the flux
 /// itself: its rims' points round at their coordinates, a metre against
-/// that radius.
-const NEEDLE: [f64; 2] = [6.927211801165493e-22, 6.597344572538564e-11];
+/// that radius; and so does its interval area, which reads its rims' ends to
+/// their feet.
+const NEEDLE: [f64; 2] = [6.927211801165494e-22, 6.597344572538566e-11];
 const NEEDLE_MISS: [f64; 2] = [4e-27, 5e-16];
-const NEEDLE_WIDTH: [f64; 2] = [7e-7, 2e-14];
+const NEEDLE_WIDTH: [f64; 2] = [7e-7, 4e-8];
 
 impl Banded {
     fn record(&self) -> (Surface<f64>, [Vec<LoopEdge<f64>>; 2]) {
@@ -769,48 +781,43 @@ fn read_rod(
 /// or down it (the session box's reach), with their records' 60-digit
 /// flux about their first rim's start, and area.
 const RODS: [(Tilt, Pose, f64, [f64; 2]); 8] = [
-    (Thirty, Home, 1e3, [0.12566370614359218, 0.6283185307179587]),
+    (Thirty, Home, 1e3, [0.125663706143593, 0.6283185307179608]),
     (
         Thirty,
         Home,
         -1e3,
-        [0.12566370614359357, 0.6283185307179587],
+        [0.12566370614359715, 0.6283185307179677],
     ),
     (
         Thirty,
         Turned,
         1e3,
-        [0.12566370614359543, 0.6283185307179587],
+        [0.12566370614360275, 0.628318530717977],
     ),
-    (
-        Thirty,
-        Moved,
-        1e3,
-        [0.12566370614358616, 0.6283185307179348],
-    ),
+    (Thirty, Moved, 1e3, [0.1256637061435938, 0.6283185307179531]),
     (
         OneTwoThree,
         Home,
         1e3,
-        [0.1256637061435605, 0.6283185307179586],
+        [0.12566370614349806, 0.6283185307178025],
     ),
     (
         OneTwoThree,
         Home,
         -1e3,
-        [0.12566370614358732, 0.6283185307179586],
+        [0.1256637061435785, 0.6283185307179366],
     ),
     (
         OneTwoThree,
         Turned,
         1e3,
-        [0.12566370614358943, 0.6283185307179587],
+        [0.12566370614358482, 0.6283185307179472],
     ),
     (
         OneTwoThree,
         Moved,
         1e3,
-        [0.12566370614358743, 0.6283185307179554],
+        [0.12566370614359987, 0.6283185307179608],
     ),
 ];
 
@@ -822,8 +829,9 @@ const RODS: [(Tilt, Pose, f64, [f64; 2]); 8] = [
 /// `2e-12` off the axis at the interval scalar, and the face escalated
 /// (`geom_brep::CylinderFaceRead::CircleOffAxis`). The flux misses by no
 /// more than the rounding of the record's own coordinates, and its
-/// enclosure is as wide as the axis's direction moves the wall (each bound
-/// four times the most read, rounded up).
+/// enclosure and the area's are as wide as the axis's direction moves the
+/// wall, and with it the rims' feet on it (each bound four times the most
+/// read, rounded up).
 #[test]
 fn a_tilted_rod_reads_its_stored_origin_a_kilometre_off() {
     for (tilt, pose, lift, want) in RODS {
@@ -834,7 +842,7 @@ fn a_tilted_rod_reads_its_stored_origin_a_kilometre_off() {
         let area = want[1];
         for (name, got, igot, want, miss, width) in [
             ("flux", f.flux, i.flux, want[0], 4e-14, 1.2e-12),
-            ("area", f.area, i.area, want[1], 1e-15, 3e-14),
+            ("area", f.area, i.area, want[1], 1e-15, 5e-12),
         ] {
             assert!(
                 (got - want).abs() <= miss * area,
@@ -885,8 +893,11 @@ fn a_tilted_rods_far_origin_reads_as_one_at_its_rim() {
                 .unwrap_or_else(|| panic!("{what}: no origin within 1e-13 of the axis"));
             let got = read(&record).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             for (name, g, w) in [("flux", got.flux, want.flux), ("area", got.area, want.area)] {
+                // An axis `1e-13` off a rim's centre turns the rim's feet by
+                // up to twice that over the radius, half a metre from the
+                // anchor's level at either rim.
                 assert!(
-                    (g - w).abs() <= 2e-13 * want.area,
+                    (g - w).abs() <= 2e-13 * want.area + 2e-13,
                     "{what}: the {name} {g:e} against {w:e}"
                 );
             }
@@ -951,45 +962,15 @@ fn records() -> Vec<Record> {
     out
 }
 
-/// **The records' stored values, for `scripts/oracles/cylinder_face_mpmath.py`**:
-/// one `CYLDUMP` JSON line per record, with the reading's `f64` flux,
-/// area and shape term and its interval flux and area, which the oracle
-/// meets with its 60-digit readings.
+/// The dump of [`records`] for `scripts/oracles/cylinder_strip_mpmath.py`
+/// ([`oracle_line`]), which answers each one's shape term too.
 #[test]
 #[ignore = "an oracle dump: cargo nextest run -p geom-brep --run-ignored only -E 'test(dump_for_the_mpmath_oracle)' --no-capture"]
-#[allow(clippy::disallowed_methods)]
 fn dump_for_the_mpmath_oracle() {
-    let v = |p: [f64; 3]| format!("[{:?},{:?},{:?}]", p[0], p[1], p[2]);
     for (name, surface, loops) in records() {
-        let Surface::Cylinder { frame, radius } = &surface else {
-            unreachable!("a cylinder")
-        };
-        let rims: Vec<String> = loops
-            .iter()
-            .flatten()
-            .filter_map(|e| match e.carrier {
-                Curve3::Circle(c) => {
-                    let (o, x) = (c.frame().origin(), c.frame().u_ref());
-                    Some(format!(
-                        "{{\"c\":{},\"x\":{},\"t0\":{:?},\"t1\":{:?},\"forward\":{}}}",
-                        v([o.x, o.y, o.z]),
-                        v([x.x, x.y, x.z]),
-                        e.t0,
-                        e.t1,
-                        e.forward
-                    ))
-                }
-                _ => None,
-            })
-            .collect();
         let slices: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
-        let anchor = face_anchor(
-            slices
-                .iter()
-                .flat_map(|l| l.iter())
-                .map(LoopEdge::traversal_start),
-        )
-        .unwrap();
+        let starts = loops.iter().flatten().map(LoopEdge::traversal_start);
+        let anchor = face_anchor(starts).unwrap();
         let at = if name.starts_with("needle") {
             needle_band()
         } else {
@@ -1005,23 +986,10 @@ fn dump_for_the_mpmath_oracle() {
             let i = interval_read(&surface, &loops, at);
             (Point3::origin(), f, i)
         };
-        let (o, k) = (frame.origin(), frame.axis());
-        let (l, d) = (anchor.lever, anchor.offset);
+        let about = (c, Some((anchor.lever, anchor.offset)));
         println!(
-            "CYLDUMP {{\"name\":{name:?},\"about\":{},\"o\":{},\"k\":{},\"R\":{:?},\"rims\":[{}],\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
-            v([c.x, c.y, c.z]),
-            v([o.x, o.y, o.z]),
-            v([k.x, k.y, k.z]),
-            radius.size().get(),
-            rims.join(","),
-            v([l.x, l.y, l.z]),
-            v([d.x, d.y, d.z]),
-            f.flux,
-            f.area,
-            i.flux.lo(),
-            i.flux.hi(),
-            i.area.lo(),
-            i.area.hi()
+            "{}",
+            oracle_line(&name, (&surface, &loops), about, (&f, &i))
         );
     }
 }

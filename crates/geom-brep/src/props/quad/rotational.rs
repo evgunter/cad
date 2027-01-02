@@ -22,14 +22,41 @@
 //!
 //! with the chart term `o·A⃗` (`o` the chart origin less the point the
 //! flux is about, `A⃗` the exact vector area of the face's carriers,
-//! summed over the loops). On the cylinder
-//! `S(u, v) = o + û·r·cos u + v̂·r·sin u + â·v` the normal is radial and
-//! `dA = r du dv`, so `F(v) = r²·(v − v_a)` and `G(v) = r·(v − v_a)`.
+//! summed over the loops).
 //!
 //! The form is read along the closed **image chain**: each loop's
 //! images, and at each junction the connector between the edge before's
 //! end and the edge after's start, which the closure accepts up to its
 //! slack apart ([`connector_terms`]).
+//!
+//! # The cylinder
+//!
+//! On the cylinder `S(u, v) = o + û·r·cos u + v̂·r·sin u + â·v` the normal is
+//! radial and `dA = r du dv`, so `G(v) = r·(v − v_a)`, and the flux about the
+//! axis' point at the level `v_a` is `−∮r²·(v − v_a) du` over the region
+//! inside the boundary's feet. The face is that region and the strip out to
+//! its stored boundary (`[geom-brep.face-anchored.strip]`). With `ρ` a
+//! boundary point's distance from the axis the strip adds
+//! `½∮(v − v_a)·(ρ² − r²) du`, exactly, so
+//!
+//! ```text
+//! F = ½·(3r² − ρ²)·(v − v_a),
+//! ```
+//!
+//! `o` is that point of the axis less the point the flux is about, and `A⃗`
+//! is the stored boundary's, with nothing between it and the face's.
+//!
+//! A net reads `ρ` off its own frame point. An edge whose carrier is a line
+//! or a conic, by either kind of image, and a junction's connector read the
+//! part `3/2·r²·(v − v_a)` here, and the rest, `½∮(v − v_a)·ρ² du`, is a
+//! closed form of the carrier or of the segments that join two at a vertex:
+//! `½∮h dω`, `h` and `dω` a plane's boundary sums about the axis' point
+//! across the axis ([`crate::props::PlaneRecord`]). The caller, who holds
+//! the carriers, adds it to the chart term ([`ChartTermQ::closed`],
+//! [`EdgeTermQ::holds_its_strip`]).
+//!
+//! An elliptic cylinder's face is the region inside its images alone, its
+//! forms `wall.rs`'s.
 //!
 //! # The sphere
 //!
@@ -134,8 +161,9 @@
 //!
 //! - **Harmonic** ([`TrimEdgeQ`]): a minted cylinder pcurve
 //!   `u, v(t) = c₀ + c_a·cos t + c_b·sin t + c_l·t`, by the composite
-//!   midpoint rule below. A rim (`v` constant, `u` linear) gives
-//!   `−F(V)·Δu` and a ruling (`u` constant) nothing, both read exactly.
+//!   midpoint rule below. Where `u` is linear, as on a plane's section of
+//!   the cylinder, the integral is elementary and is read exactly: a rim's
+//!   (`v` constant) is `−F(V)·Δu`, and a ruling (`u` constant) gives nothing.
 //!   The sphere's harmonic images are rims and meridians, read so; any
 //!   other refuses.
 //! - **Projected** ([`ProjectedEdgeQ`]): the chart's inverse applied to
@@ -204,17 +232,17 @@
 //!
 //! - **Map residual**: the chart-area defect between the images' region
 //!   and the true one is at most `Σ (metric edge length)·e`, and the flux
-//!   density about the chart origin is at most `r` per unit area on the
-//!   cylinder and the sphere and `R + r` on the torus, so that times it
-//!   in flux. Beside each junction's connector lies the
+//!   an image carries is at most `3/2·r` per unit area on the cylinder, the
+//!   longer semi-axis on an elliptic one, `r` on the sphere and `R + r` on
+//!   the torus, so that times it in flux. Beside each junction's connector lies the
 //!   region between it and the true vertex, `2·g·(e_i + e_j + g)`
 //!   ([`connector_terms`]).
 //! - **Endpoint parameter brackets**: a non-thin `t₀/t₁` bracket of a
 //!   harmonic edge contributes `mag(f)·width` at each end. A projected
 //!   edge's carrier interval is exact.
-//! - **The chart term**: `A⃗` is the carriers' vector area, and the face
-//!   is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
-//!   the ribbons between them — each carrier to its image,
+//! - **The chart term**, off the round cylinder: `A⃗` is the carriers'
+//!   vector area, and the face is the region its pcurves bound, so `o·A⃗` is
+//!   padded by `|o|` times the ribbons between them — each carrier to its image,
 //!   `½·e·(L_carrier + L_image)`, and each image to the true boundary,
 //!   `e·L_image`, plus the junctions' connectors ([`chart_term_pad`]).
 //!   The map-residual pad's `r` is the flux density about the chart
@@ -536,6 +564,23 @@ pub enum EdgeTermQ {
     Spiric(SpiricWallQ),
 }
 
+impl EdgeTermQ {
+    /// Whether the edge's own terms on a round cylinder hold the strip's
+    /// part `½∮(v − v_a)·ρ² du`: a net's do, and a line's or a conic's is
+    /// the caller's (module docs, the cylinder).
+    #[must_use]
+    pub fn holds_its_strip(&self) -> bool {
+        matches!(self, Self::Projected(p) if p.holds_its_strip())
+    }
+}
+
+impl ProjectedEdgeQ {
+    /// [`EdgeTermQ::holds_its_strip`].
+    pub(super) fn holds_its_strip(&self) -> bool {
+        matches!(self.carrier, FramedQ::Net(_))
+    }
+}
+
 /// One spiric edge of a torus wall, bracketed by the caller: its carrier
 /// about the torus centre, its exact lifted image (`u = u₀ + σ·atan2(f,
 /// d)`, `v = v₀ + σ·t`, [`crate::SpiricImage::Wall`] on the carrier's own
@@ -556,7 +601,9 @@ pub struct SpiricWallQ {
 /// `F`/`G` table (module docs).
 #[derive(Clone, Copy, Debug)]
 pub enum RotationalChartQ {
-    /// A cylinder of radius `r`: `F = r²·(v − v_a)`, `G = r·(v − v_a)`.
+    /// A cylinder of radius `r`: `F = ½·(3r² − ρ²)·(v − v_a)` at the
+    /// boundary point `ρ` from the axis, `G = r·(v − v_a)` (module docs, the
+    /// cylinder).
     Cylinder {
         /// `r`.
         radius: Interval,
@@ -621,14 +668,16 @@ impl RotationalChartQ {
         matches!(self, Self::Torus { .. })
     }
 
-    /// The flux density about the chart origin per unit of metric area,
-    /// from above: the radius on the cylinder and the sphere, whose
-    /// normal is radial, on an elliptic cylinder the longer semi-axis, and
-    /// on the torus `|R·cos v + r| ≤ R + r`.
+    /// The flux the lane reads per unit of metric area its images may move,
+    /// from above: `3/2` the radius on the cylinder, whose images carry
+    /// `3/2·r²·(v − v_a) du`; the radius on the sphere, whose normal is
+    /// radial; on an elliptic cylinder the longer semi-axis; and on the
+    /// torus `|R·cos v + r| ≤ R + r`.
     fn flux_density(self) -> Interval {
         match self {
-            Self::Cylinder { radius } | Self::Sphere { radius, .. } => radius,
-            Self::EllipticCylinder { semi } => WallQ::Elliptic(semi).reach(),
+            Self::Cylinder { radius } => WallQ::Round(radius).density(),
+            Self::Sphere { radius, .. } => radius,
+            Self::EllipticCylinder { semi } => WallQ::Elliptic(semi).density(),
             Self::Torus { major, minor, .. } => major + minor,
         }
     }
@@ -798,10 +847,13 @@ impl<const K: usize> FrameJets<K> {
 /// the caller, who holds the carriers, reads.
 #[derive(Clone, Debug)]
 pub struct ChartTermQ {
-    /// The closed-form edges' `o·A⃗`.
+    /// The closed-form edges' `o·A⃗`, and on a cylinder the strip's part
+    /// `½∮(v − v_a)·ρ² du` of its line and conic edges and of every junction
+    /// (module docs, the cylinder).
     pub closed: Interval,
-    /// The chart origin less the point the flux is about, on the cylinder
-    /// across its axis alone ([`ChartPlaceQ`]).
+    /// The chart origin (a round cylinder's at its anchor level,
+    /// [`UnplacedFaceQ::level_anchor`]) less the point the flux is about, on
+    /// an elliptic one across its axis alone ([`ChartPlaceQ`]).
     pub lever: RVec3,
     /// The rational carriers, about the chart origin.
     pub rationals: Vec<RationalEdgeQ>,
@@ -828,9 +880,10 @@ pub struct RotationalFaceQ {
 
 /// **Where a face's chart term is taken from**: the two readings of the
 /// chart origin less the point the flux is about that [`ChartTermQ`]
-/// holds, made of one point by whoever knows it. On the cylinder it is the
-/// part across the axis: `a·A⃗ = 0` for a face on the wall, so where on the
-/// axis the origin is stored is no lever.
+/// holds, made of one point by whoever knows it. On an elliptic cylinder it
+/// is the part across the axis: `a·A⃗ = 0` for a face on the wall, so where
+/// on the axis the origin is stored is no lever. A round cylinder's origin
+/// is at its terms' own level, whole.
 #[derive(Clone, Copy, Debug)]
 pub struct ChartPlaceQ {
     /// [`ChartTermQ::closed`].
@@ -870,6 +923,17 @@ impl UnplacedFaceQ {
             },
             loops,
         })
+    }
+
+    /// **The level a cylinder's terms are read from**, `v_a`: what the
+    /// caller reads the chart term about, the axis' point at it.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::DegenerateFace`] for a face with no edge, or none whose
+    /// level reads a number.
+    pub fn level_anchor(&self) -> Result<f64, PropsError> {
+        level_anchor(&self.0.loops)
     }
 
     /// The face on the side `outward` names, its flux about the point
@@ -1057,8 +1121,9 @@ impl HarmChan {
 /// `σ·∫_{a}^{b} (anchor − v(t))·u'(t) dt` for one harmonic edge at
 /// `pieces` resolution — its share of `−∮ (v − anchor) du` — plus the
 /// edge's endpoint-bracket pad; and the summed width of its remainder
-/// terms `F₂·h³/24`, the part of its width a later round removes. A rim
-/// and a ruling are read exactly (module docs).
+/// terms `F₂·h³/24`, the part of its width a later round removes. Where `u`
+/// is linear, as on a rim, a ruling and every plane's section of a
+/// cylinder, the integral is elementary and is read exactly (module docs).
 fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interval, f64) {
     let (a, b) = e.limits();
     let span = b - a;
@@ -1076,6 +1141,16 @@ fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interva
         (Interval::zero(), 0.0)
     } else if e.u.is_flat(true) && e.v.is_flat(false) {
         (p.c0 * e.u.cl * pt(span), 0.0)
+    } else if e.u.is_flat(true) {
+        // About the middle `m`, `h` half the span: `2h·p(m)` less
+        // `2·(h − sin h)` of its harmonic part. The integral's other form, a
+        // difference of its ends' sines, rounds at the conic's size however
+        // short the arc.
+        let (m, h) = (pt(0.5) * (pt(a) + pt(b)), pt(0.5) * (pt(b) - pt(a)));
+        let (sin, cos) = geom_core::Real::sin_cos(m);
+        let turned = p.ca * cos + p.cb * sin;
+        let swept = pt(2.0) * (h * p.eval(cos, sin, m) - geom_core::Real::less_sin(h) * turned);
+        (swept * e.u.cl, 0.0)
     } else {
         harmonic_rule(e, p, pieces)
     };
@@ -1717,13 +1792,13 @@ fn cylinder_edge_terms(
                 projected_at(p, entry, round, RoundZero::Cylinder { wall, anchor });
             let removable = match wall {
                 WallQ::Round(_) => rf,
-                WallQ::Elliptic(_) => rf.max(rg * wall.reach().mag()),
+                WallQ::Elliptic(_) => rf.max(rg * wall.density().mag()),
             };
             (terms, removable)
         }
         EdgeTermQ::Spiric(_) => ([Interval::refused(); 2], f64::INFINITY),
     };
-    let pad = residual(pt(entry.length) * edge_env(e), wall.reach());
+    let pad = residual(pt(entry.length) * edge_env(e), wall.density());
     (
         [0, 1].map(|k| terms[k] + Interval::from_bounds(-pad[k], pad[k])),
         removable,
@@ -1993,7 +2068,13 @@ fn traversal(e: &EdgeTermQ) -> bool {
 ///
 /// `|lever|` is read as the sum of its components' magnitudes, which
 /// exceeds the norm.
+///
+/// A round cylinder's is zero: its face holds the strip out to its stored
+/// boundary, so its vector area is the carriers' own.
 fn chart_term_pad(face: &RotationalFaceQ, entries: &[Vec<EdgeEntry>], band: Band) -> f64 {
+    if matches!(face.chart, RotationalChartQ::Cylinder { .. }) {
+        return 0.0;
+    }
     let lever = face
         .chart_term
         .lever
@@ -2034,6 +2115,92 @@ fn chart_term_at(term: &ChartTermQ, schedules: &[Schedule], round: usize) -> (In
     (flux, removable)
 }
 
+/// `face`, whose chart term lacks the part of a round cylinder's strip that
+/// its caller reads off the carriers ([`ChartTermQ::closed`]), with that
+/// part: `½∮(v − v_a)·ρ² du` over every edge whose own terms do not hold it
+/// and over each junction, by composite Simpson in `f64` (4096 pieces) of
+/// the carrier's own `v`, `ρ` and `u′`. A harmonic image names no carrier,
+/// and its edge is taken to lie on the wall.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(super) fn with_its_strip(mut face: RotationalFaceQ) -> RotationalFaceQ {
+    use geom_core::test_support::RawEnds as _;
+    let RotationalChartQ::Cylinder { radius } = face.chart else {
+        return face;
+    };
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    let (anchor, r2) = (level_anchor(&face.loops).unwrap(), m(radius).powi(2));
+    let simpson = |(a, b): (f64, f64), f: &dyn Fn(f64) -> f64| {
+        let (n, mut sum) = (4096_u32, f(a) + f(b));
+        let h = (b - a) / f64::from(n);
+        for i in 1..n {
+            sum += f(a + h * f64::from(i)) * if i % 2 == 1 { 4.0 } else { 2.0 };
+        }
+        sum * h / 3.0
+    };
+    let (mut strip, mut size) = (0.0, 1.0);
+    for edges in &face.loops {
+        // Each edge's chart points, start and end as traversed.
+        let mut ends = Vec::new();
+        for e in edges {
+            let way = if traversal(e) { 1.0 } else { -1.0 };
+            let (swept, [from, to]) = match e {
+                EdgeTermQ::Harmonic(h) => {
+                    let at = |c: HarmChan, t: f64| {
+                        m(c.c0) + m(c.ca) * t.cos() + m(c.cb) * t.sin() + m(c.cl) * t
+                    };
+                    let (t0, t1) = (m(h.t0), m(h.t1));
+                    let f = |t: f64| 0.5 * r2 * (at(h.v, t) - anchor) * at(h.u.deriv(), t);
+                    let chart = |t: f64| (at(h.u, t), at(h.v, t));
+                    (simpson((t0, t1), &f), [chart(t0), chart(t1)])
+                }
+                EdgeTermQ::Projected(p) => {
+                    let conic = |c: &RVec3, a: &RVec3, b: &RVec3, t: f64| {
+                        let (s, k) = t.sin_cos();
+                        let at = [0, 1, 2].map(|i| m(c[i]) + m(a[i]) * k + m(b[i]) * s);
+                        (at, [0, 1].map(|i| m(b[i]) * k - m(a[i]) * s))
+                    };
+                    let on = |t: f64| match &p.carrier {
+                        FramedQ::Conic { centre, a, b, .. } => conic(centre, a, b, t),
+                        FramedQ::Line { point, dir, .. } => (
+                            [0, 1, 2].map(|i| m(point[i]) + m(dir[i]) * t),
+                            [m(dir[0]), m(dir[1])],
+                        ),
+                        FramedQ::Net(_) => unreachable!("a net's terms hold its strip"),
+                    };
+                    // `ρ²·u′ = x·y′ − y·x′`.
+                    let f = |t: f64| {
+                        let ([x, y, z], [dx, dy]) = on(t);
+                        0.5 * (m(p.v_off) + p.v_sign * z - anchor) * (x * dy - y * dx)
+                    };
+                    let swept = match &p.carrier {
+                        FramedQ::Conic { cuts, .. } | FramedQ::Line { cuts, .. } => {
+                            cuts.windows(2).map(|w| simpson((w[0], w[1]), &f)).sum()
+                        }
+                        FramedQ::Net(_) => 0.0,
+                    };
+                    (swept, p.ends.map(|(u, v)| (m(u), m(v))))
+                }
+                EdgeTermQ::Spiric(_) => unreachable!("a cylinder has no spiric"),
+            };
+            strip += way * swept;
+            size += swept.abs();
+            ends.push(if way > 0.0 { (from, to) } else { (to, from) });
+        }
+        for (i, &(_, (u, v))) in ends.iter().enumerate() {
+            let ((u1, v1), _) = ends[(i + 1) % ends.len()];
+            // period: fixture — a test helper's own turn.
+            let tau = core::f64::consts::TAU;
+            let turn = (u1 - u) - tau * ((u1 - u) / tau).round();
+            strip += 0.5 * r2 * (0.5 * (v + v1) - anchor) * turn;
+        }
+    }
+    let pad = 1e-13 * size;
+    face.chart_term.closed =
+        face.chart_term.closed + Interval::from_bounds(strip - pad, strip + pad);
+    face
+}
+
 // ---------------------------------------------------------------------
 // The lane
 // ---------------------------------------------------------------------
@@ -2072,7 +2239,7 @@ fn cylinder_connectors(
         chain,
         band,
         |_, _, v| wall.forms(v, anchor),
-        [wall.reach(), Interval::one()],
+        [wall.density(), Interval::one()],
     )
 }
 
@@ -3090,10 +3257,10 @@ mod tests {
     use crate::props::quad::test_target::{self, met, to_target};
     use geom_core::Tol;
 
-    /// The face of harmonic `loops` on the unit cylinder, its chart term
-    /// zero.
+    /// The face of harmonic `loops` on the unit cylinder, about its axis'
+    /// point at its terms' level.
     fn unit_face(loops: &[&[TrimEdgeQ]]) -> RotationalFaceQ {
-        RotationalFaceQ {
+        with_its_strip(RotationalFaceQ {
             chart: RotationalChartQ::Cylinder { radius: pt(1.0) },
             chart_term: ChartTermQ {
                 closed: Interval::zero(),
@@ -3106,7 +3273,7 @@ mod tests {
                 .iter()
                 .map(|edges| edges.iter().copied().map(EdgeTermQ::Harmonic).collect())
                 .collect(),
-        }
+        })
     }
 
     fn chan(c0: f64, ca: f64, cb: f64, cl: f64) -> HarmChan {
@@ -3300,8 +3467,10 @@ mod tests {
             s *= (b - a) / f64::from(n);
             acc += if e.forward { s } else { -s };
         }
+        // The sum misses by its own rounding and its midpoints, and the
+        // enclosure is the narrower.
         assert!(
-            out.flux.lo() <= acc && acc <= out.flux.hi(),
+            out.flux.lo() <= acc + 1e-10 && acc - 1e-10 <= out.flux.hi(),
             "dense oracle {acc} escapes the enclosure {:?}",
             out.flux
         );

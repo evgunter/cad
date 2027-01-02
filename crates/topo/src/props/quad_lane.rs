@@ -480,7 +480,7 @@ fn accepting(
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 pub(super) fn entered_face_rounds<T: Decide + geom_core::CertifiedBounds>(
-    face: &super::EnteredFace<T>,
+    face: &super::EnteredFace,
     sense: geom_brep::FaceSense,
     band: Band,
     window: RoundWindow,
@@ -572,9 +572,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
 }
 
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
-// only through QuadLane::certified and never formed at a dual
-impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
+impl super::ChartArea {
     /// Where the term is taken from for a flux about `centre` (the world
     /// origin where `None`).
     ///
@@ -585,27 +583,26 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     /// origin.
     ///
     /// Where the surface could store its origin anywhere along a direction
-    /// `a`, as a cylinder could along its axis, only the offset across `a`
-    /// is a lever (`[geom-brep.face-anchored]`). The face this lane reads is
-    /// the region its pcurves bound on the wall, whose normal is square to
-    /// `a`, so `a·A⃗ = 0` over it and the part along `a` adds nothing to its
-    /// flux. Kept, it would lever the pad for the carriers standing off the
-    /// wall by the distance to an origin the face does not read. The strip
-    /// from the wall out to those carriers (`[geom-brep.face-anchored.strip]`)
-    /// has a part along `a`, and this lane does not read it yet
-    /// (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`).
+    /// `a`, as an elliptic cylinder could along its axis, only the offset
+    /// across `a` is a lever (`[geom-brep.face-anchored]`). The face this
+    /// lane reads there is the region its pcurves bound on the wall, whose
+    /// normal is square to `a`, so `a·A⃗ = 0` over it and the part along `a`
+    /// adds nothing to its flux. Kept, it would lever the pad for the
+    /// carriers standing off the wall by the distance to an origin the face
+    /// does not read. The strip from the wall out to those carriers
+    /// (`[geom-brep.face-anchored.strip]`) has a part along `a`, and this
+    /// lane does not read it on an elliptic wall yet
+    /// (`work/nearpoint/an-elliptic-cylinder-face-reads-no-strip.md`). A
+    /// round cylinder's face holds its strip ([`cylinder_strip`]), so its
+    /// origin is a level of its own terms' and its lever is whole.
     fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
-        let lever =
-            self.origin.map(Interval::from_certified) - centre.unwrap_or_else(Point3::origin);
+        let lever = self.origin - centre.unwrap_or_else(Point3::origin);
         let lever = match self.slides {
-            Some(along) => {
-                let along = along.map(Interval::from_certified);
-                lever - along * lever.dot(along)
-            }
+            Some(along) => lever - along * lever.dot(along),
             None => lever,
         };
         quad::ChartPlaceQ {
-            closed: lever.dot(self.va),
+            closed: lever.dot(self.va) + self.strip,
             lever: rv(lever),
         }
     }
@@ -704,7 +701,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         ..
     }: LaneChart<T>,
     loops: &[super::FlatLoop<T>],
-) -> Result<(quad::UnplacedFaceQ, super::ChartArea<T>), PropsError> {
+) -> Result<(quad::UnplacedFaceQ, super::ChartArea), PropsError> {
     let iv = Interval::from_certified;
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     // The chart term `o·A⃗`: each closed-form edge's vector area, and each
@@ -754,6 +751,9 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     // chart term's pad (`quad::ChartTermQ::ribbon`): each edge's envelope
     // times its carrier's length bound.
     let mut ribbon = Interval::zero();
+    // Every edge, and whether its strip's closed part is read here and not
+    // by its own terms.
+    let mut carriers = Vec::new();
     for (loop_edges, hes) in loops {
         let mut edges = Vec::with_capacity(loop_edges.len());
         let lifted = crate::pcurves::lifted_images(body, hes);
@@ -805,6 +805,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                     trig1: Some(quad::trig_at_limit(t1)),
                     env,
                 }));
+                carriers.push((le, true));
                 continue;
             }
             let ends = ends();
@@ -837,7 +838,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                        boundary integral is not wired",
                 });
             };
-            edges.push(quad::EdgeTermQ::Projected(quad::ProjectedEdgeQ::of_image(
+            let term = quad::EdgeTermQ::Projected(quad::ProjectedEdgeQ::of_image(
                 projected,
                 chart,
                 (iv(t0), iv(t1)),
@@ -845,15 +846,59 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 ends,
                 env,
                 iv,
-            )?));
+            )?);
+            carriers.push((le, !term.holds_its_strip()));
+            edges.push(term);
         }
         terms.push(edges);
     }
     let ribbon = ribbon.ends().map_or(f64::INFINITY, Ends::hi);
-    Ok((
-        quad::UnplacedFaceQ::assembled(chart, rationals, spirics, ribbon, terms),
-        super::ChartArea { origin, slides, va },
-    ))
+    let face = quad::UnplacedFaceQ::assembled(chart, rationals, spirics, ribbon, terms);
+    let origin = lift(origin);
+    let slides = slides.map(|a| a.map(iv));
+    let area = match (chart, slides) {
+        (quad::RotationalChartQ::Cylinder { .. }, Some(axis)) => {
+            let origin = origin + axis * Interval::point(face.level_anchor()?);
+            super::ChartArea {
+                origin,
+                slides: None,
+                va,
+                strip: cylinder_strip(&carriers, origin, axis)?,
+            }
+        }
+        _ => super::ChartArea {
+            origin,
+            slides,
+            va,
+            strip: Interval::zero(),
+        },
+    };
+    Ok((face, area))
+}
+
+/// **The part of a cut cylinder face's flux that its images do not hold**,
+/// about the axis' point `at`: `½∮v·ρ² du` over the edges whose terms do not
+/// hold it ([`quad::EdgeTermQ::holds_its_strip`]; `true` beside them) and
+/// over the segments that close every edge
+/// through its vertices, `v` the level from `at` and `ρ` the distance from
+/// the axis (`geom_brep::props::quad`'s rotational lane, the cylinder). It is half
+/// the strip's sum of a plane across the axis at `at`, read about `at`
+/// ([`PlaneRecord`]): its height is `v`, and its `dω` is `ρ² du`.
+fn cylinder_strip(
+    carriers: &[(LoopEdge<Interval>, bool)],
+    at: Point3<Interval>,
+    axis: geom_core::Vec3<Interval>,
+) -> Result<Interval, PropsError> {
+    let across = PlaneRecord::read_from(at, axis, at);
+    let mut sums = BoundarySums::zero();
+    for (e, whole) in carriers {
+        sums = sums.plus(if *whole {
+            across.edge(e)?
+        } else {
+            across.closure(e)
+        });
+    }
+    Ok(sums.strip * Interval::point(0.5) / axis.dot(axis))
 }
 
 /// An upper bound on an edge's length: a line's speed `|dir|`, an arc's radius (an
@@ -2642,7 +2687,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     loops: &[super::FlatLoop<T>],
     held: &[Point3<T>],
     band: Band,
-) -> super::SideRead<T> {
+) -> super::SideRead {
     let read = chart_of(surface).and_then(|chart| {
         chart.chart.side_radius()?;
         let Some(poles) = held_poles(&chart, loops, held, band) else {
@@ -2683,7 +2728,7 @@ pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
     members: &[(crate::entity::FaceKey, bool)],
     rim_closes: &dyn Fn() -> bool,
     band: Band,
-) -> super::RegionCover<T> {
+) -> super::RegionCover {
     // The member across a half-edge, by its place among them.
     let across = |he: &crate::entity::HalfEdgeKey| {
         let beside = body.mate(*he).and_then(|m| body.face_of_half_edge(m));
@@ -2691,7 +2736,7 @@ pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
     };
     let certified = certified_surface(surface);
     let whole = geom_brep::props::whole_surface(&certified, geom_brep::FaceSense::ALONG)?.area;
-    let mut entered: Vec<(crate::entity::FaceKey, super::EnteredFace<T>)> = Vec::new();
+    let mut entered: Vec<(crate::entity::FaceKey, super::EnteredFace)> = Vec::new();
     // Each member's claim, or its place among the entered.
     let mut claims = Vec::with_capacity(members.len());
     let mut beside = Vec::with_capacity(members.len());
@@ -2913,11 +2958,12 @@ mod tests {
         // Off the axis by 0.25 across it, along `y`.
         let about = Point3::new(1.0, 1.75, 3.0).map(Interval::point);
         let va = geom_core::Vec3::new(0.0, 1.0, 0.0).map(Interval::point);
-        let place = |slide: f64, slides| {
+        let place = |slide: f64, slides: Option<geom_core::Vec3<f64>>| {
             super::super::ChartArea {
-                origin: foot + axis * slide,
-                slides,
+                origin: (foot + axis * slide).map(Interval::point),
+                slides: slides.map(|a| a.map(Interval::point)),
                 va,
+                strip: Interval::zero(),
             }
             .about(Some(about))
         };

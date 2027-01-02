@@ -218,8 +218,8 @@ fn a_selections_arm_is_read_where_its_value_is() {
 
 /// **What a rule leaves out is bounded by the arm every member takes.**
 /// `t = (x + ½) − x` over `[0, 1]` picks `x` at every member, and the
-/// number of the selection holds `100` besides. A remainder is opaque, so
-/// no later read narrows it: its ends are `[−1, 1]`, which hold it at every
+/// number of the selection holds `100` besides. A remainder is an unknown of
+/// its own, so no later read narrows it: its ends are `[−1, 1]`, which hold it at every
 /// member. A bound with no value at any member is still refused. Red where
 /// the remainder is made from the bound's own number.
 #[test]
@@ -240,6 +240,38 @@ fn a_remainder_is_bounded_by_the_arm_every_member_takes() {
             certified_reads(nowhere.left_out(|| RestsOn::unbounded([x]))),
             [None; 4]
         );
+    });
+}
+
+/// **A sum with a remainder in it is still read by its expression**:
+/// `(x − x)·(x + x) + x + o`, `o` what is left out of a bound of `1e-3`,
+/// over `[0, 1]`, reads `x` and `o`'s range, and its number reads `±2`
+/// besides. So it does whether or not the box moves the bound. The sum less
+/// `x` is no zero: it reads `o`'s whole range. Red where a remainder is
+/// opaque, which the door declines.
+#[test]
+fn a_sum_with_a_remainder_is_read_by_its_expression() {
+    session(|| {
+        let x = bound("left_x", 0.0, 1.0);
+        for most in [lit(1e-3), (x - x) * x + lit(1e-3)] {
+            let left = most.left_out(|| RestsOn::unbounded([x]));
+            let sum = (x - x) * (x + x) + x + left;
+            assert!(sum.value().hi() >= 3.0, "its number has both");
+            for (what, read, want) in [
+                ("sum", sum, (-1e-3, 1.0 + 1e-3)),
+                ("rest", sum - x, (-1e-3, 1e-3)),
+            ] {
+                for read in certified_reads(read) {
+                    let (lo, hi) = read.expect("the sum certifies");
+                    let (lo, hi) = (f64::from_bits(lo), f64::from_bits(hi));
+                    assert!(lo <= want.0 && want.1 <= hi, "{what}: [{lo}, {hi}]");
+                    assert!(
+                        lo > want.0 - 1e-12 && hi < want.1 + 1e-12,
+                        "{what}: [{lo}, {hi}]"
+                    );
+                }
+            }
+        }
     });
 }
 

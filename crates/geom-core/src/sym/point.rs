@@ -218,6 +218,8 @@ pub(super) fn evaluate<T: Real>(
         // none (memoised) rather than returning from the walk.
         let v = (|| match n.op {
             SymOp::Param => param(n.payload),
+            // A remainder is known to lie in a range, at no number of it.
+            SymOp::Numbered(super::Numbered::Left) => None,
             SymOp::Numbered(_) => n.held_number().and_then(place),
             SymOp::Select => kid(&n.kids[0]).and_then(|d| match *arms(Some(d)) {
                 [k] => number(n.op, 0, &[d, kid(&n.kids[k])?, kid(&n.kids[k])?]),

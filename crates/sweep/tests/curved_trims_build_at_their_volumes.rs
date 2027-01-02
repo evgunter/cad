@@ -45,7 +45,8 @@ fn body_of(r: Result<topo::BooleanResult<f64>, BooleanError>, what: &str) -> AtR
 
 /// The result certifies at rest and has `expect` for its volume: the
 /// analytic volume lies in the enclosure the property layer certifies at
-/// the pinned resolution, and the measurement, asked whether the volume
+/// the pinned resolution, to the rounding of its closed faces' `f64` sum,
+/// which the quadrature's pad does not hold and can be narrower than, and the measurement, asked whether the volume
 /// lies within `2·ε` over the body's surface area of it, settles that it
 /// does: twice what a move of the faces by less than ε changes, which is
 /// the nearest that the model tells one volume from another. The
@@ -59,7 +60,7 @@ fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, 
         topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol())).unwrap();
     let miss = (p.enclosure.volume - expect).abs();
     assert!(
-        miss <= p.enclosure.volume_pad,
+        miss <= p.enclosure.volume_pad + 4.0 * f64::EPSILON * expect,
         "{what}: the analytic {expect} is outside the enclosure {} ± {:e}",
         p.enclosure.volume,
         p.enclosure.volume_pad
