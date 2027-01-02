@@ -76,7 +76,7 @@ impl ScrewNet {
     }
 
     /// `S_u` at a point of the section where the spline's derivative is `d`.
-    fn along_section(&self, turn: &FirstSpan, d: C<Interval>) -> V {
+    pub(super) fn along_section(&self, turn: &FirstSpan, d: C<Interval>) -> V {
         let a = scale(d, turn.square_range.sqrt());
         grown(Vec3::new(a.0, a.1, Interval::zero()), self.section_slack(a))
     }
@@ -87,7 +87,7 @@ impl ScrewNet {
     }
 
     /// `S_s` where the section is `q`.
-    fn along_screw(&self, turn: &FirstSpan, q: C<Interval>) -> V {
+    pub(super) fn along_screw(&self, turn: &FirstSpan, q: C<Interval>) -> V {
         let a = scale(
             mul(q, turn.turning_range),
             Interval::one() / turn.square_range.sqrt(),

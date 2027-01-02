@@ -13,6 +13,12 @@
 //!   one wherever the section's distance from the axis passes the radius. A
 //!   section that stays at the radius for a part runs along the cylinder.
 //!
+//! **A cone about the axis** meets it in spirals, one wherever the section is
+//! at the cone's radius between the wall's ends. That is read by [`cone_stand`]
+//! ([`mod@cone`]), which is its own answer: the Boolean cuts no wall with a cone
+//! yet (`work/finethread/a-screw-wall-meets-a-cone-on-its-axis.md`), so
+//! [`screw_stand`] says [`ScrewStand::Untold`] of one.
+//!
 //! Two bounded parts of the pair are read by their heights along the axis
 //! alone ([`screw_parts`]): a part past an end of the wall's meets it
 //! nowhere but in that end's plane, whatever its surface.
@@ -21,6 +27,10 @@
 //! that the section's certified distances do not tell apart, is not one that
 //! this reading serves: the Boolean refuses it before it reads an edge
 //! (`topo`'s operand gate).
+
+mod cone;
+
+pub use cone::{ConeStand, ConeUnserved, ScrewSpiral, SpiralEnd, cone_stand, fitted_spiral};
 
 use geom::surfaces::screw::SweptByScrew;
 use geom::surfaces::screw_fit::{ColumnsUnshown, ScrewNet};
@@ -63,6 +73,19 @@ geom_core::decisions! {
         OffRadius,
         /// How far a point of the wall stands off the surface, on one side.
         Side,
+        /// How far a rectangle about the wall, of distances from the axis and
+        /// heights, keeps off a cone. It steers (ledger row F109): shown clear,
+        /// it is the reading, and otherwise the columns are.
+        Rectangle,
+        /// How far a cone about the axis tapers over the wall's heights.
+        Taper,
+        /// How far from the axis the wall keeps, against a cone that has an
+        /// apex on it.
+        OffAxis,
+        /// How much of a turn about the axis is left past the curve that a
+        /// wall and a cone about the axis meet in, at the wall's nearest to
+        /// the axis.
+        Turn,
     }
 }
 
@@ -131,22 +154,8 @@ pub fn screw_stand<T: Decide>(
     other: &Surface<T>,
     band: Band,
 ) -> Option<Result<ScrewStand<T>, Indeterminate>> {
-    let approx = wall.approx()?;
-    let stated = approx.screw()?;
-    // A net that does not read as its screw's is served by nothing here.
-    let Some((net, radii)) = approx.screw_net().and_then(|n| {
-        let radii = n.radii()?;
-        Some((n, radii))
-    }) else {
+    let Some(stand) = Standing::of(wall, band)? else {
         return Some(Ok(ScrewStand::Untold));
-    };
-    let stand = Standing {
-        stated,
-        wall: wall.spline_chart()?,
-        net: &net,
-        near: radii.near,
-        far: radii.far,
-        band,
     };
     Some(match other {
         Surface::Plane { frame } => stand.plane(frame),
@@ -464,13 +473,30 @@ pub fn crosses_a_row<T: Decide + geom::StoresFoot>(
 struct Standing<'a, T: Real> {
     stated: &'a SweptByScrew<T>,
     wall: &'a NurbsSurface<T>,
-    net: &'a ScrewNet,
+    net: std::sync::Arc<ScrewNet>,
     near: f64,
     far: f64,
     band: Band,
 }
 
-impl<T: Decide> Standing<'_, T> {
+impl<'a, T: Decide> Standing<'a, T> {
+    /// What `wall` is read by: `None` where it is no screw's wall, and
+    /// `Some(None)` for one whose net does not read as its screw's, which
+    /// nothing here serves.
+    fn of(wall: &'a Surface<T>, band: Band) -> Option<Option<Self>> {
+        let (approx, stated) = (wall.approx()?, wall.screw()?);
+        let wall = wall.spline_chart()?;
+        let read = approx.screw_net().and_then(|n| Some((n.radii()?, n)));
+        Some(read.map(|(radii, net)| Self {
+            stated,
+            wall,
+            net,
+            near: radii.near,
+            far: radii.far,
+            band,
+        }))
+    }
+
     /// A bound of the net's, in metres, as the scalar holds it.
     fn bound(x: f64) -> T {
         // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a certified
@@ -560,15 +586,21 @@ impl<T: Decide> Standing<'_, T> {
             }
             Magnitude::Zero => {}
         }
-        self.columns(radius)
+        self.columns(radius, T::one())
     }
 
     /// Against a cylinder about the axis, whose radius the wall comes to.
-    fn columns(&self, radius: T) -> Result<ScrewStand<T>, Indeterminate> {
+    /// `across` is how far a point is off the surface that is asked about for
+    /// each metre that it is off the radius: one for the cylinder, and a cone's
+    /// cosine where the radius is a cone's at one height.
+    fn columns(&self, radius: T, across: T) -> Result<ScrewStand<T>, Indeterminate> {
         let Some(radius) = radius.point_value() else {
             return Ok(ScrewStand::Untold);
         };
-        let found = match self.net.columns_at(radius, self.band.escalate()) {
+        let Some(room) = across.point_value().map(|c| self.band.escalate() / c) else {
+            return Ok(ScrewStand::Untold);
+        };
+        let found = match self.net.columns_at(radius, room) {
             Ok(found) => found,
             Err(ColumnsUnshown::Along) => return Ok(ScrewStand::Along),
             Err(ColumnsUnshown::Unread) => return Ok(ScrewStand::Untold),
@@ -577,7 +609,7 @@ impl<T: Decide> Standing<'_, T> {
         for column in found {
             let (mut u, mut end) = (column.u, None);
             if let Some((high, past)) = column.end {
-                let past = Margin::of(Self::bound(past));
+                let past = Margin::of(Self::bound(past) * across);
                 // question-mark: which — the side names whether the wall has this column.
                 match decide(ScrewStandRead::SectionEnd, past, self.band).map_err(|e| e.erased())? {
                     // The wall stops short of the radius. No input is known

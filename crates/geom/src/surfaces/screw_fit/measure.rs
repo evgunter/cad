@@ -71,7 +71,7 @@ fn conj(z: C<Interval>) -> C<Interval> {
     (z.0, Interval::zero() - z.1)
 }
 
-fn times(a: &[C<Interval>], b: &[C<Interval>]) -> Vec<C<Interval>> {
+pub(super) fn times(a: &[C<Interval>], b: &[C<Interval>]) -> Vec<C<Interval>> {
     let mut out = vec![zero(); (a.len() + b.len()).saturating_sub(1)];
     for (i, x) in a.iter().enumerate() {
         for (j, y) in b.iter().enumerate() {
@@ -81,7 +81,7 @@ fn times(a: &[C<Interval>], b: &[C<Interval>]) -> Vec<C<Interval>> {
     out
 }
 
-fn conjugate(a: &[C<Interval>]) -> Vec<C<Interval>> {
+pub(super) fn conjugate(a: &[C<Interval>]) -> Vec<C<Interval>> {
     a.iter().map(|z| conj(*z)).collect()
 }
 

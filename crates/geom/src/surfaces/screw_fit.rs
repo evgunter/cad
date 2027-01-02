@@ -62,6 +62,7 @@ mod contact;
 mod line;
 mod measure;
 mod span;
+mod spiral;
 mod stand;
 mod straight;
 
@@ -70,6 +71,9 @@ use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
+pub use spiral::{
+    CoaxialCone, ConeCrossing, SectionTravel, Spiral, SpiralCertificate, SpiralUnfit, fit_spiral,
+};
 pub use stand::{ColumnsUnshown, RadiusColumn, WallHelix, WallRadii};
 pub use straight::StraightWall;
 
@@ -351,10 +355,15 @@ fn up_mul(a: f64, b: f64) -> f64 {
 
 // ------------------------------------------------------ the flat section
 
-/// **The Taylor coefficients of the flat section**, `n` of them, about the
-/// curve's parameter `t`: `F = w·e^{−iωz}` for `w` the curve in the plane
-/// square to the axis and `z` its height.
-fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>, ScrewFitError> {
+/// **The Taylor coefficients of the curve that the screw moves**, `n` of
+/// them, about its parameter `t`: `w` in the plane square to the axis, and `z`
+/// its height.
+#[allow(clippy::type_complexity)]
+fn curve_series<T: Real>(
+    s: &SweptByScrew<T>,
+    t: T,
+    n: usize,
+) -> Result<(Vec<C<T>>, Vec<T>), ScrewFitError> {
     let frame = &s.screw.frame;
     let (mut w, mut z) = (vec![zero(); n], vec![T::zero(); n]);
     let mut put = |k: usize, p: (T, T, T)| {
@@ -402,8 +411,20 @@ fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>
             });
         }
     }
-    // `y = e^{g}` for `g = −iωz`: `k·y_k = Σ j·g_j·y_{k−j}`.
-    let rate = T::zero() - s.screw.rate();
+    Ok((w, z))
+}
+
+/// **The Taylor coefficients of the flat section**, `n` of them, about the
+/// curve's parameter `t`: `F = w·e^{−iωz}` ([`curve_series`]).
+fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>, ScrewFitError> {
+    let (w, z) = curve_series(s, t, n)?;
+    Ok(turned_series(&w, &z, T::zero() - s.screw.rate()))
+}
+
+/// The coefficients of `w·e^{i·rate·z}`, as many as `w` and `z` have.
+fn turned_series<T: Real>(w: &[C<T>], z: &[T], rate: T) -> Vec<C<T>> {
+    let n = w.len();
+    // `y = e^{g}` for `g = i·rate·z`: `k·y_k = Σ j·g_j·y_{k−j}`.
     let mut y: Vec<C<T>> = Vec::with_capacity(n);
     for k in 0..n {
         if k == 0 {
@@ -417,9 +438,9 @@ fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>
         let turned = scale((T::zero() - sum.1, sum.0), rate);
         y.push(scale(turned, T::one() / T::integer(k)));
     }
-    Ok((0..n)
+    (0..n)
         .map(|k| (0..=k).fold(zero(), |a, j| add(a, mul(w[j], y[k - j]))))
-        .collect())
+        .collect()
 }
 
 // ------------------------------------------------------------- the turn
@@ -659,26 +680,36 @@ const MOMENTS: [Lit; TERMS] = [
 /// The flat section's poles over `spans` even spans of the curve (module
 /// docs), on [`even_shares`] of the spans.
 fn section_poles<T: Real>(s: &SweptByScrew<T>, spans: usize) -> Result<Vec<C<T>>, ScrewFitError> {
-    let (a, b) = s.span;
+    poles_of(|t, n| flat_series(s, t, n), s.span, spans)
+}
+
+/// The poles over `spans` even spans of `(a, b)` of the function whose
+/// `n` Taylor coefficients about `t` are `series(t, n)` (module docs), on
+/// [`even_shares`] of the spans.
+fn poles_of<T: Real, E>(
+    series: impl Fn(T, usize) -> Result<Vec<C<T>>, E>,
+    (a, b): (T, T),
+    spans: usize,
+) -> Result<Vec<C<T>>, E> {
     let along = (b - a) / T::integer(spans);
     let even = (0..spans + DEGREE)
         .map(|j| {
-            let series = flat_series(s, a + along * greville(j), TERMS)?;
+            let of = series(a + along * greville(j), TERMS)?;
             let mut power = T::one();
-            Ok(series.into_iter().zip(MOMENTS).fold(zero(), |sum, (c, m)| {
+            Ok(of.into_iter().zip(MOMENTS).fold(zero(), |sum, (c, m)| {
                 let term = scale(c, power * T::lit(m));
                 power = power * along;
                 add(sum, term)
             }))
         })
-        .collect::<Result<Vec<_>, ScrewFitError>>()?;
+        .collect::<Result<Vec<_>, E>>()?;
     let mut poles = clamped(&even);
     // The fit starts and ends on the flat section and along it, so two
     // walls whose curves run smoothly on meet smoothly: a fit's own error
     // would lean them apart by more than the band.
     let last = poles.len() - 1;
     let step = along / T::integer(DEGREE);
-    let ends = [flat_series(s, a, 2)?, flat_series(s, b, 2)?];
+    let ends = [series(a, 2)?, series(b, 2)?];
     poles[0] = ends[0][0];
     poles[1] = add(ends[0][0], scale(ends[0][1], step));
     poles[last] = ends[1][0];
@@ -709,20 +740,42 @@ fn bounded(s: Option<SweptByScrew<Interval>>) -> Result<SweptByScrew<Interval>, 
 /// The most that the poles `row` on even knots are off the flat section over
 /// the whole curve.
 fn section_strays(s: &SweptByScrew<Interval>, row: &[C<Interval>]) -> Result<f64, ScrewFitError> {
-    let p = DEGREE;
-    let spans = row.len() - p;
+    strays_of(
+        |t, n| flat_series(s, t, n),
+        s.span,
+        row.len() - DEGREE,
+        spline_pieces(row),
+    )
+}
+
+/// The Taylor coefficients of the spline with the poles `row` on even knots
+/// over `[0, 1]`, on its span `k` and about `mid`.
+fn spline_pieces(row: &[C<Interval>]) -> impl Fn(usize, Interval) -> Vec<C<Interval>> {
+    let spans = row.len() - DEGREE;
+    let held = points(&even_knots(spans, spans));
+    move |k, mid| piece_series(&held, k + DEGREE, &row[k..=k + DEGREE], mid)
+}
+
+/// **The most that a curve in pieces is off a function**, over all of
+/// `(a, b)`: the function's Taylor coefficients about `t` are `series(t, n)`,
+/// and the curve's over the even span `k` of `spans`, in the share of
+/// `(a, b)` and about `mid`, are `fit(k, mid)`.
+fn strays_of<E>(
+    series: impl Fn(Interval, usize) -> Result<Vec<C<Interval>>, E>,
+    (a, b): (Interval, Interval),
+    spans: usize,
+    fit: impl Fn(usize, Interval) -> Vec<C<Interval>>,
+) -> Result<f64, E> {
     let knots = even_knots(spans, spans);
-    let held = points(&knots);
-    let (a, b) = s.span;
     let along = b - a;
     let mut most: f64 = 0.0;
-    for k in p..knots.len() - p - 1 {
-        let (lo, hi) = (knots[k], knots[k + 1]);
+    for k in 0..spans {
+        let (lo, hi) = (knots[k + DEGREE], knots[k + DEGREE + 1]);
         let mid = bracket_mid((lo, hi));
         let half = certified_hi((point(hi) - point(mid)).max(point(mid) - point(lo)));
         let at = |x: Interval| a + along * x;
-        // The section's series runs in the curve's parameter; the fit's in
-        // the share of it.
+        // The function's series runs in its own parameter; the fit's in the
+        // share of it.
         let shares = |c: Vec<C<Interval>>| {
             let mut power = Interval::one();
             c.into_iter()
@@ -733,13 +786,9 @@ fn section_strays(s: &SweptByScrew<Interval>, row: &[C<Interval>]) -> Result<f64
                 })
                 .collect::<Vec<_>>()
         };
-        let of = shares(flat_series(s, at(point(mid)), TERMS)?);
-        let rest = shares(flat_series(
-            s,
-            at(Interval::from_bounds(lo, hi)),
-            TERMS + 1,
-        )?)[TERMS];
-        let fit = piece_series(&held, k, &row[k - p..=k], point(mid));
+        let of = shares(series(at(point(mid)), TERMS)?);
+        let rest = shares(series(at(Interval::from_bounds(lo, hi)), TERMS + 1)?)[TERMS];
+        let fit = fit(k, point(mid));
         most = geom_core::interval::max_bound(most, strays(&fit, &of, rest, half));
     }
     Ok(most)
@@ -919,20 +968,11 @@ pub fn wall<T: SpanLocate>(
         }
     }
     let of = |_: SplineError| ScrewFitError::Structure;
-    let held = |spans: usize, whole: usize| {
-        let one = NonZeroUsize::MIN;
-        let end = one.saturating_add(DEGREE);
-        let runs = (0..=spans).map(|k| {
-            let run = if k == 0 || k == spans { end } else { one };
-            (T::share(Share::of(k, whole)), run)
-        });
-        Knots::new(runs.collect(), DEGREE)
-    };
     let along = section.poles.len() - DEGREE;
     let ones = vec![T::one(); net.len()];
     let fit = NurbsSurface::new(
-        held(along, along).map_err(of)?,
-        held(spans, chart_whole(spans)).map_err(of)?,
+        clamped_knots(DEGREE, (along, along)).map_err(of)?,
+        clamped_knots(DEGREE, (spans, chart_whole(spans))).map_err(of)?,
         net,
         ones,
     )
@@ -942,6 +982,21 @@ pub fn wall<T: SpanLocate>(
         window: ApproxWindow::of(&fit),
         fit,
     })
+}
+
+/// The clamped knots `0, 1 … spans`, each over `whole`, as a spline of
+/// `degree` holds them.
+fn clamped_knots<T: SpanLocate>(
+    degree: usize,
+    (spans, whole): (usize, usize),
+) -> Result<Knots<T>, SplineError> {
+    let one = NonZeroUsize::MIN;
+    let end = one.saturating_add(degree);
+    let runs = (0..=spans).map(|k| {
+        let run = if k == 0 || k == spans { end } else { one };
+        (T::share(Share::of(k, whole)), run)
+    });
+    Knots::new(runs.collect(), degree)
 }
 
 /// The share of the rise at which pole `j` stands: the mean of its knots
@@ -1412,11 +1467,11 @@ mod tests {
     use geom_core::{Bounds, UnitVec3, Vec3};
     use std::sync::Arc;
 
-    fn tol() -> Tol {
+    pub(super) fn tol() -> Tol {
         Tol::witness()
     }
 
-    fn long(v: Vec3<f64>) -> f64 {
+    pub(super) fn long(v: Vec3<f64>) -> f64 {
         v.norm_squared().sqrt()
     }
 
@@ -1479,7 +1534,7 @@ mod tests {
         out_cases
     }
 
-    fn built(s: &SweptByScrew<f64>, tol: Tol) -> crate::SurfaceSpec<f64> {
+    pub(super) fn built(s: &SweptByScrew<f64>, tol: Tol) -> crate::SurfaceSpec<f64> {
         let section = fit_section(s, tol).expect("fits");
         let spans = turn_spans(&s.screw, s.rise, section.reach(), tol).expect("turns");
         wall(s, &section, spans).expect("stands")
