@@ -18,7 +18,10 @@
 //! use the second to read what was published. Neither flattens a
 //! name: the set is flat because the mint made it so.
 
-use super::role::{CapEnd, EntityKind, MeridianEnd, NameRef, PieceRun, RoleSeg, StableName};
+use super::role::{
+    CapEnd, EntityKind, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
+    StableName,
+};
 
 /// The emission bug a nested merged face is — a `Merged` constituent
 /// that is itself a merged face, through any wrapping. `emit_topo`'s two
@@ -239,26 +242,114 @@ fn holds_run(row: &StableName) -> bool {
 /// run around it, and a run by itself. Reads in place: no name is
 /// built.
 fn run_holds(row: &StableName, name: &StableName) -> bool {
+    same_role(row, name).is_some_and(|(row, name)| {
+        row.pieces().len() >= 2 && name.pieces().iter().all(|p| row.holds(p))
+    })
+}
+
+/// The runs of `row` and `name`, where the two read through one descent
+/// chain to feet of one role on one node.
+fn same_role<'a>(
+    row: &'a StableName,
+    name: &'a StableName,
+) -> Option<(&'a PieceRun, &'a PieceRun)> {
+    same_foot(row, name, run_foot)
+}
+
+/// What `foot` reads of the feet of `row` and `name`, where the two read
+/// through one descent chain to feet of one role on one node.
+fn same_foot<'a, R: PartialEq, H>(
+    row: &'a StableName,
+    name: &'a StableName,
+    foot: fn(&'a StableName) -> Option<(R, &'a H)>,
+) -> Option<(&'a H, &'a H)> {
     let (mut r, mut n) = (row, name);
     loop {
         if r.kind != n.kind {
-            return false;
+            return None;
         }
         match (peel(r), peel(n)) {
             (Some((ra, ri)), Some((na, ni))) if ra == na && r.node == n.node => {
                 (r, n) = (ri, ni);
             }
             (None, None) => break,
-            _ => return false,
+            _ => return None,
         }
     }
-    let (Some((rr, row_run)), Some((nr, name_run))) = (run_foot(r), run_foot(n)) else {
+    let ((rr, row), (nr, name)) = (foot(r)?, foot(n)?);
+    (rr == nr && r.node == n.node).then_some((row, name))
+}
+
+/// The role a sweep names the entity over a profile's corner in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CornerRole {
+    LateralEdge,
+    CapVertex(CapEnd),
+    BandRim,
+    MeridianVertex(MeridianEnd),
+    Pole,
+}
+
+/// A foot over one corner: its role and the corner, or `None`.
+fn corner_foot(foot: &StableName) -> Option<(CornerRole, &ProfileVertexRef)> {
+    match foot.path.as_slice() {
+        [RoleSeg::LateralEdge(v)] => Some((CornerRole::LateralEdge, v)),
+        [RoleSeg::CapVertex(end, v)] => Some((CornerRole::CapVertex(*end), v)),
+        [RoleSeg::BandRim(v)] => Some((CornerRole::BandRim, v)),
+        [RoleSeg::MeridianVertex(end, v)] => Some((CornerRole::MeridianVertex(*end), v)),
+        [RoleSeg::Pole(v)] => Some((CornerRole::Pole, v)),
+        _ => None,
+    }
+}
+
+/// **True iff `row` and `name` are over what a corner of a face's own loop
+/// was and is** (N1): in one role, over corners of one loop whose sides
+/// that arrive share a line, and whose sides that leave do. A corner cites
+/// a side that an operation joined as joined, so joining it renames the
+/// corner at each end of it, and each stays between the same edges.
+fn shares_both_sides(row: &StableName, name: &StableName) -> bool {
+    use ProfileVertexRef::Between;
+    let Some((
+        Between { step, from, to },
+        Between {
+            step: of,
+            from: old_from,
+            to: old_to,
+        },
+    )) = same_foot(row, name, corner_foot)
+    else {
         return false;
     };
-    rr == nr
-        && r.node == n.node
-        && row_run.pieces().len() >= 2
-        && name_run.pieces().iter().all(|p| row_run.holds(p))
+    let share = |a: &NameRef, b: &NameRef| {
+        let of = super::role::lines_of_side(b);
+        super::role::lines_of_side(a)
+            .iter()
+            .any(|line| of.contains(line))
+    };
+    step == of && share(from, old_from) && share(to, old_to)
+}
+
+/// **True iff `row` and `name` are over parts of one side of a face's own
+/// loop** (N1): in one role, over sides said by edges that lie on one
+/// line, or by an edge that an operation joined from several, one of
+/// those among them. What a cut does to such a side changes how its wall
+/// is said, by its ends or by its line alone, and the line stays.
+fn shares_a_side(row: &StableName, name: &StableName) -> bool {
+    fn lines(run: &PieceRun) -> Vec<(crate::StepId, NameRef)> {
+        let sides = run.pieces().iter().filter_map(|piece| match piece {
+            ProfileEdgeRef::Edge { step, edge } => Some((*step, super::role::side_line(edge))),
+            ProfileEdgeRef::Piece { .. } | ProfileEdgeRef::Section { .. } => None,
+        });
+        sides
+            .flat_map(|(step, line)| {
+                (super::role::lines_of_side(&line).into_iter()).map(move |line| (step, line))
+            })
+            .collect()
+    }
+    same_role(row, name).is_some_and(|(row, name)| {
+        let of = lines(name);
+        !of.is_empty() && lines(row).iter().any(|line| of.contains(line))
+    })
 }
 
 /// **N3's one constituents view**: the names a set-holding row stands
@@ -305,13 +396,21 @@ pub(crate) fn row_covers(row: &StableName, name: &StableName) -> bool {
 }
 
 /// N3's offers for a name that no longer resolves, read off the live
-/// `rows`: a merged name's constituents as spelled (the merge stopped
-/// happening, so they are live again); for a run, the live rows that
-/// cover one of its pieces (an edit broke the run); and every live row
-/// that covers the name (it was merged away, or a station joined it
-/// into a run). Deterministic: first-seen order, no repeats. A broken
-/// run's pieces are built once; the row reads ([`row_covers`]) build
-/// nothing.
+/// `rows`:
+///
+/// - a merged name's constituents as spelled (the merge stopped
+///   happening, so they are live again);
+/// - for a run, the live rows that cover one of its pieces (an edit broke
+///   the run);
+/// - every live row that covers the name (it was merged away, or a station
+///   joined it into a run);
+/// - every live row over a part of the side of a face's loop that the name
+///   is over ([`shares_a_side`]);
+/// - every live row over the corner of a face's loop that the name is over,
+///   where a side of it was joined or parted ([`shares_both_sides`]).
+///
+/// Deterministic: first-seen order, no repeats. A broken run's pieces are
+/// built once; the row reads ([`row_covers`]) build nothing.
 pub(crate) fn offers<'r>(
     name: &StableName,
     rows: impl Iterator<Item = &'r StableName> + Clone,
@@ -338,8 +437,13 @@ pub(crate) fn offers<'r>(
             }
         }
     }
-    for row in rows {
+    for row in rows.clone() {
         if row_covers(row, name) {
+            push(row, &mut out);
+        }
+    }
+    for row in rows {
+        if shares_a_side(row, name) || shares_both_sides(row, name) {
             push(row, &mut out);
         }
     }
@@ -351,7 +455,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::names::role::{CapEnd, EntityKind, LoftRim, ProfileEdgeRef};
+    use crate::names::role::LoftRim;
     use crate::node::RecipeNodeId;
 
     fn face(node: u64, path: Vec<RoleSeg>) -> StableName {

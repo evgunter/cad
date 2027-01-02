@@ -528,6 +528,38 @@ impl SsiLimb {
         }
     }
 
+    /// **The question this limb decides** of a fitted carrier
+    /// ([`Self::question_of`]).
+    #[must_use]
+    pub fn question(self) -> String {
+        self.question_of("the fitted carrier", "its surfaces")
+    }
+
+    /// **The question this limb decides**, as a refusal that could not
+    /// decide it states it after "whether": the quantity measured and what
+    /// passes, where [`Self::name`] names the stage. `carrier` is measured
+    /// from `surfaces`, in the words of the lane that asks.
+    pub(crate) fn question_of(self, carrier: &str, surfaces: &str) -> String {
+        match self {
+            Self::OnLocus => format!("{carrier}'s on-locus residual is within the tolerance"),
+            Self::HullSup => {
+                format!("the bound on {carrier}'s distance from {surfaces} is within the tolerance")
+            }
+            Self::HullSupChart => format!(
+                "the bound on {carrier}'s distance from its surface, read through its pcurve, is \
+                 within the tolerance"
+            ),
+            Self::HullValue => format!(
+                "{carrier}'s distance from {surfaces} at a point of it is within the tolerance"
+            ),
+            Self::HullValueChart | Self::ImageMiss => format!(
+                "{carrier}'s distance from the surface point its pcurve names is within the \
+                 tolerance"
+            ),
+            Self::Tube => format!("{} is clear of zero", crate::certify::TUBE_CROSSING_BOUND),
+        }
+    }
+
     /// The certification check a refusal of this limb is a refused arm
     /// of where the limb judges a carrier against its surfaces, with
     /// its image a witness: the SSI door, and the edge certifier's

@@ -2846,7 +2846,7 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
              which the domain cannot resolve",
             r.width,
             speed.get()
-        )) && shown.contains("Recourse: bring the spline face within the model's size range"),
+        )) && shown.contains("Recourse: make the spline face smaller"),
         "{shown}"
     );
 
@@ -5050,8 +5050,7 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     );
     assert!(
         shown.contains(
-            "over two rounds the refused residual stayed in band or its bound never fell when \
-             the step budget stopped refinement"
+            "over two rounds the refused residual stayed in band or its bound never fell, "
         ),
         "the ending names the stall: {shown}"
     );

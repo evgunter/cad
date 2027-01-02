@@ -6110,6 +6110,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
         | E::TransversalityBand { .. }
+        | E::ArmCollapsed { .. }
         | E::PairTangent { .. }
         | E::CoincidentTori
         | E::OperandNotFinite { .. }
@@ -18071,6 +18072,8 @@ pub use projected::{
     reads_singular_ends,
 };
 pub use rate::NoSecondRate;
+#[cfg(any(test, feature = "test-support"))]
+pub use speed::net_speeds_formed;
 pub use speed::{NoSpeedBound, harmonic_range};
 pub(crate) use stated::{EdgeSpan, StatedDoor};
 

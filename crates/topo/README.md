@@ -1193,7 +1193,12 @@ how a touch is kept.
   lie on one curve of one pair of surfaces, or on one row of one chart,
   and that curve is regular there. The vertex then says which branch
   both are on, and nothing is compared. Where the pair does not fix the
-  curve, the two carriers are compared. A boolean records the decision
+  curve, the two carriers are compared. Two planes that barely part do not
+  fix it for an edge shown to be off the line that they meet in. Two that
+  are too near parallel for the run to show it count as one line. *Not
+  yet*, there: a real corner is joined away
+  (`work/topo/a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away.md`).
+  A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes

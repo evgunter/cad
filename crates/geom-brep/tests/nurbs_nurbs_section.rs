@@ -391,15 +391,7 @@ fn a_near_tangent_pair_refuses_at_the_seed() {
         .branch_at(Point3::new(0.5, 0.5, 0.0))
         .expect_err("a seed where the two surfaces are tangent");
     assert!(
-        matches!(
-            e,
-            SsiError::TransversalityBand { .. }
-                | SsiError::Escalated {
-                    decision: geom_brep::TraceDecision::Transversality
-                        | geom_brep::TraceDecision::TransversalityArm,
-                    ..
-                }
-        ),
+        matches!(e, SsiError::TransversalityBand { .. }),
         "the seed's transversality refuses: {e:?}"
     );
 }
@@ -500,15 +492,7 @@ fn two_fits_sharing_a_smooth_seam_refuse_at_the_seed() {
         .branch_at(Point3::new(0.0, 0.5, d))
         .expect_err("two fits tangent along their seam");
     assert!(
-        matches!(
-            e,
-            SsiError::TransversalityBand { .. }
-                | SsiError::Escalated {
-                    decision: geom_brep::TraceDecision::Transversality
-                        | geom_brep::TraceDecision::TransversalityArm,
-                    ..
-                }
-        ),
+        matches!(e, SsiError::TransversalityBand { .. }),
         "the seed's transversality refuses: {e:?}"
     );
 }

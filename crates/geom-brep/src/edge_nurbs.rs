@@ -612,11 +612,10 @@ impl TubeRefusal {
     }
 }
 
-/// The SSI door's payload, without the door's own `ssi: ` lead.
+/// The SSI door's payload.
 impl core::fmt::Display for TubeRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let text = self.ssi().to_string();
-        f.write_str(text.strip_prefix("ssi: ").unwrap_or(&text))
+        write!(f, "{}", self.ssi())
     }
 }
 
@@ -947,7 +946,12 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
             Self::Escalated { limb, cause } => {
-                write!(f, "{} escalated: {}", limb.name(), cause.payload())
+                write!(
+                    f,
+                    concat!("{}", geom_core::undecided!(), ": {}"),
+                    crate::ssi::SsiDecision::Limb(*limb),
+                    cause.payload()
+                )
             }
             Self::ArcRim(refusal) => write!(f, "{refusal}"),
             Self::StatedImage { iso, .. } => write!(
@@ -3562,6 +3566,16 @@ impl Rung3Limb {
         }
     }
 
+    /// The SSI limb whose question this one asks of an analytic operand
+    /// ([`SsiLimb::question_of`]).
+    const fn ssi(self) -> SsiLimb {
+        match self {
+            Self::HullSup => SsiLimb::HullSup,
+            Self::HullValue => SsiLimb::HullValue,
+            Self::Tube => SsiLimb::Tube,
+        }
+    }
+
     /// The certification check a refusal of this limb is a refused arm
     /// of: limb 2 here is the carrier's certified distance bound from an
     /// analytic operand, not the plane × NURBS lane's, and its value at
@@ -3931,11 +3945,16 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 limb,
                 cause,
             } => {
-                write!(f, "{}", limb.name())?;
-                if let Some(kind) = operand {
-                    write!(f, " against the {}", kind.name())?;
-                }
-                write!(f, " escalated: {}", cause.payload())
+                let surfaces = operand.map_or_else(
+                    || "its surfaces".to_owned(),
+                    |kind| format!("the {}", kind.name()),
+                );
+                write!(
+                    f,
+                    concat!("whether {}", geom_core::undecided!(), ": {}"),
+                    limb.ssi().question_of("the carrier", &surfaces),
+                    cause.payload()
+                )
             }
             Self::CarrierEnclosure(r) => write!(
                 f,
