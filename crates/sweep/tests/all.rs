@@ -363,6 +363,8 @@ mod a_pole_and_an_apex_join_nothing;
 mod a_prism_touching_a_block_records_over_a_box_as_its_members_do;
 #[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
 mod a_profile_of_lines_extrudes_along_any_lean;
+#[path = "a_profile_of_several_regions_sweeps_one_body.rs"]
+mod a_profile_of_several_regions_sweeps_one_body;
 #[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]

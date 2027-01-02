@@ -20,9 +20,8 @@ EVERY DOOR TAKES A PIECE. A profile's segments are named by the
 pieces that draw them — the step that authored the segment, by the id
 the document minted for it, and its role in that step — and a piece is
 spelled from the handle the step's verb returned:
-`doc.piece(profile, loop, h.leg)`, with `loop` the loop the author
-states (0 the outer one, then the holes in the order the profile
-describes them). A rim or meridian vertex is spelled by the piece that
+`doc.piece(profile, loop, h.leg)`, with `loop` the loop's place
+in the list the author wrote. A rim or meridian vertex is spelled by the piece that
 starts at it. No loop is privileged, which is why the third scene
 below has a hole and names its bands the same way the first scene
 names the outer ones.
