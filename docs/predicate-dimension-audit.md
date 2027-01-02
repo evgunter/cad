@@ -3269,8 +3269,8 @@ Flagged, NOT fixed here (dispositions):
 
   `CarriedComponent::at_its_start`, under `section_site_foot_at_start`, picks
   in the same way between a site's foot on a fitted loop and the loop's own
-  start: the start where the arc between them, at the sup of the speed, is
-  under the band's zero, in metres. Either witnesses the site.
+  start: the start where the site stands within the band's zero of its point,
+  in metres. Either then witnesses the site.
 
 - **F67** (added by BOXFINISH's foot-reading unit)
   `geom-brep/src/curve_pair/span.rs` `Span::witness_params`: a foot's

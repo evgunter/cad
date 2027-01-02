@@ -1736,7 +1736,9 @@ pub(super) fn of_pair_section<T: Decide>(
         // reader's to take.
         &Components::Reaching(reached) => {
             let [on_f, on_g] = reached.rims();
-            if !(bounding(on_f, f, band).all(|b| b) && bounding(on_g, g, band).all(|b| b)) {
+            if !(crate::pcurves::chart_sides_bound(on_f, f, band).all(|b| b)
+                && crate::pcurves::chart_sides_bound(on_g, g, band).all(|b| b))
+            {
                 return marched(section);
             }
             let side = if on_f.any() { Side::F } else { Side::G };
@@ -1821,9 +1823,9 @@ pub(super) fn of_pair_section<T: Decide>(
             witness: c.witness,
             // Only rim ends reach a chart side; a cut end or a node end
             // clears nothing here.
-            reaches: if bounding(on_f, f, band).any(|b| b) {
+            reaches: if crate::pcurves::chart_sides_bound(on_f, f, band).any(|b| b) {
                 Some(Side::F)
-            } else if bounding(on_g, g, band).any(|b| b) {
+            } else if crate::pcurves::chart_sides_bound(on_g, g, band).any(|b| b) {
                 Some(Side::G)
             } else {
                 None
@@ -1908,18 +1910,6 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
         "a pose tangent along one parallel lists that parallel alone, or nothing past the region"
     );
     listed
-}
-
-/// **Whether each side of `surface`'s chart `reach` names bounds a face
-/// on it** (W1′, [`crate::pcurves::chart_side_bounds`]), side by side.
-pub(super) fn bounding<'a, T: Decide>(
-    reach: geom_brep::ChartReach,
-    surface: &'a geom::Surface<T>,
-    band: Band,
-) -> impl Iterator<Item = bool> + 'a {
-    reach
-        .sides()
-        .map(move |side| crate::pcurves::chart_side_bounds(surface, side, band))
 }
 
 /// **A section no closed form counts, read from its march** (W0 to W4

@@ -59,6 +59,7 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, on_carrier_by_value};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::SurfaceKey;
+use crate::pcurves::chart_sides_bound;
 use geom_brep::recourse::read_at;
 use geom_brep::{CarriedComponent, CarriedSection, ComponentShape, PairSection, SectionNode};
 
@@ -324,7 +325,7 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
             // of a wall closed on itself does not: a face lies across it,
             // and may hold a ring there whole.
             geom_brep::Components::Reaching(reached) => {
-                if bounds(wall, reached.rims()[1], band) {
+                if chart_sides_bound(reached.rims()[1], wall, band).all(|b| b) {
                     return Ok(());
                 }
                 read = classified
@@ -539,21 +540,13 @@ fn pair_along<T: Decide>(
     Ok(pairs)
 }
 
-/// Whether every side of `wall`'s chart that `reach` names bounds a face on
-/// it ([`crate::pcurves::chart_side_bounds`]).
-fn bounds<T: Decide>(wall: &geom::Surface<T>, reach: geom_brep::ChartReach, band: Band) -> bool {
-    reach
-        .sides()
-        .all(|side| crate::pcurves::chart_side_bounds(wall, side, band))
-}
-
 /// **Whether a component that no crossing of a face stands on may lie inside
 /// it** (module docs): one that is closed, or an arc of one, which ends
 /// where it crosses the seam of a wall closed on itself.
 fn may_be_inside<T: Decide>(wall: &geom::Surface<T>, shape: ComponentShape, band: Band) -> bool {
     match shape {
         ComponentShape::Loop => true,
-        ComponentShape::Open { ends } => !bounds(wall, ends.rims[1], band),
+        ComponentShape::Open { ends } => !chart_sides_bound(ends.rims[1], wall, band).all(|b| b),
         ComponentShape::Point => false,
     }
 }

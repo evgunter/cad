@@ -5133,25 +5133,31 @@ impl<T: Decide> CarriedComponent<T> {
         self.foot_along(p, witness, band).map(Some)
     }
 
-    /// **A site's foot `t` read at a fitted loop's own start** where it
-    /// stands within the band's zero of it, and `t` otherwise. A ring round
-    /// a closed wall ([`crate::ssi::BranchEnd::Ring`]) starts where it
-    /// crosses the wall's seam, and an edge along the seam is cut there, so
-    /// its vertex is the loop's start by construction and its foot a
-    /// rounding to either side of it. The loop has a knot there, and a chord
-    /// cut a rounding from a knot has a span that narrow, off which no
-    /// derivative is read. Either parameter witnesses the site, so which one
-    /// is no reading, and it is off the record (ledger row F66).
-    fn at_its_start(&self, t: T, band: Band) -> T {
+    /// **The site `p`'s place read at a fitted loop's own start** where the
+    /// start's point stands within the band's zero of `p`, and its foot `t`
+    /// otherwise. A ring round a closed wall ([`crate::ssi::BranchEnd::Ring`])
+    /// starts where it crosses the wall's seam, and an edge along the seam is
+    /// cut there, so its vertex is the loop's start by construction and its
+    /// foot a rounding to either side of it. The loop has a knot there, and a
+    /// chord cut a rounding from a knot has a span that narrow, off which no
+    /// derivative is read. It is the means in use for such a chord, and its
+    /// row weighs others
+    /// (`work/sectarms/a-clamped-view-ending-within-three-ulps-of-a-knot-holds-a-span-no-hull-reads.md`).
+    ///
+    /// What is measured is the site's own distance from the start's point, so
+    /// either parameter witnesses the site, which one is no reading, and the
+    /// pick is off the record (ledger row F66). Every site it moves reads the
+    /// one parameter, so two of them are one place to a reader that compares
+    /// places on the loop, as a chord's end with its seat.
+    fn at_its_start(&self, p: Point3<T>, t: T, band: Band) -> T {
         let (Some(turn), Some(breaks)) = (self.carrier.period(), self.carrier.knot_breaks()) else {
             return t;
         };
         let start = turn.near(breaks[0], t);
-        let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, start);
-        let arc = Margin::metered_sup(-(t - start).abs(), sup);
+        let off = (p - self.carrier.eval(start)).norm();
         match geom_core::k_stats::steer(
             SectionSiteRead::SiteFootAtStart,
-            arc.less_reach_in(Room::at_every_box(band.zero()), None),
+            Margin::of(-off).less_reach_in(Room::at_every_box(band.zero()), None),
             "F66",
         ) {
             geom_core::k_stats::Pick::Positive => start,
@@ -5256,7 +5262,7 @@ impl<T: Decide> CarriedComponent<T> {
     {
         self.polished(p, witness, band)?
             .read_by(|t, reach| self.foot_read_at(p, (t, reach), band))
-            .map(|t| self.at_its_start(t, band))
+            .map(|t| self.at_its_start(p, t, band))
     }
 
     /// [`Self::foot_along`]'s reading at the place `t`, for every candidate

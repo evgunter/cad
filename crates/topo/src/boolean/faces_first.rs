@@ -73,7 +73,7 @@ fn loop_free<T: Decide + crate::props::AtRestPolicy>(
     else {
         return false;
     };
-    super::section_cert::bounding(reach, pose.wall(), band).all(core::convert::identity)
+    crate::pcurves::chart_sides_bound(reach, pose.wall(), band).all(core::convert::identity)
 }
 
 #[cfg(test)]

@@ -419,6 +419,56 @@ fn a_section_once_round_a_closed_wall_is_a_loop_with_no_joint() {
     }
 }
 
+/// A closed wall six high about the `z` axis, near the unit cylinder, whose
+/// seam swings round it to either side on the way up: [`ring`] at thirteen
+/// heights, each turned, and smooth across them.
+fn swung() -> Surface<f64> {
+    let (ku, ring) = ring(SIDES);
+    let turns = [0, 1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0].map(|k| 0.4 * f64::from(k));
+    let mut kv = vec![0.0; 3];
+    kv.extend((0..=10).map(|k| f64::from(k) / 10.0));
+    kv.extend([1.0; 3]);
+    let kv = KnotVector::clamped(kv, 3).unwrap();
+    let height = |j: usize| 6.0 * crate::carrier_image::greville(kv.knots(), 3)[j];
+    let control: Vec<_> = ring
+        .iter()
+        .flat_map(|&(x, y)| {
+            let at = |(j, turn): (usize, &f64)| {
+                let (s, c) = turn.sin_cos();
+                pt(x * c - y * s, x * s + y * c, height(j))
+            };
+            turns.iter().enumerate().map(at).collect::<Vec<_>>()
+        })
+        .collect();
+    let weights = vec![1.0; control.len()];
+    Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(ku, kv, control, weights).unwrap(),
+    ))
+}
+
+/// **A section that crosses a closed wall's seam three times on its way round
+/// is three arcs, joined there**, and no arc is taken for the whole of it:
+/// one of them runs from one side of the chart to the other, as a ring does,
+/// between two points of the seam.
+///
+/// Red against: an arc read as a ring with its two ends not asked to be one
+/// point (`MarchRead::RingReturn`).
+#[test]
+fn a_section_three_times_over_the_seam_is_three_arcs() {
+    let normal = Vec3::new(0.0, 2.0, 1.0).normalize();
+    let p = Surface::Plane {
+        frame: geom::Frame::new(pt(0.0, 0.0, 3.0), normal, Vec3::unit_x()),
+    };
+    let section = listed(&p, &swung());
+    assert_eq!(loops(&section), [false; 3]);
+    let met: Vec<_> = joints(&section)
+        .into_iter()
+        .map(|j| j.unwrap_or_else(|e| panic!("the arcs are joined: {e:?}")))
+        .collect();
+    assert_eq!(met.len(), 3, "{met:?}");
+    assert!(met.iter().all(|[a, b]| a.0 != b.0), "{met:?}");
+}
+
 /// **A wall closed both ways joins a line along one of its seams across the
 /// other**: of the ring's two level circles the one off the `v` seam is
 /// marched, a loop, and the one on it is the seam's line, whose start and end
