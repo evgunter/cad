@@ -25,4 +25,10 @@ is red in the nightly of 2026-12-27 and on the PR's head, in the same words. Two
 
 The probe is `probe/review-11907/hunt.rs` on `review/a-tangent-glue-where-faces-meet` (`TIGHT=1`).
 
+**A box side a hair off a leaned rod's wall ends so too** (from LATHE, 2026-12-28): `ClassificationInvariant`, "a line whose
+ends straddle a plane face's plane was answered with no crossing strictly inside it and no window". A rod of radius 1 and
+length 2 from the origin, turned by atan(1e-3) about `(-sin 0.4, cos 0.4, 0)`, and the box
+`(-0.3, 1) × (-0.4, 0.7) × (0.6, 1.5)`, whose side at x = 1 stands along its wall: all three operations at ε = 1e-6. At
+1.37e-12 it is the turn 1e-7. An elliptic wall leaned alike does it at 1e-7, with both bodies turned.
+
 **Closes when** the pose builds or refuses by what it could not read, with a row, and the eight scenes and the two rods with it.

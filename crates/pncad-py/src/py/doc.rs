@@ -10,6 +10,7 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::{BoundaryEdit, ErrorClass};
 use crate::py::typed_err;
 use crate::tags::{edit_error_tag, edit_inner_variant_tag, persist_error_tag, workspace_error_tag};
@@ -905,7 +906,6 @@ impl NodeId {
     }
 
     fn __hash__(&self) -> u64 {
-        let _tol = Tol::witness();
         self.0.0.digest()
     }
 }
@@ -1053,8 +1053,9 @@ impl Doc {
         &mut self,
         node: d::AuthoredNode,
         label: Option<d::Label>,
+        tol: Tol,
     ) -> Result<NodeId, d::EditError> {
-        self.minting(label, |action| action.insert(node))
+        self.minting(label, tol, |action| action.insert(node))
     }
 
     /// `insert_node` for an insert spelled as its [`d::DocEdit`] — the
@@ -1063,8 +1064,9 @@ impl Doc {
         &mut self,
         edit: d::DocEdit<d::ProfileProgram>,
         label: Option<d::Label>,
+        tol: Tol,
     ) -> Result<NodeId, d::EditError> {
-        self.minting(label, |action| {
+        self.minting(label, tol, |action| {
             let minted = action.apply(edit)?;
             Ok(minted.unwrap_or_else(|| unreachable!("an accepted insert mints a node")))
         })
@@ -1074,11 +1076,11 @@ impl Doc {
     fn minting(
         &mut self,
         label: Option<d::Label>,
+        tol: Tol,
         insert: impl FnOnce(
             &mut d::Recording<'_, d::ProfileProgram>,
         ) -> Result<d::RecipeNodeId, d::EditError>,
     ) -> Result<NodeId, d::EditError> {
-        let tol = Tol::witness();
         let mut action = d::Recording::start(&self.inner, tol);
         let id = insert(&mut action)?;
         if let Some(label) = label {
@@ -1111,7 +1113,7 @@ impl Doc {
     #[new]
     #[pyo3(signature = (seed = None))]
     fn new(py: Python<'_>, seed: Option<&str>) -> PyResult<Self> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let inner = match seed {
             Some(seed) => crate::identity::derived(seed, tol),
             // The tag is the store's own, through `crate::tags`, not a
@@ -1166,7 +1168,7 @@ impl Doc {
     /// widening every caller's return type for it would be paying for
     /// strands in documents that have none.
     fn apply(&mut self, py: Python<'_>, edit: &DocEdit) -> PyResult<Option<NodeId>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let applied = d::apply(&self.inner, &edit.inner, tol).map_err(|err| edit_err(py, &err))?;
         Ok(self.accept(applied).minted.map(NodeId))
     }
@@ -1331,7 +1333,7 @@ impl Doc {
     fn pieces(&self, profile: &NodeId) -> PyResult<Vec<Vec<super::step::Piece>>> {
         let program = profile_of(&self.inner, profile)?;
         let pieces = program
-            .pieces(&self.inner.var_env::<f64>(), Tol::witness())
+            .pieces(&self.inner.var_env::<f64>(), run_tol()?)
             .map_err(|refusal| {
                 pyo3::exceptions::PyValueError::new_err(format!(
                     "{} has no pieces under the current values: {refusal}",
@@ -1419,7 +1421,7 @@ impl Doc {
     #[pyo3(signature = (*, label=None))]
     fn new_space(&mut self, py: Python<'_>, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
-        self.insert_node(d::Node::Space, label)
+        self.insert_node(d::Node::Space, label, run_tol()?)
             .map_err(|err| edit_err(py, &err))
     }
 
@@ -1458,8 +1460,7 @@ impl Doc {
             constraints: super::mate::bundle(constraints),
             fresh: Vec::new(),
         };
-        let applied =
-            d::apply(&self.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+        let applied = d::apply(&self.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
         let record = self.accept(applied);
         Ok(record
             .minted_constraints
@@ -1495,7 +1496,7 @@ impl Doc {
         by: &super::mate::Mate,
         resolver: Option<&super::store::Workspace>,
     ) -> PyResult<Option<super::mate::Mate>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let opts = d::EvalOptions {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
@@ -1541,7 +1542,7 @@ impl Doc {
         placement: &NodeId,
         mate: &super::mate::Mate,
     ) -> PyResult<super::mate::MateRef> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let mut action = d::Recording::start(&self.inner, tol);
         let edit_failed = |err: d::EditError| edit_err(py, &err);
         let minted = action
@@ -1591,7 +1592,7 @@ impl Doc {
             ..d::EvalOptions::default()
         };
         let mates = mates.into_iter().map(|m| m.0).collect();
-        self.minting(label, |action| {
+        self.minting(label, run_tol()?, |action| {
             action.place_mated(
                 source.read(),
                 target.read(),
@@ -1851,7 +1852,7 @@ impl Doc {
     #[pyo3(signature = (node, *, label=None))]
     fn insert(&mut self, py: Python<'_>, node: &Node, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
-        self.insert_node(node.inner.clone(), label)
+        self.insert_node(node.inner.clone(), label, run_tol()?)
             .map_err(|err| edit_err(py, &err))
     }
 
@@ -1872,7 +1873,7 @@ impl Doc {
     ) -> PyResult<Measured> {
         let primitives: Vec<d::MeasurePrimitive<d::Operand>> =
             primitives.into_iter().map(|p| p.inner).collect();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let mut action = d::Recording::start(&self.inner, tol);
         let measured = action
             .measure(&primitives)
@@ -1920,7 +1921,7 @@ impl Doc {
             };
             return Err(edit_err(py, &foreign));
         }
-        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let mut action = d::Recording::start(&self.inner, run_tol()?);
         let assertion = claim
             .record(&mut action)
             .map_err(|err| edit_err(py, &err))?;
@@ -1960,7 +1961,7 @@ impl Doc {
                 &recount
                     .edit(&self.inner)
                     .map_err(|err| edit_err(py, &err))?,
-                Tol::witness(),
+                run_tol()?,
             )
             .map_err(|err| edit_err(py, &err))?;
         self.take_up(done.doc, done.maintenance);
@@ -2027,7 +2028,7 @@ impl Doc {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
         };
-        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let mut action = d::Recording::start(&self.inner, run_tol()?);
         let edit_failed = |err: d::EditError| edit_err(py, &err);
         let profile = action
             .draw_on_face(
@@ -2138,7 +2139,7 @@ impl Doc {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
         };
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let done = d::take_over(
             &self.inner,
             &sources,
@@ -2200,8 +2201,12 @@ impl Doc {
         let constraints = constraints.map_or_else(|| d::stand().bundle(), super::mate::bundle);
         let (read, target) = (source.read(), target.read());
         Node::placed(py, read.clone(), target.clone(), constraints.clone())?;
-        self.insert_edit(d::DocEdit::place(read, target, constraints), label)
-            .map_err(|err| edit_err(py, &err))
+        self.insert_edit(
+            d::DocEdit::place(read, target, constraints),
+            label,
+            run_tol()?,
+        )
+        .map_err(|err| edit_err(py, &err))
     }
 
     /// **The assemble** (`⊔`): `members` side by side as the pieces of
@@ -2226,6 +2231,7 @@ impl Doc {
                 fresh: Vec::new(),
             },
             label,
+            run_tol()?,
         )
         .map_err(|err| edit_err(py, &err))
     }
@@ -2254,7 +2260,7 @@ impl Doc {
             &d::DocEdit::SetProduct {
                 product: body.map(OperandArg::read),
             },
-            Tol::witness(),
+            run_tol()?,
         )
         .map_err(|err| edit_err(py, &err))?;
         self.accept(applied);
@@ -2302,7 +2308,7 @@ impl Doc {
             at(toward),
             &opts,
             &d::CancelToken::new(),
-            Tol::witness(),
+            run_tol()?,
         )
         .map(|inner| super::pose::PoseDef { inner })
         .map_err(|refusal| {
@@ -2332,7 +2338,7 @@ impl Doc {
         mate: &super::mate::MateRef,
     ) -> PyResult<Vec<super::mate::MateRef>> {
         let at = mate.0;
-        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let mut action = d::Recording::start(&self.inner, run_tol()?);
         let edit_failed = |err: d::EditError| edit_err(py, &err);
         let minted = action
             .remove_mate(
@@ -2716,7 +2722,7 @@ impl Doc {
     /// Serialize this document to the persistence text format: the
     /// document's state, which `load` reads back.
     fn save(&self, py: Python<'_>) -> PyResult<String> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         d::save(&self.inner, tol).map_err(|err| persist_err(py, &err))
     }
 
@@ -6048,7 +6054,7 @@ impl DocEdit {
 /// shared validator rejects, an ε conflict.
 #[pyfunction]
 pub(crate) fn load(py: Python<'_>, text: &str) -> PyResult<Doc> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let inner = d::load(text, tol).map_err(|err| persist_err(py, &err))?;
     Ok(Doc {
         inner,

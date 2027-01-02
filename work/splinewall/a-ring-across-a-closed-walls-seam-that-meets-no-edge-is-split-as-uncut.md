@@ -9,7 +9,20 @@ cost: E
 refs: [a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open, a-closed-collapsed-side-has-no-turn-or-side-reading]
 ---
 
-**A wrong answer, and no refusal.** Take an egg in one closed wall whose one
+**Live on main, on an ordinary wall with no pole.** Run on main at
+90cf92455ef, `f64`, the default ε: the solid is `barrel_solid(&barrel(1.0,
+0.0), (0.3, 0.7))`, a closed wall in two faces, one of which holds the chart's
+seam. Its rims are at radius 1 and its belly reaches x = 1.15 at the seam.
+`topo::split` by the upright plane x = c, for c = 1.02, 1.05, 1.08 and 1.12,
+slices the belly each time, and answers `Ok` each time with nothing above and
+the whole solid below (volume 3.80837 of 3.80837). The Boolean is not wrong
+there: at c = 1.08 subtract and intersect with a block both refuse
+(`CurvedPairUnsupported`, `InteriorLoopGuard`).
+
+PR 11652 closes it: the split refuses `InnerLoop`, held by
+`a_ring_across_the_seam_that_meets_no_edge_refuses` at c = 1.08.
+
+**An egg shows the same.** Take an egg in one closed wall whose one
 edge, a meridian, is off the chart's seam, and a plane that slices its flank.
 The section is a ring that crosses the chart's seam and not the meridian.
 `split` answers that the body is uncut: all of it below, and nothing above.
@@ -28,11 +41,9 @@ upright, at the turn θ about the axis:
 | 0.65 | 0.7 | no | refuses `WallSectionFault::InnerLoop` |
 
 An egg cannot rest before `a-closed-collapsed-side-has-no-turn-or-side-reading`
-lands. A wall with no pole goes the same way: a barrel in two faces
-(`barrel_solid`, cuts 0.3 and 0.7), its belly sliced at θ 0 or 0.05, 1.08 m out,
-makes no cut either, and refuses only later, when the split merges the one
-side it kept (`KeptBoundaryUndecided`). Whether some pole-free wall gets past that
-merge was not looked for.
+lands. The same barrel turned to θ 0 or 0.05 and sliced 1.08 m out was seen on
+that branch to refuse late (`KeptBoundaryUndecided`); the run on main above
+does not.
 
 ## Cause
 

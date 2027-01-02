@@ -95,6 +95,8 @@ mod a_body_cut_in_two_unites_again;
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_box_and_a_leaned_wall_combine_as_their_twins.rs"]
 mod a_box_and_a_leaned_wall_combine_as_their_twins;
+#[path = "a_box_cuts_a_slightly_leaned_post.rs"]
+mod a_box_cuts_a_slightly_leaned_post;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
@@ -353,6 +355,8 @@ mod a_pocket_in_a_closed_spline_wall;
 mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
+#[path = "a_point_beside_a_thin_ring_reads_outside_it.rs"]
+mod a_point_beside_a_thin_ring_reads_outside_it;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
 mod a_point_on_a_lofts_axis_is_inside_it;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
