@@ -7,6 +7,7 @@ opened: 2026-12-27
 priority: P1
 cost: E
 closed: 2027-01-02
+pr: 12551
 branch: ux/tight-bend-refusal
 ---
 
