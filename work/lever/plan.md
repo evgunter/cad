@@ -40,20 +40,20 @@ half (PR 9598) and the spline tube check (PR 9842, which closes
 
 ## In flight
 
-ONEROUND's sessions and this track's run under different accounts, and
-neither can message the other. So ONEROUND's orchestrator runs its two
-lanes to their merges, and the two tracks speak through each other's
-`log.md`.
+Each lane is a cloud session of its own. What binds them all is
+`briefs/lane-rules-2027-01.md` on `lever/briefs`, and each lane's brief is
+beside it. This track and ONEROUND run under one account now and can
+message each other.
 
-| unit | PR, branch | run by |
+| unit | PR, branch | state |
 |---|---|---|
-| a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
-| the side between two edges at a corner (H, dual) | PR 10741, `lever/corner-side-2`, its fixes on `lever/corner-side-2-fix`; then `lever/corner-side-3` (M) | LEVER |
-| pipes and elbows, a side read over the face (H, dual) | `lever/side-over-the-face`, no PR yet; stacked on the corners | LEVER |
-| neighbouring faces stay two (H, dual) | PR 11333, `lever/faces-stay-two`; then the importer, which waits for PR 10868. The rule is `[ev]` PR 10863 | LEVER |
-| a leg to a written coordinate, into main | PR 11210, `lever/plane-misses` (reviewed); then `lever/pen-from-written` (H, dual) and `lever/key-rows-hold-the-ids` | LEVER |
-| a measure read over its faces, into main (H) | PR 11261, `lever/measure-arm`, to be rebuilt to PR 11282 | LEVER |
-| the line hinge (H, dual) | PR 10486, `lever/line-hinge`, reviewed; not to be merged: a smaller PR is cut from it once RESTFRONT's PR 10868 is on main, for the readers that need a class for a decision of their own, the slit, and the split's and the join's side readings (PR 10745). PR 7948 does not wait for it | LEVER |
+| main into the integration branch (H, single) | `lever/main-merge-2` | lane, `main-into-integration.md` |
+| the side between two edges at a corner (H, dual) | PR 10741, its fixes on `lever/corner-side-2-fix`; then `lever/corner-side-3` (M) | lane, `corners-finish.md` |
+| pipes and elbows, a side read over the face (H, dual) | `lever/side-over-the-face`, stacked on the corners | the same lane, after it |
+| the key rows, into main (own read); then the pen from the last written coordinate, into main (H, dual) | `lever/key-rows-hold-the-ids`; `lever/pen-from-written` | lane, `pen-and-key-rows.md` |
+| a length is the `min` or `max` of an offset or a distance, into main (larger than H) | `lever/lengths`, in place of PR 11261; the rule is PR 11282 | lane, plan first, `lengths.md` |
+| neighbouring faces stay two (H, dual) | PR 11333, `lever/faces-stay-two`; then the importer, `lever/import-stays-two` | waits for Ev on `[ev]` PR 10863 and for the merge of main |
+| the line hinge (H, dual) | a smaller PR cut from PR 10486, `lever/line-hinge`, which is not to be merged: for the readers that need a class for a decision of their own, the slit, and the split's and the join's side readings (PR 10745). PR 7948 does not wait for it | PR 10868 is on main; waits for the merge of main |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
 This track's are on `lever/briefs`.

@@ -333,7 +333,7 @@ fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
     let mut asm = ProfileDoc::empty(DocumentId::derive("body-less-assembly"), tol);
     let post = common::insert_into(&mut asm, crate::fixture::mated_instance(bench.post), tol);
     let mut asm = crate::fixture::into_new_space(asm, post).0;
-    let top = bench.post_top.clone();
+    let top = crate::fixture::marked(post, bench.post_top.clone());
     common::insert_into(
         &mut asm,
         Node::measure(&MeasurePrimitive::Distance {

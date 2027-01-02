@@ -1,26 +1,19 @@
 # NEWVERBS — the plan
 
-Three tracks, none waiting on another.
+The track lands what its lanes have begun. What was not begun went to three
+successors on 2027-01-02: DEMOULD (draft and release), FINETHREAD (threads)
+and LETTERING (text).
 
-**Draft** (`a-mould-draft-cannot-be-applied`): the design is ratified
-(`docs/DRAFT-DESIGN.md`), so it is built in this order, each stacked on
-the one before.
+**Draft**: a wall beside a curved face (PR 11527), a cylinder into a cone
+(PR 11600), release by the sides of a shadow (PR 11890), then the claims of
+release and least draft in a document.
 
-| unit | cost |
-|---|---|
-| `the-kernel-tilts-plane-walls-about-a-neutral-plane` | H |
-| `a-document-and-python-draft-a-parts-walls` | M |
-| `the-viewer-has-a-draft-tool` | M |
+**Threads**: the axis by name (PR 11897), then the size from a table and the
+one call for it; the mesh along the flank (PR 11924); a cylinder as wide as
+the crest. After them `the-self-crossing-check-reads-a-screw-wall-turn-by-turn`,
+`two-threads-on-one-axis-say-how-far-apart-they-are`,
+`the-viewer-authors-a-screw-and-re-picks-its-axis`, and the question whether a
+thread may be written without its geometry, which goes to Ev with numbers.
 
-Beside them, and waiting on none: `a-selector-picks-walls-by-which-way-they-lean`
-(DR3) and `a-body-is-certified-to-release-along-a-pull-direction` (DR6).
-
-**Threads** (`a-thread-cannot-be-authored`, X): a design fork first. It
-is weighed together with LOFTMATCH's held-frame row, since how a section
-turns along its path is half of what a thread is. It is cut into units,
-or into a program of its own, once the fork is settled.
-
-**Text** (`a-word-cannot-be-engraved-or-embossed`): the design is settled
-(`docs/DESIGN.md` `[variables.text]`), and that row lists the units and
-what each waits on. Straight-lined letters come first, since a curved one
-needs a spline segment in a profile, which waits on PLANAR's pair reader.
+**Text**: a profile of several regions (PR 10225), then text in a sketch in the
+shipped font of straight strokes: its kinds, its entry, and Python.

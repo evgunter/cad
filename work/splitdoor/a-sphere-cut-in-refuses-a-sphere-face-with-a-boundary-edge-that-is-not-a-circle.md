@@ -85,20 +85,18 @@ builds, and so does what each keeps of a ball. A slab whose section lay
 inside either sphere face refused every op, in both orders, at the circle
 roster.
 
-`apply_cut_ins` now reads a spline edge across the meridian's plane as it
-reads a circle's, by the curve × face table
+The cut-in now reads a spline edge across the meridian's plane as it reads a
+circle's, by the curve × face table
 (`geom_brep::curve_pair::on_surface::OnSurface::across`), and splits the
 edge at the crossing's stored parameter
-(`geom_brep::curve_face::Place::stored`). A slab, a second ball and the side of a rod build at their volumes in every
-op and order (`a_cut_in_runs_to_a_spline_edge_of_its_sphere_face`).
+(`geom_brep::curve_face::Place::stored`). A slab, a second ball and the side
+of a rod build at their volumes in every op and order
+(`a_cut_in_runs_to_a_spline_edge_of_its_sphere_face`).
 
-Three refusals stand beside it, none about an edge's kind:
+Two refusals stand beside it, neither about an edge's kind:
 
-- a meridian that runs from one loop of the face to another:
-  `a-sphere-cut-in-refuses-where-its-meridian-runs-between-two-loops-of-the-face`;
-- a hole's mouth that is a ring of the face and lies beyond the cut
-  (`SectionLoopMixed`):
-  `work/orbit/a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune.md`;
+- a cut whose every meridian runs from one hole of the face to another:
+  `work/borders/a-flat-between-two-slots-of-a-ball-refuses.md`;
 - a small ring, whose winding the volume does not decide at its first
   round:
   `work/quad/a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk.md`.

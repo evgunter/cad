@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile, start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{Body, ContactMark, EdgeKey};
@@ -25,7 +25,7 @@ use topo::{Body, ContactMark, EdgeKey};
 /// and (0,2) r 2, `.cusp()` at the kiss (canonical joint 2).
 fn lune() -> ProfileLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -53,7 +53,7 @@ fn lune() -> ProfileLoop<f64> {
 fn sphere_cone_crescent() -> ProfileLoop<f64> {
     let tol = Tol::witness();
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    Open.at(Point2::new(1.0, 0.0))
+    start(Point2::new(1.0, 0.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .arc_to(
@@ -76,7 +76,7 @@ fn sphere_cone_crescent() -> ProfileLoop<f64> {
 /// full revolve's wire case, whose one band carries the cusp.
 fn sphere_cone_on_axis() -> ProfileLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 1.0))
+    start(Point2::new(0.0, 1.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(std::f64::consts::SQRT_2 - 1.0, tol)
@@ -281,9 +281,10 @@ fn raw_lune() -> ProfileLoop<f64> {
 #[test]
 fn a_raw_authored_cusp_is_legal_like_the_door() {
     let profile = validated(vec![raw_lune()]);
-    assert_eq!(profile.loops()[0].tangent_joints(), &[2]);
-    assert_eq!(profile.loops()[0].cusp_joints(), &[2]);
-    let decided: Vec<usize> = profile.loops()[0]
+    assert_eq!(profile.regions()[0].outer().tangent_joints(), &[2]);
+    assert_eq!(profile.regions()[0].outer().cusp_joints(), &[2]);
+    let decided: Vec<usize> = profile.regions()[0]
+        .outer()
         .decided_joints()
         .iter()
         .map(|d| d.joint)
@@ -348,11 +349,11 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
     let va = validated(vec![a.clone()]);
     let vb = validated(vec![b.clone()]);
     assert_eq!(
-        vb.loops()[0].tangent_joints(),
+        vb.regions()[0].outer().tangent_joints(),
         &[] as &[usize],
         "B's joint is a corner"
     );
-    let j = va.loops()[0].tangent_joints()[0];
+    let j = va.regions()[0].outer().tangent_joints()[0];
     let places: Vec<SketchPlane<f64>> = [0.0, 1.0]
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))

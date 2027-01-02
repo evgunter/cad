@@ -2,9 +2,10 @@
 id: a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune
 kind: issue
 title: A one-band sphere's cut-in mef re-homes none of the face's rings, so a ring lying in the new lune stays on the old one
-status: open
+status: closed
 opened: 2026-12-15
-priority: P1
+closed: 2026-12-26
+priority: P0
 cost: M
 design: true
 ---
@@ -12,6 +13,16 @@ design: true
 
 Found by LATHE's lane on `the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414`
 (LATHE's P1, pinned red at every ε since PR 7414), 2026-12-15, on main `f019fbdf14`.
+
+## Main gave wrong bodies
+
+Found by the review of the cure (PR 11398), 2026-12-26, and the reason this is a
+P0. A ball with two square holes, one inside a flat's circle and one elsewhere,
+less the flat, with the seam at 60 or 180 degrees: main fills the second hole in,
+answers a volume of 4.177787 for 4.171434, and both validators pass it
+(`drop_in+out` of `review-probes/ball-wedge-11306/gen12.py`, on the branch
+`doors/lists-keep-their-entries-review`). 12 results of that review's random
+scenes were wrong so on main, and none is with the cure.
 
 ## What
 
@@ -82,25 +93,34 @@ pending until a later division; `apply_cut_ins` has no joiner and no pending
 list. `path_ring_side` is private to `chord_join`, so a call from the cut-in
 needs a door there. Not read: which answer the die's ring gets.
 
-## A ball with one hole reaches it (2026-12-26, SPLITDOOR, PR 11525)
+## Done
 
-The unit ball poled on `y` (seam on `z = 0, x > 0`), less the radius-0.3
-cylinder about the line `x = 0.1, y = −0.4`, `z ∈ [0.2, 2]`, builds, its
-mouth a ring of the one sphere face. Less the half-space `p·d ≥ cos 0.14`
-it refuses `Join(BooleanJoin(SectionLoopMixed { face }))` for `d` at
-(latitude, azimuth from the seam) = (0.6, 2.2), (−0.2, 3), (0.9, 4) and
-(−0.7, 5), and builds at (0.35, 0.2). So a cut beyond the mouth in azimuth
-refuses, wherever it is.
+Each ring goes to its piece right after the cut's `mef`, through
+`ChordJoiner::home_after_cut`. The design question was which reading places the
+ring, and `path_ring_side` answers it, so no clause is added. Where both ends of
+the cut are on one ring, a hole that runs round the circle, the new face is the
+piece that the ring's half closes off, by the rule a section's join follows
+(`ChordJoiner::place_piece`). `loop_holds_outer` then reads the side at the loop's
+other edges where the cut lies in the seam's own plane.
 
-**Traced to this row.** In a prototype, discarded, each ring of the cut face
-was read against the new face after the mef, by one vertex of it in
-`sphere_region::sphere_face_region` of `created.face`, and moved there by
-`ring_move_minting` where it lies inside. At the four spots that refuse the
-ring lies in the new lune, and at the fifth it does not. With the move all
-five build at their volumes. Half angles 0.06 and 0.10 refuse at the same
-four spots, and with the move leave only the ring-winding refusal of
-`work/quad/a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk.md`.
-
-That reading answers the fork above for a cut between any two hits: the new
-face has no ring when it is made, so its region is its outline's. It was
-tried on these balls and not on the die.
+- The die row builds, and its pin is off.
+- Rows: `sweep`'s `a_flat_on_a_ball_leaves_its_holes_alone` and
+  `a_wedge_with_a_far_face_leaves_a_balls_hole_alone`, both red with the homing
+  a no-op; and `topo`'s
+  `a_ring_on_the_line_of_a_cut_refuses`, for a ring that no reading places.
+- No other cut wants it: of the `mef`s that divide a face with rings, the
+  joiner's and `boolean::fate`'s home their rings already, and the cut-ins are
+  made on spheres alone.
+  The split's fusion at a pinch divides a section face and homes none; it
+  refuses at rest
+  (`splitdoor/a-split-through-a-union-pinch-beside-a-hole-refuses-as-a-kernel-defect`).
+  The boolean's zips divide through the same `fuse`, and no pose has been shown
+  to reach one with a ring.
+- The lost hole's pose is held by `a_flat_on_a_ball_leaves_its_holes_alone`, with the
+  second hole on either side of the cut.
+- Closing a cut that runs from a hole to itself takes the piece that lies in the
+  hole, and not always the new one (`slit::close_cuts`,
+  `a_bracket_round_a_wedges_far_face_closes_to_one_face`).
+- What the reading above asks of a tie: no join follows the cut to settle one, so a
+  hole left `RingSide::Tied` refuses typed (`ChordJoiner::finish`). The two pieces of
+  a ball cut once are never both thin, and no scene met it.

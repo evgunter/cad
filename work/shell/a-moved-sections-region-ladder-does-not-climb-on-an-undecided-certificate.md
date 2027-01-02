@@ -8,7 +8,7 @@ priority: P3
 cost: M
 ---
 
-`replace_face::region_widths` reads a moved edge's section over a wider ball
+`replace_face::read_across` reads a moved edge's section over a wider ball
 where the first cuts a loop within the band. `SectionVerdict::march_in_band`
 (`crates/topo/src/offset_derive.rs`) knows that case by `SsiError::Escalated`
 alone, and not a certificate that escalates (`CertificateEscalated`).

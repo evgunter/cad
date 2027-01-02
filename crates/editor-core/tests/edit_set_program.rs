@@ -191,7 +191,10 @@ fn selection_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> Vec<Stable
 /// A shell opening `face` — the payload carrier the rows that need a
 /// face name on a node use.
 fn shell_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileDoc, RecipeNodeId) {
-    insert(doc, Node::shell(at, fixture::len(0.01), vec![face]))
+    insert(
+        doc,
+        Node::shell(at, fixture::len(0.01), crate::fixture::flat(vec![face])),
+    )
 }
 
 /// An angle measured from `face` of `at` to `at`'s start cap — a
@@ -203,7 +206,18 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
         editor_core::MeasurePrimitive::Angle { a: 0, b: 1 },
         vec![
             editor_core::SitedRef::new(at, face),
-            editor_core::SitedRef::new(at, fname(at, RoleSeg::Cap(CapEnd::Start))),
+            editor_core::SitedRef::new(
+                at,
+                fname(
+                    at,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        at,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                ),
+            ),
         ],
     )
 }
@@ -211,7 +225,10 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
 /// The face a shell opens, as the document holds it.
 fn opened_face(doc: &editor_core::ProfileDoc, shell: RecipeNodeId) -> StableName {
     match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => fixture::selected(doc, *open)[0].clone(),
+        Some(Node::Shell { open, .. }) => {
+            let opening = open.opening().expect("the shell is opened");
+            fixture::selected(doc, opening.faces)[0].clone()
+        }
         other => panic!("a shell, got {other:?}"),
     }
 }
@@ -557,7 +574,7 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
 /// the arc.
 fn fillet_then(tail: Vec<ProgramStep<Formula>>) -> LoopProgram<Formula> {
     let head = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -673,7 +690,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
         node: Box::new(Node::shell(
             r.rod,
             fixture::len(0.01),
-            vec![unminted.clone()],
+            crate::fixture::flat(vec![unminted.clone()]),
         )),
         fresh: Vec::new(),
     });
@@ -919,7 +936,7 @@ fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
 /// A unit square, as a chain the rows below reshape.
 fn square_steps() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
@@ -1331,7 +1348,7 @@ fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
 /// segments; at `r = 0.3` they emit and it draws FIVE.
 fn filleted_square(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1639,7 +1656,7 @@ fn an_outer_and_hole_swap_moves_no_name() {
 #[test]
 fn a_sense_flip_moves_no_name() {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -1768,7 +1785,7 @@ fn a_zero_fit_piece_vanishes_and_comes_back() {
 #[test]
 fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1837,7 +1854,7 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
         dx: scl(dx),
         dy: scl(dy),
     };
-    let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), toward(1.0, 0.0)];
+    let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), toward(1.0, 0.0)];
     if filleted {
         steps.extend([
             ProgramStep::Line(len(s)),
@@ -2123,7 +2140,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         profile,
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
                 ProgramStep::Tangent,
                 ProgramStep::Fillet(len(0.25)),
@@ -2334,7 +2351,10 @@ fn drawable_roles<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> Vec<Vec<PieceRole
         LoopProgram::Chain(steps) => steps
             .iter()
             .map(|step| match step {
-                ProgramStep::At(_) | ProgramStep::Toward { .. } | ProgramStep::Tangent => vec![],
+                ProgramStep::Start(_)
+                | ProgramStep::At(_)
+                | ProgramStep::Toward { .. }
+                | ProgramStep::Tangent => vec![],
                 ProgramStep::Line(_) | ProgramStep::LineTo(_) | ProgramStep::FarEndTo(_) => {
                     vec![PieceRole::Leg]
                 }
@@ -2791,6 +2811,7 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
         steps
             .into_iter()
             .map(|step| match step {
+                ProgramStep::Start(p) => ProgramStep::Start(flip(&p)),
                 ProgramStep::At(p) => ProgramStep::At(flip(&p)),
                 ProgramStep::Toward { dx, dy } => ProgramStep::Toward { dx: dy, dy: dx },
                 ProgramStep::LineTo(ProgramTarget::Point(p)) => {
@@ -2812,7 +2833,7 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         dy: scl(dy),
     };
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         toward(1.0, 0.0),
         ProgramStep::Line(len(1.0)),
     ];
@@ -2893,7 +2914,7 @@ fn fillet_moved(rise: f64) -> (Vec<LoopEntry<Formula>>, Vec<LoopEntry<Formula>>)
         vec![corner(true).into()],
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
                 ProgramStep::Toward {
                     dx: scl(0.0),
@@ -3039,7 +3060,7 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     );
     let bent = |y: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, y]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
@@ -3071,7 +3092,7 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
         vec![corner(false).into()],
         vec![
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 toward(1.0, 0.0),
                 ProgramStep::Fillet(len(0.5)),
                 toward(0.0, 1.0),
@@ -3481,7 +3502,7 @@ fn the_empty_region_and_its_extrude(
     assert!(
         matches!(
             ev.value(profile).map(|v| &v.payload),
-            Some(editor_core::ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            Some(editor_core::ValuePayload::Profile(p)) if p.validated.regions().is_empty()
         ),
         "{what}: the profile evaluates to no loops: {:?}",
         ev.node_error(profile)
