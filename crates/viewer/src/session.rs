@@ -1958,29 +1958,6 @@ struct AdmittedRange {
     seed: pncad::analysis::RangeSeed,
 }
 
-/// **How far a run that goes on has come**, as of the last poll.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RunFar {
-    /// The nodes settled, of all those of the document.
-    pub count: pncad::document::HowFar,
-    /// The node that has run the longest of those that run; `None` between
-    /// one node and the next.
-    pub at: Option<RecipeNodeId>,
-    /// How many others run beside it.
-    pub beside: usize,
-}
-
-impl RunFar {
-    fn of(run: &pncad::document::Underway<f64>) -> Self {
-        let running = run.running();
-        Self {
-            count: run.how_far(),
-            at: running.first().copied(),
-            beside: running.len().saturating_sub(1),
-        }
-    }
-}
-
 /// What the session owes at one moment: the picture against the
 /// document, and the seam against the picture.
 ///
@@ -1997,9 +1974,8 @@ pub enum Outstanding {
     /// owed and nothing is running.
     Current,
     /// The picture is older than the document and the seam is working
-    /// on it: how far its run has come, `None` while nothing of it has been
-    /// seen, as of one that ends within the poll that began it.
-    Evaluating(Option<RunFar>),
+    /// on it ([`DocSession::newest_state`] says how far its run has come).
+    Evaluating,
     /// The run was told to stop ([`SessionOp::CancelEvaluation`]) and has
     /// not ended: an operation that it is in cannot be stopped, and what
     /// that makes is still to come. There is nothing left to cancel.
@@ -3310,9 +3286,10 @@ impl DocSession {
         self.busy() && self.landed_generation() == Some(self.generation)
     }
 
-    /// The state of the newest document's run that was seen last, shown or
-    /// still to be.
-    fn newest_state(&self) -> Option<&pncad::document::Underway<f64>> {
+    /// **The newest state that was seen of the shown document's run**, landed
+    /// or still to land; `None` while nothing of it has been seen, as of one
+    /// that ends within the poll that began it, and once it is whole.
+    pub fn newest_state(&self) -> Option<&pncad::document::Underway<f64>> {
         let seen = (self.on_its_way.as_ref())
             .filter(|seen| seen.generation == self.generation)
             .and_then(|seen| seen.run.as_ref().err());
@@ -3348,7 +3325,7 @@ impl DocSession {
             if self.told_to_stop {
                 Outstanding::Canceling
             } else {
-                Outstanding::Evaluating(self.newest_state().map(RunFar::of))
+                Outstanding::Evaluating
             }
         } else if let Some(out) = self.exhausted {
             Outstanding::Exhausted(out)

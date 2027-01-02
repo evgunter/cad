@@ -221,9 +221,8 @@ struct Progress<T: topo::AtRestPolicy + Decide> {
     of: Arc<Of<T>>,
     nodes: Settled<T>,
     written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
-    /// The nodes that run, each by its turn: how many had started before it.
-    running: BTreeMap<RecipeNodeId, usize>,
-    started: usize,
+    /// The nodes that run, in the order they started.
+    running: Vec<RecipeNodeId>,
     halted: Option<Halted>,
     recomputed: usize,
     reused: usize,
@@ -241,7 +240,6 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
             nodes: self.nodes.clone(),
             written: self.written.clone(),
             running: self.running.clone(),
-            started: self.started,
             halted: self.halted,
             recomputed: self.recomputed,
             reused: self.reused,
@@ -391,7 +389,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 
     fn owed_in_schedule(&self, id: RecipeNodeId) -> Owed {
         let run = &*self.0;
-        if run.running.contains_key(&id) {
+        if run.running.contains(&id) {
             return Owed::Running;
         }
         let past_budget = (run.of.exhausted.as_ref()).is_some_and(|(_, past)| past.contains(&id));
@@ -410,7 +408,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             if !seen.insert(read) {
                 continue;
             }
-            if run.running.contains_key(&read) {
+            if run.running.contains(&read) {
                 return Owed::Waiting { on: read };
             }
             let before = next.len();
@@ -455,9 +453,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     /// next.
     #[must_use]
     pub fn running(&self) -> Vec<RecipeNodeId> {
-        let mut running: Vec<_> = self.0.running.iter().collect();
-        running.sort_unstable_by_key(|&(_, turn)| turn);
-        running.into_iter().map(|(&id, _)| id).collect()
+        self.0.running.clone()
     }
 
     /// The first node that is owed, in the document's order, and why.
@@ -640,8 +636,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             of: Arc::new(of),
             nodes,
             written: BTreeMap::new(),
-            running: BTreeMap::new(),
-            started: 0,
+            running: Vec::new(),
             halted: None,
             recomputed: 0,
             reused: 0,
@@ -669,9 +664,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         row: Option<super::parts::Row<T>>,
     ) {
         let run = self.progress();
-        for id in ids {
-            run.running.remove(id);
-        }
+        run.ceases(ids);
         run.built.insert(place, built);
         if let Some(row) = row {
             Arc::make_mut(&mut run.parts).carry(row);
@@ -687,7 +680,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         written: Option<Arc<WrittenLoops>>,
     ) {
         let run = self.progress();
-        run.running.remove(&id);
+        run.ceases(&[id]);
         if !matches!(*result, NodeResult::Poisoned { .. }) {
             *(if served {
                 &mut run.reused
@@ -706,17 +699,13 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         let run = self.progress();
         match on {
             super::kept::Working::OnIt => run.starts(ids.iter().copied()),
-            super::kept::Working::OnOthers => {
-                for id in ids {
-                    run.running.remove(id);
-                }
-            }
+            super::kept::Working::OnOthers => run.ceases(ids),
         }
     }
 
     /// `id` was stopped inside its step.
     pub(super) fn abandons(&mut self, id: RecipeNodeId) {
-        self.progress().running.remove(&id);
+        self.progress().ceases(&[id]);
     }
 
     pub(super) fn halts(&mut self, why: Halted) {
@@ -761,12 +750,18 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Progress<T> {
-    /// `ids` run from here on; one that runs already keeps its turn.
+    /// `ids` run from here on; one that runs already keeps its place.
     fn starts(&mut self, ids: impl IntoIterator<Item = RecipeNodeId>) {
         for id in ids {
-            self.running.entry(id).or_insert(self.started);
-            self.started += 1;
+            if !self.running.contains(&id) {
+                self.running.push(id);
+            }
         }
+    }
+
+    /// None of `ids` runs any more.
+    fn ceases(&mut self, ids: &[RecipeNodeId]) {
+        self.running.retain(|id| !ids.contains(id));
     }
 
     /// An evaluation of `nodes`, which hold all they read; no appearance

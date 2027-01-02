@@ -197,7 +197,7 @@ fn a_cancel_keeps_the_last_good_picture_and_reevaluate_recovers_it() {
     });
     assert_eq!(
         session.outstanding(),
-        Outstanding::Evaluating(None),
+        Outstanding::Evaluating,
         "the edit is submitted and the seam has it",
     );
     session.perform(SessionOp::CancelEvaluation);
@@ -226,7 +226,7 @@ fn a_cancel_keeps_the_last_good_picture_and_reevaluate_recovers_it() {
     // The recovery op: ask again, and the picture comes back.
     session.perform(SessionOp::Reevaluate);
     assert!(session.running());
-    assert_eq!(session.outstanding(), Outstanding::Evaluating(None));
+    assert_eq!(session.outstanding(), Outstanding::Evaluating);
     assert_eq!(session.pump(), vec![Landing::Landed]);
     assert!(!session.busy());
     assert!(!session.running());
@@ -268,7 +268,7 @@ fn a_run_out_of_member_budget_lands_as_its_own_state() {
     session.perform(SessionOp::Reevaluate);
     assert_eq!(
         session.outstanding(),
-        Outstanding::Evaluating(None),
+        Outstanding::Evaluating,
         "a new request clears it"
     );
     assert_eq!(

@@ -53,31 +53,64 @@ impl Wait {
     }
 }
 
-/// **What of a run's progress has gone on for long enough to be told**
-/// ([`GLANCE`]): the run itself, and the node it is in. It holds since when,
-/// and nothing of the run.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// **Since when a run and each node that runs in it have gone on**, for the
+/// toolbar to tell of what has for long ([`GLANCE`]).
+#[derive(Debug, Default)]
 pub(super) struct Telling {
     run: Option<(Generation, f64)>,
-    at: Option<(RecipeNodeId, f64)>,
+    nodes: BTreeMap<RecipeNodeId, f64>,
+    /// Whether the run was told of, and whether the one before it was.
+    told: bool,
+    told_before: bool,
+}
+
+/// What to tell of a run that goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Told {
+    /// Nothing yet: it may be over at once. Whether the run `before` it was
+    /// told of, as this one may well be then.
+    Nothing { before: bool },
+    /// How far it has come.
+    Count,
+    /// That, and this node of those that run.
+    Naming(RecipeNodeId),
 }
 
 impl Telling {
-    /// Whether to tell, at `now`, how far the run of `generation` has come,
-    /// and whether to name the node that it is `at`. Each run is a wait of its
-    /// own, so a drag of quick runs tells nothing.
+    /// What to tell at `now` of the run of `generation`, in which `running`
+    /// run, the first to start ahead. Each run is a wait of its own, so a drag
+    /// of quick runs tells nothing.
     pub(super) fn tells(
         &mut self,
         generation: Generation,
-        at: Option<RecipeNodeId>,
+        running: &[RecipeNodeId],
         now: f64,
-    ) -> Option<bool> {
-        let run = self.run.filter(|(of, _)| *of == generation);
-        let run = *self.run.insert(run.unwrap_or((generation, now)));
-        let same = self.at.filter(|(node, _)| at == Some(*node));
-        self.at = at.map(|node| same.unwrap_or((node, now)));
+    ) -> Told {
+        let since = match self.run {
+            Some((of, since)) if of == generation => since,
+            _ => {
+                *self = Self {
+                    run: Some((generation, now)),
+                    told_before: self.told,
+                    ..Self::default()
+                };
+                now
+            }
+        };
+        self.nodes.retain(|node, _| running.contains(node));
+        for &node in running {
+            self.nodes.entry(node).or_insert(now);
+        }
         let long = |since: f64| now - since >= GLANCE;
-        long(run.1).then(|| self.at.is_some_and(|(_, since)| long(since)))
+        if !long(since) {
+            return Told::Nothing {
+                before: self.told_before,
+            };
+        }
+        self.told = true;
+        (running.iter())
+            .find(|node| long(self.nodes[node]))
+            .map_or(Told::Count, |&node| Told::Naming(node))
     }
 }
 

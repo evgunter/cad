@@ -725,6 +725,8 @@ pub struct ViewerApp {
     /// a check that the index in hand is the one drawn —
     /// `pane::viewport::drawn_index` is where that check lives.
     drawn: Drawn,
+    /// Since when the run and its nodes have gone on, for the toolbar.
+    telling: drawn::Telling,
     /// The picture the scene was last built for, or refused for.
     scene_of: Option<PictureKey>,
     /// The display-state revision `scene` was built under — hide and
@@ -1333,10 +1335,10 @@ pub(crate) struct DocumentDerived {
     /// landing's checks were last in: the room they keep while a newer
     /// landing's are not, so that what comes after them stays.
     checks_room: [f32; 2],
-    /// What of the run's progress has gone on for long enough to be told,
-    /// and how wide it stood: what comes after it moves only to give it
-    /// more room, until the run ends.
-    telling: (drawn::Telling, f32),
+    /// How wide the words on how far the run has come stood: the room that
+    /// they keep until a run ends that was not told of, so that what comes
+    /// after them moves only to give them more.
+    far_room: f32,
 }
 
 impl DocumentDerived {
@@ -1351,7 +1353,7 @@ impl DocumentDerived {
             fit_from: None,
             fit_refused: false,
             checks_room: [0.0; 2],
-            telling: Default::default(),
+            far_room: 0.0,
             budget_delta: None,
             release_focus: true,
         }
@@ -1595,6 +1597,7 @@ impl ViewerApp {
             id_log: IdQueryLog::new(),
             revision: 1,
             drawn: Drawn::default(),
+            telling: drawn::Telling::default(),
             scene_of: None,
             scene_display: None,
             scene_focus: BTreeSet::new(),
@@ -2074,7 +2077,7 @@ impl ViewerApp {
         };
         let resting = !matches!(
             self.session.outstanding(),
-            crate::session::Outstanding::Evaluating(_) | crate::session::Outstanding::Canceling
+            crate::session::Outstanding::Evaluating | crate::session::Outstanding::Canceling
         );
         // Another document's last picture stands until there is something
         // of this one to draw.
@@ -3694,26 +3697,32 @@ impl ViewerApp {
 
     /// **How far the run has come**, once it has gone on for long enough, in
     /// `most` points at most: cut short past that, and whole on hover, with
-    /// what it counts.
-    fn run_far(&mut self, ui: &mut egui::Ui, far: Option<crate::session::RunFar>, most: f32) {
+    /// what it counts. Until then the room of the run before it stands empty,
+    /// if that one was told of.
+    fn run_far(&mut self, ui: &mut egui::Ui, most: f32) {
         let now = ui.input(|input| input.time);
-        let (telling, room) = &mut self.derived.telling;
-        let told = far.and_then(|far| {
-            let named = telling.tells(self.session.generation(), far.at, now)?;
-            Some(frame::how_far_line(self.session.doc(), far, named))
-        });
-        let Some(line) = told else {
-            *room = 0.0;
-            return;
+        let run = self.session.newest_state();
+        let running = run.map(|run| run.running()).unwrap_or_default();
+        let told = (self.telling).tells(self.session.generation(), &running, now);
+        let (says, named) = match told {
+            drawn::Told::Nothing { .. } => (false, None),
+            drawn::Told::Count => (true, None),
+            drawn::Told::Naming(node) => (true, Some((node, running.len() - 1))),
         };
         let from = ui.cursor().left();
-        ui.scope(|ui| {
-            ui.set_max_width(most);
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-            let drawn = ui.weak(line.as_str());
-            drawn.on_hover_text(format!("{line}\n{}", frame::HOW_FAR_COUNTS));
-        });
-        *room = keep_room(ui, from, 0.0, *room, true);
+        if let Some(run) = run.filter(|_| says) {
+            let line = frame::how_far_line(self.session.doc(), run.how_far(), named);
+            ui.scope(|ui| {
+                ui.set_max_width(most);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                let words = egui::RichText::new(line.as_str()).weak();
+                ui.add(egui::Label::new(words).show_tooltip_when_elided(false))
+                    .on_hover_text(format!("{line}\n{}", frame::HOW_FAR_COUNTS));
+            });
+        }
+        let kept = (self.derived.far_room).min(most + ui.spacing().item_spacing.x);
+        let holds = told != drawn::Told::Nothing { before: false };
+        self.derived.far_room = keep_room(ui, from, 0.0, kept, holds);
     }
 
     /// **The toolbar's second row, before its status line**: the reads
@@ -3790,7 +3799,7 @@ impl ViewerApp {
         // doing, so the toolbar never lights two spinners for
         // the same moment.
         match self.progress() {
-            Some(frame::Progress::Evaluating(far)) => {
+            Some(frame::Progress::Evaluating) => {
                 ui.separator();
                 ui.spinner();
                 ui.label("evaluating…");
@@ -3798,7 +3807,7 @@ impl ViewerApp {
                     ops.push(SessionOp::CancelEvaluation);
                 }
                 // After the button, which its words would move.
-                self.run_far(ui, far, shown / 2.0);
+                self.run_far(ui, shown / 2.0);
                 // A background result is not a user event, so
                 // nothing else would wake the frame loop to
                 // collect it.
@@ -5562,7 +5571,7 @@ mod tests {
             session.pump();
             match outstanding {
                 Outstanding::Current => {}
-                Outstanding::Evaluating(_) => {
+                Outstanding::Evaluating => {
                     session.perform(SessionOp::Reevaluate);
                 }
                 Outstanding::Canceling => {
@@ -5614,12 +5623,12 @@ mod tests {
             (Outstanding::Current, IndexSeam::Idle, vec![]),
             (Outstanding::Current, IndexSeam::Building, vec!["indexing…"]),
             (
-                Outstanding::Evaluating(None),
+                Outstanding::Evaluating,
                 IndexSeam::Idle,
                 vec!["evaluating…", "Cancel"],
             ),
             (
-                Outstanding::Evaluating(None),
+                Outstanding::Evaluating,
                 IndexSeam::Building,
                 vec!["evaluating…", "Cancel"],
             ),
@@ -9664,7 +9673,7 @@ mod properties_pane_tests {
             });
         assert_eq!(
             pane.app.session.outstanding(),
-            crate::session::Outstanding::Evaluating(None),
+            crate::session::Outstanding::Evaluating,
             "the startup run is still held after the first frame"
         );
         let gained = pane.gained_hovering(crate::pane::properties::DISPLAY);

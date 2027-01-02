@@ -1012,19 +1012,21 @@ one type that mean different things can be swapped with nothing to show
 it. Names prevent that, here and wherever else (`platform`'s `Zenity`
 and `SessionBus`).
 
-**How far the run has come is part of that fact** (`Outstanding::Evaluating`),
-read from the newest state of it that was seen, and there is no record of it
+**How far the run has come is read from the newest state of it that was
+seen** (`DocSession::newest_state`), shown or not, and there is no record of it
 beside. The toolbar says it after Cancel, so that the words do not move the
-button: "12 of 20 features done, working out Fillet 3 and 2 more".
+button: "12 of 20 features done, working out Fillet 3, and 2 more".
 
 - *Nothing is said of a run until it has gone on for a glance*
   (`drawn::GLANCE`), and no node is named until it has run for one. Each run
   is a wait of its own, so a drag of quick runs says nothing.
 - *The node named is the one that has run the longest*, which is the one
-  that the person waits for.
-- *A feature is a node*, as the recipe graph draws it, a pattern too, and a
-  space is not counted, since nothing works it out. One that was refused is
-  done, and so is one that an edit left as it was. No time is promised.
+  that the person waits for. While the run waits for an older version of a
+  feature to be worked out, nothing runs in it, and only the count is said.
+- *The words keep their room*, so that what comes after them moves only to
+  give them more. A run that follows one that was told of has that room from
+  its start, empty until it is told of too.
+- *What counts as a feature* is `HowFar`'s to say. No time is promised.
 - *In a browser's page* a run ends within the poll that began it, so there is
   nothing to say.
 

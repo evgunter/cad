@@ -3514,8 +3514,8 @@ fn a_click_over_a_picture_the_index_did_not_draw_says_which_of_the_three() {
 fn the_chrome_has_one_progress_state_and_evaluation_outranks_indexing() {
     assert_eq!(frame::progress(Outstanding::Current, IndexSeam::Idle), None);
     assert_eq!(
-        frame::progress(Outstanding::Evaluating(None), IndexSeam::Idle),
-        Some(frame::Progress::Evaluating(None))
+        frame::progress(Outstanding::Evaluating, IndexSeam::Idle),
+        Some(frame::Progress::Evaluating)
     );
     assert_eq!(
         frame::progress(Outstanding::Canceled, IndexSeam::Idle),
@@ -3537,36 +3537,31 @@ fn the_chrome_has_one_progress_state_and_evaluation_outranks_indexing() {
         Some(frame::Progress::Indexing)
     );
     assert_eq!(
-        frame::progress(Outstanding::Evaluating(None), IndexSeam::Building),
-        Some(frame::Progress::Evaluating(None)),
+        frame::progress(Outstanding::Evaluating, IndexSeam::Building),
+        Some(frame::Progress::Evaluating),
         "an index for a superseded generation is about to be discarded",
     );
 }
 
 /// **How far a run has come is said in the document's own names**: the
-/// count alone where the node is not to be named or none runs, and how many
+/// count alone where no node is to be named, and how many
 /// more run beside the one named.
 #[test]
 fn how_far_a_run_has_come_names_the_node_it_is_in() {
     let (doc, extrude) = scene::plate_with_hole(Tol::witness()).expect("the plate authors");
-    let far = |settled, of, at, beside| viewer::session::RunFar {
-        count: pncad::document::HowFar { settled, of },
-        at,
-        beside,
+    let said = |settled, of, named| {
+        frame::how_far_line(&doc, pncad::document::HowFar { settled, of }, named)
     };
-    let said = |far, named| frame::how_far_line(&doc, far, named);
     let name = viewer::nodes::name_of(&doc, extrude);
-    let (one, three) = (far(1, 4, Some(extrude), 0), far(1, 4, Some(extrude), 2));
-    assert_eq!(said(one, false), "1 of 4 features done");
-    assert_eq!(said(far(1, 4, None, 0), true), "1 of 4 features done");
-    assert_eq!(said(far(0, 1, None, 0), true), "0 of 1 feature done");
+    assert_eq!(said(1, 4, None), "1 of 4 features done");
+    assert_eq!(said(0, 1, None), "0 of 1 feature done");
     assert_eq!(
-        said(one, true),
+        said(1, 4, Some((extrude, 0))),
         format!("1 of 4 features done, working out {name}")
     );
     assert_eq!(
-        said(three, true),
-        format!("1 of 4 features done, working out {name} and 2 more")
+        said(1, 4, Some((extrude, 2))),
+        format!("1 of 4 features done, working out {name}, and 2 more")
     );
 }
 
