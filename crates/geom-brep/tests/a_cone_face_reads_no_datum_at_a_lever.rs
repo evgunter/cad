@@ -218,9 +218,9 @@ const AREA_MISS: f64 = 64.0 * f64::EPSILON;
 /// needle's, a millimetre across at its rim
 /// (`work/nearpoint/a-placed-ellipse-cuts-interval-area-is-an-ulp-of-its-axis-at-the-apexs-distance.md`).
 ///
-/// The steepest wall's shape term turns on two terms at its apex's distance,
-/// 50 m, each some 1.5e5 m³, and is read to a few of their roundings: 5.4e-14
-/// of its area, where its flux, off the same sums, is read to 2.9e-15.
+/// The wall whose cut climbs all but along a generator, out to tens of metres
+/// from a foot of one, reads its shape term at home to 5.4e-14 of its area,
+/// which is 130 ulps of the term, and its flux, off the same sums, to 2.9e-15.
 #[rustfmt::skip]
 // A whole turn of a unit slant has an area a rounding off τ.
 #[allow(clippy::approx_constant)]
