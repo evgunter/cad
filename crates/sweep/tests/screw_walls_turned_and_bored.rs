@@ -595,13 +595,29 @@ fn within_sides(radius: f64, offs: [f64; 4]) -> f64 {
 /// its axis: below it, to its right, above it and to its left.
 fn square_bar(
     pose: &Pose,
-    (climb, length): (f64, f64),
+    by: (f64, f64),
     [below, right, above, left]: [f64; 4],
 ) -> AtRestBody<f64> {
-    let path = start(p2(-left, -below));
-    let path = path.line_to(p2(right, -below), tol()).unwrap();
-    let path = path.line_to(p2(right, above), tol()).unwrap();
-    let path = path.line_to(p2(-left, above), tol()).unwrap();
+    let corners = [
+        (-left, -below),
+        (right, -below),
+        (right, above),
+        (-left, above),
+    ];
+    twisted_bar(pose, by, corners)
+}
+
+/// A bar of `length` twisted once in `climb`, with these corners about its
+/// axis, counter-clockwise.
+fn twisted_bar(
+    pose: &Pose,
+    (climb, length): (f64, f64),
+    corners: [(f64, f64); 4],
+) -> AtRestBody<f64> {
+    let [a, b, c, d] = corners.map(|(x, y)| p2(x, y));
+    let path = start(a).line_to(b, tol()).unwrap();
+    let path = path.line_to(c, tol()).unwrap();
+    let path = path.line_to(d, tol()).unwrap();
     let profile = path.line_to(Start, tol()).unwrap();
     let profile = ConstructedProfile::new(pose.square(0.0), vec![profile.into()])
         .validate(tol())
@@ -610,14 +626,8 @@ fn square_bar(
         profile: &profile,
         at: p2(0.0, 0.0),
     };
-    screw_sweep(
-        section,
-        climb,
-        ScrewExtent::Turns(length / climb.abs()),
-        tol(),
-    )
-    .unwrap()
-    .body
+    let turns = ScrewExtent::Turns(length / climb.abs());
+    screw_sweep(section, climb, turns, tol()).unwrap().body
 }
 
 /// **A twisted bar turned down until a flat side is all but whole**: the tool
@@ -971,6 +981,70 @@ fn a_wall_with_a_window_in_it_is_cut_again() {
             let what = format!("{hand}: {what}");
             let left = square::made_holed(&what, || topo::subtract(&first.body, &tool, tol()));
             stands_holed(&what, &left, want, (4, holes));
+        }
+    }
+}
+
+/// **Windows that are not in the middle of their walls**: a bar no two of
+/// whose sides are alike, two of them in reach of the tool, each at a place of
+/// its own along the side. Its volume, and the union's, are in closed form.
+///
+/// *Red where* a window is measured at its wall's other end, which one in the
+/// middle of a side does not tell.
+#[test]
+fn a_window_stands_where_it_is_cut_along_an_uneven_side() {
+    let corners = [(-2.6, -1.3), (2.3, -1.55), (2.05, 1.9), (-2.45, 1.65)]
+        .map(|(x, y)| (1.0e-3 * x, 1.0e-3 * y));
+    // Each side with the axis is a triangle, and what the circle leaves of it
+    // is a segment's triangle and two sectors beside it.
+    let within = |radius: f64| -> f64 {
+        let side = |k: usize| {
+            let ((ax, ay), (bx, by)) = (corners[k], corners[(k + 1) % 4]);
+            let (dx, dy) = (bx - ax, by - ay);
+            let long = dx.hypot(dy);
+            let off = (ax * by - ay * bx) / long;
+            let ends = [(ax, ay), (bx, by)].map(|(x, y)| (x * dx + y * dy) / long);
+            let half = (radius * radius - off * off).max(0.0).sqrt();
+            let met = ends.map(|end| end.clamp(-half, half));
+            let angle = |along: f64| along.atan2(off);
+            let sectors = angle(met[0]) - angle(ends[0]) + angle(ends[1]) - angle(met[1]);
+            0.5 * (off * (met[1] - met[0]) + radius * radius * sectors)
+        };
+        (0..4).map(side).sum()
+    };
+    let (radius, length, high) = (2.1e-3, 5.0e-3, 2.27e-3);
+    let (whole, kept) = (within(1.0) * length, within(radius) * high);
+    for (hand, pose, climb) in [
+        ("right", Pose::upright(), 7.3e-3),
+        ("left", Pose::leaning(), -7.3e-3),
+    ] {
+        let bar = twisted_bar(&pose, (climb, length), corners);
+        let tool = pose.bar(radius, (1.1e-3, 1.1e-3 + high));
+        let cut = square::made_holed(hand, || topo::subtract(&bar, &tool, tol()));
+        stands_holed(&format!("{hand}: cut"), &cut, whole - kept, (4, 2));
+        let one = square::made_holed(hand, || topo::union(&bar, &tool, tol()));
+        let want = whole + bar_volume(radius, high) - kept;
+        stands_holed(&format!("{hand}: joined"), &one, want, (4, 2));
+    }
+}
+
+/// **A window in a wall that is stepped already**: a groove is cut round the
+/// bar, and a window in the floor of it.
+///
+/// *Red where* a hole is placed in the rectangle about its outer loop and not
+/// in the loop.
+#[test]
+fn a_window_is_cut_in_the_floor_of_a_groove() {
+    let (floor, radius) = (2.4e-3, 1.9e-3);
+    for (hand, scene) in Windowed::both() {
+        let collar = ring(&scene.pose, floor, (1.0e-3, 3.0e-3));
+        let grooved = made(hand, || topo::subtract(&scene.bar, &collar, tol()));
+        let want = Windowed::WHOLE - 2.0e-3 * Windowed::ACROSS + within_bar(floor, 2.0);
+        for (what, over) in [("in it", (1.4, 2.5)), ("past it", (0.6, 3.5))] {
+            let what = format!("{hand}: {what}");
+            let cut = then(&what, &grooved, &scene.tool(radius, over));
+            let want = want - within_bar(radius, over.1 - over.0);
+            stands_holed(&what, &cut, want, (4, 2));
         }
     }
 }
