@@ -375,3 +375,56 @@ fn a_conic_within_a_few_bands_of_a_wall_is_answered_truly() {
     swings.holds(&[("lies", 5 * n), ("0t 0x", 5 * n), ("1t 0x", 2 * n)]);
     pairs.holds(&[("2t 0x", 2 * n), ("1t 2x", 1), ("0t 4x", 1)]);
 }
+
+/// **An arc within the band of a wall lies on it, though its conic does not**:
+/// ellipses a few ε across that touch the wall at one end of their long axis, whose
+/// turn leaves it by up to nine ε, over an arc about that end which stays
+/// within ε. The turn's own pose decides none of them, and each is read by the
+/// distance along its arc.
+#[test]
+fn an_arc_in_the_band_of_a_wall_lies_on_it_where_its_conic_does_not() {
+    let mut rng = fuzz::start("conic_quadric::arc_in_band");
+    for eps in EPS {
+        let mut held = 0;
+        for _ in 0..fuzz::scaled(400) {
+            let axis = unit(|lo, hi| rng.range(lo, hi));
+            let (x, y) = axis.orthonormal_basis();
+            let r = rng.log_uniform(1e-3, 1.0);
+            let (sin, cos) = rng.range(0.0, TAU).sin_cos();
+            let o = Point3::new(0.1, -0.2, 0.3);
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(o, axis, x),
+                radius: radius(r),
+            };
+            let normal = unit(|lo, hi| rng.range(lo, hi));
+            let along = normal.orthonormal_basis().0;
+            let long = eps * rng.log_uniform(1.0, 20.0);
+            let short = long / rng.range(1.0, 6.0);
+            let near = o + (x * cos + y * sin) * r;
+            let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(near - along * long, normal, along),
+                Size::fixture(long),
+                Size::fixture(short),
+            ));
+            let arc = (-rng.range(0.5, 3.0), rng.range(0.5, 3.0));
+            let far = |from: f64, to: f64| {
+                let off = |k: u32| {
+                    let d = ellipse.eval(from + (to - from) * f64::from(k) / 64.0) - o;
+                    ((d - axis * d.dot(axis)).norm() - r).abs() / eps
+                };
+                (0..=64).map(off).fold(0.0, f64::max)
+            };
+            if far(arc.0, arc.1) > 0.95 || !(1.05..=9.0).contains(&far(0.0, TAU)) {
+                continue;
+            }
+            let truth = exact::truth(&ellipse, &wall);
+            held += 1;
+            let read = judged(&ellipse, &wall, &truth, arc, eps);
+            assert_eq!(read.as_deref(), Ok("lies"), "ε {eps:e}, r {r:e}, {arc:?}");
+            if held == fuzz::scaled(1) {
+                break;
+            }
+        }
+        assert!(held > 0, "ε {eps:e}: none drawn");
+    }
+}

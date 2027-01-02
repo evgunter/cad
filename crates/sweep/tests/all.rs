@@ -2209,3 +2209,5 @@ mod an_elbow_unites_with_what_is_cut_from_it;
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
+#[path = "a_slanted_rim_grazes_a_round_wall.rs"]
+mod a_slanted_rim_grazes_a_round_wall;
