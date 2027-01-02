@@ -11,8 +11,9 @@ blocked_on: [a-letter-of-curves-is-drawn-as-its-font-states-it, the-viewer-write
 ---
 
 There is no text verb. A label is made by drawing each letter's outline
-by hand and extruding and cutting it separately, as the tour's tilted cut
-does for C, U and T (`demos/tour/src/curvedcut.rs`).
+by hand, as the tour's tilted cut does for C, U and T
+(`demos/tour/src/curvedcut.rs`), though the word is one profile, extruded
+once and cut once.
 
 The design is settled (PR 10202): `docs/DESIGN.md` `[variables.text]` and
 `[variables.elsewhere]`, and the profile README's V4.

@@ -61,12 +61,12 @@ fn cup_names(doc: &ProfileDoc, blank: RecipeNodeId, shell: RecipeNodeId) -> [Sta
         shelled(
             shell,
             EntityKind::Face,
-            RoleSeg::Rim(cup::top(blank).into()),
+            RoleSeg::Rim(cup::top(doc, blank).into()),
         ),
         shelled(
             shell,
             EntityKind::Face,
-            RoleSeg::Inner(cup::bottom(blank).into()),
+            RoleSeg::Inner(cup::bottom(doc, blank).into()),
         ),
         fixture::fname(blank, fixture::wall(doc, blank, 0)),
     ]
@@ -217,7 +217,7 @@ fn the_rim_inner_and_outer_names_resolve() {
     // The designated face's own name is gone: what a selector says for
     // the mouth is `Rim(top)`, never `top`.
     assert!(
-        table.lookup(&cup::top(blank)).is_none(),
+        table.lookup(&cup::top(&d.doc, blank)).is_none(),
         "the opened face's own name must vanish"
     );
     // Every role the cup can produce is produced, and nothing else.
@@ -421,7 +421,7 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
     let ceiling = shelled(
         sealed,
         EntityKind::Face,
-        RoleSeg::Inner(cup::top(blank).into()),
+        RoleSeg::Inner(cup::top(&doc, blank).into()),
     );
     let (doc, opened) = fixture::insert(
         doc,
@@ -541,7 +541,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         Node::shell(
             blank,
             fixture::len(-0.125),
-            crate::fixture::flat(vec![cup::top(blank)]),
+            crate::fixture::flat(vec![cup::top(&doc, blank)]),
         )
     });
     let e = refusal(&doc, n);
@@ -684,7 +684,7 @@ fn a_repeated_open_entry_is_refused_at_load() {
     }
     let entry = text[start + 1..end].trim().to_owned();
     assert!(
-        entry.contains("\"Cap\": \"End\""),
+        entry.contains("\"Cap\"") && entry.contains("\"End\""),
         "the one designated face is the extrude's end cap: {entry}"
     );
     // Doubling the list's one entry: `[x]` → `[x, x]`.

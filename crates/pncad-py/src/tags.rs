@@ -1509,8 +1509,7 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::TangentJointOnFullTurn { .. } => "tangent_joint_on_full_turn",
         ProfileError::TangencyContradicted { .. } => "tangency_contradicted",
         ProfileError::SliverLoop { .. } => "sliver_loop",
-        ProfileError::MultipleOuterLoops { .. } => "multiple_outer_loops",
-        ProfileError::NestingTooDeep { .. } => "nesting_too_deep",
+        ProfileError::NestingContradicted { .. } => "nesting_contradicted",
         ProfileError::RayCastingExhausted { .. } => "ray_casting_exhausted",
         ProfileError::Escalated { .. } => "escalated",
         ProfileError::Structure(_) => "structure",
@@ -1958,6 +1957,7 @@ pub fn profile_refusal_tag(err: &ProfileRefusal) -> &'static str {
     match err {
         ProfileRefusal::Invalid(_) => "invalid_profile",
         ProfileRefusal::Empty => "empty_profile",
+        ProfileRefusal::SeveralRegions { .. } => "several_regions",
         ProfileRefusal::Segment(inner) => segment_error_tag(inner),
     }
 }
@@ -2070,6 +2070,7 @@ pub fn screw_sweep_error_tag(err: &ScrewSweepError) -> &'static str {
     match err {
         ScrewSweepError::Band(_) => "band",
         ScrewSweepError::EmptyProfile => "empty_profile",
+        ScrewSweepError::SeveralRegions { .. } => "several_regions",
         ScrewSweepError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ScrewSweepError::NotCertifying => "not_certifying",
         ScrewSweepError::Axis { .. } => "axis",

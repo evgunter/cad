@@ -7,7 +7,6 @@ opened: 2026-12-24
 priority: P0
 cost: H
 parent: a-word-cannot-be-engraved-or-embossed
-blocked_on: [a-word-sketched-as-one-profile-refuses-multiple-outer-loops]
 ---
 
 `docs/DESIGN.md` `[variables.text]` and `[variables.kinds]`, and the
@@ -34,6 +33,16 @@ in Rust, in a document and from Python.
   glyphs can come from the same characters (a letter and its accent), so
   the characters do not name a glyph alone: a piece's name needs a number
   beside them.
+- **A cap needs that number too.** A cap is named by the step that opens
+  its region (`RegionRef::Drawn`, `crates/editor-core/src/names/README.md`,
+  "The caps of a region"), and one text entry opens a region for each
+  letter, and two for an `i`. So `Drawn` gains a piece number beside its
+  step and its member, written only for a step that opens several regions.
+  It goes in as `member` does, an optional field left out where it says
+  nothing (`#[serde(default, skip_serializing_if = …)]`), so a file saved
+  before then reads unchanged and writes the same text. A step's kind says
+  whether it opens several, and not how many it opens today, since no name
+  may read how many siblings there are.
 - **What an outline can hold.** A contour can be one point repeated, or run
   back over itself, where the font states such a one. It has no side to
   draw, and is not a fault of the font. A letter that the font's own rules
