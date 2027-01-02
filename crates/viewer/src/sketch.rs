@@ -3065,7 +3065,11 @@ fn turned_axis(
     };
     let normal = drawn.plane.normal().get();
     let square = if normal.dot(dir).abs() > 0.5 {
-        drawn.plane.frame().u().get()
+        (if crate::climb::mutant("square") {
+            normal
+        } else {
+            drawn.plane.frame().u().get()
+        })
     } else {
         normal
     };

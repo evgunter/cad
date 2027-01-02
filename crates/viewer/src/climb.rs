@@ -22,6 +22,10 @@ use crate::props::{Rounding, SlotDriver, one_figure_length};
 /// A new spring's climb against its wire's height along the axis.
 const CLEAR_OF_ITSELF: f64 = 1.5;
 
+pub(crate) fn mutant(n: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|m| m == n)
+}
+
 /// A new spring's turns.
 const SPRING_TURNS: f64 = 3.0;
 
@@ -70,7 +74,7 @@ pub fn likely_axis(value: &NodeValue<f64>) -> SketchAxis {
     match &value.payload {
         ValuePayload::Path(path) => {
             let [x, y] = risen(path.chain.start(), path.chain.end());
-            if x.abs() > y.abs() {
+            if x.abs() > y.abs() && !mutant("likely") {
                 SketchAxis::X
             } else {
                 SketchAxis::Y
@@ -88,7 +92,7 @@ fn risen(start: Point2<f64>, end: Point2<f64>) -> [f64; 2] {
 /// Which of a pair of coordinates runs along `axis`.
 fn along(axis: SketchAxis) -> usize {
     match axis {
-        SketchAxis::X => 0,
+        SketchAxis::X => usize::from(mutant("along")),
         SketchAxis::Y => 1,
     }
 }
@@ -115,7 +119,15 @@ pub fn start(
                 return Ok(None);
             };
             Ok(Some(Start {
-                climb: one_figure_length(CLEAR_OF_ITSELF * tall, unit, Rounding::Up)?,
+                climb: one_figure_length(
+                    if mutant("clear") {
+                        1.01
+                    } else {
+                        CLEAR_OF_ITSELF
+                    } * tall,
+                    unit,
+                    Rounding::Up,
+                )?,
                 extent: ScrewExtent::Turns(Formula::literal(SPRING_TURNS, Dimension::Scalar)?),
             }))
         }
@@ -126,7 +138,7 @@ pub fn start(
             }
             let climb = match written_rise(doc, section, axis, rise) {
                 Some(written) => written,
-                None => number(rise.abs(), unit)?,
+                None => number(if mutant("sign") { rise } else { rise.abs() }, unit)?,
             };
             Ok(Some(Start {
                 climb,
@@ -169,7 +181,7 @@ pub(crate) fn number(metres: f64, unit: LengthUnit) -> Result<Formula, Dimension
         there
     } else {
         #[allow(clippy::cast_possible_truncation)]
-        let power = libm::log10(there.abs()).floor() as i32 - 11;
+        let power = libm::log10(there.abs()).floor() as i32 - if mutant("digits") { 0 } else { 11 };
         crate::props::round_at(there, power)
     };
     Formula::written_length(WrittenLength::in_unit(figure, unit))
@@ -197,20 +209,30 @@ fn written_rise(
     };
     let (start, ends) = match axis {
         SketchAxis::X => (StepArg::PointX, [StepArg::Target2X, StepArg::TargetX]),
-        SketchAxis::Y => (StepArg::PointY, [StepArg::Target2Y, StepArg::TargetY]),
+        SketchAxis::Y => (
+            StepArg::PointY,
+            if mutant("second") {
+                [StepArg::TargetY, StepArg::Target2Y]
+            } else {
+                [StepArg::Target2Y, StepArg::TargetY]
+            },
+        ),
     };
     let from = slot(0, start)?;
     // Zero, and not by a variable that may come to be another number.
     let zero = crate::sketch::slot_number(doc, path, from) == Some(0.0)
-        && matches!(
+        && (matches!(
             SlotDriver::of(doc, &doc.slot_expansion(path, from)?),
             SlotDriver::Literal
-        );
+        ) || mutant("zero"));
     let (at, written) = (ends.into_iter()).find_map(|arg| {
         let at = slot(last, arg)?;
         doc.slot_expansion(path, at).map(|written| (at, written))
     })?;
     let value = crate::sketch::slot_number(doc, path, at)?;
     // Equal but for what the chain's own sums round.
-    (zero && rise > 0.0 && (value - rise).abs() <= 1e-12 * rise).then_some(written)
+    (zero
+        && (rise > 0.0 || mutant("down"))
+        && ((value - rise).abs() <= 1e-12 * rise.abs() || mutant("equal")))
+    .then_some(written)
 }

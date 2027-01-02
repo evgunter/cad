@@ -444,3 +444,6 @@ fn a_screws_axis_is_picked_again_and_drawn() {
     };
     assert_eq!(refused(&driver), None);
 }
+
+#[path = "screws_probes.rs"]
+mod probes;

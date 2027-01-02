@@ -4439,7 +4439,7 @@ impl ViewerBehavior<'_> {
             let none = lines.iter().all(|line| line.refused.is_some());
             let places =
                 crate::sketch::profile_lines(doc, evaluation, tool.profile(), &display, chord);
-            for drawn in &places {
+            for drawn in places.iter().filter(|_| !crate::climb::mutant("view")) {
                 let axes = (drawn.iter().zip(lines.iter()).enumerate())
                     .filter(|&(at, _)| crate::axispick::is_axis(at, drawn.len()))
                     .filter(|(_, (_, line))| none || line.refused.is_none());
@@ -4474,7 +4474,14 @@ impl ViewerBehavior<'_> {
         let value = self.line_value(tool.profile())?;
         let axis = crate::climb::likely_axis(value);
         let (across, slide) = match axis {
-            SketchAxis::X => (1, LineMove::SlideY),
+            SketchAxis::X => (
+                1,
+                if crate::climb::mutant("slide") {
+                    LineMove::SlideX
+                } else {
+                    LineMove::SlideY
+                },
+            ),
             SketchAxis::Y => (0, LineMove::SlideX),
         };
         let clear = match tool.by() {
