@@ -31,10 +31,28 @@ const ROD_CLIMBS: f64 = 10.0;
 /// A new twisted bar's climb against its section's longer side.
 const BAR_CLIMB: f64 = 5.0;
 
-/// What a start says of a climb that is a number for want of a last point
-/// written by its coordinates.
-pub(crate) const NOT_FOLLOWED: &str =
-    "a number that will not follow the outline, whose last step is not written by where it ends";
+/// What a start says of a climb that is a number.
+pub(crate) const NOT_FOLLOWED: &str = "a number that will not follow the outline";
+
+/// What it says more where that is for want of a last point written by its
+/// coordinates.
+pub(crate) const NOT_WRITTEN: &str = ", whose last step is not written by where it ends";
+
+/// What a rod's start says of the one thing that is asked only of the built
+/// screw, and that no other climb would mend: an outline fixes its own.
+pub(crate) const MAY_MEET: &str =
+    "an outline that meets itself or its next turn fails once it is made";
+
+/// **How a new screw's climb stands to its outline.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Follows {
+    /// It reads what the outline's ends read, or is no outline's.
+    Yes,
+    /// It is a number, as both ends of its outline are.
+    Number,
+    /// It is a number, since its outline does not write where it ends.
+    Unwritten,
+}
 
 /// **How a new screw starts**: its climb, and how far it goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,9 +61,8 @@ pub struct Start {
     pub climb: Formula,
     /// Its turns, or its length.
     pub extent: ScrewExtent<Formula>,
-    /// Whether the climb is a number only because its outline does not
-    /// write where it ends, so an edit of the outline leaves it behind.
-    pub left_behind: bool,
+    /// Whether an edit of the outline leaves the climb behind.
+    pub follows: Follows,
 }
 
 impl Start {
@@ -68,10 +85,14 @@ impl Start {
                 )
             }
         };
-        if self.left_behind {
-            format!("{said}, {NOT_FOLLOWED}")
-        } else {
-            said
+        let said = match self.follows {
+            Follows::Yes => said,
+            Follows::Number => format!("{said}, {NOT_FOLLOWED}"),
+            Follows::Unwritten => format!("{said}, {NOT_FOLLOWED}{NOT_WRITTEN}"),
+        };
+        match self.extent {
+            ScrewExtent::Turns(_) => said,
+            ScrewExtent::Length(_) => format!("{said}; {MAY_MEET}"),
         }
     }
 }
@@ -130,7 +151,7 @@ pub fn start(
             Ok(Some(Start {
                 climb: one_figure_length(CLEAR_OF_ITSELF * tall, unit, Rounding::Up)?,
                 extent: ScrewExtent::Turns(Formula::literal(SPRING_TURNS, Dimension::Scalar)?),
-                left_behind: false,
+                follows: Follows::Yes,
             }))
         }
         ValuePayload::Path(path) => {
@@ -138,10 +159,10 @@ pub fn start(
             if !sized(rise.abs()) {
                 return Ok(None);
             }
-            let (climb, left_behind) = match written_rise(doc, section, axis, rise)? {
-                Rise::Formula(written) => (written, false),
-                Rise::Number => (number(rise.abs(), unit)?, false),
-                Rise::Unwritten => (number(rise.abs(), unit)?, true),
+            let (climb, follows) = match written_rise(doc, section, axis, rise)? {
+                Rise::Formula(written) => (written, Follows::Yes),
+                Rise::Number => (number(rise.abs(), unit)?, Follows::Number),
+                Rise::Unwritten => (number(rise.abs(), unit)?, Follows::Unwritten),
             };
             Ok(Some(Start {
                 climb,
@@ -150,7 +171,7 @@ pub fn start(
                     unit,
                     Rounding::Nearest,
                 )?),
-                left_behind,
+                follows,
             }))
         }
         _ => Ok(None),
@@ -174,8 +195,52 @@ pub fn twist(value: &NodeValue<f64>, unit: LengthUnit) -> Result<Option<Start>, 
     Ok(Some(Start {
         climb: one_figure_length(BAR_CLIMB * side, unit, Rounding::Up)?,
         extent: ScrewExtent::Turns(Formula::literal(1.0, Dimension::Scalar)?),
-        left_behind: false,
+        follows: Follows::Yes,
     }))
+}
+
+/// **Why a screw of the section whose value is `value`, kept at `climb`
+/// metres a turn, does not suit a line along `axis`**, in words; `None`
+/// where it does, or may. A section as tall along the line as the climb may
+/// run into its next turn, and an outline closes at its own rise alone,
+/// within `room`.
+#[must_use]
+pub fn unsuited(
+    (doc, section): (&Doc<ProfileProgram>, RecipeNodeId),
+    value: &NodeValue<f64>,
+    axis: SketchAxis,
+    (climb, room): (f64, f64),
+    unit: LengthUnit,
+) -> Option<String> {
+    let at = along(axis);
+    let name = crate::nodes::name_of(doc, section);
+    let length = |metres: f64| {
+        let written = number(metres, unit).ok()?;
+        Some(crate::props::shown_formula(doc, &written))
+    };
+    let kept = length(climb.abs())?;
+    match &value.payload {
+        ValuePayload::Profile(profile) => {
+            let [lo, hi] = crate::sketch::extent(&profile.validated)?;
+            let tall = hi[at] - lo[at];
+            (climb.abs() <= tall).then_some(())?;
+            Some(format!(
+                "its climb of {kept} is too short for it, since {name} is {} along it, and turns \
+                 that meet are refused: give it a longer climb first",
+                length(tall)?
+            ))
+        }
+        ValuePayload::Path(path) => {
+            let rise = risen(path.chain.start(), path.chain.end())[at].abs();
+            ((climb.abs() - rise).abs() > room).then_some(())?;
+            Some(format!(
+                "its climb of {kept} is not how far {name} rises along it, {}, so one turn would \
+                 not close onto the next",
+                length(rise)?
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// `metres` in `unit`, at the twelve figures that a sum of coordinates
@@ -193,7 +258,7 @@ pub(crate) fn number(metres: f64, unit: LengthUnit) -> Result<Formula, Dimension
 }
 
 /// How an outline writes its rise.
-enum Rise {
+pub(crate) enum Rise {
     /// By a formula: one of its ends, or both, reads one.
     Formula(Formula),
     /// By the numbers of its two ends.
@@ -210,7 +275,7 @@ enum Rise {
 /// # Errors
 ///
 /// The difference of two formulas that nests too deep.
-fn written_rise(
+pub(crate) fn written_rise(
     doc: &Doc<ProfileProgram>,
     path: RecipeNodeId,
     axis: SketchAxis,

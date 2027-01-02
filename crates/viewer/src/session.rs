@@ -3031,12 +3031,41 @@ impl DocSession {
     ///
     /// As [`Self::axis_lines`]'s.
     pub fn axis_lines_of(&self, tool: &crate::axispick::AxisTool) -> Result<AxisLines, NoLines> {
-        match tool.by() {
-            crate::axispick::By::Revolve => self.axis_lines(tool.profile(), tool.turned()),
-            crate::axispick::By::Screw => {
-                self.lines_by(tool.profile(), crate::axispick::Turn::Climbs)
-            }
+        self.lines_by(tool.profile(), self.turn_of(tool.by(), tool.turned()))
+    }
+
+    /// **How far a section goes about the line picked for `by`**: a new
+    /// revolve's whole turn, or the angle of `turned`, the one re-pointed;
+    /// or a screw's.
+    fn turn_of(
+        &self,
+        by: crate::axispick::By,
+        turned: Option<RecipeNodeId>,
+    ) -> crate::axispick::Turn {
+        use crate::axispick::{By, Turn};
+        match (by, turned) {
+            (By::Revolve, None) => Turn::Whole,
+            (By::Revolve, Some(it)) => crate::sketch::revolve_angle(self.committed_doc(), it)
+                .map_or(Turn::Unvalued, Turn::By),
+            (By::Screw, _) => Turn::Climbs,
         }
+    }
+
+    /// **Whether `tool`'s section, whose value is `value`, can be turned at
+    /// `stance`** ([`crate::axispick::admits`]), for a place that is none of
+    /// its lines.
+    ///
+    /// # Errors
+    ///
+    /// Why not.
+    pub(crate) fn admits_at(
+        &self,
+        tool: &crate::axispick::AxisTool,
+        value: &pncad::document::NodeValue<f64>,
+        stance: crate::axispick::Stance,
+    ) -> Result<(), crate::axispick::NoTurn> {
+        let turn = self.turn_of(tool.by(), tool.turned());
+        crate::axispick::admits(value, stance, turn, self.tol)
     }
 
     /// **The lines of `profile` a revolve can turn about, and what is
@@ -3053,13 +3082,7 @@ impl DocSession {
         profile: RecipeNodeId,
         revolve: Option<RecipeNodeId>,
     ) -> Result<AxisLines, NoLines> {
-        use crate::axispick::Turn;
-        let turn = match revolve {
-            None => Turn::Whole,
-            Some(it) => crate::sketch::revolve_angle(self.committed_doc(), it)
-                .map_or(Turn::Unvalued, Turn::By),
-        };
-        self.lines_by(profile, turn)
+        self.lines_by(profile, self.turn_of(crate::axispick::By::Revolve, revolve))
     }
 
     /// The lines of `profile`, asked about `turn`.

@@ -12,7 +12,7 @@ use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
-use crate::app::ViewerBehavior;
+use crate::app::{PickView, ViewerBehavior};
 use crate::blend::{BlendKindChoice, FREEZE_NOTE};
 use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{
@@ -1627,8 +1627,6 @@ const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pi
 /// mints.
 const PATH_NOUN: &str = "Path";
 const EXTRUDE_NOUN: &str = "Extrude";
-const REVOLVE_NOUN: &str = "Revolve";
-const SCREW_NOUN: &str = "Screw";
 
 /// The axis tool's button that turns about a line of its own: the
 /// profile's y axis moved clear of the profile ([`new_axis_x`]), or for an
@@ -1643,11 +1641,6 @@ pub(crate) const TWIST_IN_PLACE: &str = "Twist in place";
 const SCREW_HOVER: &str = "a spring or a screw thread: turned about a line, and carried along it \
      as it turns. A closed profile is a spring's wire, and a path is one turn of a rod's outline";
 
-/// How many of a profile's widths a new axis line is clear of it: a
-/// revolve's ring by one, and a spring's wire by more, since a screw as
-/// near its axis as its wire is thick is steep there.
-const RING_CLEAR: f64 = 1.0;
-const SPRING_CLEAR: f64 = 3.0;
 const DATUM_NOUN: &str = "Datum";
 const TUBE_NOUN: &str = "Tube";
 const HOLLOW_TUBE_NOUN: &str = "Hollow tube";
@@ -1682,6 +1675,25 @@ pub(crate) const WAITS_FOR_A_PROFILE: &str = "select a profile with a loop";
 
 /// What Screw waits for while neither is selected.
 const WAITS_FOR_A_SECTION: &str = "select a profile with a loop, or a path";
+
+/// **Why the selection is no profile to sweep.**
+enum NotSwept {
+    /// It is no profile.
+    Unselected,
+    /// The profile does not do, for this reason.
+    Profile(String),
+}
+
+impl NotSwept {
+    /// The reason, `wanted` being what the button waits for with no profile
+    /// selected.
+    fn said(self, wanted: &str) -> String {
+        match self {
+            Self::Unselected => wanted.to_owned(),
+            Self::Profile(why) => why,
+        }
+    }
+}
 
 /// What Extrude and Revolve wait for on a profile with no loop.
 pub(crate) const PROFILE_HAS_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
@@ -3619,7 +3631,7 @@ impl ViewerBehavior<'_> {
 
     /// **What the selected outline is made into**: for a profile, an
     /// extrude button, a revolve button and the sweep tool's door; for a
-    /// path, that door alone, which opens holding what is selected. Read
+    /// path, that door, which opens holding what is selected. Read
     /// off the committed document ([`crate::sketch::steps_of`]), and drawn
     /// beside the selection, outside the collapsed creation sections
     /// ([`Self::create_bar_ui`]).
@@ -3628,9 +3640,10 @@ impl ViewerBehavior<'_> {
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
     /// then selected ([`SessionOp::selects_what_it_makes`]), so its
     /// Properties slot rows are where every value is written. Revolve
-    /// opens the pick of the line it turns about, since no default is one
-    /// a person would keep, and the click in the picture inserts it the
-    /// same way ([`Self::axis_clicked`]).
+    /// and Screw open the pick of the line it turns or climbs about, since
+    /// no default is one a person would keep, and the click in the picture
+    /// inserts it the same way ([`Self::axis_clicked`]). A path has Screw
+    /// too, beside Sweep.
     pub(crate) fn outline_acts_ui(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.committed_doc();
         let selected = self.session.selection().node(self.session.doc());
@@ -3656,14 +3669,14 @@ impl ViewerBehavior<'_> {
     /// profile, where the document gives it a loop, else what they wait
     /// for — the one admission the create bar's entries and the
     /// inspector's acts both read, so they cannot disagree.
-    fn extrude_revolve_admission(&self) -> Result<RecipeNodeId, String> {
+    fn extrude_revolve_admission(&self) -> Result<RecipeNodeId, NotSwept> {
         let doc = self.session.committed_doc();
         let profile = self
             .session
             .selection()
             .node(doc)
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
-            .ok_or_else(|| WAITS_FOR_A_PROFILE.to_owned())?;
+            .ok_or(NotSwept::Unselected)?;
         // The editor open on the profile governs, asked first: loops
         // written that do not close are no loop to sweep, and it says
         // which, in its own words — before the document, which holds
@@ -3674,17 +3687,17 @@ impl ViewerBehavior<'_> {
             .as_ref()
             .is_some_and(|edit| edit.node == profile);
         match self.profile_previews.edit.as_ref().filter(|_| edited) {
-            Some(Err(error)) => return Err(error.to_string()),
+            Some(Err(error)) => return Err(NotSwept::Profile(error.to_string())),
             Some(Ok(preview)) => {
                 if let Some(hold) = preview.hold() {
-                    return Err(hold.to_string());
+                    return Err(NotSwept::Profile(hold.to_string()));
                 }
             }
             None => {}
         }
         match doc.node(profile) {
             Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
-            _ => Err(PROFILE_HAS_NO_LOOP.to_owned()),
+            _ => Err(NotSwept::Profile(PROFILE_HAS_NO_LOOP.to_owned())),
         }
     }
 
@@ -3692,7 +3705,8 @@ impl ViewerBehavior<'_> {
     /// would produce something ([`Self::extrude_revolve_admission`]), and
     /// Extrude once the size that its depth is read off is to hand.
     fn extrude_revolve_buttons(&mut self, ui: &mut egui::Ui) {
-        let admitted = self.extrude_revolve_admission();
+        let admitted =
+            (self.extrude_revolve_admission()).map_err(|why| why.said(WAITS_FOR_A_PROFILE));
         let notation = *self.notation;
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, String)> = None;
@@ -3743,13 +3757,7 @@ impl ViewerBehavior<'_> {
             .filter(|&node| matches!(doc.node(node), Some(Node::Path(_))));
         let admitted = match path {
             Some(path) => Ok(path),
-            None => {
-                self.extrude_revolve_admission()
-                    .map_err(|why| match why == WAITS_FOR_A_PROFILE {
-                        true => WAITS_FOR_A_SECTION.to_owned(),
-                        false => why,
-                    })
-            }
+            None => (self.extrude_revolve_admission()).map_err(|why| why.said(WAITS_FOR_A_SECTION)),
         };
         let goes = self.leaving_loses(Way::Open(ToolKind::ScrewAxis));
         let hover = match &goes {
@@ -4298,7 +4306,6 @@ impl ViewerBehavior<'_> {
     /// the picture, and the click there is the commit
     /// ([`Self::axis_clicked`]).
     pub(crate) fn axis_tool_ui(&mut self, ui: &mut egui::Ui) {
-        use crate::axispick::By;
         let Some(tool) = self.tools.axis().cloned() else {
             return;
         };
@@ -4306,11 +4313,11 @@ impl ViewerBehavior<'_> {
         let by = tool.by();
         let outline = matches!(doc.node(tool.profile()), Some(Node::Path(_)));
         let profile = nodes::name_of(doc, tool.profile());
-        let turned = tool
-            .turned()
-            .map_or_else(|| profile.clone(), |turned| nodes::name_of(doc, turned));
+        let turned = (tool.turned()).map(|turned| nodes::name_of(doc, turned));
         let lines = self.session.axis_lines_of(&tool);
         super::hold::block(ui, "axis prompt", |ui| {
+            let section = (profile.as_str(), outline);
+            let turned = turned.as_deref();
             let prompt = match &lines {
                 Err(NoLines::NoValue) => {
                     format!("{profile} has no lines to pick until it evaluates")
@@ -4318,48 +4325,8 @@ impl ViewerBehavior<'_> {
                 Err(NoLines::Unfinished(needs)) => {
                     format!("{profile} has no lines to pick yet — {needs}")
                 }
-                Ok(lines) if lines.iter().all(|line| line.refused.is_some()) => match by {
-                    By::Revolve => format!(
-                        "{profile} can turn about none of its lines, and a line's hover says why: \
-                         turn it about a new line, or draw it to one side of its x or y axis"
-                    ),
-                    By::Screw if outline => format!(
-                        "{profile} can climb about neither of its axes, and a line's hover says \
-                         why: a rod's outline is one turn of it, and ends straight up its axis \
-                         from where it starts, clear of the axis"
-                    ),
-                    By::Screw => format!(
-                        "{profile} can climb about none of its lines, and a line's hover says why: \
-                         climb about a new line, or draw it clear of its x or y axis"
-                    ),
-                },
-                Ok(_) | Err(NoLines::Waits(_)) => {
-                    let whose = match tool.turned() {
-                        Some(_) => profile.as_str(),
-                        None => "it",
-                    };
-                    match by {
-                        By::Revolve => format!(
-                            "click the line {turned} turns about: a straight side of {whose}, or \
-                             its x or y axis"
-                        ),
-                        By::Screw => {
-                            let offered = |from_last: usize| match &lines {
-                                Ok(lines) => (lines.iter().rev().nth(from_last))
-                                    .is_some_and(|line| line.refused.is_none()),
-                                Err(_) => true,
-                            };
-                            let axes = match (offered(1), offered(0)) {
-                                (true, false) => "x",
-                                (false, true) => "y",
-                                _ => "x or y",
-                            };
-                            format!(
-                                "click the line {turned} climbs about: the {axes} axis of {profile}"
-                            )
-                        }
-                    }
-                }
+                Ok(lines) => by.prompt(section, turned, Some(lines)),
+                Err(NoLines::Waits(_)) => by.prompt(section, turned, None),
             };
             crate::widgets::message(ui, by.tool().says(&prompt));
         });
@@ -4369,13 +4336,10 @@ impl ViewerBehavior<'_> {
                     pncad::document::LineMove::SlideY => ("x", "y"),
                     _ => ("y", "x"),
                 };
-                let turn = match by {
-                    By::Revolve => "turn",
-                    By::Screw => "climb",
-                };
                 let mut hover = format!(
-                    "{turn} about a line along {along} at {is} = {at}, clear of {profile}: its \
-                     slides and its spin are then rows to move it by"
+                    "{} about a line along {along} at {is} = {at}, clear of {profile}: its \
+                     slides and its spin are then rows to move it by",
+                    by.verb()
                 );
                 if tool.turned().is_none()
                     && let Ok(crate::axispick::Started::Screw(start)) = self.started(&tool, &axis)
@@ -4387,8 +4351,8 @@ impl ViewerBehavior<'_> {
             Err(why) => (None, why),
         };
         let blocked = placed.is_none().then_some(hover.as_str());
-        let twist = (by == By::Screw && !outline && tool.turned().is_none())
-            .then(|| self.twisted(tool.profile()));
+        let twist =
+            (by.goes_across() && !outline && tool.turned().is_none()).then(|| self.twisted(&tool));
         crate::widgets::row(ui, |ui| {
             let button = egui::Button::new(NEW_AXIS_LINE);
             if crate::widgets::gated_button(ui, button, blocked, Some(&hover))
@@ -4406,7 +4370,7 @@ impl ViewerBehavior<'_> {
                 if crate::widgets::gated_button(ui, button, waits, Some(&hover))
                     && let Ok(op) = twist
                 {
-                    self.push_labelled(SCREW_NOUN, op);
+                    self.push_labelled(by.noun(), op);
                 }
             }
             if ui.button(crate::widgets::CANCEL).clicked() {
@@ -4453,6 +4417,7 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
+        *self.pick_view = Some(PickView::opened(self.camera, self.pick_view.as_ref()));
         self.tools.open_axis(tool);
     }
 
@@ -4482,17 +4447,25 @@ impl ViewerBehavior<'_> {
             SketchAxis::X => (1, LineMove::SlideY),
             SketchAxis::Y => (0, LineMove::SlideX),
         };
-        let clear = match tool.by() {
-            crate::axispick::By::Revolve => RING_CLEAR,
-            crate::axispick::By::Screw => SPRING_CLEAR,
-        };
         let unit = self.notation.length;
-        let at = crate::sketch::section_extent(value)
-            .and_then(|[lo, hi]| {
-                let in_unit = |metres: f64| unit.def().quotient(metres);
-                new_axis_x(in_unit(lo[across]), in_unit(hi[across]), clear)
-            })
+        let extent = crate::sketch::section_extent(value)
+            .map(|[lo, hi]| [lo, hi].map(|end| unit.def().quotient(end[across])));
+        let name = nodes::name_of(self.session.committed_doc(), tool.profile());
+        if let Some([lo, hi]) = extent
+            && lo >= hi
+        {
+            return Err(format!(
+                "{name} is a straight line there, with no width to stand a line clear of it by"
+            ));
+        }
+        let at = extent
+            .and_then(|[lo, hi]| new_axis_x(lo, hi, tool.by().clearance()))
             .ok_or("the profile's extent is not a finite number in the working unit")?;
+        let mut place = [0.0, 0.0];
+        place[across] = unit.def().canonical_of_float(at);
+        (self.session)
+            .admits_at(tool, value, crate::axispick::Stance::along(axis, place))
+            .map_err(|why| why.said(&name))?;
         let built = || {
             let placed = Formula::written_length(WrittenLength::in_unit(at, unit))?;
             let said = self.session.committed_doc().unparse(&placed);
@@ -4508,21 +4481,29 @@ impl ViewerBehavior<'_> {
         built().map_err(|error: DimensionError| tool.by().tool().refuses(&error).to_string())
     }
 
-    /// **The twisted bar of `profile`** ([`TWIST_IN_PLACE`]): about its
+    /// **The twisted bar of `tool`'s profile** ([`TWIST_IN_PLACE`]): about its
     /// middle, at [`crate::climb::twist`]'s climb.
     ///
     /// # Errors
     ///
     /// Why there is none, for the button.
-    fn twisted(&self, profile: RecipeNodeId) -> Result<SessionOp, String> {
+    fn twisted(&self, tool: &crate::axispick::AxisTool) -> Result<SessionOp, String> {
+        let profile = tool.profile();
         let unit = self.notation.length;
         let value = self.line_value(profile)?;
         let none = || "the profile has no size to twist".to_owned();
         let [lo, hi] = crate::sketch::section_extent(value).ok_or_else(none)?;
+        let middle = |k: usize| pncad::geom::mid_param(lo[k], hi[k]);
+        let across = pncad::geom_core::Point2::new(middle(0), middle(1));
+        (self.session)
+            .admits_at(tool, value, crate::axispick::Stance::Across(across))
+            .map_err(|why| why.said(&nodes::name_of(self.session.committed_doc(), profile)))?;
         let built = || {
-            let middle =
-                |k: usize| crate::climb::number(pncad::geom::mid_param(lo[k], hi[k]), unit);
-            Ok(([middle(0)?, middle(1)?], crate::climb::twist(value, unit)?))
+            let written = |k: usize| crate::climb::number(middle(k), unit);
+            Ok((
+                [written(0)?, written(1)?],
+                crate::climb::twist(value, unit)?,
+            ))
         };
         let (at, start) = built()
             .map_err(|error: DimensionError| ToolKind::ScrewAxis.refuses(&error).to_string())?;
@@ -4535,8 +4516,9 @@ impl ViewerBehavior<'_> {
         })
     }
 
-    /// **What a click on `line` starts a new screw at**, in words; `None`
-    /// for a line that is refused, and where no screw is made.
+    /// **What a click on `line` starts a new screw at**, in words, or why
+    /// the climb that a screw there is keeps does not suit it; `None` for a
+    /// line that is refused, and where there is nothing to say of one.
     pub(crate) fn starts_at(
         &self,
         tool: &crate::axispick::AxisTool,
@@ -4545,17 +4527,24 @@ impl ViewerBehavior<'_> {
         let crate::axispick::ProfileLine::Axis(axis) = line.line else {
             return None;
         };
-        if tool.by() != crate::axispick::By::Screw
-            || tool.turned().is_some()
-            || line.refused.is_some()
-        {
+        if line.refused.is_some() {
             return None;
         }
         let doc = self.session.committed_doc();
-        let value = self.line_value(tool.profile()).ok()?;
-        let start = crate::climb::start((doc, tool.profile()), value, axis, self.notation.length)
-            .ok()??;
-        Some(start.said(doc))
+        match tool.by() {
+            crate::axispick::By::Revolve => None,
+            crate::axispick::By::Screw => {
+                let value = self.line_value(tool.profile()).ok()?;
+                let (section, unit) = ((doc, tool.profile()), self.notation.length);
+                let Some(screw) = tool.turned() else {
+                    let start = crate::climb::start(section, value, axis, unit).ok()??;
+                    return Some(start.said(doc));
+                };
+                let climb = crate::sketch::slot_number(doc, screw, pncad::document::SlotId::Climb)?;
+                let kept = (climb, self.session.tol().eps());
+                crate::climb::unsuited(section, value, axis, kept, unit)
+            }
+        }
     }
 
     /// **A click on `line` while the axis tool is open**: the revolve or
@@ -4614,13 +4603,12 @@ impl ViewerBehavior<'_> {
         let Some(mut tool) = self.tools.axis().cloned() else {
             return;
         };
-        let noun = match tool.by() {
-            crate::axispick::By::Revolve => REVOLVE_NOUN,
-            crate::axispick::By::Screw => SCREW_NOUN,
-        };
-        let started = self.started(&tool, &axis);
-        match tool.op(axis, slide, || started) {
+        let noun = tool.by().noun();
+        let (asked, about) = (tool.clone(), axis.clone());
+        match tool.op(axis, slide, || self.started(&asked, &about)) {
             Ok(op) => {
+                // What is made is looked at where it is seen whole.
+                *self.pick_view = None;
                 if let Some(held) = self.tools.axis_mut() {
                     *held = tool;
                 }
@@ -5986,6 +5974,7 @@ mod extrude_default_depth {
     use pncad::geom_core::Tol;
 
     use super::profile_extent;
+    use crate::axispick::By;
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
@@ -6102,15 +6091,18 @@ mod extrude_default_depth {
             (-0.05, -0.0373, -0.07),
             (120.0, 470.0, -300.0),
         ] {
-            let x = super::new_axis_x(lo, hi, super::RING_CLEAR).expect("a finite extent");
+            let x = super::new_axis_x(lo, hi, By::Revolve.clearance()).expect("a finite extent");
             assert_eq!(x, want, "{lo}..{hi}");
             assert!(x <= lo - (hi - lo), "{lo}..{hi}: {x} is a width clear");
             assert_eq!(format!("{x}"), format!("{want}"), "reads as typed");
         }
         // A spring's, further off: three widths from a wire of 1 at 0.
-        assert_eq!(super::new_axis_x(0.0, 1.0, super::SPRING_CLEAR), Some(-3.0));
         assert_eq!(
-            super::new_axis_x(0.0, f64::INFINITY, super::RING_CLEAR),
+            super::new_axis_x(0.0, 1.0, By::Screw.clearance()),
+            Some(-3.0)
+        );
+        assert_eq!(
+            super::new_axis_x(0.0, f64::INFINITY, By::Revolve.clearance()),
             None
         );
     }
@@ -6129,9 +6121,8 @@ mod creation_nouns {
     };
     use pncad::geom_core::Tol;
 
-    use super::{
-        DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, NewTube, PROFILE_NOUN, REVOLVE_NOUN, tube_op,
-    };
+    use super::{DATUM_NOUN, EXTRUDE_NOUN, INSTANCE_NOUN, NewTube, PROFILE_NOUN, tube_op};
+    use crate::axispick::By;
     use crate::session::{DocSession, SessionOp};
     use crate::test_support::{len, square_profile};
 
@@ -6164,7 +6155,7 @@ mod creation_nouns {
             ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         };
-        assert_eq!(minted_noun(&mut session, revolve), REVOLVE_NOUN);
+        assert_eq!(minted_noun(&mut session, revolve), By::Revolve.noun());
         let add_profile = SessionOp::AddProfile {
             loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         };

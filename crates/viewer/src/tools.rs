@@ -328,62 +328,64 @@ impl ToolKind {
             | Self::Draft
             | Self::Repick
             | Self::RevolveAxis
-            | Self::ProfileOnFace => committed_by(op) == Some(self),
-            // An axis is re-pointed by one op, whatever turns about it.
-            Self::ScrewAxis => committed_by(op) == Some(self) || repoints_an_axis(op),
+            | Self::ScrewAxis
+            | Self::ProfileOnFace => committed_by(op).contains(&self),
         }
     }
 }
 
-/// Whether `op` re-points the line that a node turns about.
-fn repoints_an_axis(op: &SessionOp) -> bool {
-    matches!(
-        op,
-        SessionOp::Repick {
-            slot: pncad::document::OperandSlot::AxisLine,
-            ..
-        }
-    )
-}
+/// The tools that pick the line a node turns about, one for each motion.
+const AXIS_TOOLS: &[ToolKind] = &{
+    let all = crate::axispick::By::ALL;
+    let mut tools = [all[0].tool(); crate::axispick::By::ALL.len()];
+    let mut at = 1;
+    while at < all.len() {
+        tools[at] = all[at].tool();
+        at += 1;
+    }
+    tools
+};
 
-/// **Which tool an operation is the committed edit of**, or `None` for
+/// **Which tools an operation is the committed edit of**, none for
 /// an operation no tool closes on. The placement editor closes on none:
 /// its [`SessionOp::Place`] opens it on the placement made, and each
 /// [`SessionOp::SetBundle`] is one live change ([`Tools::answered`]).
 /// `AddMate` is nobody's: it is the API spelling of a mate added to a
 /// bundle.
-fn committed_by(op: &SessionOp) -> Option<ToolKind> {
+fn committed_by(op: &SessionOp) -> &'static [ToolKind] {
     match op {
-        SessionOp::AddBoolean { .. } => Some(ToolKind::Boolean),
-        SessionOp::AddSplit { .. } => Some(ToolKind::Split),
-        SessionOp::AddMirror { .. } => Some(ToolKind::Mirror),
+        SessionOp::AddBoolean { .. } => &[ToolKind::Boolean],
+        SessionOp::AddSplit { .. } => &[ToolKind::Split],
+        SessionOp::AddMirror { .. } => &[ToolKind::Mirror],
         // Each member is the refused commit's creation, written per member.
         SessionOp::EachMember(each) => committed_by(&each.op()),
         SessionOp::AddAssertion { .. }
         | SessionOp::AssertSolids { .. }
-        | SessionOp::AssertMould { .. } => Some(ToolKind::Assertion),
-        SessionOp::AddLoft { .. } | SessionOp::SetLoftMatch { .. } => Some(ToolKind::Loft),
-        SessionOp::AddSweep { .. } => Some(ToolKind::Sweep),
-        SessionOp::AddShell { .. } => Some(ToolKind::Shell),
-        SessionOp::AddDraft { .. } => Some(ToolKind::Draft),
+        | SessionOp::AssertMould { .. } => &[ToolKind::Assertion],
+        SessionOp::AddLoft { .. } | SessionOp::SetLoftMatch { .. } => &[ToolKind::Loft],
+        SessionOp::AddSweep { .. } => &[ToolKind::Sweep],
+        SessionOp::AddShell { .. } => &[ToolKind::Shell],
+        SessionOp::AddDraft { .. } => &[ToolKind::Draft],
         // Two ops, one tool: the output choice picks the door, and
         // either one landing is this tool's edit committed. The blend
         // tool's kind choice does the same.
-        SessionOp::AddPattern { .. } | SessionOp::AddFusedPattern { .. } => Some(ToolKind::Pattern),
-        SessionOp::AddFillet { .. } | SessionOp::AddChamfer { .. } => Some(ToolKind::Blend),
+        SessionOp::AddPattern { .. } | SessionOp::AddFusedPattern { .. } => &[ToolKind::Pattern],
+        SessionOp::AddFillet { .. } | SessionOp::AddChamfer { .. } => &[ToolKind::Blend],
         // ONE op for both selectors: the two doors mint the same op with
         // different payloads, so a landed `AddPart` is this tool's edit
         // whichever selector authored it.
-        SessionOp::AddPart { .. } => Some(ToolKind::Part),
-        // A revolve's axis is a line of its profile, picked by the tool
-        // that picks it for a new one.
-        SessionOp::AddRevolve { .. } => Some(ToolKind::RevolveAxis),
-        SessionOp::AddScrew { .. } => Some(ToolKind::ScrewAxis),
-        op if repoints_an_axis(op) => Some(ToolKind::RevolveAxis),
-        SessionOp::Repick { .. } => Some(ToolKind::Repick),
+        SessionOp::AddPart { .. } => &[ToolKind::Part],
+        SessionOp::AddRevolve { .. } => &[ToolKind::RevolveAxis],
+        SessionOp::AddScrew { .. } => &[ToolKind::ScrewAxis],
+        // An axis is re-pointed by one op, whatever turns about it.
+        SessionOp::Repick {
+            slot: pncad::document::OperandSlot::AxisLine,
+            ..
+        } => AXIS_TOOLS,
+        SessionOp::Repick { .. } => &[ToolKind::Repick],
         // What it is drawn on picks the op, a face or a datum.
         SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. } => {
-            Some(ToolKind::ProfileOnFace)
+            &[ToolKind::ProfileOnFace]
         }
         // A labelled creation is its creation's commit, labelled.
         SessionOp::CreateLabelled { creation, .. } => committed_by(creation.op()),
@@ -459,7 +461,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         // A finding's offer, drawn beside the finding, not a tool's edit.
-        | SessionOp::AssertQuieting { .. } => None,
+        | SessionOp::AssertQuieting { .. } => &[],
     }
 }
 

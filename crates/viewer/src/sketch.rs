@@ -3072,7 +3072,11 @@ fn turned_axis(
     // The axis and the drawing both stand in the profile's space, the
     // drawing on the frame the profile is drawn on ([`drawn_plane`]).
     let (foot, dir) = (line.foot(), line.dir().get());
-    let Some([tail, head]) = beside(&drawn, foot, dir, high) else {
+    // A screw stands from its axis' own origin, which is where it was slid
+    // to, and not from the line's foot.
+    let origin =
+        axis_origin(doc, evaluation, turned, profile).map_or(foot, |at| drawn.plane.to_world(at));
+    let Some([tail, head]) = beside(&drawn, origin, dir, high) else {
         return Vec::new();
     };
     let normal = drawn.plane.normal().get();
@@ -3106,6 +3110,34 @@ fn turned_axis(
             })
         })
         .collect()
+}
+
+/// **Where the axis of `turned` has its origin**, in the plane of its
+/// section `profile`: where it was slid to, where the piece that it is along
+/// starts, or the point that a twisted bar turns about. `None` where a
+/// number of it has no one value.
+fn axis_origin(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    turned: RecipeNodeId,
+    profile: RecipeNodeId,
+) -> Option<Point2<f64>> {
+    use pncad::document::{LineMove, Pose2Def};
+    let at = |x, y| {
+        let [x, y] = [x, y].map(|slot| slot_number(doc, turned, slot));
+        Some(Point2::new(x?, y?))
+    };
+    match doc.node(turned).and_then(|node| doc.axis_line(node)) {
+        None => at(SlotId::AcrossX, SlotId::AcrossY),
+        Some((_, Pose2Def::Moved { .. })) => at(
+            SlotId::AxisLine(LineMove::SlideX),
+            SlotId::AxisLine(LineMove::SlideY),
+        ),
+        Some((_, Pose2Def::Along { piece })) => match &evaluation.value(profile)?.payload {
+            ValuePayload::Profile(value) => value.line_along(piece).map(|(origin, _)| origin),
+            _ => None,
+        },
+    }
 }
 
 /// **The stretch of the line through `foot` along the unit `dir` that is

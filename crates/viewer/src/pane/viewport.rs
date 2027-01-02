@@ -2862,6 +2862,11 @@ impl ViewerBehavior<'_> {
         // fit is taken here and nowhere else: this is the only place
         // with a real aspect to fit against.
         let (profiles, datums) = self.committed_lane();
+        if self.tools.axis().is_none()
+            && let Some(view) = self.pick_view.take()
+        {
+            view.give_back(self.camera);
+        }
         let framed = frame_camera(CameraFrame {
             camera: self.camera,
             scene: self.scene.positions(),
@@ -2883,6 +2888,9 @@ impl ViewerBehavior<'_> {
             }
         }
         *self.camera = framed.start;
+        if let Some(view) = self.pick_view.as_mut() {
+            view.stood(self.camera);
+        }
         // ONE fold, the same one `map_stream` gives the tests.
         //
         // Landed only when the fold is a camera event — it applied a

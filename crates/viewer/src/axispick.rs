@@ -131,7 +131,8 @@ pub(crate) fn piece_in(
     Some((id, said))
 }
 
-/// **Why a profile or an outline cannot turn about one of its lines.**
+/// **Why a profile or an outline cannot turn about one of its lines**, or
+/// about any.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NoTurn {
     /// The piece is an arc.
@@ -152,8 +153,13 @@ pub enum NoTurn {
     Flat,
     /// The outline ends nearer to the line than it started, or further.
     Leans,
+    /// The section is none that a screw is built of, whatever the line, as
+    /// the kernel says it.
+    Section(String),
     /// Any other refusal of a screw's, as the kernel says it.
     Screw(String),
+    /// The value is no section of what was asked.
+    NoSection,
 }
 
 impl From<RevolveError> for NoTurn {
@@ -175,6 +181,10 @@ impl From<ScrewSweepError> for NoTurn {
             // The climb asked about is the outline's own rise along the line.
             ScrewSweepError::NoClimb => Self::Flat,
             ScrewSweepError::OutlineOpen => Self::Leans,
+            section @ (ScrewSweepError::EmptyProfile
+            | ScrewSweepError::SeveralRegions { .. }
+            | ScrewSweepError::EllipseUnbuilt { .. }
+            | ScrewSweepError::DegenerateArc { .. }) => Self::Section(crate::shown(&section)),
             other => Self::Screw(crate::shown(&other)),
         }
     }
@@ -182,7 +192,7 @@ impl From<ScrewSweepError> for NoTurn {
 
 impl NoTurn {
     /// The reason, of a line of the profile named `profile`.
-    fn said(&self, profile: &str) -> String {
+    pub(crate) fn said(&self, profile: &str) -> String {
         match self {
             Self::Arc => "it is an arc, and an axis is a straight line".to_owned(),
             Self::Crosses => format!("{profile} is on both sides of it"),
@@ -201,7 +211,8 @@ impl NoTurn {
                 "{profile} ends nearer to it or further from it than it starts, so one turn \
                  would not close onto the next"
             ),
-            Self::Screw(refused) => refused.clone(),
+            Self::Section(refused) | Self::Screw(refused) => refused.clone(),
+            Self::NoSection => format!("{profile} is no section to turn about it"),
         }
     }
 }
@@ -236,19 +247,149 @@ impl Candidate {
     }
 }
 
-/// **What is made about the line picked.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum By {
-    /// A revolve.
-    Revolve,
-    /// A sweep along a screw.
-    Screw,
+crate::vocab::vocabulary! {
+    /// **What is made about the line picked.** What is said and done
+    /// otherwise for the one than for the other is asked of this, by a match
+    /// that a third would not pass.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum By {
+        /// A revolve.
+        Revolve,
+        /// A sweep along a screw.
+        Screw,
+    }
+
+    /// Both.
+    pub const ALL;
 }
 
 impl By {
+    /// The noun of the node made, which its proposed label counts by.
+    #[must_use]
+    pub fn noun(self) -> &'static str {
+        match self {
+            Self::Revolve => "Revolve",
+            Self::Screw => "Screw",
+        }
+    }
+
+    /// What the section does about the line.
+    #[must_use]
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Revolve => "turn",
+            Self::Screw => "climb",
+        }
+    }
+
+    /// How many of a section's widths a new line of its own is clear of it:
+    /// a revolve's ring by one, and a spring's wire by more, since a screw
+    /// as near its axis as its wire is thick is steep there.
+    #[must_use]
+    pub fn clearance(self) -> f64 {
+        match self {
+            Self::Revolve => 1.0,
+            Self::Screw => 3.0,
+        }
+    }
+
+    /// The number that says which way round it goes by its sign.
+    #[must_use]
+    pub fn sense_slot(self) -> SlotId {
+        match self {
+            Self::Revolve => SlotId::RevolveAngle,
+            Self::Screw => SlotId::Climb,
+        }
+    }
+
+    /// What the button that negates [`Self::sense_slot`] does.
+    #[must_use]
+    pub fn flip_hover(self) -> &'static str {
+        match self {
+            Self::Revolve => "turn the other way about the same line: the angle is negated",
+            Self::Screw => {
+                "make it of the other hand: the climb is negated, and a climb above zero is a \
+                 right-handed screw"
+            }
+        }
+    }
+
+    /// **Whether a closed profile can also be made one in place**, about a
+    /// line square to it.
+    #[must_use]
+    pub fn goes_across(self) -> bool {
+        match self {
+            Self::Revolve => false,
+            Self::Screw => true,
+        }
+    }
+
+    /// **The prompt for `section` with none of its `lines` on offer**;
+    /// `outline` says that it is open. A section that no line would do for
+    /// says that alone.
+    fn none_of(self, section: &str, outline: bool, lines: &[Candidate]) -> String {
+        if let Some(NoTurn::Section(why)) = lines.last().and_then(|line| line.refused.as_ref()) {
+            return format!("{section} is no section for a screw about any line: {why}");
+        }
+        match self {
+            Self::Revolve => format!(
+                "{section} can turn about none of its lines, and a line's hover says why: turn it \
+                 about a new line, or draw it to one side of its x or y axis"
+            ),
+            Self::Screw if outline => format!(
+                "{section} can climb about neither of its axes, and a line's hover says why: a \
+                 rod's outline is one turn of it, and ends straight up its axis from where it \
+                 starts, clear of the axis"
+            ),
+            Self::Screw => format!(
+                "{section} can climb about none of its lines, and a line's hover says why: climb \
+                 about a new line, or draw it clear of its x or y axis"
+            ),
+        }
+    }
+
+    /// **The prompt of an open pick**: what to click, or that none of
+    /// `section`'s `lines` will do. `lines` is `None` while they are still to
+    /// be read. `turned` is the node re-pointed, or `section` for a new one.
+    #[must_use]
+    pub fn prompt(
+        self,
+        (section, outline): (&str, bool),
+        turned: Option<&str>,
+        lines: Option<&[Candidate]>,
+    ) -> String {
+        if let Some(lines) = lines.filter(|lines| lines.iter().all(|line| line.refused.is_some())) {
+            return self.none_of(section, outline, lines);
+        }
+        let it = turned.unwrap_or(section);
+        match self {
+            Self::Revolve => {
+                let whose = turned.map_or("it", |_| section);
+                format!(
+                    "click the line {it} turns about: a straight side of {whose}, or its x or y \
+                     axis"
+                )
+            }
+            Self::Screw => {
+                let offered = |from_last: usize| {
+                    lines.is_none_or(|lines| {
+                        (lines.iter().rev().nth(from_last))
+                            .is_some_and(|line| line.refused.is_none())
+                    })
+                };
+                let axes = match (offered(1), offered(0)) {
+                    (true, false) => "x",
+                    (false, true) => "y",
+                    _ => "x or y",
+                };
+                format!("click the line {it} climbs about: the {axes} axis of {section}")
+            }
+        }
+    }
+
     /// The tool it is picked by.
     #[must_use]
-    pub fn tool(self) -> ToolKind {
+    pub const fn tool(self) -> ToolKind {
         match self {
             Self::Revolve => ToolKind::RevolveAxis,
             Self::Screw => ToolKind::ScrewAxis,
@@ -323,9 +464,71 @@ thread_local! {
     pub(crate) static COMPARED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// Why the kernel would turn a section about no such axis, `None` for one
-/// that it takes.
-type Refuses<'a> = Box<dyn Fn(RevolveAxis<f64>) -> Option<NoTurn> + 'a>;
+/// **Where a section stands to what it turns about.**
+#[derive(Clone, Copy, Debug)]
+pub enum Stance {
+    /// About a line of its own plane.
+    Line(RevolveAxis<f64>),
+    /// About the line square to its plane at this point.
+    Across(Point2<f64>),
+}
+
+impl Stance {
+    /// About the line along `axis` through `at`.
+    #[must_use]
+    pub fn along(axis: SketchAxis, at: [f64; 2]) -> Self {
+        Self::Line(RevolveAxis {
+            origin: Point2::from_array(at),
+            dir: match axis {
+                SketchAxis::X => Vec2::new(1.0, 0.0),
+                SketchAxis::Y => Vec2::new(0.0, 1.0),
+            },
+        })
+    }
+}
+
+/// **Whether the kernel would turn the section whose value is `value` by
+/// `turn` at `stance`**: the one question, asked for every line on offer,
+/// for a new line and for a bar that twists. It builds nothing.
+///
+/// # Errors
+///
+/// Why it would not.
+pub fn admits(value: &NodeValue<f64>, stance: Stance, turn: Turn, tol: Tol) -> Result<(), NoTurn> {
+    let (section, climb) = match (&value.payload, turn.revolution(tol), stance) {
+        (ValuePayload::Profile(value), Some(turn), Stance::Line(axis)) => {
+            return Ok(pncad::sweep::revolve_admits(
+                &value.validated,
+                axis,
+                turn,
+                tol,
+            )?);
+        }
+        // A profile is asked of no climb.
+        (ValuePayload::Profile(value), None, stance) => {
+            let profile = &value.validated;
+            let section = match stance {
+                Stance::Line(axis) => ScrewSection::Beside { profile, axis },
+                Stance::Across(at) => ScrewSection::Across { profile, at },
+            };
+            (section, 1.0)
+        }
+        (ValuePayload::Path(value), None, Stance::Line(axis)) => {
+            let outline = &value.chain;
+            let section = ScrewSection::Around {
+                outline,
+                plane: pncad::profile::SketchPlane::xy(),
+                axis,
+            };
+            (
+                section,
+                (outline.end() - outline.start()).dot(axis.dir).abs(),
+            )
+        }
+        _ => return Err(NoTurn::NoSection),
+    };
+    Ok(pncad::sweep::screw_admits(&section, climb, tol)?)
+}
 
 /// **The lines of a profile or an outline whose value is `value`**: each
 /// piece in the value's canonical order, loop by loop, then the x and the
@@ -339,73 +542,38 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
         line: ProfileLine::Along(piece),
         refused,
     };
-    let (mut out, refusal): (Vec<Candidate>, Refuses<'_>) =
-        match (&value.payload, turn.revolution(tol)) {
-            (ValuePayload::Profile(value), turn) => {
-                let refusal = move |axis| match turn {
-                    Some(turn) => pncad::sweep::revolve_admits(&value.validated, axis, turn, tol)
-                        .err()
-                        .map(NoTurn::from),
-                    None => {
-                        let profile = &value.validated;
-                        // A profile beside the axis is asked of no climb.
-                        pncad::sweep::screw_admits(
-                            &ScrewSection::Beside { profile, axis },
-                            1.0,
-                            tol,
-                        )
-                        .err()
-                        .map(NoTurn::from)
-                    }
-                };
-                let mut out = Vec::new();
-                for (l, lp) in value.validated.loops().enumerate() {
-                    for k in 0..lp.segments().len() {
-                        let piece = value.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
-                        let refused = match (turn, value.line_along(&piece)) {
-                            (None, _) => Some(NoTurn::Own),
-                            (Some(_), None) => Some(NoTurn::Arc),
-                            (Some(_), Some((origin, dir))) => refusal(RevolveAxis {
-                                origin,
-                                dir: dir.get(),
-                            }),
-                        };
-                        out.push(along(piece, refused));
-                    }
-                }
-                (out, Box::new(refusal))
-            }
-            (ValuePayload::Path(value), None) => {
-                let out = (0..value.chain.legs().count())
-                    .map(|k| {
-                        let piece = value.pieces.edge(0, k).and_then(|edge| edge.drawn())?;
-                        Some(along(piece, Some(NoTurn::Own)))
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                let outline = &value.chain;
-                let refusal = move |axis: RevolveAxis<f64>| {
-                    let section = ScrewSection::Around {
-                        outline,
-                        plane: pncad::profile::SketchPlane::xy(),
-                        axis,
+    let refusal = |stance| admits(value, stance, turn, tol).err();
+    let climbs = turn.revolution(tol).is_none();
+    let mut out = Vec::new();
+    match &value.payload {
+        ValuePayload::Profile(profile) => {
+            for (l, lp) in profile.validated.loops().enumerate() {
+                for k in 0..lp.segments().len() {
+                    let piece = profile.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
+                    let refused = match profile.line_along(&piece) {
+                        _ if climbs => Some(NoTurn::Own),
+                        None => Some(NoTurn::Arc),
+                        Some((origin, dir)) => refusal(Stance::Line(RevolveAxis {
+                            origin,
+                            dir: dir.get(),
+                        })),
                     };
-                    let climb = (outline.end() - outline.start()).dot(axis.dir);
-                    pncad::sweep::screw_admits(&section, climb.abs(), tol)
-                        .err()
-                        .map(NoTurn::from)
-                };
-                (out, Box::new(refusal))
+                    out.push(along(piece, refused));
+                }
             }
-            _ => return None,
-        };
-    for (axis, dir) in [
-        (SketchAxis::X, Vec2::new(1.0, 0.0)),
-        (SketchAxis::Y, Vec2::new(0.0, 1.0)),
-    ] {
-        let origin = Point2::new(0.0, 0.0);
+        }
+        ValuePayload::Path(path) if climbs => {
+            for k in 0..path.chain.legs().count() {
+                let piece = path.pieces.edge(0, k).and_then(|edge| edge.drawn())?;
+                out.push(along(piece, Some(NoTurn::Own)));
+            }
+        }
+        _ => return None,
+    }
+    for axis in [SketchAxis::X, SketchAxis::Y] {
         out.push(Candidate {
             line: ProfileLine::Axis(axis),
-            refused: refusal(RevolveAxis { origin, dir }),
+            refused: refusal(Stance::along(axis, [0.0, 0.0])),
         });
     }
     Some(out)
@@ -470,7 +638,7 @@ pub fn under(
 /// **What the picked line is for.**
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AxisTarget {
-    /// A new revolve or screw of the profile.
+    /// A new revolve or screw of the section.
     New,
     /// The revolve or screw re-pointed.
     Of(SpokenNode),
@@ -486,8 +654,8 @@ pub enum Started {
     Screw(crate::climb::Start),
 }
 
-/// **The axis tool**: the pick of the line a profile turns or climbs
-/// about, for a new revolve or screw or for one there is. The click
+/// **The axis tool**: the pick of the line that a section, a profile or an
+/// open outline, turns or climbs about, for a new revolve or screw or for one there is. The click
 /// commits, so it holds nothing a person picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AxisTool {
@@ -520,7 +688,7 @@ impl AxisTool {
     }
 
     /// The tool that re-points the axis of `turned`, a revolve or a screw;
-    /// `None` for a node with no such line, or of no profile `doc` holds.
+    /// `None` for a node with no such line, or of no section `doc` holds.
     #[must_use]
     pub fn of(doc: &Doc<ProfileProgram>, turned: RecipeNodeId) -> Option<Self> {
         let node = doc.node(turned)?;
@@ -535,7 +703,7 @@ impl AxisTool {
         })
     }
 
-    /// The profile whose lines are on offer.
+    /// The profile or the outline whose lines are on offer.
     #[must_use]
     pub fn profile(&self) -> RecipeNodeId {
         self.profile.id()
@@ -565,7 +733,7 @@ impl AxisTool {
 
     /// **The op that a pick of `axis` commits**: the axis of the node there
     /// is, or the new one that starts at `started`. `slide` is the slide of
-    /// a line that is none of the profile's, which is the next to type
+    /// a line that is none of the section's, which is the next to type
     /// ([`Self::typed_next`]).
     ///
     /// # Errors

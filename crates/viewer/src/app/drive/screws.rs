@@ -263,7 +263,8 @@ fn an_outline_clicked_to_its_axis_is_a_rod() {
     click(&mut driver, "Screw…");
     assert_eq!(
         hovering(&mut driver, 0.0, 0.9e-3),
-        "the y axis of Path: 10 mm long, 1 mm a turn"
+        "the y axis of Path: 10 mm long, 1 mm a turn, a number that will not follow the outline; an \
+         outline that meets itself or its next turn fails once it is made"
     );
     press(&mut driver, 0.0, 0.9e-3);
     assert_eq!(refused(&driver), None, "{}", driver.dump());
@@ -443,4 +444,250 @@ fn a_screws_axis_is_picked_again_and_drawn() {
         panic!("the same spring")
     };
     assert_eq!(refused(&driver), None);
+}
+
+/// A profile of `loops`, each a circle or an ellipse at `(x, y)`.
+fn rounds(at: &[[f64; 2]], squashed: bool) -> SessionOp {
+    let round = |&[x, y]: &[f64; 2]| {
+        let centre = Point2::new(x, y);
+        let step = if squashed {
+            Step::Ellipse {
+                centre,
+                along: pncad::geom_core::Vec2::new(1.0, 0.0),
+                a: 1e-3,
+                b: 0.5e-3,
+            }
+        } else {
+            Step::Circle {
+                centre,
+                radius: 1e-3,
+            }
+        };
+        loop_of(&[step]).into()
+    };
+    SessionOp::AddProfile {
+        loops: at.iter().map(round).collect(),
+    }
+}
+
+/// An open outline through `points`, in millimetres.
+fn outline(points: &[[f64; 2]]) -> SessionOp {
+    let steps: Vec<_> = (points.iter().enumerate())
+        .map(|(k, &[x, y])| match k {
+            0 => start(x * 1e-3, y * 1e-3),
+            _ => to(x * 1e-3, y * 1e-3),
+        })
+        .collect();
+    SessionOp::AddPath {
+        chain: loop_of(&steps),
+    }
+}
+
+/// What a pointer resting on the button `label` is told, which takes no
+/// press.
+fn greyed(driver: &mut Driver, label: &str) {
+    let at = driver.find(label, 0).expect("drawn");
+    assert!(driver.disabled_at(at), "{label}\n{}", driver.dump());
+    driver.rest_at(at);
+}
+
+/// **A section that no screw is built of is told so once**, by the prompt
+/// and by both buttons, and never to be drawn clear of its axis: two
+/// regions, and an ellipse.
+#[test]
+fn a_section_that_no_screw_is_built_of_is_told_so() {
+    let two = rounds(&[[5e-3, 5e-3], [9e-3, 5e-3]], false);
+    let ellipse = rounds(&[[5e-3, 5e-3]], true);
+    for (op, why) in [(two, "2 separate regions"), (ellipse, "an ellipse")] {
+        let mut driver = started_on(Vec::new(), vec![op]);
+        click(&mut driver, "Screw…");
+        let prompt = "Profile is no section for a screw about any line: ";
+        assert!(says(&driver, prompt), "{}", driver.dump());
+        assert!(!says(&driver, "draw it clear of"), "{}", driver.dump());
+        let told = |driver: &Driver| {
+            (driver.screen().iter())
+                .filter(|run| run.visible().is_some() && run.text.contains(why))
+                .count()
+        };
+        assert_eq!(told(&driver), 1, "{}", driver.dump());
+        for button in ["New axis line", "Twist in place"] {
+            greyed(&mut driver, button);
+            assert_eq!(told(&driver), 2, "{button}\n{}", driver.dump());
+        }
+    }
+}
+
+/// **A new line is offered an outline that one would do for**, along the
+/// axis that it rises by, and another is told why not: it leans, or it is
+/// straight.
+#[test]
+fn a_new_line_is_asked_of_an_outline_before_it_is_offered() {
+    for (points, why) in [
+        (
+            vec![[3.0, 0.0], [2.5, 0.5], [2.9, 1.0]],
+            "Path ends nearer to it or further from it than it starts",
+        ),
+        (
+            vec![[3.0, 0.0], [3.0, 1.0]],
+            "with no width to stand a line",
+        ),
+    ] {
+        let mut driver = started_on(Vec::new(), vec![outline(&points)]);
+        click(&mut driver, "Screw…");
+        greyed(&mut driver, "New axis line");
+        assert!(says(&driver, why), "{}", driver.dump());
+    }
+    let along_x = outline(&[[0.0, 3.0], [0.5, 2.5], [1.0, 3.0]]);
+    let mut driver = started_on(Vec::new(), vec![along_x]);
+    click(&mut driver, "Screw…");
+    click(&mut driver, "New axis line");
+    assert_eq!(refused(&driver), None, "{}", driver.dump());
+    let slid = |axis| written(&driver, SlotId::AxisLine(axis));
+    assert_eq!(slid(LineMove::SlideX), "0 mm");
+    assert_eq!(slid(LineMove::SlideY), "1 mm");
+}
+
+/// **A pick that makes nothing gives the view back**, a revolve's as a
+/// screw's, by Cancel and by Escape; a view that was moved meanwhile, and
+/// the view of what was made, stay.
+#[test]
+fn a_pick_that_makes_nothing_gives_the_view_back() {
+    for (door, escape) in [("Screw…", false), ("Screw…", true), ("Revolve…", true)] {
+        let leave = |driver: &mut Driver| {
+            if escape {
+                let none = egui::Modifiers::NONE;
+                driver.key(egui::Key::Escape, none).expect("pressed");
+                driver.settle().expect("settles");
+            } else {
+                click(driver, "Cancel");
+            }
+            assert!(driver.app.tools.axis().is_none());
+        };
+        let mut driver = wire(50e-3);
+        let was = *driver.camera();
+        click(&mut driver, door);
+        assert_ne!(*driver.camera(), was, "{door} draws the view back");
+        leave(&mut driver);
+        assert_eq!(*driver.camera(), was, "{door}, {escape}");
+
+        click(&mut driver, door);
+        let at = driver
+            .at_point(Point3::new(0.0, 0.0, 0.0))
+            .expect("in view");
+        driver.scroll(at, egui::vec2(0.0, 40.0)).expect("scrolled");
+        driver.settle().expect("settles");
+        let moved = *driver.camera();
+        leave(&mut driver);
+        assert_eq!(*driver.camera(), moved, "{door}, moved by the person");
+    }
+    let mut driver = wire(50e-3);
+    click(&mut driver, "Screw…");
+    let drawn = *driver.camera();
+    press(&mut driver, 0.0, 0.5e-3);
+    assert_eq!(refused(&driver), None, "{}", driver.dump());
+    assert_eq!(*driver.camera(), drawn);
+}
+
+/// The one axis drawn while `node` is selected, its two ends.
+fn axis_ends(driver: &Driver, node: RecipeNodeId) -> [Point3<f64>; 2] {
+    let (doc, run) = driver.session().landed_pair().expect("landed");
+    let display = driver.session().display_view();
+    let axes = crate::sketch::turned_axes(doc, run, node, &display, 1e-5, Tol::witness());
+    let [axis] = axes.as_slice() else {
+        panic!("one axis: {axes:?}")
+    };
+    axis.ends
+}
+
+/// **A screw's axis is drawn from where it was slid to**, past both ends of
+/// the body, either way along itself, and a bar's from the plane that its
+/// section is drawn on, raised as that is.
+#[test]
+fn a_screws_axis_is_drawn_where_the_screw_stands() {
+    let mut driver = wire(4.5e-3);
+    click(&mut driver, "Screw…");
+    press(&mut driver, 0.0, 0.9e-3);
+    for slide in ["30 mm", "-30 mm"] {
+        let node = screw(&driver);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::AxisLine(LineMove::SlideY),
+            text: slide.to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        let [tail, head] = axis_ends(&driver, node);
+        let [lo, hi] = extent(&driver);
+        assert!((hi[1] - lo[1] - 6e-3).abs() < 1e-4, "{lo:?} {hi:?}");
+        assert!(
+            tail.y < lo[1] && hi[1] < head.y,
+            "{slide}: {tail:?} {head:?}"
+        );
+    }
+
+    use pncad::document::{Coord, DrawnOn, Operand, Placed, TargetAxis, VarId};
+    let doc = started_on(Vec::new(), Vec::new()).session().doc().clone();
+    let raised = Formula::literal(30e-3, pncad::document::Dimension::Length).expect("finite");
+    let moves = vec![(Coord::slide(TargetAxis::Z), raised)];
+    let placed = Placed::of(&doc, Vec::new(), moves).bundle();
+    let insert = crate::test_support::inserted;
+    let datum = Node::datum(Operand::Var(VarId::WORLD), placed);
+    let (doc, datum) = insert(&doc, datum, Tol::witness());
+    let steps = [
+        start(4e-3, 0.0),
+        to(5e-3, 0.0),
+        to(5e-3, 1e-3),
+        Step::LineTo(Target::Start),
+    ];
+    let section = ProfileProgram {
+        loops: vec![loop_of(&steps).into()],
+        ids: Vec::new(),
+        on: Some(DrawnOn {
+            frame: Operand::output(datum, 0),
+            faces: Vec::new(),
+        }),
+    };
+    let (doc, section) = insert(&doc, Node::Profile(section), Tol::witness());
+    let mut session = session(doc);
+    let length = |mm: f64| crate::climb::number(mm * 1e-3, pncad::quantity::MM).expect("finite");
+    let made = session.perform(SessionOp::AddScrew {
+        section,
+        about: crate::session::ScrewAbout::Across([length(4.5), length(0.5)]),
+        climb: length(5.0),
+        extent: ScrewExtent::Length(length(5.0)),
+    });
+    assert!(made.refusal.is_none(), "{:?}", made.refusal);
+    session.pump();
+    let mut driver = started_on(Vec::new(), Vec::new());
+    driver.app.session = session;
+    driver.settle().expect("settles");
+    let bar = made.made.expect("the bar");
+    let [tail, head] = axis_ends(&driver, bar);
+    assert!(tail.z > 25e-3 && tail.z < 30e-3, "{tail:?}");
+    assert!(head.z > 35e-3 && head.z < 40e-3, "{head:?}");
+}
+
+/// **A line that the climb kept would not suit says so before the click**:
+/// a wire taller along the one axis than its screw climbs about the other,
+/// and an outline that rises otherwise along it.
+#[test]
+fn a_re_pick_says_that_the_climb_kept_is_too_short() {
+    let steps = [
+        start(5e-3, 5e-3),
+        to(13e-3, 5e-3),
+        to(13e-3, 6e-3),
+        to(5e-3, 6e-3),
+        Step::LineTo(Target::Start),
+    ];
+    let loops = vec![loop_of(&steps).into()];
+    let mut driver = started_on(Vec::new(), vec![SessionOp::AddProfile { loops }]);
+    click(&mut driver, "Screw…");
+    press(&mut driver, 0.0, 5.5e-3);
+    assert_eq!(written(&driver, SlotId::Climb), "2 mm");
+    click(&mut driver, "Re-pick…");
+    assert_eq!(hovering(&mut driver, 0.0, 5.5e-3), "the y axis of Profile");
+    assert_eq!(
+        hovering(&mut driver, 9e-3, 0.0),
+        "the x axis of Profile: its climb of 2 mm is too short for it, since Profile is 8 mm \
+         along it, and turns that meet are refused: give it a longer climb first"
+    );
 }

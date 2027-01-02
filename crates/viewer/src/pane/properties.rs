@@ -813,33 +813,28 @@ impl ViewerBehavior<'_> {
         let said = crate::axispick::axis_said(doc, node)?;
         let (by, _) = doc.node(node).and_then(crate::axispick::turned_by)?;
         let tool = crate::axispick::AxisTool::of(doc, node);
-        let (pick_hover, flip_hover, slot) = match by {
-            crate::axispick::By::Revolve => (
-                "click the line it turns about in the picture",
-                "turn the other way about the same line: the angle is negated",
-                SlotId::RevolveAngle,
-            ),
-            crate::axispick::By::Screw => (
-                "click the line it climbs about in the picture",
-                "make it of the other hand: the climb is negated, and a climb above zero is a \
-                 right-handed screw",
-                SlotId::Climb,
-            ),
-        };
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
             if tool.is_some() {
                 pick = (ui.small_button(PICK_AXIS))
-                    .on_hover_text(pick_hover)
+                    .on_hover_text(format!(
+                        "click the line it {}s about in the picture",
+                        by.verb()
+                    ))
                     .clicked();
             }
-            flip = (ui.small_button(FLIP)).on_hover_text(flip_hover).clicked();
+            flip = (ui.small_button(FLIP))
+                .on_hover_text(by.flip_hover())
+                .clicked();
         });
         if pick && let Some(tool) = tool {
             self.open_axis_pick(tool);
         }
-        flip.then_some(SessionOp::NegateSlot { node, slot })
+        flip.then_some(SessionOp::NegateSlot {
+            node,
+            slot: by.sense_slot(),
+        })
     }
 
     /// **A draft's lean, as a row above its angle**: **Flip** leans the

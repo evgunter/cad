@@ -344,8 +344,8 @@ screw on the click. What the click makes follows the section:
   along the line, and the climb is written from those two as they are
   written. So a rod whose outline ends at a thread's pitch follows that
   pitch. An outline that ends by a length or an angle writes no such
-  place, and then the climb is a number and the hover says that it will
-  not follow. It starts at ten climbs long, and the keyboard is in the
+  place. Then, and where both ends are numbers, the climb is a number and
+  the hover says that it will not follow. It starts at ten climbs long, and the keyboard is in the
   length.
 - **Twist in place**, a button of the panel, twists a profile about the
   middle of its own plane, square to it. It starts at one turn over five
@@ -355,14 +355,29 @@ The hover over a line says those numbers before the click, or why the
 line is no axis: it is a side of the section, the section touches or
 crosses it, or an outline does not close onto its next turn along it.
 That verdict is the kernel's, asked without building
-(`sweep::screw_admits`). Turns that meet are the built screw's own
-failure, since the climb is a row to change. **New axis line** stands
-three widths clear. Where a line on offer is outside the view as the pick
-opens, the view is drawn back to hold it.
+(`sweep::screw_admits`), and it is asked in one place
+(`axispick::admits`) for each line, for **New axis line**, which stands
+three widths clear, and for **Twist in place**, so neither button makes a
+screw that is known to refuse. A section that no screw is built of, such
+as two regions or an ellipse, is told so by the prompt.
+
+**Turns that meet are the built screw's own failure.** A spring's climb is
+a row to change, and as it starts its turns stand apart. An outline's is
+fixed by its ends, so one that meets itself or its next turn can fail
+after the click, and the outline is what to change. The hover says so. *Not
+yet*: a round wire about its x axis mostly fails too, where its two halves
+meet
+([row](../../work/newverbs/a-round-wire-about-its-x-axis-is-refused-at-its-seams.md)).
+
+**The view is drawn back as the pick of an axis opens**, a revolve's or a
+screw's, where a line on offer is outside it. A pick that ends with nothing
+made, by Cancel or Escape, gives the view back as it was, unless it has been
+moved meanwhile.
 
 **A screw's axis is a row of its Properties as a revolve's is**, with
 **Re-pick…**, and **Flip**, which negates the climb and so makes the screw
-of the other hand. A twisted bar's axis is two rows, the point that it
+of the other hand. A re-pick keeps the climb, and the hover says where that
+is too short for the line, or is not how far an outline rises along it. A twisted bar's axis is two rows, the point that it
 passes through, so it has Flip alone. *Not yet*: a screw written by its
 turns cannot be rewritten by its length, nor the other way
 ([row](../../work/newverbs/a-made-screw-cannot-switch-between-turns-and-length.md)).
