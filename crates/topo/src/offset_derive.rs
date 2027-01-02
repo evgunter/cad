@@ -2305,6 +2305,13 @@ fn old_sense<T: Real>(
 /// along it another candidate of the root may lie, where a search found it.
 pub(crate) type KeptRoot<T> = (T, Option<geom_core::solved::Reach>);
 
+/// The two faces an edge lies between, each with how far it moves, where it
+/// does.
+type EdgeFaces<'a, T> = [(&'a Surface<T>, Option<T>); 2];
+
+/// A root, and which way the carrier crosses the surface there.
+type CrossedRoot<T> = (KeptRoot<T>, Sign);
+
 /// What the storing door's answer is for a corner: the crossing, a reading
 /// left in the band, or the verdict of a refusal that is neither.
 fn admitted<T: Real>(
@@ -2377,7 +2384,7 @@ fn way_at<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     (stretch, surface): (&geom_brep::curve_pair::Span<'_, T>, &Surface<T>),
     sense: &impl Fn(T, Point3<T>) -> Result<Sign, Escalation<OffsetDeriveRead>>,
     band: Band,
-) -> Result<Result<(KeptRoot<T>, Sign), CornerVerdict<T>>, Indeterminate> {
+) -> Result<Result<CrossedRoot<T>, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::Place;
     let kept = match admitted(meeting.place.stored(stretch, surface, band))? {
         Ok(stored) => root_of(stored),
@@ -2519,7 +2526,7 @@ pub(crate) struct MovedSide<'a, T: Real> {
 /// may lose a half. Either is a bound: a smaller `m` is only harder to show.
 fn goes_at_most<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
-    faces: [(&Surface<T>, Option<T>); 2],
+    faces: EdgeFaces<'_, T>,
     band: Band,
 ) -> Result<Option<T>, Indeterminate> {
     use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
@@ -2587,7 +2594,7 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         Sign,
         &impl Fn(T, Point3<T>) -> Result<Sign, Escalation<OffsetDeriveRead>>,
     ),
-    (by, sides): (Option<T>, [(&Surface<T>, Option<T>); 2]),
+    (by, sides): (Option<T>, EdgeFaces<'_, T>),
     band: Band,
 ) -> Result<Result<Vec<KeptRoot<T>>, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::{OnSpan, carrier_distance::distance};
@@ -2725,7 +2732,7 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
 /// `was`: of all that a carrier has with the wall where it has at most one in
 /// each (`once`), else of the one next to the seed.
 fn only_one_of<T: Real>(
-    ways: &[(KeptRoot<T>, Sign)],
+    ways: &[CrossedRoot<T>],
     was: Sign,
     once: bool,
 ) -> Result<KeptRoot<T>, CornerVerdict<T>> {
