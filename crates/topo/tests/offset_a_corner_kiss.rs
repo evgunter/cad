@@ -164,7 +164,7 @@ fn split_offset(door: &str, g: f64) -> (Result<(), String>, Body<f64>) {
 
 /// **A joint solve the band cannot decide escalates; it never parts.**
 /// The kiss's two corners offset to points `√3·g` apart. Within eps
-/// they solve as one; far outside the band they part, the corners on
+/// they solve as one; past the band they part, the corners on
 /// two keys; where the gap sits in the band (`g` a few eps over √3) the
 /// joint solve is undecided and both doors refuse `Escalated`. Red if a
 /// door parts a cross-solid group on any refusal of its joint solve
@@ -194,14 +194,16 @@ fn an_undecided_joint_corner_escalates_rather_than_parts() {
     let (out, body) = split_offset(door, 0.0);
     assert_eq!(out, Ok(()), "{door}: the planes concur");
     assert_eq!(key_of(&body), 1, "{door}: one corner, one key");
-    for k in [2.0, 4.0, 10.0] {
+    for k in [2.0, 4.0, 9.0] {
         let (out, _) = split_offset(door, k * eps / 3f64.sqrt());
         assert!(
             matches!(&out, Err(e) if e.starts_with("Escalated")),
             "{door} g={k}·eps/√3: {out:?}"
         );
     }
-    let (out, body) = split_offset(door, 1e3 * eps / 3f64.sqrt());
-    assert_eq!(out, Ok(()), "{door}: far apart, the corners part");
-    assert_eq!(key_of(&body), 2, "{door}: two corners, two keys");
+    for k in [11.0, 1e3] {
+        let (out, body) = split_offset(door, k * eps / 3f64.sqrt());
+        assert_eq!(out, Ok(()), "{door} g={k}·eps/√3: the corners part");
+        assert_eq!(key_of(&body), 2, "{door}: two corners, two keys");
+    }
 }

@@ -89,6 +89,68 @@ fn run_at(pieces: &ProfilePieces, l: usize, run: &[usize]) -> PieceRun {
     }
 }
 
+/// **The table a sweep's zip fills**, and the rows whose names two
+/// entities can share.
+///
+/// A name over a profile's piece is one entity's, except over a loop that
+/// is one closed side of a face, which the kernel draws as two segments:
+/// nothing the document says tells one half from the other
+/// (`names/README.md`, N1 "a face's own loop"), so what is swept of the two
+/// is a tie (N2). Such a loop's rows wait here for each other, and any
+/// other loop's are seated at once, so that a name two of its entities
+/// would share is the bug that it is ([`super::table::DuplicateName`]).
+struct Rows {
+    table: NameTable,
+    node: RecipeNodeId,
+    /// The canonical loops that are one side in two halves.
+    halved: Vec<bool>,
+    shared: TieRows,
+}
+
+impl Rows {
+    /// The rows of a sweep of `sections`, of which each has the other's
+    /// loops.
+    fn new(node: RecipeNodeId, sections: &[ProfilePieces]) -> Self {
+        let loops = sections.first().map_or(0, |p| p.edges.len());
+        Self {
+            table: NameTable::new(),
+            node,
+            halved: (0..loops)
+                .map(|l| sections.iter().any(|p| p.is_halved(l)))
+                .collect(),
+            shared: TieRows::default(),
+        }
+    }
+
+    /// Names what no loop is under: the body, or a cap.
+    fn whole(&mut self, kind: EntityKind, seg: RoleSeg, key: EntityKey) -> Result<(), NamingError> {
+        self.table
+            .insert(name1(kind, self.node, seg), ent(0, key))?;
+        Ok(())
+    }
+
+    /// Names an entity over loop `l`.
+    fn seat(
+        &mut self,
+        l: usize,
+        name: super::role::StableName,
+        key: EntityKey,
+    ) -> Result<(), NamingError> {
+        if self.halved.get(l) == Some(&true) {
+            self.shared.push(NameRef::new(name), ent(0, key));
+        } else {
+            self.table.insert(name, ent(0, key))?;
+        }
+        Ok(())
+    }
+
+    /// The table, with every row seated.
+    fn seated(mut self) -> Result<NameTable, NamingError> {
+        self.shared.flush(&mut self.table)?;
+        Ok(self.table)
+    }
+}
+
 /// **How a loft's per-position roles are spelled**: a wall and a seam
 /// by each section they span, by its id, with what the loft's struts give
 /// them there, a wall its piece or the point it comes to
@@ -360,17 +422,15 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
     pieces: &ProfilePieces,
 ) -> Result<Arc<NameTable>, NamingError> {
     let body = &built.body;
-    let mut t = NameTable::new();
-    t.insert(
-        name1(EntityKind::Body, node, RoleSeg::OutputBody),
-        ent(0, EntityKey::Body),
-    )?;
+    let mut t = Rows::new(node, core::slice::from_ref(pieces));
+    t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     for r in &built.regions {
         for (end, face) in [(CapEnd::End, r.top), (CapEnd::Start, r.bottom)] {
             let region = region_at(pieces, r.loops.outer);
-            t.insert(
-                name1(EntityKind::Face, node, RoleSeg::Cap(end, region)),
-                ent(0, EntityKey::Face(face)),
+            t.whole(
+                EntityKind::Face,
+                RoleSeg::Cap(end, region),
+                EntityKey::Face(face),
             )?;
         }
     }
@@ -388,34 +448,37 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
                     wall.face
                 );
             };
-            t.insert(
+            t.seat(
+                l,
                 name1(
                     EntityKind::Face,
                     node,
                     RoleSeg::Lateral(run_at(pieces, l, run)),
                 ),
-                ent(0, EntityKey::Face(wall.face)),
+                EntityKey::Face(wall.face),
             )?;
-            t.insert(
+            t.seat(
+                l,
                 name1(
                     EntityKind::Edge,
                     node,
                     RoleSeg::LateralEdge(vertex_at(pieces, l, vertex(lead))),
                 ),
-                ent(0, EntityKey::Edge(wall.strut)),
+                EntityKey::Edge(wall.strut),
             )?;
             let strut = edge_ends(body, wall.strut);
             for (end, rim) in [
                 (CapEnd::End, wall.top_rim),
                 (CapEnd::Start, wall.bottom_rim),
             ] {
-                t.insert(
+                t.seat(
+                    l,
                     name1(
                         EntityKind::Edge,
                         node,
                         RoleSeg::RimEdge(end, run_at(pieces, l, run)),
                     ),
-                    ent(0, EntityKey::Edge(rim)),
+                    EntityKey::Edge(rim),
                 )?;
                 // The run's cap vertex is where its strut meets its rim.
                 let rim_ends = edge_ends(body, rim);
@@ -427,18 +490,19 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
                         wall.face, wall.strut
                     );
                 };
-                t.insert(
+                t.seat(
+                    l,
                     name1(
                         EntityKind::Vertex,
                         node,
                         RoleSeg::CapVertex(end, vertex_at(pieces, l, vertex(lead))),
                     ),
-                    ent(0, EntityKey::Vertex(vtx)),
+                    EntityKey::Vertex(vtx),
                 )?;
             }
         }
     }
-    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+    Ok(Arc::new(super::emit::finish(t.seated()?, body, 0)?))
 }
 
 /// Names every boundary entity of a screw sweep: the extrude's
@@ -455,20 +519,14 @@ pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
     pieces: &ProfilePieces,
 ) -> Result<Arc<NameTable>, NamingError> {
     let body: &Body<T> = &built.body;
-    let mut t = NameTable::new();
-    t.insert(
-        name1(EntityKind::Body, node, RoleSeg::OutputBody),
-        ent(0, EntityKey::Body),
-    )?;
+    let mut t = Rows::new(node, core::slice::from_ref(pieces));
+    t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     let caps = [(CapEnd::End, built.top), (CapEnd::Start, built.bottom)];
     for (end, face) in caps {
-        t.insert(
-            name1(
-                EntityKind::Face,
-                node,
-                RoleSeg::Cap(end, region_at(pieces, 0)),
-            ),
-            ent(0, EntityKey::Face(face)),
+        t.whole(
+            EntityKind::Face,
+            RoleSeg::Cap(end, region_at(pieces, 0)),
+            EntityKey::Face(face),
         )?;
     }
     let rim = |wall: FaceKey, cap: FaceKey| match rim_between(body, wall, cap) {
@@ -499,22 +557,24 @@ pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
             let run = || PieceRun::from(edge_at(pieces, l, k));
             for (q, &wall) in parts.iter().enumerate() {
                 let part = || RoleSeg::SubArc(sub_arc(q));
-                t.insert(
+                t.seat(
+                    l,
                     named(
                         EntityKind::Face,
                         node,
                         cut(vec![RoleSeg::Lateral(run())], part(), parts.len()),
                     ),
-                    ent(0, EntityKey::Face(wall)),
+                    EntityKey::Face(wall),
                 )?;
                 for (end, cap) in caps {
-                    t.insert(
+                    t.seat(
+                        l,
                         named(
                             EntityKind::Edge,
                             node,
                             cut(vec![RoleSeg::RimEdge(end, run())], part(), parts.len()),
                         ),
-                        ent(0, EntityKey::Edge(rim(wall, cap))),
+                        EntityKey::Edge(rim(wall, cap)),
                     )?;
                 }
             }
@@ -529,43 +589,47 @@ pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
             };
             // Corner `k` is where segment `k` starts.
             let (corner, seam) = (vertex_at(pieces, l, k), built.seams[l][k]);
-            t.insert(
+            t.seat(
+                l,
                 name1(EntityKind::Edge, node, RoleSeg::LateralEdge(corner.clone())),
-                ent(0, EntityKey::Edge(seam)),
+                EntityKey::Edge(seam),
             )?;
             for (end, cap) in caps {
-                t.insert(
+                t.seat(
+                    l,
                     name1(
                         EntityKind::Vertex,
                         node,
                         RoleSeg::CapVertex(end, corner.clone()),
                     ),
-                    ent(0, EntityKey::Vertex(foot(seam, first, cap))),
+                    EntityKey::Vertex(foot(seam, first, cap)),
                 )?;
             }
             let Some(joint) = joint else { continue };
             let part = RoleSeg::SubArcJoint(1);
-            t.insert(
+            t.seat(
+                l,
                 named(
                     EntityKind::Edge,
                     node,
                     vec![RoleSeg::Lateral(run()), part.clone()],
                 ),
-                ent(0, EntityKey::Edge(joint)),
+                EntityKey::Edge(joint),
             )?;
             for (end, cap) in caps {
-                t.insert(
+                t.seat(
+                    l,
                     named(
                         EntityKind::Vertex,
                         node,
                         vec![RoleSeg::RimEdge(end, run()), part.clone()],
                     ),
-                    ent(0, EntityKey::Vertex(foot(joint, first, cap))),
+                    EntityKey::Vertex(foot(joint, first, cap)),
                 )?;
             }
         }
     }
-    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+    Ok(Arc::new(super::emit::finish(t.seated()?, body, 0)?))
 }
 
 /// A path sweep's leg as its name holds it.
@@ -599,17 +663,15 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
     pieces: &ProfilePieces,
 ) -> Result<Arc<NameTable>, NamingError> {
     let body = &built.body;
-    let mut t = NameTable::new();
-    t.insert(
-        name1(EntityKind::Body, node, RoleSeg::OutputBody),
-        ent(0, EntityKey::Body),
-    )?;
+    let mut t = Rows::new(node, core::slice::from_ref(pieces));
+    t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     for r in &built.regions {
         for (end, face) in [(CapEnd::End, r.end_cap), (CapEnd::Start, r.start_cap)] {
             let region = region_at(pieces, r.loops.outer);
-            t.insert(
-                name1(EntityKind::Face, node, RoleSeg::Cap(end, region)),
-                ent(0, EntityKey::Face(face)),
+            t.whole(
+                EntityKind::Face,
+                RoleSeg::Cap(end, region),
+                EntityKey::Face(face),
             )?;
         }
     }
@@ -642,32 +704,36 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
                 let strut = || RoleSeg::LateralEdge(vertex_at(pieces, l, lead));
                 if !walls.contains(&wall.face) {
                     walls.push(wall.face);
-                    t.insert(
+                    t.seat(
+                        l,
                         named(EntityKind::Face, node, vec![lateral(), RoleSeg::Leg(k)]),
-                        ent(0, EntityKey::Face(wall.face)),
+                        EntityKey::Face(wall.face),
                     )?;
                 }
-                t.insert(
+                t.seat(
+                    l,
                     named(EntityKind::Edge, node, vec![strut(), RoleSeg::Leg(k)]),
-                    ent(0, EntityKey::Edge(wall.strut)),
+                    EntityKey::Edge(wall.strut),
                 )?;
                 if s == 0 {
                     let rim = built.start_rims[l][r];
-                    t.insert(
+                    t.seat(
+                        l,
                         name1(
                             EntityKind::Edge,
                             node,
                             RoleSeg::RimEdge(CapEnd::Start, run_at(pieces, l, run)),
                         ),
-                        ent(0, EntityKey::Edge(rim)),
+                        EntityKey::Edge(rim),
                     )?;
-                    t.insert(
+                    t.seat(
+                        l,
                         name1(
                             EntityKind::Vertex,
                             node,
                             RoleSeg::CapVertex(CapEnd::Start, vertex_at(pieces, l, lead)),
                         ),
-                        ent(0, EntityKey::Vertex(meet(wall.strut, rim))),
+                        EntityKey::Vertex(meet(wall.strut, rim)),
                     )?;
                 }
                 let far = slab.far_rims[l][r];
@@ -680,44 +746,45 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
                                 wall.face
                             );
                         };
-                        t.insert(
+                        t.seat(
+                            l,
                             name1(
                                 EntityKind::Edge,
                                 node,
                                 RoleSeg::RimEdge(CapEnd::End, run_at(pieces, l, run)),
                             ),
-                            ent(0, EntityKey::Edge(rim)),
+                            EntityKey::Edge(rim),
                         )?;
-                        t.insert(
+                        t.seat(
+                            l,
                             name1(
                                 EntityKind::Vertex,
                                 node,
                                 RoleSeg::CapVertex(CapEnd::End, vertex_at(pieces, l, lead)),
                             ),
-                            ent(0, EntityKey::Vertex(meet(wall.strut, rim))),
+                            EntityKey::Vertex(meet(wall.strut, rim)),
                         )?;
                     }
                     Some(after) => {
                         let joint = RoleSeg::LegJoint(first_leg(after));
                         if let Some(ring) = far {
-                            t.insert(
+                            t.seat(
+                                l,
                                 named(EntityKind::Edge, node, vec![lateral(), joint.clone()]),
-                                ent(0, EntityKey::Edge(ring)),
+                                EntityKey::Edge(ring),
                             )?;
                         }
-                        t.insert(
+                        t.seat(
+                            l,
                             named(EntityKind::Vertex, node, vec![strut(), joint]),
-                            ent(
-                                0,
-                                EntityKey::Vertex(meet(wall.strut, after.walls[l][r].strut)),
-                            ),
+                            EntityKey::Vertex(meet(wall.strut, after.walls[l][r].strut)),
                         )?;
                     }
                 }
             }
         }
     }
-    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+    Ok(Arc::new(super::emit::finish(t.seated()?, body, 0)?))
 }
 
 /// Names every boundary entity of a loft body (M6-3): caps, walls,
@@ -784,17 +851,17 @@ struct LoftKeys<'a> {
 struct Runs<'a>(Vec<(super::role::StableName, &'a EdgeRun)>);
 
 impl<'a> Runs<'a> {
-    /// Names `run`'s one edge `name`, or the vertices it turns at after
+    /// Names `run`'s one edge over loop `l` `name`, or the vertices it turns at after
     /// it, its pieces to come ([`Self::pieces`]).
     fn name(
         &mut self,
-        t: &mut NameTable,
+        t: &mut Rows,
+        l: usize,
         name: super::role::StableName,
         run: &'a EdgeRun,
     ) -> Result<(), NamingError> {
         if !run.is_parted() {
-            t.insert(name, ent(0, EntityKey::Edge(run.first())))?;
-            return Ok(());
+            return t.seat(l, name, EntityKey::Edge(run.first()));
         }
         for to in [Convexity::Convex, Convexity::Concave] {
             let mut path = name.path.clone();
@@ -805,15 +872,19 @@ impl<'a> Runs<'a> {
             let at: Vec<_> = run
                 .turns()
                 .filter(|turn| turn.to == to)
-                .map(|turn| ent(0, EntityKey::Vertex(turn.vertex)))
+                .map(|turn| EntityKey::Vertex(turn.vertex))
                 .collect();
             let vertex = named(EntityKind::Vertex, name.node, path);
             // Two turns the same way along one edge have nothing to tell
             // them apart (N2, a tie).
             match at.as_slice() {
                 [] => {}
-                [one] => t.insert(vertex, *one)?,
-                _ => t.insert_tied(vertex, at)?,
+                [one] => t.seat(l, vertex, *one)?,
+                _ => {
+                    for one in at {
+                        t.shared.push(NameRef::new(vertex.clone()), ent(0, one));
+                    }
+                }
             }
         }
         self.0.push((name, run));
@@ -874,20 +945,14 @@ fn name_loft_topology<T: Decide>(
         joint_edges,
         rim_edges,
     } = keys;
-    let mut t = NameTable::new();
+    let mut t = Rows::new(node, swept.pieces);
     let mut runs = Runs::default();
-    t.insert(
-        name1(EntityKind::Body, node, RoleSeg::OutputBody),
-        ent(0, EntityKey::Body),
-    )?;
+    t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     for (end, face) in [(CapEnd::End, end_cap), (CapEnd::Start, start_cap)] {
-        t.insert(
-            name1(
-                EntityKind::Face,
-                node,
-                RoleSeg::Cap(end, region_at(&swept.pieces[swept.end(end)], 0)),
-            ),
-            ent(0, EntityKey::Face(face)),
+        t.whole(
+            EntityKind::Face,
+            RoleSeg::Cap(end, region_at(&swept.pieces[swept.end(end)], 0)),
+            EntityKey::Face(face),
         )?;
     }
     // The rim of loop `l`, segment `k`'s sub-arc `q` on the section below
@@ -916,24 +981,25 @@ fn name_loft_topology<T: Decide>(
                 let part = RoleSeg::SubArc(sub_arc(q));
                 for (s, wall) in walls.iter().enumerate() {
                     let Some(wall) = *wall else { continue };
-                    t.insert(
+                    t.seat(
+                        l,
                         named(
                             EntityKind::Face,
                             node,
                             cut(swept.wall(l, k, s, walls.len()), part.clone(), pieces),
                         ),
-                        ent(0, EntityKey::Face(wall)),
+                        EntityKey::Face(wall),
                     )?;
                 }
                 if let Some(rim) = swept.rim(CapEnd::Start, l, k) {
                     let name = named(EntityKind::Edge, node, cut(rim, part.clone(), pieces));
-                    runs.name(&mut t, name, rim_at(l, k, q, 0))?;
+                    runs.name(&mut t, l, name, rim_at(l, k, q, 0))?;
                 }
                 if walls.iter().any(Option::is_some)
                     && let Some(rim) = swept.rim(CapEnd::End, l, k)
                 {
                     let name = named(EntityKind::Edge, node, cut(rim, part.clone(), pieces));
-                    runs.name(&mut t, name, rim_at(l, k, q, walls.len()))?;
+                    runs.name(&mut t, l, name, rim_at(l, k, q, walls.len()))?;
                 }
                 // Two walls of consecutive slabs, or of slabs with only
                 // wall-less slabs between them, meet along the rim of the
@@ -946,7 +1012,7 @@ fn name_loft_topology<T: Decide>(
                         continue;
                     };
                     let name = named(EntityKind::Edge, node, cut(edge, part.clone(), pieces));
-                    runs.name(&mut t, name, rim_at(l, k, q, s + 1))?;
+                    runs.name(&mut t, l, name, rim_at(l, k, q, s + 1))?;
                 }
             }
         }
@@ -961,7 +1027,7 @@ fn name_loft_topology<T: Decide>(
             for (s, strut) in slabs.iter().enumerate() {
                 let Some(strut) = strut.own() else { continue };
                 let name = named(EntityKind::Edge, node, swept.strut(l, j, s, slabs.len()));
-                runs.name(&mut t, name, strut)?;
+                runs.name(&mut t, l, name, strut)?;
             }
             let from = swept.struts.round(l, 0).leaving(j);
             let rim = rim_at(l, from, 0, 0).first();
@@ -972,9 +1038,10 @@ fn name_loft_topology<T: Decide>(
                     Section::End => swept.cap_vertex(CapEnd::End, l, j),
                 };
                 let Some(role) = role else { continue };
-                t.insert(
+                t.seat(
+                    l,
                     named(EntityKind::Vertex, node, role),
-                    ent(0, EntityKey::Vertex(vtx)),
+                    EntityKey::Vertex(vtx),
                 )?;
             }
         }
@@ -993,7 +1060,7 @@ fn name_loft_topology<T: Decide>(
                 for (s, strut) in slabs.iter().enumerate() {
                     let Some(strut) = strut.own() else { continue };
                     let path = cut(swept.wall(l, k, s, slabs.len()), part.clone(), 2);
-                    runs.name(&mut t, named(EntityKind::Edge, node, path), strut)?;
+                    runs.name(&mut t, l, named(EntityKind::Edge, node, path), strut)?;
                 }
                 let from = swept.struts.round(l, 0).leaving(k);
                 let first = if from == k { i + 1 } else { 0 };
@@ -1005,15 +1072,17 @@ fn name_loft_topology<T: Decide>(
                         Section::End => swept.rim(CapEnd::End, l, k),
                     };
                     let Some(head) = head else { continue };
-                    t.insert(
+                    t.seat(
+                        l,
                         named(EntityKind::Vertex, node, cut(head, part.clone(), 2)),
-                        ent(0, EntityKey::Vertex(vtx)),
+                        EntityKey::Vertex(vtx),
                     )?;
                 }
             }
         }
     }
 
+    let mut t = t.seated()?;
     runs.pieces(&mut t, body)?;
 
     Ok(Arc::new(super::emit::finish(t, body, 0)?))
@@ -1122,28 +1191,20 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
     pieces: &ProfilePieces,
 ) -> Result<Arc<NameTable>, NamingError> {
     let body = &built.body;
-    let mut t = NameTable::new();
-    t.insert(
-        name1(EntityKind::Body, node, RoleSeg::OutputBody),
-        ent(0, EntityKey::Body),
-    )?;
+    let mut t = Rows::new(node, core::slice::from_ref(pieces));
+    t.whole(EntityKind::Body, RoleSeg::OutputBody, EntityKey::Body)?;
     let pv = |l: usize, v: usize| vertex_at(pieces, l, v);
-    let insert_face = |t: &mut NameTable, seg: RoleSeg, f| {
-        t.insert(
-            name1(EntityKind::Face, node, seg),
-            ent(0, EntityKey::Face(f)),
-        )
+    let insert_face = |t: &mut Rows, l: usize, seg: RoleSeg, f| {
+        t.seat(l, name1(EntityKind::Face, node, seg), EntityKey::Face(f))
     };
-    let insert_edge = |t: &mut NameTable, seg: RoleSeg, e| {
-        t.insert(
-            name1(EntityKind::Edge, node, seg),
-            ent(0, EntityKey::Edge(e)),
-        )
+    let insert_edge = |t: &mut Rows, l: usize, seg: RoleSeg, e| {
+        t.seat(l, name1(EntityKind::Edge, node, seg), EntityKey::Edge(e))
     };
-    let insert_vertex = |t: &mut NameTable, seg: RoleSeg, v| {
-        t.insert(
+    let insert_vertex = |t: &mut Rows, l: usize, seg: RoleSeg, v| {
+        t.seat(
+            l,
             name1(EntityKind::Vertex, node, seg),
-            ent(0, EntityKey::Vertex(v)),
+            EntityKey::Vertex(v),
         )
     };
 
@@ -1161,7 +1222,7 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                 );
             };
             let run = run_at(pieces, l, &band.segments);
-            insert_face(&mut t, RoleSeg::Band(run.clone()), band.face)?;
+            insert_face(&mut t, l, RoleSeg::Band(run.clone()), band.face)?;
             lr.push((first, run));
         }
         runs.push(lr);
@@ -1169,7 +1230,7 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
     for (l, vs) in built.rims.iter().enumerate() {
         for (v, rim) in vs.iter().enumerate() {
             if let Some(e) = rim {
-                insert_edge(&mut t, RoleSeg::BandRim(pv(l, v)), *e)?;
+                insert_edge(&mut t, l, RoleSeg::BandRim(pv(l, v)), *e)?;
             }
         }
     }
@@ -1188,9 +1249,17 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
             // start role.
             for (r, cap) in built.regions.iter().zip(caps) {
                 let role = |end| RoleSeg::RevolveCap(end, region_at(pieces, r.loops.outer));
-                insert_face(&mut t, role(MeridianEnd::Start), cap.start)?;
+                t.whole(
+                    EntityKind::Face,
+                    role(MeridianEnd::Start),
+                    EntityKey::Face(cap.start),
+                )?;
                 if cap.end != cap.start {
-                    insert_face(&mut t, role(MeridianEnd::End), cap.end)?;
+                    t.whole(
+                        EntityKind::Face,
+                        role(MeridianEnd::End),
+                        EntityKey::Face(cap.end),
+                    )?;
                 }
             }
             let walls = built.walls();
@@ -1216,23 +1285,24 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                     }
                     if walls[l][s].is_none() {
                         // The shared axis edge of an on-axis run.
-                        insert_edge(&mut t, RoleSeg::AxisEdge(run.clone()), start)?;
+                        insert_edge(&mut t, l, RoleSeg::AxisEdge(run.clone()), start)?;
                         continue;
                     }
                     insert_edge(
                         &mut t,
+                        l,
                         RoleSeg::Meridian(MeridianEnd::Start, run.clone()),
                         start,
                     )?;
                     if let Some(end) = es[s].filter(|&end| end != start) {
-                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::End, run), end)?;
+                        insert_edge(&mut t, l, RoleSeg::Meridian(MeridianEnd::End, run), end)?;
                     }
                 }
                 let rims = &built.rims[l];
                 for v in 0..rims.len() {
                     if let Some(p) = built.poles[l][v] {
                         // Pole: the same physical vertex in both chains.
-                        insert_vertex(&mut t, RoleSeg::Pole(pv(l, v)), p)?;
+                        insert_vertex(&mut t, l, RoleSeg::Pole(pv(l, v)), p)?;
                     } else if let Some(rim) = rims[v] {
                         // Off-axis: the rim's two ends, each the one a
                         // meridian of its chain beside it shares.
@@ -1249,11 +1319,13 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                         };
                         insert_vertex(
                             &mut t,
+                            l,
                             RoleSeg::MeridianVertex(MeridianEnd::Start, pv(l, v)),
                             beside(ss),
                         )?;
                         insert_vertex(
                             &mut t,
+                            l,
                             RoleSeg::MeridianVertex(MeridianEnd::End, pv(l, v)),
                             beside(es),
                         )?;
@@ -1265,7 +1337,12 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
             for (l, lr) in runs.iter().enumerate() {
                 for (first, run) in lr {
                     if let Some(e) = meridians[l][*first] {
-                        insert_edge(&mut t, RoleSeg::Meridian(MeridianEnd::Seam, run.clone()), e)?;
+                        insert_edge(
+                            &mut t,
+                            l,
+                            RoleSeg::Meridian(MeridianEnd::Seam, run.clone()),
+                            e,
+                        )?;
                     }
                 }
             }
@@ -1275,7 +1352,7 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
             for l in 0..built.rims.len() {
                 for (v, r) in built.rims[l].iter().enumerate() {
                     if let Some(p) = built.poles[l][v] {
-                        insert_vertex(&mut t, RoleSeg::Pole(pv(l, v)), p)?;
+                        insert_vertex(&mut t, l, RoleSeg::Pole(pv(l, v)), p)?;
                         continue;
                     }
                     let Some(e) = r else { continue };
@@ -1289,6 +1366,7 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
                     }
                     insert_vertex(
                         &mut t,
+                        l,
                         RoleSeg::MeridianVertex(MeridianEnd::Seam, pv(l, v)),
                         a,
                     )?;
@@ -1297,7 +1375,7 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
         }
     }
 
-    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+    Ok(Arc::new(super::emit::finish(t.seated()?, body, 0)?))
 }
 
 /// The unique vertex two endpoint pairs share (`None` when disjoint

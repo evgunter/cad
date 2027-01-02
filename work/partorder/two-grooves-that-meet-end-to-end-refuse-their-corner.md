@@ -2,11 +2,12 @@
 id: two-grooves-that-meet-end-to-end-refuse-their-corner
 kind: issue
 title: Two grooves of equal slope whose tips lie on one line in a top, end to end or overlapping, refuse their names in either order
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only]
+branch: partorder/corner-copies
 ---
 
 

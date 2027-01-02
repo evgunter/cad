@@ -2,7 +2,7 @@
 id: a-corner-of-a-divided-face-refuses-where-a-solid-meets-it
 kind: issue
 title: Where a plane's face comes to one vertex as two faces, a solid that meets it there can end as a kernel bug, or refuse at the corner of a horn
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M

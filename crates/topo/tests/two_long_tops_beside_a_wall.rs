@@ -218,3 +218,205 @@ fn the_cut_floors_edge_stores_the_pair_of_two_near_parallel_records() {
          edge at {edge_x}, the pair's line at {line_x}"
     );
 }
+
+/// The prism over `outline`, from `bottom` to `top` plus `lean · ε` per
+/// unit of `x`.
+fn over(
+    what: &str,
+    outline: &[(f64, f64)],
+    (bottom, top): (f64, f64),
+    lean: f64,
+) -> AtRestBody<f64> {
+    let eps = tol().eps();
+    let mut body = topo::Body::<f64>::new();
+    topo::test_support::prism_ops(
+        &mut body,
+        outline,
+        (0.0, 1.0),
+        move |x, y, w| Point3::new(x, y, bottom + w * (top + lean * eps * x - bottom)),
+        topo::test_support::FaceGeometry::Certified,
+        tol(),
+    );
+    topo::test_support::describe_as_intersections(&mut body, tol());
+    finished(what, body, tol())
+}
+
+/// The corners of an outline in the plane, in order.
+type Outline = [(f64, f64)];
+
+/// The integral of `x` over `outline`.
+fn moment(outline: &Outline) -> f64 {
+    let next = outline.iter().cycle().skip(1);
+    let twice = |(p, q): (&(f64, f64), &(f64, f64))| (p.0 * q.1 - q.0 * p.1) * (p.0 + q.0);
+    outline.iter().zip(next).map(twice).sum::<f64>() / 6.0
+}
+
+/// Whether a point that stands `off` two planes that are nearly one is shown to
+/// be off the line that they meet in (`geom_brep::off_the_planes_line`): `off`
+/// at the longest lever that the run's rounding reach leaves the session box,
+/// past the band. Below that a corner between them and a vertex that rounding
+/// moved along them are not told apart.
+pub(crate) fn shown_off_the_planes_line(off: f64) -> bool {
+    let lever = tol().rounding_reach().get() / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    off * lever > band.escalate()
+}
+
+/// How many of `body`'s vertices stand within `1e-3` of `(x, y, 0)`.
+fn at_the_top(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> usize {
+    body.vertices()
+        .map(|(_, v)| *body.get_point(v.point).expect("a vertex has a point"))
+        .filter(|p| p.distance(Point3::new(x, y, 0.0)) < 1e-3)
+        .count()
+}
+
+/// **A cut whose floor meets a leaning top round a corner.** `slab`, from
+/// `z = −1` to a top leaning `0.3ε` per unit, less a hole through it over
+/// `hole`, united with `wall` from `z = −1` to `1`, less the wall's top half.
+/// The two outlines share their corners `turns`, where the floor's edge
+/// against the leaning top turns, every one within the band of both planes.
+struct Turned<'a> {
+    what: &'a str,
+    slab: &'a Outline,
+    wall: &'a Outline,
+    hole: Option<&'a Outline>,
+    turns: &'a Outline,
+    /// How many vertices the cut has.
+    vertices: usize,
+    /// The area that the outlines cover together, less the hole.
+    area: f64,
+}
+
+impl Turned<'_> {
+    /// The cut builds at tier 3, with every corner, and at the volume of its
+    /// outlines.
+    fn holds(&self) {
+        let what = self.what;
+        // Each corner's edges have an end at `x = 1` or past it.
+        if !shown_off_the_planes_line(0.3 * tol().eps()) {
+            test_utils::vacuity::stood_down(
+                what,
+                "that a corner stays between two planes nearer there than this ε can tell from \
+                 rounding",
+            );
+            return;
+        }
+        let of = |out: Result<BooleanResult<f64>, topo::BooleanError>| match out {
+            Ok(BooleanResult::Body(bb)) => bb.body,
+            Ok(_) => panic!("{what}: a body"),
+            Err(e) => panic!("{what}: builds: {e:?}"),
+        };
+        let mut a = over("the slab", self.slab, (-1.0, 0.0), 0.3);
+        // The lean's part of the volume, over the slab and not the hole.
+        let mut lean = moment(self.slab);
+        if let Some(hole) = self.hole {
+            a = of(topo::subtract(
+                &a,
+                &over("the hole", hole, (-2.0, 1.0), 0.0),
+                tol(),
+            ));
+            lean -= moment(hole);
+        }
+        let a = united(&a, &over("the wall", self.wall, (-1.0, 1.0), 0.0));
+        let tool = over("the wall's top half", self.wall, (0.0, 1.0), 0.0);
+        let cut = of(topo::subtract(&a, &tool, tol()));
+        assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()), "{what}");
+        for &turn in self.turns {
+            assert_eq!(at_the_top(&cut, turn), 1, "{what}: the corner at {turn:?}");
+        }
+        assert_eq!(
+            cut.vertices().count(),
+            self.vertices,
+            "{what}: its vertices"
+        );
+        let got = topo::test_support::volume_at(what, &cut, tol(), tol().eps()).volume;
+        let want = self.area + 0.3 * tol().eps() * lean;
+        // Two long tops part by less than ε over the floor.
+        assert!(
+            (got - want).abs() <= tol().eps(),
+            "{what}: volume {got}, want {want}"
+        );
+    }
+}
+
+/// **A corner of a floor against a leaning top stays a vertex**
+/// ([`Turned`]). The two edges that meet at it name one pair of planes, and run
+/// two ways within the band of both. Red where the join takes the pair for the
+/// line: the corner goes, and one edge runs across it, through the hole where
+/// there is one.
+#[test]
+fn a_corner_between_two_near_parallel_tops_stays() {
+    let square = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
+    for (what, hole) in [
+        ("the slab's point in the wall", None),
+        ("a hole beside the corner", Some(&square[..])),
+    ] {
+        let turns = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
+        Turned {
+            what,
+            slab: &[(-50.0, 0.0), turns[0], turns[1], turns[2], (-50.0, 1.0)],
+            wall: &[turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]],
+            hole,
+            turns: &turns,
+            vertices: if hole.is_some() { 19 } else { 11 },
+            area: if hole.is_some() { 51.96 } else { 52.0 },
+        }
+        .holds();
+    }
+}
+
+/// **So do the corners of an outline that the chord across them would
+/// cross, and of a floor inside the leaning top** ([`Turned`]): a slab bent
+/// round a void, and a square post cut off flush, whose floor's four corners
+/// would all go. Red as the row above.
+#[test]
+fn the_corners_of_a_bent_top_and_of_a_floor_inside_one_stay() {
+    let turns = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
+    let round = [(-50.0, 1.0), (-50.0, 0.9), (0.9, 0.9), (1.3, 0.5)];
+    Turned {
+        what: "a slab bent round a void",
+        slab: &[&turns[..], &round[..]].concat(),
+        wall: &[turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]],
+        hole: None,
+        turns: &turns,
+        vertices: 16,
+        area: 5.985,
+    }
+    .holds();
+    let post = [(1.0, 0.5), (1.5, 1.0), (1.0, 1.5), (0.5, 1.0)];
+    Turned {
+        what: "a post in the slab",
+        slab: &[(-50.0, 0.0), (3.0, 0.0), (3.0, 2.0), (-50.0, 2.0)],
+        wall: &post,
+        hole: None,
+        turns: &post,
+        vertices: 12,
+        area: 106.0,
+    }
+    .holds();
+}
+
+/// **Two pieces of one line off the planes' own still join.** The walled
+/// body's top half is cut away in two, so the floor's edge against the
+/// leaning top, at `x = 1` where the two planes meet at `x = 0`, comes in
+/// two pieces that run on from each other. The second cut leaves one, as one
+/// cut does. Red where a vertex off the planes' line is kept unread.
+#[test]
+fn two_pieces_of_one_line_off_the_planes_own_join() {
+    let half = |y| block("half the wall's top half", (1.0, 2.0), y, (0.0, 1.0));
+    let cut = [half((0.0, 0.5)), half((0.5, 1.0))]
+        .iter()
+        .fold(walled(50.0), |body, tool| {
+            match topo::subtract(&body, tool, tol()) {
+                Ok(BooleanResult::Body(bb)) => bb.body,
+                other => panic!("the cut builds: {:?}", other.map(|_| ())),
+            }
+        });
+    assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()));
+    assert_eq!(
+        at_the_top(&cut, (1.0, 0.5)),
+        0,
+        "the cuts' shared corner goes"
+    );
+    assert_eq!(cut.vertices().count(), 10);
+}
