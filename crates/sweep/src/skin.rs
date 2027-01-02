@@ -2224,7 +2224,9 @@ fn skin_strips<T: SpanLocate>(
 /// `held_beside`), so where the sections keep an arc's tangent at a pinned
 /// corner the wall's ruling vanishes there to second order exactly. The
 /// door holds each such point to within ε of its section's own, so a
-/// section's curve still moves by at most ε, by the bound above. **No weight
+/// section's curve still moves by at most ε, by the bound above. At a dual
+/// the point keeps its own section's rate, since a turn may keep the tangent
+/// at the parameter's value alone. **No weight
 /// moves**: a point's weight is its section's arc's and no pose's, and where
 /// two sections' weights differ the wall runs along the one tangent.
 ///
@@ -2280,8 +2282,10 @@ fn pin_strips<'b, T: SpanLocate>(
             }
             for s in 0..k.saturating_sub(1) {
                 for &at in beside(l, j, s) {
-                    let point = lp[j][s].point(at);
-                    lp[j][s + 1] = with_point(&lp[j][s + 1], at, point)?;
+                    let held = lp[j][s].point(at).to_array();
+                    let own = lp[j][s + 1].point(at).to_array();
+                    let [x, y, z] = T::read_exactly(held, || own);
+                    lp[j][s + 1] = with_point(&lp[j][s + 1], at, Point3::new(x, y, z))?;
                 }
             }
         }

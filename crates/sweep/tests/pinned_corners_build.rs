@@ -238,9 +238,7 @@ fn collapsed_sides(l: &Lofted<f64>) -> usize {
 /// The control rows of `net` beside its `u` sides that are one point, each
 /// a row across the sections: beside a pinned corner, where each section
 /// puts the arc's control point next to it.
-pub(crate) fn rows_beside_corners<T: geom_core::Real>(
-    net: &geom::NurbsSurface<T>,
-) -> Vec<Vec<Point3<T>>> {
+fn rows_beside_corners(net: &geom::NurbsSurface<f64>) -> Vec<Vec<Point3<f64>>> {
     let (nu, nv) = net.control_counts();
     let row = |iu: usize| net.control()[iu * nv..(iu + 1) * nv].to_vec();
     [(0, 1), (nu - 1, nu - 2)]
@@ -786,37 +784,56 @@ fn a_tangent_held_through_a_cubic_solve_stays_one_point() {
     );
 }
 
-/// **A held tangent is one expression at `Sym`**: the turn about the tangent
-/// at the apex writes the second section's control point beside it as another
-/// expression than the first's, and the wall holds the two as the one.
+/// **A control point beside a pinned corner is written as its neighbour's
+/// only where it is decided held, and then within ε of its own.** The half
+/// disc is turned about a line through its apex that leans off the tangent,
+/// so the apex stays and the points beside it move by `moved`·ε: within the
+/// zero band the wall holds one point, and past it each section's own. In
+/// each the far row stays within ε of its own section's arcs all along.
+/// Red where a point in band, or decided apart, is written over.
 #[test]
-fn a_held_tangent_is_one_expression_at_a_symbolic_scalar() {
-    type S = geom_core::Sym<f64>;
+fn a_tangent_is_held_only_where_the_band_shows_it() {
     let tol = Tol::witness();
-    let ms = [0.0, 0.4].map(|a: f64| turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -a));
-    let budget = geom_core::SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
-    };
-    let (held, _) = geom_core::sym::with_session(budget, || {
-        let l = sweep::test_support::loft_body_unparted::<S>(
-            &sweep::test_support::lift_sections::<S>(&vec![dee(); 2]),
-            &sweep::test_support::lift_places::<S>(&places(&ms, tol), tol),
+    let angle = 0.4f64;
+    for (moved, held) in [(0.0, true), (0.8, true), (1.6, false), (200.0, false)] {
+        let lean = moved * tol.eps() / (2.0 * (0.5 * angle).sin());
+        let ms = [
+            Affine3::identity(),
+            turn([0.0, 1.0, 0.0], [lean.cos(), lean.sin(), 0.0], -angle),
+        ];
+        let l = sweep::test_support::loft_body_unparted::<f64>(
+            &vec![dee(); 2],
+            &places(&ms, tol),
             1,
             tol,
         )
-        .unwrap_or_else(|e| panic!("the loft builds: {e}"));
-        (l.side_faces[0][1].iter().flatten().flatten())
-            .map(|&f| match l.body.face_surface(f).unwrap() {
-                geom::Surface::Nurbs(net) => rows_beside_corners(net)
-                    .iter()
-                    .map(|row| one_stored_row(row))
-                    .collect(),
-                other => panic!("a lofted wall is a spline, got {other:?}"),
-            })
-            .collect::<Vec<Vec<bool>>>()
-    });
-    assert_eq!(held, [[true], [true]], "the control points beside the apex");
+        .unwrap_or_else(|e| panic!("moved {moved}ε: the loft builds: {e}"));
+        for (piece, face) in l.side_faces[0][1].iter().enumerate() {
+            let geom::Surface::Nurbs(net) = l.body.face_surface(face[0].unwrap()).unwrap() else {
+                panic!("a lofted wall is a spline")
+            };
+            let what = format!("moved {moved}ε, piece {piece}");
+            let rows = rows_beside_corners(net);
+            let [row] = &rows[..] else {
+                panic!("{what}: one corner: {rows:?}")
+            };
+            assert_eq!(one_stored_row(row), held, "{what}: {row:?}");
+            let own = ms[1].transform_point(Point3::new([1.0, -1.0][piece], 1.0, 0.0));
+            let off = row[1].distance(own);
+            assert!(
+                off <= if held { 1.0 } else { 0.01 } * tol.eps(),
+                "{what}: {off:e}"
+            );
+            let (u, v) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+            let back = ms[1].inverse();
+            for i in 0..=32 {
+                let at = u.0 + (u.1 - u.0) * f64::from(i) / 32.0;
+                let p = back.transform_point(net.eval_at(at, v.1));
+                let off = (p.x.hypot(p.y) - 1.0).hypot(p.z);
+                assert!(off <= tol.eps(), "{what}: {off:e} off its arc at {at}");
+            }
+        }
+    }
 }
 
 /// **A tangent that a run of slabs lets go of a little at a time is let go
