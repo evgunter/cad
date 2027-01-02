@@ -85,3 +85,20 @@ Filed: a face at whose corner another edge ends lends no loop, which takes the
 side walls of a box with its uprights and top rim filleted (here, P1). Noted
 on their rows: a union takes a shortened hole's edge (REFS), and `keep_grid`
 cannot keep a face's loop's id (PYDOOR). (U2's lane)
+
+## 2027-01-02 — U2's reviews answered, and what comes next
+
+Both reviews of PR 11597 said approve with fixes. Each finding is fixed there
+or has a row, except two that I did not take: the body of a hole's edge is
+asked in two places because the two ask different things (the PR says which),
+and three walks over `RoleSeg` stay apart. The Opus-first experiment ended
+while the fix pass ran, so the unit finishes as it was drawn and records no
+row. A test of a tied wall reads no box scalar, which cost over two minutes;
+the filleted box's and the keyed pipe's outlines are read there.
+
+The side walls of a filleted box
+(`a-face-whose-corner-a-fillet-ends-at-lends-no-loop`, P1) are next, by the
+row's first reading: the turn of the two sides at the corner, where it is
+decided. Difficulty M, a single full review, since a wrong reading would call
+a smooth joint a corner.
+(FACELOOP orchestrator)

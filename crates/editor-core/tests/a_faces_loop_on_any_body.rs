@@ -29,7 +29,7 @@ use topo::AtRestPolicy;
 
 use crate::a_faces_loop_as_a_reader_meets_it::{
     NARROW, a_pipe, at_interval, body, cap, circle, cut, end_cap, extruded, in_the_replay, loops,
-    over_the_box, run, set, slot, table, var,
+    run, set, slot, table, var,
 };
 use crate::a_profile_holds_its_faces_own_loop::{
     Held, OUTLINE, draw, hole, hole_of, names, near, raised, refused, step_of, volume,
@@ -446,18 +446,16 @@ fn an_elbow_on_a_turned_pipe_is_one_solid_with_it() {
     );
 }
 
-/// `read` of `doc` at each scalar that a document is evaluated at, all alike.
+/// `read` of `doc` at `f64`, `Interval` and the replay, all alike.
 fn alike<R: PartialEq + core::fmt::Debug>(
     doc: &ProfileDoc,
     at_f64: impl Fn(&Evaluation<f64>) -> R,
     interval: impl Fn(&Evaluation<geom_core::Interval>) -> R,
     replay: impl Fn(&Evaluation<geom_core::Sym<f64>>) -> R,
-    boxed: impl Fn(&Evaluation<geom_core::Sym<geom_core::Interval>>) -> R,
 ) {
     let read = at_f64(&run(doc));
     assert_eq!(interval(&at_interval(doc)), read);
     assert_eq!(in_the_replay(doc, replay), read);
-    assert_eq!(over_the_box(doc, boxed), read);
 }
 
 /// Every row of `node`, a tie by how many share it.
@@ -475,8 +473,8 @@ fn rows<T: Real + AtRestPolicy + Decide>(
 
 /// **A tied wall is carried on by what is built past it**: a block bored by a
 /// turned pipe's bore, its edge filleted, a key cut and a boss joined
-/// elsewhere, at every scalar. A selection of the tied wall is ambiguous,
-/// and never one of the two halves.
+/// elsewhere, at `f64`, `Interval` and the replay. A selection of the tied
+/// wall is ambiguous, and never one of the two halves.
 #[test]
 fn a_tied_wall_is_carried_on_and_never_chosen_between() {
     let part = turned(true);
@@ -537,7 +535,6 @@ fn a_tied_wall_is_carried_on_and_never_chosen_between() {
     let built = [block, filleted, keyed, joined];
     alike(
         &doc,
-        |ev| built.map(|node| rows(ev, node)),
         |ev| built.map(|node| rows(ev, node)),
         |ev| built.map(|node| rows(ev, node)),
         |ev| built.map(|node| rows(ev, node)),

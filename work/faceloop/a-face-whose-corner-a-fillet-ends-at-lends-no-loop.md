@@ -2,10 +2,11 @@
 id: a-face-whose-corner-a-fillet-ends-at-lends-no-loop
 kind: issue
 title: A face at whose corner another edge ends lends no loop, and a filleted box's side walls are such faces
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: faceloop/blended-corners
 ---
 
 Found by a review of FACELOOP's U2 (PR 11597). A profile that holds a loop of
