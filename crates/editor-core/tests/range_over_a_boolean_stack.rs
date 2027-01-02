@@ -67,6 +67,20 @@ fn notched() -> (ProfileDoc, RecipeNodeId) {
 /// certificate.
 const ROOM: usize = WASM_STACK / 8 * 5;
 
+/// The stack the range is run on: [`ROOM`] at the levels the page is built
+/// at, and four times it where the kernel's libraries are built at
+/// opt-level 0 (a plain `cargo test`), where the same range took between
+/// 1.5 and 2 MiB (2027-01-02) and the page's budget says nothing. There
+/// the row still holds that the replay reaches the boolean and proves it
+/// (`work/green/a-range-over-a-boolean-overflows-the-smallest-stack-test-at-opt-0.md`).
+fn room() -> usize {
+    if test_utils::own_thread::LIBRARY_OPT_LEVEL == "0" {
+        ROOM * 4
+    } else {
+        ROOM
+    }
+}
+
 /// The certified range of the notched box's height.
 #[test]
 fn a_range_over_a_boolean_leaves_room_on_the_smallest_stack() {
@@ -75,7 +89,7 @@ fn a_range_over_a_boolean_leaves_room_on_the_smallest_stack() {
         node: base,
         slot: SlotId::Distance,
     };
-    let proven = on_a_stack_of(ROOM, move || {
+    let proven = on_a_stack_of(room(), move || {
         certified_range(
             &doc,
             &field,
