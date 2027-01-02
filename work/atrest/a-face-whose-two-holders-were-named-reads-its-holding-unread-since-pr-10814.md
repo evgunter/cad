@@ -77,6 +77,7 @@ and its holders:
 
 **Rows.** `shared_run_rows::a_flush_plugs_top_is_held_by_both_tops`, the least
 body, and in the fast set, which had no row of this. Its neighbour
-`an_outline_a_few_eps_inside_another_is_unread`, which still refuses.
+`an_outline_a_few_eps_inside_another_is_unread`, which still refuses (it reads shared area since PR 11988, and the
+row is `an_outline_a_few_eps_inside_another_shares_its_area`).
 `a_plug_flush_with_a_plate_is_named_for_both` in editor-core, the document
 `inset/32` in both orders of the lump and of the intersection.

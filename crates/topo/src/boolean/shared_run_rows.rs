@@ -322,24 +322,22 @@ fn a_flush_plugs_top_is_held_by_both_tops() {
     }
 }
 
-/// **An outline a few ε inside another is unread, and never "no area"**: the
-/// flush plug's neighbour. No side of the one is decided to run along the
-/// other's, or to lie inside it. At 20 ε each lies inside.
+/// **An outline a few ε inside another shares its area**: the flush plug's
+/// neighbour. At 3 ε no side of the one is decided to run along the other's, or
+/// to lie inside it, and the outlines alone say nothing. A point well inside both
+/// does ([`super::overlap`]). At 20 ε each side lies inside as well. Red at 3 ε
+/// where the outlines alone are asked.
 #[test]
-fn an_outline_a_few_eps_inside_another_is_unread() {
+fn an_outline_a_few_eps_inside_another_shares_its_area() {
     let eps = tol().eps();
     let square = |(lo, hi)| [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
     for k in 0..4 {
         let turn = pose(k);
         let outer = prism(&turn, &square((0.0, 1.0)), (0.0, 1.0), 1.0);
-        for (w, want) in [(3.0, None), (20.0, Some(true))] {
+        for w in [3.0, 20.0] {
             let inner = square((w * eps, 1.0 - w * eps));
             let read = share(&outer, &prism(&turn, &inner, (0.0, 1.0), 1.0));
-            assert_eq!(
-                read.as_ref().ok().copied(),
-                want,
-                "{w} ε, pose {k}: {read:?}"
-            );
+            assert!(matches!(read, Ok(true)), "{w} ε, pose {k}: {read:?}");
         }
     }
 }

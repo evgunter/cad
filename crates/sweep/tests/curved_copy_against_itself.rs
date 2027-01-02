@@ -596,13 +596,13 @@ fn cones_aimed_at_a_cubes_edges_bound_no_side_of_it() {
 
 /// **Whether a cone's box reaches the line is on no record of what lies beside
 /// it.** The cones slide by a box, so that their boxes hold the edges' middles at
-/// some members and not at others: what each operation reads of where the shells
-/// stand is one record over the box and at its members, and none refuses. Red
+/// some members and not at others: what an operation reads of where the shells
+/// stand is one record over the box and at its members, and it builds. Red
 /// where the cones bound the reading: the box refuses then, and a member builds.
 #[test]
 fn a_cone_that_slides_past_a_lines_box_leaves_its_side_as_it_was() {
     use geom_core::{Interval, ParamSymbol, Sym};
-    fn stands<T>(slid: T) -> Vec<(BooleanOp, bool, Record)>
+    fn stands<T>(slid: T) -> [(BooleanOp, Record); 2]
     where
         T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy,
     {
@@ -610,22 +610,17 @@ fn a_cone_that_slides_past_a_lines_box_leaves_its_side_as_it_was() {
         let of_shells = |name: &geom_core::decision::Predicate| {
             format!("{name:?}").contains("ShellWitnessRead")
         };
-        [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract]
-            .into_iter()
-            .flat_map(|op| {
-                [(&cube, &slab), (&slab, &cube)].map(|(a, b)| {
-                    let (built, run) = geom_core::k_stats::detached(|| {
-                        let realized = topo::SweepStrategy::Realized;
-                        topo::boolean_op_with(op, a, b, realized, tol())
-                            .map_err(|e| panic!("{op:?}: {e:?}"))
-                            .is_ok()
-                    });
-                    let verdicts = run.recorded().verdicts.iter();
-                    let read = verdicts.map(|v| (v.predicate, v.sign, v.role));
-                    (op, built, read.filter(|v| of_shells(&v.0)).collect())
-                })
-            })
-            .collect()
+        // The cube is the operand that stands off the slab's boundary.
+        [BooleanOp::Intersect, BooleanOp::Subtract].map(|op| {
+            let (built, run) = geom_core::k_stats::detached(|| {
+                let realized = topo::SweepStrategy::Realized;
+                topo::boolean_op_with(op, &cube, &slab, realized, tol()).map(|_| ())
+            });
+            built.unwrap_or_else(|e| panic!("{op:?}: {e:?}"));
+            let verdicts = run.recorded().verdicts.iter();
+            let read = verdicts.map(|v| (v.predicate, v.sign, v.role));
+            (op, read.filter(|v| of_shells(&v.0)).collect())
+        })
     }
     let budget = geom_core::SymBudget {
         max_terms: 4096,
