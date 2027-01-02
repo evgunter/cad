@@ -74,8 +74,8 @@
 //! space validates silently; a caller assembling instances at rest
 //! runs THAT gate with its declaration records.
 
+use crate::BooleanError;
 use crate::body::Body;
-use crate::boolean::BooleanError;
 use crate::entity::SolidKey;
 
 /// Grafts `src`'s single solid into `dst` as a NEW solid, returning its
@@ -462,7 +462,7 @@ mod tests {
     /// `SolidWithoutShells`).
     #[test]
     fn a_torn_source_panics_with_the_destination_deep_unchanged() {
-        type Door = fn(&mut Body<f64>, &Body<f64>) -> Result<(), crate::boolean::BooleanError>;
+        type Door = fn(&mut Body<f64>, &Body<f64>) -> Result<(), crate::BooleanError>;
         let doors: [(&str, Door); 3] = [
             ("graft_disjoint", |d, s| graft_disjoint(d, s).map(drop)),
             ("graft_disjoint_all", |d, s| {

@@ -179,7 +179,7 @@ fn takeovers(
             SessionOp::AddShell {
                 target: block,
                 thickness: len(0.001),
-                open: vec![on_the_body(minus_x_wall(session), block).name],
+                open: crate::common::flat(vec![on_the_body(minus_x_wall(session), block).name]),
             },
         ),
     ]

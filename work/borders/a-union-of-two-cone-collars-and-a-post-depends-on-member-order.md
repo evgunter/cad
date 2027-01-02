@@ -2,10 +2,11 @@
 id: a-union-of-two-cone-collars-and-a-post-depends-on-member-order
 kind: issue
 title: Two stacked collars of one cone united with a post through the upper one have 11 faces in four member orders and 10 in the other two
-status: open
+status: dispatched
 priority: P1
 cost: M
 opened: 2026-12-24
+branch: borders/merged-walls-in-any-order
 ---
 
 ## Witness

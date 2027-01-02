@@ -60,3 +60,14 @@ the trim, the foot's distance, and the foot's placement. All four come before th
 cell is quartered, and nothing clears `pending` when it is. `leaf` and `open` are
 set at the floor only, so the place where a floor cell's reading would be kept
 alone is the `depth == CELL_DEPTH || ..` branch.
+
+## The way to the trim, read on `f64` over a box (PR 11172's review, 2026-12-26)
+
+The second point above parts members too, and a wall read over a box makes it
+reachable. Points at quarter centres of a wall, 120 poses at ε 1e-9, on that PR's
+first size: 22 In or Out boxes and 35 balls shown clear left nothing open. In 1 of the
+22 and 4 of the 35 a member leaves an escalation that the box lacks, of
+`SplineTrimRead::Side`, its margin just under 10 ε. With the greatest size a member's
+cell can have, and no radius over a box, 8 and 20 boxes close. Over three ε, 174 such
+boxes: no member answered otherwise and none refused. So a leaf can part there on its
+record, and none was seen to part on its answer.

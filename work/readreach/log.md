@@ -131,3 +131,13 @@ The door takes a selection's arm where the value is read. Two places did not con
 - **Main's editor-core tests did not compile** when 11645 was to land: two files named `editor_core::Frame`, which was gone. PR 11717 fixed it. I merged it before its workspace check had finished (the disk filled, and the command went on past the failure); the check passed on main straight after.
 - **Two reds of main found by the sweep run had no row**; they are `main-red-a-flare-on-a-cone-reads-alone-at-its-rim` and `main-red-a-corner-twelve-eps-wide-refuses-a-flush-boolean`.
 - **What a successor picks up first**: the two lane rows, which PR 9980 opened.
+
+## 2026-12-28 06:46Z — six rows from BOXFINISH
+
+BOXFINISH was split (Ev, in chat, 2026-12-28), and six rows whose question is this track's moved here with their ids:
+- `size-radius-ring-sheet-lifted-and-unitvec2-lifted-are-crossing-doors-beside-the-two`
+- `the-lanes-read-a-bracket-two-ways-from-certified-beside-the-bracket-read`
+- `a-wrapper-record-carries-a-proof-type-through-the-named-reads`
+- `kernel-tests-feed-a-parameter-as-a-wide-plain-interval`
+- `the-kernels-symbol-constructor-binds-a-span-of-width-with-no-session`
+- `an-outside-consumers-test-build-reaches-the-closure-lifts`

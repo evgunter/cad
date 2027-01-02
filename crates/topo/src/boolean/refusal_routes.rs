@@ -22,7 +22,7 @@
 //!   refusal of its own ends it from the same table: the pierce curvature's
 //!   (`BooleanError::CurvedSectorSideUnsupported`) [`PIERCE_CURVATURE`]
 //!   and the maximal-faces gate's (`BooleanError::CoplanarNeighbours`)
-//!   [`NEIGHBOUR_OFFSET`], as their escalations do.
+//!   [`crate::merge_faces::NEIGHBOUR_OFFSET`], as their escalations do.
 //!
 //! A coincidence is a decision each wrap site states, naming which
 //! question it asks ([`Coincide`]; the reading names it where its family
@@ -43,6 +43,7 @@ use crate::boolean::ContainDecision;
 use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
+use crate::merge_faces::{NEIGHBOUR_BEND, NEIGHBOUR_LEVER};
 use geom_brep::PlaneRung;
 pub use geom_brep::curve_face::line_quadric::WallRung;
 pub use geom_brep::edge_crossing::CrossingDecision;
@@ -62,7 +63,8 @@ const LOCUS_LENGTH_LEVER: &str =
 
 /// [`BooleanDecision::CylinderAxes`]'s subject, the sentence the carrier
 /// ladder's own axis rung (`geom_brep::CarrierEqRead::CylAxisParallel`) reads in too.
-pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
+pub(in crate::boolean) const CYLINDER_AXES_PARALLEL: &str =
+    "whether two cylinders' axes are parallel";
 
 /// [`BooleanDecision::ScrewStand`]'s subject.
 const SCREW_STAND: &str = "how a face stands to a screw's wall";
@@ -100,7 +102,7 @@ const BOUNDARY_MEETING_LEVER: &str =
 #[cfg_attr(test, derive(strum::EnumDiscriminants))]
 #[cfg_attr(
     test,
-    strum_discriminants(name(BooleanDecisionKind), vis(pub(crate)), derive(strum::EnumIter))
+    strum_discriminants(name(BooleanDecisionKind), vis(pub(in crate::boolean)), derive(strum::EnumIter))
 )]
 pub enum BooleanDecision {
     /// Whether parts of the two solids coincide, which question the site
@@ -153,9 +155,9 @@ pub enum BooleanDecision {
     /// of one face, asked of a kept face's pinch. A coincidence both
     /// verdicts of which pass, and which no face-pair declaration names.
     VertexOnVertex,
-    /// Whether a split point lies on the circle it was placed on: a
+    /// Whether a split point lies on the curve it was placed on: a
     /// residual on a point the kernel placed.
-    SplitPointOnCircle,
+    SplitPointOnCurve,
     /// Which way a loop of a face turns (`crate::loop_winding::turn`), and
     /// why that is not read. An edge it names is one of the body that the
     /// operation was working on, which no caller holds: the keys tell a
@@ -169,8 +171,9 @@ pub enum BooleanDecision {
     WallRoots(WallRung),
     /// Whether the axes of a cylinder face of each solid are parallel,
     /// so the walls meet in rulings: the sine between the axes levered
-    /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
-    /// pose on its section value).
+    /// across the region the pair's own faces can share, read by its window
+    /// along each axis (`geom_brep::CcDecision::Parallel`, the pair's pose
+    /// on its section value).
     CylinderAxes,
     /// How a face stands to a screw's wall of the other solid: whether it
     /// keeps clear of it, whether it is a plane square to the axis, and
@@ -289,7 +292,7 @@ pub enum BooleanDecision {
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
     /// two edges clearly on one line go on to have their wedges read
-    /// (`BooleanDecision::LineWedges`), or refuse the reversal
+    /// (`BooleanDecision::CoincidentWedges`), or refuse the reversal
     /// ([`crate::RevertError`]).
     LineEdges,
     /// The order along an edge of the result that lies in a face along
@@ -324,9 +327,10 @@ pub enum BooleanDecision {
     /// that builds: the edge leaving the vertex clearly across the face's
     /// edges there.
     RiderPass,
-    /// Whether the material the result's edges along one line bound
+    /// Whether the material the result's edges along one line or curve bound
     /// overlaps there, asked at the result gate of every op of each pair
-    /// of the result's edges on one line (`census::line_wedges`): each
+    /// of the result's edges on one line (`census::line_wedges`) or one
+    /// curve (`census::curved_wedges`): each
     /// edge's face sheets and an interior direction, and whether a sheet
     /// or interior direction of one lies strictly inside another. The
     /// faces meeting on the line are the operands', their surfaces
@@ -334,8 +338,8 @@ pub enum BooleanDecision {
     /// geometry reaches it; its rungs pass on different sets, so the
     /// lever alone is named. It names only the move that builds, the faces clearly
     /// parting, since wedges that clearly overlap refuse
-    /// ([`crate::BooleanError::LineWedges`]).
-    LineWedges,
+    /// ([`crate::BooleanError::CoincidentWedges`]).
+    CoincidentWedges,
     /// Whether an edge of the result lies on both faces it bounds: its
     /// line chord's residual against one of the two faces' surfaces, at
     /// the attachment gate that certifies its description
@@ -448,7 +452,7 @@ impl<T: crate::props::AtRestPolicy> super::GluedPairs<T> {
     /// admits for this pair's geometry) whose declaration would change
     /// its verdict ([`Coincide::settled_by`]), and otherwise
     /// [`DeclarationRead::Moot`].
-    pub(crate) fn read(
+    pub(in crate::boolean) fn read(
         &self,
         pairs: &[(
             super::Operand,
@@ -918,9 +922,9 @@ const CLOSED_DISC_LEVER: &str = geom_core::move_lever!(
                                  its plane"
 );
 
-/// [`BooleanDecision::LineWedges`]' lever.
-const LINE_WEDGES_LEVER: &str = geom_core::move_lever!(
-    "so the faces meeting along that line clearly \
+/// [`BooleanDecision::CoincidentWedges`]' lever.
+const COINCIDENT_WEDGES_LEVER: &str = geom_core::move_lever!(
+    "so the faces meeting along it clearly \
                                  part there"
 );
 
@@ -961,7 +965,7 @@ const SEAM_JET: SizedDecision = SizedDecision {
 /// decision wherever it is read: two bound directions at a corner
 /// ([`BooleanDecision::DirectionSense`]), and two flanks along a shared
 /// edge ([`Coincide::FlankSense`]).
-pub(crate) const CORNER_SENSE: SizedDecision = SizedDecision {
+pub(in crate::boolean) const CORNER_SENSE: SizedDecision = SizedDecision {
     lever: CORNER_EDGES,
     size: "length of the corner's shorter edge",
     passes: SizedPass::NonZero,
@@ -983,7 +987,7 @@ const FLANK_SENSE: SizedDecision = SizedDecision {
 /// over: shared by every decision whose margin, once its direction has
 /// read, measures that arm ([`LeverArm`]'s corner gates,
 /// [`CORNER_SENSE`], [`BooleanDecision::BisectorSide`]).
-pub(crate) const CORNER_EDGES: &str = corner_edges!();
+pub(in crate::boolean) const CORNER_EDGES: &str = corner_edges!();
 
 /// **Which question the curved-extent scan asks of a sphere face**
 /// ([`BooleanDecision::Sphere`]). The scan takes no declarations; each
@@ -1069,7 +1073,7 @@ const SPHERE_AGAINST_PLANE: SizedDecision = SizedDecision {
 /// face, so two sphere faces that meet there share nothing the join's
 /// sphere-pair arm can run a chord along; the lever names the moves
 /// that settle the carriers.
-pub(crate) const SPHERES: SizedDecision = SizedDecision {
+pub(in crate::boolean) const SPHERES: SizedDecision = SizedDecision {
     lever: "move the spheres so they clearly stand apart, or so one lies clearly inside the other",
     size: "clearance",
     passes: SizedPass::Positive,
@@ -1086,7 +1090,7 @@ const CUT_LEVER: &str = "move the parts so the plane's circle on the sphere lies
 /// The curved-extent scan's lever where its enclosures cannot certify
 /// the operands (`BooleanError::FallbackExtentUnsupported`, and the
 /// escape-parallel question that leads to one of its arms).
-pub(crate) const EXTENT_LEVER: &str =
+pub(in crate::boolean) const EXTENT_LEVER: &str =
     "move them so their boundaries cross, or so their curved faces stand further apart";
 
 /// The Boolean's refusal of a loop whose turn is not read.
@@ -1242,7 +1246,7 @@ impl LeverArm {
 /// sagitta the face bends through over the same length, and a
 /// definitely positive one passes. Its decided refusal
 /// (`BooleanError::CurvedSectorSideUnsupported`) ends here too.
-pub(crate) const PIERCE_CURVATURE: SizedDecision = SizedDecision {
+pub(in crate::boolean) const PIERCE_CURVATURE: SizedDecision = SizedDecision {
     lever: "make the edge leave the face more steeply, or make the face curve less sharply there",
     size: "departure beyond the bend",
     passes: SizedPass::Positive,
@@ -1256,34 +1260,13 @@ pub(crate) const PIERCE_CURVATURE: SizedDecision = SizedDecision {
 /// the residue of its tangent's first-order reading, and a definitely
 /// positive one passes. Only a circle or an ellipse can bend off more
 /// sharply; a spiric arc's way through is the angle.
-pub(crate) const CONIC_BEND: SizedDecision = SizedDecision {
+pub(in crate::boolean) const CONIC_BEND: SizedDecision = SizedDecision {
     lever: "tilt the arc off the face, or bend a circular or elliptic arc more sharply",
     size: "lift beyond the residue",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
     no_size: None,
 };
-
-/// Whether two neighbouring faces of one operand lie on one plane, as
-/// the maximal-faces gate reads the offset between their planes (F7):
-/// either definite sign passes, a decided zero is a pair the producing
-/// operation should have merged (`BooleanError::NonMaximalFaces`), and
-/// an offset in band refuses (`BooleanError::CoplanarNeighbours`).
-/// Declarations name pairs across the operands, so none settles it.
-pub(crate) const NEIGHBOUR_OFFSET: SizedDecision = SizedDecision {
-    lever: NEIGHBOUR_LEVER,
-    size: "offset between the two faces' planes",
-    passes: SizedPass::NonZero,
-    side: RefusedSide::Lever,
-    no_size: None,
-};
-
-/// The maximal-faces gate's ending for an offset in band: the lever,
-/// and the tolerance its margin gives.
-pub(crate) fn neighbour_ending(offset: &Indeterminate) -> String {
-    // reads-at: build — the maximal-faces gate runs inside the Boolean's build
-    NEIGHBOUR_OFFSET.recourse(RefusedArm::Undecided(offset), Reading::Build)
-}
 
 /// How one decision's escalation ends.
 #[derive(Clone, Copy)]
@@ -1332,13 +1315,6 @@ impl Ending {
         }
     }
 }
-
-/// The maximal-faces gate's lever: the one move that takes two
-/// neighbouring faces off the question, whichever rung asked it.
-pub(crate) const NEIGHBOUR_LEVER: &str = "merge the two faces into one \
-                               (merge_coplanar_faces), or \
-                               tilt one to meet at a clear angle along an edge spanning \
-                               clearly more than the tolerance";
 
 /// A corner's own shape: its arm and its straightness, the two rungs
 /// of [`SectorRung`], which one move answers.
@@ -1941,16 +1917,16 @@ impl AskedReading {
         Some(Self::new(BooleanDecision::JunctionEndOnRim, diag))
     }
 
-    /// A split point read in band of the circle it was placed on. `None`
+    /// A split point read in band of the curve it was placed on. `None`
     /// for a walk only a spline takes.
     pub(super) fn of_split_point(refusal: geom::CarrierRefusal) -> Option<Self> {
         let diag = refusal.escalation().ok()?;
-        Some(Self::new(BooleanDecision::SplitPointOnCircle, diag))
+        Some(Self::new(BooleanDecision::SplitPointOnCurve, diag))
     }
 
     /// The wedges along a line, a lower door's margin in band.
     pub(super) fn of_line_wedges(margin: crate::census::WedgeMargin) -> Self {
-        Self::new(BooleanDecision::LineWedges, margin.reading())
+        Self::new(BooleanDecision::CoincidentWedges, margin.reading())
     }
 
     /// Two straight edges' overlap on one line, in band: whether they lie
@@ -2339,6 +2315,22 @@ impl AskedReading {
         }
     }
 
+    /// A vertex of a cut sphere face's boundary, in band of a pole of its
+    /// chart as the cut is closed (`slit::at_a_pole`).
+    pub(super) const fn of_cut_at_a_pole(diag: Indeterminate) -> Self {
+        Self::cut_in(diag)
+    }
+
+    /// A hole of a sphere face, its side of the cut read in band
+    /// ([`crate::chord_join::ChordJoiner::home_after_cut`]). `None` for every
+    /// refusal with no reading.
+    pub(super) const fn of_cut_in_hole(why: &crate::chord_join::JoinError) -> Option<Self> {
+        match why {
+            crate::chord_join::JoinError::Escalated { diag, .. } => Some(Self::cut_in(*diag)),
+            _ => None,
+        }
+    }
+
     /// A corner whose bound ties with the plane of the other solid's face,
     /// of a pair the glue door did not glue: whatever made the tie
     /// ([`crate::bound_side::TiedBy`]) is refused as the reading that left
@@ -2522,13 +2514,14 @@ const fn roots(
         (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
         (true, SurfaceKind::Cone) => BooleanDecision::ConeRoots,
         (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
-        (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
+            BooleanDecision::ArcCylinderRoots
+        }
         (false, SurfaceKind::Spheroid) => BooleanDecision::ArcSpheroidRoots,
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
         (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
         // No closed form's roots: the question without a kind's name.
-        (false, SurfaceKind::EllipticCylinder)
-        | (
+        (
             _,
             SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
         ) => BooleanDecision::CurveMeeting,
@@ -2543,7 +2536,7 @@ impl MarginQuestion for geom_brep::LocusMargin {
 
 impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
-    pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
+    pub(in crate::boolean) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
             NormalDecision::OnSurface => Self::PierceOnFace,
         }
@@ -2555,7 +2548,7 @@ impl BooleanDecision {
     /// read definitely negative is a negative lever arm, the kernel's
     /// own defect, which no move of the parts reads.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
-    pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
+    pub(in crate::boolean) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
             PlaneRung::Norm => Self::SelfCheck(SelfCheck::Normals),
             rung => Self::Neighbours(rung),
@@ -2567,7 +2560,7 @@ impl BooleanDecision {
     /// straight edge running along it, a curved one's plane parallel to it
     /// at an offset in band or its belly grazing it), with what the door read
     /// of the declaration ahead of it.
-    pub(crate) const fn of_plane_coincidence(read: DeclarationRead) -> Self {
+    pub(in crate::boolean) const fn of_plane_coincidence(read: DeclarationRead) -> Self {
         Self::Coincidence(Coincide::EdgeOnPlane, read)
     }
 
@@ -2575,7 +2568,11 @@ impl BooleanDecision {
     /// rung is the gate's own length, and its reading is the decision the
     /// gate meters ([`LeverArm::reading`]), with what its door read of the
     /// declaration.
-    pub(crate) const fn of_lever(gate: LeverArm, read: DeclarationRead, rung: LeverRung) -> Self {
+    pub(in crate::boolean) const fn of_lever(
+        gate: LeverArm,
+        read: DeclarationRead,
+        rung: LeverRung,
+    ) -> Self {
         match rung {
             LeverRung::Arm => Self::LeverArm(gate),
             LeverRung::Reading => gate.reading(read),
@@ -2583,7 +2580,7 @@ impl BooleanDecision {
     }
 
     /// A containment escalation that names no rung of the walk.
-    pub(crate) const CONTAINMENT_UNNAMED: Self = Self::Containment {
+    pub(in crate::boolean) const CONTAINMENT_UNNAMED: Self = Self::Containment {
         decision: None,
         escalation: Escalation::Margin,
     };
@@ -2605,7 +2602,7 @@ impl BooleanDecision {
             Self::Crossing(decision) => decision.subject(),
             Self::EdgeEnd(end) => end.question().subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
-            Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
+            Self::SplitPointOnCurve => "whether a split point lies on the curve it was placed on",
             Self::LoopTurn(why) => why.subject(),
             Self::LeverArm(gate) => gate.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
@@ -2669,8 +2666,9 @@ impl BooleanDecision {
             Self::RiderPass => {
                 "which pass of a face's loops through a vertex an edge lying in the face leaves into"
             }
-            Self::LineWedges => {
-                "whether the material that the result's edges along one line bound overlaps there"
+            Self::CoincidentWedges => {
+                "whether the material that the result's edges along one line or curve bound overlaps \
+                 there"
             }
             Self::EdgeOnFaces => {
                 crate::merge_faces::edge_on_faces_subject!("an edge of the result")
@@ -2703,14 +2701,7 @@ impl BooleanDecision {
                 DeclarationRead::Spent(GlueClass::Rest | GlueClass::Continuation),
             ) => Ending::Sized(CORNER_SENSE),
             Self::Coincidence(which, _) => which.ending(),
-            // The margin is the normals' sine over the shared edge's
-            // extent, and a definitely positive one (a clear angle)
-            // passes.
-            Self::Neighbours(PlaneRung::Parallel) => sized(
-                NEIGHBOUR_LEVER,
-                "bend across their shared edge",
-                SizedPass::Positive,
-            ),
+            Self::Neighbours(PlaneRung::Parallel) => Ending::Sized(NEIGHBOUR_BEND),
             // Asked only once the angle read flat over the extent; either
             // definite orientation then leaves the faces coplanar, which
             // the gate refuses, so no sign of this margin passes and no
@@ -2740,7 +2731,7 @@ impl BooleanDecision {
             // Each passes only at zero, and its definite sibling (a
             // point definitely off) is a broken classification
             // invariant.
-            Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
+            Self::PierceOnFace | Self::SplitPointOnCurve => Ending::Unsized(Unsized::Defect),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -2791,8 +2782,8 @@ impl BooleanDecision {
             // on to other escalations and then to the skew and
             // meeting-axes frontiers, so the lever names the parallel
             // side alone and no smaller tolerance decides it passing.
-            // The margin is the axes' drift across the operation's region, which a
-            // turn moves.
+            // The margin is the axes' drift across the region the pair's own
+            // faces can share, which a turn moves.
             Self::CylinderAxes => {
                 Ending::Lever("turn one part so the two cylinders' axes are clearly parallel")
             }
@@ -2900,7 +2891,7 @@ impl BooleanDecision {
             Self::PartingOrder => Ending::Lever(PARTING_ORDER_LEVER),
             Self::ClosedDisc => Ending::Lever(CLOSED_DISC_LEVER),
             Self::RiderPass => Ending::Lever(RIDER_PASS_LEVER),
-            Self::LineWedges => Ending::Lever(LINE_WEDGES_LEVER),
+            Self::CoincidentWedges => Ending::Lever(COINCIDENT_WEDGES_LEVER),
             Self::EdgeOnFaces => Ending::Lever(crate::merge_faces::EDGE_ON_FACES_LEVER),
             Self::Sphere(question) => question.ending(),
             // The walk's decision ends as the Boolean's own containment
@@ -2925,7 +2916,7 @@ impl BooleanDecision {
     /// at none (the holder's `Display`). The ending is the Boolean's
     /// whichever door reads the holder: only a build reports this
     /// decision.
-    pub(crate) fn written(
+    pub(in crate::boolean) fn written(
         self,
         diag: &Indeterminate,
         at: Option<geom_brep::recourse::ReadAt>,
@@ -2942,7 +2933,7 @@ impl BooleanDecision {
     }
 
     /// The one ending the verdict gives at `diag`, with no subject.
-    pub(crate) fn recourse(self, diag: &Indeterminate) -> String {
+    pub(in crate::boolean) fn recourse(self, diag: &Indeterminate) -> String {
         self.ending(diag).recourse(diag)
     }
 }
@@ -2959,7 +2950,6 @@ pub(in crate::boolean) mod tests {
     use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
     use crate::euler::EulerOpError;
-    use crate::splitting::SplitReduceError;
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     use geom_brep::curve_pair::MeetFault;
     use geom_brep::recourse::Classified;
@@ -2972,6 +2962,65 @@ pub(in crate::boolean) mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness band forms")
+    }
+
+    /// **The straightness margin's sign is the recourse's polarity.** A
+    /// corner whose bounds are too short to read decides `geom_brep::SectorRead::Straight`
+    /// in band; the Boolean's ending offers a tighter tolerance exactly
+    /// when a tighter one would decide the corner PASSING — a negative
+    /// `cos θ`, a straight corner — and nothing on the spike side, where
+    /// no tolerance makes it pass. Flipping the metered sign here reds
+    /// this row while the ending table still reads `Negative`.
+    #[test]
+    fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
+        // At the least ε the straight corner's offer is withheld (its
+        // ending says no tolerance decides it); the rung rows still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        );
+        // Arm just past the escalation band, so `sin θ` and `cos θ` at
+        // 45° off either axis both land in band.
+        let arm = 1.2 * crate::sector_shape::tests::band().escalate();
+        let next = Vec3::new(arm, 0.0, 0.0);
+        for (theta_deg, offers) in [(135.0_f64, true), (45.0, false)] {
+            let theta = theta_deg.to_radians();
+            let own = Vec3::new(arm * theta.cos(), arm * theta.sin(), 0.0);
+            let Err(geom_brep::sector_shape::SectorFault::Rung { rung, diag }) =
+                crate::sector_shape::tests::shape(own, next, false)
+            else {
+                panic!("{theta_deg}°: an in-band corner is a rung refusal");
+            };
+            assert_eq!(
+                rung,
+                SectorRung::Straight { full_circle: false },
+                "{theta_deg}°"
+            );
+            let text = BooleanDecision::Corner(rung)
+                .written(&diag, Some(geom_brep::recourse::Reading::Build.into()))
+                .to_string();
+            assert_eq!(
+                text.contains("tighten the tolerance"),
+                offers && tightens,
+                "{theta_deg}°: {text}"
+            );
+        }
+    }
+
+    /// **The maximal-faces gate and the merge door end two neighbours'
+    /// readings on the same words**, whichever rung is undecided. Red where
+    /// one of the two gives a rung another ending.
+    #[test]
+    fn two_neighbours_end_alike_at_the_gate_and_at_the_merge() {
+        use geom_brep::recourse::Reading;
+        for (rung, margin) in PlaneRung::iter().flat_map(|r| [(r, 2.0e-6), (r, f64::NAN)]) {
+            let diag = diag_of(MarginDiag::value(margin));
+            assert_eq!(
+                BooleanDecision::Neighbours(rung).recourse(&diag),
+                crate::MergeDecision::Neighbours(rung).ending(&diag, Reading::Build.into()),
+                "{rung:?} at {margin}"
+            );
+        }
     }
 
     /// **A straddle `contfp` carries through `rim_wedge`'s cover** (its
@@ -3129,12 +3178,7 @@ pub(in crate::boolean) mod tests {
             ),
             (
                 "the split",
-                SplitReduceError::CrossingInsertion {
-                    edge,
-                    endpoints: (VertexKey::default(), VertexKey::default()),
-                    source: Box::new(raise().0),
-                }
-                .render(geom_brep::recourse::Reading::Build),
+                crate::engine_pair_fixtures::split_insertion_words(edge, raise().0),
             ),
             (
                 "the Boolean",
@@ -3214,8 +3258,8 @@ pub(in crate::boolean) mod tests {
                         .collect()
                 }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
-                BooleanDecisionKind::SplitPointOnCircle => {
-                    vec![BooleanDecision::SplitPointOnCircle]
+                BooleanDecisionKind::SplitPointOnCurve => {
+                    vec![BooleanDecision::SplitPointOnCurve]
                 }
                 BooleanDecisionKind::LoopTurn => {
                     let edges = [
@@ -3281,7 +3325,7 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::PartingOrder => vec![BooleanDecision::PartingOrder],
                 BooleanDecisionKind::ClosedDisc => vec![BooleanDecision::ClosedDisc],
                 BooleanDecisionKind::RiderPass => vec![BooleanDecision::RiderPass],
-                BooleanDecisionKind::LineWedges => vec![BooleanDecision::LineWedges],
+                BooleanDecisionKind::CoincidentWedges => vec![BooleanDecision::CoincidentWedges],
                 BooleanDecisionKind::EdgeOnFaces => vec![BooleanDecision::EdgeOnFaces],
                 BooleanDecisionKind::Sphere => SphereQuestion::iter()
                     .map(BooleanDecision::Sphere)
@@ -3724,10 +3768,11 @@ pub(in crate::boolean) mod tests {
                      face's loops pass more than once clearly across the face's edges there",
                 ),
             ),
-            BooleanDecision::LineWedges => (
-                "whether the material that the result's edges along one line bound overlaps there",
+            BooleanDecision::CoincidentWedges => (
+                "whether the material that the result's edges along one line or curve bound overlaps \
+                 there",
                 Ending::Lever(
-                    "Recourse: move the geometry so the faces meeting along that line clearly \
+                    "Recourse: move the geometry so the faces meeting along it clearly \
                      part there",
                 ),
             ),
@@ -3855,8 +3900,8 @@ pub(in crate::boolean) mod tests {
                 ),
                 readable,
             ),
-            BooleanDecision::SplitPointOnCircle => (
-                "whether a split point lies on the circle it was placed on",
+            BooleanDecision::SplitPointOnCurve => (
+                "whether a split point lies on the curve it was placed on",
                 Ending::Defect,
             ),
             BooleanDecision::Census(crate::CensusDecision::Containment {
@@ -4262,7 +4307,7 @@ pub(in crate::boolean) mod tests {
                 face: crate::entity::FaceKey::default(),
                 source: geom_brep::SectionError::Carrier(carrier(diag)),
             };
-            let split = crate::SplitError::Join(join()).render(geom_brep::recourse::Reading::Build);
+            let split = crate::engine_pair_fixtures::split_join_words(join());
             let boolean = BooleanError::from(join()).render(geom_brep::recourse::Reading::Build);
             for text in [&split, &boolean] {
                 let problems = short_of_the_guard(text, &[]);
@@ -4336,13 +4381,27 @@ pub(in crate::boolean) mod tests {
                 true,
             ),
         ];
+        // A plane that grazes an edge by a margin in the gap has a size to
+        // offer, and is no poisoned margin. Read at a band above the least,
+        // where a run admits a lower tolerance.
+        let grazed = Indeterminate {
+            margin: MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            ..diag
+        };
+        let sized = BooleanError::escalated_on(
+            BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+            grazed,
+        )
+        .render(geom_brep::recourse::Reading::Build);
+        assert!(
+            sized.contains("if this gap is intended, tighten the tolerance below")
+                && !sized.contains("unreadable"),
+            "the Boolean's sized ending: {sized}"
+        );
         for (why, subject, crossing) in faults {
             let fault = why;
-            let split = SplitReduceError::CrossingEscalated {
-                edge: EdgeKey::default(),
-                fault: why,
-            }
-            .render(geom_brep::recourse::Reading::Build);
+            let split = crate::engine_pair_fixtures::split_crossing_words(why);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
                 crate::boolean::reduce::EdgeEnds::unnamed(),
@@ -5272,7 +5331,7 @@ pub(in crate::boolean) mod tests {
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
-        raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<crate::LineWedgeRead>(BooleanDecision::CoincidentWedges);
         raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,

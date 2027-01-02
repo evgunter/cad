@@ -2,11 +2,13 @@
 id: a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open
 kind: issue
 title: A boxed line's pair with an ellipse arc leaves a reading open at every width of box
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: H
 branch: ovoid/plane-instance
+closed: 2026-12-27
+pr: 11916
 ---
 
 Found when an ellipse arc's pair was put behind the profile's one question a pair
@@ -66,3 +68,9 @@ between two spans' ends.
 **Done when** the pair clear of the arc leaves nothing open over each of those boxes. The
 crossing was in this criterion, and moved to the row above. The row is
 `crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`.
+
+## Closed
+
+PR 11769: a span's end is itself, and is read against no span of its own. The row above
+asserts that the clear pair answers as its members do and leaves nothing open, at each of
+the six half widths.

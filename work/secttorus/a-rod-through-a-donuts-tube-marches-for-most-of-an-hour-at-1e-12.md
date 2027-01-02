@@ -54,3 +54,11 @@ are neighbouring costs; neither names this pose.
 ## Read 2026-12-26 (nothing run)
 
 Question: is the re-timing this row waits on due? Yes. `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` closed on 2026-12-23 (PR 9957): a spline now holds the scale that each foot re-read from its cover, which is where this row's one stack sample stood. `marched_runs` in `a_rod_down_the_donuts_tube_answers_its_chord_integral.rs` still stands the row down below ε 1e-10, so nothing has timed the pose at 1e-12 since. The next step is that one timed run of the three ops.
+
+## 2026-12-31: the fuzz row ran out of the nightly's half hour at the least ε
+
+(GREEN lane B, round 16, held here as a timeout.) `germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body` passed at every ε in the 12-29 nightly, at the least ε in 1,484 s, near the half-hour cap; its other runs that night took 234 s to 546 s. In the 12-30 nightly, at seed `0x392824cb83429dc4`, it ran out of the 1,800 s at the least ε. The rods are drawn afresh each night, so its time at the least ε is the time of that night's slowest rod, and this row's rod is the kind that marches longest there. Not bisected: a run already near the cap that goes over it on a new draw is this row's cost, not a change. Replay:
+
+```sh
+CAD_FUZZ_SEED=0x392824cb83429dc4 CAD_TOLERANCE_EPS=1.37e-12 cargo nextest run -p sweep --test all --ignore-default-filter -E 'test(=germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body)'
+```
