@@ -2,10 +2,11 @@
 id: a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual
 kind: issue
 title: A spheroid face with an edge aslant is not measured at a dual
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: M
+closed: 2027-01-02
 ---
 
 A spheroid face with an edge that is no parallel and no meridian is
@@ -24,3 +25,13 @@ area's derivative is an integral along the edge like the area's own, of
 
 **True when done.** Both carry their derivatives, held against
 differences of the certified measure at ratios to 100:1 both ways.
+
+## Closed
+
+A dual reads every edge by one rule over the circle that the edge itself is
+carried back to (`crates/geom-brep/src/props/curved/spheroid/rule.rs`), and
+its value stays the closed form's bit for bit where there is one. What holds
+it is `crates/geom-brep/tests/a_spheroid_face_carries_its_rates.rs`, against
+difference quotients held to the certified measure: parallels, meridians and
+sections aslant, each turned and moved, to 100:1 both ways. On a cut body it
+is `a_dual_measures_a_spheroid_cut_aslant` (`crates/sweep/tests/a_cut_spheroids_body_is_measured.rs`).
