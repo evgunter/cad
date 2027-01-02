@@ -24,6 +24,8 @@ vertices at the point, 4e-17 apart, the bound-side reading takes the edge over t
 distance, and its slack rule (`Unresolved::Slack` in `crates/topo/src/bound_side.rs`)
 gives no side of a curved edge over any distance but none. The cone then reads the
 edge at first order, on the corner's bound. Whether the edges counted above are that
-case is not known.
+case is not known. PR 11980 takes the slack off the height that such an edge is shown
+to rise, and gives the side that is left: **the first step is to take both counts again
+with it in.**
 
 **Done when** both counts are none, or each has its cause.
