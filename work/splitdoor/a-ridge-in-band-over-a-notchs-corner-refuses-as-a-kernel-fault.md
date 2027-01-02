@@ -39,7 +39,7 @@ with
 
 ## Closed (2026-12-26)
 
-All five poses build, by every operation, at the volumes that clipping gives (`topo`'s `planar_lane_rows::a_ridge_rising_off_a_face_beside_a_notchs_corner_builds` pins one pose of each kind, at the three ε).
+None of the five poses ends as a fault. They build, by every operation, at the volumes that clipping gives, but for the bar less the plate at 170: that body is built, and the finish refuses it, since it reads in band whether the body crosses itself at the corner (`work/censusread/a-ridge-in-band-over-a-corner-leaves-a-union-whose-touch-of-itself-the-gate-reads-in-band.md`) (`topo`'s `planar_lane_rows::a_ridge_rising_off_a_face_beside_a_notchs_corner_builds` pins one pose of each kind, at the three ε).
 
 The trace: at a corner of the notch the ridge stands on the plate's top within the band, and rises off it along its own length. Its two faces cross the top along two rays that part by less than the band at the corner's shorter edge, a piece of the notch's rim some 100 ε long. Two readers took the two for one:
 

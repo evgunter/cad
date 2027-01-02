@@ -31,21 +31,30 @@ moved between two logs.
 A result is `right` within four zero bands, read as a volume (4e-9 m³ at
 ε 1e-9), of the volume that clipping by half-planes or half-spaces gives. The
 common part can be as small as 1e-8 m³. A common part under the bar is not told
-from an empty one, and there the other three volumes are the check. The table's
-counts were first taken at a bar of 1e-5 m³, and the prisms at each ε and
-families 1, 3 and 5 at 1e-9 were taken again at this one, with the same counts.
+from an empty one, and there the other three volumes are the check.
 
-Against main `2c82a2e543b`:
+Against main `b5d6abb9d5f`. `fault` is a `ClassificationInvariant` of the three
+that the unit is about, and `gate` is a body that is built and that the finish
+refuses, since it reads in band whether the body crosses itself at a point
+(`work/censusread/a-ridge-in-band-over-a-corner-leaves-a-union-whose-touch-of-itself-the-gate-reads-in-band.md`).
 
-| battery | ε | operations | fault before | fault now | refused before in other words, right now | right before, refused now |
-|---|---|---|---|---|---|---|
-| prisms | 1e-6, 1e-9, 1.37e-12, each | 1,440 | 64 | 0 | 0 | 0 |
-| a wedge's corner, seed 5 | 1e-9 | 4,000 | 5 | 0 | 16 | 0 |
-| a thin wall, seed 5 | 1e-9 | 3,932 | 0 | 0 | 0 | 0 |
-| a notch, seed 5 | 1e-9 | 3,904 | 20 | 0 | 4 | 0 |
-| a slot, seed 5 | 1e-9 | 3,928 | 0 | 0 | 0 | 0 |
-| two notches, seed 5 | 1e-9 | 3,776 | 4 | 0 | 12 | 0 |
-| a notch, seeds 1 to 3, 1,500 poses each | 1e-6 | 17,548 | 4 | 0 | 28 | 0 |
+| battery | ε | operations | fault on main | of them right now | gate now | another refusal now | refused otherwise on main, right now | right on main, refused now |
+|---|---|---|---|---|---|---|---|---|
+| prisms | 1e-6 | 1,440 | 64 | 64 | 0 | 0 | 0 | 0 |
+| prisms | 1e-9 | 1,440 | 64 | 64 | 0 | 0 | 0 | 0 |
+| prisms | 1.37e-12 | 1,440 | 64 | 64 | 0 | 0 | 0 | 0 |
+| the ridge row's five poses | 1e-6 | 20 | 12 | 12 | 0 | 0 | 0 | 0 |
+| the ridge row's five poses | 1e-9 | 20 | 20 | 19 | 1 | 0 | 0 | 0 |
+| the ridge row's five poses | 1.37e-12 | 20 | 20 | 19 | 1 | 0 | 0 | 0 |
+| bars: a wedge's corner | 1e-9 | 4,000 | 14 | 14 | 0 | 0 | 29 | 0 |
+| bars: a thin wall | 1e-9 | 3,932 | 0 | 0 | 0 | 0 | 0 | 0 |
+| bars: a notch | 1e-9 | 3,904 | 44 | 43 | 1 | 0 | 27 | 0 |
+| bars: a slot | 1e-9 | 3,928 | 0 | 0 | 0 | 0 | 0 | 0 |
+| bars: two notches | 1e-9 | 3,776 | 28 | 24 | 0 | 4 | 27 | 0 |
+| the review's, `N=200 SEED=1` | 1e-9 | 34,315 | 570 | 509 | 48 | 13 | 276 | 0 |
+| the review's, `N=80 SEED=2` | 1e-6 | 13,606 | 225 | 206 | 19 | 0 | 116 | 0 |
+| the review's, `N=80 SEED=3` | 1.37e-12 | 9,013 | 127 | 117 | 10 | 0 | 89 | 0 |
 
-Every operation that refused as a fault builds right. No volume is wrong on
-either side.
+Of the review's 13 at 1e-9, 10 refuse, and 3 were not asked, since the battery leaves a pose once its union refuses early.
+
+No operation that main builds is lost, and no volume is wrong on either side.
