@@ -589,7 +589,7 @@ fn every_cone_face_reads_its_strip() {
             ("area", got.area, held.area, area),
         ] {
             let miss = (got - want).abs() / area;
-            if !(miss <= face.miss) {
+            if miss.is_nan() || miss > face.miss {
                 wrong.push(format!(
                     "{name}: the {what} reads {got:e} against {want:e}, off by {miss:e} of the area"
                 ));

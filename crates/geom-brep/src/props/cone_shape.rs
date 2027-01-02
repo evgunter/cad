@@ -731,7 +731,6 @@ fn rim<T: Decide>(
 
     let sigma = frame.second_order(off, radius.min(foot_radius)) * du.abs();
     let square = radius.powi(2);
-    let n = T::from_f64;
     Sums {
         area: level * turn + foot_radius * slants,
         bend: cos_a * (level * less + foot_radius * slants_bent),
@@ -741,11 +740,11 @@ fn rim<T: Decide>(
     }
     .leaving(
         Sums {
-            area: level.abs() * n(10.0) + square * n(6.0),
-            bend: cos_a * (level.abs() * n(20.0) + square * n(14.0)),
-            gain: square * n(6.5),
-            lift: square * (l.abs() * n(6.5) + radius * n(1.2)),
-            lean: square * frame.foot_radius * n(17.0),
+            area: level.abs() * T::integer(10) + square * T::integer(6),
+            bend: cos_a * (level.abs() * T::integer(20) + square * T::integer(14)),
+            gain: square * T::from_f64(6.5),
+            lift: square * (l.abs() * T::from_f64(6.5) + radius * T::from_f64(1.2)),
+            lean: square * frame.foot_radius * T::integer(17),
         }
         .times(sigma),
     )
@@ -781,7 +780,7 @@ fn segment<T: Decide>(
     path: T,
 ) -> Sums<T> {
     let (k, sin_a, cos_a) = (frame.k, frame.sin_a, frame.cos_a);
-    let (half, n) = (T::from_f64(0.5), T::from_f64);
+    let half = T::from_f64(0.5);
     let (p, q) = (frame.placed(from), frame.placed(to));
     let step = to - from;
     let nothing = frame.nothing();
@@ -820,7 +819,7 @@ fn segment<T: Decide>(
             aside.powi(2) / (at.radius + xi).max(nothing),
         )
         .max(T::zero())
-        .min(at.radius * n(2.0))
+        .min(at.radius * T::integer(2))
     };
     let bent = past(&p, xi_p) + past(&q, xi_q);
     let area = if holds_apex {
@@ -832,24 +831,31 @@ fn segment<T: Decide>(
     };
     // Its stand at each end along `m̂`, where the distance from the axis
     // runs straight.
-    let stands = p.stand + q.stand - bent * cos_a;
+    let lifted = bent * cos_a;
+    let stands = p.stand + q.stand - lifted;
     let climb = rise * cos_a + (xi_q - xi_p) * sin_a;
     let lean = -frame.foot_radius * sine * stands * half * climb;
 
-    let stand = p.stand.abs() + q.stand.abs() + bent * cos_a + path;
+    let stand = p.stand.abs() + q.stand.abs() + lifted + path;
     let s = stand + bent + aside + path;
     let length = step.norm() + path;
     let (swept, turn) = if holds_apex {
-        (s * n(80.0) + (long + length) * n(ULP), T::tau())
+        (
+            s * T::integer(80) + (long + length) * T::from_f64(2.220_446_049_250_313e-16),
+            T::tau(),
+        )
     } else {
-        let clear = (p.radius.min(q.radius) - s * n(8.0)).max(nothing);
-        (s * (length + long) / clear, (aside + path) * n(2.0) / clear)
+        let clear = (p.radius.min(q.radius) - s * T::integer(8)).max(nothing);
+        (
+            s * (length + long) / clear,
+            (aside + path) * T::integer(2) / clear,
+        )
     };
     let most = p.level.abs().max(q.level.abs()) + s;
     let cot = cos_a / sin_a;
     let gain = stand * (swept + stand * turn * half);
-    let area_left = (cot * swept + cot * cos_a * stand * turn) * stand * n(2.0)
-        + frame.radius.powi(2) / sin_a * turn.powi(3) / n(12.0)
+    let area_left = (cot * swept + cot * cos_a * stand * turn) * stand * T::integer(2)
+        + frame.radius.powi(2) / sin_a * turn.powi(3) / T::integer(12)
         + path.powi(2)
         + if holds_apex {
             sin_a * s.powi(2) * turn
@@ -859,7 +865,7 @@ fn segment<T: Decide>(
     // What its azimuth's spread about its middle's moves the cosine by: at
     // `ρ` from the axis no more than `s/ρ`, where `½ sin α·v² du` is
     // `½ρ² du/sin α`, and no more than its turn anywhere.
-    let spread = s * swept * n(2.5) / sin_a;
+    let spread = s * swept * T::from_f64(2.5) / sin_a;
     let swung = if holds_apex {
         spread
     } else {
@@ -874,17 +880,14 @@ fn segment<T: Decide>(
     }
     .leaving(Sums {
         area: area_left,
-        bend: cos_a * (area_left * n(2.0) + swung),
+        bend: cos_a * (area_left * T::integer(2) + swung),
         gain,
         lift: gain * most,
         lean: frame.foot_radius
-            * ((sin_a * gain + (stand + s) * swept) * n(2.0)
-                + s.powi(2) * (T::one() + turn) * n(8.0)),
+            * ((sin_a * gain + (stand + s) * swept) * T::integer(2)
+                + s.powi(2) * (T::one() + turn) * T::integer(8)),
     })
 }
-
-/// `2⁻⁵²`.
-const ULP: f64 = f64::EPSILON;
 
 /// An ellipse arc's part of the sums, in its traversal, and how far the
 /// quadrature's bound is proved for it: by the quadrature where it is
@@ -973,7 +976,7 @@ fn ellipse_near<T: Decide>(
     ) else {
         unreachable!("an ellipse arc has a centre and a closed-form vector area")
     };
-    let (half, two, n) = (T::from_f64(0.5), T::integer(2), T::from_f64);
+    let (half, two) = (T::from_f64(0.5), T::integer(2));
     let span = edge.t1 - edge.t0;
 
     // The arc's harmonics, each split across the axis and along it.
@@ -1048,7 +1051,7 @@ fn ellipse_near<T: Decide>(
     let skew = skew / kappa.abs();
     let clear = held * half - skew.max(stand / sin_a);
     let clear = (least - floor).min(clear);
-    let drift = two * (skew + stand / sin_a * n(2.5));
+    let drift = two * (skew + stand / sin_a * T::from_f64(2.5));
     let turn = du.abs();
     let second = (stand * sin_a).powi(2) * turn
         + drift * turn * ((r0.abs() + g2.abs() + h1.abs()) / h + h_part.abs() / held);
@@ -1056,13 +1059,14 @@ fn ellipse_near<T: Decide>(
     let scale = turn / (sin_a * cos_a);
     let second_flux = scale
         * (stand.powi(2) * (two * radius + stand)
-            + gap * n(1.5) * (skew + stand / sin_a) * sin_a / cos_a);
+            + gap * T::from_f64(1.5) * (skew + stand / sin_a) * sin_a / cos_a);
     // Under nothing but the ellipse's own size, over a convex curve's whole
     // turn.
     let (square, turn) = (widest.powi(2), two * T::pi());
     let first = square * turn * two + swept.abs();
     let radius = (most * sin_a + widest) / cos_a;
-    let first_flux = square * (radius + widest) * n(3.0) * turn / (sin_a * cos_a) + flux.abs();
+    let first_flux =
+        square * (radius + widest) * T::integer(3) * turn / (sin_a * cos_a) + flux.abs();
     let held_to = |first: T, second: T| clear.select_le_zero(first, second).left_out();
 
     // `cos α·∫m`.
