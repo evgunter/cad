@@ -46,6 +46,12 @@ some 40,000 does.
 It is older than PR 12425, whose reviews found it: main reads the same numbers
 for the parallel.
 
+**A cylinder's face is another caller** (`CylinderChart::missed`,
+`crates/geom-brep/src/props/curved.rs`). Its bound is of the second order in
+how far an edge stands off the wall, so a rate that moves that edge can be
+missed by the order of the stand itself. This is read off the bound's form;
+no face was measured.
+
 **A sphere's own face has it otherwise.** It charges nothing for the strip, so
 there is no bound to leave out, and its *value* misses as well. The same cap on
 a `Surface::Sphere` has its area in [4.39822971188411, 4.39822971188413] and
