@@ -15,7 +15,7 @@ pub const BIG: f64 = 0.010;
 pub const REACH: f64 = 0.030;
 
 /// `body` turned `by` about `axis` through the origin, then moved.
-pub(super) fn placed(
+pub fn placed(
     body: &Body<f64>,
     (axis, by): (Vec3<f64>, f64),
     shift: Vec3<f64>,
