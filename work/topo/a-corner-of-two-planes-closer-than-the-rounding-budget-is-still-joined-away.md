@@ -31,7 +31,7 @@ At the least eps the numbers stored are the same in both cases: a vertex a littl
 
 ## The way out
 
-The corner would have to say where it came from: that something other than the two planes placed it, or that they did. Nothing stored says so today, and `[ev]` PR 11426 weighs what such an edge should state.
+The corner would have to say where it came from: that something other than the two planes placed it, or that they did. Nothing stored says so today. Ev decided on 2026-12-28 (PR 11426, question 2) that a line between two planes is stated by its image in each plane, and `an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere` builds that. The join would then compare two stated lines and not two names of one pair. Whether that parts a corner from a stray of rounding is not worked out: both are two lines that differ.
 
 **The rows that pin the corners stand down** where the reading cannot show them (`test_utils::vacuity::stood_down`), decided from the reach.
 

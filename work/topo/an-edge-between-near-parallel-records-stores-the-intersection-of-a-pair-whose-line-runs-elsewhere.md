@@ -74,7 +74,7 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 
 - the structural selector for a line in two planes, minted by every door listed above, with no angle read to choose it;
 - its certificate, which reads each image against its own plane;
-- every reader that works the edge out from the pair (a re-chart, a restatement, an export, `boolean/edge_join.rs`) reads the stated line;
+- every reader that works the edge out from the pair (a re-chart, a restatement, an export, `edge_join.rs`) reads the stated line;
 - a rigid move, a re-base and an import give the same form.
 
 Two changes on this path came in since the trace: PR 10868 (`restfront/open-edge`) certifies a line between two planes at any angle by incidence alone, and PR 11488 makes the join read whether two edges lie on one line.
