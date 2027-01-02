@@ -94,7 +94,8 @@ iteration proposes a solution at each piece of the way, and a containment
 `K(X) ⊆ int X` (Krawczyk or Hansen–Sengupta), on a box carried along with
 the solution, proves that it is the only one there and that the Jacobian
 is regular throughout. The number of pieces is bounded, and past it the
-call refuses. The margin is a named trilean, and a small one refuses.
+call refuses. The containment is strict and rounded outward, so it either
+proves this or proves nothing, and what is not proved refuses.
 
 - *The way is part of the rule.* Where the values can circle a place at
   which solutions meet, two ways round it end at different solutions, so
@@ -108,6 +109,13 @@ call refuses. The margin is a named trilean, and a small one refuses.
 - *A repeat runs at today's count all the way.* Its copies share one
   sketched number, so a new copy brings relations and no unknown. A
   relation that names a copy past the count is an unresolved read.
+
+**A proved solution is used only where it is known within ε.** The proof
+says that one solution lies in a box, and where relations nearly repeat
+one another that box can be wide. How far a solved point can be from
+where it is computed is a length, decided against ε by a named trilean
+([verdicts]). One not shown to be within ε refuses, and names the
+relations that nearly repeat.
 
 **W3 — A refusal says where the way stopped**: the value reached and the
 value asked ("follows until `w` = 90 mm, and 95 is asked"), and the
@@ -314,31 +322,28 @@ neither*: a part's own nodes, which are worked out inside the part's build
 
 ## Whose a name is
 
-An instance's copy carries its part's names as the part spells them, in
-the part's ids, and an operation over the copy carries them inside its
-own. Every document's mint chain starts empty, so a part and a host whose
-first edits are equal mint equal ids, and a spelling alone does not say
-whose it is. **Every door that reads a name's node, read or step as the
-document's own first asks whose the name is where it is read**, and asks
-it again of each name inside that one (`ReadIn::whose` in `src/doc.rs`):
+A name's ids are this document's, down to an instance's mark
+(`RoleSeg::OfPart`), and the part's under it
+(`src/names/README.md`, N1). Every document's mint chain starts empty, so
+a part and a host whose first edits are equal mint equal ids, and only the
+mark tells the two apart. **Every door that reads a name's node, read or
+step as the document's own stops at a mark** (`Doc::spells` in
+`src/doc.rs`), and never asks where the name is read.
 
-- What is read there says, where it reaches either the node or an
-  instance (`Doc::spelled_at`).
-- Where that does not say, an id that the document minted is its own, live
-  or deleted, and any other is a part's.
+Deleting a copy strands its names, since the mark is the copy's own id:
+what reads one refuses and says so, and the document still saves.
 
-So a part's name stays a part's once its copy is deleted, or once the read
-has moved off it: it is stranded, what reads it refuses and says so, and
-the document still saves. The price is at the load door. A file whose name
-holds an id that nothing minted is loaded as one whose part is gone, and
-the name is stranded in the same way. A door that writes a name is
-stricter, and takes a part's only where an instance's copy brings it in
-(`ReadIn::brings_in`).
-
-A read re-pointed from the host's body to a copy leaves one thing open:
-whether the part has something by the same name. No document says that of
-another, so the edit's notice says it depends on the part
-(`Took::IntoPart`).
+A document saved before an instance marked its copy's names can hold a
+part's name bare. No migration respells it. It loads, and what reads the
+name refuses by name where it is evaluated, until a `Rebind` at the copy puts
+the marked name in its place. The refusal says that the mark is missing and
+offers the marked name wherever the body's table has the name but for the
+marks, a mark of one of this document's instances among them. It says neither
+where this document minted all of those ids for something else, since the name
+is then this document's for all that it says, nor past an operation that
+changed more of the name than the mark. A name that lacks only a mark inside a
+part, which no save wrote, is not told so either. So the load door lets through
+a name whose node nothing minted, which a door that writes a name refuses.
 
 ## The profile-parameter lift (PP1–PP6)
 
@@ -390,9 +395,9 @@ embeds the `f64` geometry instead.
   reads its profile. The skin's structure is chosen on their value
   channel where they are points, and over a range is what every value
   shares, or a refusal. The walls are computed from the values, so a
-  seed rides to them. An arc section refuses at `Interval`
-  (`SplineError::CarrierWeightNotAPoint`), because an arc's weight is no
-  point there and the nominal may not stand for the box.
+  seed rides to them, and an arc's weight is an interval at `Interval`.
+  A wall's knots are points, so sections whose averaged knots are not
+  refuse there (`SplineError::CarrierKnotNotAPoint`).
 - **The sketch plane is exact**: a profile's placed coordinates are its
   own with `z = 0` (DESIGN `[variables.kinds]`), and a loft's later
   sections are carried by slides and spins at the scalar.

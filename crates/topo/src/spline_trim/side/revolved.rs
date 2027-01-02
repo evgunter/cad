@@ -222,8 +222,9 @@ impl<S: Decide<Value = S>> Chart<S> for Revolved<'_, S> {
 
     /// The corners of a cube that holds it. From the box's middle a point
     /// is reached along the meridian, whose speed is one number on each of
-    /// these charts, and then round the axis, no farther from it than the
-    /// middle is and the way along the meridian.
+    /// these charts but a spheroid's, which has a greatest, and
+    /// then round the axis, no farther from it than the middle is and the way
+    /// along the meridian.
     fn hull(&self, over: Rect) -> Option<Vec<Point3<S>>> {
         let (u, v) = over.centre();
         let half = |(lo, hi): (f64, f64), at: f64| {
@@ -231,8 +232,9 @@ impl<S: Decide<Value = S>> Chart<S> for Revolved<'_, S> {
             (hi - at).max(at - lo)
         };
         let (hu, hv) = (half(over.u, u), half(over.v, v));
-        let (middle, du, dv) = self.frame([u, v].map(super::at_a_searched_point));
-        let along = dv.norm() * hv;
+        let (middle, du, _) = self.frame([u, v].map(super::at_a_searched_point));
+        let speed = geom_brep::chart_stretch_sup_v(self.0).get();
+        let along = speed * hv;
         let reach = along + (du.norm() + along) * hu;
         let ways = [-reach, reach];
         let corners = ways.into_iter().flat_map(|x| {

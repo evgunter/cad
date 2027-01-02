@@ -48,8 +48,8 @@ left eight. A row of the same on two analytic faces is still to write.
 ## 2026-12-24: a parabola's and a hyperbola's chords are cut again
 
 PR 10418 gives a plane × cone section its open conic as an exact spline arc
-over the whole region, and `chord_join::cut_arc` is back for the chords of
-that arc alone. Two arcs of one hyperbola do not rejoin at a vertex that goes
+over the whole region, and `chord_join` cuts the chords of that arc alone
+(`geom::NurbsCurve3::cut_to`). Two arcs of one hyperbola do not rejoin at a vertex that goes
 2-valent. Carried whole, the bodies built and held at rest, but
 `cone_join_lane::an_open_conics_cut_builds_moved_and_turned` refused to mesh
 the cone cut 3 cm off its axis (`TessellateError::Triangulation`), and the two

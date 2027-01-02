@@ -2,10 +2,11 @@
 id: the-self-crossing-check-reads-a-screw-wall-turn-by-turn
 kind: issue
 title: The self-crossing check searches a screw's walls turn by turn, though its flat section already answers
-status: open
+status: parked
 opened: 2026-12-24
 priority: P1
 cost: M
+blocked_on: [12202]
 ---
 
 EMBEDGATE is adding a check that a finished body's boundary does not cross
@@ -60,3 +61,25 @@ it reports that it gave up, and no contact. It has to answer these too. At
 ε 1e-6 it also escalates (`CensusEscalated`, the pair's gap) for a rim and a
 strut that leave one corner: they part by no more than the screw climbs, 2°
 on that bar, so the first stretch from the corner is within the band.
+
+**It is also undecided on a short thread turned or bored within a hair of its
+crest or its root.** Of 525 random cuts by a cylinder about the axis, 15 made
+a body whose volume, count and mesh were right and whose census answered
+`Exhausted` (a radius within about 0.1 µm of the crest's or the root's, the tool
+ending inside the thread) or `CensusUndecidable` (a cylinder 0.05 to 2 µm clear
+of a round wire, or a twisted bar left in several pieces). What is left of the
+flank there is a strip as thin as the hair, all the way round, beside a
+cylinder that it leaves at no angle to speak of. The section answers these as it
+does the rest.
+
+## 2027-01-02: it is built, in EMBEDGATE's PR 12202
+
+That draft answers a thread's walls from the section, at any number of turns,
+and moves this row to `work/embedgate`. Nothing is to be built here beside it.
+
+**`validate_pseudomanifold` answers these bodies now**, on main at
+`e5ff1672a73`: a rod and a spring of 1, 2, 10 and 20 turns, at 1e-9, 1e-6 and
+1.37e-12, each `Ok` in 0.9 s at most. So what is said above of a rod of 10
+turns and a spring of 20 no longer holds. Not asked again: the bar whose turns
+stand 40 ε apart, and threads turned or bored within a hair of the crest or the
+root.
