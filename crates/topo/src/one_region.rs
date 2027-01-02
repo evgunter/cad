@@ -461,9 +461,10 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 /// door's answer both of tier 3's region readings take: this
 /// module's cycles, and a chart singularity's side (`crate::validate`'s
 /// check 6). Unplaced, exempt (the module docs): on a kept cycle by the
-/// door's own boundary reading, no path settled, an edge whose carrier's
-/// reading cannot cross it, or an arc wound past a turn (which the doors
-/// carry as `CorruptFace`).
+/// door's own boundary reading, no path settled (each set aside, or one
+/// blocked at a spline crossing the kernel could not place along its edge),
+/// an edge whose carrier's reading cannot cross it, or an arc wound past a
+/// turn (which the doors carry as `CorruptFace`).
 ///
 /// # Errors
 ///
@@ -490,6 +491,7 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
         Err(ContainError::Escalated { diag, .. }) => Err(diag),
         Err(ContainError::Curved(
             PointInSolidError::RegionRayExhausted { .. }
+            | PointInSolidError::SplineCrossingUnread { .. }
             | PointInSolidError::EdgeCarrierUnsupported { .. }
             | PointInSolidError::CorruptFace { .. },
         )) => Ok(None),

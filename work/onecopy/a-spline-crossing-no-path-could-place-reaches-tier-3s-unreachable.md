@@ -2,11 +2,21 @@
 id: a-spline-crossing-no-path-could-place-reaches-tier-3s-unreachable
 kind: issue
 title: A spline crossing that blocks every path reaches door_side's unreachable!, so tier 3 would panic
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+branch: topo/departure-every-kind
+closed: 2027-01-02
 ---
+
+**Closed by PR 11599, which made it reachable from a real body.** At a
+tolerance of 1e-6, a block cut against a revolved solid that comes to a
+point refused before that PR, and with it built a body whose gate panicked
+here. `door_side` exempts the refusal as it does `RegionRayExhausted`: in
+both, no path to the point settled, which is a limit and no verdict on the
+face. The row is
+`ruled_region_rows::a_point_whose_every_path_is_blocked_at_a_crossing_is_unplaced`.
 
 Found on 2026-12-24 beside `sect/clear-loops-skipped`, by reading, and
 **reproduced on 2026-12-25** from regions built by hand (PR 10902's

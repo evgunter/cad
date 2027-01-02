@@ -8,7 +8,6 @@ priority: P2
 cost: M
 ---
 
-
 Found by the review of PR 11599, and traced there.
 
 ## What
@@ -30,6 +29,11 @@ the section passes close by the apex.
 (`FootCarrier::Whole`). That floor is near nothing on such a carrier, so the travel reads
 `Zero`. A floor shows that two feet are apart and never that they are one, yet the `Zero` is
 taken for a decided coincidence.
+
+**With main of 2027-01-02 merged, the traced pose builds right, and others
+of its family still end here.** At 1e-9, of 912 operations of that block on
+that wall 72 do, among them every operation with the edge 1e-5 into the wall
+and the block rolled by 3.60 about it.
 
 ## Done when
 
