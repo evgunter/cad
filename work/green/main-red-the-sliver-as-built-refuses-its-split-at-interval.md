@@ -30,6 +30,11 @@ among main's merges between the two. Not bisected. The compiler's move to
 **Done when** the row is green on main at each ε, or the change that turned it
 is named and the fixture's exception says why the pose as built refuses too.
 
+**A second row is red the same way.** `topo::all`'s
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_interval::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose`
+fails in the same fixture at the same line, with the same margin, at ε 1e-9. It
+is red with main's own `edge_join.rs` as well (PR 11488's lane, 2026-12-26).
+
 Found by NEARPOINT's plane strip lane, PR 11180.
 
 ## Closed (2026-12-26): re-blessed, the refusal is PR 11053's

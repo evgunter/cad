@@ -2,10 +2,12 @@
 id: the-tube-limbs-undecided-arm-names-a-limb-not-its-crossing-angle-bound
 kind: issue
 title: geom-brep: limb 3's undecided arm names the limb, not the crossing-angle bound its definite arm and check word name
-status: open
+status: closed
 opened: 2026-10-20
 priority: P4
 cost: E
+closed: 2026-12-26
+pr: 11490
 ---
 
 
@@ -25,3 +27,8 @@ Limbs 1 and 2 have the same shape: their `SsiLimb::name` is a limb label with th
 ## Repair shape
 
 Render the lane's escalation through the check's word (`CertifyError::Escalated { check: limb.check(), .. }`), as `PlaneNurbsRefusal::TransversalityEscalated` now does, or give `SsiDecision::Limb` the check's noun. Both of `SsiLimb::name`'s other uses ("{limb} measured …", "refused at {limb}") name the limb as a stage, which is right there.
+
+## Closed (PR 11490, 2026-12-26)
+
+`SsiLimb::question` states each limb's quantity, and both doors render it.
+The analytic lane's refusal had the same shape and is re-worded too.

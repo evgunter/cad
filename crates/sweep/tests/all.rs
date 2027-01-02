@@ -2147,6 +2147,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rest_with_an_arc_is_one_record;
 #[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
 mod a_ring_is_homed_beside_a_lofts_own_rim;
+#[path = "a_rings_side_of_a_run_is_one_answer_over_a_box.rs"]
+mod a_rings_side_of_a_run_is_one_answer_over_a_box;
 #[path = "a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do.rs"]
 mod a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do;
 #[path = "a_rod_through_a_lofted_wall.rs"]

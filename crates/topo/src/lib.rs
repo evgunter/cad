@@ -340,6 +340,7 @@ pub(crate) mod pieced_arc;
 pub mod pieces;
 #[cfg(test)]
 mod pieces_dual_rows;
+mod plane_offsets;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
@@ -2124,6 +2125,7 @@ pub use edge_wedge::{edge_faces_run_on, edge_wedge, edge_wedge_description, edge
 mod loop_joints;
 pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+    one_loop_joints,
 };
 mod rest_facts;
 pub use rest_facts::{
@@ -2356,8 +2358,8 @@ pub use draft::{
 };
 pub use edge_join::EdgeJoinRead;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    join_covers, joinable_vertices, joined_cell, joined_edge,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, PLANES_JOIN_LEVER,
+    SplineFaceUnread, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};

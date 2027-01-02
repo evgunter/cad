@@ -38,8 +38,13 @@
 //! - **planar**: both faces on `Plane` carriers of distinct keys, both
 //!   edges certified lines described as the `Intersection` of those
 //!   keys. Two planes that decidedly cross at the vertex meet in one
-//!   line. An `Intersection` proves its line in both planes and nothing
-//!   about the angle, so where the crossing is not decided the carriers
+//!   line, and two edges that store the pair are on it unless one of
+//!   their three vertices is shown to stand off it
+//!   ([`off_the_planes_line`]). An `Intersection` proves its line in both
+//!   planes, within ε, and nothing about the angle: two planes that barely
+//!   part are that near each other over a strip as wide as ε over their
+//!   sine, in which two edges can run two ways. So where the crossing is
+//!   not decided, or a vertex is shown to be off its line, the carriers
 //!   are read, as the last arm reads them, and coplanar faces sharing a
 //!   bent boundary are never joined.
 //! - **a locus of the surface pair**: both edges `Intersection`, or
@@ -120,7 +125,12 @@
 //! Distinct components of one locus never share a point, and one iso
 //! family has one member through a regular point, so the vertex decides
 //! the branch and nothing is compared between the two edges, except on
-//! the carrier arm, whose locus is the carrier itself. A surface
+//! the carrier arm, whose locus is the carrier itself. That arm reads the
+//! two edges as they stand, and not the vertices that earlier joins of one
+//! run took. *Not yet*: a run that bends a little at each can end several
+//! zeros off one it took
+//! (`work/topo/a-run-of-joins-on-carriers-can-end-several-zeros-off-a-vertex-it-took.md`).
+//! A surface
 //! singularity (a cone's apex) or a chart's (a sphere's pole) is never
 //! joinable; a reading in the margin band refuses typed
 //! ([`JoinUndecided`]).
@@ -169,6 +179,8 @@ geom_core::decisions! {
         RegularPoint,
         /// The two faces meet at a crease.
         CreaseAt,
+        /// A vertex stands off the line its two planes meet in.
+        OffPlanesLine,
         /// The two edges are on one carrier.
         OneCarrierPast,
         /// The far end is on the first edge's carrier.
@@ -309,6 +321,7 @@ impl JoinUndecided {
             JoinReading::Regularity(diag)
             | JoinReading::Crease(diag)
             | JoinReading::Carrier(diag)
+            | JoinReading::PlanesLine(diag)
             | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => {
                 JoinEscalation::Margin(diag)
             }
@@ -333,6 +346,15 @@ impl JoinUndecided {
             JoinEscalation::Unwalked(_) | JoinEscalation::FaceUnread | JoinEscalation::Image(_) => {
                 None
             }
+        }
+    }
+
+    /// The geometry lever that a refusal at a door or at rest ends in.
+    #[must_use]
+    pub const fn lever(&self) -> &'static str {
+        match self.reading {
+            JoinReading::PlanesLine(_) => PLANES_JOIN_LEVER,
+            _ => JOIN_LEVER,
         }
     }
 
@@ -393,6 +415,12 @@ pub const JOIN_SUBJECT: &str = "whether two edges meeting at a vertex on one cur
 /// The undecided join's geometry lever.
 pub const JOIN_LEVER: &str = "move the vertex clear of the pole, apex or tangency it sits near";
 
+/// The lever of a join between two flat faces ([`JoinReading::PlanesLine`]):
+/// nothing there is singular, and what is in the band is how far the two edges
+/// bend.
+pub const PLANES_JOIN_LEVER: &str = "move the corner between the two edges so that they clearly \
+                                     turn there, or onto one straight line with their far ends";
+
 /// Which reading of [`JoinUndecided`] escalated.
 #[derive(Clone, Debug, PartialEq)]
 pub enum JoinReading {
@@ -409,6 +437,9 @@ pub enum JoinReading {
     /// Whether an edge lies on the other's carrier ([`one_carrier`]): a
     /// station read in the band.
     Carrier(Indeterminate),
+    /// [`Self::Carrier`] of two edges between two planes that do not fix
+    /// their line.
+    PlanesLine(Indeterminate),
     /// Whether an edge lies on the other's carrier: a spline's walk that
     /// could not run.
     CarrierUnwalked(geom::PieceWalkRefusal),
@@ -423,6 +454,14 @@ impl JoinReading {
         refusal
             .escalation()
             .map_or_else(Self::CarrierUnwalked, Self::Carrier)
+    }
+
+    /// [`Self::carrier`] of two edges between two planes.
+    fn planes_line(refusal: geom::CarrierRefusal) -> Self {
+        match Self::carrier(refusal) {
+            Self::Carrier(diag) => Self::PlanesLine(diag),
+            other => other,
+        }
     }
 }
 
@@ -486,6 +525,11 @@ impl JoinUndecided {
                 f,
                 "{}",
                 diag.undecided(JOIN_SUBJECT, diag.ending(geom_core::COINCIDENCE_RECOURSE))
+            ),
+            JoinReading::PlanesLine(diag) => write!(
+                f,
+                "{}",
+                diag.undecided(JOIN_SUBJECT, diag.ending(PLANES_JOIN_LEVER))
             ),
             JoinReading::CarrierUnwalked(why) => write!(f, "{}", UnwalkedCarrier(*why)),
             JoinReading::SplineFace(why) => write!(f, "{why}"),
@@ -1156,8 +1200,12 @@ fn joined_at<T: crate::props::AtRestPolicy>(
         let (Some(kept), Some(gone)) = (Piece::of(body, e2, w), Piece::of(body, e1, w)) else {
             return Ok(None);
         };
-        let read = one_carrier(&kept, &gone, band)
-            .map_err(|refusal| undecided(JoinReading::carrier(refusal)))?;
+        let why = if planes {
+            JoinReading::planes_line
+        } else {
+            JoinReading::carrier
+        };
+        let read = one_carrier(&kept, &gone, band).map_err(|refusal| undecided(why(refusal)))?;
         match read {
             OneCarrier::Off => Ok(None),
             // The vertex is joinable, and the join refuses typed where no
@@ -1267,7 +1315,15 @@ fn joined_at<T: crate::props::AtRestPolicy>(
         };
         let read = geom_core::k_stats::sealed(pair_decides).splice_where(decided);
         match read {
-            Ok(one) if one || !planes => one,
+            // Two planes cross in one line, and edges that are shown to be
+            // off it are on lines of their own.
+            Ok(true) if planes => {
+                if off_the_planes_line(body, [surf_f, surf_g], [w, far, far2], band) {
+                    return by_carrier();
+                }
+                true
+            }
+            Ok(one) if !planes => one,
             _ => return by_carrier(),
         }
     } else {
@@ -1315,6 +1371,31 @@ fn one_row_family<T: Decide>(
         }
     }
     Ok(false)
+}
+
+/// **Whether one of `at` is shown to stand off the line that two planes meet
+/// in** ([`geom_brep::off_the_planes_line`]). A vertex cut where two shallow
+/// planes cross rounds along them, by its coordinates' rounding over their
+/// sine, and that is not shown to be off their line. So a reading in the band,
+/// or left undecided over a box, answers no, and the pair is taken at its word.
+/// *Not yet*: a corner nearer to both planes than the run can tell from
+/// rounding is taken for a vertex of their line
+/// (`work/topo/a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away.md`).
+fn off_the_planes_line<T: Decide>(
+    body: &Body<T>,
+    [f, g]: [&geom::Surface<T>; 2],
+    at: [VertexKey; 3],
+    band: Band,
+) -> bool {
+    let reach = band.rounding_reach().at();
+    at.into_iter().any(|v| {
+        let p = body.resolve_vertex_point(v, crate::live::Proven);
+        geom_brep::off_the_planes_line(f, g, p, reach).is_some_and(|off| {
+            let read =
+                geom_core::k_stats::decide(EdgeJoinRead::OffPlanesLine, Margin::of(off), band);
+            matches!(read, Ok(Sign::Positive))
+        })
+    })
 }
 
 /// **The class of a pair with a spline face at the join's vertex `w`**,
@@ -1827,26 +1908,26 @@ impl JoinRefusal {
         const IMAGE: &str = "two edges meeting at a vertex on one surface read their family off a chart image \
              that did not derive";
         match self {
-            Self::Undecided(JoinUndecided {
-                reading:
-                    JoinReading::Regularity(diag)
-                    | JoinReading::Crease(diag)
-                    | JoinReading::Carrier(diag)
-                    | JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))),
-                ..
-            })
-            | Self::Undecided(JoinUndecided {
-                reading: JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
-                ..
-            }) => {
+            Self::Undecided(
+                undecided @ JoinUndecided {
+                    reading:
+                        JoinReading::Regularity(diag)
+                        | JoinReading::Crease(diag)
+                        | JoinReading::Carrier(diag)
+                        | JoinReading::PlanesLine(diag)
+                        | JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag)))
+                        | JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
+                    ..
+                },
+            ) => {
                 write!(f, "{JOIN_SUBJECT} is undecided ({})", diag.payload())?;
                 match at {
                     None => Ok(()),
-                    Some(at) if at.is_build() => write!(f, ". {}", diag.ending(JOIN_LEVER)),
+                    Some(at) if at.is_build() => write!(f, ". {}", diag.ending(undecided.lever())),
                     Some(at) => write!(
                         f,
                         ". {}",
-                        diag.ending_noted(JOIN_LEVER, unreadable_margin_note(at))
+                        diag.ending_noted(undecided.lever(), unreadable_margin_note(at))
                     ),
                 }
             }
@@ -4815,6 +4896,109 @@ mod pair_carrier {
         }
     }
 
+    /// **A run of joins taken outward by turns ends several zeros off a vertex
+    /// that it took.** Pins today's behaviour, a defect filed as
+    /// `work/topo/a-run-of-joins-on-carriers-can-end-several-zeros-off-a-vertex-it-took.md`.
+    /// The top's chord as a bow whose vertices are joined from the middle out,
+    /// one end and then the other, each a further half of the run away and
+    /// `0.15` zeros off the line of the edge as it stands. Each reading alone is
+    /// Zero, since every join reads the two edges as the last join left them,
+    /// and nothing reads the vertices that earlier joins took. Moves when that
+    /// row is fixed.
+    #[test]
+    fn a_run_joined_outward_by_turns_ends_zeros_off_a_vertex_it_took() {
+        let (tol, zero) = (tol(), band().zero());
+        let mut reach = vec![0.0_f64, 40.0 * zero];
+        while reach[reach.len() - 1] * 1.5 < 0.45 {
+            reach.push(reach[reach.len() - 1] * 1.5);
+        }
+        let line_at =
+            |[(ax, ay), (bx, by)]: [(f64, f64); 2], x: f64| ay + (by - ay) * (x - ax) / (bx - ax);
+        // The bow, along the chord and off it, and the vertices to join.
+        let mut bow = vec![(0.0, 0.0), (reach[1], 0.0)];
+        let mut order = Vec::new();
+        let turns = (2..reach.len()).flat_map(|i| [reach[i], -reach[i - 1]]);
+        for x in turns {
+            let run = [bow[0], bow[bow.len() - 1]];
+            let next = (x, line_at(run, x) + 0.15 * zero);
+            if x > 0.0 {
+                order.push(run[1]);
+                bow.push(next);
+            } else {
+                order.push(run[0]);
+                bow.insert(0, next);
+            }
+        }
+        let ends = [bow[0], bow[bow.len() - 1]];
+        let place = |(x, y): (f64, f64)| {
+            let off = (y - line_at(ends, x)) / core::f64::consts::SQRT_2;
+            Point3::new(0.5 + x + off, 0.5 + x - off, 1.0)
+        };
+        let mut path = vec![Point3::new(0.0, 0.0, 1.0)];
+        path.extend(bow.iter().map(|&p| place(p)));
+        path.push(Point3::new(1.0, 1.0, 1.0));
+
+        let (mut body, top) = cube_top::<f64>();
+        let mut he = leaving(&body, top, [0.0, 0.0, 1.0]);
+        let mut chords = Vec::new();
+        let (last, inner) = path.split_last().unwrap();
+        for pair in inner.windows(2) {
+            let site = MevSite::Fan { he1: he, he2: he };
+            let line = crate::test_support::line(pair[0], pair[1]);
+            let made = body.mev(site, pair[1], line, tol).unwrap();
+            chords.push(made.edge);
+            he = made.he_minus;
+        }
+        let site = MefSite::Chords {
+            he1: he,
+            he2: leaving(&body, top, [1.0, 1.0, 1.0]),
+        };
+        let line = crate::test_support::line(inner[inner.len() - 1], *last);
+        let made = body.mef(site, line, FaceSurface::Inherit, tol).unwrap();
+        chords.push(made.edge);
+        plane_and_describe(&mut body, &chords);
+
+        let mut taken = Vec::new();
+        for at in order.into_iter().map(place) {
+            let w = body
+                .vertices()
+                .map(|(v, _)| v)
+                .find(|&v| point(&body, v).distance(at) < 1e-13)
+                .unwrap();
+            // A run that refuses, or that leaves a vertex, stops.
+            match join_all(
+                &mut body,
+                band(),
+                tol,
+                &|v| v == w,
+                &super::Freed::default(),
+            ) {
+                Ok((joins, ..)) if joins.len() == 1 => taken.push(at),
+                _ => break,
+            }
+        }
+        assert!(taken.len() > 1, "the run begins");
+        let off = |p: Point3<f64>| {
+            body.edges()
+                .map(|(e, _)| {
+                    let (s, t) = body.edge_vertices(e).unwrap();
+                    let (s, t) = (point(&body, s), point(&body, t));
+                    let run = t - s;
+                    let along = ((p - s).dot(run) / run.dot(run)).clamp(0.0, 1.0);
+                    p.distance(s + run * along)
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let worst = taken.iter().map(|&p| off(p)).fold(0.0, f64::max) / zero;
+        assert!(
+            worst > 2.0,
+            "today one of the {} vertices taken stands zeros off the edges left \
+             (work/topo/a-run-of-joins-on-carriers-can-end-several-zeros-off-a-vertex-it-took.md): \
+             {worst}",
+            taken.len()
+        );
+    }
+
     #[test]
     fn a_bent_chord_reads_alike_whichever_piece_the_arena_lists_first() {
         let read = |from_far: bool| {
@@ -4858,6 +5042,7 @@ mod at_rest_standing {
             JoinReading::Regularity(diag),
             JoinReading::Crease(diag),
             JoinReading::Carrier(diag),
+            JoinReading::PlanesLine(diag),
             JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
             JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
             JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))),
