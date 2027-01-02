@@ -17,7 +17,7 @@ not built:
 | closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
-| a path of several flat stretches (§2, "The open end") | a path is one stretch | `work/pydoor/a-documents-path-stays-in-one-plane.md` |
+| a path in space (§2, "The open end") | a path is flat | `work/pydoor/a-documents-path-stays-in-one-plane.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
 
 ## 1. What this is
@@ -347,22 +347,43 @@ It is lowered as a loop is, to its entry pose, its legs, and the joint
 between each two: tangent, a cusp, or a corner with its turn. Its ends
 join nothing, so it has no seam.
 
-**A path leaves its plane between two flat stretches.** Each stretch is a
-chain of its own, written in the steps above. A later one:
+**A path is drawn in a 3-D space of its own, in the same steps.** A profile's
+plane is that space's x and y, seen from its +z, so a flat path is written word
+for word as it would be in a plane. Two things are added:
 
-- begins at a leg end and not at a `start(p)`: at its own origin, arrived
-  along its own +x. That is where the last stretch ended, and the way it
-  arrived;
-- lies in the plane of the last one, turned about that direction by a
-  written angle, by the right-hand rule. The turn moves no direction of
-  arrival, so it makes no corner;
-- says first how it leaves, as after any leg end. `.tangent()` goes
-  straight on, and `.turn(δ)` makes a corner in the new plane.
+- **a point may have a third number**, and so may a ray;
+- **a bend may go toward a written direction.** In a plane a bend has two
+  sides, left and right. In space it has a whole circle of them, and its side is
+  the half-plane from its tangent that holds the direction. A side is written
+  in one of three forms (DESIGN `[recipe.forms]`):
+  - a direction, "toward +z";
+  - `Left` or `Right`: level, and seen from +z. Where the path runs along z there
+    is no such side, and the step refuses;
+  - the side of an earlier bend, turned about the path by an angle: a read
+    (§1b), and how a tube bender's sheet says it.
 
-So `line_to((50, 20))` in a later stretch is 50 ahead and 20 to the left, and
-an edit to an earlier stretch moves the later ones whole. **Points and
-directions belong to one stretch** (§1b), since a place in one drawing is not
-that place in another. Lengths and angles are shared as anywhere.
+The same tube, by turns and by places (`A→B` is the pose at A that faces B):
+
+```text
+start(O).angle(0).line(100)
+  .tangent().arc_to(Sweep { 30, Left, 90° }).tangent().line(80)
+  .tangent().arc_to(Sweep { 30, toward +z, 90° }).tangent().line(60)
+
+start(O).toward(A).fillet(Ahead, 30, along(A→B))
+  .tangent().fillet(Ahead, 30, along(B→C)).tangent().line_to(C)
+A = (130, 0)   B = (130, 140)   C = (130, 140, 90)
+```
+
+**The walk holds nothing more than in a plane.** Each side is written or read, and
+none is carried along, so what a step means never depends on how the chain came
+to where it is.
+
+**A step means in space what it means in the plane, or it refuses.** Where its
+own data fix a plane, that is the piece's plane. Where they fix none, its side
+does. What a sign or a winding chooses is chosen as seen from +z. Two lines
+that do not meet have no corner to round, as two parallel ones have none.
+Today's means: a choice seen from +z refuses in a plane that stands upright, and
+a fillet refuses against an arc that lies in another plane than its other side.
 
 ## 2a. Whole loops, points and directions
 
@@ -605,7 +626,5 @@ kind.
 ## 7. Out of scope
 
 - constraint solving (DESIGN `[sketches]`);
-- an arc that leaves a sharp corner out of that corner's plane, which needs
-  a second angle;
 - a leg of a path that is a helix or a free curve in space;
 - a fillet onto a spline (§2).

@@ -1597,13 +1597,13 @@ suits the slot. How variables are stored is
     is the boundary as it is at each evaluation.
   - A **`Path`** is an open chain of line, arc and ellipse arc
     legs whose numbers, like a profile's, are read only against each
-    other, written in the PATHS steps with no closing step. It is made of
-    flat stretches, end to end, and most paths are one. Each later stretch
-    is drawn in coordinates of its own, from where the last one ended and
-    along the way it arrived there, in a plane turned about that direction
-    by a written angle. So what is stated in one drawing (a point that two
-    arcs share, a parallel) is true of the part. *Not yet*: a document's
-    path is one stretch
+    other, written in the PATHS steps with no closing step. It is drawn in
+    one 3-D space of its own. A point that it writes is a place there, and
+    a bend that its points do not fix goes toward a direction that it
+    writes, where a profile has only left and right to choose from. So what
+    is stated anywhere in it (a point that two arcs share, a parallel, where
+    it ends) is true of the part, and a flat path is written as a profile's
+    steps are. *Not yet*: a document's path is flat
     (`work/pydoor/a-documents-path-stays-in-one-plane.md`).
     A path sweep is the exact
     solid the section sweeps, carried rigidly along the path without
@@ -1747,15 +1747,17 @@ placement's alone.
   (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
-  two `Length` components. A 3-D direction has no ray form yet: it is
-  read off a role or spun from one, so every number a 3-D pose holds is
-  a `Length` along one freedom or an `Angle` about one.
+  two `Length` components. A 3-D direction has no ray form yet, but in a
+  path's own space, where it may be a ray with three: it is
+  read off a role or spun from one, so every number any other 3-D pose holds
+  is a `Length` along one freedom or an `Angle` about one.
 - **A 2-D pose is scoped to its profile**, as a selection is to its
   body. It is read only by that profile's later steps, a node that reads
   the profile, or a profile drawn on the same frame. An `Axis2` is a
   line of the profile, the same line wherever along it its point sits.
   Where the profile is drawn on a frame, a 2-D pose lifts to a pose of
   that frame's space; a free profile's lifts nowhere (PATHS-DESIGN §1b).
+  A path's points and directions are scoped to it in the same way.
 
 ### Drawn numbers and relations `[sketches]`
 
