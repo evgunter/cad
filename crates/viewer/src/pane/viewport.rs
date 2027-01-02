@@ -231,7 +231,8 @@ pub(crate) struct CommittedLanes {
     /// The validated and the unfinished profiles' loops, and the datums'
     /// origins.
     pub(crate) profiles: marks::LegLane,
-    /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
+    /// The loops of the failed profiles, and of those drawn for a node
+    /// built from them that has no value ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
     /// Their failing places, in the site's lane ([`marks::EdgeOverlay::site`]).
     pub(crate) lit: marks::LegLane,
@@ -610,6 +611,9 @@ pub(crate) fn push_committed(
                     &mut lanes.profiles
                 }
             }
+            // A profile drawn for a node built from it that has no value
+            // stands in for that node.
+            None if display.outline_stand_ins.contains(&profile.node) => &mut lanes.stand_ins,
             None => &mut lanes.profiles,
         };
         for polyline in shown.iter() {
@@ -7137,6 +7141,56 @@ mod tests {
             index
                 .hovered_for(eval, &camera, PANE, cursor, view, PickKinds::Any)
                 .expect("the cursor walk answers")
+        }
+
+        /// **A profile a node with a value is built from is in no lane,
+        /// and one a failed node is built from is in the stand-in lane**,
+        /// not the profiles'.
+        #[test]
+        fn a_read_profile_is_left_out_and_one_a_failure_reads_stands_in() {
+            let bench = bench();
+            let base = outline_of(&bench.session, bench.base);
+            assert!(
+                !draws_any(&lane(&bench.session, &bench.session.display_view()), &base),
+                "the profile the box is extruded from is left out"
+            );
+            let tol = Tol::witness();
+            let mut session = DocSession::inline(Doc::empty_derived("outline-stand-in", tol), tol);
+            let profile = made(
+                &mut session,
+                SessionOp::AddProfile {
+                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
+                },
+            );
+            let extrude = made(
+                &mut session,
+                SessionOp::AddExtrude {
+                    profile,
+                    distance: crate::test_support::len(0.0),
+                },
+            );
+            session.pump();
+            assert!(
+                session.run_standing().lacks(extrude),
+                "the premise: an extrude of no distance has no value"
+            );
+            let outline = outline_of(&session, profile);
+            let (doc, eval) = session.landed_pair().expect("lands");
+            let mut lanes = super::CommittedLanes::default();
+            push_committed(&mut lanes, doc, eval, chord(), &session.display_view());
+            let legs = |lane: &crate::marks::LegLane| -> Vec<[[f32; 3]; 2]> {
+                (lane.segments().chunks_exact(2))
+                    .map(|pair| [pair[0], pair[1]])
+                    .collect()
+            };
+            assert!(
+                draws_all(&legs(&lanes.stand_ins), &outline),
+                "the profile stands in for the failed extrude"
+            );
+            assert!(
+                !draws_any(&legs(&lanes.profiles), &outline),
+                "and is not drawn as a plain profile"
+            );
         }
 
         /// **A hidden profile is drawn and picked nowhere**, by its own

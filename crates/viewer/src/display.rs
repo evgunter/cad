@@ -45,12 +45,14 @@
 //!
 //! A committed outline — a profile's loops or a datum's square
 //! ([`crate::world::draws_an_outline`]) — has a toggle too, read by the
-//! same key: the picture draws every outline whose value landed, and a
-//! failed profile as the loops it wrote, so its toggle reads on until
-//! the author turns it off, and a hide drops its
-//! drawings from the outline lane and from the pick
-//! ([`DisplayView::outline`]). A space's hide drops the outlines drawn
-//! in it with its bodies. Each toggle is admitted on any live node the
+//! same key and the same rule: the picture draws every outline whose
+//! value landed, and a failed profile as the loops it wrote, but for a
+//! profile or path that a node with a value is built from
+//! ([`crate::world::Picture::taken_outlines`]), as it leaves out a body
+//! read as a body. Turned on where it reads off, it is a show; turned
+//! off where it reads on, a hide, which drops its drawings from the
+//! outline lane and from the pick ([`DisplayView::outline`]). A space's
+//! hide drops the outlines drawn in it with its bodies. Each toggle is admitted on any live node the
 //! picture draws something of, and each space's hide on any live space
 //! ([`drawing_check`], [`space_hide_check`]), and the View pane lists
 //! every toggle ([`DisplayState::toggles`]).
@@ -1364,9 +1366,14 @@ pub struct DisplayView {
     /// ([`DisplayView::space_frame`]); every reader of where a node is
     /// drawn reads [`DisplayView::display_map`].
     pub moved_nodes: BTreeMap<RecipeNodeId, pncad::geom_core::RigidMotion<f64>>,
-    /// The outline nodes whose toggle is off
-    /// ([`crate::world::draws_an_outline`]).
+    /// The outline nodes that are not drawn
+    /// ([`crate::world::draws_an_outline`]): a toggle turned off, or a
+    /// profile the picture leaves out and no show draws.
     pub hidden_outlines: BTreeSet<RecipeNodeId>,
+    /// The profiles and paths drawn in place of a node built from them
+    /// that has no value ([`crate::world::Picture::outline_stand_ins`]),
+    /// which the outline lane draws in the stand-in mark.
+    pub outline_stand_ins: BTreeSet<RecipeNodeId>,
     /// The spaces the author hid: what draws in one is dropped
     /// ([`DisplayView::outline`]; a body's drawings are in
     /// [`DisplayView::hidden_drawn`]).
@@ -1890,9 +1897,9 @@ fn drawing_off(toggled: &Toggled, drawn: &Drawn) -> bool {
 /// **Whether `node`'s toggle reads on under `toggled`**, over the
 /// picture it shows — the one home every toggle is read from, in two
 /// arms. A body's: some drawing is of its body and no toggle turned off
-/// reaches it. An outline's: it is drawn whatever reads it, so its own
-/// toggle is the only one that reaches it, and it reads on until that
-/// is turned off.
+/// reaches it. An outline's: its own toggle is the only one that reaches
+/// it, and without it, it reads as the picture takes it
+/// ([`crate::world::Picture::taken_outlines`]).
 fn on_in(
     doc: &Doc<ProfileProgram>,
     toggled: &Toggled,
@@ -1900,7 +1907,7 @@ fn on_in(
     node: RecipeNodeId,
 ) -> bool {
     if doc.node(node).is_some_and(crate::world::draws_an_outline) {
-        return toggled.get(&node) != Some(&false);
+        return (toggled.get(&node).copied()).unwrap_or(!picture.taken_outlines.contains(&node));
     }
     picture
         .drawn
@@ -2082,10 +2089,15 @@ impl DisplayState {
                 continue;
             };
             let outline = crate::world::draws_an_outline(built);
+            let drawn_by_default = if outline {
+                !default.taken_outlines.contains(&node)
+            } else {
+                default.draws_node(node)
+            };
             let body = BodyToggle {
                 node,
                 on: on_in(doc, &self.toggled, &picture, node),
-                drawn_by_default: outline || default.draws_node(node),
+                drawn_by_default,
             };
             // A body's row is in its own space; an outline's in each
             // space it is drawn in, whose hide drops it.
@@ -2146,20 +2158,11 @@ impl DisplayState {
         let mut shown_drawn = Vec::new();
         let mut moved_nodes = BTreeMap::new();
         let left_out = self.left_out(doc);
-        for drawn in crate::world::Picture::showing(doc, standing, &self.picture_shown()).drawn {
-            let space = doc.node_space(drawn.node);
-            if let Some(&frame) = space.and_then(|space| moved.get(&FrameKey::Space(space))) {
-                moved_nodes.insert(drawn.node, frame);
-            }
-            let hidden = drawing_off(&self.toggled, &drawn)
-                || space.is_some_and(|space| self.hidden_spaces.contains(&space));
-            if hidden {
-                hidden_drawn.push(drawn);
-            } else {
-                shown_drawn.push(drawn);
-            }
-        }
-        let hidden_outlines = self
+        let picture = crate::world::Picture::showing(doc, standing, &self.picture_shown());
+        let taken = (picture.taken_outlines.iter())
+            .filter(|node| self.toggled.get(node) != Some(&true))
+            .copied();
+        let hidden_outlines: BTreeSet<RecipeNodeId> = self
             .toggled
             .iter()
             .filter(|&(&node, &on)| {
@@ -2172,13 +2175,32 @@ impl DisplayState {
                     .copied()
                     .filter(|&node| doc.node(node).is_some_and(crate::world::draws_an_outline)),
             )
+            .chain(taken)
             .collect();
+        let outline_stand_ins = (picture.outline_stand_ins.iter())
+            .filter(|node| !hidden_outlines.contains(node))
+            .copied()
+            .collect();
+        for drawn in picture.drawn {
+            let space = doc.node_space(drawn.node);
+            if let Some(&frame) = space.and_then(|space| moved.get(&FrameKey::Space(space))) {
+                moved_nodes.insert(drawn.node, frame);
+            }
+            let hidden = drawing_off(&self.toggled, &drawn)
+                || space.is_some_and(|space| self.hidden_spaces.contains(&space));
+            if hidden {
+                hidden_drawn.push(drawn);
+            } else {
+                shown_drawn.push(drawn);
+            }
+        }
         DisplayView {
             moved,
             hidden_drawn,
             shown_drawn,
             moved_nodes,
             hidden_outlines,
+            outline_stand_ins,
             hidden_spaces: self.hidden_spaces.clone(),
             previewed_profile: None,
             previewed_placement: None,

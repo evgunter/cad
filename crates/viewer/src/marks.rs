@@ -1878,9 +1878,11 @@ pub struct EdgeOverlay {
     /// profile-on-a-face form's preview is a trace, never a profile's
     /// loops.)
     pub profiles: Vec<[f32; 3]>,
-    /// **Profiles with no value, drawn as the loops they wrote**
-    /// (`crate::sketch::StandIn`), in the stand-in mark: in the
-    /// document, and standing in for what it failed to make.
+    /// **Profiles standing in**, in the stand-in mark: one with no value,
+    /// drawn as the loops it wrote (`crate::sketch::StandIn`), and one
+    /// drawn for a node built from it that has no value
+    /// (`crate::world::Picture::outline_stand_ins`). Each is in the
+    /// document, and stands in for what was not made.
     pub stand_ins: Vec<[f32; 3]>,
 }
 

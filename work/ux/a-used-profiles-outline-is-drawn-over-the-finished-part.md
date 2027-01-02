@@ -2,8 +2,11 @@
 id: a-used-profiles-outline-is-drawn-over-the-finished-part
 kind: issue
 title: a profile's outline stays drawn on the part built from it, so after a fillet its square corners stick out past the rounded body like edges of the part
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2027-01-02
+pr: PRNUM
+branch: ux/a-read-profile-leaves-the-picture
 priority: P3
 cost: M
 design: true
@@ -36,3 +39,13 @@ Filed by the daily UX drive.
 On the keyed shaft of 2026-12-29 the keyway's rectangle, drawn half past
 the shaft's rim, stays drawn after the cut as a box floating beside the
 shaft's end.
+
+## Closed (2027-01-02, PR PRNUM)
+
+Ev settled the design in chat on 2026-12-29 (recorded in
+`a-profile-stays-drawn-after-something-reads-it`): a profile that
+something reads leaves the picture by default, as a body does, and its
+View toggle brings it back. The same PR does it, so the extruded box's
+rectangle, the keyway's rectangle and the like are no longer drawn over
+the part built from them.
+

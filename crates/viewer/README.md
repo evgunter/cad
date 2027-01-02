@@ -1641,6 +1641,13 @@ last run, and never stored. Shows and hides are display state on top.
   edges and vertices it was asked of. A whole body is not marked.
 - **A failed profile stands in as the loops that it writes**, as far as
   they got.
+- **A profile or path that a node is built from is left out as an
+  intermediate body is** (Ev, 2026-12-29): while every node that reads
+  it as its profile, a section, its path or its outline has a value.
+  Its toggle then reads off, and a show draws it; a tool that takes it
+  takes it from the graph too. Where such a node has no value, it is
+  drawn in the stand-in mark. A datum is drawn whatever reads it, and a
+  profile open in the editor is drawn by its edit preview.
 - **A body is drawn where it was written**, in its own space, and every
   shown space stands at the identity. Only a *display frame* changes
   that, and there is one kind of it: the free move's. **Add part…**

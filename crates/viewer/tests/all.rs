@@ -207,6 +207,8 @@ mod placement_editor;
 mod range_reading;
 #[path = "re_pick_holds_its_read.rs"]
 mod re_pick_holds_its_read;
+#[path = "read_profiles.rs"]
+mod read_profiles;
 #[path = "review_10098.rs"]
 mod review_10098;
 #[path = "review_10098_reads.rs"]

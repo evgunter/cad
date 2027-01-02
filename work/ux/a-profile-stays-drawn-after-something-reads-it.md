@@ -2,8 +2,11 @@
 id: a-profile-stays-drawn-after-something-reads-it
 kind: issue
 title: A profile stays drawn after something reads it, where a body that something reads is left out of the picture
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2027-01-02
+pr: PRNUM
+branch: ux/a-read-profile-leaves-the-picture
 priority: P1
 cost: M
 ---
@@ -58,3 +61,25 @@ drawn over it.
 toggled back on, and with a failed reader.
 
 **Band.** P1: a GUI defect that Ev reported.
+
+## Closed (2027-01-02, PR PRNUM)
+
+The picture works out which profiles and paths it leaves out beside the
+bodies (`world::Picture::taken_outlines`): one that a node reads at a
+shape seat (`seatclass::SeatClass::Shape`: a profile, a section, a path,
+a screw's outline) while every such node has a value. Its toggle is read
+by the one rule (`display::on_in`), so it reads off by default and a
+click on it is a show. Where such a node has no value and none is coming,
+the profile is drawn in the stand-in lane
+(`world::Picture::outline_stand_ins`, drawn by `push_committed`).
+
+- A sweep's path goes by the same rule, being read at a shape seat.
+  Datums are drawn as before.
+- The edit preview is drawn whatever the toggle reads, as before.
+- A tool that takes a profile that a body already uses takes it from
+  the recipe graph (G6: a box seats an open tool as a pick does), or
+  from the picture once its toggle is on.
+- Tests: `tests/read_profiles.rs` (made, read, shown, hidden again, a
+  failed reader; a sweep's section and path; the same through the
+  chrome) and `pane::viewport`'s lane test for the stand-in mark.
+

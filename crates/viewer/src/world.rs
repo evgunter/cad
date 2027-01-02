@@ -16,6 +16,10 @@
 //! ([`RunStanding`]): a body some reader with no value reads is drawn,
 //! and is a **stand-in** for every such reader
 //! ([`Picture::stands_in_for`]).
+//! **A profile or a path is left out by the same rule** where a node is
+//! built from it, at a shape seat: it is drawn while a node built from
+//! it has no value, and then stands in for it
+//! ([`Picture::outline_stand_ins`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.
 //!
@@ -496,9 +500,10 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// dispatch [`crate::sketch::committed`] draws by and every display
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
-/// once. It is drawn whatever reads it: from its value where that
-/// landed, and for a profile or path that failed, as far as it was written
-/// (`crate::sketch::StandIn`).
+/// once. It is drawn from its value where that landed, and for a
+/// profile or path that failed, as far as it was written
+/// (`crate::sketch::StandIn`); whether the picture draws it by default
+/// is [`Picture::taken_outlines`]'s.
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
@@ -738,6 +743,16 @@ pub struct Picture {
     /// ([`RunStanding::awaits`]): a drawn body one covers stands until the
     /// reader's own comes, and is marked as nothing that failed.
     pub awaited: Vec<StandIn>,
+    /// **The profiles and paths the picture leaves out**: each that a
+    /// node is built from, at a shape seat (`crate::seatclass`), where
+    /// every such node has a value — as a body read as a body is left
+    /// out ([`Picture::before`]). A datum is drawn whatever reads it.
+    pub taken_outlines: BTreeSet<RecipeNodeId>,
+    /// **The profiles and paths drawn for a node built from them that has
+    /// no value and none coming**: each stands in for it, and is drawn
+    /// so. One whose readers are only still being worked out is drawn
+    /// as itself.
+    pub outline_stand_ins: BTreeSet<RecipeNodeId>,
 }
 
 impl Picture {
@@ -847,11 +862,14 @@ impl Picture {
         }
         let mut product = product_of(doc, standing);
         product.retain(|piece| !piece.of_any(left_out));
+        let (taken_outlines, outline_stand_ins) = taken_outlines(doc, standing, left_out);
         let mut picture = Self {
             drawn,
             product: Vec::new(),
             stand_ins,
             awaited,
+            taken_outlines,
+            outline_stand_ins,
         };
         // The product slot's body is in the picture whatever reads it.
         picture.draw(product.iter().cloned());
@@ -986,6 +1004,42 @@ impl Picture {
         }
         Some(indices.into_iter().collect())
     }
+}
+
+/// **The profiles and paths a node left in is built from**, split as
+/// [`Picture::taken_outlines`] and [`Picture::outline_stand_ins`]:
+/// taken where every such node has a value, standing in where one has
+/// none and is not being worked out. A node `left_out` reads none.
+fn taken_outlines(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    left_out: &BTreeSet<RecipeNodeId>,
+) -> (BTreeSet<RecipeNodeId>, BTreeSet<RecipeNodeId>) {
+    let index = doc.read_index();
+    let mut taken = BTreeSet::new();
+    let mut stands_in = BTreeSet::new();
+    for node in doc.ids() {
+        let steps = doc.node(node).and_then(outline_kind) == Some(OutlineKind::Steps);
+        if !steps || left_out.contains(&node) {
+            continue;
+        }
+        let mut readers = (index.read_by(node).iter())
+            .filter(|&&(reader, seat)| {
+                seatclass::class(seat) == SeatClass::Shape && !left_out.contains(&reader)
+            })
+            .map(|&(reader, _)| reader)
+            .peekable();
+        if readers.peek().is_none() {
+            continue;
+        }
+        let lacking: Vec<RecipeNodeId> = readers.filter(|&r| standing.lacks(r)).collect();
+        if lacking.is_empty() {
+            taken.insert(node);
+        } else if lacking.iter().any(|&reader| !standing.awaits(reader)) {
+            stands_in.insert(node);
+        }
+    }
+    (taken, stands_in)
 }
 
 /// The readers in `reads` of body `body` of `node`, each once.
