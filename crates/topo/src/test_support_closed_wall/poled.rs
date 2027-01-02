@@ -14,7 +14,7 @@ use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve
 use geom_core::spline::KnotVector;
 use geom_core::{Decide, Point2, Point3, Tol, Vec3};
 
-use super::{closed_wall, exchanged, plant_window, rim};
+use super::{closed_wall, plant_window, rim};
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
 use crate::{AtRestPolicy, Body, SurfaceKey};
 
@@ -109,7 +109,7 @@ impl PoledWall {
         .unwrap();
         let net = match self.round {
             ChartAxis::U => net,
-            ChartAxis::V => exchanged(&net),
+            ChartAxis::V => net.transposed(),
         };
         Surface::Nurbs(Arc::new(net)).fixture_at(geom_core::lift::Embed)
     }

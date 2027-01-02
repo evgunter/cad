@@ -17,7 +17,7 @@ use crate::test_support_closed_wall::poled::PoledWall;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{FaceSense, Pcurve};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Decide, Point2, Point3, Vec3};
+use geom_core::{Band, Decide, Point2, Point3};
 use std::sync::Arc;
 
 fn band() -> Band {
