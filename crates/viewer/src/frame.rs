@@ -4356,7 +4356,9 @@ pub fn how_far_line(doc: &Doc<ProfileProgram>, far: RunFar, named: bool) -> Stri
 }
 
 /// What [`how_far_line`]'s count counts, said on hover.
-pub const HOW_FAR_COUNTS: &str = "Every feature of the document counts once, a pattern too,      however long it takes. One that is refused is done, and so is one that an edit left as it was.";
+pub const HOW_FAR_COUNTS: &str = "Every feature of the document counts once, a pattern too, \
+     however long it takes, and a space does not count. One that is refused is done, and so is one \
+     that an edit left as it was.";
 
 /// **Whether a folded event stream is a camera event at all**: it
 /// applied a camera operation, refused one, or both — a fold stops at
