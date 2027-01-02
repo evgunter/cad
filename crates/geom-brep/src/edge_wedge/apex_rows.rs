@@ -186,7 +186,9 @@ fn a_rim_into_an_apex_is_a_crease() {
     for wall in [Wall::three_sections(), Wall::three_sections().reversed()] {
         let whole = walked(&wall, crate::NurbsLane::<f64>::certified(), |walk| {
             let cut = crate::CellResolution::Sixteenths;
-            walk.contact().crossing_arm(reach(), cut, walk.span).arm
+            walk.contact()
+                .crossing_arm(reach(), &walk.contact().arm_cells(cut), walk.span)
+                .arm
         });
         assert!(whole.is_none(), "the apex bounds no arm: {whole:?}");
         assert!(matches!(class(&wall), Class::Crease(_)));
@@ -254,6 +256,46 @@ fn a_rims_lean_at_its_apex_is_measured_there() {
     }
 }
 
+/// **A seam whose two walls each run to a point, at opposite ends of it, and
+/// lie in one plane along it touches**, as a wrapped loft's does where a flat
+/// triangle meets a corner's cone: a digit of rounding in either wall's
+/// direction is over a normal that vanishes at its point, and turned past the
+/// band the two are a crease. Red where the factor that vanishes is left in
+/// either.
+#[test]
+fn a_seam_between_two_points_reads_its_touch() {
+    let eps = band().zero();
+    let flat = Wall(vec![
+        vec![[0.0; 3], [0.0, 1.0, 0.0]],
+        vec![[1.0, 0.0, 0.0]; 2],
+    ]);
+    let cone = |tilt: f64| Wall::pinned(&[[1.0, -0.5, tilt], [0.7, -1.0, -0.5]]);
+    for (tilt, touches) in [
+        (0.0, true),
+        (1e-17, true),
+        (-1e-17, true),
+        (0.01 * eps, true),
+        (-0.01 * eps, true),
+        (0.2, false),
+        (-0.2, false),
+    ] {
+        let both = [&flat, &cone(tilt)];
+        let at_point = walked_at(both, |x| x, crate::NurbsLane::certified(), said);
+        let boxed = walked_at(
+            both,
+            Interval::from_f64,
+            crate::NurbsLane::certified(),
+            said,
+        );
+        assert_eq!(at_point, boxed, "{tilt}");
+        match at_point.0 {
+            Class::Touch => assert!(touches, "{tilt} touches"),
+            Class::Crease(_) => assert!(!touches, "{tilt} is a crease"),
+            other => panic!("{tilt}: {other:?}"),
+        }
+    }
+}
+
 /// **Two equal boxes are no one point**: a member of the box may hold the
 /// corner's two control points apart, where the wall leaves the edge straight
 /// down over a stretch as short as the box is wide. The box proves no crease,
@@ -299,7 +341,9 @@ fn a_pieces_own_arm_is_no_longer_than_the_walls_beside_it() {
         for &ends in &stretches {
             let arm = walked(&wall, crate::NurbsLane::<f64>::certified(), |walk| {
                 let cut = crate::CellResolution::Sixteenths;
-                walk.contact().crossing_arm(reach(), cut, ends).arm
+                walk.contact()
+                    .crossing_arm(reach(), &walk.contact().arm_cells(cut), ends)
+                    .arm
             });
             let Some(arm) = arm.and_then(|arm| arm.length().ends()) else {
                 continue;

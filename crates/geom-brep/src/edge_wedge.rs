@@ -331,12 +331,14 @@ impl<T: Decide> EdgeContact<'_, T> {
         // stand.
         let read_at = |cut: crate::CellResolution| {
             let (cell, finer) = (core::cell::OnceCell::new(), core::cell::Cell::new(None));
+            let held = core::cell::OnceCell::new();
+            let cells = || held.get_or_init(|| self.arm_cells(cut));
             let read_arm = || {
-                let read = self.crossing_arm(reach, cut, self.span);
+                let read = self.crossing_arm(reach, cells(), self.span);
                 finer.set(read.finer);
                 read.arm
             };
-            let over = |stretch| self.crossing_arm(reach, cut, stretch).arm;
+            let over = |stretch| self.crossing_arm(reach, cells(), stretch).arm;
             let read = ask(ContactArms {
                 crossing: LazyArm::new(&cell, &read_arm, &over),
                 touching: reach,
@@ -360,38 +362,44 @@ impl<T: Decide> EdgeContact<'_, T> {
         }
     }
 
+    /// Each spline face's cells at `cut`, to read its arm off over any
+    /// stretch of the edge; `None` where they are not read.
+    fn arm_cells(&self, cut: crate::CellResolution) -> [Option<crate::ArmCells<T>>; 2] {
+        self.faces
+            .map(|(surface, _)| self.arm_reader?(surface.spline_chart()?, cut).ok())
+    }
+
     /// **The caller's arm a crossing is decided over**
     /// ([`crate::contact::ContactArms`]): the reach's bound from below,
-    /// folded with each spline face's curvature arm at `cut` bounded from
-    /// below over `stretch` of the edge's span through the edge's arm reader
+    /// folded with each spline face's curvature arm off its `cells` bounded
+    /// from below over `stretch` of the edge's span through the edge's arm reader
     /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
     /// the reader folds over each piece of its cover itself. No arm where a
     /// spline face's is not read.
     fn crossing_arm(
         &self,
         reach: crate::ReachBounds<'_, T>,
-        cut: crate::CellResolution,
+        cells: &[Option<crate::ArmCells<T>>; 2],
         stretch: (T, T),
     ) -> crate::curvature_arm::EdgeArm<Held<T>> {
         let points = reach.below();
         let mut finer = None;
-        let arm = self
-            .faces
-            .into_iter()
-            .try_fold(points.held_read(), |arm, (surface, _)| {
-                let Some(chart) = surface.spline_chart() else {
+        let arm = self.faces.iter().zip(cells).try_fold(
+            points.held_read(),
+            |arm, ((surface, _), cells)| {
+                if surface.spline_chart().is_none() {
                     return Some(arm);
-                };
+                }
                 let read = crate::curvature_arm::chart_arm_over(
-                    (self.arm_reader?, cut),
-                    chart,
+                    cells.as_ref()?,
                     self.carrier,
                     stretch,
                     points,
                 );
                 finer = finer.or(read.finer);
                 read.arm.map(|below| arm.min(below.held_bound()))
-            });
+            },
+        );
         crate::curvature_arm::EdgeArm { arm, finer }
     }
 }
@@ -3608,7 +3616,11 @@ mod tests {
             let reach = crate::ReachBounds::exact(fixture_lever(i(10.0)));
             let arm = walk
                 .contact()
-                .crossing_arm(reach, crate::CellResolution::Sixteenths, walk.span)
+                .crossing_arm(
+                    reach,
+                    &walk.contact().arm_cells(crate::CellResolution::Sixteenths),
+                    walk.span,
+                )
                 .arm
                 .expect("the chart's arm is read");
             let at = arm.length().ends().expect("a number").lo();

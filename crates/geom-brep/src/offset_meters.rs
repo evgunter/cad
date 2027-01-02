@@ -916,6 +916,34 @@ pub struct ChartArmCells {
     spans: bool,
     /// [`Self::finer`].
     finer: Option<CellResolution>,
+    /// What an arm reads of each of `cells`, in their order, once the first
+    /// is read.
+    read: core::cell::OnceCell<Vec<CellRead>>,
+}
+
+/// **What an arm reads of a cell, whatever point it is read at**, so that an
+/// arm read over many stretches of one edge bounds each cell once.
+#[derive(Clone)]
+struct CellRead {
+    /// [`cell_hull`].
+    hull: CellHull,
+    /// [`cell_bend`].
+    bend: Option<f64>,
+    /// [`flat_cell`], where it was asked.
+    flat: core::cell::OnceCell<bool>,
+    /// Its finer pieces ([`FinerCells::pieces`]), where they were asked.
+    pieces: core::cell::OnceCell<Option<Vec<Self>>>,
+}
+
+impl CellRead {
+    fn of(net: &geom::surfaces::NurbsSurface<Interval>, cell: &PatchCell) -> Self {
+        Self {
+            hull: cell_hull(net, cell),
+            bend: cell_bend(cell),
+            flat: core::cell::OnceCell::new(),
+            pieces: core::cell::OnceCell::new(),
+        }
+    }
 }
 
 impl core::fmt::Debug for ChartArmCells {
@@ -927,6 +955,7 @@ impl core::fmt::Debug for ChartArmCells {
             crease_v: _,
             spans: _,
             finer: _,
+            read: _,
         } = self;
         f.debug_struct("ChartArmCells")
             .field("cells", &cells.len())
@@ -1020,6 +1049,7 @@ impl ChartArmCells {
             cells,
             spans: false,
             finer: None,
+            read: core::cell::OnceCell::new(),
         }
     }
 
@@ -1109,11 +1139,16 @@ impl ChartArmCells {
             return Err(ChartArmRefusal::Poisoned);
         }
         let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
-        let distance = |cell: &PatchCell| (cell_distance(net, cell, p) - slack).max(0.0);
-        let mut finer = None;
+        let distance = |read: &CellRead| (hull_distance(read.hull, p) - slack).max(0.0);
+        let reads = self.read.get_or_init(|| {
+            self.cells
+                .iter()
+                .map(|cell| CellRead::of(net, cell))
+                .collect()
+        });
         let mut near = Vec::new();
-        for cell in self.cells.iter() {
-            let d = distance(cell);
+        for (cell, read) in self.cells.iter().zip(reads) {
+            let d = distance(read);
             if d > reach {
                 continue;
             }
@@ -1123,7 +1158,7 @@ impl ChartArmCells {
             }
             // At the points read, a bend that says nothing of the cell is
             // read off its pieces, as no bend is.
-            let bend = cell_bend(cell);
+            let bend = read.bend;
             if let Some(kappa) = bend
                 && (d > 0.0 || !self.spans || !turns_whole(cell, kappa))
             {
@@ -1132,7 +1167,7 @@ impl ChartArmCells {
             }
             // A cell read so is asked whether its net lies flat, which
             // reads it exactly, so only where it is needed.
-            if flat_cell(net, cell) {
+            if *read.flat.get_or_init(|| flat_cell(net, cell)) {
                 near.push((d, 0.0));
                 continue;
             }
@@ -1143,13 +1178,18 @@ impl ChartArmCells {
                 near.push((d, f64::INFINITY));
                 continue;
             }
-            let pieces = finer
-                .get_or_insert_with(|| FinerCells::of(net))
-                .pieces(net, cell)
-                .ok_or(ChartArmRefusal::Unbounded)?;
-            for piece in pieces.iter() {
+            let pieces = read.pieces.get_or_init(|| {
+                let pieces = FinerCells::of(net).pieces(net, cell)?;
+                Some(
+                    pieces
+                        .iter()
+                        .map(|piece| CellRead::of(net, piece))
+                        .collect(),
+                )
+            });
+            for piece in pieces.as_ref().ok_or(ChartArmRefusal::Unbounded)? {
                 // A piece lies in its cell, and bends no more.
-                let (d, kappa) = (distance(piece), cell_bend(piece).or(bend));
+                let (d, kappa) = (distance(piece), piece.bend.or(bend));
                 match kappa {
                     None if d <= 0.0 => return Err(ChartArmRefusal::Unbounded),
                     _ if d > reach => {}
@@ -1247,39 +1287,41 @@ pub enum ChartArmRefusal {
     Poisoned,
 }
 
-/// The distance from `p` to `cell`'s spatial enclosure ([`chart_arm`]):
-/// the chart at the cell's low corner, plus, per coordinate, the partials'
-/// enclosures times each side's extent, signed toward either end. No farther
-/// than any point of the cell, to a rounding: the enclosures round outward,
-/// the sums and the root here in plain `f64`. `0`, the vacuous lower bound,
-/// where a partial does not certify or the distance reads NaN: either way
-/// no enclosure was read.
-fn cell_distance(
-    net: &geom::surfaces::NurbsSurface<Interval>,
-    cell: &PatchCell,
-    p: geom_core::Point3<f64>,
-) -> f64 {
+/// A cell's spatial enclosure, each coordinate from its least to its
+/// greatest ([`cell_hull`]).
+type CellHull = Option<[(f64, f64); 3]>;
+
+/// **`cell`'s spatial enclosure** ([`chart_arm`]): the chart at the cell's low
+/// corner, plus, per coordinate, the partials' enclosures times each side's
+/// extent, signed toward either end. It holds every point of the cell, to a
+/// rounding: the enclosures round outward, the sums here in plain `f64`.
+/// `None` where a partial or the corner does not certify.
+fn cell_hull(net: &geom::surfaces::NurbsSurface<Interval>, cell: &PatchCell) -> CellHull {
     let ends = |s: [Interval; 3]| Some([s[0].ends()?, s[1].ends()?, s[2].ends()?]);
-    let Some((s_u, s_v)) = ends(cell.s_u).zip(ends(cell.s_v)) else {
-        return 0.0;
-    };
+    let (s_u, s_v) = ends(cell.s_u).zip(ends(cell.s_v))?;
     let corner = net
         .ders(Interval::point(cell.u.0), Interval::point(cell.v.0))
         .point;
-    let Some(corner) = ends(corner.to_array()) else {
-        return 0.0;
-    };
+    let corner = ends(corner.to_array())?;
     let (du, dv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
-    let gap = |c: Ends, q: f64, su: Ends, sv: Ends| {
+    let across = |k: usize| {
+        let (c, su, sv): (Ends, Ends, Ends) = (corner[k], s_u[k], s_v[k]);
         let lo = c.lo() + (su.lo() * du).min(0.0) + (sv.lo() * dv).min(0.0);
         let hi = c.hi() + (su.hi() * du).max(0.0) + (sv.hi() * dv).max(0.0);
-        (lo - q).max(q - hi).max(0.0)
+        (lo, hi)
     };
-    let g = [
-        gap(corner[0], p.x, s_u[0], s_v[0]),
-        gap(corner[1], p.y, s_u[1], s_v[1]),
-        gap(corner[2], p.z, s_u[2], s_v[2]),
-    ];
+    Some([across(0), across(1), across(2)])
+}
+
+/// The distance from `p` to a cell's enclosure, no farther than any point of
+/// the cell. `0`, the vacuous lower bound, where there is none or the distance
+/// reads NaN.
+fn hull_distance(hull: CellHull, p: geom_core::Point3<f64>) -> f64 {
+    let Some([x, y, z]) = hull else {
+        return 0.0;
+    };
+    let gap = |(lo, hi): (f64, f64), q: f64| (lo - q).max(q - hi).max(0.0);
+    let g = [gap(x, p.x), gap(y, p.y), gap(z, p.z)];
     let d = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
     if d.is_nan() { 0.0 } else { d }
 }
@@ -2509,7 +2551,7 @@ mod tests {
         let cell = &cells.cells[0];
         for p in [[-0.5, 0.0, 0.0], [0.0, 0.5, 0.0]] {
             let [x, y, z] = p;
-            let read = cell_distance(&cells.net, cell, geom_core::Point3::new(x, y, z));
+            let read = hull_distance(cell_hull(&cells.net, cell), geom_core::Point3::new(x, y, z));
             assert!(
                 read <= 0.4 + 1e-12,
                 "{p:?}: {read}, where a member stands 0.4 away"
@@ -2555,14 +2597,14 @@ mod tests {
         };
         let at = geom_core::Point3::new(0.5, 0.5, 10.0);
         assert_eq!(
-            cell_distance(&net.included(), &cell, at),
+            hull_distance(cell_hull(&net.included(), &cell), at),
             10.0,
             "the certified cell"
         );
         let mut refused = cell;
         refused.s_u[2] = geom_core::test_support::refused_point(0.0);
         assert_eq!(
-            cell_distance(&net.included(), &refused, at),
+            hull_distance(cell_hull(&net.included(), &refused), at),
             0.0,
             "the refused cell"
         );

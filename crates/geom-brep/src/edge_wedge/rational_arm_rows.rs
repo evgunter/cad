@@ -217,7 +217,9 @@ fn arms(wall: &Wall, partner: Partner) -> [f64; 2] {
     let lane = crate::NurbsLane::<f64>::certified();
     walked((wall, partner, 0.0), lane, |walk| {
         [CellResolution::Span, CellResolution::Sixteenths].map(|cut| {
-            let read = walk.contact().crossing_arm(reach(1.0), cut, walk.span);
+            let read =
+                walk.contact()
+                    .crossing_arm(reach(1.0), &walk.contact().arm_cells(cut), walk.span);
             read.arm.unwrap().length().ends().unwrap().lo()
         })
     })
@@ -258,8 +260,7 @@ fn a_bend_in_any_one_span_cell_cuts_the_coarse_arm() {
         );
         let reader = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified());
         let coarse = crate::curvature_arm::chart_arm_over(
-            (reader, CellResolution::Span),
-            &chart,
+            &reader(&chart, CellResolution::Span).unwrap(),
             &edge,
             (0.0, 1.0),
             Lever::curvature_radius(10.0),
