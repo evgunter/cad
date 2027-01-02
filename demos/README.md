@@ -30,8 +30,8 @@ its bore (`chain`, with the two drawn on one axis: a pin in service
 leans to one side and touches). The header of each example says what it asks and how.
 None of these renders a 3-D picture.
 
-Each body is checked at tiers 1 to 3, and a boolean's result at tier 3′
-with the contacts it recorded. Its volume and area come from the exact
+Each body is checked at tiers 1 to 3, and a body that its verb finished
+at tier 3′ with the contacts it recorded. Its volume and area come from the exact
 surfaces, and the mesh's volume is compared with them. A scene with a
 closed form is held to it.
 

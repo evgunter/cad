@@ -633,7 +633,9 @@ pub fn assert_pieces_name_one_segment_each(closed: &ClosedLoop<f64>) {
 /// reason: it rounds at ε·R whatever the run's length, and samples a
 /// quarter turn apart see a long arc whose ends alone look right.
 pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
-    use profile::{ArcData, ArcSide, PieceRole, Segment, Step, Target};
+    use profile::{
+        ArcArrival, ArcData, ArcSide, FilletFrom, FilletTo, PieceRole, Segment, Step, Target,
+    };
     let tol = Tol::witness();
     let reach = tol.k() * tol.eps();
     let pieces = &closed.structure.pieces;
@@ -653,6 +655,25 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
             Step::FilletArc { spec, .. } => (None, Some(*spec)),
             Step::ArcFillet { spec, .. } => (Some(*spec), None),
             Step::ArcFilletArc { spec, spec2, .. } => (Some(*spec), Some(*spec2)),
+            Step::FilletOne(fillet) => (
+                match fillet.from() {
+                    FilletFrom::Ahead => None,
+                    FilletFrom::Arc(spec) => Some(spec),
+                },
+                match fillet.to() {
+                    FilletTo::Line(_) => None,
+                    FilletTo::Arc(ArcArrival::Center { c, winding, target }) => {
+                        Some(ArcData::Center { c, winding, target })
+                    }
+                    FilletTo::Arc(ArcArrival::Radius { r, side, .. }) => {
+                        Some(ArcData::Radius { r, side })
+                    }
+                    FilletTo::Arc(ArcArrival::Via { q, .. }) => Some(ArcData::Via {
+                        q,
+                        target: Target::Start,
+                    }),
+                },
+            ),
             _ => continue,
         };
         // The side's carrier, the fillet arc's segment, and the vertex
@@ -1465,7 +1486,31 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         d_by_end,
         capped_by_data,
         by_coordinates,
+        rounded_square(),
     ]
+}
+
+/// **PATHS-DESIGN §3's rounded square**, its sides at `±2` and its
+/// radius a half: each pose fixes one side's line, and the last fillet
+/// closes on the first side's midpoint.
+pub fn rounded_square() -> ClosedLoop<f64> {
+    use profile::{Ahead, Line, path::program::toward};
+    let (t, r) = (Tol::witness(), 0.5);
+    let side = |x, y, dx, dy| Line::along((Point2::new(x, y), toward(dx, dy)));
+    profile::start(Point2::new(0.0, -2.0))
+        .toward(1.0, 0.0, t)
+        .unwrap()
+        .fillet_one(Ahead, r, side(2.0, 0.0, 0.0, 1.0), t)
+        .unwrap()
+        .tangent()
+        .fillet_one(Ahead, r, side(0.0, 2.0, -1.0, 0.0), t)
+        .unwrap()
+        .tangent()
+        .fillet_one(Ahead, r, side(-2.0, 0.0, 0.0, -1.0), t)
+        .unwrap()
+        .tangent()
+        .fillet_one(Ahead, r, Line::ends_at(Start.arrives_tangent()), t)
+        .unwrap()
 }
 
 // ------------------------------------------------------------------

@@ -85,7 +85,7 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, f64) {
     let mut vol = 9.0 - 2.5 * 1.5 * 1.25;
     let mut acc: BooleanBody<S> = expect_seamed(
         "cavity subtract",
-        check(try_subtract(&outer, &cavity, tol), vol, tol),
+        check(try_subtract(&outer, &cavity, tol), vol),
         vol,
     );
     let mut ops = 1;
@@ -99,7 +99,7 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, f64) {
             vol -= 0.375 * 0.25 * 0.75;
             acc = expect_seamed(
                 "vent slot",
-                check(try_subtract(&acc.body, &cutter, tol), vol, tol),
+                check(try_subtract(&acc.body, &cutter, tol), vol),
                 vol,
             );
             ops += 1;
@@ -114,7 +114,6 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, f64) {
             check(
                 try_union(&acc.body, &rod(cx, cy, BOSS_R, BOSS_Z, tol), tol),
                 vol,
-                tol,
             ),
             vol,
         );
@@ -128,7 +127,7 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, f64) {
         let bore = rod(cx, cy, BORE_R, (-0.125, BOSS_Z.1 + 0.25), tol);
         acc = expect_seamed(
             "boss bore",
-            check(try_subtract(&acc.body, &bore, tol), vol, tol),
+            check(try_subtract(&acc.body, &bore, tol), vol),
             vol,
         );
         ops += 1;

@@ -42,6 +42,10 @@ None is a wrong answer.
    (`certify::chart_ladder`, over `ChartRows::part`) and one in the carrier's
    image (`carrier_image::follow`), all under `refine_from`. Which of the
    row's walls takes it was not read, and no operation is known to meet it.
+   Since 2026-12-31 a ladder reads a pcurve's chain once for all its rungs. On
+   another, slower box the row took 268 s at e0e44c742c0 and 148 s with that, the
+   two run side by side. What is left is spread over the carrier's image, its
+   projected certificate and the fit.
 7. **`Pieces::rate_near` may have no work left** (`crates/topo/src/injective.rs`).
    It meets a sliver's rate with a longer stretch's, since a net's rate over a
    sliver used to hold zero whatever it was. `stretch_rates`
