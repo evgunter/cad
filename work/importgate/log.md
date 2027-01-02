@@ -411,3 +411,13 @@ proved to be that branch. Dispatched. Tier: single, full.
 - **11743** approved (third review), waits for 11562.
 - **A design question for later**, no lane on it:
   `a-corner-of-four-faces-printed-coarser-than-eps-has-no-point`.
+
+## 2027-01-02, 07:55Z — the region branch is on main
+
+- **12424** merged (c5bba35ba43). Its loft draws are the same as main at 1e-9
+  and 1e-6. Two readings at the ε that the gate does not run: one test's bar
+  asks for more than ε gives at 1e-6 (a small PR follows), and a thin rod's
+  sweep is over its bar at 1.37e-12 on main alike (a row).
+- **12431**: F1 of its review mended, being read again.
+- **Next**: 11562, then 11743, then the closed-form rule, and the grading
+  beside a cone's apex as a PR of its own.
