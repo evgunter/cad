@@ -2,7 +2,7 @@
 id: a-sketch-holds-text-in-a-font-that-the-document-carries
 kind: unit
 title: A sketch holds text: a string in a font that the document carries, drawn beside its other loops
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: H
