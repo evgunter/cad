@@ -194,7 +194,7 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
     // Pinned red at 1e-9 and the least ε since CONIC PR 9159 (an arc-held
     // ellipse's parameter is zero at its anchor): the pose on a cylinder's
     // section builds, and its pinched face refuses to triangulate
-    // (`work/conic/a-pinched-face-on-a-cylinders-section-refuses-to-triangulate-since-pr-9159.md`).
+    // (`work/curve/a-pinched-face-on-a-cylinders-section-refuses-to-triangulate-since-pr-9159.md`).
     test_utils::pinned_red::row(
         tol().eps(),
         &[1e-9, test_utils::least_eps()],
