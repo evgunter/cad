@@ -4184,8 +4184,9 @@ impl<P> Doc<P> {
 
     /// The document's sizes of threads, by variable.
     pub(crate) fn sizes(&self) -> impl Iterator<Item = (VarId, &crate::SizeDef)> {
-        let size = |(&id, held): (&VarId, &'_ Var)| Some((id, held.def().size()?));
-        self.vars.iter().filter_map(size)
+        self.vars
+            .iter()
+            .filter_map(|(&id, held)| Some((id, held.def().size()?)))
     }
 
     /// The lengths of tables that the document's sizes name, each once for
