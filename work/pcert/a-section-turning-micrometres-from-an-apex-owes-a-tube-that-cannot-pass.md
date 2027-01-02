@@ -28,6 +28,15 @@ Witnesses, ε 1e-9, each a cone a metre high:
 - a parabola whose plane passes the apex within 0.01 to 0.34 mm, 63 of
   400 drawn between 0.01 and 100 mm.
 
+**At 45° too, nearer in** (2027-01-02, CPAIR): a cone a metre high and a
+metre in radius, cut parallel to its axis and 0.1 µm off it
+(`cone_join_lane`'s `near_axis(1e-7)`). Every op in both orders builds as
+placed, and is refused once turned and moved (`askew()`), at ε 1e-9 and at
+1.37e-12. `tube_bounds` states the bounds as placed (`sin θ` floor 0.707) and
+none once moved: at 1e-9 the ε-overlap may reach the moat, and at 1.37e-12 no
+point of the section is certified within the moat of the carrier's point. At
+ε 1e-9 a cut 1 µm off reads both ways.
+
 At ε 1e-6 the same parabola (`cone_join_lane`'s `near_apex_parabola`, plane
 `w` from the generator, vertex at about `w/2`) builds at `w` 50, 20 and 10 mm,
 fails at rest once moved at 5 mm, and is refused at 3 and 2 mm. The row
