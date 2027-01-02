@@ -59,7 +59,8 @@ impl TrimEdgeQ {
 
         // The line on the chart, at numbers of its own.
         let off = start + from - cylinder.origin();
-        let angle = f64::atan2(
+        // atan2: chart — the line's own angle, a number that the padding is measured from
+        let angle = Real::atan2(
             mid(off.dot(cylinder.v_ref())),
             mid(off.dot(cylinder.u_ref())),
         );

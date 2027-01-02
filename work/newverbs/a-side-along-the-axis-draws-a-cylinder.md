@@ -17,9 +17,8 @@ along, which refuses
 (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`).
 
 The sweep states such a wall as one `Surface::Cylinder` face, however many
-turns it goes round by. It is one only where the numbers that the author wrote
-cannot say otherwise (`runs_along`): a running bound on the rounding of a
-section and an axis turned in their sketch, never the tolerance. And not where two
+turns it goes round by. It is one where the side leans from the axis by no more
+than a hundredth of the tolerance (`runs_along`). And not where two
 such sides follow one another in one line, whose strut would lie in one
 cylinder on both of its sides. The edges beside it are cut every half turn
 (`ScrewSeam::ByHalfTurns`), and are named by which piece they are. A vertex

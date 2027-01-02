@@ -19,7 +19,7 @@ Both halves are fits, so it was so before a crest could be a cylinder
 every wall a fit. The likely cause, not traced, is that two fits of one
 cylinder differ in their bend by more than so tight a band allows.
 
-`a_side_that_only_measures_as_parallel_keeps_its_fit` in
+`a_side_that_leans_keeps_its_fit` in
 `crates/sweep/tests/a_threads_crest_is_a_cylinder.rs` expects the refusal.
 
 ## Done when

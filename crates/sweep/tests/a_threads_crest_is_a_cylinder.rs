@@ -365,21 +365,24 @@ fn a_thread_drawn_at_any_angle_has_its_crest_and_its_root() {
     }
 }
 
-/// **By its numbers, and not by the band**: a side that is written to lean by
-/// far less than any tolerance keeps its fit, and so do the two halves of a
-/// crest that the outline starts in the middle of. A thread whose root is a
+/// **A side that leans by more than a hundredth of the tolerance keeps its
+/// fit**, and one that leans by less is a cylinder. The two halves of a crest
+/// that the outline starts in the middle of are fits. A thread whose root is a
 /// corner has its crest alone.
 #[test]
-fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
+fn a_side_that_leans_keeps_its_fit() {
     let low = R - DEPTH;
     let at = |r: f64, h: f64| (r, (0.1 + h) * P);
-    let leans = outline(&[
-        at(R, 0.0),
-        at(R, 0.125),
-        at(low, 0.4375),
-        at(low + 1.0e-16, 0.6875),
-        at(R, 1.0),
-    ]);
+    let leaning = |share: f64| {
+        outline(&[
+            at(R, 0.0),
+            at(R, 0.125),
+            at(low, 0.4375),
+            at(low + 0.01 * share * tol().eps(), 0.6875),
+            at(R, 1.0),
+        ])
+    };
+    let (leans, hardly) = (leaning(1.1), leaning(0.9));
     let split = outline(&[
         at(R, 0.0),
         at(R, 0.0625),
@@ -392,6 +395,7 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
     let pose = Pose::leaning();
     for (what, section, want) in [
         ("leans", &leans, &[true, false, false, false][..]),
+        ("hardly leans", &hardly, &[true, false, true, false]),
         ("split", &split, &[false, false, true, false, false]),
         ("sharp", &sharp, &[true, false, false]),
     ] {

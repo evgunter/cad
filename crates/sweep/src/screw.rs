@@ -38,13 +38,13 @@
 //! A straight side of the section that runs along the axis keeps one
 //! distance from it, so its wall is no fit but a cylinder about the axis,
 //! one face however many turns there are: a thread's crest and its root.
-//! It is so only where the numbers that the sketch holds, the side's two
-//! ends and the axis' direction, cannot say otherwise than by their own
-//! rounding, and never because the band cannot tell ([`runs_along`]). Two
-//! such sides in one line, one after the other, are both fits. Its rims are arcs. The strut between it and the wall
+//! It is so where the side leans from the axis by no more than a small share
+//! of the tolerance ([`runs_along`]). Two such sides in one line, one after the
+//! other, are both fits. Its rims are arcs. The strut between it and the wall
 //! beside is that wall's column, which goes round the cylinder by all the
 //! turns, and is cut every half turn ([`ScrewSeam::ByHalfTurns`]), since an
-//! edge that goes once round a cylinder or more is placed on it by no one reading.
+//! edge that goes once round a cylinder or more is placed on it by no one
+//! reading.
 //!
 //! The loops are walked so that the flat section lies to their left as
 //! the axis is looked down. The hand and the side of the axis that the
@@ -73,12 +73,11 @@ use geom::cover::{Core, Cover, Site};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Screw, SweptByScrew};
 use geom_brep::curve_pair::SpanEnd;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, FlatFit, Pcurve, ScrewFitError};
-use geom_core::Bounds as _;
-use geom_core::interval::Interval;
+use geom_core::k_stats::one_sided;
 use geom_core::spline::SplineError;
 use geom_core::{
     ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Size, Tol, UnitVec3,
+    Sign, Size, SizedPass, Tol, UnitVec3,
 };
 use profile::{ConstructedSegment, PlanarChain, SketchPlane, ValidatedProfile};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
@@ -223,6 +222,9 @@ geom_core::decisions! {
         OutlineRuns,
         /// Which way an outline's arc turns.
         ArcSense,
+        /// Whether a side of the section runs along the axis, so that its wall
+        /// is stated as a cylinder. A lane choice, which refuses nothing.
+        SideAlongAxis,
         /// Which way a side of the section that runs along the axis does.
         SideRuns,
     }
@@ -345,6 +347,7 @@ fn question(read: ScrewRead) -> &'static str {
         ScrewRead::OutlineCloses => "whether the outline's end is its start one climb on",
         ScrewRead::OutlineRuns => "which way the outline runs along the screw's axis",
         ScrewRead::ArcSense => "which way an arc of the outline turns",
+        ScrewRead::SideAlongAxis => "whether a side of the section runs along the screw's axis",
         ScrewRead::SideRuns => "which way a side of the section runs along the screw's axis",
     }
 }
@@ -808,7 +811,7 @@ struct Round<T: Real> {
 impl<T: Decide> Stood<T> {
     /// **The cylinder that the wall of `piece` is**, or `None` where it is a
     /// fit: its segment is a line that [`runs_along`] the axis.
-    fn round(&self, piece: &Piece<T>, rate: T, band: Band, tol: Tol) -> Option<Round<T>> {
+    fn round(&self, piece: &Piece<T>, rate: T, band: Band) -> Option<Round<T>> {
         let Placed::Along { about, axis, .. } = &self.stance else {
             return None;
         };
@@ -816,7 +819,7 @@ impl<T: Decide> Stood<T> {
         let SweptKind::Line { .. } = s.kind.get() else {
             return None;
         };
-        if !runs_along((s.a, s.b), *axis, tol.eps()) {
+        if !runs_along((s.a, s.b), *axis, band) {
             return None;
         }
         let radius = about.r(s.a);
@@ -836,10 +839,8 @@ impl<T: Decide> Stood<T> {
     /// Which walls of `pieces`, a loop as it is walked, are cylinders. Two
     /// sides in one line, one after the other, are not: the strut between
     /// them would lie in one cylinder on both of its sides.
-    fn rounds(&self, pieces: &[Piece<T>], rate: T, band: Band, tol: Tol) -> Vec<Option<Round<T>>> {
-        let rounds: Vec<_> = (pieces.iter())
-            .map(|p| self.round(p, rate, band, tol))
-            .collect();
+    fn rounds(&self, pieces: &[Piece<T>], rate: T, band: Band) -> Vec<Option<Round<T>>> {
+        let rounds: Vec<_> = (pieces.iter()).map(|p| self.round(p, rate, band)).collect();
         let n = rounds.len();
         (0..n)
             .map(|j| {
@@ -850,86 +851,42 @@ impl<T: Decide> Stood<T> {
     }
 }
 
-/// The most that rounding leans a side that runs along the axis, over the
-/// side: so many times the unit roundoff `u` of the farther of its ends from
-/// the sketch's origin and of its length together.
-///
-/// It is counted from what a section turned in its sketch goes through. A
-/// corner is two products and their sum in each coordinate, which puts it off
-/// across the axis by `(1 + √2)·u` of its distance at most, and a side has two
-/// corners: 4.9. A sine and a cosine are each within an ulp, `2u`, which turns
-/// the side by `2u` and the axis by as much again, and an angle of up to half a
-/// turn in radians is held to `2u`: 6 of the length. Over twenty thousand
-/// angles a thread's crest and root lean by 1.9 at most.
-const ROUNDINGS: f64 = 6.0;
+/// The share of the band's zero that a side may lean by and still run along the
+/// axis ([`runs_along`]). It is a choice, and less than the whole since the lean
+/// is spent twice: the edge beside the cylinder is charged for all of it, and
+/// has to keep its own certificate. It is far over what rounding leans a side by.
+const LEAN: f64 = 0.01;
 
-/// How wide the lean of a side that runs along the axis may be known, over what
-/// [`ROUNDINGS`] allow, where its numbers are intervals.
+/// **Whether the side from `a` to `b` runs along `axis`**: how much nearer to
+/// the axis one end stands than the other is zero to the band, at [`LEAN`] of
+/// its size.
 ///
-/// **It is a choice, and no bound.** An interval does not say whether it is wide
-/// by rounding or by a parameter that moves, so some width has to part the two.
-/// A section turned by an angle known to a point is up to 8.3 allowances wide,
-/// over a hundred thousand of them, and one turned by a product or by a sum of
-/// two angles formed in intervals up to 12.2. A box of a parameter that turns
-/// the whole sketch by more than some `1e-14` is wider than this; one that turns
-/// the axis alone beside a short side may be wider and pass. What bounds the
-/// lean of every side that passes is the hundredth of the tolerance that
-/// [`runs_along`] holds it to, whatever is allowed here.
+/// A lane choice (`[verdicts.consumers]`): a cylinder is a special case of the
+/// wall that a fit states, and both are right. Zero takes the cylinder, within
+/// that share of the tolerance of what was drawn. Every other answer, an
+/// undecided one with them, takes the fit, whose certificate asks for no such
+/// thing. So nothing refuses here, and nothing is left on the record. A side
+/// that is written to lean by less is a cylinder too.
 ///
-/// What it misses, an angle made in many steps, is a fit there and a cylinder
-/// at `f64`. Both are the one body, within its tolerance, and each says what it
-/// is. But an edge beside the cylinder is in pieces and one beside the fit is
-/// whole, so a name of the one, or a radius, is refused over the other.
-const INTERVAL_ROUNDINGS: f64 = 16.0;
-
-/// **Whether the side from `a` to `b` runs along `axis`**, by the numbers that
-/// the sketch holds and what rounding does to them: how much nearer to the axis
-/// one end stands than the other is no more than [`ROUNDINGS`] allow.
-///
-/// Nothing is measured against the tolerance `eps` to say that it does. Where
-/// the allowance, or all that the lean may be, is not small beside it, as some
-/// tens of metres from the sketch's origin at the finest one, the answer is
-/// that it does not, and the wall is a fit.
-///
-/// A number known to an interval is read at its middle, and the whole of what
-/// the intervals allow is no wider than [`INTERVAL_ROUNDINGS`] of the
-/// allowances. A side that a parameter moves over a box is therefore no
-/// cylinder.
+/// Over an interval it is all that the lean may be that is read. Where a
+/// parameter's box leans a side by more, its wall is a fit, and the edge beside
+/// it has other pieces and other names than the cylinder's.
 fn runs_along<T: Decide>(
     (a, b): (Point2<T>, Point2<T>),
     axis: geom_core::Vec2<T>,
-    eps: f64,
+    band: Band,
 ) -> bool {
-    let ends = |x: T| x.structure_ends().map(|e| (e.lo(), e.hi()));
-    let held = [a.x, a.y, b.x, b.y, axis.x, axis.y].map(ends);
-    let [Some(ax), Some(ay), Some(bx), Some(by), Some(dx), Some(dy)] = held else {
-        return false;
-    };
-    let lean = |[ax, ay, bx, by, dx, dy]: [(f64, f64); 6]| {
-        let [ax, ay, bx, by, dx, dy] =
-            [ax, ay, bx, by, dx, dy].map(|(lo, hi)| Interval::from_bounds(lo, hi));
-        ((bx - ax) * dy - (by - ay) * dx)
-            .ends()
-            .map(|e| (e.lo(), e.hi()))
-    };
-    let whole = [ax, ay, bx, by, dx, dy];
-    let middles = whole.map(|(lo, hi)| {
-        let at = geom_core::mid_param(lo, hi);
-        (at, at)
-    });
-    let (Some(at), Some(over)) = (lean(middles), lean(whole)) else {
-        return false;
-    };
-    let [ax, ay, bx, by, dx, dy] = middles.map(|(at, _)| at);
-    let reach = ax.hypot(ay).max(bx.hypot(by)) + (bx - ax).hypot(by - ay);
-    let allowed = ROUNDINGS * 0.5 * f64::EPSILON * reach;
-    let along = dx.hypot(dy);
-    // The whole of what the lean may be, which the edge beside is charged.
-    let most = over.1.max(-over.0);
-    allowed <= 0.01 * eps
-        && most <= 0.01 * eps * along
-        && at.0.max(-at.1) <= allowed * along
-        && over.1 - over.0 <= INTERVAL_ROUNDINGS * allowed * along
+    let side = b - a;
+    let lean = (side.x * axis.y - side.y * axis.x) / axis.norm();
+    one_sided(
+        ScrewRead::SideAlongAxis,
+        Margin::of(lean / T::from_f64(LEAN)),
+        band,
+        "a fit states the wall of a side that runs along the axis as well: a member that reads \
+         the cylinder is the same body, within its tolerance",
+    )
+    .prunes(SizedPass::Zero)
+    .is_some()
 }
 
 /// How a section stands to the axis, as [`walls_apart`] reads it.
@@ -1301,7 +1258,7 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
             pieces
                 .iter()
                 .zip(fits)
-                .zip(stood.rounds(pieces, screw.rate(), band, tol))
+                .zip(stood.rounds(pieces, screw.rate(), band))
                 .map(|((p, fit), round)| {
                     let spec = geom::surfaces::screw_fit::wall(&described(p), fit, spans)
                         .map_err(refused(p))?;
@@ -1805,6 +1762,7 @@ fn by_segment<T: Real>(
 mod tests {
     use super::*;
     use geom_core::Vec2;
+    use geom_core::interval::Interval;
     use profile::{SketchPlane, Via, start};
 
     /// **A segment's heights hold it**, and are not far wider: an arc's,
@@ -1884,104 +1842,61 @@ mod tests {
         ((at(r, h), at(r + off, k)), axis)
     }
 
-    /// **However a sketch is turned, a side along its axis is one**, at both
-    /// scalars, by what rounding leaves, and one that is written to lean is
-    /// not, though far under any tolerance.
+    /// The run's band, were its tolerance `eps`.
+    fn at(eps: f64) -> Band {
+        Band::new(eps, 10.0 * eps).unwrap()
+    }
+
+    /// **However a sketch is turned, a side along its axis is one**, and so is
+    /// one that leans by less than [`LEAN`] of the tolerance, either way; one
+    /// that leans by more is not. At both scalars, and at three tolerances.
     #[test]
     fn a_side_runs_along_its_axis_at_every_angle() {
-        let eps = 1.0e-9;
         let crest = (3.0e-3, 0.1e-3, 0.225e-3);
         let sides = [crest, (LOW, 0.5375e-3, 0.7875e-3), (4.5e-3, -0.01, 0.01)];
+        let asked = |angle: f64, side, off: f64, far: f64, eps: f64| {
+            let (ends, axis) = turned(angle, side, off, far);
+            let band = at(eps);
+            let found = runs_along(ends, axis, band);
+            let (ends, axis) = turned(Interval::from_f64(angle), side, off, far);
+            assert_eq!(
+                runs_along(ends, axis, band),
+                found,
+                "{angle}, {side:?}, {off:e}, {far}, {eps:e}: an interval"
+            );
+            found
+        };
         for k in -500..=500 {
             let angle = 0.006_283 * f64::from(k);
             for side in sides {
                 for far in [0.0, 1.0, -37.0] {
-                    let (ends, axis) = turned(angle, side, 0.0, far);
-                    assert!(runs_along(ends, axis, eps), "{angle}, {side:?}, {far}");
-                    let (ends, axis) = turned(Interval::from_f64(angle), side, 0.0, far);
-                    assert!(
-                        runs_along(ends, axis, eps),
-                        "{angle}, {side:?}, {far}: an interval"
-                    );
+                    assert!(asked(angle, side, 0.0, far, 1.0e-9), "{angle}, {far}");
                 }
-                let (ends, axis) = turned(angle, side, 1.0e-14, 0.0);
-                assert!(!runs_along(ends, axis, eps), "{angle}, {side:?}: leans");
+                for eps in [1.0e-6, 1.0e-9, 1.37e-12] {
+                    for (share, runs) in [(0.9, true), (-0.9, true), (1.1, false), (-1.1, false)] {
+                        let found = asked(angle, side, share * LEAN * eps, 0.0, eps);
+                        assert_eq!(found, runs, "{angle}, {side:?}, {share} at {eps:e}");
+                    }
+                }
             }
         }
         // The axis alone, spun by a half turn in radians.
         let (ends, _) = turned(0.0, crest, 0.0, 0.0);
         let (_, axis) = turned(core::f64::consts::PI, crest, 0.0, 0.0);
-        assert!(runs_along(ends, axis, eps));
+        assert!(runs_along(ends, axis, at(1.0e-9)));
     }
 
-    /// **An angle made in intervals turns a side as far as one that is written**:
-    /// known to a point, made by a product, as out of degrees, or by a sum. So a
-    /// side is a cylinder in both lanes.
-    ///
-    /// *Red where* as little is allowed for an interval's width as eight times
-    /// the rounding.
+    /// Over a parameter's box the farthest that a side may lean is what is
+    /// read, though the box holds where it runs along.
     #[test]
-    fn a_side_runs_along_its_axis_where_its_angle_is_known_to_an_interval() {
-        let eps = 1.0e-9;
-        let of = Interval::from_f64;
-        let degree = of(core::f64::consts::PI / 180.0);
-        let all = |angle: f64| {
-            [
-                of(angle),
-                of(angle.to_degrees()) * degree,
-                of(0.3 * angle) + of(0.7 * angle),
-            ]
-        };
-        let (r, from, to) = (
-            0.111_160_838_674_007_f64,
-            0.100_197_623_927_083_28,
-            0.100_314_772_533_332_67,
-        );
-        let widest = (-2.447_000_726_673_077_8, (r, from, to));
-        // A fixed walk over the angles, and over sides of every shape.
-        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
-        let mut next = |lo: f64, hi: f64| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            #[allow(clippy::cast_precision_loss)]
-            let at = (state >> 11) as f64 / (1_u64 << 53) as f64;
-            lo + at * (hi - lo)
-        };
-        let walk = (0..20_000).map(|_| {
-            let size = 10.0_f64.powf(next(-4.0, -1.0));
-            let long = size * 10.0_f64.powf(next(-3.0, 1.0));
-            let low = next(-1.0, 1.0) * size;
-            (next(-3.2, 3.2), (size, low, low + long))
-        });
-        for (angle, side) in core::iter::once(widest).chain(walk) {
-            let (ends, axis) = turned(angle, side, 0.0, 0.0);
-            assert!(runs_along(ends, axis, eps), "{angle}, {side:?}");
-            for (made, angle) in all(angle).into_iter().enumerate() {
-                let (ends, axis) = turned(angle, side, 0.0, 0.0);
-                assert!(
-                    runs_along(ends, axis, eps),
-                    "{angle:?}, {side:?}, made by {made}"
-                );
-            }
-        }
-    }
-
-    /// A side that a parameter moves over a box is none, though the box holds
-    /// where it runs along; nor is one so far off that the rounding there is
-    /// not small beside the tolerance.
-    #[test]
-    fn a_side_known_too_widely_runs_along_nothing() {
+    fn a_side_that_a_box_leans_is_read_at_its_farthest() {
         let eps = 1.0e-9;
         let crest = (3.0e-3, 0.1e-3, 0.225e-3);
         let (ends, _) = turned(Interval::zero(), crest, 0.0, 0.0);
-        let (_, axis) = turned(Interval::from_bounds(-1.0e-9, 1.0e-9), crest, 0.0, 0.0);
-        assert!(!runs_along(ends, axis, eps));
-        let (ends, axis) = turned(0.0, crest, 0.0, 1.0e5);
-        assert!(!runs_along(ends, axis, eps));
-        for (far, runs) in [(1.0, true), (100.0, false)] {
-            let (ends, axis) = turned(0.0, crest, 0.0, far);
-            assert_eq!(runs_along(ends, axis, 1.37e-12), runs, "{far}");
+        for (share, runs) in [(0.9, true), (1.1, false)] {
+            let by = share * LEAN * eps / (crest.2 - crest.1);
+            let (_, axis) = turned(Interval::from_bounds(-by, by), crest, 0.0, 0.0);
+            assert_eq!(runs_along(ends, axis, at(eps)), runs, "{share}");
         }
     }
 

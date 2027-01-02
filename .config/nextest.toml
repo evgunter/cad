@@ -5979,7 +5979,7 @@ failure-output = "immediate-final"
 #    0.9 s  sweep::all a_threads_crest_is_a_cylinder::a_thread_drawn_at_any_angle_has_its_crest_and_its_root
 #    0.8 s  sweep::all sections_swept_along_a_screw::a_crest_of_either_form_is_one_body
 #    0.6 s  sweep::all a_threads_crest_is_a_cylinder::a_washer_is_asked_as_far_out_as_the_edge_could_cross_it
-#    0.3 s  sweep::all a_threads_crest_is_a_cylinder::a_side_that_only_measures_as_parallel_keeps_its_fit
+#    0.3 s  sweep::all a_threads_crest_is_a_cylinder::a_side_that_leans_keeps_its_fit
 #   16.4 s  step-import::all a_screw_round_trips::a_bolt_comes_back
 #    0.5 s  geom surfaces::screw_fit::tests::a_column_keeps_to_its_helix_and_it_says_by_how_much
 #   10.3 s  editor-core::all a_document_sweeps_along_a_screw::a_document_joins_a_bolt_of_twenty_turns
@@ -7102,7 +7102,7 @@ not (
   (binary_id(editor-core::all) & test(=a_size_is_followed_as_a_definition::two_sizes_are_flush_by_proof_where_they_name_one_row)) |
   (binary_id(editor-core::all) & test(=a_document_sweeps_along_a_screw::a_disc_square_to_its_axis_cuts_a_rod)) |
   (binary_id(editor-core::all) & test(=on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell)) |
-  (binary_id(sweep::all) & (test(=a_threads_crest_is_a_cylinder::a_shank_joins_a_thread_of_several_starts) | test(=a_threads_crest_is_a_cylinder::a_face_clear_of_the_thread_stands_at_any_height) | test(=a_threads_crest_is_a_cylinder::a_neck_as_wide_as_the_root_and_a_shank_below) | test(=sections_swept_along_a_screw::a_point_between_two_turns_is_beside_their_crests_cylinder) | test(=sections_swept_along_a_screw::a_longer_screw_asks_by_its_pieces_and_not_by_its_turns) | test(=a_threads_crest_is_a_cylinder::a_threads_volume_is_known_to_what_its_walls_are) | test(=a_threads_crest_is_a_cylinder::a_thread_drawn_at_any_angle_has_its_crest_and_its_root) | test(=sections_swept_along_a_screw::a_crest_of_either_form_is_one_body) | test(=a_threads_crest_is_a_cylinder::a_washer_is_asked_as_far_out_as_the_edge_could_cross_it) | test(=a_threads_crest_is_a_cylinder::a_side_that_only_measures_as_parallel_keeps_its_fit))) |
+  (binary_id(sweep::all) & (test(=a_threads_crest_is_a_cylinder::a_shank_joins_a_thread_of_several_starts) | test(=a_threads_crest_is_a_cylinder::a_face_clear_of_the_thread_stands_at_any_height) | test(=a_threads_crest_is_a_cylinder::a_neck_as_wide_as_the_root_and_a_shank_below) | test(=sections_swept_along_a_screw::a_point_between_two_turns_is_beside_their_crests_cylinder) | test(=sections_swept_along_a_screw::a_longer_screw_asks_by_its_pieces_and_not_by_its_turns) | test(=a_threads_crest_is_a_cylinder::a_threads_volume_is_known_to_what_its_walls_are) | test(=a_threads_crest_is_a_cylinder::a_thread_drawn_at_any_angle_has_its_crest_and_its_root) | test(=sections_swept_along_a_screw::a_crest_of_either_form_is_one_body) | test(=a_threads_crest_is_a_cylinder::a_washer_is_asked_as_far_out_as_the_edge_could_cross_it) | test(=a_threads_crest_is_a_cylinder::a_side_that_leans_keeps_its_fit))) |
   (binary_id(step-import::all) & test(=a_screw_round_trips::a_bolt_comes_back)) |
   (binary_id(geom) & test(=surfaces::screw_fit::tests::a_column_keeps_to_its_helix_and_it_says_by_how_much)) |
   (binary_id(editor-core::all) & (test(=a_document_sweeps_along_a_screw::a_document_joins_a_bolt_of_twenty_turns) | test(=a_document_sweeps_along_a_screw::a_threads_crest_reads_its_major_diameter) | test(=a_document_sweeps_along_a_screw::a_crest_about_a_turned_axis_reads_the_same_over_an_interval))) |

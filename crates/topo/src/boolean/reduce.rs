@@ -104,6 +104,18 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
+    /// Whether a planar face stands clear of a thread's vertex that its plane
+    /// is near, the one question that [`a_threads_vertex_is_told`] asks. No
+    /// map to a question: where neither reading answers, the height's own
+    /// refusal is raised ([`VertexFaceRead::AlongThread`]).
+    pub enum ThreadVertexRead {
+        /// The face is clear of the vertex, asked of the plane's height off it
+        /// and then of the face's region.
+        Clear,
+    }
+}
+
+geom_core::decisions! {
     /// How two sheets that touch along an edge part.
     pub enum TouchSheetsRead {
         /// Two touching sheets part.
@@ -1203,18 +1215,43 @@ fn a_threads_vertex_is_told<T: Decide + crate::props::AtRestPolicy>(
     let near = (band.zero() * rise).max(f64::MIN_POSITIVE);
     let band = Band::new(near, band.escalate() * PAST_THE_BAND)?;
     let off = geom::plane_offset(through.0, through.1, p);
-    let Err(undecided) =
-        geom_core::k_stats::decide(VertexFaceRead::AlongThread, Margin::of(off), band)
-    else {
-        return Ok(false);
-    };
     // How far along the edge, by its tangent at the vertex, a plane in the band
     // crosses it.
     let crossing = band.escalate() / rise;
-    if !comes_within((y, face), (p - through.1 * off, through.1), crossing) {
-        return Ok(true);
+    let clear =
+        geom_core::k_stats::read_in_turn(ThreadVertexRead::Clear, [false, true], |by_region| {
+            Ok::<_, BooleanError>(if by_region {
+                let foot = p - through.1 * off;
+                if comes_within((y, face), (foot, through.1), crossing) {
+                    Err(Ended {
+                        ending: AttemptEnd::Unread,
+                        report: None,
+                    })
+                } else {
+                    Ok(Sign::Positive)
+                }
+            } else {
+                // A height that is decided leaves the vertex to the readings
+                // that every other has.
+                decide(VertexFaceRead::AlongThread, Margin::of(off), band)
+                    .map(|_| Sign::Negative)
+                    .map_err(|undecided| Ended {
+                        ending: undecided.into(),
+                        report: Some(undecided),
+                    })
+            })
+        })?;
+    match clear {
+        Ok(clear) => Ok(clear == Sign::Positive),
+        Err(unanswered) => {
+            // reader_door: refusal — neither reading answered: the height's refusal is handed on
+            let mut reports = unanswered.into_attempts().into_iter();
+            match reports.find_map(|(_, report)| report) {
+                Some(undecided) => Err(BooleanError::reading(undecided, read)),
+                None => unreachable!("the height ends with its refusal"),
+            }
+        }
     }
-    Err(BooleanError::reading(undecided, read))
 }
 
 /// Whether the region of plane `face` of `y` is not shown to stand farther

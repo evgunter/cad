@@ -487,6 +487,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a face holds a piece of an edge that lies in it",
     ),
     (
+        reduce::ThreadVertexRead::Clear.erased(),
+        "whether a planar face stands clear of a vertex along a thread",
+    ),
+    (
         crate::sector_shape::WithinSectorRead::RayWithin.erased(),
         "whether a direction lies within two corners at once",
     ),

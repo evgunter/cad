@@ -755,9 +755,11 @@ fn a_spring_builds_at_every_scalar_that_certifies() {
     a_spring_at::<Sym<Interval>>();
 }
 
-/// An M6 thread whose sketch is turned by `angle`: 0.6 of a turn of it.
+/// An M6 thread whose sketch is turned by `angle`: 0.6 of a turn of it. The
+/// crest and the root are written to lean out by `lean`.
 fn a_turned_thread<T: Decide + topo::AtRestPolicy>(
     angle: T,
+    lean: f64,
 ) -> Result<ScrewSwept<T>, ScrewSweepError> {
     let (sin, cos) = angle.sin_cos();
     let at = |(r, h): (f64, f64)| {
@@ -765,8 +767,10 @@ fn a_turned_thread<T: Decide + topo::AtRestPolicy>(
         Point2::new(cos * r - sin * h, sin * r + cos * h)
     };
     let low = R - DEPTH;
-    let mut path = start(at((R, 0.0))).line_to(at((R, 0.125)), tol()).unwrap();
-    for to in [(low, 0.4375), (low, 0.6875), (R, 1.0)] {
+    let mut path = start(at((R, 0.0)))
+        .line_to(at((R + lean, 0.125)), tol())
+        .unwrap();
+    for to in [(low, 0.4375), (low + lean, 0.6875), (R, 1.0)] {
         path = path.line_to(at(to), tol()).unwrap();
     }
     let outline = path.end(tol()).unwrap().chain;
@@ -782,13 +786,13 @@ fn a_turned_thread<T: Decide + topo::AtRestPolicy>(
     screw_sweep(section, T::from_f64(P), turns, tol())
 }
 
-/// **A crest that is a cylinder in one lane and a fit in the other is the one
-/// body**: each passes its checks at rest, each is as far as the wall says from
-/// what was drawn, and the brackets of their volumes meet. An angle added up in
-/// intervals, in a hundred steps, is known too widely for the cylinder; written,
-/// it draws one in both lanes.
+/// **A crest that is a cylinder and one that leans just too much to be one are
+/// the one body**: each passes its checks at rest, each is as far as the wall
+/// says from what was drawn, and the brackets of their volumes meet. An angle
+/// known to an interval, written or added up in a hundred steps, draws the
+/// cylinder as a number does.
 ///
-/// *Red where* either lane's walls are another shape than the other's.
+/// *Red where* the walls of either are another shape than the other's.
 #[test]
 fn a_crest_of_either_form_is_one_body() {
     use topo::test_support::Finishing as _;
@@ -820,26 +824,32 @@ fn a_crest_of_either_form_is_one_body() {
     }
     let angle = -2.447_000_726_673_077_8;
     let want = 0.6 * m6_climb();
-    let (rounds, at) = measured!("f64", a_turned_thread(angle).unwrap(), want);
+    let (rounds, at) = measured!("f64", a_turned_thread(angle, 0.0).unwrap(), want);
     assert_eq!(rounds, 2, "f64");
+    for (share, expected) in [(0.9, 2), (1.1, 0)] {
+        let lean = 0.01 * share * tol().eps();
+        let (rounds, over) = measured!("leans", a_turned_thread(angle, lean).unwrap(), want);
+        assert_eq!(rounds, expected, "{share}");
+        assert!(
+            at.0 <= over.1 && over.0 <= at.1,
+            "{share}: {at:?}, {over:?}"
+        );
+    }
     let step = Interval::from_f64(0.01 * angle);
     let added = (0..100).fold(Interval::zero(), |sum, _| sum + step);
-    for (what, angle, expected) in [
-        ("written", Interval::from_f64(angle), 2),
-        ("added up", added, 0),
-    ] {
-        let swept = match a_turned_thread(angle) {
+    for (what, angle) in [("written", Interval::from_f64(angle)), ("added up", added)] {
+        let swept = match a_turned_thread(angle, 0.0) {
             Ok(swept) => swept,
             // At the finest tolerance a wall known so widely is not certified.
             Err(ScrewSweepError::Wall { source, .. }) if tol().eps() < 1.0e-11 => {
-                assert_eq!(expected, 0, "{what}: {source}");
+                assert_eq!(what, "added up", "{source}");
                 test_utils::vacuity::clause_not_asked(what, "its volume", "the wall is refused");
                 continue;
             }
             Err(why) => panic!("{what}: {why}"),
         };
         let (rounds, over) = measured!(what, swept, want);
-        assert_eq!(rounds, expected, "{what}");
+        assert_eq!(rounds, 2, "{what}");
         assert!(at.0 <= over.1 && over.0 <= at.1, "{what}: {at:?}, {over:?}");
     }
 }

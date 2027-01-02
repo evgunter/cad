@@ -547,17 +547,16 @@ law.
 carries the motion and the curve that it moves, and is a fit certified
 within ε of them, so it cannot stray from its helix and say nothing. Where
 the section runs along the axis, as at a thread's crest and its root, the
-wall is a cylinder and is stated as one. A side does so where its numbers
-cannot say otherwise: one end is no nearer to the axis than the other by more
-than the rounding of a section and an axis turned in their sketch, which no
-tolerance decides. Two such sides in one line, one after the other, are both
-fits. So is a side whose numbers hold more than that rounding, from an outline
-moved by its own size or more and back near the sketch's origin, an axis spun
-by many turns in radians, or a half turn typed to twelve digits; an exact
-turn, or a datum for the axis, draws the cylinder. Two turns of it meet only
-if its section, read flat, meets itself. Its volume follows from its section,
-and where it meets a plane, a cylinder or a cone on its own axis is known in
-advance. What is proved of one turn is proved of all.
+wall is a cylinder and is stated as one. A side does so where one of its ends
+is no farther from the axis than the other by more than a small share of the
+tolerance, today a hundredth. Nothing refuses at that line, since the wall is
+right on both sides of it: a cylinder within that share of what was drawn, or
+a fit, which is what an undecided side gets (a lane choice,
+`[verdicts.consumers]`). Two such sides in one line, one after the other, are
+both fits. Two turns of a wall meet only if its section, read flat, meets
+itself. Its volume follows from its section, and where it meets a plane, a
+cylinder or a cone on its own axis is known in advance. What is proved of one
+turn is proved of all.
 
 **A thread is built as real geometry. Whether one can also be written
 without its geometry is open**, because many threads in one part or one
