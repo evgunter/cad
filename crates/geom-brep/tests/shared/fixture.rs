@@ -24,8 +24,19 @@ use core::f64::consts::FRAC_PI_2;
 
 use geom::curves::fit::interpolate_columns;
 use geom::{NurbsCurve3, NurbsSurface, Surface};
+use geom_brep::ssi::SsiScale;
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
+
+/// The scale the plane × wall suites read a wall about a metre across at:
+/// two lengths, and no region, so the suites share no claim about what is
+/// searched.
+pub(crate) fn wall_scale() -> SsiScale {
+    SsiScale {
+        extent: 1.5,
+        floor_scale: 1.0,
+    }
+}
 
 /// The clamped degree-2 single-Bézier knot vector.
 pub(crate) fn kv2() -> KnotVector {

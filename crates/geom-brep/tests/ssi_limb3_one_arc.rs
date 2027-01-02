@@ -66,7 +66,7 @@ fn fold(ck: f64, ak: f64, (x0, x1): (f64, f64), lk: f64) -> Fold {
     }
 }
 
-/// The plane `z = 0` and a window around the fold.
+/// The plane `z = 0` and the scale the fold is read at.
 fn ground() -> (Surface<f64>, SsiScale) {
     (
         Surface::Plane {

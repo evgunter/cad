@@ -83,6 +83,7 @@
     clippy::unreachable
 )]
 
+use crate::shared::fixture::wall_scale;
 use crate::shared::surf;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, NurbsCurve3};
@@ -1030,18 +1031,6 @@ fn cutting_plane() -> Surface<f64> {
     let u = (u - n * u.dot(n)) / (u - n * u.dot(n)).norm();
     Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.4), n, u),
-    }
-}
-
-/// **Deliberately not shared with `review_m5_pr7b_ssi.rs`'s**, which
-/// is this box character for character. That suite is the reviewer's
-/// independent consumer of the same door: the box it marches in is
-/// part of what it asserts for itself, and a shared one would make the
-/// two agree about the search region by construction.
-fn wall_scale() -> SsiScale {
-    SsiScale {
-        extent: 1.5,
-        floor_scale: 1.0,
     }
 }
 
@@ -2751,30 +2740,16 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
     }
 }
 
-/// **An unusable scale refuses at the door, by its knob**, at every
-/// SSI door's rule (`SsiScale::check`): never routed into the floor
+/// **An unusable scale refuses at the door, by its knob**, on a chart and
+/// in space (`SsiScale::check`): an extent or a floor scale that is zero,
+/// negative, NaN or infinite, which a file whose lengths overflow reaches.
+/// It is never routed into the floor
 /// door, whose ending is "move the geometry nearer the origin".
 #[test]
 fn an_unusable_scale_refuses_by_its_knob_at_the_door() {
     use geom_brep::ScaleField;
     use geom_brep::recourse::Reading;
 
-    let rows = [
-        (
-            SsiScale {
-                extent: 0.0,
-                ..wall_scale()
-            },
-            ScaleField::Extent,
-        ),
-        (
-            SsiScale {
-                floor_scale: f64::NAN,
-                ..wall_scale()
-            },
-            ScaleField::FloorScale,
-        ),
-    ];
     let refuses = |r: Result<geom_brep::SsiOutcome, SsiError>, want: ScaleField, at: &str| {
         let Err(ref e @ SsiError::ScaleUnusable { field, .. }) = r else {
             panic!("{at}: expected the scale door, got {r:?}");
@@ -2786,28 +2761,21 @@ fn an_unusable_scale_refuses_by_its_knob_at_the_door() {
             "{shown}"
         );
     };
-    for (d, want) in rows {
-        let chart = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), d, band());
-        refuses(chart, want, &format!("{d:?}"));
-    }
-    for (d, want) in [
-        (
-            SsiScale {
-                extent: 0.0,
-                ..scale()
+    let extents = [0.0, -1.0, f64::NAN, f64::INFINITY].map(|x| (ScaleField::Extent, x));
+    let floors = [0.0, -1.0, f64::NAN, f64::INFINITY].map(|x| (ScaleField::FloorScale, x));
+    for (field, x) in extents.into_iter().chain(floors) {
+        let with = |d: SsiScale| match field {
+            ScaleField::Extent => SsiScale { extent: x, ..d },
+            ScaleField::FloorScale => SsiScale {
+                floor_scale: x,
+                ..d
             },
-            ScaleField::Extent,
-        ),
-        (
-            SsiScale {
-                floor_scale: f64::NAN,
-                ..scale()
-            },
-            ScaleField::FloorScale,
-        ),
-    ] {
-        let r3 = ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), d, band());
-        refuses(r3, want, &format!("{d:?}"));
+        };
+        let (chart, space) = (with(wall_scale()), with(scale()));
+        let on_chart = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), chart, band());
+        refuses(on_chart, field, &format!("{chart:?}"));
+        let in_space = ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), space, band());
+        refuses(in_space, field, &format!("{space:?}"));
     }
 }
 
@@ -3027,17 +2995,6 @@ fn a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps() {
         }) => {}
         other => panic!("expected a step undecided as a move, got {other:?}"),
     }
-}
-
-/// **A window sets no scale**: a wide window around a wall at the origin
-/// settles on the wall.
-#[test]
-fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
-    let b = band_at(1.0e-12);
-    let d = SsiScale { ..wall_scale() };
-    let out = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), d, b)
-        .expect("certified at the merge base: the wall sits at the origin");
-    assert_eq!(out.branches.len(), 1);
 }
 
 /// **A plane × NURBS wall far from the origin certifies wherever it sits
@@ -5280,7 +5237,7 @@ fn close_crossings_plane() -> Surface<f64> {
     }
 }
 
-/// A window around [`close_crossings_wall`].
+/// The scale [`close_crossings_wall`] is read at.
 fn close_crossings_scale() -> SsiScale {
     SsiScale {
         extent: 1.0,
@@ -6059,7 +6016,7 @@ fn chart_truth(wall: &NurbsSurface<f64>) -> ChartTruth {
     }
 }
 
-/// The plane `z = 0` and a domain around the unit chart.
+/// The plane `z = 0` and the scale of the unit chart.
 fn graph_cut() -> (Surface<f64>, SsiScale) {
     (
         Surface::Plane {
@@ -6583,7 +6540,7 @@ const SEVEN_ROWS: [(f64, f64); 7] = crate::shared::tol::FAR_ROWS;
 fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point() {
     for (eps, d) in SEVEN_ROWS {
         let (p, w) = moved_plane_wall(d);
-        let dom = SsiScale { ..wall_scale() };
+        let dom = wall_scale();
         let out = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "ε {eps:e} at {d} m");
@@ -6668,7 +6625,7 @@ fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
         let plane = Surface::Plane {
             frame: geom::Frame::new(mid, n, u),
         };
-        let dom = SsiScale { ..wall_scale() };
+        let dom = wall_scale();
         let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("{at}: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "{at}");

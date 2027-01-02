@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::shared::fixture::wall_scale;
 use crate::shared::tol::{band, eps};
 use geom::{NurbsSurface, Surface};
 use geom_brep::ssi::{self, SsiError, SsiOperand, SsiScale};
@@ -33,16 +34,6 @@ fn cutting_plane() -> Surface<f64> {
     let u = (u - n * u.dot(n)) / (u - n * u.dot(n)).norm();
     Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.4), n, u),
-    }
-}
-
-/// **Deliberately not shared with `m5_pr7_ssi.rs`'s**, which is this
-/// box: this suite reviews that one, so the region it marches in has
-/// to be its own. See that file's copy for the same note.
-fn wall_scale() -> SsiScale {
-    SsiScale {
-        extent: 1.5,
-        floor_scale: 1.0,
     }
 }
 

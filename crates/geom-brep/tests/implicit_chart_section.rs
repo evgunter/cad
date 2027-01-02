@@ -513,7 +513,7 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
     );
 }
 
-/// The section of `partner` and `wall` over `d`, read whole at ε 1e-9.
+/// The section of `partner` and `wall` at the scale `d`, read whole at ε 1e-9.
 fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiScale) -> SsiOutcome {
     let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
     ImplicitSection::of(partner, wall, d, band)

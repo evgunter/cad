@@ -43,8 +43,9 @@
 //!
 //! What an arm in space searches is geometry: a ball the pair's pose gives
 //! ([`crate::PairPose::ball`]), which holds the whole section where a side
-//! is bounded and is the operation's region where none is. No door in
-//! space takes a box from its caller.
+//! is bounded and is the operation's region where none is. An arm on
+//! a chart searches the wall's own rectangle. No door takes a box from its
+//! caller.
 //!
 //! # The plane × NURBS arm
 //!
@@ -583,8 +584,8 @@ pub enum SsiError {
     /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
-        /// extent at [`certify_rung3`], the domain's
-        /// feature extent at the marched doors.
+        /// extent at [`certify_rung3`], the scale's at the marched doors
+        /// ([`SsiScale::extent`]).
         extent: f64,
         /// The floor every rung fell below (meters).
         floor: f64,
@@ -6712,7 +6713,7 @@ mod ending_tests {
                 },
             ),
             (
-                "domain",
+                "scale",
                 SsiError::ScaleUnusable {
                     field: ScaleField::FloorScale,
                     value: -1.0,

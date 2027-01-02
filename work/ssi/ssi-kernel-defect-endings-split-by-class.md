@@ -28,14 +28,14 @@ payload, and `edge_nurbs.rs` re-types the arms it keeps.
 - `SsiError::ending`, `ChartRow` (~1472). **Class 2, likely**: a wall that validated re-wraps every boundary row. The spline layer refuses a weight that is not strictly positive when the net is built (geom-core `spline/knots.rs`).
 - `step_budget_recourse`, `StepBound::Cap(StepCap::Diagonal)` (~2045). **Class 2, unsure**: the diagonal ends an open branch in one step, but no argument covers a closed branch held at that cap.
 - `TraceDecision::ending`, a poisoned margin on `StepProgress | ClosureTangent` (~2288; `BranchOpenEnd` is gone since PR 12424), and `BoundarySection` (~2296). **Class 2, unsure**: the operands are refused only when not finite, so finite operands at extreme magnitude may overflow a margin. If they can, these sites are class 1 and take the range lever.
-- `crates/geom-brep/src/ssi/exhaust.rs` `FloorRefusal::ending`, `DomainUnreadable` (~456). **Class 1, likely**: `SsiDomain::check` tests each field for finiteness, but `Box3::around(center, half_extent)` can overflow. A transversal `cylinder_sphere_ssi` with `center.x = 1e308` and `half_extent = 1e308` passes `check`, and `SweepFloor::r3` then reads an infinite reach. The variant's doc ("every SSI door checks the caller's domain first") misses the sum.
+- `crates/geom-brep/src/ssi/exhaust.rs` `FloorRefusal::ending`, `DomainUnreadable` (~456). **Class to be read again**: no door takes a box from its caller now, so the domain is the cube of the ball the pair's pose gives, or a wall's own rectangle. It is class 1 if finite operands can give a ball whose cube overflows, and class 2 if none can.
 
 **A second laundering channel**, repaired with these arms: `crates/geom-brep/src/edge_nurbs.rs` `of_tube` (~1609) and `refusal` (~2077) re-type `TubeProbeSilent { refused: 0 }` and a catch-all `_` into `Unsupported`. That moves a bug-only state into the not-yet-built row (`NOT_YET_ENDING`). When an arm here becomes a panic or a lever, those two re-typings must stop absorbing it.
 
 ## Repair shape
 
 - **Class 2**: `unreachable!` or `debug_assert` per `[failure.taxonomy]` rows 4–5, after answering row 0; the tests that pin the text move to `#[should_panic]`.
-- **Class 1** (`DomainUnreadable`): the domain's lever, as `DomainUnusable` gives it. Better, `SsiDomain::check` refuses a slab that overflows, and the floor's arm becomes class 2.
+- **`DomainUnreadable`**: first whether finite operands reach it. If they do, the lever is the operands' (move them nearer the origin, or make them smaller), since the domain is theirs. If none do, it is class 2.
 
 Re-check each `likely` or `unsure` argument before acting on it. One that fails moves the site to class 1.
 

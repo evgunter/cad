@@ -24,6 +24,7 @@ use geom_brep::{ImplicitSection, SsiError, SsiOutcome, SsiScale};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
+use crate::shared::fixture::wall_scale;
 use crate::shared::tol::{band, eps};
 
 /// The wall of `m5_pr7_ssi`: a cubic in `u` through four columns, linear
@@ -50,13 +51,6 @@ fn cutting_plane(x: f64) -> Surface<f64> {
     let u = (u - n * u.dot(n)) / (u - n * u.dot(n)).norm();
     Surface::Plane {
         frame: geom::Frame::new(Point3::new(x, 0.0, 0.4), n, u),
-    }
-}
-
-fn wall_scale() -> SsiScale {
-    SsiScale {
-        extent: 1.5,
-        floor_scale: 1.0,
     }
 }
 
@@ -209,7 +203,7 @@ fn the_plane_reads_the_section_its_lane_read_row() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let bent_domain = SsiScale {
+    let bent_scale = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -251,7 +245,7 @@ fn the_plane_reads_the_section_its_lane_read_row() {
         "flat wall whose chart path bends".into(),
         bent_plane,
         bent_path_flat_wall(1e-6, 0.01, 0.8, 0.2),
-        bent_domain,
+        bent_scale,
         Read::Refused(
             if fine {
                 "TubeNotOneArc"

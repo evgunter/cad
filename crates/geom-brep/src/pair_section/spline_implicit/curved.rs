@@ -117,9 +117,9 @@ pub(super) fn section(
         return Ok(pose.section(Components::Counted(Vec::new())));
     }
     door(&form, pose.net(), band)?;
-    let domain = pose.scale();
+    let scale = pose.scale();
     let partner = pose.partner().clone();
-    let reading = ImplicitSection::of(&partner, pose.net(), domain, band)
+    let reading = ImplicitSection::of(&partner, pose.net(), scale, band)
         .map_err(super::super::whole_reading_refused)?
         .on_grid(pose.grid());
     let reach = {
