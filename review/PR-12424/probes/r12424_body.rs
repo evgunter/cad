@@ -55,7 +55,7 @@ fn main() {
         let (mut only, mut both, mut other) = (0u64, 0u64, 0u64); let n = 400_000u64; let w = 2.9;
         let h = |mut i: u64, b: u64| { let (mut f, mut o) = (1., 0.); while i > 0 { f /= b as f64; o += f * (i % b) as f64; i /= b } o };
         for i in 1..=n { let q = Vec3::new(h(i, 2) - 0.5, h(i, 3) - 0.5, h(i, 5) - 0.5) * (2. * w); let ia = ka.has(q);
-            let l = (inv * (Point3::origin() + (q - mv))) - Point3::origin(); let ib = kb.has(l);
+            let l = inv.transform_point(Point3::origin() + (q - mv)) - Point3::origin(); let ib = kb.has(l);
             match (ia, ib) { (true, true) => both += 1, (true, false) => only += 1, (false, true) => other += 1, _ => {} } }
         let cell = (2. * w * s).powi(3) / n as f64;
         let want = [(only + both + other) as f64 * cell, both as f64 * cell, only as f64 * cell];
