@@ -1,0 +1,56 @@
+diff --git a/crates/topo/src/corner_pass.rs b/crates/topo/src/corner_pass.rs
+index 60c8fe063a7..9ebfbc4b486 100644
+--- a/crates/topo/src/corner_pass.rs
++++ b/crates/topo/src/corner_pass.rs
+@@ -43,6 +43,12 @@ use crate::bound_side::Side;
+ use crate::link::arc::{End, On, Way, Width, ends_by};
+ use crate::plane_side::EdgeSide;
+ 
++/// Whether the review's mutant `name` is switched on (`RV_MUTANT`).
++pub(crate) fn mutant(name: &str) -> bool {
++    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("RV_MUTANT").unwrap_or_default()) == name
++}
++
+ /// How a corner's face stands to the plane, asked where both its edges
+ /// leave along it.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -85,7 +91,9 @@ pub(crate) fn sides_passed<E>(
+             let _ = turned.set(read);
+         }),
+     };
+-    if held[0] != held[1] && turn()? == CornerTurn::Convex {
++    if held[0] != held[1]
++        && (turn()? == CornerTurn::Convex || mutant("straight") && turn()? == CornerTurn::Straight)
++    {
+         return Ok(Vec::new());
+     }
+     let mut inside = Vec::with_capacity(3);
+@@ -100,7 +108,10 @@ pub(crate) fn sides_passed<E>(
+             inside.extend([from, from.opposite()].into_iter().cycle().take(rays + 1));
+         }
+         CornerStand::Across => {
+-            let by_bearing = held == [true, true] && turn()? == CornerTurn::Convex;
++            let by_bearing = held == [true, true]
++                && (turn()? == CornerTurn::Convex
++                    || mutant("bearing-straight") && turn()? == CornerTurn::Straight
++                    || mutant("bearing-wide") && turn()? == CornerTurn::Reflex);
+             let read = |edge, end| match edge {
+                 EdgeSide::Off(Side::Below) => Ok(Sign::Negative),
+                 EdgeSide::Off(Side::Above) => Ok(Sign::Positive),
+diff --git a/crates/topo/src/splitting/neighborhood.rs b/crates/topo/src/splitting/neighborhood.rs
+index 8058789bd84..a270a3a38f3 100644
+--- a/crates/topo/src/splitting/neighborhood.rs
++++ b/crates/topo/src/splitting/neighborhood.rs
+@@ -437,9 +437,9 @@ fn corner_passes<T: Decide>(
+     // Two such edges of a wall that the plane grazes are read by the graze.
+     let held = edges.map(|edge| matches!(edge, EdgeSide::Held(_)));
+     let grazed = held == [true, true] && !matches!(reading, WallReading::Clear { .. });
+-    if sector.carrier != SectorCarrier::Plane && !grazed {
++    if sector.carrier != SectorCarrier::Plane && !grazed && !crate::corner_pass::mutant("curved-unasked") {
+         for (held, end) in held.into_iter().zip([End::Back, End::Out]) {
+-            if held {
++            if held && !(crate::corner_pass::mutant("curved-once") && end == End::Out) {
+                 sweep(end)?;
+             }
+         }
