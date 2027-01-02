@@ -4348,6 +4348,7 @@ mod roster_tests {
             "unit_choices",
             "install_number_formatter",
             "twin",
+            "direction_args",
             "value_gesture",
             "free_move_gesture",
             "drag_ops",

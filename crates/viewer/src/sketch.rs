@@ -5411,20 +5411,20 @@ impl Site {
         let swept = |r: f64, side: ArcSide, angle: f64| {
             let s = if side == ArcSide::Left { 1.0 } else { -1.0 };
             let chord = turned(heading, 0.5 * s * angle);
-            let length = 2.0 * r * libm::sin(0.5 * angle);
+            let length = 2.0 * r * pncad::geom_core::Real::sin(0.5 * angle);
             let end = [pen[0] + length * chord[0], pen[1] + length * chord[1]];
             [end, turned(heading, s * angle)]
         };
         let end = |target| self.at(target).unwrap_or(pen);
         match *arc {
             ArcData::Radius { .. } => [pen, heading],
-            ArcData::Bulge { target, b } => off(end(target), 2.0 * libm::atan(b)),
+            ArcData::Bulge { target, b } => off(end(target), 2.0 * pncad::geom_core::Real::atan(b)),
             ArcData::Via { q, target } => {
                 let to = end(target);
                 let [from, at] = [pen, to].map(Point2::from_array);
                 off(
                     to,
-                    2.0 * libm::atan(pncad::profile::bulge_from_via(from, q, at)),
+                    2.0 * pncad::geom_core::Real::atan(pncad::profile::bulge_from_via(from, q, at)),
                 )
             }
             ArcData::Center { c, winding, target } => {
@@ -5473,7 +5473,7 @@ impl Site {
             ArcSide::Left => ARRIVAL_BULGE,
             ArcSide::Right => -ARRIVAL_BULGE,
         };
-        let half = 2.0 * libm::atan(bulge);
+        let half = 2.0 * pncad::geom_core::Real::atan(bulge);
         let arc_to = |end: [f64; 2]| {
             let turn = winding_to(side);
             let [from, to] = [at, end].map(Point2::from_array);
@@ -5682,7 +5682,10 @@ const ARRIVAL_BULGE: f64 = 0.3;
 
 /// `v` turned by `angle`.
 fn turned([x, y]: [f64; 2], angle: f64) -> [f64; 2] {
-    let (s, c) = (libm::sin(angle), libm::cos(angle));
+    let (s, c) = (
+        pncad::geom_core::Real::sin(angle),
+        pncad::geom_core::Real::cos(angle),
+    );
     [c * x - s * y, s * x + c * y]
 }
 

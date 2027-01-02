@@ -1223,7 +1223,7 @@ impl PathViaArrivalStart {
 /// read only where it is used.
 macro_rules! fillet_onto {
     ($py:expr, $path:expr, $from:expr, ($line:expr, $arc:expr), $to:expr) => {{
-        let (path, from, tol) = ($path, $from, Tol::witness());
+        let (path, from, tol) = ($path, $from, run_tol()?);
         match $to {
             FilletTo::Along(Along(p, dir)) => out_point(
                 $py,
