@@ -308,10 +308,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
         let doc = self.parts.documents().remove(doc_ref)?;
-        Some(match crate::persist::canonical_bytes(&doc, tol) {
-            Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
-                HeldVersion::Version(bytes)
-            }
+        Some(match crate::persist::Version::of(&doc, tol) {
+            Ok(version) if version.pin() == doc_ref.pin => HeldVersion::Version(version),
             Ok(_) | Err(_) => HeldVersion::OffPin,
         })
     }
@@ -6117,12 +6115,11 @@ fn probe_env<'e, T: EvalScalar>(
         .var_ids()
         .into_iter()
         .filter(|var| !ev.env.bindings.contains_key(var) && !ev.env.refused.contains_key(var))
+        .filter(|&var| ev.env.size(var).is_err())
         .collect();
     let defined = unbound.iter().any(|&var| {
-        matches!(
-            doc.var(var).map(crate::Var::def),
-            Some(crate::var::VarDef::Defined(_))
-        )
+        let computed = doc.var(var).and_then(|held| held.def().computed());
+        computed == Some(crate::var::Computed::ByFormula)
     });
     let counts: Vec<(crate::VarId, crate::expr::ParamValue<T>)> = unbound
         .into_iter()
@@ -6396,8 +6393,8 @@ impl PriorSeat {
 /// ([`Evaluation::held_version`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeldVersion {
-    /// The version's canonical bytes, which hash to its pin.
-    Version(Vec<u8>),
+    /// The version, of that pin.
+    Version(crate::persist::Version),
     /// A document read for the pin whose canonical bytes do not hash to
     /// it, or that does not serialize: no version of that pin.
     OffPin,
@@ -12921,7 +12918,7 @@ mod bundle_key {
     }
 
     fn key(bundle: &[Constraint]) -> crate::eval::ContentKey {
-        key_over(&|_| None, bundle)
+        key_over(&|_, _| crate::param_source::Known::Itself, bundle)
     }
 
     fn key_over(
@@ -12983,7 +12980,10 @@ mod bundle_key {
     #[test]
     fn a_values_constant_zero_form_moves_the_key() {
         let zero = crate::expr::Expr::zero(crate::expr::Dimension::Angle);
-        let defined = |var| (var == BY).then_some(&zero);
+        let defined = |var, _| match var == BY {
+            true => crate::param_source::Known::By(&zero),
+            false => crate::param_source::Known::Itself,
+        };
         let bundle = [value(Coord::SPIN)];
         assert_ne!(
             key_over(&defined, &bundle),

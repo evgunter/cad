@@ -414,7 +414,11 @@ fn eval_pose_as<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         | VarDef::Select(_)
         | VarDef::Pick(_)
         | VarDef::Source(_)
-        | VarDef::Index(_) => {
+        | VarDef::Threads(_)
+        | VarDef::Size(_)
+        | VarDef::Index(_)
+        | VarDef::Text(_)
+        | VarDef::Font(_) => {
             return Err(NodeErrorKind::UnresolvedRead { slot, var });
         }
     };
@@ -1648,7 +1652,11 @@ fn walk<T: Decide>(
             | VarDef::Pose2(_)
             | VarDef::Pick(_)
             | VarDef::Source(_)
-            | VarDef::Index(_),
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_),
         )
         | None => {
             out.push(PoseWord::Tag(w::OUTPUT));

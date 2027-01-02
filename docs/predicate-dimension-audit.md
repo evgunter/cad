@@ -259,7 +259,7 @@ retired (`bool_sector_*` / `split_sector_*`, unified to `sector_*` by
 # The `_reported` doors and `check_unlogged` (the F18–F25 door, the
 # one-margin case of `unlogged`, F41's) are the same decisions keeping
 # their verdict or leaving the log.
-grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_apart|decide_past|decide_past_between|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
+grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_apart|decide_past|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
   crates/geom-brep/src crates/topo/src
 # behavioural half — what the committed baseline emitted
 zcat docs/k-report-data/m7-eps-1e-9.csv.gz | tail -n +2 | cut -d, -f2 | sort -u
@@ -720,7 +720,7 @@ which is what actually moves the number.
 | geom-brep curve_face/line_quadric.rs (`line_torus_crossings`) | line_quadric_torus_turn | the line's distance off the tube, `√((ρ − R)² + z²) − r`, at each place where it turns, three at most; over a box, over the stretch that holds every member's turn | m | OK (the exact signed distance, as `bool_point_in_solid_plane` reads it of a point) |
 | solid_contain.rs (`clear_of_carrier`, under the `RayRows` consts `SCHEDULE_ROWS` and `side_reader::AIMED_ROWS`) | bool_point_in_solid_clearance / side_at_infinity_clearance | `\|elev\|`: `q`'s signed distance from a plane, or a cylinder wall's `(ρ² − r²)/2r` (`wall_elevation`) | m | OK |
 | solid_contain.rs (`ray_passes_beside`, both `RayRows`) | bool_point_in_solid_beside / side_at_infinity_beside | the larger of the two sides' least signed distances from the plane through the ray spanned by `d` and the face normal, over the loop hull's vertices and its curved edges' balls less their radii (`splitting::containment::loop_hull`) | m | OK |
-| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`), asked over its two ends whether it lies past the band (`k_stats::decide_past_between`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
+| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's distance from a line edge's line where they come closest (`census::RayPass::gap`), asked whether it lies past the band (`k_stats::decide_past`); each end of the edge's distance from the ray's line in the plane of the two directions, signed (`RayPass::inside`) | m | OK |
 | solid_contain.rs (`EdgeMeets::vertex`, both `RayRows`) | bool_point_in_solid_vertex / side_at_infinity_vertex | a vertex's distance from the ray segment, less its rounding charge (`geom_core::rounding_charge`), clamped at zero | m | OK |
 | solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's distance from the met edge's carrier, its lower bound (a spline's walk and the gap at its foot), asked whether it is past the band (`k_stats::one_sided`), and, where it is, its advance off the edge's passage along the ray (`t`, `d` unit; `k_stats::decide_past`) | m | OK |
 | solid_contain.rs (`reaches_root_in_band`, both `RayRows`) | bool_point_in_solid_met_edge_reaches / side_at_infinity_met_edge_reaches | the ray's climb off a curved carrier from a root to the near end of a met edge's span, `\|f(near) − bend\|` (`implicit_residual`, less `implicit_bend` on the way from the root), less the passage's clearance (`implicit_residual`, metres) | m | OK |
@@ -4075,7 +4075,7 @@ Notes (verified honest, kept for the design conversation):
   `a_segment_on_the_axis_by_identity_leaves_its_zero_beside_an_undecided_one`.
 
 - **F92** (added with `k_stats::Sealed`) `geom-core/src/k_stats.rs` `past_by`,
-  under every `decide_past` and `decide_past_between`: the sign of a length
+  under every `decide_past`: the sign of a length
   that was read for its side of the band, where it lies within. The margin is
   the question's own.
 

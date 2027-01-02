@@ -309,6 +309,15 @@ pub use editor_core::{
     VarName, VarNameFault, VarNameReason, VarRef, WrittenDef,
 };
 
+// A table of threads and a size in it (DESIGN `[variables.threads]`):
+// what `VarDecl::Threads` and `VarDecl::Size` are authored from and
+// `VarDef::threads` and `VarDef::size` read back; and the read of a
+// variable or of a size's length, which `var_reads` answers.
+pub use editor_core::{
+    NoThread, SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    ThreadTableFault, VarRead,
+};
+
 // A parameter's optional uncertainty (ERROR-DESIGN E1/E2), and the
 // typed refusals its invariants raise at the edit and persistence
 // doors. It rides on `FreeVar::Continuous`, so a façade that can
@@ -467,6 +476,11 @@ pub use editor_core::{
 pub use editor_core::{
     ContentPin, DocRef, DocumentId, canonical_bytes, content_pin, header_document_id,
 };
+
+// Text (DESIGN `[variables.text]`): what a `Text` and a `Font` variable
+// hold, and how an edit writes them (`VarDecl::Text`, `VarDecl::Font`).
+// `File` is a file that a document holds, named by its `FileHash`.
+pub use editor_core::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
 
 // The content-hashing trait a scalar must satisfy to be evaluated
 // through the document layer (the memo currency's substrate).
