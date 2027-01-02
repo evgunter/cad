@@ -2275,11 +2275,8 @@ fn torus() -> (ProfileDoc, RecipeNodeId) {
 /// **A piece in a plane past a carrier says that the plane misses it**,
 /// whatever the piece's own reading makes of the gap: a line over the
 /// carrier's highest point, one beside it, and an arc about that point, in
-/// a plane from `20ε` past the carrier to a length past it. A line past a
-/// torus reads a graze, or a sign in the band, thousands of ε past it (its
-/// root count is read off a discriminant, which is no distance:
-/// `work/germ/the-line-torus-ladders-band-is-scaled-to-the-ring-not-the-tube.md`),
-/// and is told of the miss all the same. The marks of a display say it too.
+/// a plane from `20ε` past the carrier to a length past it. The marks of a
+/// display say it too.
 ///
 /// *Breaks if* a graze or a reading in the band is given as the reason
 /// before the miss is asked.

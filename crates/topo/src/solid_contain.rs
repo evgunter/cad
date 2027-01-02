@@ -1764,7 +1764,7 @@ pub(super) fn torus_elevation<T: Decide>(
         dir: axis,
     }
     .height_and_distance(p);
-    ((rho - major_radius).powi(2) + h.powi(2)).sqrt() - minor_radius
+    geom_brep::implicit::core_circle_distance((rho, h), major_radius) - minor_radius
 }
 
 /// Is `p` (already in the face's plane) within the face's region —

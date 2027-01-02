@@ -425,7 +425,7 @@ fn donut(sweep: f64, big: f64, r: f64) -> Body<f64> {
 
 /// **Torus.** The 270° revolution of the donut (`R = 2`, `r = 1/2`)
 /// about y, and a turned brick whose edge grazes the torus on its outer
-/// equator in the mouth. The line × torus quartic answers a graze as an
+/// equator in the mouth. The line × torus door answers a graze as an
 /// uncertain count, which the localization reads.
 #[test]
 fn a_brick_edge_grazing_a_torus_in_its_mouth_builds() {

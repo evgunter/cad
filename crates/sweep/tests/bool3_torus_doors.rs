@@ -5,8 +5,8 @@
 //! Sphere}` and refused every torus face as `KindUnsupported` — a
 //! HEALTHY body and a missing capability, and the refusal every
 //! containment door downstream of the pair-scoped operand gate
-//! inherited. The arm this unit lands is the ray×torus QUARTIC, answered
-//! only on a CERTIFIED real-root count, plus the torus chart's own two
+//! inherited. The arm this unit lands is the ray×torus crossings, answered
+//! only on a CERTIFIED count, plus the torus chart's own two
 //! angular windows.
 //!
 //! # The two classes, and why there are only two
@@ -35,19 +35,19 @@
 //!
 //! - **interior / exterior / boundary** on a donut, whose every face is
 //!   a torus face, so nothing else can be answering;
-//! - **the four-root ray**: from the centre of the hole a ray in the
+//! - **the four-crossing ray**: from the centre of the hole a ray in the
 //!   midplane meets the tube FOUR times, at `±(R ± r)`. Every arm before
-//!   this one had at most two roots to fold, and a quartic answered as
-//!   if it were a quadratic reads the hole as material;
+//!   this one had at most two crossings to fold, and a torus answered
+//!   as if it were a quadric reads the hole as material;
 //! - **each window**, on the face class that carries it: a point on the
 //!   torus CARRIER but outside the face's own window is outside the
 //!   solid, not on its boundary;
-//! - **an uncertain root count sets its ray aside rather than
+//! - **an uncertain count sets its ray aside rather than
 //!   answering**, at the tube's top circle — the tangency locus, where
-//!   the plane `h = r` touches the torus along a whole circle and the
-//!   quartic's roots merge — and another ray answers;
+//!   the plane `h = r` touches the torus along a whole circle and a
+//!   ray's crossings merge — and another ray answers;
 //! - **the shell about that circle is the residual one**, measured and
-//!   guarded: the rays the quartic cannot count there are set aside
+//!   guarded: the rays whose crossings cannot be counted there are set aside
 //!   rather than refusing the query, so the circle leaves no shell of
 //!   its own;
 //! - **the consumer unlock**: a disjoint union whose no-crossings
@@ -202,11 +202,11 @@ fn pis(body: &Body<f64>, q: Point3<f64>) -> SolidContainment {
 /// generic 45° surface point and above the tube's top circle alike.
 /// Every probe in this suite clears it by five orders.
 ///
-/// The quartic degenerates on a locus of (point, direction) pairs, and
+/// A ray's crossings merge on a locus of (point, direction) pairs, and
 /// the tube's top and bottom circles, where the tangent plane is
 /// perpendicular to the axis, put part of that locus about the BODY: a
-/// near-horizontal ray from a point above the top circle has two root
-/// pairs merging. Such a ray is set aside and another ray of the
+/// near-horizontal ray from a point above the top circle has two pairs
+/// of them merging. Such a ray is set aside and another ray of the
 /// schedule answers, so the locus leaves no shell wider than the
 /// residual one, which
 /// [`the_clamp_floor_clears_the_shell_about_the_top_circle`] measures.
@@ -275,11 +275,10 @@ fn torus_door_classifies_the_donut_interior_exterior_and_boundary() {
     }
 }
 
-/// **The four-root ray.** From the centre of the hole, a ray in the
-/// midplane meets the tube at `t = ±(R − r)` and `t = ±(R + r)` — four
-/// real roots, two of them ahead of the query. Every earlier arm in this
-/// door had at most two roots to fold, and a quartic folded as if it
-/// were a quadratic answers `In` here: it would see the far wall and
+/// **The four-crossing ray.** From the centre of the hole, a ray in the
+/// midplane meets the tube at `t = ±(R − r)` and `t = ±(R + r)`, two of
+/// them ahead of the query. Every earlier arm in this door had at most two
+/// crossings to fold, and a torus folded as if it were a quadric answers `In` here: it would see the far wall and
 /// miss the near one.
 ///
 /// The count is not asserted through a private door — it is the geometry
@@ -297,7 +296,7 @@ fn the_four_root_ray_through_the_hole_reads_the_nearest_wall() {
         "the hole is free space, and every ray from it crosses four walls"
     );
     // Just inside the inner equator, on the same midplane: the same
-    // four-root rays, one wall nearer.
+    // four-crossing rays, one wall nearer.
     let d = away();
     assert_eq!(
         pis(&body, Point3::new(DONUT_R - DONUT_MINOR + d, 0.0, 0.0)),
@@ -477,13 +476,13 @@ fn both_windows_trim_the_quarter_spool() {
     );
 }
 
-/// **An uncertain root count sets its ray aside rather than answering.**
+/// **An uncertain count sets its ray aside rather than answering.**
 ///
 /// The plane `h = r` is TANGENT to the torus along its whole top circle,
 /// so a query point on the axis-parallel line through that circle sees
-/// near-horizontal rays whose root pairs have merged: the quartic's
-/// discriminant lands in the band (`topo`'s `torus_predicate_rows` reaches
-/// it at the tangent pose). Such a ray answers nothing — not a guessed
+/// near-horizontal rays whose crossings have merged in pairs: the ray's
+/// side of the tube where it comes nearest lands in the band (`topo`'s
+/// `torus_predicate_rows` reaches it at the tangent pose). Such a ray answers nothing — not a guessed
 /// parity, and not a miss — and another ray of the schedule answers.
 /// Walked in from a distance the door answers at, every probe clear of
 /// the residual band reads `Out` above the circle and `In` below it. The
@@ -564,7 +563,7 @@ fn top_circle_shell(body: &Body<f64>, b: Band) -> f64 {
 ///    off the body's own vertices;
 /// 2. the shell about the top circle is still the residual one — no
 ///    wider than the band — at the drawn ε, and LINEAR in ε at two
-///    fixed bands: a ray the quartic cannot count that refused the query
+///    fixed bands: a ray whose crossings cannot be counted that refused the query
 ///    again would widen it past the band, by the cube root of `K·ε` it
 ///    measured when it did;
 /// 3. the floor still CLEARS that shell.
@@ -583,7 +582,7 @@ fn the_clamp_floor_clears_the_shell_about_the_top_circle() {
     assert!(
         shell <= band().escalate(),
         "the shell {shell:e} about the tube's top circle is wider than the residual \
-         band {:e}: a ray the quartic cannot count refuses the query again",
+         band {:e}: a ray whose crossings cannot be counted refuses the query again",
         band().escalate()
     );
     // (2b) the EXPONENT, at two fixed bands three decades apart: linear

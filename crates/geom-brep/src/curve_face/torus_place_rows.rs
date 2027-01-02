@@ -13,6 +13,7 @@ use geom_core::{Band, Dual64, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 use test_utils::fuzz::Rng;
 
 use super::line_quadric::line_torus_roots;
+use super::torus_place::{LineOnTorus, Told, Window, sought};
 use crate::roots::{RootRefusal, Roots};
 
 /// A line against a torus: its centre and axis, and its radii.
@@ -213,32 +214,78 @@ fn a_root_is_on_the_torus_and_its_enclosure_holds_the_crossing() {
     }
 }
 
-/// **Over a box, a root holds the crossing of every member.**
+/// **A root over a box holds each member's crossing where one thing moves at a
+/// time**, at the box's corners. Where every number has a width, their sum is
+/// far more than the bend between the place and a crossing, and hides it. Red
+/// where the rate is read at the place alone.
 #[test]
-fn a_boxs_root_holds_every_members_crossing() {
-    let mut rng = Rng::from_seed(11);
-    for (ratio, widths) in [(3.0, [1e-9, 1e-6, 1e-4]), (30.0, [1e-11, 1e-10, 1e-9])] {
-        for wide in widths {
-            let mut answered = 0;
-            for _ in 0..10 {
-                let pose = drawn(&mut rng, (1.5, ratio), false);
-                let (line, torus, radii) = pose.boxed(wide);
-                let Ok(held) = read(line, torus, radii) else {
-                    continue;
-                };
-                answered += 1;
-                for _ in 0..4 {
-                    let member = pose.near(wide, || rng.range(-1.0, 1.0));
-                    for h in &held {
-                        let middle = 0.5 * (h.lo() + h.hi());
-                        let t = member.crossing(middle).unwrap().hi();
-                        assert!(h.lo() <= t && t <= h.hi(), "{member:?}: {t} off {h:?}");
-                    }
-                }
+fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
+    let mut rng = Rng::from_seed(31);
+    let mut answered = [0; 3];
+    for i in 0..240 {
+        // The tube's radius, the ring's, or the line along one axis.
+        let moves = i % 3;
+        let pose = drawn(&mut rng, (1.5, 3.0), false);
+        let wide = pose.radii.1 * rng.log_uniform(1e-3, 1e-1);
+        let at = |x: f64, of: usize| {
+            let wide = if of == moves { wide } else { 0.0 };
+            Interval::from_bounds(x - wide, x + wide)
+        };
+        let (mut boxed, torus, _) = pose.boxed(0.0);
+        let radii = (at(pose.radii.0, 1), at(pose.radii.1, 0));
+        boxed.origin.x = at(pose.line.origin.x, 2);
+        let Ok(held) = read(boxed, torus, radii) else {
+            continue;
+        };
+        answered[moves] += 1;
+        for _ in 0..4 {
+            let mut member = pose;
+            let by = if rng.unit() < 0.5 { -wide } else { wide };
+            match moves {
+                0 => member.radii.1 += by,
+                1 => member.radii.0 += by,
+                _ => member.line.origin.x += by,
             }
-            assert!(answered > 3, "{ratio} {wide:e}: {answered} answered");
+            for h in &held {
+                let middle = 0.5 * (h.lo() + h.hi());
+                let t = member.crossing(middle).unwrap().hi();
+                assert!(
+                    h.lo() <= t && t <= h.hi(),
+                    "{moves} {member:?}: {t} off {h:?}"
+                );
+            }
         }
     }
+    assert!(answered.iter().all(|&n| n > 15), "{answered:?}");
+}
+
+/// **The search ends where the rate is no number.** The line is a rounding
+/// under the tube's top, through the ring's axis: over the core circle the
+/// distance's rate is exactly zero, so Newton's step there is no number and
+/// the reading is unlike itself. Runs on for ever where the search waits for
+/// a reading to come round again.
+#[test]
+fn a_search_ends_where_the_rate_is_no_number() {
+    let on = LineOnTorus::new(
+        Line {
+            origin: Point3::new(-45.08698929409595, 0.0, 6.79557510123774e-8),
+            dir: UnitVec3::<f64>::exact_x(),
+        },
+        Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::exact_z(),
+        },
+        (60.06495631729976, 6.795575101237741e-8),
+    );
+    // About the place over the core circle, out of the tube before it.
+    let window = Window {
+        ends: (-14.978, -14.977967023203808),
+        falls: true,
+    };
+    let _ = sought(-14.977967091159563, window, |t| {
+        let here = on.standing(t);
+        Told::of(here.off, here.rate)
+    });
 }
 
 /// **A root's tangent is its crossing's**: as the minor radius grows, the

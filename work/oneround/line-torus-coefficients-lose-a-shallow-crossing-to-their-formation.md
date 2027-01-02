@@ -4,7 +4,7 @@ kind: issue
 title: line_torus_roots forms p, q̂ and s with cancellation at a large torus, and the ladder certifies Miss on a shallow in-band crossing the formation lost
 status: spec
 opened: 2026-11-25
-priority: P1
+priority: P0
 cost: H
 refs: [ray-torus-count-certifies-on-an-uncharged-discriminant, the-half-angle-ladder-certifies-in-band-configurations]
 branch: oneround/torus-root-count

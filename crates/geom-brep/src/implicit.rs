@@ -393,6 +393,13 @@ pub fn elliptic_stand_off<T: Real>(
     form.select_le_zero(T::zero() - floor, floor)
 }
 
+/// **The distance to a torus's core circle**, of radius `major`, from a point
+/// `rho` off the axis and `z` along it from the centre. Less the tube's radius
+/// it is the signed distance to the tube.
+pub fn core_circle_distance<T: Real>((rho, z): (T, T), major: T) -> T {
+    ((rho - major).powi(2) + z.powi(2)).sqrt()
+}
+
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a
