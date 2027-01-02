@@ -239,3 +239,10 @@ a form that is never worse than either. Leaving main's pen is a possible answer.
   1:100000 past it, silently, on main too. The row
   (`a-shallow-leg-after-long-ones-ends-past-the-headroom`) goes to P1 with its own
   unit: the cure first, and a typed refusal where a cure doesn't reach.
+
+## 2027-01-02, 17:40Z: the pen's second review
+
+REQUEST-CHANGES, the same fault as the first, found independently, with two more
+families that go to the author. Its question on `PATHS-DESIGN.md` §2: the new
+paragraph describes rounding and changes no clause, so it needs no sign-off. Both
+reviewers read the fixed head again.
