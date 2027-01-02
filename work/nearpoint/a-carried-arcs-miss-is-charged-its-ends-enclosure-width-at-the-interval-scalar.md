@@ -32,8 +32,8 @@ arcs. These are the pins citing this row in
 | torus major 100 (minor 2.5) | 40 / 200 | `4.12e-11` / `2.11e-10` |
 | torus major 300 | 1 / 6 | `[0, 3.13e-12]` / `1.43e-11` |
 
-The torus of major 100 in 6 arcs is measured since a sum's bounds step outward only where the sum was rounded inward
-(`interval-transcendentals`, 2027-01-02), and its pin is gone; the margins above are from before that.
+The tori of major 100 in 6 arcs and of major 300 in 1 arc are measured since a sum's bounds step outward only where
+the sum was rounded inward (`interval-transcendentals`, 2027-01-02), and their pins are gone; the margins above are from before that.
 
 These are the margins with the fixture's frame squared once at `f64`
 and lifted to `Interval` as the enclosure of its rotation (PR 7131).

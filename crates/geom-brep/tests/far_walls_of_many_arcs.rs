@@ -289,11 +289,6 @@ const PINS: &[(&str, &str, Pin)] = &[
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
-        "torus patch major 300, 1 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
         "torus patch major 300, 6 arcs",
         "interval",
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
@@ -331,22 +326,22 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 990, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
 ];
 
