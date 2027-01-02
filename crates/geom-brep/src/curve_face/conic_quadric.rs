@@ -582,12 +582,13 @@ pub(super) fn apex_spread<T: Decide>(
 ) -> T {
     let two = T::from_f64(2.0);
     // The offset from the apex, formed from the held point, which it
-    // stands `depth` above: each term is no longer than the carrier's
-    // reach from the held point or that depth.
+    // stands `depth` above, and with no point of the world between
+    // ([`geom::Position::offset_at`]): each term is as long as the
+    // carrier's reach from the held point, or that depth, to a factor of two.
     let depth = cone.above_apex(T::zero());
-    let off_apex = (conic.point_at(theta_a) - cone.held_point()) + cone.axis() * depth;
-    let (_, far) = conic
-        .position()
+    let position = conic.position();
+    let off_apex = position.offset_at(theta_a, cone.held_point()) + cone.axis() * depth;
+    let (_, far) = position
         .squared_distance(cone.held_point(), None)
         .range_over_turn();
     let scale = far.max(T::zero()).sqrt() + depth;

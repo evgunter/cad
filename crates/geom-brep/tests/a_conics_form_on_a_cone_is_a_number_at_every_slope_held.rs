@@ -12,7 +12,8 @@ use geom_core::{Point3, Vec3};
 /// holds**, for a circle of radius 2 a few metres from the apex.
 ///
 /// The form is `(cos²α·ρ² − a²)/L` with `L ≥ ρ cos α + |a|`, so it is no
-/// more than `L`, however flat the cone or thin the needle. Mutant: `|⊥q|² − k²(q·â)²` with no `cos²α` over it.
+/// more than `L`, however flat the cone or thin the needle. Mutant:
+/// `|⊥q|² − k²(q·â)²` with no `cos²α` over it.
 #[test]
 fn a_conics_form_on_a_cone_is_a_number_at_every_slope_held() {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());

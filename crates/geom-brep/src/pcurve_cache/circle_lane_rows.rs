@@ -884,6 +884,35 @@ fn a_flat_cones_level_circle_holds_its_second_directions_rounding() {
     assert!(off.is_empty(), "{} off: {off:#?}", off.len());
 }
 
+/// **A sphere's form holds a conic's second direction as stated**: where
+/// the conic stands along `û`, its slope is `2·E·b·v_x` over the length, of
+/// a centre `E` out along `x` and a second direction with no part along `x`
+/// but its cross product's rounding.
+///
+/// Mutant: `squared_distance` read off the stored direction alone, red.
+#[test]
+fn a_spheres_form_holds_its_conics_second_direction_as_stated() {
+    use crate::exact_q::Q;
+    let q = Q::of;
+    for i in 0..64 {
+        let (a, b) = (0.1 + 0.02 * f64::from(i), 0.3 + 0.013 * f64::from(i));
+        let w = Vec3::new(0.0, -a.sin(), a.cos());
+        let frame = geom::Frame::new(
+            Point3::new(100.0, 0.0, 0.0),
+            Vec3::unit_x() * b.cos() + w * b.sin(),
+            Vec3::unit_x() * -b.sin() + w * b.cos(),
+        );
+        let circle = geom::Circle::new(frame, geom_core::Size::fixture(1.0));
+        let (n, u) = (frame.axis(), frame.u_ref());
+        let vx = q(n.y).mul(&q(u.z)).sub(&q(n.z).mul(&q(u.y)));
+        // Radius 0.5, so the form's length is 1.
+        let form = crate::conic_sphere_form(&circle, Point3::origin(), 0.5);
+        let slope = form.f.jet_at(0.0)[1];
+        let gap = q(slope.value).sub(&q(200.0).mul(&vx)).ratio(&q(1.0)).abs();
+        assert!(gap <= slope.error, "{i}: {gap:e} past {:e}", slope.error);
+    }
+}
+
 /// How far above its apex a form row holds its cone again, in turn.
 pub(super) const CIRCLES_UP: [f64; 3] = [0.07, 1.3, 240.0];
 

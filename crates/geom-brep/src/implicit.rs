@@ -999,10 +999,18 @@ pub fn conic_spheroid_form<T: Real>(
 /// length alone keeps `|F| ≤ |res|`, and so does the lesser; what the
 /// choice moves is how far under it `F` stands. [`ConicForm::floor`] is
 /// `√(min m)/L`, a floor under `min g / L` whichever `L` is, since
-/// `g ≥ √m`: the lesser length gives the higher floor. It vanishes where the carrier
-/// may reach the apex, where the cone's gradient does. On a carrier that
-/// lies on the cone it is at least the ratio of the carrier's least and
-/// greatest distance from the axis over `√2`, however slender the cone.
+/// `g ≥ √m`: the lesser length gives the higher floor. It vanishes where
+/// the carrier may reach the apex, where the cone's gradient does. On a
+/// carrier that lies on the cone it is at least the ratio of the carrier's
+/// least and greatest distance from the axis over `√2`, however slender
+/// the cone.
+///
+/// The axial part is [`cone_axial`](canonical_form::cone_axial)'s, formed
+/// here and in [`conic_cone_residual`] from the slope the cone stores, as
+/// its radius at a height times `cos α`. That one takes the sine and the
+/// cosine, each rounded, and asks a product and a sum that a
+/// [`geom::ConicPoly`] does not offer as operators. `above` is likewise
+/// [`geom::Cone::above_apex`] along the conic.
 #[must_use]
 pub fn conic_cone_form<T: Real>(conic: &dyn Conic<T>, cone: &geom::Cone<T>) -> ConicForm<T> {
     let (slope, held) = (cone.slope(), cone.held_point());
@@ -1123,8 +1131,10 @@ fn running_offset<T: Real>(conic: &dyn Conic<T>, theta: T, origin: Point3<T>) ->
 /// `theta`, `(ρ − |r + k·h|)·cos α` ([`cone_elevation`] with no nappe),
 /// `h` the height above the held point and `r` the radius there,
 /// carried with a first-order running bound on its rounding
-/// ([`Rounded`]): the point's own evaluation (the kind's own [`Conic::point_at`] order, through [`Conic::running_point`]), the axial split, the distance
-/// from the axis and the elevation. `theta`, the frames and the slope are taken as exact.
+/// ([`Rounded`]): the point's own evaluation (the kind's own
+/// [`Conic::point_at`] order, through [`Conic::running_point`]), the axial
+/// split, the distance from the axis and the elevation. `theta`, the frames
+/// and the slope are taken as exact.
 #[must_use]
 pub fn conic_cone_residual<T: Real>(
     conic: &dyn Conic<T>,

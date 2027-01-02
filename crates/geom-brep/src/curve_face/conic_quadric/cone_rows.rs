@@ -938,6 +938,40 @@ fn the_apexs_spread_grows_with_the_held_circles_distance() {
     assert!(far > 100.0 * near && far < 1e-10, "{far:e} beside {near:e}");
 }
 
+/// **The apex's spread does not follow the distance from the world's
+/// origin** ([`apex_spread`]): a cone and a conic through its apex, moved
+/// together by a step that their stored numbers hold exactly, spread by the
+/// same bits. Red with the offset formed off the conic's point, which
+/// rounds by that distance and is charged by the conic's reach.
+#[test]
+fn the_apexs_spread_is_the_same_wherever_the_pair_stands() {
+    let (axis, n) = (
+        Vec3::new(0.3, -0.5, 0.8).normalize(),
+        Vec3::new(0.6, 0.7, -0.2).normalize(),
+    );
+    let (u, v) = n.orthonormal_basis();
+    for theta in [0.3_f64, 1.1, 2.6] {
+        let spread = |at: f64| {
+            let apex = Point3::new(0.25 + at, -0.5 - at, 0.125 + at);
+            let back = u * theta.cos() + v * theta.sin();
+            // A centre on a grid that the step keeps, the apex a little off
+            // the circle.
+            let grid = |x: f64| (x * 1_048_576.0).round() / 1_048_576.0;
+            let centre = apex - Vec3::new(grid(back.x), grid(back.y), grid(back.z));
+            let circle = geom::Curve3::circle(centre, n, geom_core::Size::fixture(1.0), u);
+            let conic = circle.conic().unwrap();
+            let held = geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+                geom::ConeSlope::fixture(0.7),
+            );
+            let h = crate::conic_cone_form(conic, &held);
+            apex_spread(conic, &held, &h, theta)
+        };
+        let (near, far) = (spread(0.0), spread(4096.0));
+        assert_eq!(near.to_bits(), far.to_bits(), "{near:e} beside {far:e}");
+    }
+}
+
 /// **The apex's spread bound refuses where either factor of `λ` is not
 /// positive** ([`apex_spread_bound`]). With `|ε₀| = 50`, `ε₁ = 0` and
 /// `|G(0)| = R = 1`, `G(0)` alone gives `10`, the window `Φ = 20`: past

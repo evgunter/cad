@@ -137,8 +137,8 @@ impl<T: Real> Position<T> {
     /// it stores rounded: `axis × û − v`, each component compensated
     /// ([`Real::difference_dot`]), so good to second order. The conic that
     /// the stored numbers state turns by the exact product
-    /// ([`super::Conic::running_point`]), and a point is evaluated off `v`,
-    /// so a bound on a reading holds of both.
+    /// ([`super::Conic::running_point`]): that one is the conic, and `v` is
+    /// how a point of it is evaluated. A bound on a reading holds of both.
     fn second_off(&self) -> Vec3<T> {
         let (a, u, v) = (self.axis, self.u, self.v);
         let origin = [T::zero(); 3];
@@ -196,7 +196,10 @@ impl<T: Real> Position<T> {
         // turned to the polynomial's form with the turn's rounding.
         // It is formed twice, off `v` and off `axis × û`, whose difference
         // goes into the one dot: `off` below measures both, and nothing
-        // charges `v`'s own rounding.
+        // charges `v`'s own rounding. Here the pair is read along one
+        // direction, so the difference is taken along it, where it may
+        // cancel; [`Self::squared_distance`] reads `v` across two and
+        // carries the difference in each component.
         let stated = |w: Vec3<T>, (off, terms): (Vec3<T>, Vec3<T>), k: T| {
             let dot = T::difference_dot([w.x, w.y, w.z], [-off.x, -off.y, -off.z], [n.x, n.y, n.z]);
             let value = k * dot;
@@ -247,6 +250,11 @@ impl<T: Real> Position<T> {
     /// `U′ = a·⊥u`, `V′ = b·⊥v`. Of degree two, its constant the stored
     /// point's own squared distance, so beside the stored point every
     /// reading holds at the arc's scale however far the centre lies.
+    ///
+    /// Each coefficient's bound is to first order. A coefficient that is
+    /// itself of second order, or nothing but rounding, can pass its own by
+    /// that order; a value read at a parameter carries its evaluation's
+    /// charge too ([`ConicPoly::jet_at`]), which covers it.
     #[must_use]
     pub fn squared_distance(&self, o: Point3<T>, axis: Option<UnitVec3<T>>) -> ConicPoly<T> {
         use geom_core::running::{dot, exact_vec};
@@ -325,12 +333,26 @@ impl<T: Real> Position<T> {
     /// as `S + (u·cos + v·sin)·r`, the same point to its rounding).
     #[must_use]
     pub fn point_at(&self, theta: T) -> Point3<T> {
+        self.at + self.from_stored(theta)
+    }
+
+    /// **The point at `theta` less `o`**, `(S − o) + (U·κ + V·σ)`: each
+    /// term at its own size, so it rounds by the conic's reach from `o`
+    /// however far both stand from the world's origin, where
+    /// [`Self::point_at`] less `o` rounds by that distance.
+    #[must_use]
+    pub fn offset_at(&self, theta: T, o: Point3<T>) -> Vec3<T> {
+        (self.at - o) + self.from_stored(theta)
+    }
+
+    /// `U·κ + V·σ` at `theta`, the point there less the stored one.
+    fn from_stored(&self, theta: T) -> Vec3<T> {
         let (k, s) = match self.held {
             Held::Centre => kappa_sigma(self.held, theta),
             Held::Arc { phase } => super::offsets(theta, phase),
         };
         let (a, b) = self.semi;
-        self.at + (self.u * (a * k) + self.v * (b * s))
+        self.u * (a * k) + self.v * (b * s)
     }
 }
 
