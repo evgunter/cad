@@ -450,9 +450,10 @@ else:
 **An extrude can lean.** `Node.extrude(profile, depth, slide=(dx, dy))`
 stands the far end `dx` along the profile's x and `dy` along its y. The
 depth stays the distance between the two end planes, so the slide changes
-neither them nor the volume. A lean by an angle is a formula. A leaning
-extrude takes a profile of straight segments: one that holds an arc is
-refused at `evaluate`.
+neither them nor the volume. A lean by an angle is a formula. The
+profile may hold arcs: a disc that leans is a leg whose level sections are
+all that disc. Square to its own axis it is an ellipse, narrower the way
+it leans.
 
 ```python
 import math

@@ -83,7 +83,7 @@ says how it is built and what its numbers are held to.
 | `projectbox` | a box with slots, bosses and bores, cut open to show them |
 | `lily` | a fairy lantern (*Calochortus pulchellus*): a stem of tubes that run smoothly into each other, a lantern, a bud and leaves |
 | `klein` | a Klein bottle, as a thin wall round the surface |
-| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |
+| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document claims that its walls have a least draft, that the part leaves its mould, and that it is one piece |
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
 | `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height; and its pin, which the document claims has play in the bore |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
@@ -91,6 +91,7 @@ says how it is built and what its numbers are held to.
 | `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
 | `duct_adapter` | a square duct joined to a round pipe, in one loft between unlike sections, each with its bore as a hole, so the wall's thickness is set in the section's plane |
 | `springs` | two springs of one square wire: swept along a helix, where the wire rolls against the axis, and swept along a screw, where it keeps a face to the axis |
+| `stool` | an oak seat screwed onto aluminium legs that lean, each level at both ends. The holes for the screws follow one thread's size, and the pockets and the word cut in the seat are each one sketch of several regions |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.
@@ -104,8 +105,8 @@ shape visible: the neck runs inside the body.
 `demo-tour gallery [dir]` saves each scene that is built as a document,
 as a `.pncad` file: `bracket`, `checks`, `ring`, `diefillet`,
 `heatsink`, `teapot`, `impeller`, `clevis`, `soapdish`, `s_duct`,
-`duct_adapter`, `spring`, `plate`, `chain`, and the assembly's workspace in
-`assembly/`. It uses the functions that the tour itself uses. The other
+`duct_adapter`, `spring`, `stool`, `plate`, `chain`, and the assembly's
+workspace in `assembly/`. It uses the functions that the tour itself uses. The other
 scenes call the kernel directly, and have no document to save. The
 folder is a store, as the viewer's Save makes one, so it also holds a
 `.pncad-store`. A rerun writes these files afresh, at any ε, and leaves

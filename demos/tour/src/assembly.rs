@@ -1066,7 +1066,7 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
     SceneBody::seamed(
         "benchlayout",
         [0.62, 0.51, 0.36],
-        assembly.body,
+        assembly.body.into_body(),
         assembly.contacts,
     )
     .of_product(doc, &ev, tol)
@@ -1339,8 +1339,13 @@ fn poses(
         out.push(Pose {
             degrees,
             name,
-            body: SceneBody::at_rest(name, [0.55, 0.44, 0.30], gate.body, gate.contacts)
-                .of_product(&doc, &ev, tol),
+            body: SceneBody::at_rest(
+                name,
+                [0.55, 0.44, 0.30],
+                gate.body.into_body(),
+                gate.contacts,
+            )
+            .of_product(&doc, &ev, tol),
             counters,
         });
         prior = ev;
@@ -1515,16 +1520,16 @@ fn points(body: &Body<f64>) -> Vec<[f64; 3]> {
 }
 
 /// The product at rest, as it stands in the world, and its record set.
-struct AtRest {
-    body: Body<f64>,
-    contacts: pncad::topo::ContactRecords,
+pub(crate) struct AtRest {
+    pub(crate) body: pncad::topo::AtRestBody<f64>,
+    pub(crate) contacts: pncad::topo::ContactRecords,
 }
 
 /// Gathers a stand the scene means to be at rest and runs the at-rest
 /// check over it, and panics on any finding: every caller (the stand,
 /// the instanced stand, and the updated bench the update walk re-seats)
 /// asserts it is at rest.
-fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
+pub(crate) fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
     let product = product_recorded(doc, ev, tol)
         .unwrap_or_else(|e| panic!("the stand gathers: {}", e.spoken(doc)));
     let at_rest_only = ChecksConfig {
@@ -1549,8 +1554,7 @@ fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
     let contacts = product.contacts().clone();
     let body = pncad::export::product_body_in_space(&product, tol)
         .unwrap_or_else(|e| panic!("the stand stands in the world: {}", e.spoken(doc)))
-        .into_owned()
-        .into_body();
+        .into_owned();
     AtRest { body, contacts }
 }
 

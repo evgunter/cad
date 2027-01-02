@@ -84,6 +84,7 @@ pub mod skinned;
 pub mod snowman;
 pub mod soapdish;
 pub mod springs;
+pub mod stool;
 mod svg;
 pub mod teapot;
 #[cfg(feature = "budget")]
@@ -1124,6 +1125,12 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- two square-wire springs (one wire swept along a helix, and along a screw) --");
     visit(&springs::stop(tol));
+
+    println!(
+        "\n-- the stool (legs extruded at a lean, screw holes from a thread's size, and a mark of \
+         several regions) --"
+    );
+    visit(&stool::stop(tol));
 }
 
 /// The certified cells: the plate's tolerance study (M10-6 §6), the

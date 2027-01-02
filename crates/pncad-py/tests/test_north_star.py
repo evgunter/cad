@@ -63,6 +63,7 @@ from pncad import (
     StationMove,
     SurfaceKind,
     SweepMotion,
+    ThreadTable,
     TubeWindow,
     Via,
     circle,
@@ -259,9 +260,10 @@ class TestHeatsink(unittest.TestCase):
     fin seated on the plate and drafted about the plate's top face, a
     row of it under the document's `fins`, the row fused into the plate,
     and the plate's twelve edges rounded on the finished part. The
-    document claims that the fin's four walls lean by a least draft, and
-    that the part is one solid. Both hold at every count, and a draft
-    under the least violates the first."""
+    document claims that the fin's four walls have a least draft, that
+    the part releases along the pull, and that it is one solid. All three
+    hold at every count. A draft under the least violates the first
+    alone, and fins that widen upward the second alone."""
 
     R = 0.03125
     DRAFT = 3
@@ -281,22 +283,9 @@ class TestHeatsink(unittest.TestCase):
         plane = PoseDef.plane(base, deck)
         doc.apply(DocEdit.declare_var(VarName("draft"), FreeVar.angle(self.DRAFT * deg)))
         draft = doc.parse_formula("draft")
-        fin = doc.insert(Node.draft(fin, walls, plane, RoleRead(plane, "normal"), draft))
-
-        to_tip = doc.measure(
-            [MeasurePrimitive.angle((fin, tip), (fin, wall)) for wall in walls]
-        ).outputs
-        for i, angle in enumerate(to_tip):
-            doc.apply(DocEdit.rename_var(angle, VarName(f"to_tip_{i}")))
-        lean = doc.insert(
-            Node.assertion(
-                doc.parse_formula(
-                    "turn/4 - max(max(to_tip_0, to_tip_1), max(to_tip_2, to_tip_3))"
-                ),
-                AssertionRelation.AtLeast,
-                Formula.angle_in(2, deg),
-            )
-        )
+        pull = RoleRead(plane, "normal")
+        fin = doc.insert(Node.draft(fin, walls, plane, pull, draft))
+        drafted = doc.insert(Node.least_draft(fin, walls, pull, Formula.angle_in(2, deg)))
 
         doc.apply(DocEdit.declare_var(VarName("fins"), FreeVar.count(5)))
         row = doc.linear_pattern(
@@ -314,9 +303,10 @@ class TestHeatsink(unittest.TestCase):
         self.assertEqual(len(edges), 12)
         part = doc.insert(Node.fillet(fused, Formula.length_in(self.R, m), edges))
 
+        releases = doc.insert(Node.releases(part, pull))
         (pieces,) = doc.measure([MeasurePrimitive.solids(part)]).outputs
         one = doc.insert(Node.assertion(pieces, AssertionRelation.Equal, Formula.count(1)))
-        return doc, part, lean, one
+        return doc, part, (drafted, releases, one)
 
     def volume(self, fins):
         """The rounded plate (the Steiner form of its core box), and
@@ -334,23 +324,37 @@ class TestHeatsink(unittest.TestCase):
         return plate + fins * (w * d * h - t * (w + d) * h**2 + 4 / 3 * t**2 * h**3)
 
     def test_each_fin_count_matches_the_scene_oracle(self):
-        doc, part, lean, one = self.build()
+        doc, part, claims = self.build()
         for fins in (5, 7, 9):
             with self.subTest(fins=fins):
                 doc.apply(DocEdit.set_var_value(VarName("fins"), FreeValue.count(fins)))
                 self.assertAlmostEqual(volume_of(doc, part), self.volume(fins), delta=1e-9)
                 ev = evaluate(doc)
-                leans = ev.value(lean).assertion()
-                self.assertTrue(leans.holds)
-                self.assertAlmostEqual(leans.measured, math.radians(self.DRAFT), delta=1e-12)
-                self.assertTrue(ev.value(one).assertion().holds)
+                self.assertEqual([ev.value(c).assertion().holds for c in claims], [True] * 3)
 
-    def test_a_draft_under_the_least_violates_the_claim(self):
-        doc, _part, lean, one = self.build()
-        doc.apply(DocEdit.set_var_value(VarName("draft"), FreeValue.angle(1 * deg)))
-        ev = evaluate(doc)
-        self.assertIs(ev.value(lean).assertion().holds, False)
-        self.assertTrue(ev.value(one).assertion().holds)
+    def test_a_slight_draft_and_an_undercut_violate_one_claim_each(self):
+        doc, _part, claims = self.build()
+
+        def drafted_by(degrees):
+            doc.apply(DocEdit.set_var_value(VarName("draft"), FreeValue.angle(degrees * deg)))
+            ev = evaluate(doc)
+            return [ev.value(claim).assertion() for claim in claims]
+
+        slight = drafted_by(1)
+        self.assertEqual([claim.holds for claim in slight], [False, True, True])
+        self.assertAlmostEqual(slight[0].short.lean.radians, math.radians(1), delta=1e-12)
+        overhung = drafted_by(-self.DRAFT)
+        self.assertEqual([claim.holds for claim in overhung], [True, False, True])
+        # The line leaves the plate's top beside a fin, and meets the
+        # fin's wall where its lean has come as far out as the line is.
+        undercut = overhung[1].undercut
+        x, y, z = (c.meters for c in undercut.start)
+        along = abs((x - 0.34375 + 0.3125 / 2) % 0.3125 - 0.3125 / 2)
+        out = max(along - 0.1875 / 2, abs(y - 0.5) - 0.75 / 2)
+        lean = math.tan(math.radians(self.DRAFT))
+        self.assertAlmostEqual(z, 0.25, delta=1e-12)
+        self.assertGreater(out, 0)
+        self.assertAlmostEqual(out, undercut.gap.meters * lean, delta=1e-12)
 
 
 class TestImpeller(unittest.TestCase):
@@ -2579,6 +2583,163 @@ class TestSprings(unittest.TestCase):
         self.assertLess(props.volume_pad, 1e-5 * want)
         # The wire's four walls and its two flat ends.
         self.assertEqual(len(ev.all_faces(spring)), 6)
+
+
+class TestStool(unittest.TestCase):
+    """Tour scene `stool` (demos/tour/src/stool.rs, row 60): a round seat
+    on a ring of leaning legs, its screw holes worked out from one
+    thread's size, with a word cut into its top.
+
+    The holes and the pockets are one circle to a leg, written out here
+    at numbers worked out for the count, where the scene repeats one
+    circle inside each profile: Python has no door for that
+    (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`). So a
+    count of legs is a document of its own, and the screw is one edit.
+    The ring turns about the axis of the seat's rim, where the scene names
+    its space's own `z` (`work/pydoor/pythons-ring-takes-no-target-axis.md`)."""
+
+    SEAT, THICK, CIRCLE = 320.0, 30.0, 105.0
+    LEG, HEIGHT, SPLAY = 34.0, 420.0, 10.0
+    DEEP, UNIT, MIDDLE = 2.0, 9.0, (7.0, 2.5)
+    # The O, the A and the K, each hole after its letter.
+    MARK: ClassVar = [
+        [(1, 0), (3, 0), (4, 1), (4, 4), (3, 5), (1, 5), (0, 4), (0, 1)],
+        [(1.5, 1), (2.5, 1), (3, 1.5), (3, 3.5), (2.5, 4), (1.5, 4), (1, 3.5), (1, 1.5)],
+        [
+            (5, 0), (6, 0), (6, 1.5), (8, 1.5), (8, 0),
+            (9, 0), (9, 4), (8, 5), (6, 5), (5, 4),
+        ],
+        [(6, 2.5), (8, 2.5), (8, 3.5), (7.5, 4), (6.5, 4), (6, 3.5)],
+        [
+            (10, 0), (11, 0), (11, 2), (12.7, 0), (14, 0), (11.9, 2.5),
+            (14, 5), (12.7, 5), (11, 3), (11, 5), (10, 5),
+        ],
+    ]
+    # Each letter's area in squares of the grid, its hole taken out.
+    MARK_AREA = (18 - 5.5) + (16 - 2.75) + 11.35
+
+    def build(self, legs):
+        doc = Doc()
+        threads, screw = VarName("threads"), VarName("screw")
+        doc.apply(DocEdit.declare_var(threads, VarDecl.threads(ThreadTable.iso_metric_coarse())))
+        doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M8")))
+        doc.apply(DocEdit.declare_var(VarName("legs"), FreeVar.count(legs)))
+        doc.apply(DocEdit.declare_var(VarName("leg_height"), FreeVar.length(self.HEIGHT * mm)))
+        doc.apply(DocEdit.declare_var(VarName("splay"), FreeVar.angle(self.SPLAY * deg)))
+        formula = doc.parse_formula
+        centre = (0 * mm, 0 * mm)
+
+        def prism(loops, depth, slide=None):
+            return doc.insert(Node.extrude(doc.insert(Node.profile(loops)), depth, slide))
+
+        def polyline(points):
+            path = start(points[0])
+            for point in points[1:]:
+                path = path.line_to(point)
+            return path.line_to(Start)
+
+        def over_each_leg(radius):
+            turns = [math.tau * k / legs for k in range(legs)]
+            return [
+                circle((self.CIRCLE * math.cos(t) * mm, self.CIRCLE * math.sin(t) * mm), radius)
+                for t in turns
+            ]
+
+        holes = over_each_leg(formula("0.55 * screw.diameter"))
+        blank = prism([circle(centre, self.SEAT / 2 * mm), *holes], -self.THICK * mm)
+        pockets = prism(
+            over_each_leg(formula("0.9 * screw.diameter")), formula("-1.1 * screw.diameter")
+        )
+        (x0, y0), unit = self.MIDDLE, self.UNIT
+        word = [
+            polyline([((x - x0) * unit * mm, (y - y0) * unit * mm) for x, y in outline])
+            for outline in self.MARK
+        ]
+        mark = prism(word, -self.DEEP * mm)
+        seat = blank
+        for tool in (pockets, mark):
+            seat = doc.insert(Node.subtract(seat, against(doc, blank, tool, 0)))
+
+        drawn = prism(
+            [circle(centre, self.LEG / 2 * mm)],
+            formula("-leg_height"),
+            (formula("leg_height * tan(splay)"), 0 * mm),
+        )
+        hole = prism(
+            [circle(centre, formula("(screw.diameter - screw.pitch) / 2"))],
+            formula("-2.5 * screw.diameter"),
+        )
+        leg = doc.insert(Node.subtract(drawn, against(doc, drawn, hole, 0)))
+        under = slid(self.CIRCLE * 1e-3, 0, -self.THICK * 1e-3)
+        ev = evaluate(doc)
+        walls = ev.select_where(
+            blank,
+            Selector.of(NamePat.of_kind(EntityKind.Face)),
+            [GeomPred.surface_kind(SurfaceKind.Cylinder)],
+        )
+        rim = next(
+            wall
+            for wall in walls
+            if math.hypot(*(c.meters for c in ev.face_frame(blank, wall).origin[:2])) < 1e-9
+        )
+        ring = doc.bolt_circle(
+            formula("legs"), joined(doc, blank, leg, under), doc.space(blank),
+            PoseDef.axis(blank, rim),
+        )
+        return doc, doc.assemble([seat, ring.less()])
+
+    def stands(self, doc, stool, legs, d, pitch):
+        """Every vertex in the plane where the seat rests on its legs, and
+        every one on the floor: a circle's two half-arcs end a radius
+        either side of its centre, along `x` for the seat's, and along the
+        leg's own lean for a leg's."""
+
+        def ends(x, y, along, diameter):
+            return [
+                (x + s * diameter / 2 * along[0], y + s * diameter / 2 * along[1]) for s in (-1, 1)
+            ]
+
+        foot = self.CIRCLE + self.HEIGHT * math.tan(math.radians(self.SPLAY))
+        joint, floor = ends(0, 0, (1, 0), self.SEAT), []
+        for k in range(legs):
+            turn = math.tau * k / legs
+            lean = (math.cos(turn), math.sin(turn))
+            x, y = (self.CIRCLE * toward for toward in lean)
+            joint += ends(x, y, (1, 0), 1.1 * d)
+            joint += ends(x, y, lean, self.LEG) + ends(x, y, lean, d - pitch)
+            floor += ends(foot * lean[0], foot * lean[1], lean, self.LEG)
+        ev = evaluate(doc)
+        places = [
+            [c.meters * 1e3 for c in ev.vertex_position(stool, name)]
+            for name in ev.all_vertices(stool)
+        ]
+        for z, wanted in ((-self.THICK, joint), (-self.THICK - self.HEIGHT, floor)):
+            there = [(px, py) for px, py, pz in places if abs(pz - z) < 1e-9]
+            self.assertEqual(len(there), len(wanted))
+            for place in wanted:
+                self.assertLess(min(math.dist(place, at) for at in there), 1e-9)
+
+    def test_the_stool_follows_its_screw_and_its_legs(self):
+        def disc(d):
+            return math.pi * d**2 / 4
+
+        for legs in (4, 3):
+            doc, stool = self.build(legs)
+            for name, d, pitch in (("M8", 8.0, 1.25), ("M10", 10.0, 1.5)):
+                with self.subTest(legs=legs, screw=name):
+                    size = VarDecl.thread_size(VarName("threads"), name)
+                    doc.apply(DocEdit.define_var(VarName("screw"), size))
+                    head = 1.1 * d
+                    screw = disc(1.1 * d) * (self.THICK - head) + disc(1.8 * d) * head
+                    seat = (
+                        disc(self.SEAT) * self.THICK
+                        - legs * screw
+                        - self.MARK_AREA * self.UNIT**2 * self.DEEP
+                    )
+                    leg = disc(self.LEG) * self.HEIGHT - disc(d - pitch) * 2.5 * d
+                    want = (seat + legs * leg) * 1e-9
+                    self.assertAlmostEqual(volume_of(doc, stool) / want, 1.0, delta=1e-9)
+                    self.stands(doc, stool, legs, d, pitch)
 
 
 class TestKlein(unittest.TestCase):

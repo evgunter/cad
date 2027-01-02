@@ -84,6 +84,8 @@ Two scratch builds that make the last section one point (`f64`, the default ε,
 
 **Done when** the Loft tool takes a point for an end, a square and a circle
 loft to one, on the axis and off it, and each is a finished body that meshes
-watertight with the volume of a third of base times height.
+watertight with the volume of a third of base times height. A demo is wanted
+with it: no scene of `demos/tour` has a loft that ends at a point, and a part
+with one in it is the scene to write.
 
 **Band.** P1: Ev asked for it, and approved the design on 2026-12-29 (PR 12194).
