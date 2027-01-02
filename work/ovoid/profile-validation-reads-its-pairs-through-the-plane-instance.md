@@ -135,30 +135,17 @@ makes the table again at `CAD_FUZZ_EFFORT=6`):
 | plate with a round bump | 30 | 60 | 30 | 60 | 0 | 37 |
 | oval of four smooth arcs | 0 | 60 | 0 | 60 | 0 | 3 |
 
-**An L turned and known to ± 0.1 can be lost where `seg` clears it.** Of 3,000 drawn, `l` of 1
-to 2 m, `r` of 0.25 to 0.8 m and any turn, `seg` clears 2,821 and the reader leaves 94 of those
-open (the table's L's are of these sizes, half of them not turned). Narrower strips lose more.
-At ± 0.03 and less none of some 500 was lost, nor of 500 a fifth the size at ± 0.0075. Nor was any rectangle of ordinary shape; one
-narrow for its box, 0.23 by 0.059 known to ± 0.024, was, in a review's draws. **The plane's
-reader is the one that loses them, so the switch does not mend it: it brings it.** What those
-94 leave open, sides counted from the one at the start:
+**A turned outline of lines is cleared where `seg` clears it, and where `seg` does not.** The
+reader took two parallel sides' distance as the length of a turned vector, each coordinate of
+which holds the place and both sizes, so an L turned and known to ± 0.1 was lost, 94 of 2,821.
+Where the carriers leave two lines open it asks now which side of each the other's ends are on,
+as `seg` does (`pose.rs`, `parted_by_sides`). Of 1,000 each, turned any way:
 
-| pair | open at `EdgePairPose` | pairs |
-|---|---|---|
-| sides 2 and 4, parallel | `Tilt` 28, `Overlap` 16 | 44 |
-| sides 3 and 5, parallel | `Offset` | 36 |
-| sides 2 and 3, a corner | `Overlap` | 14 |
-| sides 3 and 4, a corner | `Overlap` | 2 |
-
-An L of 1.003 and 0.411 m, turned by 1.01, left its corner of 3 and 4 open at
-`geom::CarrierRead::Gap`. The distance of
-two parallel sides is read as the length of a turned vector, each coordinate of which holds the
-place and both sizes. `seg` reads the same gap across one side's own direction, where the rest
-cancels, and by the sides of a line that the other's ends are on, whichever way the overlap and
-the tilt read.
-
-A turned rectangle is an everyday sketch, so the switch waits for this: the reader asks which
-side of each line the other's ends are on, as `seg` does.
+| | `seg` clears | the reader, before | now |
+|---|---|---|---|
+| L, 1 to 2 m by 0.25 to 0.8 m, ± 0.1 | 932 | 24 of them lost | 1,000 |
+| L, 0.2 to 0.4 m by 0.05 to 0.16 m, ± 0.024 | 862 | not read | 998 |
+| rectangle of the same | 1,000 | not read | 1,000 |
 
 *Not yet*: no row here draws a lens of two arcs over a box, or two segments that cross away
 from their corner. A review drew 5,000 pairs of circles and lines that share no end or both, and

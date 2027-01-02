@@ -834,6 +834,80 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
     }
 }
 
+/// **Two lines that the reader clears over a box meet at no member of it**, but at the
+/// vertex that they share. Each end moves by itself, so the two turn over the box too.
+/// A half of them share a vertex; a third all but cross, one's end a few widths of the box
+/// off the other.
+///
+/// Red where one end's side alone is asked of two that share no end.
+#[test]
+fn two_lines_cleared_over_a_box_meet_at_no_member() {
+    let band = band();
+    let mut rng = fuzz::start("boxed-lines");
+    let (mut cleared, mut met) = (0, 0);
+    for n in 0..fuzz::scaled(40) {
+        let wide = [3.0 * band.zero(), 1e-3, 0.01, 0.1][rng.below(4)];
+        let mut point = || [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)];
+        let (a, b, mut c, d) = (point(), point(), point(), point());
+        if n % 3 == 0 {
+            let (t, off) = (rng.range(0.0, 1.0), rng.range(-4.0, 4.0) * wide);
+            let u = unit((b[1] - a[1]).atan2(b[0] - a[0]));
+            c = [
+                a[0] + t * (b[0] - a[0]) - off * u.1,
+                a[1] + t * (b[1] - a[1]) + off * u.0,
+            ];
+        }
+        let joined = n % 2 == 0;
+        let long = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) > 4.0 * wide;
+        let c = if joined { b } else { c };
+        if !(long(a, b) && long(c, d)) {
+            continue;
+        }
+        let ends: &[SharedEnds] = if joined {
+            &[SharedEnds::EndToStart]
+        } else {
+            &[]
+        };
+        let clear = in_session(|| {
+            let at = |p: [f64; 2], x, y| Point2::new(param(x, p[0], wide), param(y, p[1], wide));
+            let (a, b) = (at(a, "ax", "ay"), at(b, "bx", "by"));
+            let c = if joined { b } else { at(c, "cx", "cy") };
+            let one = built(a, b, Segment::Line, band)?;
+            let other = built(c, at(d, "dx", "dy"), Segment::Line, band)?;
+            Some(matches!(read(&one, &other, ends, band), Ok(Meeting::Clear)))
+        });
+        if clear != Some(true) {
+            continue;
+        }
+        cleared += 1;
+        for _ in 0..40 {
+            let mut moved = |p: [f64; 2]| p.map(|x| x + wide * [-1.0, 0.0, 1.0][rng.below(3)]);
+            let (a, b, d) = (moved(a), moved(b), moved(d));
+            let c = if joined { b } else { moved(c) };
+            let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+                cross((q[0] - p[0], q[1] - p[1]), (r[0] - p[0], r[1] - p[1]))
+            };
+            let crosses = if joined {
+                // They lie along each other.
+                side(a, b, d) == 0.0
+                    && dot((a[0] - b[0], a[1] - b[1]), (d[0] - b[0], d[1] - b[1])) > 0.0
+            } else {
+                side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0
+            };
+            assert!(
+                !crosses,
+                "cleared to ±{wide:e}, and {a:?} {b:?} meets {c:?} {d:?}: {}",
+                fuzz::replay()
+            );
+        }
+        met += usize::from(wide > 1e-4);
+    }
+    assert!(
+        met > 0,
+        "premise: some are cleared over a wide box, of {cleared}"
+    );
+}
+
 /// The outline `name` of the sizes `l` and `r`, turned, its place and both sizes known to
 /// `wide`.
 fn placed(name: &str, [l, r]: [f64; 2], wide: f64, turn: f64) -> Outline {

@@ -6,6 +6,7 @@
 
 test_utils::gated_to![
     "crates/geom-brep/src/curve_pair/beside.rs",
+    "crates/geom-brep/src/curve_pair/pose.rs",
     "crates/geom-brep/src/shares.rs",
 ];
 
@@ -16,6 +17,7 @@ use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, SymRu
 
 use super::beside::{BesideRead, past_ends};
 use super::meet_rows::band;
+use super::pose::parted_by_sides;
 use super::{Span, SpanEnd};
 
 type Boxed = Sym<Interval>;
@@ -156,4 +158,40 @@ fn two_parts_of_a_boxed_spline_stand_apart_past_their_cut() {
             );
         }
     }
+}
+
+/// **Two lines are parted by their ends' sides only where both end at the vertex that
+/// they share.** The second is stored 0.9 of a zero off it and turns back over the first,
+/// so the two cross some nine million zeros down the first, and its far end is definitely
+/// on one side all the same.
+///
+/// Red where a shared end is taken to be the carrier's own whatever is said of it.
+#[test]
+fn a_line_that_ends_off_its_vertex_is_not_parted_by_its_far_ends_side() {
+    let zero = band().zero();
+    let at = |x, y| Point3::new(x, y, 0.0);
+    let line = |p: Point3<f64>, q: Point3<f64>| {
+        let along = q - p;
+        let dir = geom_core::UnitVec3::along(along / along.norm());
+        (Curve3::line(p, dir), (0.0, along.norm()))
+    };
+    let (one, run) = line(at(-1.0, 0.0), at(0.0, 0.0));
+    let shared = [(SpanEnd::Stop, SpanEnd::Start)];
+    let parted = |a: Span<'_, f64>, b: Span<'_, f64>| {
+        parted_by_sides([&a, &b], &shared, Vec3::unit_z(), band())
+    };
+    let vertex = at(0.0, 0.0);
+    let (off, back) = line(at(0.0, 0.9 * zero), at(-1.0, -100.0 * zero));
+    let first = Span::new(&one, run);
+    let second = Span::new(&off, back);
+    assert!(!parted(
+        first.joined(SpanEnd::Stop, vertex, band()),
+        second.joined(SpanEnd::Start, vertex, band()),
+    ));
+    // One that is stored from the vertex is.
+    let (from, back) = line(vertex, at(-1.0, -100.0 * zero));
+    assert!(parted(
+        first.ending_at_cut(SpanEnd::Stop),
+        Span::new(&from, back).ending_at_cut(SpanEnd::Start),
+    ));
 }

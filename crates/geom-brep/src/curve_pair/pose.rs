@@ -1293,7 +1293,7 @@ use geom_core::{
 
 use super::parted::RunsBeside;
 use super::runs_along::Length;
-use super::span::{Members, Span, SpanEnd};
+use super::span::{Members, OwnEnd, Span, SpanEnd};
 use super::{Arm, BandEdge, Flank, MeetFault, Method, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
@@ -2743,7 +2743,9 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) ->
 /// that the other's ends are on** (`EdgePairPose::Parallel`): each of them that is no
 /// `shared` end, past the band on one side. The whole of the one is then off the other's
 /// line, or has the end they share on it and no other point, as two lines that are not one
-/// have.
+/// have. That takes each line to end *at* the end they share, so where either is not said
+/// to ([`OwnEnd::Within`] of none), nothing is shown: two that stand a zero off it can
+/// cross far down the legs.
 ///
 /// The distance off a line is signed here, read across the line's own chord. Over a box of
 /// a turned sketch [`Laid::offset`]'s length is wide, since each of its coordinates holds
@@ -2757,6 +2759,13 @@ pub(super) fn parted_by_sides<T: Decide>(
     let (Ok(a), Ok(b)) = (line_ends(spans[0]), line_ends(spans[1])) else {
         return false;
     };
+    let at_it = |span: &Span<'_, T>, end| span.own_within(end) == OwnEnd::Within(0);
+    if !shared
+        .iter()
+        .all(|&(x, y)| at_it(spans[0], x) && at_it(spans[1], y))
+    {
+        return false;
+    }
     let why = "a side of either line may show the pair apart, and the carriers' refusal stands where none does";
     let off = |(p, q): Ends<T>, other: Ends<T>, held: [bool; 2]| {
         let across = up.cross(q - p);
