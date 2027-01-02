@@ -1027,7 +1027,7 @@ impl LocusCertificate<f64> {
     ///   more than `s`, and none from the wall at all. So its bound and `s`
     ///   together are within `band`'s zero, or nothing is said.
     /// - **Limb 1** rests on that. What it holds against a plane is a floor
-    ///   of the distance at its samples ([`SsiCertificate::on_locus_max`]),
+    ///   of the distance at its samples ([`SsiCertificate::on_locus`]),
     ///   which bounds nothing. The floor and `s` are held to `band` too,
     ///   since the limb's verdict there is one of the certificate's.
     /// - **Limb 3** is read once more, of the stated plane, at the rung and
@@ -1078,7 +1078,10 @@ impl LocusCertificate<f64> {
                 certified_hi(Interval::from_certified(x) + Interval::from_certified(shift))
             };
             let limbs = SsiCertificate {
-                on_locus_max: moved(limbs.on_locus_max),
+                on_locus: limbs.on_locus.map(|limb| crate::ssi::OnLocus {
+                    max: moved(limb.max),
+                    ..limb
+                }),
                 hull_sup: moved(limbs.hull_sup),
                 ..*limbs
             };
@@ -1087,7 +1090,7 @@ impl LocusCertificate<f64> {
                 return None;
             };
             let form = ImplicitForm::of(stated).ok()?;
-            if !(within(limbs.on_locus_max)
+            if !(limbs.on_locus.is_none_or(|limb| within(limb.max))
                 && within(limbs.hull_sup)
                 && band.escalate() <= proved_at.escalate()
                 && chart_tube_holds(&self.net(), (chart, pcurve), &form, &limbs.tube, band))
@@ -1569,8 +1572,7 @@ mod tests {
         assert_eq!(held.off_in_order([&c, &p]), [far, near], "turned");
 
         let limbs = SsiCertificate {
-            samples: 0,
-            on_locus_max: 1e-10,
+            on_locus: None,
             hull_sup: 6e-10,
             tube: SsiTube::Spatial {
                 radius: 1.0,
@@ -1918,8 +1920,7 @@ mod tests {
         ));
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
-            samples: 0,
-            on_locus_max: 0.0,
+            on_locus: None,
             hull_sup: 0.0,
             tube: SsiTube::Spatial {
                 radius: 0.1,
@@ -2522,7 +2523,7 @@ mod tests {
             let limbs = named.limbs().unwrap();
             let off = (y - 0.5).abs();
             assert!(
-                limbs.hull_sup >= off && limbs.on_locus_max >= off,
+                limbs.hull_sup >= off && limbs.on_locus.unwrap().max >= off,
                 "{limbs:?}"
             );
         }
@@ -2600,7 +2601,7 @@ mod tests {
             (*pad_u, *pad_v) = (1e-9 * *pad_u, 1e-9 * *pad_v);
         });
         let bowed = with(&|limbs| limbs.hull_sup = 0.85 * eps);
-        let off_station = with(&|limbs| limbs.on_locus_max = 0.85 * eps);
+        let off_station = with(&|limbs| limbs.on_locus.as_mut().unwrap().max = 0.85 * eps);
         for held in [&thin, &bowed, &off_station] {
             assert_eq!(asked(held), [true, false, false, false, false]);
         }
@@ -2670,8 +2671,7 @@ mod tests {
         let image = geom::NurbsCurve2::new(kv, ends, vec![1.0; 2]).unwrap();
         let by = Prover::Charts {
             limbs: SsiCertificate {
-                samples: 0,
-                on_locus_max: 0.0,
+                on_locus: None,
                 hull_sup: 0.0,
                 tube: SsiTube::Spatial {
                     radius: 0.1,
