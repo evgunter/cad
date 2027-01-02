@@ -1866,7 +1866,7 @@ mod tests {
             let end = |v, z| on(body, v, [Some(2.0), Some(1.0), Some(z)]);
             (end(u, 0.0) && end(w, 1.0)) || (end(u, 1.0) && end(w, 0.0))
         });
-        let line = body.get_edge(line.expect("the line is one edge")).unwrap();
+        let line = body.get_edge(line.unwrap()).unwrap();
         let along = vec![line.he_plus];
         let along = [along.clone(), along];
         for (whose, record) in [("the operation's", &obstacles), ("a fused tool's", &tools)] {
