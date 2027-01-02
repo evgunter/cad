@@ -153,3 +153,37 @@ P1, as an ordinary Boolean refuses; not P0, as none was seen at the default ε.
 The draws and their reader are in `review/fitted-spans-bisect/` of branch
 `importgate/review-region-bounds`. The STEP file is `full.step` in
 `review/PR-11562/third/bored-ball/` of `importgate/review-two-bands`.
+
+## At the default ε too: a small second hole in a drilled ball (2026-12-26, PR 11525)
+
+**A small second hole in a drilled ball refuses at ε 1e-9**, at `RingWinding`
+and not `AreaSide`. The section above gives P1 because nothing was seen at the
+default ε, so QUAD may want to read the band again: this is a normal verb on
+normal geometry. The result refuses `ResultInvalid { [VolumeUncomputable { source: Face { source:
+Escalated { predicate: FaceRead::RingWinding, .. } } }] }`.
+
+Measured on the unit ball poled on `y` (seam on `z = 0, x > 0`),
+less the radius-0.3 cylinder about the line `y = −0.4, z = 0`, `x ∈ [0.2,
+2]`, and then less the half-space `p·d ≥ cos θ`, `d` at (latitude, azimuth
+from the seam) = (0.35, 0.2), (0.6, 2.2), (−0.2, 3), (0.9, 4), (−0.7, 5):
+
+| half angle θ of the small cap | refused |
+|---|---|
+| 0.06 | 5 of 5 |
+| 0.10 | 2 of 5, at (0.6, 2.2) and (−0.7, 5) |
+| 0.14 | 0 of 5 |
+
+On 2027-01-02, over main `b5d6abb9d5f`, the first spot and the third still
+refuse at 0.06.
+
+The review of PR 11525 read 5, 3 and 0 at five spots of its own, and 4, 3
+and 0 on a ball with two bores of radius 0.25.
+
+A cap that a single spline loop bounds is no different: the ball ∩ the
+radius-0.5 cylinder about the line `y = 0.1, z = 0.05`, `x ∈ [−2, −0.3]`,
+less the cap of half angle 0.12 about latitude 0.05 on `−x`, reads the mean
+width in `[−0.244, 0.073]`. At 0.3 it builds.
+
+It is not the sphere cut-in's. A small ball in place of the half-space whose
+own seam crosses the unit sphere takes no cut-in, and refuses alike on
+`2c82a2e54`.
