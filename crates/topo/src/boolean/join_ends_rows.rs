@@ -50,7 +50,7 @@ fn stacked() -> BooleanReduction<f64> {
 /// The segments' sites on A, each pair and the list sorted: every germ of
 /// every record ends one of them.
 fn sites(red: &BooleanReduction<f64>) -> Result<Vec<[[i64; 3]; 2]>, BooleanError> {
-    let (segments, open) = matched_records(red, band())?;
+    let (segments, open, _) = matched_records(red, band())?;
     for (k, record) in open.iter().enumerate() {
         for slot in 0..record.a.len() {
             let ending = segments.iter().flat_map(|seg| seg.ends);
@@ -212,7 +212,7 @@ fn ends_within_the_band_of_each_other_are_not_paired() {
     for n in [0.5, 0.99, 1.01, 0.99 * past, 1.01 * past] {
         let mut red = stacked();
         move_site(&mut red, at, onto + Vec3::unit_x() * (n * b.zero()));
-        let got = matched_records(&red, b).map(|(segments, open)| {
+        let got = matched_records(&red, b).map(|(segments, open, _)| {
             let loose = open.iter().flat_map(|r| r.a).filter(|&(_, used)| !used);
             (segments.len(), loose.count())
         });
