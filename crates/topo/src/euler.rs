@@ -2574,7 +2574,6 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::NotSecondOrderSeparated { .. }
         | E::TubeNotSeparated { .. }
         | E::TangentCertificateUnsupported
-        | E::TangentDriftUnargued { .. }
         | E::TangentOrientationFlips { .. }
         | E::ContactTurns { .. }
         | E::ContactContrary { .. }

@@ -472,7 +472,6 @@ pub use ssi::{
     charted_nurbs_mints, cylinder_sphere_ssi, idealized_trace_r3, implicit_pair_marches,
 };
 pub use stated_curve::{Restated, StatedCurve};
-pub use tangent::TangentRead;
 pub use tangent::{
     SampledSeparation, TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane,
     tangent_jet, tangent_span_bounds,

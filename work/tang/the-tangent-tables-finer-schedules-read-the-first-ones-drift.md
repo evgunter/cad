@@ -2,8 +2,10 @@
 id: the-tangent-tables-finer-schedules-read-the-first-ones-drift
 kind: issue
 title: The tangent table halves its schedule to halve the curvature drift, and reads the first schedule's drift every time
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
+pr: 11545
 priority: P2
 cost: E
 ---
@@ -36,3 +38,12 @@ No wrong answer: the drift read is too large, never too small.
 
 **Closes when** each pass reads its own schedule's drift, whether it is argued still asked once, with a
 row for a pair that touches on a finer schedule only.
+
+## Closed (2027-01-02, TANG)
+
+Whether a drift is argued is no longer asked: one bound serves every pose, so
+each pass reads its own schedule's drift.
+`the_lever_is_picked_at_the_sample_and_the_drift_read_past_it`
+(`crates/topo/src/contact_verify.rs`) holds both sides: the same walls 13.6 ε
+long touch on a finer schedule while the first one's drift leaves them in band,
+and 13.4 ε long they are in band by the finest schedule's own drift.

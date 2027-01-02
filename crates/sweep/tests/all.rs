@@ -2206,6 +2206,8 @@ mod two_walls_leaned_one_way_combine;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 
+#[path = "a_bend_that_opens_on_a_flare_is_cut_at_its_joint.rs"]
+mod a_bend_that_opens_on_a_flare_is_cut_at_its_joint;
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 

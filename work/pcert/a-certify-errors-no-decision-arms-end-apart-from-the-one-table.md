@@ -73,6 +73,6 @@ arm there goes dead. The standing moves with it: at rest `Band` and the defect
 arms are `Err(Aborts)` and the "not yet" arms `Ok(Refusal::Limit)` today, so
 check that the table gives the same.
 The list of arms has grown. Also `None` in `decided` now, with an ending of
-`classify_certify`'s own: `KindUnbuilt`, `TangentDriftUnargued` ("not yet"),
+`classify_certify`'s own: `KindUnbuilt` ("not yet"),
 `FitStated`, `PeriodicView` (the defect) and `PendingSurface`. The "not yet" arm
 also takes `Row` on `RowRefusal::Singular`.

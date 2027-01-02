@@ -77,3 +77,12 @@ what the kernel certifies by its other lanes. Options:
   yields to certifiability here.
 
 (c) is the state PR 7471 lands.
+
+## The tighter bound of (b) is there (2026-12-26, TANG)
+
+`circle_span_bounds` and its deviation from a coaxial pose are gone: one
+derived rate serves a circle in any pose (`crates/geom-brep/README.md`, "How
+far `κ_rel` drifts along a circle"). The census above was not taken again. It
+cannot settle the cylinder–torus walks whose least `|κ_rel|` is 1e-30 to 1e-14
+at a span's end: a tube needs `κ_rel` clear of zero there, whatever the drift.
+So (a) or (c) is still to be chosen for those.

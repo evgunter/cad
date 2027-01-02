@@ -304,17 +304,14 @@ fn is_parallelism_defect(refusal: Option<CertifyError>, kind: geom_core::MarginK
 /// **A right-angle crossing described as a tangency is refused at the
 /// parallelism check** — D4 ¶1's `sin θ ≤ ε·|κ_rel|`, i.e. the margin
 /// `sin θ / |κ_rel|` against the band. Along the cap crossing the
-/// normals are perpendicular (`sin θ = 1`) and the jet's lever
-/// `1/|κ_rel|` is a length of the pair's own radius scale, so the
-/// margin is that length, far above ε.
+/// normals are perpendicular (`sin θ = 1`). Each surface is read across
+/// the circle in its own tangent plane, the cylinder along its ruling, so
+/// `κ_rel = 0` in either argument order, no lever `1/κ_rel` exists, and
+/// the second-order margin refuses. The refusal still names the
+/// parallelism defect, metered at the folded arm: an osculating cause
+/// would be the wrong one for a 90° crossing.
 ///
 /// The same arc described as what it is (`Intersection`) certifies.
-/// With the surfaces the other way round the jet's transverse
-/// direction `n̂ × τ̂` is the cylinder's ruling, along which both
-/// Hessian forms vanish: `κ_rel = 0`, so no lever `1/κ_rel` exists and
-/// the second-order margin refuses. The refusal still names the
-/// parallelism defect, metered at the folded arm — an osculating
-/// cause would be the wrong one for a 90° crossing.
 #[test]
 fn a_right_angle_crossing_described_as_a_tangency_is_refused() {
     let r = 0.2;
@@ -327,17 +324,14 @@ fn a_right_angle_crossing_described_as_a_tangency_is_refused() {
             "the normals cross at a right angle: sin θ = {}",
             jet.sin_theta
         );
-        let margin = jet.sin_theta / jet.kappa_rel.abs();
-        assert!(
-            margin.is_finite() && margin >= 0.5 * r,
-            "the parallelism margin is a radius-scale length, got {margin} at r = {r}"
-        );
         let reversed = tangent_jet(&cylinder, &plane, circle.eval(t), circle.deriv(t));
-        assert!(
-            reversed.kappa_rel.abs() < 1e-12,
-            "reversed, the transverse direction is the ruling and κ_rel vanishes: {}",
-            reversed.kappa_rel
-        );
+        for (order, jet) in [("given", jet), ("reversed", reversed)] {
+            assert!(
+                jet.kappa_rel.abs() < 1e-12,
+                "{order}: the cylinder's own direction across the circle is its ruling: {}",
+                jet.kappa_rel
+            );
+        }
     }
 
     certify_cap_quarter::<f64>(r, false, |s1, s2, witness| {
@@ -357,12 +351,8 @@ fn a_right_angle_crossing_described_as_a_tangency_is_refused() {
     }
 }
 
-/// **The same refusal at `Interval`.** Where the normals are
-/// perpendicular, `∇F₂·n̂` is an enclosure straddling zero, so the
-/// jet's `σ₂ = 1.copysign(∇F₂·n̂)` hulls to `[−1, 1]` and `κ_rel`'s
-/// enclosure straddles zero — the second-order margin is in-band in
-/// the (plane, cylinder) order, which refuses definitely in `f64`. The
-/// refusal still names the first-order defect, in either order.
+/// **The same refusal at `Interval`**, in either order: `κ_rel`'s
+/// enclosure holds the zero that it is.
 #[test]
 fn a_right_angle_crossing_described_as_a_tangency_is_refused_at_interval() {
     let r = 0.2;
@@ -376,8 +366,8 @@ fn a_right_angle_crossing_described_as_a_tangency_is_refused_at_interval() {
     let t = lift(core::f64::consts::FRAC_PI_2 / 8.0);
     let jet = tangent_jet(&plane, &cylinder, circle.eval(t), circle.deriv(t));
     assert!(
-        jet.kappa_rel.lo() < 0.0 && jet.kappa_rel.hi() > 0.0,
-        "the hulled σ₂ leaves κ_rel's sign undecided: {:?}",
+        jet.kappa_rel.lo() <= 0.0 && jet.kappa_rel.hi() >= 0.0,
+        "κ_rel's sign is undecided: {:?}",
         jet.kappa_rel
     );
     assert!(

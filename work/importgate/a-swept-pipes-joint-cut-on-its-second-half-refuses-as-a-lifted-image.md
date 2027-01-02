@@ -94,8 +94,11 @@ The `EdgeInFace { CarrierUnread }` refusals are
 are its case is not read.
 
 The bend on a flare as united is TANG's: its joint is a tangency along a
-meridian of the bend's torus, off that torus's axis, whose drift has no argument
-(`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
+meridian of the bend's torus, off that torus's axis, whose drift had no argument
+when the table was made
+(`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`,
+closed: `TangentDriftUnargued` is gone, and those six cuts now build but for the
+drill's, `work/tang/a-section-curve-that-ends-on-a-tangent-joint-reads-unread-against-the-wall-across-it.md`).
 Read again from STEP the joint is a shared row, so it refuses by this row
 instead.
 
