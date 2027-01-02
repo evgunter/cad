@@ -3,7 +3,7 @@
 //! VALUES, never kernel entities or recipe references.
 //!
 //! Every pose a reader reads reaches it here: an operation's pose
-//! output ([`crate::VarDef::Output`]: a datum's, a revolve's axis) or a
+//! output ([`crate::VarDef::Output`]: a datum's, a revolve's or a screw's axis) or a
 //! pose definition ([`crate::VarDef::Pose`]) bound at its reader by
 //! `eval_pose` (`eval/wire/pose.rs`). Its normals and axis directions are
 //! [`UnitVec3`], unit by construction, so an unnormalized pose has no
@@ -1648,6 +1648,7 @@ pub fn role_kind(
         crate::SlotKind::Placeable
         | crate::SlotKind::Measured(_)
         | crate::SlotKind::Cleared
+        | crate::SlotKind::Leaning
         | crate::SlotKind::Number => false,
     };
     (found == role.of() && admitted).then_some(kind)

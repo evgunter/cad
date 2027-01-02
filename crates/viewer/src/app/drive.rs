@@ -3000,7 +3000,12 @@ mod axis_pick_review {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: body,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    driver.session().committed_doc(),
+                    body,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: body,
             body: 0,
@@ -4044,7 +4049,12 @@ mod loft_match {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    driver.session().committed_doc(),
+                    node,
+                    pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node,
             body: 0,

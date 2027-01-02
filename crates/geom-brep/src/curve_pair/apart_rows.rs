@@ -673,7 +673,7 @@ fn a_search_that_runs_out_answers_nothing() {
         }])
         .is_none()
     );
-    assert!(pieces(&Span::new(&skin(1, 0.0), (0.0, 1.0))).is_some());
+    assert!(pieces(&Span::new(&skin(1, 0.0), (0.0, 1.0)), None).is_some());
 }
 
 /// **The door asks the nets** ([`crate::curve_pair::apart_past_ends`]): two

@@ -18,8 +18,8 @@ pncad = { path = "../../crates/pncad" }
 
 # See demos/tour/Cargo.toml for the full rationale: cargo's release
 # default compiles every `debug_assert` out, and `cargo run --release`
-# (render.yml's wild lane) is one of only two release builds of the
-# kernel in CI. Re-arm them rather than dropping `--release` — this is a
+# (render.yml's wild lane, which sets opt-level 1 in its environment) is
+# one of the few release builds of the kernel in CI. Re-arm them rather than dropping `--release` — this is a
 # detached workspace, so a dev build would lose the root manifest's
 # spade+mesh opt-2 overrides and tessellate at opt 0.
 #

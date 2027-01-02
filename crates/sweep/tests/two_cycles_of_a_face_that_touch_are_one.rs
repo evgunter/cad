@@ -16,8 +16,8 @@
 //! two rods), a vertex on an edge and two vertices (posts by their corners,
 //! a rod on a ridge), parts standing on the slab's face, several parts round
 //! one line, the slab's face a cylinder, parts a fraction of ε
-//! apart or into each other, and touches that close a round, whose last is a
-//! record.
+//! apart or into each other, and touches that close a round, whose last cuts
+//! the face apart (`crates/topo/src/boolean/cut_apart.rs`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -555,11 +555,11 @@ fn a_rod_in_a_square_tube_builds_in_every_order() {
 
 /// A round closed at a vertex: a post between the arms of a U, a corner on
 /// each, both standing on the floor. One touch makes the two feet one
-/// cycle, and the other is that cycle's touch with itself: the post's
-/// vertex on an arm's edge, which a vertex–edge record names. The body does
-/// not mesh (`work/tesslane/a-plane-face-with-a-corner-on-its-own-edge-does-not-mesh.md`).
+/// cycle, and the other, the post's vertex on an arm's edge, cuts the floor's
+/// top apart: what the arms and the post close in is a face. Every fold order
+/// gives that body, no record names either vertex, and it meshes.
 #[test]
-fn a_round_closed_at_a_vertex_keeps_its_record() {
+fn a_round_closed_at_a_vertex_closes_a_face() {
     let u = polygon(&[
         (-1.5, -1.0),
         (1.5, -1.0),
@@ -572,19 +572,23 @@ fn a_round_closed_at_a_vertex_keeps_its_record() {
     ]);
     let parts = [u, post((0.0, 0.0)), floor()];
     let want = in_one(&parts[..2], &parts[2]);
-    for (how, built) in folds(&parts, &[0, 1, 2]) {
-        let built = built.unwrap_or_else(|e| panic!("{how}: {e}"));
-        valid(&how, &built, want);
-        let passes = [-0.5, 0.5].map(|x| {
-            let on = vertices_at(&built.body, Point3::new(x, 0.0, -0.5));
-            assert_eq!(on.len(), 1, "{how}: one vertex at x {x}");
-            let named = built.contacts().vertex_edge().any(|(v, _)| v == on[0]);
-            (most_passes(&built.body, on[0]), named)
-        });
-        assert!(
-            matches!(passes, [(2, false), (1, true)] | [(1, true), (2, false)]),
-            "{how}: one touch joined and one recorded: {passes:?}"
-        );
+    let mut cells = None;
+    for order in [[0, 1, 2], [0, 2, 1], [1, 2, 0]] {
+        for (how, built) in folds(&parts, &order) {
+            let built = built.unwrap_or_else(|e| panic!("{how}: {e}"));
+            sound(&how, &built, want);
+            assert_eq!(
+                *cells.get_or_insert(counts(&built.body)),
+                counts(&built.body),
+                "{how}: solids, faces, rings, edges and vertices"
+            );
+            for x in [-0.5, 0.5] {
+                let on = vertices_at(&built.body, Point3::new(x, 0.0, -0.5));
+                assert_eq!(on.len(), 1, "{how}: one vertex at x {x}");
+                let named = built.contacts().vertex_edge().any(|(v, _)| v == on[0]);
+                assert!(!named, "{how}: a record names the vertex at x {x}");
+            }
+        }
     }
 }
 
@@ -612,10 +616,11 @@ fn a_touch_within_the_band_is_one_vertex_too() {
 
 /// Touches that close a round: three rods, each on the other two, and a rod
 /// that fills the gap between two walls. All but one touch on each face of
-/// the slab make one cycle of two, and the last is that cycle's touch with
-/// itself: no vertex, and an edge–edge record that names it.
+/// the slab make one cycle of two, and the last cuts the face apart: each
+/// touch is a vertex, whichever comes last, and no edge–edge record is left
+/// on the slab's faces.
 #[test]
-fn the_last_touch_of_a_round_is_a_record() {
+fn the_last_touch_of_a_round_cuts_the_face_apart() {
     let high = f64::sqrt(0.75);
     let three = [
         rod((-0.5, 0.0), 0.7),
@@ -641,30 +646,28 @@ fn the_last_touch_of_a_round_is_a_record() {
     ] {
         let want = in_one(&parts, &slab);
         let parts: Vec<Solid> = parts.into_iter().chain([slab]).collect();
+        let mut cells = None;
         for order in [[0, 1, 2, 3], [2, 1, 0, 3], [1, 2, 0, 3]] {
             for (how, built) in folds(&parts, &order) {
                 let what = format!("{what}, {how}");
                 let built = built.unwrap_or_else(|e| panic!("{what}: {e}"));
                 sound(&what, &built, want);
-                let open = [0.3, 0.6].map(|z| {
-                    touches
-                        .iter()
-                        .map(|&(x, y)| Point3::new(x, y, z))
-                        .filter(|&at| vertices_at(&built.body, at).is_empty())
-                        .collect::<Vec<_>>()
-                });
-                for bare in open {
-                    let [at] = bare[..] else {
-                        panic!("{what}: one touch on each face has no vertex, got {bare:?}");
-                    };
-                    let named = built.contacts().edge_edge().any(|(e, f)| {
-                        topo::test_support::edges_meet_at_a_point(&built.body, e, f, tol())
-                            .is_some_and(|p| (p - at).norm() < 1e-4)
-                    });
-                    assert!(
-                        named,
-                        "{what}: an edge–edge record names the touch at {at:?}"
-                    );
+                assert_eq!(
+                    *cells.get_or_insert(counts(&built.body)),
+                    counts(&built.body),
+                    "{what}: solids, faces, rings, edges and vertices"
+                );
+                for z in [0.3, 0.6] {
+                    for &(x, y) in touches {
+                        let at = Point3::new(x, y, z);
+                        let on = vertices_at(&built.body, at);
+                        assert_eq!(on.len(), 1, "{what}: one vertex at {at:?}");
+                        let named = built.contacts().edge_edge().any(|(e, f)| {
+                            topo::test_support::edges_meet_at_a_point(&built.body, e, f, tol())
+                                .is_some_and(|p| (p - at).norm() < 1e-4)
+                        });
+                        assert!(!named, "{what}: a record names the touch at {at:?}");
+                    }
                 }
             }
         }

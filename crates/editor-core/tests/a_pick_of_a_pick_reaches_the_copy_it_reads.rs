@@ -13,10 +13,11 @@
 
 use crate::fixture::{fname, insert, len, on_frame, place, square, step, stood};
 use crate::p2_split::named_pick;
+use editor_core::test_support::cap_role;
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, Dimension, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    UnitSym, ValuePayload, VarDecl, VarId, VarName,
+    FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, UnitSym,
+    ValuePayload, VarDecl, VarId, VarName,
 };
 use geom_core::{Interval, Tol};
 
@@ -223,11 +224,17 @@ fn a_selection_of_a_pick_is_read_again_when_its_piece_moves() {
                     Operand::pick(Operand::Node(copy), vec![pair]),
                     vec![bolt_out],
                 ),
-                vec![fname(bolt, RoleSeg::Cap(CapEnd::End))],
+                vec![fname(
+                    bolt,
+                    cap_role(&doc, bolt, CapEnd::End, geom_core::Tol::witness()),
+                )],
             ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    cap_role(&doc, lid_block, CapEnd::Start, geom_core::Tol::witness()),
+                )],
             ),
         ],
     );
@@ -327,11 +334,17 @@ fn a_selection_is_read_again_when_its_name_goes_to_another_pick() {
         vec![
             Operand::select(
                 Operand::Var(at.s),
-                vec![fname(at.bolt, RoleSeg::Cap(CapEnd::End))],
+                vec![fname(
+                    at.bolt,
+                    cap_role(&doc, at.bolt, CapEnd::End, geom_core::Tol::witness()),
+                )],
             ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    cap_role(&doc, lid_block, CapEnd::Start, geom_core::Tol::witness()),
+                )],
             ),
         ],
     );

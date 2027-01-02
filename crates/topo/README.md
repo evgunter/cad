@@ -243,9 +243,14 @@ cells touch. It does not say that the materials keep apart, and it
 excuses no meeting and no face from being read. So every meeting of two
 solids is read for its sides, whether a sweep found it or a record named
 it. At a point, it is read once for the pair of solids, from every face
-that each has there. *Not yet*: a point inside an edge of each is read
-from the faces of those two edges alone
-(`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`),
+that each has there. Where an edge of each crosses the other, the two edges
+answer if they rest, and every cell of both solids answers otherwise.
+Such a rest leans on the census finding every other two cells there as a
+touch of their own, which it searches for and does not prove. *Not yet*:
+such a point with a curved wall there beside the two edges, which keeps
+the crossing that the edges read, and an edge that touches a round face
+that is hollow, or beside another curved wall
+(`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`),
 and a touch whose curved face or edge no reading reaches is held on its
 record, or on the confirmed pair that answers for it
 (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
@@ -296,6 +301,20 @@ of touch it is follows from the two cells.
     near it over an arc whose length is enclosed. The bend is a sign the
     enclosure proves, so a slight bulge is read as one, and both faces
     must hold the whole arc.
+  - **A spline edge on a plane** touches where it turns back from the
+    plane once, inside a knot span or at a knot, with the turn's height read
+    as a coincidence (`crates/geom-brep/src/curve_face/composite.rs`). The
+    record names the edge and the face, and no point. At rest every touch of
+    the edge with that plane has to be inside a face that the edge is on
+    record with, and the walls beside it are read against the plane as rising
+    from there.
+  - **What stands beside a spline wall's touch** is clear of the wall where
+    it lies on the plane or behind it, and off the wall's near part. The near
+    part is held in a ball, outside which the whole wall stands over the
+    plane by more than the reading's pads. It is read the same whether the
+    wall touches inside itself or at its own edge. *Not yet*: a wall that
+    comes near the plane at two places has the one ball about both, so what
+    stands between them is undecided.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
@@ -968,10 +987,21 @@ promises. Here is how each is checked.
   cycles of one face that meet at a point, the boolean makes them one
   cycle that passes a vertex there twice (`boolean/one_cycle.rs`). Where a
   circle had only the vertex the op gave it, the touch's vertex replaces that
-  one. A touch of a cycle with itself is left as its record. So where touches
-  close a round (three rods, each on the other two), the last of them has
-  no vertex, and which one is last hangs on the order the records are
-  listed in. A spline edge that turns back within the band's escalation
+  one. A cycle that touches itself can leave the face in two regions that
+  meet at a point: the face lies between the two passes on both sides there,
+  and not the void. A boolean divides a planar face so left, as its last step
+  (`boolean/cut_apart.rs`): it joins the two passes by one vertex, at a
+  point that a record of the result states, and at no other. Where it is not
+  read whether the face is cut apart, the result gate answers first, and a body
+  that it passes is refused (`FaceCutApart`). So where touches
+  close a round (three rods, each on the other two), each of them is a
+  vertex, and the region that they close round is a face. *Not yet*: the gate
+  admits such a face, where its touch is recorded
+  (`work/borders/the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point.md`),
+  and a curved face is not divided
+  (`work/borders/a-curved-face-cut-apart-at-a-point-stays-one-face.md`).
+  Any other touch of a cycle with itself is left as its record.
+  A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
@@ -1185,7 +1215,9 @@ how a touch is kept.
   edge that it makes, or, where that edge's end owns the touch
   (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
   carry decides which, for every operation that joins or merges
-  (`contact_records.rs`, `landings`). *Not yet*: a touch on another edge
+  (`contact_records.rs`, `landings`). A boolean fuses two vertices of
+  its result after its merges, where they cut a face apart
+  (`boolean/cut_apart.rs`), and drops the record that said they touch. *Not yet*: a touch on another edge
   that the joined one meets twice
   (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
@@ -1653,8 +1685,9 @@ comes from structure is one record already.
   import does this to the file's faces before there is a body
   (`step_import`'s `one_record`).
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
-  record on both sides is a curve of that chart, and two records are
-  their intersection. No value is read. *Not yet*: an edge between two faces
+  record on both sides is a curve of that chart. Two records are an
+  intersection, whose selector says which curve on both it is. No value is
+  read. *Not yet*: an edge between two faces
   of one spline record refuses where the wall turns a corner along it
   (`work/sectarms/a-spline-wall-with-a-corner-along-its-parting-line-refuses.md`),
   where it is no line of the chart

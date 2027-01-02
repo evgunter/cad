@@ -213,7 +213,13 @@ fn a_chords_bound_holds_its_far_vertex() {
     let vertex = prism.bottom[0];
     let mut lengths = Vec::new();
     for he in prism.body.vertex_orbit_linked(vertex) {
-        let departure = crate::star::Departure::of(&prism.body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(
+            &prism.body,
+            vertex,
+            he,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         let crate::star::Behind::LineEdge { base, far } = departure.behind() else {
             panic!("a box's edge is a line: {departure:?}")
         };
@@ -253,6 +259,7 @@ fn a_curved_bound_and_a_divider_are_read_over_their_reach_at_both_bounds() {
         );
     };
     let conic = BoundSupport::Conic {
+        error: None,
         extent: fixture_lever(20.0),
         reach: between(10.05, 11.0),
         bend: geom_brep::ConicBend {

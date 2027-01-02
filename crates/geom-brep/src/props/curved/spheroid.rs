@@ -22,9 +22,9 @@
 //!
 //! **Which faces.** Those of any loops whose edges are plane sections. The
 //! closed form reads parallels and meridians. A face with any other is read
-//! by the certified quadrature ([`aslant`]), and refuses by its kind where
-//! no quadrature is held: *not yet* at a dual
-//! (`work/ovoid/a-spheroid-face-with-an-edge-aslant-is-not-measured-at-a-dual.md`).
+//! by the certified quadrature ([`aslant`]). Where none is held it refuses by
+//! its kind, and at a dual it is read by the rule that gives every face its
+//! rates ([`rule`]).
 //!
 //! **Lengths.** The carry back multiplies a length by between `1`, across
 //! the axis, and `a/c`, along it. What says that a length is nothing (an
@@ -46,11 +46,12 @@
 mod apart;
 mod aslant;
 mod carried;
+mod rule;
 
 pub use aslant::{reads_by_quadrature, spheroid_face_rounds};
 
 use geom::{Curve3, Frame, SpheroidRadii};
-use geom_core::{Band, Decide, Lever, Margin, Point3, Real, Sign, Size, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Lever, Margin, Point3, Real, RestsOn, Sign, Size, UnitVec3, Vec3};
 
 use super::{
     FaceRead, IsoFamily, MaterialSign, MeridianRead, Premise, RimRead, SphereFaceRead, SphereLoop,
@@ -61,7 +62,7 @@ use super::{
 use crate::props::{
     FaceContribution, LoopEdge, PropsCheck, PropsError, loops_anchor, state_vertex_points,
 };
-use carried::{Carried, Round};
+use carried::{Carried, Round, Slack, Strip};
 use geom_core::NonzeroSign;
 
 /// The refusal of a spheroid face that no closed form here reads.
@@ -254,8 +255,8 @@ impl<T: Decide> Stretch<T> {
         };
         Ok(IsoEdge {
             iso: self.placed(e, &iso)?,
-            carried: self.read_as(e, &read, axis_off(&read))?,
-            by_plane: self.read_as(e, &by_plane, axis_off(&by_plane))?,
+            carried: self.read_as(e, &image, &read, axis_off(&read))?,
+            by_plane: self.read_as(e, &image, &by_plane, axis_off(&by_plane))?,
         })
     }
 
@@ -318,17 +319,58 @@ impl<T: Decide> Stretch<T> {
         Ok(IsoFace { on, by_planes, iso })
     }
 
+    /// **The side that a face's loops encode** ([`OnSphere::side`]), its
+    /// edges any plane sections: one that is no parallel and no meridian is
+    /// read as the measure reads it ([`Round::of`]), and is on the
+    /// spheroid where the bound on its distance over its whole turn is
+    /// nothing to the band. The circles bound the side as the edges do; what
+    /// they leave out moves only a measure.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::KindUnbuilt`] for an edge that is no conic;
+    /// [`PropsError::OffSurface`] for one off the spheroid;
+    /// [`PropsError::Escalated`] in the band; and as [`OnSphere::side`].
+    pub(super) fn side(
+        self,
+        surface: &geom::Surface<T>,
+        loops: &[&[LoopEdge<T>]],
+        held: &[Point3<T>],
+        band: Band,
+    ) -> Result<MaterialSign, PropsError> {
+        let any = |e: &LoopEdge<T>| {
+            if let Ok(iso) = self.edge(e, band) {
+                return Ok(iso.carried);
+            }
+            let conic = e.carrier.conic().ok_or_else(unbuilt)?;
+            let form = crate::implicit::conic_form_sup(surface, conic).ok_or_else(unbuilt)?;
+            // `||Dξ| − a| ≤ | |Dξ|² − a² |/a`, `D` the carry back, and a
+            // length is at most the greater of `1` and `c/a` of its own.
+            let off = form / self.radius.get() * self.ratio().max(T::one());
+            require_zero(RimRead::Fit, Margin::of(off), band, Premise::OnSurface)?;
+            let image = self.image(conic);
+            let round = Round::of(&image, self.center, image.radius());
+            self.read_as(e, &image, &round, T::zero())
+        };
+        let mut carried = Vec::with_capacity(loops.len());
+        for lp in loops {
+            self.closed(lp, band)?;
+            let edges = with_vertices(lp);
+            carried.push(edges.iter().map(any).collect::<Result<Vec<_>, _>>()?);
+        }
+        self.on_sphere(carried, held).side(band)
+    }
+
     /// The face whose loops the sphere reads as these.
     fn on_sphere(self, loops: Vec<Vec<Carried<T>>>, held: &[Point3<T>]) -> OnSphere<T> {
-        let strips = loops
-            .iter()
-            .flatten()
-            .fold(T::zero(), |sum, e| sum + e.strip);
+        let rounds = loops.iter().flatten().map(|e| e.round).collect();
+        let strips = loops.iter().flatten().map(|e| e.strip).collect();
         let edges = |lp: Vec<Carried<T>>| lp.into_iter().map(|e| e.edge).collect();
         OnSphere {
             by: self,
             loops: loops.into_iter().map(edges).collect(),
             held: held.iter().map(|&p| self.held(p)).collect(),
+            rounds,
             strips,
         }
     }
@@ -384,9 +426,11 @@ pub(super) struct OnSphere<T: Real> {
     by: Stretch<T>,
     loops: Vec<Vec<LoopEdge<T>>>,
     held: Vec<Point3<T>>,
-    /// The strips between its edges and what is read for them, over `a²`
+    /// Each edge's circle over `a`, in order over every loop.
+    rounds: Vec<Round<T>>,
+    /// What lies between each edge and its circle, in the edges' order
     /// ([`Stretch::slack`]).
-    strips: T,
+    strips: Vec<Strip<T>>,
 }
 
 /// The straight pieces that close a face's loops on the sphere
@@ -407,6 +451,14 @@ impl<T: Decide> Stretch<T> {
     /// over the sphere is at most `4·|κ − 1|`: `√(1 − s²)·(2|G| + |s·G′|)`,
     /// where `|G| ≤ |κ − 1|` and `√(1 − s²)·|G′| ≤ 2·|κ − 1|`. So what is
     /// left out is at most that times the join's length squared.
+    ///
+    /// With `r` the middle, `v` the join and `θ` the form, `R = ∫(θ(r + λv) −
+    /// θ(r))·v dλ` over `|λ| ≤ ½`. So `R` moves by at most the form's rate
+    /// times `|v|` for each of `r` and `v`, twice it for `r`; by `2·|v|`
+    /// times the form's own rate in the ratio, which is at most one, for
+    /// that; and the axis's turn is the join's own, the other way. Each is
+    /// doubled for the middle's being inside the sphere. The form has no
+    /// other number in it.
     fn join(self, whole: T, (p, q): (Point3<T>, Point3<T>)) -> (T, T) {
         let (k, a, ratio) = (self.axis.get(), self.radius.get(), self.ratio());
         let rate = T::from_f64(4.0) * (ratio - T::one()).abs();
@@ -417,7 +469,14 @@ impl<T: Decide> Stretch<T> {
         let cos_sq = r.cross(k).norm_squared() / square;
         let long = along.norm_squared();
         let read = over_the_axis(ratio, whole, sin, cos_sq) * r.cross(along).dot(k) / square;
-        (read + (rate * long).left_out(), long.sqrt())
+        let length = long.sqrt();
+        let left = (rate * long).left_out(|| {
+            let (four, slope) = (T::from_f64(4.0), rate * length);
+            RestsOn::at_most(four * slope, [along.x, along.y, along.z, r.x, r.y, r.z])
+                .and(RestsOn::at_most(T::integer(8) * slope, [k.x, k.y, k.z]))
+                .and(RestsOn::at_most(four * length, [ratio]))
+        });
+        (read + left, length)
     }
 }
 
@@ -438,7 +497,7 @@ impl<T: Decide> OnSphere<T> {
 
     /// The side the loops encode ([`super::sphere_loop_side`]), which the
     /// stretch keeps.
-    pub(super) fn side(&self, band: Band) -> Result<MaterialSign, PropsError> {
+    fn side(&self, band: Band) -> Result<MaterialSign, PropsError> {
         sphere_loop_side(
             self.by.center,
             self.by.radius.get(),
@@ -467,6 +526,14 @@ impl<T: Decide> OnSphere<T> {
         })
     }
 
+    /// What the edges' strips move the face's measures by
+    /// ([`Stretch::slack`]).
+    fn slack(&self) -> Slack<T> {
+        let anchor = loops_anchor(&self.loops()).map(|a| a.lever + a.offset);
+        self.by
+            .slack(&self.strips, anchor.unwrap_or(self.by.center))
+    }
+
     /// The sphere's face that the loops bound.
     fn region(
         &self,
@@ -487,6 +554,109 @@ impl<T: Decide> OnSphere<T> {
             band,
         )
     }
+
+    /// **What a face is asked before it is measured**: that it has a width,
+    /// and that no two of its edges meet. `region` is the face that the loops
+    /// bound on the sphere, and `rectangle` its two latitudes where it is an
+    /// iso rectangle.
+    fn held_apart(
+        &self,
+        region: &super::SphereRegion<T>,
+        rectangle: Option<[UnitLevel<T>; 2]>,
+        band: Band,
+    ) -> Result<(), PropsError> {
+        let by = self.by;
+        // The face's width from below: its sphere face's, whose area
+        // shrinks on an oblate spheroid by at least the element's stretch
+        // at the mean of its sines, the element being convex in the sine
+        // there, and whose boundary only shortens; a prolate one shrinks no
+        // length. The mean is the middle one on a rectangle, and off it the
+        // normal's mean along the axis, which the loops' vector area is, to
+        // a sign that the element does not read. The
+        // width is not read off the area: at `Sym` that is a form too
+        // long to decide where a box leaves the width open.
+        let mean = match rectangle {
+            Some([lo, hi]) => (lo.0 + hi.0) * T::from_f64(0.5),
+            None => region.vector_area.dot(by.axis.get()) / region.area,
+        };
+        let cos_sq = (T::one() - mean.powi(2)).max(T::zero());
+        let shrunk = area_stretch_sq(by.ratio(), mean, cos_sq);
+        let width = region.area * shrunk.sqrt().min(T::one());
+        if region_width_side(
+            SphereFaceRead::FaceArea,
+            width,
+            region.length,
+            by.radius.get(),
+            band,
+        )? != Sign::Positive
+        {
+            return Err(PropsError::DegenerateFace);
+        }
+        // No budget is held here, so what this reads is charged to none.
+        self.edges_apart(band, &mut 0)
+    }
+
+    /// **The face's area by the form over its edges**
+    /// ([`IsoFace::over_the_poles`]): `M`, `whole`, times the sphere face's
+    /// less `sum`, `∫ω` over the edges and the joins, with what the edges'
+    /// strips move it by.
+    fn area_less(
+        &self,
+        region: &super::SphereRegion<T>,
+        (whole, sum): (T, T),
+        slack: &Slack<T>,
+        sense: crate::FaceSense,
+    ) -> T {
+        whole * region.area - self.by.radius.get().powi(2) * sense.signed(sum) + slack.area
+    }
+}
+
+/// What a face's flux about the world origin is past its flux about its
+/// anchor.
+fn about_the_origin<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<T, PropsError> {
+    let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
+    let vector_area = loops_vector_area(loops, anchor.lever)?;
+    Ok(anchor.from(Point3::origin()).dot(vector_area))
+}
+
+/// **A number at a scalar that certifies for a face whose edges have no
+/// closed form**: there is none here, and the closed form's refusal is the
+/// answer. It is the certified quadrature's to give.
+struct Uncertified(PropsError);
+
+impl<T: Real> geom_core::CertifyHalf<T> for Uncertified {
+    type Record = ();
+    type Finding = PropsError;
+
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+    // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+    fn run(self) -> Result<(), PropsError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        Err(self.0)
+    }
+}
+
+/// **The flux about the world origin and the area of a spheroid's face**
+/// where no certified quadrature is held (the module docs), `by` its
+/// `surface`'s stretch.
+pub(super) fn face<T: Decide>(
+    by: Stretch<T>,
+    surface: &geom::Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+    held: &[Point3<T>],
+    sense: crate::FaceSense,
+    band: Band,
+) -> Result<FaceContribution<T>, PropsError> {
+    match by.face(loops, held, band) {
+        Ok(face) => face.measure(loops, sense, band),
+        Err(unread) if reads_by_quadrature(surface, loops.iter().copied().flatten(), band) => {
+            T::certified(Uncertified(unread))?;
+            rule::face(by, surface, loops, held, sense, band)
+        }
+        Err(unread) => Err(unread),
+    }
 }
 
 /// **A face of parallels and meridians on its sphere**: what the closed form
@@ -506,11 +676,6 @@ impl<T: Decide> IsoFace<T> {
     /// [`OnSphere::gauss`].
     pub(super) fn gauss(&self, band: Band) -> Result<Vec<SphereLoop<T>>, PropsError> {
         self.on.gauss(band)
-    }
-
-    /// [`OnSphere::side`].
-    pub(super) fn side(&self, band: Band) -> Result<MaterialSign, PropsError> {
-        self.on.side(band)
     }
 
     /// Each edge's iso family, in loop order, over every loop, where every
@@ -563,6 +728,7 @@ impl<T: Decide> IsoFace<T> {
         on: &OnSphere<T>,
         b: &super::LinearBoundary<T, UnitLevel<T>>,
         region: &super::SphereRegion<T>,
+        slack: &Slack<T>,
         sense: crate::FaceSense,
     ) -> T {
         let ratio = self.on.by.ratio();
@@ -581,7 +747,7 @@ impl<T: Decide> IsoFace<T> {
             };
             sum + turn * off_the_chord(ratio, whole, rim.level)
         });
-        whole * region.area - self.on.by.radius.get().powi(2) * sense.signed(sum)
+        on.area_less(region, (whole, sum), slack, sense)
     }
 
     /// **The face's two extreme latitudes, where it is an iso rectangle on
@@ -648,7 +814,6 @@ impl<T: Decide> IsoFace<T> {
         sense: crate::FaceSense,
         band: Band,
     ) -> Result<FaceContribution<T>, PropsError> {
-        let by = self.on.by;
         let region = self.on.region(sense, band)?;
         let b = iso_or_unbuilt(self.boundary(band))?;
         // The sum over the edges is right for every face, so one whose
@@ -657,37 +822,8 @@ impl<T: Decide> IsoFace<T> {
             Err(PropsError::Escalated { .. }) => None,
             read => read?,
         };
-        // The face's width from below: its sphere face's, whose area
-        // shrinks on an oblate spheroid by at least the element's stretch
-        // at the mean of its sines, the element being convex in the sine
-        // there, and whose boundary only shortens; a prolate one shrinks no
-        // length. The mean is the middle one on a rectangle, and off it the
-        // normal's mean along the axis, which the loops' vector area is, to
-        // a sign that the element does not read. The
-        // width is not read off the area: at `Sym` that is a form too
-        // long to decide where a box leaves the width open.
-        let mean = match rectangle {
-            Some([lo, hi]) => (lo.0 + hi.0) * T::from_f64(0.5),
-            None => region.vector_area.dot(by.axis.get()) / region.area,
-        };
-        let cos_sq = (T::one() - mean.powi(2)).max(T::zero());
-        let shrunk = area_stretch_sq(by.ratio(), mean, cos_sq);
-        let width = region.area * shrunk.sqrt().min(T::one());
-        if region_width_side(
-            SphereFaceRead::FaceArea,
-            width,
-            region.length,
-            by.radius.get(),
-            band,
-        )? != Sign::Positive
-        {
-            return Err(PropsError::DegenerateFace);
-        }
-        // No budget is held here, so what this reads is charged to none.
-        self.on.edges_apart(band, &mut 0)?;
-        let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
-        let vector_area = loops_vector_area(loops, anchor.lever)?;
-        let about = anchor.from(Point3::origin()).dot(vector_area);
+        self.on.held_apart(&region, rectangle, band)?;
+        let about = about_the_origin(loops)?;
         let of = |on: &OnSphere<T>, region: &super::SphereRegion<T>| {
             let [bulk, area] = self.read_by(on, region, &b, rectangle, sense);
             [about + bulk, area]
@@ -696,10 +832,27 @@ impl<T: Decide> IsoFace<T> {
         // Read at every scalar, as `poles` is below: it mints names.
         let second = self.by_planes.region(sense, band).ok();
         let second = second.map_or([flux, area], |region| of(&self.by_planes, &region));
-        Ok(FaceContribution {
-            flux: T::meet_readings(flux, || second[0]),
-            area: T::meet_readings(area, || second[1]),
-        })
+        let flux = T::meet_readings(flux, || second[0]);
+        let area = T::meet_readings(area, || second[1]);
+        // A closed form reads each edge as the iso circle it is at the
+        // parameters' values, and not beside them.
+        let mut refused = None;
+        let [flux, area] = T::read_exactly([flux, area], || {
+            let by = self.on.by;
+            let read = by.sections(loops).and_then(|sections| {
+                let on = OnSphere {
+                    held: self.on.held.clone(),
+                    ..by.on_sphere(sections, &[])
+                };
+                let [bulk, area] = on.by_the_rule(&on.region(sense, band)?, sense);
+                Ok([about + bulk, area])
+            });
+            read.unwrap_or_else(|e| {
+                refused = Some(e);
+                [flux, area]
+            })
+        });
+        refused.map_or(Ok(FaceContribution { flux, area }), Err)
     }
 
     /// The face's flux about its anchor and its area, by the edges that `on`
@@ -713,10 +866,10 @@ impl<T: Decide> IsoFace<T> {
         sense: crate::FaceSense,
     ) -> [T; 2] {
         let by = on.by;
-        let slack = by.slack(on.strips);
+        let slack = on.slack();
         // Read at every scalar, though only one that meets uses it on a
         // rectangle: it mints a name at a symbolic one.
-        let poles = self.over_the_poles(on, b, region, sense) + slack.area;
+        let poles = self.over_the_poles(on, b, region, &slack, sense);
         let area = match rectangle {
             Some([lo, hi]) => {
                 // A join moves a side of the rectangle over at most half a
@@ -725,10 +878,22 @@ impl<T: Decide> IsoFace<T> {
                 let aside = T::tau() * on.joins(region).length;
                 let parts = (by.ratio() - T::one()).abs() * by.radius.get().powi(2);
                 let mean = mean_stretch(by.ratio(), lo, hi);
+                // A dual reads its rates by the rule and not here
+                // ([`Self::measure`]), so none is bounded: these are every
+                // number of the spheroid, of its joins and of the two
+                // latitudes.
+                let unread = || {
+                    let (c, k) = (by.center, by.axis.get());
+                    let own = [c.x, c.y, c.z, k.x, k.y, k.z, by.radius.get(), by.polar];
+                    let rests = RestsOn::unbounded(own).and(RestsOn::unbounded([lo.0, hi.0]));
+                    region.gaps.iter().fold(rests, |rests, (p, q)| {
+                        rests.and(RestsOn::unbounded([p.x, p.y, p.z, q.x, q.y, q.z]))
+                    })
+                };
                 // Each holds the face with the edges' slack and not before
                 // it: a side that leans is in the one by its own circle's
                 // area, and in the other by its parallel's form.
-                let one = region.area * mean + (parts * aside).left_out() + slack.area;
+                let one = region.area * mean + (parts * aside).left_out(unread) + slack.area;
                 T::meet_readings(one, || poles)
             }
             None => poles,
@@ -857,6 +1022,12 @@ fn mean_of<T: Real>(ratio: T, [sq0, sq1]: [T; 2], rise: T, dot: T, chord: T) -> 
     });
     let left =
         small.abs().powi(i32::from(TERMS)) / (T::integer(2 * TERMS + 3) * (one - small.abs()));
-    let b = at + by * (series + left.left_out());
+    // The tail is `Σ xⁿ/(2n + 3)` from `n` = `TERMS`, whose slope is under
+    // half `Σ xⁿ⁻¹`. It has no other number in it.
+    let left = left.left_out(|| {
+        let slope = small.abs().powi(i32::from(TERMS) - 1) / (two * (one - small.abs()));
+        RestsOn::at_most(slope, [small])
+    });
+    let b = at + by * (series + left);
     (sq0 + sq1 + rest / two + two * ratio.powi(2) * x * b) / (two * (w0 + w1))
 }

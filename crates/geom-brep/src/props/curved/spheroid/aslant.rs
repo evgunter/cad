@@ -78,7 +78,7 @@ fn stretch_of<T: Decide>(surface: &Surface<T>) -> Option<Stretch<T>> {
 }
 
 /// An edge of a spheroid carried back to its sphere.
-struct Section {
+pub(super) struct Section {
     carried: Carried<Interval>,
     /// Its circle's height over `a`, and its sweep `x·y′ − y·x′` over `a²`.
     height: Wave,
@@ -95,7 +95,7 @@ impl Stretch<Interval> {
     /// The kind's refusal for an edge that is no conic;
     /// [`PropsError::OffSurface`] for one off the spheroid, and
     /// [`PropsError::Escalated`] in the band.
-    fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
+    pub(super) fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
         let conic = e.carrier.conic().ok_or_else(unbuilt)?;
         let image = self.image(conic);
         let (nearest, farthest) = self.distance(&image);
@@ -112,7 +112,7 @@ impl Stretch<Interval> {
         let (first, second) = conic.semi_diameters();
         let widest = first.norm_squared().max(second.norm_squared()).sqrt();
         Ok(Section {
-            carried: self.read_as(e, &round, pt(0.0))?,
+            carried: self.read_as(e, &image, &round, pt(0.0))?,
             height: Wave {
                 at: d * n,
                 cos: r * u,
@@ -275,9 +275,8 @@ pub fn spheroid_face_rounds<T: Decide>(
     run.charge_entry(pairs * W_PAIR);
     apart?;
     let sum = sum + image.joins(&region).sum;
-    let slack = by.slack(image.strips);
-    let area =
-        whole_mean(ratio) * region.area - by.radius.get().powi(2) * sense.signed(sum) + slack.area;
+    let slack = image.slack();
+    let area = image.area_less(&region, (whole_mean(ratio), sum), &slack, sense);
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
     let vector_area = loops_vector_area(loops, anchor.lever)?;
     let flux = anchor.from(centre).dot(vector_area) + ratio * region.shape_term + slack.flux;

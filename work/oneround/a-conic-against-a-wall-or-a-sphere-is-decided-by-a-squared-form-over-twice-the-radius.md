@@ -2,11 +2,12 @@
 id: a-conic-against-a-wall-or-a-sphere-is-decided-by-a-squared-form-over-twice-the-radius
 kind: issue
 title: A conic against a plane, a wall or a sphere is decided by a squared form over twice the radius, so a large rim beside a thin parallel wall is refused
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
+branch: oneround/conic-distance-pose
 ---
 
 

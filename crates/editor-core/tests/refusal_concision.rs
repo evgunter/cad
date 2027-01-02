@@ -645,6 +645,12 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "EdgeDirectionUnread",
+            BooleanError::EdgeDirectionUnread {
+                edge: topo::EdgeKey::default(),
+            },
+        ),
+        (
             "Escalated",
             topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Coincidence(

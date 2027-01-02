@@ -72,6 +72,12 @@
 //! so "which feature is this face's" is answered by the name rather
 //! than by whichever node happens to draw the body.
 
+/// A cap's role and its region, read off a document's own recipe: how a
+/// suite spells a cap's name without evaluating.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use editor_core::test_support::{cap_role, swept_region};
+
 // `NamingError` is in this list by the payload rule `crate::document`
 // states: it is what `document::NodeErrorKind::Naming` holds, and the
 // emission layer that raises it is this module's. A consumer able to
@@ -101,11 +107,11 @@ pub use editor_core::{
     EdgeTurn, EdgeTurnSet, EdgeTurnTo, EntityKind, EntityNamed, GeomPred, InterrogateError,
     JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, LoftFacing, LoftRim, MeridianEnd,
     NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PartEnd, PieceRole, PieceRun,
-    PlacedPart, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, RimShare, RimSupport, RolePath,
-    RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf, StepId,
-    SurfaceKindSet, TagPat, TurnUnread, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
-    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
+    PlacedPart, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, RegionRef, RimShare, RimSupport,
+    RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
+    SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf,
+    StepId, SurfaceKindSet, TagPat, TurnUnread, UnionNameShape, WayShape, all_bodies, all_edges,
+    all_faces, all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
     edge_carrier_kind, edge_facing, edge_frame, edge_name, entity_measure, entity_pose,
     entity_pose_beside, face_carrier_kind, face_frame, face_name, faces_share_area, family_entity,
     leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,

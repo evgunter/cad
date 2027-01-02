@@ -272,6 +272,18 @@ pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
     }
 }
 
+/// **What is known of how far a carrier's own end stands from the point that its span
+/// names there**, at every member of a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnEnd {
+    /// Within this many of the band's zeros, by a check that whoever named the point
+    /// holds: one where a body's endpoint certificate says so ([`Span::joined`]), and
+    /// none at a cut of one curve ([`Span::ending_at_cut`]).
+    Within(u8),
+    /// What the numbers say, which over a box is as wide as the box.
+    AsRead,
+}
+
 /// A carrier and a parameter interval on it (module docs).
 #[derive(Clone, Copy)]
 pub struct Span<'a, T: Real> {
@@ -281,6 +293,9 @@ pub struct Span<'a, T: Real> {
     /// The points of the ends at `t0` and `t1`: the carrier's, evaluated
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
+    /// How far the carrier's own end at each may stand from that point
+    /// ([`Span::own_within`]).
+    own: (OwnEnd, OwnEnd),
     ended: bool,
     /// The carrier's greatest speed.
     hi: SupSpeed<T>,
@@ -904,6 +919,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
+            own: (OwnEnd::AsRead, OwnEnd::AsRead),
             ended: true,
             hi: geom::carrier_speed::speed_sup(carrier),
         }
@@ -919,6 +935,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0: T::zero() - self.t1,
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
+            own: (self.own.1, self.own.0),
             ended: self.ended,
             hi: self.hi,
         }
@@ -941,11 +958,13 @@ impl<'a, T: Decide> Span<'a, T> {
     /// own end lies within `band`'s zero of a vertex its endpoint
     /// certificate reads Zero, so two carriers' ends there can lie up to
     /// twice that apart, in the band of each other. The span itself
-    /// reads no topology; the caller holds it.
+    /// reads no topology; the caller holds it, at every member of a box, and
+    /// [`super::apart_past_ends`] says what rests on it.
     ///
-    /// In debug builds, panics where `point` is not within `band` of the
+    /// In debug builds, panics where `point` is not within `band`'s escalation of the
     /// carrier's own `which` end: a caller naming the ends in the wrong
-    /// order, or a point that is no vertex of the edge.
+    /// order, or a point that is no vertex of the edge. It is no check of the premise,
+    /// which is the zero, and of a box it asks nothing.
     #[must_use]
     pub fn joined(self, which: SpanEnd, point: Point3<T>, band: Band) -> Self {
         debug_assert!(
@@ -955,11 +974,45 @@ impl<'a, T: Decide> Span<'a, T> {
                 .is_none_or(|off| off <= band.escalate()),
             "{which:?} end named off its carrier's end"
         );
-        let ends = match which {
-            SpanEnd::Start => (point, self.ends.1),
-            SpanEnd::Stop => (self.ends.0, point),
+        self.named(which, point, OwnEnd::Within(1))
+    }
+
+    /// **The same span with `which` end said to be a cut of its carrier**: a parameter
+    /// that the caller has cut one curve at, where the part on the other side ends too.
+    /// The two parts share that point because it is one point of one curve, so neither's
+    /// own end stands off it, at any member of a box. That the two name one parameter of
+    /// one carrier is the caller's to hold.
+    #[must_use]
+    pub fn ending_at_cut(self, which: SpanEnd) -> Self {
+        let (_, point) = self.end(which);
+        self.named(which, point, OwnEnd::Within(0))
+    }
+
+    /// The same span with `which` end said to be a vertex where it is drawn
+    /// ([`Self::joined`]), for the rows that draw a shared end to stand as they say.
+    #[cfg(test)]
+    pub(super) fn joined_where_drawn(self, which: SpanEnd) -> Self {
+        let (_, point) = self.end(which);
+        self.named(which, point, OwnEnd::Within(1))
+    }
+
+    /// The same span with `which` end's point named `point`, the carrier's own
+    /// end known to stand from it as `own` says.
+    pub(super) fn named(self, which: SpanEnd, point: Point3<T>, own: OwnEnd) -> Self {
+        let (ends, own) = match which {
+            SpanEnd::Start => ((point, self.ends.1), (own, self.own.1)),
+            SpanEnd::Stop => ((self.ends.0, point), (self.own.0, own)),
         };
-        Self { ends, ..self }
+        Self { ends, own, ..self }
+    }
+
+    /// What is known of how far the carrier's own `which` end stands from the point
+    /// the span names there.
+    pub(super) fn own_within(&self, which: SpanEnd) -> OwnEnd {
+        match which {
+            SpanEnd::Start => self.own.0,
+            SpanEnd::Stop => self.own.1,
+        }
     }
 
     /// **The part of the span from its `keep` end to its parameter `at`**:
@@ -971,11 +1024,13 @@ impl<'a, T: Decide> Span<'a, T> {
             SpanEnd::Start => Self {
                 t1: at,
                 ends: (self.ends.0, p),
+                own: (self.own.0, OwnEnd::AsRead),
                 ..*self
             },
             SpanEnd::Stop => Self {
                 t0: at,
                 ends: (p, self.ends.1),
+                own: (OwnEnd::AsRead, self.own.1),
                 ..*self
             },
         }
@@ -1209,6 +1264,20 @@ impl<'a, T: Decide> Span<'a, T> {
         );
         read.map_err(|undecided| undecided.diag)
             .map_err(Escalation::erased)
+    }
+
+    /// **Whether the span is a whole turn of its closed carrier, its two
+    /// ends one point** ([`Self::whole_turn`], on the record): `false` on an
+    /// open carrier and for an endless span.
+    ///
+    /// # Errors
+    ///
+    /// The turn rule's undecided reading.
+    pub fn is_whole_turn(&self, band: Band) -> Result<bool, Indeterminate> {
+        match self.carrier.period() {
+            Some(period) if self.ended => self.whole_turn(period, band),
+            _ => Ok(false),
+        }
     }
 
     /// **The run a search for a place on this span is held to**, `None` where

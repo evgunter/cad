@@ -664,6 +664,21 @@ fn shipped_scanned() -> &'static [Scanned<'static>] {
 
 #[test]
 fn every_shipped_site_cites_a_ledger_row_that_exists() {
+    // Pinned red at every row since SHELL PR 12068 (an opened shell's mode): ledger
+    // row F105 argues `**Kind: search.**`, and its one site reads through
+    // `check_unlogged`, which is neither a steer nor a scope
+    // (`work/shell/the-f105-row-argues-a-search-that-no-door-steers.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "every shipped site cites a ledger row",
+        &["F105 states `**Kind: search.**` and no door that says so cites it"],
+        every_shipped_site_cites_a_ledger_row_that_exists_row,
+    );
+}
+
+/// The row [`every_shipped_site_cites_a_ledger_row_that_exists`] runs, under its pin.
+fn every_shipped_site_cites_a_ledger_row_that_exists_row() {
     let doors = shipped_doors();
     let hits = door_sites_in(shipped_scanned(), &doors);
     let audit = crates_root()

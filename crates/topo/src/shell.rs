@@ -1287,7 +1287,8 @@ impl<T: Real> AsShelled<'_, T> {
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
-                 across it. Recourse: {THINNER_WALL}"
+                 across it. Recourse: {THINNER_WALL}{}",
+                face.or_turn()
             ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::Seam,
@@ -2300,8 +2301,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            ),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
@@ -2309,7 +2309,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            .map(|joins| {
+                crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+                    joins,
+                    crate::MovedCells::default(),
+                )
+            }),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,
@@ -2346,8 +2351,14 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         crate::finish::Fed::Read(never) => match never {},
     })?;
 
+    // The move may have parted a round wall anew ([`crate::MovedCells`]), so
+    // the cavity's faces are walked out of the cavity and not taken from the
+    // operand's partition: that names faces that are gone, and none of the
+    // new ones.
+    let mut scope = crate::offset_together::Scope::whole(&cavity);
+
     // ---- Decide: no two moved walls meeting at an angle cross. ----
-    moved_walls_cross(&cavity, &partition, thickness, band)?;
+    moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
     cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
@@ -5137,7 +5148,7 @@ fn no_flat_end<T: crate::props::AtRestPolicy>(
                 None::<geom_core::NoLane>,
                 (moved, surface(face)),
                 (old, span),
-                &region,
+                (&region).into(),
                 extent,
                 band,
             ),
@@ -5998,16 +6009,15 @@ fn walls_overlap<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
-    // The point of `L` nearest `a`'s box centre, so every side
-    // and position below is a short difference.
     let d = UnitVec3::along(cross);
-    let k = a.normal.dot(b.normal);
+    // The point of `L` nearest `a`'s box centre, so every side and
+    // position below is a short difference.
     let q = a.lo.mid(a.hi);
-    let r_a = a.normal.dot(a.origin - q);
-    let r_b = b.normal.dot(b.origin - q);
-    let det = cross.norm_squared();
-    let p0 = q + a.normal * ((r_a - k * r_b) / det) + b.normal * ((r_b - k * r_a) / det);
-    let line = geom::Line { origin: p0, dir: d };
+    let off = |w: &MovedWall<T>| w.normal.get().dot(w.origin - q);
+    let line = geom::Line {
+        origin: q + UnitVec3::meet([a.normal, b.normal, d], [off(a), off(b), T::zero()]),
+        dir: d,
+    };
     let on_a = a.cut(line, &b.vertices, band)?;
     let on_b = b.cut(line, &a.vertices, band)?;
     let along = |p: geom_core::Point3<T>| line.height(p);
@@ -6088,7 +6098,7 @@ pub(crate) struct MovedWall<T: Real> {
     pub(crate) face: FaceKey,
     pub(crate) solid: SolidKey,
     origin: geom_core::Point3<T>,
-    normal: geom_core::Vec3<T>,
+    normal: UnitVec3<T>,
     /// Every boundary edge as its two ends and its carrier: a line, a
     /// conic cut at its roots, or any other arc, cut on its own carrier.
     edges: Vec<BoundaryEdge<T>>,
@@ -6195,11 +6205,11 @@ impl<T: Decide> ArcPiece<T> {
     }
 
     /// **How far off `line` this piece is sure to be at its far end**, from a
-    /// corner at its start or at its end that is on `line` to the band, `m`
-    /// being the unit direction off `line` in the face's plane. Where it is
-    /// positive the piece meets `line` beside that corner and nowhere else:
-    /// [`geom_brep::curve_pair::least_run`] from the corner, less what the
-    /// corner itself is off.
+    /// corner at its start or at its end, however far that stands beside
+    /// `line`, `m` being the unit direction off `line` in the face's plane.
+    /// Where it is positive the piece meets `line` beside that corner and
+    /// nowhere else: [`geom_brep::curve_pair::least_run`] from the corner,
+    /// less what the corner itself is off.
     fn sure_height(&self, line: geom::Line<T>, m: geom_core::Vec3<T>, at_start: bool) -> T {
         let (t0, t1) = self.window;
         let corner = if at_start { t0 } else { t1 };
@@ -6234,7 +6244,9 @@ struct Stand {
     /// The side it counts with, a point on the line with the side its reading
     /// gives Zero.
     up: bool,
-    /// It is a corner of both walls, and on the line.
+    /// It is a corner of both walls, and so on the line as the two planes
+    /// hold it: within the band of each, and beside the line by up to that
+    /// over their sine.
     joint: bool,
 }
 
@@ -6261,20 +6273,23 @@ impl<T: Decide> MovedWall<T> {
     /// holds the true one, and is wider by a few bands, or, past the budget,
     /// by the balls that are left, which costs refusals and never a miss.
     ///
-    /// **A corner of both walls on `L` is one place, its own height**, for
+    /// **A corner of both walls is on `L`, and is not read.** It is on both
+    /// planes, which it stands off by up to the band, and so beside `L` by
+    /// that over the planes' sine. It is one place, its own height, for
     /// every edge there (a conic's is its own point there, which the weld
     /// holds to the vertex). Its two edges settle it together: where they
     /// leave to opposite sides one of them crosses, and where they leave to
     /// one side `L` touches the face, or runs on through a face whose corner
-    /// dips to it. An arc that leaves at an angle `θ` stays within `ε` of `L`
-    /// for `ε·cot θ`, past any width that a joint is given. So it is asked
-    /// whether it meets `L` again ([`ArcPiece::sure_height`]), and a piece that
-    /// does not adds no ball.
+    /// dips to it. An arc that leaves at an angle `θ` to `L` keeps the corner's
+    /// own stand-off from `L`, `d`, for `d·cot θ`, past any width that a joint is
+    /// given. So it is asked whether it meets `L` again
+    /// ([`ArcPiece::sure_height`]), and a piece that does not adds no ball.
     ///
     /// What that may count wrong is the stretch between the corner's place and
-    /// the arc's true root. The arc is within `ε` of `L` all along it, so
-    /// moving the edge by the `ε` that its corner is known to makes the reading
-    /// exact: the walls overlap there no deeper than `ε`, beside their joint.
+    /// the arc's true root, and the walls overlap there no deeper than `ε`,
+    /// however long it is. The arc lies in its own wall. It stands off the
+    /// other wall's plane by at most `ε` at the corner, which is on both planes
+    /// to that, and by less all along the stretch, to nothing at the root.
     /// At a corner of one wall alone the same overlap is a touch where nothing
     /// joins the walls, and it stays in the set.
     ///
@@ -6306,7 +6321,7 @@ impl<T: Decide> MovedWall<T> {
             Sign::Zero => zero_up,
             Sign::Negative => false,
         };
-        let m = self.normal.cross(line.dir.get());
+        let m = self.normal.cross(line.dir);
         let mut sides: Vec<(VertexKey, Stand)> = Vec::new();
         // A vertex is decided once, so every edge meeting it reads the
         // same side, and an undecided vertex escalates. A point inside an
@@ -6317,6 +6332,12 @@ impl<T: Decide> MovedWall<T> {
         let mut side_of = |(v, p): (Option<VertexKey>, geom_core::Point3<T>)| {
             if let Some(&(_, s)) = sides.iter().find(|(w, _)| Some(*w) == v) {
                 return Ok(s);
+            }
+            if v.is_some_and(|v| other.contains(&v)) {
+                return Ok(Stand {
+                    up: up(Sign::Zero),
+                    joint: true,
+                });
             }
             let read = decide(
                 ShellRead::MovedWallSide,
@@ -6332,7 +6353,7 @@ impl<T: Decide> MovedWall<T> {
             let sign = read.map_err(geom_core::decision::Escalation::erased)?;
             let s = Stand {
                 up: up(sign),
-                joint: sign == Sign::Zero && other.contains(&v),
+                joint: false,
             };
             sides.push((v, s));
             Ok::<Stand, Indeterminate>(s)
@@ -6542,8 +6563,7 @@ pub(crate) fn moved_walls<T: Decide>(
         let geom::Surface::Plane { frame, .. } = view.expect_described() else {
             continue;
         };
-        let (origin, normal) = (frame.origin(), frame.axis());
-        let (origin, normal) = (origin, normal);
+        let (origin, normal) = (frame.origin(), frame.axis_unit());
         let mut edges = Vec::new();
         let mut vertices = Vec::new();
         let mut points = Vec::new();
@@ -6643,8 +6663,7 @@ pub(crate) fn moved_walls<T: Decide>(
             face,
             solid: partition.solid_of(face).unwrap_or_else(|| {
                 unreachable!(
-                    "{face:?} is in no solid's walk: the body is a clone of the operand, so \
-                     the operand's partition walks every face of it"
+                    "{face:?} is in no solid's walk: the partition walks every face of the body"
                 )
             }),
             origin,
@@ -7056,7 +7075,7 @@ mod tests {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),
                 origin: c,
-                normal: z,
+                normal: geom::stated_direction(z),
                 edges: vec![BoundaryEdge {
                     edge: EdgeKey::default(),
                     start: east,
@@ -7128,7 +7147,7 @@ mod tests {
             face: FaceKey::default(),
             solid: SolidKey::default(),
             origin: o,
-            normal: z,
+            normal: geom::stated_direction(z),
             edges,
             vertices: Vec::new(),
             lo: o,
@@ -7379,7 +7398,7 @@ mod tests {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),
                 origin: Point3::new(0.0, 0.0, 0.0),
-                normal,
+                normal: geom::stated_direction(normal),
                 edges,
                 vertices: ring.iter().map(|r| r.0).collect(),
                 lo: fold(f64::min),
@@ -7394,6 +7413,60 @@ mod tests {
                 Point3::new(x, 0.0, z)
             }),
         )
+    }
+
+    /// **Two walls that share an edge do not cross at it, however their corners
+    /// there stand off them**: the second plane is stored 0.45ε above one corner
+    /// and as much below the other, so it meets the first in a line that passes
+    /// each corner at that over the planes' sine, in the band at a tenth and
+    /// metres off just past parallel. Red where a shared corner is read against
+    /// that line.
+    #[test]
+    fn two_walls_do_not_cross_at_an_edge_whose_corners_stand_off_them() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        // A body holds its corners on their planes to the band's own zero.
+        let eps = band.zero();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let ekey = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        for bend in [40.0 * eps, 0.05, 0.1, 0.2, 0.4] {
+            for off in [0.45 * eps, -0.45 * eps] {
+                // Each wall runs one metre from the ridge, on the x axis' own
+                // side, and one metre up.
+                let wall = |x: f64, n: Vec3<f64>, far: [u64; 2]| {
+                    let y = if x > 0.0 { x * bend } else { 0.0 };
+                    let ring = [
+                        (key(0), Point3::new(0.0, 0.0, 0.0), ekey(0)),
+                        (key(1), Point3::new(0.0, 0.0, 1.0), ekey(far[0])),
+                        (key(far[0]), Point3::new(x, y, 1.0), ekey(far[1])),
+                        (key(far[1]), Point3::new(x, y, 0.0), ekey(far[1] + 10)),
+                    ];
+                    MovedWall {
+                        face: FaceKey::default(),
+                        solid: SolidKey::default(),
+                        origin: Point3::new(0.0, 0.0, 0.5),
+                        normal: UnitVec3::along(n),
+                        edges: (0..4)
+                            .map(|i| BoundaryEdge {
+                                edge: ring[i].2,
+                                start: (ring[i].0, ring[i].1),
+                                end: (ring[(i + 1) % 4].0, ring[(i + 1) % 4].1),
+                                curve: EdgeArc::Line,
+                            })
+                            .collect(),
+                        vertices: ring.iter().map(|r| r.0).collect(),
+                        lo: Point3::new(x.min(0.0), 0.0, 0.0),
+                        hi: Point3::new(x.max(0.0), y, 1.0),
+                    }
+                };
+                let a = wall(-1.0, Vec3::unit_y(), [2, 3]);
+                let b = wall(1.0, Vec3::new(-bend, 1.0, 2.0 * off), [4, 5]);
+                for (first, second) in [(&a, &b), (&b, &a)] {
+                    let got = walls_cross(first, second, band);
+                    assert!(matches!(got, Ok(None)), "bend {bend:e}, {off:e}: {got:?}");
+                }
+            }
+        }
     }
 
     /// **An adjacent pair is read less its common edge.** Two walls
@@ -7569,7 +7642,7 @@ mod tests {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),
                 origin: Point3::new(0.0, 0.0, 0.0),
-                normal,
+                normal: geom::stated_direction(normal),
                 edges,
                 vertices: ring.iter().map(|c| vertex(c.0)).collect(),
                 lo: Point3::new(-2.0, -2.0, -2.0),
@@ -7591,7 +7664,8 @@ mod tests {
     const SHALLOW: f64 = 1e-3;
 
     /// **A corner of both walls on the line counts once, by its two edges
-    /// together, and stands at one place.** The corner is half the coincidence band off the
+    /// together, and stands at one place.** The walls share the first corner
+    /// of the ring and no other. It is half the coincidence band off the
     /// line, on either side, and one or both of its edges are shallow, as an
     /// arc or straight.
     ///
@@ -7613,8 +7687,8 @@ mod tests {
             dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
         };
         let cut = |ring: &[Corner]| {
-            let (wall, other) = corner_walls(ring, ring);
-            wall.cut(line, &other.vertices, band).unwrap()
+            let (wall, _) = corner_walls(ring, ring);
+            wall.cut(line, &wall.vertices[..1], band).unwrap()
         };
         for off in [0.5 * band.zero(), 0.0, -0.5 * band.zero()] {
             for arc in [true, false] {
@@ -7935,7 +8009,7 @@ mod tests {
             face: FaceKey::default(),
             solid: SolidKey::default(),
             origin: a.1,
-            normal,
+            normal: geom::stated_direction(normal),
             edges: vec![
                 BoundaryEdge {
                     edge: EdgeKey::default(),
@@ -8215,7 +8289,7 @@ mod tests {
             face: FaceKey::default(),
             solid: SolidKey::default(),
             origin: corners[0],
-            normal: Vec3::new(1.0, 0.0, 0.0),
+            normal: UnitVec3::exact_x(),
             edges: (0..4)
                 .map(|i| BoundaryEdge {
                     edge: EdgeKey::default(),

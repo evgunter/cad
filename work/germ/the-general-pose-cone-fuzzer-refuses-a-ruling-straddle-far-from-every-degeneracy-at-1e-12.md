@@ -61,3 +61,12 @@ The pose, with `CAD_FUZZ_EFFORT=1`: apex (−19.4027, 25.0716, −24.5584), axis
 (−0.21352, −0.28377, 0.93482), α 0.070535, scale 32.33; the other apex
 (−25.9705, 7.6377, 13.2892), axis (0.59846, −0.76726, 0.23055), α 0.073080.
 It stands 1.609 m off every degeneracy, 1.41 of the must-answer floor.
+
+## 2026-12-29 — another seed at 1.37e-12, out of cells (SECTARMS, the run on two nets)
+
+`CAD_FUZZ_SEED=0xfdec14eb00c08b78 CAD_FUZZ_EFFORT=1` at
+`CAD_TOLERANCE_EPS=1.37e-12` fails with one mismatch on a "cone near an apex"
+pose: apexes about `(-11.86, 6.78, 24.28)` and `(-2.74, 14.86, 14.04)`, slopes
+0.178 and 0.206, scale 33.8, margin −2.774, `4.403e-2` m off every degeneracy
+(1.0 of the must-answer floor), refused out of `ruling_cells`. It is the same
+with that branch's reading turned off.

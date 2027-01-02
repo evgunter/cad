@@ -646,6 +646,136 @@ fn thin_lune(s: Sph, delta: f64) -> (Island, Point3<f64>) {
     (island, q)
 }
 
+/// **Where the middle and 0.30 of a closing chord are both silent, 0.63 tells.**
+/// The rim of a round hole, one vertex `v` on a sphere marked with one more
+/// point, the face's outer loop: that point stands where the two great circles
+/// that touch the rim at its middle and at 0.30 cross, so its paths to both run
+/// along the rim there. Either way round.
+///
+/// *Breaks if* the closing chord is aimed at off its middle at 0.30 alone.
+#[test]
+fn a_rim_silent_at_its_middle_and_at_thirty_winds_by_sixty_three() {
+    let s = Sph {
+        f: frames()[0],
+        r: 1.0,
+    };
+    let rho: f64 = 0.19;
+    // The rim turns from 0.30 to its middle through a fifth of a turn: the point
+    // that sees both along the rim stands on the bearing between them.
+    let off = (rho.tan() / (0.2 * PI).cos()).atan();
+    for (turn, want) in [(1.0, Sign::Positive), (-1.0, Sign::Negative)] {
+        let sense = geom_brep::FaceSense::ALONG;
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(s.polar(off, turn * 0.8 * PI), sense).unwrap();
+        let surface = FaceSurface::New {
+            surface: s.surface(),
+            sense,
+        };
+        let key = body.set_face_surface(seed.face, surface).unwrap();
+        let v = s.polar(rho, 0.0);
+        let bridge = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                v,
+                EdgeCurveSpec::line_between(s.polar(off, turn * 0.8 * PI), v),
+                tol(),
+            )
+            .unwrap();
+        let ring = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
+        let strut = body
+            .mev_null(
+                MevSite::Lone { r#loop: ring },
+                crate::null::NewVertexSide::Above,
+            )
+            .unwrap();
+        let run = (strut.he_plus, strut.he_minus);
+        let n = s.f.x * turn;
+        let center = s.f.o + s.f.x * rho.cos();
+        let rim = Arc3 {
+            carrier: geom::Curve3::circle(center, n, geom_core::Size::fixture(rho.sin()), s.f.y),
+            end: 2.0 * PI,
+            plane: (center, n),
+        };
+        let closing = spec(&mut body, key, &rim);
+        let island = IslandReading::new(&body, seed.face, run, Some(&closing), band())
+            .unwrap()
+            .unwrap();
+        let place = |share| {
+            let aimed = ((&body, seed.face), (run, Some(&closing)));
+            let island = island.aimed_beside(aimed.0, aimed.1, share, band());
+            island.unwrap().unwrap().winding(&body, seed.face, band())
+        };
+        let middle = island.winding(&body, seed.face, band());
+        assert!(
+            matches!((&middle, &place(30)), (Ok(Ok(None)), Ok(Ok(None)))),
+            "turned {turn}: the middle {middle:?}, 0.30 {:?}",
+            place(30)
+        );
+        assert!(
+            matches!(place(63), Ok(Ok(Some(sign))) if sign == want),
+            "turned {turn}: 0.63 {:?}",
+            place(63)
+        );
+        let got = path_island_winding(&body, seed.face, run, Some(&closing), band());
+        assert!(
+            matches!(got, Ok(Ok(sign)) if sign == want),
+            "turned {turn}: {got:?}"
+        );
+    }
+}
+
+/// **A closing chord that crosses the run it closes refuses**, whichever side
+/// its first telling place is on. The run goes from `a` over the chord to its
+/// middle, and under it to `b`, so the two halves of the chord bound lobes
+/// that wind the two ways.
+///
+/// *Breaks if* the first place off the middle that tells is taken without the
+/// other.
+#[test]
+fn a_chord_that_crosses_its_run_reads_two_sides_and_refuses() {
+    let s = Sph {
+        f: frames()[0],
+        r: 1.0,
+    };
+    let sense = geom_brep::FaceSense::ALONG;
+    let [a, b] = [PI, 0.0].map(|bearing| s.polar(0.4, bearing));
+    let middle = s.polar(0.0, 0.0);
+    let (mut body, face, key) = sheet(s, sense);
+    let ring = empty_ring(&mut body, face, a);
+    let over = arc3(s, a, s.polar(0.25, 0.75 * PI), middle);
+    let under = arc3(s, middle, s.polar(0.25, -0.25 * PI), b);
+    let e = spec(&mut body, key, &over);
+    let first = body
+        .mev(MevSite::Lone { r#loop: ring }, middle, e, tol())
+        .unwrap();
+    let e = spec(&mut body, key, &under);
+    let site = MevSite::Fan {
+        he1: first.he_minus,
+        he2: first.he_minus,
+    };
+    let second = body.mev(site, b, e, tol()).unwrap();
+    let run = (first.he_plus, second.he_plus);
+    let closing = spec(&mut body, key, &arc3(s, b, middle, a));
+    let island = IslandReading::new(&body, face, run, Some(&closing), band())
+        .unwrap()
+        .unwrap();
+    let told = OFF_THE_MIDDLE.map(|share| {
+        let island = island.aimed_beside((&body, face), (run, Some(&closing)), share, band());
+        island.unwrap().unwrap().winding(&body, face, band())
+    });
+    assert!(
+        matches!(told, [Ok(Ok(Some(p))), Ok(Ok(Some(q)))] if p != q),
+        "the two lobes: {told:?}"
+    );
+    let got = island.beside_the_middle((&body, face), (run, Some(&closing)), band());
+    assert!(
+        matches!(got, Err(JoinError::SectionInvariant { .. })),
+        "{got:?}"
+    );
+}
+
 /// The offsets a thin lune is made, from the band's zero threshold to ten
 /// times its escalation threshold, geometrically.
 fn thin_offsets() -> impl Iterator<Item = f64> {
@@ -656,8 +786,8 @@ fn thin_offsets() -> impl Iterator<Item = f64> {
 
 /// **Where no path decides a winding, it escalates carrying the first
 /// path's reading.** A lune so thin that its run passes within the band
-/// of the closing arc's midpoint, where every path arrives: every path
-/// reads in the band. The winding escalates, and its diagnostic is the
+/// of the closing arc's midpoint, where every path arrives, and as near at
+/// the places off the middle: every path reads in the band, at all three. The winding escalates, and its diagnostic is the
 /// first escalated path's in the order the paths are asked — not a
 /// later one's — at some thickness where the paths' readings differ.
 #[test]

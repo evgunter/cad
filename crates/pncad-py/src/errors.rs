@@ -124,11 +124,15 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
         VarKind::Profile => "profile",
         VarKind::Path => "path",
         VarKind::Space => "space",
+        VarKind::Text => "text",
+        VarKind::Font => "font",
         VarKind::Face => "face",
         VarKind::Edge => "edge",
         VarKind::Vertex => "vertex",
         VarKind::Faces => "faces",
         VarKind::Edges => "edges",
+        VarKind::ThreadTable => "thread_table",
+        VarKind::ThreadSize => "thread_size",
     }
 }
 
@@ -136,7 +140,8 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
 /// ([`var_kind_tag`]), `placeable` (a body or a list of bodies),
 /// `measured` (what a measure's reference reads: a body, a face, an
 /// edge or a vertex), `cleared` (what a clearance assertion's seat
-/// reads: a body or a face), `number` (what a value claim's bound
+/// reads: a body or a face), `leaning` (what a least draft's claim is
+/// of: a body or a selection of faces), `number` (what a value claim's bound
 /// reads, at its value's dimension), or the word of what a pose definition's
 /// read admits ([`pose_admits_tag`]).
 pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
@@ -146,6 +151,7 @@ pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
         K::Placeable => "placeable",
         K::Measured(_) => "measured",
         K::Cleared => "cleared",
+        K::Leaning => "leaning",
         K::Number => "number",
         K::Pose(admits) => pose_admits_tag(admits),
     }
@@ -183,7 +189,7 @@ pub const fn pose_admits_tag(admits: pncad::document::pose::PoseAdmits) -> &'sta
 /// moving this map in means weakening the one claim that makes the
 /// reader exact, for four words. Capitalised Python-visible
 /// vocabulary is not rare and this is not the only list of it:
-/// [`ErrorClass::class_name`] mints 34 exception-class names below,
+/// [`ErrorClass::class_name`] mints the exception-class names below,
 /// `py::value::Verdict`'s `status` answers `Holds`/`Violated`/
 /// `Unevaluated`/`Refused`, and every fieldless `#[pyclass]` enum under
 /// `src/py/` carries capitalised member names. What is true of this
@@ -558,6 +564,10 @@ pub enum ErrorClass {
     /// is `StepHandleError`, after the Rust type
     /// [`StepHandleRefusal`](pncad::document::StepHandleRefusal).
     StepHandle,
+    /// The environment holds a tolerance the kernel refuses, so the
+    /// process has no ε to decide anything at. The Python class is
+    /// `ToleranceError`.
+    Tolerance,
 }
 
 /// **Five doors, four classes.** The document layer's `DimensionError`
@@ -625,6 +635,7 @@ impl ErrorClass {
             Self::Mc => "McRefusal",
             Self::Range => "RangeRefusal",
             Self::StepHandle => "StepHandleError",
+            Self::Tolerance => "ToleranceError",
         }
     }
 }
@@ -843,6 +854,9 @@ pub enum BoundaryEdit<'a> {
     /// `Label::new`, so the binding answers with
     /// that constructor's refusal at the call that offered the text.
     Label(&'a pncad::document::LabelFault),
+    /// Rows that are no table of threads, or a text that is no thread's
+    /// name, refused by the constructor at the call that offered them.
+    Threads(&'a pncad::document::ThreadTableFault),
 }
 
 /// Which `#[non_exhaustive]` kernel enum at the SELECTION boundary has

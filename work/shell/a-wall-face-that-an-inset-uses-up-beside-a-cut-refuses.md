@@ -27,7 +27,14 @@ the wall is 1 mm:
   5.3 mm: both rulings leave the branch's loop, and the two faces between them,
   one at each end of the branch, are one;
 - two holes that overlap along the run, a seam at their waist: a strip
-  1.2 mm wide between them is used up.
+  1.2 mm wide between them is used up;
+- a shaft that tapers from radius 12 mm to 9 over 60, turned in one piece, with a
+  keyway of half width 3 and floor 6.5 mm from 12 mm past its middle out of the wide
+  end, its one seam at 22° to 26° from the keyway's middle: the seam crosses the moved
+  keyway's side and would cut a corner of the wall off as a face of its own. It
+  refuses `MovedEdgesMeet`
+  (`shell_keyed_shaft::a_seam_that_cuts_a_corner_off_a_tapered_wall_refuses`). That
+  the wall is in two there is read off the geometry and not traced.
 
 A review drew rods at random so that the inset changes what a seam meets, and
 shelled each closed, opened and read back from STEP. The more arcs the outline
@@ -48,3 +55,7 @@ turns when this is built.
 A cavity whose wall has other faces needs `ShellNaming::inner` to say which
 face has no twin, which has two, or which two share one: `crates/topo/src/moved_cells.rs`
 says that for edges and vertices alone.
+
+`work/shell/a-shallow-mouth-beside-another-on-a-tight-ring-refuses-where-its-shell-exists.md`
+wants the same of the offset with no cut near: there the inset joins two loops of a
+crossing and parts them otherwise, so a wall has new edges.

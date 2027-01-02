@@ -2,8 +2,9 @@
 id: a-thread-cut-square-takes-ten-times-as-long-since-the-spline-wall-question
 kind: issue
 title: a thread cut square takes ten times as long since the question that parts spline walls
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-30
 priority: P2
 cost: E
 refs: [12270]
@@ -30,3 +31,10 @@ and the row is in the slow set of `.config/nextest.toml`.
 PR 12321 (BORDERS, 2026-12-29) put the row on the slow list, since it had
 every PR's fast set red. The cost isn't shown to be owed: take the entry
 out again with the cure. Until then nothing goes red for it.
+
+## Closed
+
+The question read each part's cone along the line off the exact pieces. It is
+now metered off the part's control net and narrowed only where the net leaves
+it open, and the row takes 0.43 s alone. Its entry in `.config/nextest.toml` is
+out.

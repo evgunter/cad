@@ -999,7 +999,8 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         PathNoCornerReason::TurnWithinTolerance {
             turn:
                 LeveredTurn {
-                    lever_of: TurnLever::ShorterLeg | TurnLever::AnchorSeparation,
+                    lever_of:
+                        TurnLever::ShorterLeg | TurnLever::AnchorSeparation | TurnLever::FilletRadius,
                     ..
                 },
             ..
@@ -1536,20 +1537,21 @@ fn a_revolve_result_is_matchable_through_the_prelude() {
 fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
     match kind {
         RevolvedKind::Partial {
-            start_cap,
-            end_cap,
+            caps,
             start_meridians,
             end_meridians,
             ..
         } => {
-            named::<FaceKey>(*start_cap);
-            named::<FaceKey>(*end_cap);
+            for cap in caps {
+                named::<FaceKey>(cap.start);
+                named::<FaceKey>(cap.end);
+            }
             named::<&Vec<Vec<Option<EdgeKey>>>>(start_meridians);
             named::<&Vec<Vec<Option<EdgeKey>>>>(end_meridians);
             "partial"
         }
         RevolvedKind::Full { wire, meridians } => {
-            named::<bool>(*wire);
+            named::<&Vec<bool>>(wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
             "full"
         }
@@ -3387,7 +3389,13 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     let (doc, copy) = place(doc, body);
     let doc = product_is(doc, &[copy]);
     let text = pncad::document::save(&doc, Tol::witness()).expect("the document saves");
-    (doc, text, PartBody { body })
+    let region = pncad::select::swept_region(
+        &doc,
+        body,
+        pncad::select::CapEnd::End,
+        pncad::tolerance::witness(),
+    );
+    (doc, text, PartBody { body, region })
 }
 
 /// `name`, a part's, as `instance`'s copy names it: under its mark.
@@ -3399,21 +3407,23 @@ fn marked(
 }
 
 /// A part's one body, whose one world copy is its product.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct PartBody {
     /// The extrude that is the body — the node a part-local name of
     /// its faces is minted by.
     body: pncad::document::RecipeNodeId,
+    /// The one region it extrudes, which its caps are named over.
+    region: pncad::select::RegionRef,
 }
 
 impl PartBody {
     /// The body's `cap` face, part-local — and the part's product's
     /// too: a copy carries its source's names as they are.
-    fn cap(self, cap: pncad::select::CapEnd) -> pncad::prelude::StableName {
+    fn cap(&self, cap: pncad::select::CapEnd) -> pncad::prelude::StableName {
         pncad::prelude::StableName {
             kind: pncad::select::EntityKind::Face,
             node: self.body,
-            path: vec![pncad::select::RoleSeg::Cap(cap)],
+            path: vec![pncad::select::RoleSeg::Cap(cap, self.region.clone())],
         }
     }
 }
@@ -4894,6 +4904,20 @@ impl pncad::workspace::Backend for Recording {
         self.record(format!("version {pin}"));
         self.inner.write_version(area, pin, bytes)
     }
+    fn file(
+        &self,
+        name: pncad::document::FileHash,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.inner.file(name)
+    }
+    fn write_file(
+        &self,
+        name: pncad::document::FileHash,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.record(format!("file {name}"));
+        self.inner.write_file(name, bytes)
+    }
     fn marked(
         &self,
         id: pncad::document::DocumentId,
@@ -5183,6 +5207,19 @@ impl pncad::workspace::Backend for Slow {
     ) -> Result<(), pncad::workspace::WorkspaceError> {
         self.0.write_version(area, pin, bytes)
     }
+    fn file(
+        &self,
+        name: pncad::document::FileHash,
+    ) -> Result<Option<Vec<u8>>, pncad::workspace::WorkspaceError> {
+        self.0.file(name)
+    }
+    fn write_file(
+        &self,
+        name: pncad::document::FileHash,
+        bytes: &[u8],
+    ) -> Result<(), pncad::workspace::WorkspaceError> {
+        self.0.write_file(name, bytes)
+    }
     fn marked(
         &self,
         id: pncad::document::DocumentId,
@@ -5374,6 +5411,15 @@ fn the_two_backends_keep_one_contract() {
         );
         assert!(store.holds_any().expect("reads"), "{label}");
 
+        let file = pncad::document::FileHash::of_bytes(b"a font");
+        assert_eq!(store.file(file).expect("reads"), None, "{label}");
+        store.write_file(file, b"a font").expect("writes");
+        assert_eq!(
+            store.file(file).expect("reads"),
+            Some(b"a font".to_vec()),
+            "{label}"
+        );
+
         assert!(!store.marked(id, pin).expect("reads"), "{label}");
         store.mark(id, pin).expect("marks");
         assert!(store.marked(id, pin).expect("reads"), "{label}");
@@ -5462,6 +5508,166 @@ fn the_two_backends_keep_one_contract() {
             .is_err(),
         "a directory refuses to read as a version"
     );
+}
+
+// ---- The files that a version names ----
+
+/// `doc` with the font of `bytes`, which no reader reads, as the variable
+/// `face`.
+fn ws_with_font(doc: &pncad::document::ProfileDoc, bytes: &[u8]) -> pncad::document::ProfileDoc {
+    use pncad::document::{DocEdit, File, Font, ReaderId, VarDecl, VarName, apply};
+    let edit = DocEdit::DeclareVar {
+        name: VarName::from_static("face"),
+        def: VarDecl::Font(Font {
+            reader: ReaderId([7; 32]),
+            file: File::new(bytes),
+        }),
+    };
+    apply(doc, &edit, Tol::witness()).expect("applies").doc
+}
+
+/// **A version is held with its files**: they are written before it, once
+/// for all the versions that name one, and it resolves whole after its
+/// head has moved on, from the folder and from another that took it.
+#[test]
+fn a_stored_version_keeps_the_font_that_it_names() {
+    use pncad::document::{DocRef, FileHash, content_pin};
+    use pncad::workspace::{
+        Area, Backend, Missing, Replaces, Workspace, WorkspaceError, version_of,
+    };
+    let tol = Tol::witness();
+    let rec = Recording::new();
+    let mut ws = Workspace::over(rec.clone()).expect("the store reads");
+    let old = ws_with_font(&ws_part_at("ws-font", 1.0), b"one font");
+    let new = ws_with_font(&ws_part_at("ws-font", 2.0), b"one font");
+    let name = FileHash::of_bytes(b"one font");
+    let pin = content_pin(&old, tol).expect("pins");
+
+    ws.create(&old, &[], Missing::Refuse, tol).expect("creates");
+    let wrote = rec.take();
+    let at = |event: &str| wrote.iter().position(|wrote| wrote == event);
+    let file = at(&format!("file {name}")).expect("the file is written");
+    assert!(file < at(&format!("version {pin}")).expect("the version is written"));
+    ws.resave(&new, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("saves");
+    let wrote = rec.take();
+    assert!(
+        wrote.iter().all(|event| !event.starts_with("file ")),
+        "a file that the store holds is not written again: {wrote:?}"
+    );
+
+    let doc_ref = DocRef { id: old.id(), pin };
+    assert_eq!(ws.resolve(&doc_ref, tol).expect("resolves"), old);
+    let bytes = |doc| {
+        let version = version_of(doc, tol).expect("pins");
+        version.files()[&name].bytes().to_vec()
+    };
+    assert_eq!(
+        bytes(&ws.resolve(&doc_ref, tol).expect("resolves")),
+        b"one font"
+    );
+
+    // The file gone bad: the version refuses and names it, and a save of
+    // that version writes the file again.
+    rec.write_file(name, b"other bytes").expect("writes");
+    match ws.resolve(&doc_ref, tol) {
+        Err(WorkspaceError::Load { path, error }) => {
+            assert_eq!(path, Area::Versions.path(rec.root(), pin));
+            assert_eq!(
+                *error,
+                pncad::document::PersistError::FileMissing { file: name }
+            );
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    ws.resave(&old, Replaces::Overwrite, &[], Missing::Refuse, tol)
+        .expect("saves");
+    assert_eq!(rec.file(name).expect("reads"), Some(b"one font".to_vec()));
+    assert_eq!(ws.resolve(&doc_ref, tol).expect("resolves"), old);
+}
+
+/// **A part put in its assembly's place keeps its words and its font**,
+/// the font byte for byte.
+#[test]
+fn an_inlined_part_keeps_its_text_and_its_font() {
+    use pncad::document::{DocEdit, FileHash, VarDecl, VarName, apply, inline};
+    use pncad::workspace::{Missing, Workspace};
+    let tol = Tol::witness();
+    let part = ws_with_font(&ws_part_at("ws-lettered", 1.0), b"one font");
+    let edit = DocEdit::DeclareVar {
+        name: VarName::from_static("word"),
+        def: VarDecl::text("R2"),
+    };
+    let part = apply(&part, &edit, tol).expect("applies").doc;
+    let mut ws = Workspace::in_memory();
+    ws.create(&part, &[], Missing::Refuse, tol)
+        .expect("creates");
+    let (assembly, ids) = asm2a_assembly("ws-lettered-in", ws_ref(&part), 1);
+    let parts: std::sync::Arc<dyn pncad::document::PartResolver> = std::sync::Arc::new(ws);
+    let inlined = inline(&assembly, ids[0], &parts, tol).expect("inlines").doc;
+    let words: Vec<_> = (inlined.vars().values())
+        .filter_map(|var| var.def().text())
+        .map(pncad::document::Text::as_str)
+        .collect();
+    assert_eq!(words, ["R2"]);
+    let files = inlined.files();
+    let held: Vec<_> = files
+        .iter()
+        .map(|(name, file)| (*name, &**file.bytes()))
+        .collect();
+    assert_eq!(held, [(FileHash::of_bytes(b"one font"), &b"one font"[..])]);
+}
+
+/// **An undo state is held with its files too**, though no saved head has
+/// named them.
+#[test]
+fn a_history_state_keeps_the_font_that_it_names() {
+    use pncad::workspace::{HistoryArea, HistoryNode, version_of};
+    let tol = Tol::witness();
+    let area = HistoryArea::in_memory();
+    let doc = ws_with_font(&ws_part_at("hist-font", 1.0), b"one font");
+    let version = version_of(&doc, tol).expect("pins");
+    let node = HistoryNode {
+        id: doc.id(),
+        parent: None,
+        pin: version.pin(),
+    };
+    area.write(&node, &version).expect("writes");
+    assert_eq!(
+        area.state(doc.id(), version.pin(), tol).expect("reads"),
+        doc
+    );
+    assert_eq!(
+        area.state_bytes(doc.id(), version.pin()).expect("reads"),
+        version
+    );
+}
+
+/// An undo state whose font has gone bad refuses by the file's name, and not
+/// as a state that is nowhere.
+#[test]
+fn a_history_state_whose_font_went_bad_names_it() {
+    use pncad::document::{FileHash, PersistError};
+    use pncad::workspace::{HistoryArea, HistoryNode, WorkspaceError, store, version_of};
+    let tol = Tol::witness();
+    let dir = WsDir::new("hist-bad-font");
+    let area = HistoryArea::open(&dir.0).expect("opens");
+    let doc = ws_with_font(&ws_part_at("hist-bad-font", 1.0), b"one font");
+    let version = version_of(&doc, tol).expect("pins");
+    let node = HistoryNode {
+        id: doc.id(),
+        parent: None,
+        pin: version.pin(),
+    };
+    area.write(&node, &version).expect("writes");
+    let file = FileHash::of_bytes(b"one font");
+    std::fs::write(store::file_path(&dir.0, file), b"other bytes").expect("writes");
+    match area.state(doc.id(), version.pin(), tol) {
+        Err(WorkspaceError::Load { error, .. }) => {
+            assert_eq!(*error, PersistError::FileMissing { file });
+        }
+        other => panic!("not refused: {other:?}"),
+    }
 }
 
 // ---- The history area: nodes, states and the cursor ----
@@ -6563,7 +6769,7 @@ fn asm_r2b_child_crossing_probe() {
 
     // A mated pair (the minting subject), then a THIRD instance
     // carrying an authored crossing record (the wire subject).
-    let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body);
+    let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body.clone());
     // The `outer` is this document's name for a face: the first
     // instance's end cap, the part's own name under that instance's mark.
     let outer = FaceName::new(marked(ids[0], body.cap(CapEnd::End)))
@@ -8633,7 +8839,7 @@ mod the_hollowed_box_through_the_facade {
     };
     use pncad::geom_core::Tol;
     use pncad::prelude::StableName;
-    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use pncad::select::{CapEnd, EntityKind};
 
     /// The unit box with its top cap designated: the blank and the
     /// hollowed node, in one document.
@@ -8660,7 +8866,12 @@ mod the_hollowed_box_through_the_facade {
         let top = StableName {
             kind: EntityKind::Face,
             node: blank,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![pncad::select::cap_role(
+                &doc,
+                blank,
+                CapEnd::End,
+                pncad::tolerance::witness(),
+            )],
         };
         let (doc, cup) = super::insert(
             doc,
@@ -9032,10 +9243,16 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
         .product()
         .and_then(|var| doc.operation_of(var))
         .expect("the copy is the product");
+    let drawn = doc.clone();
     let cap = |end| pncad::prelude::StableName {
         kind: pncad::select::EntityKind::Face,
         node: body,
-        path: vec![pncad::select::RoleSeg::Cap(end)],
+        path: vec![pncad::select::cap_role(
+            &drawn,
+            body,
+            end,
+            pncad::tolerance::witness(),
+        )],
     };
     let (doc, measure) = insert(
         doc,
@@ -9222,14 +9439,19 @@ mod pattern_presets_are_recognised_as_themselves {
     }
 
     /// An axis read off the box's end cap.
-    fn cap_axis(body: RecipeNodeId) -> Operand {
+    fn cap_axis(doc: &pncad::document::ProfileDoc, body: RecipeNodeId) -> Operand {
         Operand::Pose(Box::new(pncad::document::pose::PoseDef::Axis {
             of: Operand::Select {
                 body: Box::new(Operand::Node(body).into()),
                 names: vec![pncad::prelude::StableName {
                     kind: pncad::select::EntityKind::Face,
                     node: body,
-                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    path: vec![pncad::select::cap_role(
+                        doc,
+                        body,
+                        pncad::select::CapEnd::End,
+                        pncad::tolerance::witness(),
+                    )],
                 }],
             },
         }))
@@ -9284,7 +9506,7 @@ mod pattern_presets_are_recognised_as_themselves {
     fn a_row_along_a_read_direction_is_recognised_as_a_row() {
         let (doc, body, space) = with_index("k");
         let k = VarName::from_static("k");
-        let read = pncad::document::pose::RoleRead::plain(cap_axis(body));
+        let read = pncad::document::pose::RoleRead::plain(cap_axis(&doc, body));
         let row = pncad::pattern::linear_pattern(
             &k,
             BodyRead::plain(Operand::Node(body)),
@@ -9355,8 +9577,8 @@ mod pattern_presets_are_recognised_as_themselves {
         // Stood up the axis, as a raised ring is: the slide is a
         // constant, and the ring reads back as one.
         let axis = RingAxis::Mated {
-            on: cap_axis(body),
-            to: cap_axis(body),
+            on: cap_axis(&doc, body),
+            to: cap_axis(&doc, body),
             slide: super::len(0.5),
         };
         let ring = pncad::pattern::circular_pattern(
@@ -9405,7 +9627,7 @@ mod pattern_presets_are_recognised_as_themselves {
             Formula::count(4),
             BodyRead::plain(Operand::Node(body)),
             Operand::Var(doc.node_space(body).expect("the box stands in a space")),
-            RingAxis::About(pncad::document::pose::RoleRead::plain(cap_axis(body))),
+            RingAxis::About(pncad::document::pose::RoleRead::plain(cap_axis(&doc, body))),
         )
         .expect("a count");
         let (doc, about) = super::insert(doc, about);

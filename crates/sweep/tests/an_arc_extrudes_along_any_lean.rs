@@ -575,7 +575,8 @@ fn a_vector_that_flattens_an_arcs_wall_refuses_by_name() {
             panic!("side {side}: {err:?}")
         };
         let vp = profile::<f64>(SketchPlane::xy(), &[ROUNDED]);
-        let profile::SegmentKind::Arc { arc, .. } = vp.loops()[0].segments()[segment_index].kind
+        let profile::SegmentKind::Arc { arc, .. } =
+            vp.loops().next().unwrap().segments()[segment_index].kind
         else {
             panic!("segment {segment_index} is an arc")
         };
@@ -601,7 +602,7 @@ fn a_vector_that_flattens_an_arcs_wall_refuses_by_name() {
             panic!("side {side}: {err:?}")
         };
         let vp = profile::<f64>(SketchPlane::xy(), &[OBROUND]);
-        let kind = &vp.loops()[0].segments()[segment_index].kind;
+        let kind = &vp.loops().next().unwrap().segments()[segment_index].kind;
         assert!(matches!(kind, profile::SegmentKind::Arc { .. }), "{kind:?}");
         assert!(along(&[OBROUND], steep(0.05)).is_ok(), "a steeper vector");
     }

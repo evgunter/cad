@@ -19,7 +19,7 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled, brick, finished, revolved_about_y};
-use topo::{AtRestBody, BooleanError, BooleanResult, WedgeFault, WedgeRun};
+use topo::{AtRestBody, BooleanError, BooleanErrorKind, BooleanResult, WedgeFault, WedgeRun};
 
 use crate::common::oracles::{ball_volume, cap_volume};
 
@@ -114,9 +114,12 @@ fn a_lens_less_a_cone_on_its_crease_refuses_the_overlap() {
 }
 
 /// **The same crease met from outside.** Two balls united, less a tube whose
-/// outer rim is their crease. Poled on `z` the join refuses it first, for
-/// want of a detour
-/// (`work/sect/a-path-reading-offers-no-detour-on-a-sphere-a-torus-a-spline-wall-or-to-an-island-chord.md`).
+/// outer rim is their crease. Poled on `z` it refuses `TornComponent` first: the
+/// lower ball also crosses the tube's flat base, in a circle that meets no edge
+/// of either body, and the join leaves such a circle uncut. The tube's part
+/// inside the ball is then still joined to the rest of it
+/// (`work/germ/a-post-less-a-ball-poled-off-its-axis-finishes-with-a-negative-volume.md`).
+/// Poled on the others the circle is cut.
 #[test]
 fn two_balls_less_a_tube_on_their_crease_refuse_the_overlap() {
     let tube = turned(&[(0.3, 0.2), (CREASE, 0.2), (CREASE, 0.7), (0.3, 0.7)]);
@@ -127,7 +130,8 @@ fn two_balls_less_a_tube_on_their_crease_refuse_the_overlap() {
         let out = topo::subtract(&both, &tube, tol());
         let what = format!("{what}, less the tube");
         if pole == "z" {
-            assert!(matches!(out, Err(BooleanError::Join(_))), "{what}: {out:?}");
+            let torn = BooleanErrorKind::TornComponent;
+            assert_eq!(out.err().map(|e| e.kind()), Some(torn), "{what}");
         } else {
             assert_overlap(&what, 0.7, out);
         }

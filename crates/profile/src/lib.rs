@@ -115,10 +115,11 @@
 //! canonical form is invariant under input traversal order of every
 //! loop (under test — D9-load-bearing, since recipes replay this) and
 //! keeps each loop's authored start. It is **not** invariant under
-//! reordering the input's loop list: the outer is hoisted first, but
-//! holes keep their discovery (input) order — a D9 recipe replays the
-//! loop order it recorded, so reordering loops is a *different*
-//! recipe, deliberately.
+//! reordering the input's loop list: each region's outer loop comes
+//! before its holes, but regions and holes keep their input order — a
+//! D9 recipe replays the loop order it recorded, so reordering loops is
+//! a *different* recipe, deliberately. What the regions are does not
+//! depend on the order ([`CanonicalStructure::regions`]).
 //!
 //! **An arc's radius is bounded; where a profile lies is not (D4 ¶4).** An
 //! arc whose radius, or longer semi-axis, is past what the kernel reads at the
@@ -169,6 +170,10 @@ mod seg_reach_fuzz;
 extern crate self as profile;
 #[cfg(test)]
 mod plane_differential;
+// Joints over a box as the plane reader has them, in a module of its own for the
+// same reason.
+#[cfg(test)]
+mod boxed_joint_fuzz;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]
@@ -197,9 +202,9 @@ use geom_core::{
 /// than restating the strings.
 #[cfg(any(test, feature = "test-support"))]
 pub use fillet_recourse::{
-    FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_FLATTENED_RECOURSE, FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
-    FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
+    FILLET_ALONG_TURN_RECOURSE, FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE,
+    FILLET_FIT_RECOURSE, FILLET_FLATTENED_RECOURSE, FILLET_HALF_TURN_RECOURSE,
+    FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
 };
 pub use gate::Gate;
@@ -214,22 +219,24 @@ pub use path::program::{
 };
 pub use path::words::ReadAs;
 pub use path::{
-    ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent, AtX, AtY, Bulge, Center,
-    ChainShape, Closer, CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal,
-    CornerWindow, Course, Deferral, DirectionBoundBy, EllipseLeg, End, EscalatedAt, FormLowered,
-    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
-    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
-    PathNoCornerReason, PlanarChain, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, Start, StartArrives, StepForm, StraightTarget, Stretched, Sweep, TurnLever,
-    Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse, path_shape,
-    rectangle, start,
+    Ahead, Along, Arc, ArcArrival, ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide,
+    ArrivesTangent, ArrivingRadius, ArrivingVia, AskedCorner, AtX, AtY, Bulge, Center, ChainShape,
+    Closer, CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal, CornerWindow, Course,
+    Deferral, DirectionBoundBy, EllipseLeg, End, EndsAt, EscalatedAt, FilletArrival, FilletFrom,
+    FilletIncoming, FilletTo, FormLowered, FormTarget, FromForm, HalfTurnRadius, Joint, JointKind,
+    Leg, LegFit, LeveredTurn, Line, LineArrival, LineTarget, OntoTarget, Open, OpenPath,
+    OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain,
+    Radius, Recourse, Rounding, Rounds, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind,
+    Start, StartArrives, StepForm, StraightTarget, Stretched, Sweep, ToForm, TurnLever, Via,
+    chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle,
+    start,
 };
 pub use seg::ArcRead;
 pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,
     LoopCanonical, Piece, PieceRole, ProfileStructure, RECTANGLE_PIECES, RadiusEmission,
-    RadiusRole, ReplayStructure, RoleList, SegmentShape, StepSpan, StructureRefusal,
+    RadiusRole, RegionLoops, ReplayStructure, RoleList, SegmentShape, StepSpan, StructureRefusal,
     StructureRefusalKind, carrier_pieces,
 };
 pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
@@ -239,7 +246,7 @@ pub use validate::{
     ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EllipseCheck,
     EscalationSite, FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason,
     OverrunLegs, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
-    ValidatedSegment, ValueNotAPoint,
+    ValidatedRegion, ValidatedSegment, ValueNotAPoint,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed

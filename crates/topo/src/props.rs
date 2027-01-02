@@ -34,8 +34,8 @@
 //!
 //! The file is also the per-scalar POLICY home: [`AtRestPolicy`], which
 //! says for each scalar which at-rest gates it runs and which injected
-//! doors it holds, beside three of those door values
-//! ([`QuadLane`], [`ShellDoor`], [`DraftDoor`]).
+//! doors it holds, beside the values of some of those doors
+//! ([`QuadLane`], [`ShellDoor`], [`DraftDoor`], [`ReleaseDoor`]).
 
 use core::fmt;
 
@@ -109,8 +109,9 @@ pub struct MassProperties<T: Real> {
     pub closed: Mass<T>,
     /// The quadrature faces' certified enclosures summed; `None` where
     /// every face took a closed form. Always `None` at a dual, which has no
-    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a face that needs one
-    /// refuses there, and no volume leaves it out.
+    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a spheroid's face is
+    /// in [`Self::closed`] there, by its edges' own rule, and any other that
+    /// needs one refuses, so no volume leaves it out.
     pub quadrature: Option<Mass<Interval>>,
     /// The signed volume as a number to report (m³): each face's value,
     /// or its enclosure's midpoint, summed in the walk's order. `NaN`
@@ -980,12 +981,19 @@ fn round_hook<T: AtRestPolicy>(
         match read {
             FaceRead::Window(window) => whole(window, None),
             FaceRead::Resume(window, held) => whole(window, Some(held)),
-            FaceRead::Zero => match cells(CellRounds::Every(0))? {
+            FaceRead::First => match cells(CellRounds::Every(0))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
-                None => whole(RoundWindow::at(0), None),
+                None => whole(RoundWindow::first_enclosure(), None),
             },
             FaceRead::Entered(face) => lane
-                .entered_face_rounds(face, sense, band, RoundWindow::at(0), about, resolution)
+                .entered_face_rounds(
+                    face,
+                    sense,
+                    band,
+                    RoundWindow::first_enclosure(),
+                    about,
+                    resolution,
+                )
                 .map(|run| Some(LaneReading::Whole(run))),
             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
@@ -998,7 +1006,7 @@ fn round_hook<T: AtRestPolicy>(
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
 /// through the scalar's own lane until the question's predicate resolves over their
 /// enclosure, until refinement stops paying on every face it could
-/// refine, or until its budget runs out. It reads every face's round 0,
+/// refine, or until its budget runs out. It reads every face once,
 /// whatever that costs ([`Budget`]), then refines
 /// widest first across the faces ([`walk_set`]), and answers the
 /// narrowest enclosure each face reached, why the measurement stopped,
@@ -1033,7 +1041,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     if let Some(claim) = Claim::of(question.settle) {
         claim.checked()?;
     }
-    let mut certificate = SignCertificate::at_round_zero(
+    let mut certificate = SignCertificate::first_read(
         body,
         faces,
         band,
@@ -1424,7 +1432,7 @@ impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for ClaimAsked<'_, T> {
     where
         T::Value: AtRestPolicy,
     {
-        let mut certificate = SignCertificate::at_round_zero(
+        let mut certificate = SignCertificate::first_read(
             base,
             self.faces,
             self.band,
@@ -1514,7 +1522,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
-                // Each face about what round 0 read it about.
+                // Each face about what its first reading read it about.
                 face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
             });
         }
@@ -1616,11 +1624,9 @@ pub fn walk_cell_faces(
         .iter()
         .map(|face| face(CellRounds::Every(0)).map(run_of))
         .collect::<Result<_, _>>()?;
-    let mut spend = Spend::reading(
-        Budget::work(budget),
-        runs.iter().map(FaceRun::reading).sum(),
-    )
-    .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
+    let reading = runs.iter().map(FaceRun::reading).sum();
+    let mut spend = Spend::opened(Budget::work(budget), reading, reading)
+        .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
     let met = loop {
         if whole_width_len(&runs).is_ok_and(|width| width <= len) {
             break true;
@@ -1667,13 +1673,14 @@ pub(crate) struct Spend {
 }
 
 impl Spend {
-    /// **A question that has read the surface itself**, for `reading`,
-    /// under `budget` ([`Budget::with_reading`]), or the multiple the
+    /// **A question that has read the surface itself**, its unit `reading` and
+    /// the work that the reading took `spent` (the rounds of a ring are past the
+    /// unit), under `budget` ([`Budget::with_reading`]), or the multiple the
     /// door refuses.
-    fn reading(budget: Budget, reading: usize) -> Result<Self, f64> {
+    fn opened(budget: Budget, reading: usize, spent: usize) -> Result<Self, f64> {
         Ok(Self {
             budget: budget.with_reading(reading)?,
-            spent: reading,
+            spent,
         })
     }
 
@@ -1838,7 +1845,7 @@ pub(crate) enum FaceWalk {
 ///
 /// **A reading of this certificate refuses as the door does**, and the
 /// two must agree. A face refused outright (a degenerate lever, an
-/// unsupported chart, a poisoned bracket) at round 0 leaves no enclosure
+/// unsupported chart, a poisoned bracket) at its first reading leaves no enclosure
 /// and no certificate; one refused at a later round stands at the
 /// enclosure it held ([`FaceStop::Refused`]), and a reading that needs it
 /// refuses, the first such face in arena order. A face whose lane stopped
@@ -1869,7 +1876,7 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
 }
 
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
-    /// `faces` at round 0, in the caller's order: the reading of a
+    /// `faces` read first, in the caller's order: the reading of a
     /// question that may spend `budget`, its faces decided as `walk`
     /// says. The reading runs whatever it costs: the budget is a multiple
     /// of it, or the kernel's own constant past it ([`Budget`]). The
@@ -1881,7 +1888,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// [`MassPropsError`] where a face has no enclosure, or
     /// [`MassPropsError::Budget`] before anything is read, where the
     /// budget is under one reading.
-    pub(crate) fn at_round_zero(
+    pub(crate) fn first_read(
         body: &'b Body<T>,
         faces: &[FaceKey],
         band: Band,
@@ -1891,16 +1898,16 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         budget: Budget,
     ) -> Result<Self, MassPropsError> {
         let entered = EnteredFaces::none(body);
-        Self::at_round_zero_over(&entered, faces, band, tol, quad, walk, budget)
+        Self::first_read_over(&entered, faces, band, tol, quad, walk, budget)
     }
 
-    /// [`Self::at_round_zero`] of the body whose faces `entered` holds,
+    /// [`Self::first_read`] of the body whose faces `entered` holds,
     /// each of those read over its entries.
     ///
     /// # Errors
     ///
-    /// As [`Self::at_round_zero`].
-    pub(crate) fn at_round_zero_over(
+    /// As [`Self::first_read`].
+    pub(crate) fn first_read_over(
         entered: &EnteredFaces<'b, T>,
         faces: &[FaceKey],
         band: Band,
@@ -1925,7 +1932,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
                 entered
                     .faces
                     .get(face_key)
-                    .map_or(FaceRead::Zero, FaceRead::Entered),
+                    .map_or(FaceRead::First, FaceRead::Entered),
                 &refs,
                 None,
             )
@@ -1935,7 +1942,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
         let mut certificate = Self::of_runs(body, band, tol, quad, runs);
-        certificate.spend = Spend::reading(budget, certificate.reading())
+        // The rounds that a ring took to be decided with it.
+        let spent =
+            (certificate.runs.iter()).fold(0usize, |sum, run| sum.saturating_add(run.spent()));
+        certificate.spend = Spend::opened(budget, certificate.reading(), spent)
             .map_err(|readings| MassPropsError::Budget { readings })?;
         Ok(certificate)
     }
@@ -3448,11 +3458,12 @@ enum FaceRead<'r, T: Real> {
     /// from an earlier read ([`HeldFace`]), the face read whole.
     Resume(RoundWindow, HeldFace),
     /// A walk's first reading: every knot-span cell at round 0 where the
-    /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
-    /// else round 0 whole.
-    Zero,
+    /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]), else
+    /// the face whole at the first round that encloses it
+    /// ([`RoundWindow::first_enclosure`]).
+    First,
     /// A walk's first reading of a face check 6 entered to read its side:
-    /// round 0 whole, over those entries.
+    /// the same, whole, over those entries.
     Entered(&'r EnteredFace<T>),
     /// The rectangle lane's cells at the rounds asked, one slot per cell.
     Cells(&'r [Option<usize>]),
@@ -3494,7 +3505,7 @@ type RegionCover<T> =
 
 /// **What check 6 read of `body` that check 7 takes up**: the faces it
 /// entered, whose first reading in check 7 is over those entries
-/// ([`SignCertificate::at_round_zero_over`]), and the seam regions that it
+/// ([`SignCertificate::first_read_over`]), and the seam regions that it
 /// counted by areas. It borrows the body, so no edit comes between the
 /// two checks.
 pub(crate) struct EnteredFaces<'b, T: Decide> {
@@ -5572,7 +5583,7 @@ pub fn every_door(
         Ok(DoorOutcome::Span(span(&walked.measure(settle)?.enclosure)))
     })?;
     door("a sign walk settled at round 0", &mut || {
-        let mut walked = SignCertificate::at_round_zero(
+        let mut walked = SignCertificate::first_read(
             body,
             &faces,
             band,
@@ -5593,7 +5604,7 @@ pub fn every_door(
     })?;
     let mut past = None;
     door("the sign walk refined past the target", &mut || {
-        let mut walked = SignCertificate::at_round_zero(
+        let mut walked = SignCertificate::first_read(
             body,
             &faces,
             band,
@@ -5667,7 +5678,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = QuadLane::certified();
-    let walked = SignCertificate::at_round_zero(
+    let walked = SignCertificate::first_read(
         body,
         &faces,
         band,
@@ -5935,6 +5946,16 @@ pub fn face_reading_structural(
 // work-bound: unspendable — a lane's own schedule ends first, and the reading asserts that it did
 const ROUNDS_READ: usize = 64;
 
+/// Round `at` alone, or a face's first reading as a walk takes it.
+#[cfg(any(test, feature = "test-support"))]
+const fn round_or_first(at: usize) -> RoundWindow {
+    if at == 0 {
+        RoundWindow::first_enclosure()
+    } else {
+        RoundWindow::at(at)
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 fn face_reading_with(
     body: &Body<f64>,
@@ -5974,9 +5995,9 @@ fn face_reading_with(
                 ended = true;
                 break;
             };
-            let run = read(RoundWindow::at(at))?;
+            let run = read(round_or_first(at))?;
             if run.meets(len) {
-                met_at = Some(at);
+                met_at = run.ran();
                 ended = true;
                 break;
             }
@@ -6046,13 +6067,13 @@ pub fn quadrature_rounds(
                 band,
                 &hook,
                 tol,
-                FaceRead::Window(RoundWindow::at(at)),
+                FaceRead::Window(round_or_first(at)),
                 &refs,
                 Some(len),
             )?;
             quadrature = run.contribution.enclosure().is_some();
             if quadrature && run.meets(len) {
-                met = Some(at);
+                met = run.ran();
                 break;
             }
             round = run.next_round();
@@ -6352,7 +6373,8 @@ impl FaceCells {
 /// unit, `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FaceWork {
-    /// The work of its round 0: its share of reading the surface once.
+    /// The work of its round 0 and of entering it: its share of reading the
+    /// surface once.
     reading: usize,
     /// The work its lane's last call spent.
     spent: usize,
@@ -6486,8 +6508,8 @@ impl<T: Real> FaceRun<T> {
         }
     }
 
-    /// The work of the face's round 0: its share of reading the surface
-    /// once.
+    /// The work of the face's round 0, with what entering it costs: its share of
+    /// reading the surface once.
     fn reading(&self) -> usize {
         match &self.state {
             FaceState::Quad { work, .. } => work.reading,
@@ -6559,6 +6581,15 @@ impl<T: Real> FaceRun<T> {
                 ..
             } => Some(ran),
             _ => None,
+        }
+    }
+
+    /// The last round run; `None` for a closed form and a face read per cell.
+    #[cfg(any(test, feature = "test-support"))]
+    fn ran(&self) -> Option<usize> {
+        match self.state {
+            FaceState::Quad { ran, .. } => Some(ran),
+            FaceState::Closed | FaceState::Cells(_) => None,
         }
     }
 
@@ -7776,7 +7807,7 @@ fn cover_by_area<T: AtRestPolicy>(
 fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Band) -> bool {
     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
     use crate::{entity::EntityId, live::proven};
-    use geom_brep::curve_pair::Sense;
+    use geom_brep::curve_pair::{AsOne, Sense};
     let read = |&he: &HalfEdgeKey| {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
         let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
@@ -7792,7 +7823,12 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Ba
             let (a, b) = own.joined_with(theirs, band);
             match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
                 Ok(met) if !met.shares_a_run() => {}
-                Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
+                // What they meet at beside the run is no part of how they lie
+                // along each other, which is all that is asked.
+                Ok(met)
+                    if matches!(met.as_one(), AsOne::One { sense, .. }
+                        if (forward == runs) == (sense == Sense::Opposite)) =>
+                {
                     back[i].push(*other);
                     back[k].push(*edge);
                 }
@@ -8376,6 +8412,7 @@ fn face_flux_about<T: Decide>(
                     rounds,
                     end,
                     spent,
+                    first_cost,
                     next_cost,
                     removable,
                     held,
@@ -8390,7 +8427,7 @@ fn face_flux_about<T: Decide>(
                             }
                         }),
                         work: FaceWork {
-                            reading: spent,
+                            reading: first_cost,
                             spent,
                             next_cost,
                             removable,
@@ -9265,7 +9302,7 @@ pub(crate) fn classify_shells_through<T: AtRestPolicy>(
             source,
         };
         // Serial, for [`decide_faces_serially`]'s reason.
-        let mut certificate = SignCertificate::at_round_zero(
+        let mut certificate = SignCertificate::first_read(
             body,
             &shell.faces,
             band,
@@ -9387,7 +9424,7 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
     if let Some(role) = role_at_base(body, faces, band, tol, crate::validate::PLUS_V_SIGN) {
         return shell_role_of_walk(shell, role);
     }
-    let mut certificate = SignCertificate::at_round_zero(
+    let mut certificate = SignCertificate::first_read(
         body,
         faces,
         band,
@@ -9497,7 +9534,7 @@ pub(crate) enum RoleWalkRefusal {
 ///
 /// # Errors
 ///
-/// [`MassPropsError`] where a face has no enclosure at round 0. A face
+/// [`MassPropsError`] where a face's first reading has no enclosure. A face
 /// refused at a later round is the role's [`RoleWalkRefusal::Refused`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn role_walk<'b, T: AtRestPolicy>(
@@ -9508,7 +9545,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
     measure: Option<T::QuadLane>,
     name: geom_core::Predicate,
 ) -> Result<(Result<ShellRole, RoleWalkRefusal>, SignCertificate<'b, T>), MassPropsError> {
-    let mut certificate = SignCertificate::at_round_zero(
+    let mut certificate = SignCertificate::first_read(
         body,
         faces,
         band,
@@ -9680,7 +9717,7 @@ impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RolesAsked<'_> {
             .selections
             .iter()
             .map(|faces| {
-                SignCertificate::at_round_zero(
+                SignCertificate::first_read(
                     base,
                     faces,
                     self.band,
@@ -10508,9 +10545,87 @@ impl<T: AtRestPolicy> DraftDoorOf<T> for geom_core::NoLane {
     }
 }
 
+/// **The release question's door**, as a value: [`ShellDoor`]'s shape.
+/// [`crate::releases_along`] is asked at the certified lanes' bound, so the
+/// call is formed only at a scalar with certification rights, and
+/// [`ReleaseDoor::certified`] is the only way to hold it. The seam that
+/// answers it is [`AtRestPolicy::release_door`].
+///
+/// ```compile_fail,E0277
+/// use geom_core::Dual64;
+/// use topo::ReleaseDoor;
+/// let _ = ReleaseDoor::<Dual64>::certified();
+/// ```
+pub struct ReleaseDoor<T: geom_core::Certifies + AtRestPolicy> {
+    /// [`ReleaseDoorOf::releases_along`]'s body: `crate::releases_along`,
+    /// and nothing else can be written here (`wiring_rows` pins the
+    /// pointer).
+    release: fn(&T::Finished, geom_core::UnitVec3<T>, Band, Tol) -> crate::Release<T>,
+}
+
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ReleaseDoor's constructor,
+// QuadLane::certified's header for the same reason; reads no bracket
+impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ReleaseDoor<T> {
+    /// The certified release door, the only constructor there is. Its body
+    /// is [`crate::releases_along`].
+    #[must_use]
+    pub const fn certified() -> Self {
+        Self {
+            release: crate::releases_along::<T::Finished>,
+        }
+    }
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> Clone for ReleaseDoor<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> Copy for ReleaseDoor<T> {}
+
+/// **A [`ReleaseDoor`] as a pass that runs at every scalar holds it**: the
+/// door at a scalar that certifies, [`geom_core::NoLane`] (no values) at
+/// one that does not. Sealed, as [`ShellDoorOf`] is.
+pub trait ReleaseDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send + Sync {
+    /// [`crate::releases_along`].
+    fn releases_along(
+        self,
+        body: &T::Finished,
+        pull: geom_core::UnitVec3<T>,
+        band: Band,
+        tol: Tol,
+    ) -> crate::Release<T>;
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> ReleaseDoorOf<T> for ReleaseDoor<T> {
+    fn releases_along(
+        self,
+        body: &T::Finished,
+        pull: geom_core::UnitVec3<T>,
+        band: Band,
+        tol: Tol,
+    ) -> crate::Release<T> {
+        (self.release)(body, pull, band, tol)
+    }
+}
+
+impl<T: AtRestPolicy> ReleaseDoorOf<T> for geom_core::NoLane {
+    fn releases_along(
+        self,
+        _body: &T::Finished,
+        _pull: geom_core::UnitVec3<T>,
+        _band: Band,
+        _tol: Tol,
+    ) -> crate::Release<T> {
+        match self {}
+    }
+}
+
 /// **The doors' WIRING** — the rows that say which free function
-/// [`QuadLane::certified`], [`ShellDoor::certified`] and
-/// [`DraftDoor::certified`] hold, rather than what they answered.
+/// [`QuadLane::certified`], [`ShellDoor::certified`],
+/// [`DraftDoor::certified`] and [`ReleaseDoor::certified`] hold, rather than
+/// what they answered.
 ///
 /// Why a wiring row compares pointers rather than outputs:
 /// `certified_enclosure_impl_census`'s module doc.
@@ -10521,7 +10636,7 @@ impl<T: AtRestPolicy> DraftDoorOf<T> for geom_core::NoLane {
 /// and counts the tree's door values against its roster of helpers.
 #[cfg(test)]
 mod wiring_rows {
-    use super::{AtRestPolicy, DraftDoor, QuadLane, ShellDoor, quad_lane};
+    use super::{AtRestPolicy, DraftDoor, QuadLane, ReleaseDoor, ShellDoor, quad_lane};
 
     /// `Ok(())` when the quadrature door holds
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form`,
@@ -10620,6 +10735,21 @@ mod wiring_rows {
             crate::draft::draft_faces_at::<T> as fn(_, _, _, _) -> _,
         ) {
             return Err("draft is not `draft_faces`");
+        }
+        Ok(())
+    }
+
+    /// `Ok(())` when the release door holds `releases_along`; otherwise the
+    /// name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
+    fn holds_the_certified_release_door<
+        T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+    >() -> Result<(), &'static str> {
+        if !std::ptr::fn_addr_eq(
+            ReleaseDoor::<T>::certified().release,
+            crate::releases_along::<T::Finished> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("release is not `releases_along`");
         }
         Ok(())
     }
@@ -10757,6 +10887,36 @@ mod wiring_rows {
             Ok(())
         );
     }
+
+    #[test]
+    fn f64_is_wired_to_the_certified_release_door() {
+        assert_eq!(holds_the_certified_release_door::<f64>(), Ok(()));
+    }
+
+    #[test]
+    fn sym_over_f64_is_wired_to_the_certified_release_door() {
+        assert_eq!(
+            holds_the_certified_release_door::<geom_core::Sym<f64>>(),
+            Ok(())
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_certified_release_door() {
+        assert_eq!(
+            holds_the_certified_release_door::<geom_core::Probe>(),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_certified_release_door() {
+        assert_eq!(
+            holds_the_certified_release_door::<geom_core::interval::Interval>(),
+            Ok(())
+        );
+    }
 }
 
 /// The **scalar policy for the certified at-rest gates**
@@ -10785,7 +10945,7 @@ mod wiring_rows {
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
 ///
-/// The trait also carries the ten INJECTED DOORS whose presence is a
+/// The trait also carries the INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
 /// the offset fit's, [`AtRestPolicy::screw_lane`] is a screw wall's
@@ -10794,6 +10954,7 @@ mod wiring_rows {
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
 /// is the hollowing verb's, [`AtRestPolicy::draft_door`] the draft's,
+/// [`AtRestPolicy::release_door`] the release question's,
 /// [`AtRestPolicy::quad_lane`] the
 /// quadrature's, [`AtRestPolicy::region_lane`] the chart-region
 /// doors', and [`AtRestPolicy::clearance_lane`] the clearance engine's;
@@ -10845,7 +11006,7 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: twelve doors, one policy. No door is a
+    /// of every door beside it: many doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
     /// [`geom_core::NoLane`], except the anchor's place
@@ -10992,6 +11153,15 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`] is and for its reason: a draft
     /// finishes what it built with a certified claim.
     fn draft_door() -> Option<Self::DraftDoor>;
+
+    /// What this scalar holds [`AtRestPolicy::release_door`]'s door as: the
+    /// door where the scalar certifies, [`geom_core::NoLane`] at a dual.
+    type ReleaseDoor: ReleaseDoorOf<Self>;
+
+    /// **This scalar's door to whether a body releases**, `Some` exactly
+    /// where the scalar certifies: the question is asked at the certified
+    /// lanes' bound.
+    fn release_door() -> Option<Self::ReleaseDoor>;
 
     /// What this scalar holds [`AtRestPolicy::quad_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -11412,8 +11582,8 @@ pub trait AtRestPolicy:
 /// those two lanes by their constructors and hands them to passes and
 /// certificates that hold [`AtRestPolicy::QuadLane`] and
 /// [`AtRestPolicy::RegionLane`]; this bound says the two spellings are
-/// one type. It equates two of the eleven doors, the two a certified door
-/// constructs; the other nine are read from the policy wherever they
+/// one type. It equates two of the doors, the two a certified door
+/// constructs; the others are read from the policy wherever they
 /// are held.
 pub trait CertifiedPolicy:
     geom_core::Certifies + AtRestPolicy<QuadLane = QuadLane<Self>, RegionLane = crate::RegionLane<Self>>
@@ -11576,6 +11746,12 @@ impl AtRestPolicy for f64 {
 
     fn draft_door() -> Option<Self::DraftDoor> {
         Some(DraftDoor::certified())
+    }
+
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -11756,6 +11932,12 @@ impl AtRestPolicy for geom_core::Probe {
         Some(DraftDoor::certified())
     }
 
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -11927,6 +12109,12 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
     fn draft_door() -> Option<Self::DraftDoor> {
         Some(DraftDoor::certified())
+    }
+
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -12123,6 +12311,12 @@ where
 
     fn draft_door() -> Option<Self::DraftDoor> {
         Some(DraftDoor::certified())
+    }
+
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
     }
 
     type QuadLane = QuadLane<Self>;
@@ -12336,6 +12530,13 @@ where
 
     /// `None` for [`Self::shell_door`]'s reason.
     fn draft_door() -> Option<Self::DraftDoor> {
+        None
+    }
+
+    type ReleaseDoor = geom_core::NoLane;
+
+    /// `None`: a dual does not certify.
+    fn release_door() -> Option<Self::ReleaseDoor> {
         None
     }
 
@@ -12842,6 +13043,7 @@ mod at_rest_policy_tests {
                 Finished = AtRestBody<T>,
                 ShellDoor = super::ShellDoor<T>,
                 DraftDoor = super::DraftDoor<T>,
+                ReleaseDoor = super::ReleaseDoor<T>,
             > + geom_core::CertifiedBounds,
     >() {
         let tol = Tol::witness();
@@ -12892,6 +13094,11 @@ mod at_rest_policy_tests {
         assert!(
             std::ptr::fn_addr_eq(door.draft, super::DraftDoor::<T>::certified().draft),
             "the certifying arm hands out something other than `DraftDoor::certified()`"
+        );
+        let door = T::release_door().expect("a certifying scalar holds the release door");
+        assert!(
+            std::ptr::fn_addr_eq(door.release, super::ReleaseDoor::<T>::certified().release),
+            "the certifying arm hands out something other than `ReleaseDoor::certified()`"
         );
         // The fitted door's fields are private to `geom_brep`, so the
         // arm cannot spell a literal: its `Some` is
@@ -12996,6 +13203,10 @@ mod at_rest_policy_tests {
         assert!(
             <geom_core::Dual64 as AtRestPolicy>::draft_door().is_none(),
             "a dual may not certify, so it holds no draft door"
+        );
+        assert!(
+            <geom_core::Dual64 as AtRestPolicy>::release_door().is_none(),
+            "a dual may not certify, so it holds no release door"
         );
         assert!(
             <geom_core::Dual64 as AtRestPolicy>::region_lane().is_none(),
@@ -13389,7 +13600,7 @@ mod face_list_door_tests {
                     let faces = body
                         .faces_of_solid(solid)
                         .expect("a solid the body yielded");
-                    let mut part = SignCertificate::at_round_zero(
+                    let mut part = SignCertificate::first_read(
                         &body,
                         &faces,
                         band,

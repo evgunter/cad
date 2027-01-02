@@ -255,7 +255,7 @@ fn starts_at(angles: core::ops::Range<u8>, whole: u8) {
 /// `row` pinned red at 1e-6, where since NEWVERBS PR 11577 added these rows
 /// the body made at the `whole` angle has a face whose area is not decided
 /// positive against the band, so its mass properties refuse
-/// (`work/newverbs/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide.md`).
+/// (`work/finethread/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide.md`).
 fn pinned_at_loose(row: impl FnOnce() + std::panic::UnwindSafe) {
     test_utils::pinned_red::row(
         tol().eps(),

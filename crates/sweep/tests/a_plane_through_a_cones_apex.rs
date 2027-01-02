@@ -151,11 +151,9 @@ fn closed_forms(r: f64, pose: &Pose) -> [(f64, f64); 2] {
 /// `Some(None)` where it lands, `Some(Some(name))` where it refuses
 /// that variant, `None` at an ε no row measured.
 ///
-/// - ε 1e-6: the sliver lies within the band. Off the seam it lands
-///   whole on its material side. Along the seam the reduction reads the
-///   seam edge, which lies in the plane, and the extremal ruling beside
-///   it both On (`ConsecutiveOnSectors`,
-///   `a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6`).
+/// - ε 1e-6: the sliver lies within the band, so the cone is all on one
+///   side of the plane, and it lands whole on that side, along the seam as
+///   off it (since SECTARMS PR 12122, which asks that first).
 ///   At 60° the base circle reads the near graze in band first, at every
 ///   azimuth (`CrossingEscalated`, its pose's `BellyGraze` rung,
 ///   `a-sixty-degree-cones-base-circle-reads-a-milliradian-graze-in-band-at-1e-6`).
@@ -170,8 +168,6 @@ fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> 
     Some(if eps == 1e-6 {
         if deg == 60.0 {
             Some("CrossingEscalated")
-        } else if theta == 0.0 {
-            Some("ConsecutiveOnSectors")
         } else {
             None
         }

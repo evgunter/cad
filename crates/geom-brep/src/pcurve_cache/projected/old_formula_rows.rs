@@ -57,6 +57,7 @@ fn old_raw<T: Real>(chart: &ProjectedChart<T>, m: i32, n: i32, p: Vec3<T>) -> (T
         ProjectedChart::Cylinder => p.z,
         ProjectedChart::Cone { sin, cos, .. } => p.z * cos + sigma * rho * sin,
         ProjectedChart::Sphere => p.z.atan2(rho),
+        ProjectedChart::Spheroid { unstretch } => (p.z * unstretch).atan2(rho),
         ProjectedChart::Torus { major } => old_branch(n, rho - major, p.z),
     };
     (u, v)

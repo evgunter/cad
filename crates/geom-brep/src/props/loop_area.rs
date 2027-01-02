@@ -214,7 +214,7 @@ pub(super) struct Rule {
 
 impl Rule {
     /// Each node and its weight, in ascending order of the nodes.
-    fn nodes<T: Real>(self) -> impl Iterator<Item = (T, T)> {
+    pub(super) fn nodes<T: Real>(self) -> impl Iterator<Item = (T, T)> {
         let below = self.pairs.iter().rev();
         below
             .map(|&(x, w)| (-entered::<T>(x), entered(w)))
@@ -222,6 +222,12 @@ impl Rule {
             .chain(self.pairs.iter().map(|&(x, w)| (entered(x), entered(w))))
     }
 }
+
+/// The rule of eight nodes, exact through degree 15.
+pub(super) const OCTET: Rule = match gauss_rule(8) {
+    Some(rule) => rule,
+    None => unreachable!(),
+};
 
 /// The greatest spline degree the exact rules here integrate a face's
 /// boundary sums over: the exportable degrees with headroom. Past it the
@@ -236,7 +242,7 @@ const SPLINE_DEGREE_MAX: usize = 5;
 ///
 /// Each constant is split from its 70-digit value
 /// (`scripts/oracles/gauss_rule_mpmath.py`).
-fn gauss_rule(n: usize) -> Option<Rule> {
+const fn gauss_rule(n: usize) -> Option<Rule> {
     Some(match n {
         1 => Rule {
             centre: Some(split!(2.0, 0.0)),

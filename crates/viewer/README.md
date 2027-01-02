@@ -42,12 +42,14 @@ reads, and a test holds this copy to it.
   it into ctrl and the wheel zooms at the scroll's rate.
 - **In a browser's page fingers move the view as they do a map**, and a
   tap is a left click. The point under one finger stays under it. Two
-  fingers moved down raise the eye, the model turns the way they twist,
-  and a pinch keeps what is between them there, and follows them. A
-  stylus on a tablet's page moves the view as a finger does.
+  fingers moved down raise the eye, and the model turns the way they
+  twist. A pinch and a twist keep what is between the fingers there, and
+  follow them. A stylus on a tablet's page moves the view as a finger does.
 - **Outside a page the rows for fingers do nothing**, and the
-  **Controls** window leaves them out. A touch is there a left drag, as
-  the system reports a pen in the same way.
+  **Controls** window leaves them out. A finger's or a pen's drag is
+  there a left drag, which moves nothing without Alt. *Not yet*: a drag
+  by touch there
+  (`work/ux/a-plain-drag-by-touch-moves-nothing-outside-a-page.md`).
 - **Two fingers do nothing until they have clearly begun a motion**,
   which then goes on until one lifts. So a pinch does not tilt or turn
   by the fingers' jitter. A pinch and a twist can go on together, and a
@@ -1434,7 +1436,8 @@ What follows:
 What each tool asks for, takes and writes is in its own module:
 `onface.rs`, `blend.rs`, `shelltool.rs` and `drafttool.rs` (both over
 `facelist.rs`), `combine.rs` (split, mirror, pattern, loft, sweep,
-assertion), `placement.rs`, and for tubes and datums `pane::create`. These
+assertion, whose claims about a mould are in `mouldtool.rs`),
+`placement.rs`, and for tubes and datums `pane::create`. These
 choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
@@ -1449,6 +1452,19 @@ choices are not to be read off the rule above:
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A claim about a mould** (that a body releases, or a least draft) takes
+  its pull first, off a flat face or a datum, and then the faces it is of.
+  Which way the pull runs is not asked, since whether either claim is true
+  does not depend on it. Whether a release is decided can
+  (`work/demould/a-pull-is-refuted-one-way-and-undecided-the-other.md`).
+  A release is of the whole body, so the pull's own face is enough, and a
+  least draft of no face is withheld. The row says along what the pull is. A least draft opens at the angle that
+  a draft does. While the row of one that failed is selected or under the
+  pointer, the picture draws the undercut's line, or a cross where the short
+  face leans the least (`marks::undercut`). On a body placed more than once
+  the line is drawn on each copy, and the faces are lit on one. One that was
+  not decided says so
+  with the kernel's reason, and is counted apart from those that hold.
 - **A draft** asks for no pull: it follows from the neutral plane, and is
   then a read of the node. **Flip** beside its angle leans the walls the
   other way, by negating the angle. The pull is re-picked by the same rule.

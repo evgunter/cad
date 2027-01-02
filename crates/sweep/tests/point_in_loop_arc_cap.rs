@@ -70,7 +70,7 @@ fn misreads<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>) -> V
     let band = Band::linear(Tol::witness()).unwrap();
     let l = top_circle(body);
     let n = geom::Frame::new(
-        Point3::origin(),
+        Point3::new(0.0, 0.0, 2.5).map(T::from_f64),
         Vec3::new(0.0, 0.0, 1.0).map(T::from_f64),
         Vec3::new(1.0, 0.0, 0.0).map(T::from_f64),
     );
@@ -114,7 +114,7 @@ fn disc<T: Decide + topo::AtRestPolicy>() -> Body<T> {
 /// the refusal is not the one wanted.
 fn wrong_refusals<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>) -> Vec<String> {
     let band = Band::linear(Tol::witness()).unwrap();
-    // The plane square to `(x, y, z)` through the origin, as a frame.
+    // The plane square to `(x, y, z)` through the cap's centre, as a frame.
     let v = |x: f64, y: f64, z: f64| {
         let u = if x.abs() < 0.5 {
             (1.0, 0.0, 0.0)
@@ -122,7 +122,7 @@ fn wrong_refusals<T: geom_brep::ScalarLanes + Bounds>(what: &str, body: &Body<T>
             (0.0, 1.0, 0.0)
         };
         geom::Frame::new(
-            Point3::origin(),
+            Point3::new(0.0, 0.0, 2.5).map(T::from_f64),
             Vec3::new(x, y, z).map(T::from_f64),
             Vec3::new(u.0, u.1, u.2).map(T::from_f64),
         )

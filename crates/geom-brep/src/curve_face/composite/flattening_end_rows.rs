@@ -87,11 +87,27 @@ fn an_end_meetings_arc_holds_the_crossing_past_a_flattening_end() {
     }
 }
 
+/// The arc of the touch the walk from `0` on answers at `net`'s start,
+/// alone and with no window.
+fn touch_arc(net: &NurbsCurve3<f64>, band: Band) -> f64 {
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+    let walked = super::method(&Span::new(&carrier, (0.0, 1.0)), &ground(), band);
+    match walked.held[..] {
+        [
+            Held::Composite(super::Bracket::End {
+                arc, touch: true, ..
+            }),
+        ] if walked.windows.is_empty() => arc,
+        _ => panic!("the start's touch alone: {walked:?}"),
+    }
+}
+
 /// **A continuation past its pole shows no crossing.** The rational
 /// `z = ε(0.06 + 0.6t + 20t²)/(t + 0.12)` stands half a zero band off the
 /// ground at its start and never meets it, and its weight changes sign at
-/// `-0.12`, past which `z` is far below. Red where `walk::outward` reads a
-/// continuation whose weight row is not positive (`sup_speed`'s guard).
+/// `-0.12`, past which `z` is far below: its start is a touch, turned
+/// `0.0025` past it. Red where `walk::outward` reads a continuation whose
+/// weight row is not positive (`sup_speed`'s guard).
 #[test]
 fn a_continuation_past_its_pole_shows_no_crossing() {
     let zero = 1e-9;
@@ -102,15 +118,18 @@ fn a_continuation_past_its_pole_shows_no_crossing() {
         .zip(weights)
         .map(|(&(x, z), w)| over(x / w, zero * z / w))
         .collect();
-    assert_refused_at(&rational(net, weights.to_vec()), 0.0, band);
+    assert!(touch_arc(&rational(net, weights.to_vec()), band) > 0.0025);
 }
 
-/// **An end read ON whose piece crosses nowhere past it refuses typed**:
-/// `z = 100ε(t + 0.01)² + ε/2` stands within the zero band at its start
-/// and never meets the ground, so no continuation bounds a crossing. Red
-/// where the end is answered with an arc no crossing was bounded by.
+/// **An end read ON whose piece crosses nowhere past it is a touch where
+/// its turn past the end is bounded, and refuses typed where nothing is**.
+/// `z = 100ε(t + 0.01)² + ε/2` stands within the zero band at its start and
+/// never meets the ground: it turns `0.01` past its start, and the arc
+/// is the run inside the span and that beside it. `z = a(t + 1.5)⁶` touches the ground further out than the
+/// piece is long, where no continuation is read. Red where either is
+/// answered with an arc that holds neither a crossing nor a turn.
 #[test]
-fn an_end_read_on_with_no_crossing_past_it_refuses() {
+fn an_end_read_on_with_no_crossing_past_it_is_a_touch_or_refuses() {
     let zero = 1e-9;
     let band = Band::linear_at(Tol::witness(), zero).unwrap();
     let z = |blossom: f64| zero * (100.0 * blossom + 0.5);
@@ -119,6 +138,11 @@ fn an_end_read_on_with_no_crossing_past_it_refuses() {
         over(0.5, z(0.01 * 1.01)),
         over(1.0, z(1.01 * 1.01)),
     ]);
+    let arc = touch_arc(&net, band);
+    // The run inside the span, to the band's escalation, and the turn past it.
+    let run = (9.5f64 / 100.0).sqrt() - 0.01;
+    assert!((run + 0.01..0.5).contains(&arc), "{arc}");
+    let net = power(6, (-1.5, -1.5), (0.0, 0.9 * zero), over);
     assert_refused_at(&net, 0.0, band);
 }
 

@@ -480,8 +480,16 @@ use crate::star::corner::{Aim, Holds, Leaving};
 
 /// How `he` leaves its start along its tangent ([`leaving`]); `None`
 /// for null scaffolding.
-pub(super) fn departure<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
-    leaving(body, he, false)
+///
+/// # Errors
+///
+/// As [`leaving`].
+pub(super) fn departure<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    band: Band,
+) -> Result<Option<Leaving<T>>, BooleanError> {
+    leaving(body, he, false, band)
 }
 
 /// How `he` leaves its start: along its tangent with its bend, or with
@@ -490,24 +498,42 @@ pub(super) fn departure<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Le
 /// each other, with none. `None` for null scaffolding.
 ///
 /// The direction, its bend and its reach are the departure record's
-/// ([`crate::star::Departure::of`]): a line's chord, a curved edge's
+/// ([`crate::star::Departure::of_a_cut`]): a line's chord, a curved edge's
 /// departure tangent with its bend, each with its reach off its cover
 /// from the vertex. What is the cut's own is the secant.
-fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<Leaving<T>> {
-    let h = body.get_half_edge(he)?;
+///
+/// # Errors
+///
+/// [`BooleanError::EdgeDirectionUnread`]: a spline whose two faces do not
+/// decide which way it leaves, and that is not merely too short for them to.
+fn leaving<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    secant: bool,
+    band: Band,
+) -> Result<Option<Leaving<T>>, BooleanError> {
+    let Some(h) = body.get_half_edge(he) else {
+        return Ok(None);
+    };
     let edge = body.linked_edge(h.edge, crate::entity::EntityId::HalfEdge(he), "edge");
-    let curve = edge.certified()?;
-    let base = body.half_edge_start_point(he)?;
-    let departure = crate::star::Departure::of(body, h.start, he)
-        .unwrap_or_else(|e| unreachable!("the star refused a certified edge's departure: {e:?}"));
-    Some(if secant {
+    let (Some(curve), Some(base)) = (edge.certified(), body.half_edge_start_point(he)) else {
+        return Ok(None);
+    };
+    let departure =
+        crate::star::Departure::of_a_cut(body, h.start, he, band).map_err(|fault| match fault {
+            crate::star::StarFault::Direction(edge, why) => {
+                super::sectors::direction_unread(why, edge)
+            }
+            other => unreachable!("the star refused a certified edge's departure: {other:?}"),
+        })?;
+    Ok(Some(if secant {
         Leaving::secant(
             &departure,
             geom_core::UnitVec3::along(curve.mid_point() - base),
         )
     } else {
         Leaving::of_departure(&departure)
-    })
+    }))
 }
 
 /// The sign of `x`, a dimensionless reading levered at `arm`, known
@@ -692,7 +718,7 @@ impl Found {
 /// other edges leaving tangent bound a cusp, which holds a direction
 /// along them only one order down ([`corner_holds`]). With `secant`,
 /// `d` is a secant and the corners' bounds are read by theirs.
-fn places<T: Decide>(
+fn places<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     at: &[VertexKey],
     root: FaceKey,
@@ -731,7 +757,9 @@ fn places<T: Decide>(
                 continue;
             }
             held = true;
-            let Some(out) = leaving(body, h, secant) else {
+            // question-mark: which — the side a corner holds names which corner answers, so each
+            // corner's two bounds are read.
+            let Some(out) = leaving(body, h, secant, band)? else {
                 continue;
             };
             // The corner's other bound is the first edge before `h` that
@@ -745,7 +773,8 @@ fn places<T: Decide>(
                 let mate = body
                     .mate(p)
                     .ok_or_else(|| desync("a fate cut's corner edge has no mate"))?;
-                if let Some(back) = leaving(body, mate, secant) {
+                // question-mark: which — as the corner's other bound above.
+                if let Some(back) = leaving(body, mate, secant, band)? {
                     break back;
                 }
                 if p == h {
@@ -848,7 +877,7 @@ fn normal_at<T: Decide>(
 /// [`BooleanError::SlitFaceGlued`] where the turns are not read: a
 /// curved face, a curved edge on the loop, or half-turns both ways; an
 /// escalation where a turn reads in band.
-fn tip_wraps<T: Decide>(
+fn tip_wraps<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     (f, h): (FaceKey, HalfEdgeKey),
     band: Band,
@@ -870,7 +899,7 @@ fn tip_wraps<T: Decide>(
     // The loop's straight runs, its null scaffolding skipped.
     let mut runs = Vec::with_capacity(cycle.len());
     for he in cycle {
-        let Some(run) = departure(body, he) else {
+        let Some(run) = departure(body, he, band)? else {
             continue;
         };
         let edge = body
@@ -951,7 +980,7 @@ fn tip_wraps<T: Decide>(
 /// The place at `at` of a direction with no edge behind it (`places`): the
 /// one corner it lies in, or a lone vertex. `None` where no face divided from
 /// `root` holds `at`.
-fn place<T: Decide>(
+fn place<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     at: &[VertexKey],
     root: FaceKey,
@@ -1337,7 +1366,7 @@ enum HeldAt {
 /// sector at one of `at`**, its interior along unit `d`: the piece whose
 /// corner there holds `d`, or whose empty loop is the lone vertex
 /// ([`place`]).
-fn piece_holding<T: Decide>(
+fn piece_holding<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     (at, held): (&[VertexKey], HeldAt),
     root: FaceKey,
@@ -1399,7 +1428,7 @@ type Side = (FaceKey, EdgeKey);
 /// `p` is not read here. A side of the edge that reads in band escalates as
 /// the corner reading does ([`corner_holds`]: the sectors' coincidence), and a
 /// piece with no normal at `p` refuses as [`normal_at`] does.
-fn beside<T: Decide>(
+fn beside<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     sides: &[Side],
     p: Point3<T>,
@@ -1434,7 +1463,7 @@ fn beside<T: Decide>(
             }
             let ends =
                 [Some(h), body.mate(h)].map(|x| x.and_then(|x| body.half_edge_start_point(x)));
-            let (Some(run), [Some(start), Some(end)]) = (departure(body, h), ends) else {
+            let (Some(run), [Some(start), Some(end)]) = (departure(body, h, band)?, ends) else {
                 return Err(desync("a division edge's half-edge does not walk").into());
             };
             let straight = straight_corner(
@@ -1460,7 +1489,7 @@ fn beside<T: Decide>(
 ///
 /// [`Limit::BesideNoPiece`] where no one piece holds `d`, decided along the
 /// edge among them; and [`beside`]'s.
-fn piece_beside<T: Decide>(
+fn piece_beside<T: geom_brep::ScalarLanes>(
     of: (&Body<T>, Operand),
     sides: &[(FaceKey, EdgeKey)],
     p: Point3<T>,
@@ -1494,7 +1523,7 @@ fn piece_beside<T: Decide>(
 /// sides' section faces and the null pairs' vertices, and reads neither. The
 /// discarded side's record is the one reader of both sides at once, and it reads a
 /// broken edge as the edge it was ([`FateCuts::broken`]).
-fn broken_at<T: Decide>(
+fn broken_at<T: geom_brep::ScalarLanes>(
     of: (&Body<T>, Operand),
     sides: &[(FaceKey, EdgeKey)],
     p: Point3<T>,
@@ -1856,7 +1885,7 @@ fn back_to<T: Decide>(
 ///
 /// Only a line is walked past a vertex inside it. Any other edge runs along the
 /// division from end to end or not at all.
-fn lay<T: Decide>(
+fn lay<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     run: &Run<T>,
     root: FaceKey,
@@ -2363,7 +2392,7 @@ fn winds_ccw(wound: LoopWinding) -> Result<bool, CutError> {
 /// [`place`]'s, the reading in band among them; a vertex no piece of
 /// the face holds, or whose direction runs along an edge of it, refuses
 /// [`BooleanError::ClassificationInvariant`].
-fn sector_piece<T: Decide>(
+fn sector_piece<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     s: SectorAt<T>,
     (divisions, copies): (&FaceDivisions, &NullCopies),
@@ -2627,7 +2656,7 @@ fn settle<T: Decide + crate::props::AtRestPolicy>(
                     .get_half_edge(he)
                     .and_then(|h| kept_body.get_vertex(h.start));
                 if start.is_some_and(|v| place.has(v.point)) {
-                    let d = departure(kept_body, he)
+                    let d = departure(kept_body, he, band)?
                         .ok_or_else(|| desync("a fate edge has no direction"))?;
                     leave.push((d.ray(), starts == fe.aligned));
                 }
@@ -2708,12 +2737,17 @@ fn runs_of<T: Decide + crate::props::AtRestPolicy>(
             .mate(kept_he)
             .ok_or_else(|| desync("a fate edge has no mate"))?;
         // Each end's tangent, then its chord to the kept edge's midpoint.
-        let ends = [kept_he, kept_mate].map(|he| {
-            let x = kept_body.get_half_edge(he)?.start;
-            let read = |secant| leaving(kept_body, he, secant).map(Leaving::ray);
-            Some((x, [read(false)?, read(true)?]))
-        });
-        let [Some((x0, r0)), Some((x1, r1))] = ends else {
+        let end = |he| {
+            let read = |secant| {
+                leaving(kept_body, he, secant, band).map(|leaves| leaves.map(Leaving::ray))
+            };
+            let start = kept_body.get_half_edge(he).map(|h| h.start);
+            Ok::<_, BooleanError>(match (start, read(false)?, read(true)?) {
+                (Some(x), Some(tangent), Some(secant)) => Some((x, [tangent, secant])),
+                _ => None,
+            })
+        };
+        let (Some((x0, r0)), Some((x1, r1))) = (end(kept_he)?, end(kept_mate)?) else {
             return Err(desync("a fate edge has no direction").into());
         };
         let at = |x| match end_at(red, fe.holder, x, root, div_d)? {
@@ -3982,7 +4016,13 @@ mod spline_departure_rows {
     fn a_fate_cut_reads_a_splines_tangent() {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
-        let leaving = super::departure(&body, he).unwrap();
+        let leaving = super::departure(
+            &body,
+            he,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap()
+        .unwrap();
         let (dir, len) = (leaving.dir().get(), leaving.reach().outside_the_arm());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(

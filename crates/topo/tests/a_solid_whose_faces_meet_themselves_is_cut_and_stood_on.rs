@@ -79,10 +79,11 @@ fn a_cut_by_what_stands_on_a_slabs_own_touch_builds() {
 /// where two sides that cross are taken for a shared quadrant: the tops are
 /// then `SameSideInterference`.
 ///
-/// **Not yet**
-/// (`work/censusread/a-solids-material-about-an-edge-is-read-without-its-other-wall-there.md`):
-/// the pair is still said to interfere, where the two upright edges of the
-/// notches run together, and this pins that.
+/// Each prism is no solid alone, its own touches on record or not: its notch
+/// ends on its own far wall, and the notch's edge is said to have material all
+/// about it where that wall lies (`FaceThroughEdgeWedge`). So the two upright
+/// edges that run together are read as wedges that overlap, and what is said of
+/// the pair is that they interfere.
 #[test]
 fn prisms_notched_to_where_their_walls_cross_share_no_face_area() {
     let o = (0.0, 0.0);
@@ -110,6 +111,22 @@ fn prisms_notched_to_where_their_walls_cross_share_no_face_area() {
         ("slivers", &bow[..], &turned[..]),
         ("pieces", &wide, &across),
     ] {
+        for alone in [a, b] {
+            let alone = prism_z::<f64>(alone, 0.0, 1.0, tol()).body;
+            let bare = topo::ContactRecords::default();
+            let asked = topo::validate_pseudomanifold(&alone, &bare, tol()).unwrap_err();
+            let own = topo::ContactRecords::from_iter(asked.iter().map(|found| {
+                let [x, y] = topo::census_contact_row(found).unwrap().cells;
+                let contact = topo::Contact::new(&alone, x, y).unwrap();
+                topo::Cited::new(contact, topo::Cites::decided(0))
+            }));
+            let refused = topo::validate_pseudomanifold(&alone, &own, tol()).unwrap_err();
+            assert!(
+                (refused.iter())
+                    .all(|found| matches!(found, ValidationError::FaceThroughEdgeWedge { .. })),
+                "{what}: {refused:?}"
+            );
+        }
         let mut both = prism_z::<f64>(a, 0.0, 1.0, tol()).body;
         topo::graft_disjoint_all_keyed(&mut both, &prism_z::<f64>(b, 0.0, 1.0, tol()).body)
             .unwrap();

@@ -112,6 +112,4 @@ body's, is read below the tangent plane
 (`curve_face::pose::line_spheroid_read`). What is left is
 `a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`,
 `a-spheroid-meets-a-plane-wherever-a-sphere-does` and
-`a-thin-cap-is-refused-at-the-finest-tolerance`. A slab flush on a fresh cut
-and wider than it is refused, typed, until the first of them lands: its ring
-runs on the spheroid's face.
+`a-thin-cap-is-refused-at-the-finest-tolerance`.

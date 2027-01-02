@@ -5121,7 +5121,7 @@ fn arc_pair_crossings<T: geom::StoresFoot>(
         return Err(ChartRegionError::TouchingBoundary);
     }
     let mut out = Vec::new();
-    for m in met.points.iter().chain(&met.beside) {
+    for m in met.every() {
         let places = outline::places((a, b), (m.on_a, m.on_b));
         let (MeetingKind::Crossing, (Placed::On(ta), Placed::On(tb))) = (m.kind, places) else {
             return Err(ChartRegionError::TouchingBoundary);

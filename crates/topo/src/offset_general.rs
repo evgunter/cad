@@ -36,8 +36,8 @@
 //!
 //! # Its closed forms
 //!
-//! [`crate::offset_planes_together`] (every face a plane: Cramer at each
-//! corner, each edge its line translated) and
+//! [`crate::offset_planes_together`] (every face a plane: each corner
+//! where its planes meet, each edge the line its two planes meet in) and
 //! [`crate::offset_charts_together`] (an axial solid: each corner in the
 //! meridian half-plane) are this door's closed-form arms, and they stay
 //! separate doors. Each is exact arithmetic on its own family, carries
@@ -130,7 +130,10 @@ pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPo
         let joins =
             crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
         body.adopt(staged);
-        return Ok(StagedMove::asking_nothing_of_the_factor(joins));
+        return Ok(StagedMove::asking_nothing_of_the_factor(
+            joins,
+            crate::MovedCells::default(),
+        ));
     }
     // The core's own group gates pass on a well-formed move set and are
     // the single-face verb's; they run again here, on charts known to

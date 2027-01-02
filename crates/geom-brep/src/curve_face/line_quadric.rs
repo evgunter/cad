@@ -177,8 +177,8 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
 /// line, from what its pose computed. A wall's or a sphere's two roots
 /// are the pose's own; a cone's are its quadratic's, each metered, a root
 /// whose slack the meter refuses a window over the root ± its slack
-/// widened by `Kε` ([`cone_roots_read`]); a torus's are its quartic
-/// ladder's ([`line_torus_roots`]), whose refusals are the whole span's.
+/// widened by `Kε` ([`cone_roots_read`]); a torus's are
+/// [`line_torus_roots`]', whose refusals are the whole span's.
 ///
 /// # Errors
 ///
@@ -877,6 +877,13 @@ fn ball_roots<T: Decide>(
 /// from zero either way**, which is all the monic form needs. The lever
 /// is `ext = R + r`.
 ///
+/// **The quartic is the count's alone.** Where the crossings stand is read on
+/// the line's own distance to the torus (`super::torus_place`), and at an
+/// enclosure each root is shown to hold its crossing. At `f64` the point of a
+/// root is on the line and the torus to a rounding of its distance from the
+/// torus's centre, and its place along the line is good to that over the sine
+/// of the line to the torus there.
+///
 /// What the ray's symmetry alignments degrade is the root structure,
 /// and they land on the ladder's rungs (rows `line_quadric_torus_*`):
 ///
@@ -908,7 +915,9 @@ fn ball_roots<T: Decide>(
 ///
 /// [`RootRefusal::Escalated`] — an in-band classifying sign, which the
 /// caller wraps in its own error type — and [`RootRefusal::Unsettled`],
-/// a count the ladder does not certify.
+/// a count the ladder does not certify, crossings that its roots do not part
+/// ([`Unsettled::Unparted`]), or one whose place is not shown
+/// ([`Unsettled::Reach`]).
 pub fn line_torus_roots<T: Decide>(
     line: geom::Line<T>,
     torus: geom::Line<T>,
@@ -920,10 +929,35 @@ pub fn line_torus_roots<T: Decide>(
     let LineTorusQuartic { p, q_hat, s, shift } =
         LineTorusQuartic::of(line, torus, major_radius, minor_radius);
     match depressed_quartic_roots(p, q_hat, s, ext, &crate::rows::LINE_TORUS, band)? {
-        // Undo the depression: `t = y − b`.
-        Roots::Certified(ys) => Ok(Roots::Certified(ys.map(|y| y - shift))),
+        // The depression undone (`t = y − b`), where to look for each crossing.
+        Roots::Certified(ys) => {
+            super::torus_place::LineOnTorus::new(line, torus, (major_radius, minor_radius))
+                .crossings(&ys.map(|y| y - shift))
+        }
         Roots::Miss => Ok(Roots::Miss),
     }
+}
+
+/// **Where a line's distance off a ring torus may turn**: the advances, in
+/// order, at which the quartic [`line_torus_roots`] solves is stationary,
+/// so between two neighbours it takes each value at most once. They are
+/// places, computed at the values' middles, and prove nothing: a reader
+/// decides on the surface at each. A pair of turns too close for the
+/// cubic to tell apart is left out, the quartic being flat between them.
+#[must_use]
+pub fn line_torus_turns<T: Decide>(
+    line: geom::Line<T>,
+    torus: geom::Line<T>,
+    major_radius: T,
+    minor_radius: T,
+) -> Vec<f64> {
+    let quartic = LineTorusQuartic::of(line, torus, major_radius, minor_radius);
+    let place = |x: T| x.middle().unwrap_or(f64::NAN);
+    let shift = place(quartic.shift);
+    crate::quartic::depressed_quartic_turns(place(quartic.p), place(quartic.q_hat))
+        .into_iter()
+        .map(|y| y - shift)
+        .collect()
 }
 
 /// **The depressed quartic [`line_torus_roots`] solves**: its

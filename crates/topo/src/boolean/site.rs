@@ -510,6 +510,7 @@ macro_rules! each_cited {
             // Keys with no operand: no raise site states whose they are.
             | BooleanError::NonFiniteSectorChord { .. }
             | BooleanError::UnderflowedSectorChord { .. }
+            | BooleanError::EdgeDirectionUnread { .. }
             | BooleanError::Euler(_)
             | BooleanError::Join(_)
             | BooleanError::OneRecordUncertified { .. }
@@ -534,6 +535,7 @@ macro_rules! each_cited {
             | BooleanError::CurvedFaceClosesAcrossSlit { .. }
             | BooleanError::CutOutlineUndecided { .. }
             | BooleanError::SlitFaceClosesMidSlit { .. }
+            | BooleanError::FaceCutApart { .. }
             | BooleanError::CoincidentWedges { .. } => {}
         }
     };

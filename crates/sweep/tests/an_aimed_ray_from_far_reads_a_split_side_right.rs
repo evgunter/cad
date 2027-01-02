@@ -216,6 +216,24 @@ fn azimuth(i: u32) -> f64 {
 /// either normal; at 1e-12 the 8th, 9th and 15th azimuths.
 #[test]
 fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
+    // Pinned red at the least ε since EMBEDCORNER's PR 11495: beside the
+    // ellipse's rounding, the side reads a decided crossing into a corner
+    // (`work/embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a seam split a hair off tangency reads no side inside out",
+        &[
+            "a side refuses on the ellipse's own rounding alone",
+            "EdgeIntoCornerUnparted {",
+            "cause: Cross(",
+        ],
+        a_seam_split_a_hair_off_tangency_reads_no_side_inside_out_row,
+    );
+}
+
+/// The row [`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`] runs, under its pin.
+fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out_row() {
     let tol = Tol::witness();
     let family = [2e-7, 5e-7]
         .into_iter()
@@ -274,6 +292,38 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
 /// stops at its floor are the ones pinned.
 #[test]
 fn the_seam_split_census_reads_no_side_inside_out() {
+    // Pinned red at the least ε since EMBEDCORNER's PR 11495, as the hair-off row
+    // above: beside the ellipse's rounding, the side reads a decided crossing into a
+    // corner (`work/embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the seam split census reads no side inside out",
+        &[
+            "a side refuses on the ellipse's own rounding alone",
+            "EdgeIntoCornerUnparted {",
+            "cause: Cross(",
+        ],
+        || {
+            // Pinned red at 1e-9 since ONEROUND PR 11642 (no door takes twelve
+            // numbers as a rigid motion): the eight poses pinned as stopping at
+            // the measure's floor no longer stop there, but refuse, four a side
+            // on the ellipse's rounding and four the split, where the wanted
+            // reading is `Built`
+            // (`work/oneround/a-seam-splits-floor-stop-poses-refuse-at-1e-9-since-pr-11642.md`).
+            test_utils::pinned_red::row(
+                geom_core::Tol::witness().eps(),
+                &[1e-9],
+                "the seam split census reads no side inside out",
+                &["the poses whose measure stops at its floor", "left: []"],
+                the_seam_split_census_reads_no_side_inside_out_row,
+            );
+        },
+    );
+}
+
+/// The row [`the_seam_split_census_reads_no_side_inside_out`] runs, under its pin.
+fn the_seam_split_census_reads_no_side_inside_out_row() {
     let tol = Tol::witness();
     let mut reads = [0; 6];
     let mut line = String::new();

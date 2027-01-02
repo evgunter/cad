@@ -154,6 +154,18 @@ impl<const N: usize> SpanChannels<'_, N> {
         span_restrict_rows(self.span, self.rows, ends)
     }
 
+    /// [`SpanRow::restrict_derivative`] of each channel, bit for bit.
+    ///
+    /// # Errors
+    ///
+    /// As [`SpanRow::restrict`].
+    pub fn restrict_derivative(
+        self,
+        ends: (Interval, Interval),
+    ) -> Result<[Vec<Interval>; N], BlossomError> {
+        Ok(SpanCut::of(self.span, ends)?.derivatives(self.rows))
+    }
+
     /// [`SpanRow::restrict`] and [`SpanRow::restrict_derivative`] of each
     /// channel, bit for bit, both on the one table of ratios.
     ///
@@ -292,8 +304,7 @@ pub(crate) fn bernstein_restriction_as_retired(
 /// coefficients, by at most 1.6× (3 ulp); at the trim bisection's
 /// halves all three agree to the bit. The other two are kept for what
 /// this one is not: `split_restrict` is the cut's fast form, `O(p²)`
-/// against `O(p³)`, sound beside it because its reader meets every cut
-/// with the whole cell's; `Grid::halved` is `super::derivative`'s
+/// against `O(p³)`, for a reader that absorbs its width; `Grid::halved` is `super::derivative`'s
 /// halving, generic over `T: Real` with exact `2⁻ʳ` steps, where this
 /// reads certification scalars only. The numbers are a dated
 /// measurement nothing computes with, so no row guards them; the table
@@ -381,21 +392,20 @@ fn step(x: Interval, y: Interval, (t, s): (Interval, Interval)) -> Interval {
 /// skipped. A cut out of order, or a segment that is empty or not
 /// finite, refuses every coefficient.
 ///
-/// **The restriction cut's fast form, for a reader that meets it**:
-/// every reader of `derivative`'s cut pieces meets them with a second
-/// enclosure, which absorbs its width: SSI's cut box with the whole
+/// **The restriction cut's fast form, for a reader that absorbs its
+/// width.** Every reader of `derivative`'s cut pieces meets them with a
+/// second enclosure: SSI's cut box with the whole
 /// cell's, and `geom`'s `NurbsSurface::rect_jet` with the quotient rule
-/// over its pyramid-restricted net. Unmet it is up to 417× wider per
+/// over its pyramid-restricted net. SSI's box chain pads each piece's
+/// hull, by its rung or, beside a node, by a share of its distance from the
+/// node, where this widens it by some roundings. Unmet it is up to 417× wider per
 /// coefficient than the pyramid on the same inputs (measured at
 /// `cut_pieces`), so a row read as it comes restricts at
 /// [`restrict_segment`].
 // The negated guard refuses a NaN cut, where `a < s0` would pass it.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub(crate) fn split_restrict(
-    row: &[Interval],
-    (s0, s1): (f64, f64),
-    (a, b): (f64, f64),
-) -> Vec<Interval> {
+#[must_use]
+pub fn split_restrict(row: &[Interval], (s0, s1): (f64, f64), (a, b): (f64, f64)) -> Vec<Interval> {
     if row.is_empty()
         || !(s0 <= a && a <= b && b <= s1 && s0 < s1 && s0.is_finite() && s1.is_finite())
     {
@@ -877,9 +887,15 @@ mod tests {
                     refs.map(|row| said(alone(row).restrict_derivative(ends).unwrap())),
                     "each derivative alone over {a}..{b}"
                 );
+                assert_eq!(
+                    derived,
+                    together.restrict_derivative(ends).unwrap().map(said),
+                    "the derivatives without their channels over {a}..{b}"
+                );
             }
             let off = (Interval::point(0.8), Interval::point(0.9));
             assert!(together.restrict(off).is_err());
+            assert!(together.restrict_derivative(off).is_err());
             assert!(together.restrict_with_derivative(off).is_err());
             assert!(span.with_channels([refs[0], &refs[1][1..]]).is_none());
         }

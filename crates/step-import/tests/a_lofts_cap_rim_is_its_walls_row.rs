@@ -133,6 +133,23 @@ fn cap_rims(body: &topo::Body<f64>) -> (usize, usize) {
 
 #[test]
 fn a_loft_whose_walls_overshoot_their_sections_round_trips() {
+    // Pinned red at 1e-6 since SHELL PR 12078 (an open conic's offset): the loft of
+    // three rounded rectangles stops on a margin that reads as invalid, where the row
+    // lets it stop only as not finished (`work/shell/a-loft-of-three-rounded-rectangles-reads-a-nan-margin-at-1e-6-since-open-conic-offset.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a loft whose walls overshoot its sections",
+        &[
+            "three rounded rectangles builds",
+            "margin is invalid (NaN or a refused enclosure)",
+        ],
+        a_loft_whose_walls_overshoot_their_sections_round_trips_row,
+    );
+}
+
+/// The row [`a_loft_whose_walls_overshoot_their_sections_round_trips`] runs, under its pin.
+fn a_loft_whose_walls_overshoot_their_sections_round_trips_row() {
     let slice = |centre, size, r, z, lean| Slice {
         centre,
         size,

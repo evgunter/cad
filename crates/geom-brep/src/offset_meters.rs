@@ -142,7 +142,9 @@ use geom_core::interval::{
 use geom_core::{Band, Bounds, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
-use crate::patch_bound::{Ball, PatchBoundError, PatchCell, SpanCells, patch_cells_refined};
+use crate::patch_bound::{
+    Ball, PatchBoundError, PatchCell, SpanCells, chart_key, patch_cells_refined,
+};
 #[cfg(test)]
 use crate::recourse::Reading;
 use crate::recourse::{ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
@@ -895,6 +897,27 @@ pub(crate) fn chart_arm(
     ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
 }
 
+/// [`chart_arm`] over `reach`, or over as much of it as no crease of the
+/// chart lies within ([`ChartArmCells::clear_of_creases`]).
+///
+/// # Errors
+///
+/// As [`chart_arm`], and [`ChartArmRefusal::CreaseWithinReach`] only where a
+/// cell beside a crease may hold `p`.
+pub(crate) fn chart_arm_short_of_creases(
+    net: &geom::surfaces::NurbsSurface<Interval>,
+    p: [Ends; 3],
+    reach: Ends,
+) -> Result<f64, ChartArmRefusal> {
+    if arm_question_is_poison(&p, 0.0) {
+        return Err(ChartArmRefusal::Poisoned);
+    }
+    let cells = ChartArmCells::of(net)?;
+    let clear = cells.clear_of_creases(p)?;
+    let (lo, hi) = reach.pair();
+    cells.arm_over(p, 0.0, (lo.min(clear), hi.min(clear)))
+}
+
 /// **[`chart_arm`] on a screw's wall, the same at every point of it**: the
 /// least radius that the wall bends at anywhere, cut at the reach. The wall
 /// is one section turned, so its bend is read once, whatever the turns
@@ -936,7 +959,7 @@ fn arm_question_is_poison(p: &[Ends; 3], slack: f64) -> bool {
 #[derive(Clone)]
 pub struct ChartArmCells {
     net: geom::surfaces::NurbsSurface<Interval>,
-    cells: std::rc::Rc<Vec<PatchCell>>,
+    cells: std::rc::Rc<Vec<ArmCell>>,
     crease_u: Vec<f64>,
     crease_v: Vec<f64>,
     /// Whether each cell is a whole span cell of `net`, which a reading
@@ -1032,7 +1055,11 @@ impl ChartArmCells {
         }
         let chart = SpanCells::of(net).map_err(|_| ChartArmRefusal::PatchBound)?;
         let held = cells_at(&chart, cut, chart.cells());
-        let cells = held.iter().flat_map(|c| c.iter().cloned()).collect();
+        let cells = held
+            .iter()
+            .flat_map(|c| c.iter().cloned())
+            .map(ArmCell::of)
+            .collect();
         Ok(Self {
             finer: Some(CellResolution::Sixteenths),
             ..Self::on(net, std::rc::Rc::new(cells))
@@ -1045,10 +1072,7 @@ impl ChartArmCells {
         self.finer
     }
 
-    fn on(
-        net: &geom::surfaces::NurbsSurface<Interval>,
-        cells: std::rc::Rc<Vec<PatchCell>>,
-    ) -> Self {
+    fn on(net: &geom::surfaces::NurbsSurface<Interval>, cells: std::rc::Rc<Vec<ArmCell>>) -> Self {
         Self {
             crease_u: crease_points(net.knot_values_u()),
             crease_v: crease_points(net.knot_values_v()),
@@ -1097,30 +1121,57 @@ impl ChartArmCells {
         slack: f64,
         reach: Ends,
     ) -> Result<f64, ChartArmRefusal> {
+        self.arm_over(p, slack, reach.pair())
+    }
+
+    /// [`Self::arm_outward`] over the reaches from `lo` to `hi`.
+    fn arm_over(
+        &self,
+        p: [Ends; 3],
+        slack: f64,
+        (lo, hi): (f64, f64),
+    ) -> Result<f64, ChartArmRefusal> {
         if arm_question_is_poison(&p, slack) {
             return Err(ChartArmRefusal::Poisoned);
         }
-        // Between the two ends whatever the halves round to.
-        let middle = p.map(|x| geom_core::mid_param(x.lo(), x.hi()).clamp(x.lo(), x.hi()));
-        let slack = if p.iter().all(|x| x.point().is_some()) {
-            slack
-        } else {
-            let point = |x: f64| Interval::from_bounds(x, x);
-            let square = middle
-                .iter()
-                .zip(&p)
-                .map(|(&m, &x)| (Interval::from(x) - point(m)).powi(2))
-                .fold(point(0.0), |sum, d| sum + d);
-            certified_hi(point(slack) + point(certified_hi(square)).sqrt())
-        };
-        let [x, y, z] = middle;
-        let walked = self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.hi())?;
-        let arm = walked.min(reach.lo());
+        let (middle, slack) = box_about_its_middle(p, slack);
+        let walked = self.arm_within(middle, slack, hi)?;
+        let arm = walked.min(lo);
         if arm > 0.0 {
             Ok(arm)
         } else {
             Err(ChartArmRefusal::Unbounded)
         }
+    }
+
+    /// **A reach within which no point of the box `p` has a crease of the
+    /// chart**: the greatest short of the nearest cell beside one, `∞` where
+    /// the chart has none. An arm over any reach up to it is not refused for a
+    /// crease ([`Self::arm_outward`]).
+    ///
+    /// # Errors
+    ///
+    /// [`ChartArmRefusal::CreaseWithinReach`] where a cell beside a crease may
+    /// hold a point of the box, which no reach clears.
+    fn clear_of_creases(&self, p: [Ends; 3]) -> Result<f64, ChartArmRefusal> {
+        let (middle, slack) = box_about_its_middle(p, 0.0);
+        let mut clear = f64::INFINITY;
+        for held in self.cells.iter().filter(|held| self.beside_crease(held)) {
+            let d = clear_by(held.distance(&self.net, middle), slack);
+            // A distance that reads NaN is none.
+            if d > 0.0 {
+                clear = clear.min(d.next_down());
+            } else {
+                return Err(ChartArmRefusal::CreaseWithinReach);
+            }
+        }
+        Ok(clear)
+    }
+
+    /// Whether `held` has a crease of the chart along a side.
+    fn beside_crease(&self, held: &ArmCell) -> bool {
+        let on = |c: &[f64], (lo, hi): (f64, f64)| c.iter().any(|&k| k == lo || k == hi);
+        on(&self.crease_u, held.cell.u) || on(&self.crease_v, held.cell.v)
     }
 
     /// **[`chart_arm`] at once for every point within `slack` of `p`**:
@@ -1144,22 +1195,21 @@ impl ChartArmCells {
         {
             return Err(ChartArmRefusal::Poisoned);
         }
-        let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
-        let distance = |cell: &PatchCell| (cell_distance(net, cell, p) - slack).max(0.0);
+        let net = &self.net;
+        let clear = |d: f64| clear_by(d, slack);
         let mut finer = None;
         let mut near = Vec::new();
-        for (k, cell) in self.cells.iter().enumerate() {
-            let d = distance(cell);
+        for (k, held) in self.cells.iter().enumerate() {
+            let (cell, d) = (&held.cell, clear(held.distance(net, p)));
             if d > reach {
                 continue;
             }
-            let on = |c: &[f64], (lo, hi): (f64, f64)| c.iter().any(|&k| k == lo || k == hi);
-            if on(crease_u, cell.u) || on(crease_v, cell.v) {
+            if self.beside_crease(held) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
             // At the points read, a bend that says nothing of the cell is
             // read off its pieces, as no bend is.
-            let bend = cell_bend(cell);
+            let bend = held.bend();
             if let Some(kappa) = bend
                 && (d > 0.0 || !self.spans || !turns_whole(cell, kappa))
             {
@@ -1186,7 +1236,10 @@ impl ChartArmCells {
                 .ok_or(ChartArmRefusal::Unbounded)?;
             for piece in pieces.iter() {
                 // A piece lies in its cell, and bends no more.
-                let (d, kappa) = (distance(piece), cell_bend(piece).or(bend));
+                let (d, kappa) = (
+                    clear(cell_distance(net, piece, p)),
+                    cell_bend(piece).or(bend),
+                );
                 match kappa {
                     None if d <= 0.0 => return Err(ChartArmRefusal::Unbounded),
                     _ if d > reach => {}
@@ -1214,6 +1267,32 @@ impl ChartArmCells {
             Err(ChartArmRefusal::Unbounded)
         }
     }
+}
+
+/// A distance at least `d` less `slack`, which may round, and no less than
+/// zero.
+fn clear_by(d: f64, slack: f64) -> f64 {
+    (d - slack).max(0.0)
+}
+
+/// The box `p`'s middle, and how far any point within `slack` of the box
+/// lies from there, rounded up.
+fn box_about_its_middle(p: [Ends; 3], slack: f64) -> (geom_core::Point3<f64>, f64) {
+    // Between the two ends whatever the halves round to.
+    let middle = p.map(|x| geom_core::mid_param(x.lo(), x.hi()).clamp(x.lo(), x.hi()));
+    let slack = if p.iter().all(|x| x.point().is_some()) {
+        slack
+    } else {
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let square = middle
+            .iter()
+            .zip(&p)
+            .map(|(&m, &x)| (Interval::from(x) - point(m)).powi(2))
+            .fold(point(0.0), |sum, d| sum + d);
+        certified_hi(point(slack) + point(certified_hi(square)).sqrt())
+    };
+    let [x, y, z] = middle;
+    (geom_core::Point3::new(x, y, z), slack)
 }
 
 /// A cell's largest principal curvature in magnitude, bounded from above
@@ -1285,27 +1364,39 @@ fn cell_distance(
     cell: &PatchCell,
     p: geom_core::Point3<f64>,
 ) -> f64 {
+    box_distance(cell_box(net, cell), p)
+}
+
+/// The spatial enclosure of `cell` that [`cell_distance`] reads, by
+/// coordinate; `None` where a number of it does not certify.
+fn cell_box(
+    net: &geom::surfaces::NurbsSurface<Interval>,
+    cell: &PatchCell,
+) -> Option<[(f64, f64); 3]> {
     let ends = |s: [Interval; 3]| Some([s[0].ends()?, s[1].ends()?, s[2].ends()?]);
-    let Some((s_u, s_v)) = ends(cell.s_u).zip(ends(cell.s_v)) else {
-        return 0.0;
-    };
+    let (s_u, s_v) = ends(cell.s_u).zip(ends(cell.s_v))?;
     let corner = net
         .ders(Interval::point(cell.u.0), Interval::point(cell.v.0))
         .point;
-    let Some(corner) = ends(corner.to_array()) else {
+    let corner = ends(corner.to_array())?;
+    let (du, dv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
+    Some([0, 1, 2].map(|i| {
+        let (c, su, sv) = (corner[i], s_u[i], s_v[i]);
+        (
+            c.lo() + (su.lo() * du).min(0.0) + (sv.lo() * dv).min(0.0),
+            c.hi() + (su.hi() * du).max(0.0) + (sv.hi() * dv).max(0.0),
+        )
+    }))
+}
+
+/// The distance from `p` to the box `place`, `0` where there is none or it
+/// reads NaN.
+fn box_distance(place: Option<[(f64, f64); 3]>, p: geom_core::Point3<f64>) -> f64 {
+    let Some([x, y, z]) = place else {
         return 0.0;
     };
-    let (du, dv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
-    let gap = |c: Ends, q: f64, su: Ends, sv: Ends| {
-        let lo = c.lo() + (su.lo() * du).min(0.0) + (sv.lo() * dv).min(0.0);
-        let hi = c.hi() + (su.hi() * du).max(0.0) + (sv.hi() * dv).max(0.0);
-        (lo - q).max(q - hi).max(0.0)
-    };
-    let g = [
-        gap(corner[0], p.x, s_u[0], s_v[0]),
-        gap(corner[1], p.y, s_u[1], s_v[1]),
-        gap(corner[2], p.z, s_u[2], s_v[2]),
-    ];
+    let gap = |(lo, hi): (f64, f64), q: f64| (lo - q).max(q - hi).max(0.0);
+    let g = [gap(x, p.x), gap(y, p.y), gap(z, p.z)];
     let d = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
     if d.is_nan() { 0.0 } else { d }
 }
@@ -1357,29 +1448,6 @@ fn crease_points(knots: &geom_core::spline::Knots<Interval>) -> Vec<f64> {
         .collect()
 }
 
-/// A chart's data, bit for bit: its degrees, knots, control points and
-/// weights, each number both its bracket's ends, the key every memo of a
-/// reading of it is held under. A bracket that does not certify is NaN at
-/// both, whatever its ends.
-fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
-    let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
-    let ends = crate::memo::ends_bits;
-    let mut key = vec![
-        ku.degree() as u64,
-        kv.degree() as u64,
-        ku.values().len() as u64,
-    ];
-    key.extend(ku.values().iter().chain(kv.values()).flat_map(|&k| ends(k)));
-    key.extend(
-        net.control()
-            .iter()
-            .flat_map(|p| [p.x, p.y, p.z])
-            .chain(net.held_weights().iter().copied())
-            .flat_map(ends),
-    );
-    key
-}
-
 /// How finely [`chart_arm_cells`] cuts a chart.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ArmCells {
@@ -1391,9 +1459,42 @@ enum ArmCells {
     Refined,
 }
 
-/// A chart's cells held under a key, `None` where the patch bound refused
-/// it.
-type HeldCells = Option<std::rc::Rc<Vec<PatchCell>>>;
+/// A chart's cells held under a key, each beside what an arm reads of it at
+/// any point; `None` where the patch bound refused it.
+type WholeCells = Option<std::rc::Rc<Vec<ArmCell>>>;
+
+/// **A chart's cell as an arm reads it**: with what of the reading is the
+/// cell's own, whatever the point, read when an arm first asks it.
+#[derive(Clone)]
+struct ArmCell {
+    cell: PatchCell,
+    /// [`cell_box`].
+    place: core::cell::OnceCell<Option<[(f64, f64); 3]>>,
+    /// [`cell_bend`].
+    bend: core::cell::OnceCell<Option<f64>>,
+}
+
+impl ArmCell {
+    fn of(cell: PatchCell) -> Self {
+        Self {
+            cell,
+            place: core::cell::OnceCell::new(),
+            bend: core::cell::OnceCell::new(),
+        }
+    }
+
+    fn distance(
+        &self,
+        net: &geom::surfaces::NurbsSurface<Interval>,
+        p: geom_core::Point3<f64>,
+    ) -> f64 {
+        box_distance(*self.place.get_or_init(|| cell_box(net, &self.cell)), p)
+    }
+
+    fn bend(&self) -> Option<f64> {
+        *self.bend.get_or_init(|| cell_bend(&self.cell))
+    }
+}
 
 type CellMemo<V> = core::cell::RefCell<crate::memo::Memo<Vec<u64>, V>>;
 
@@ -1404,19 +1505,19 @@ type CellMemo<V> = core::cell::RefCell<crate::memo::Memo<Vec<u64>, V>>;
 const CELLS_ROOM: usize = 256 << 20;
 
 /// The bytes of an entry's key and cells.
-fn cells_weight(key: &Vec<u64>, cells: &std::rc::Rc<Vec<PatchCell>>) -> usize {
-    size_of::<(Vec<u64>, HeldCells)>()
+fn cells_weight<C>(key: &Vec<u64>, cells: &std::rc::Rc<Vec<C>>) -> usize {
+    size_of::<(Vec<u64>, std::rc::Rc<Vec<C>>)>()
         + key.capacity() * size_of::<u64>()
-        + size_of::<(usize, usize, Vec<PatchCell>)>()
-        + cells.capacity() * size_of::<PatchCell>()
+        + size_of::<(usize, usize, Vec<C>)>()
+        + cells.capacity() * size_of::<C>()
 }
 
 std::thread_local! {
     /// A chart's cells: one that refuses weighs its numbers.
-    static ARM_CELLS: CellMemo<HeldCells> =
+    static ARM_CELLS: CellMemo<WholeCells> =
         core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, |key, cells| {
             cells.as_ref().map_or_else(
-                || size_of::<(Vec<u64>, HeldCells)>() + key.capacity() * size_of::<u64>(),
+                || size_of::<(Vec<u64>, WholeCells)>() + key.capacity() * size_of::<u64>(),
                 |cells| cells_weight(key, cells),
             )
         }));
@@ -1443,7 +1544,7 @@ pub(crate) fn cells_bounded() -> [u64; 3] {
 /// the ends of one that does not certify, since no cell it reaches
 /// certifies, and the decoration of one that does, since a cell is asked
 /// only whether it certifies.
-fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) -> HeldCells {
+fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) -> WholeCells {
     let mut key = chart_key(net);
     key.push(u64::from(cut == ArmCells::Refined));
     crate::memo::read(&ARM_CELLS, key, || {
@@ -1454,7 +1555,7 @@ fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) 
             }
         }
         .ok()
-        .map(std::rc::Rc::new)
+        .map(|cells| std::rc::Rc::new(cells.into_iter().map(ArmCell::of).collect()))
     })
 }
 
@@ -2475,7 +2576,7 @@ mod tests {
         let chart = SpanCells::of(&net).unwrap();
         let finer = FinerCells::of(&net).unwrap();
         assert_eq!(whole.len(), 6);
-        for (k, cell) in whole.iter().enumerate() {
+        for (k, ArmCell { cell, .. }) in whole.iter().enumerate() {
             let pieces = finer.pieces(k, cell).unwrap();
             assert_eq!(pieces.len(), 16, "cell {k}");
             let hull = |side: fn(&PatchCell) -> (f64, f64)| {
@@ -2717,8 +2818,9 @@ mod tests {
     /// answer is the bits of one read over cells bounded for it alone. The
     /// span cells, a coarser cut of the integral chart, are cells of their
     /// own; a rational chart has the one cut. A chart apart in one control
-    /// point's last bit is another chart. Red where the arm bounds its
-    /// chart at every ask, where the cut or a control point is left out of
+    /// point's last bit is another chart. What is each cell's own is held
+    /// from ask to ask too. Red where the arm bounds its
+    /// chart, or places its cells, at every ask, where the cut or a control point is left out of
     /// the key, and where a rational chart is held twice.
     #[test]
     fn a_charts_arm_is_asked_often_and_its_cells_bounded_once() {
@@ -2754,6 +2856,11 @@ mod tests {
                 })
                 .collect();
             assert_eq!(derived(before), (11, 1), "{what}: twelve asks, one bound");
+            let held = ChartArmCells::of(&chart(middle, 0.2)).unwrap();
+            assert!(
+                held.cells.iter().all(|cell| cell.place.get().is_some()),
+                "{what}: where each cell is stays read from ask to ask"
+            );
             crate::memo::clear(&ARM_CELLS);
             let fresh = ChartArmCells::of(&chart(middle, 0.2)).unwrap();
             for (k, &held) in read.iter().enumerate() {
@@ -2918,7 +3025,7 @@ mod tests {
         crate::memo::clear(&ARM_CELLS);
         ChartArmCells::of(&ruled(0.8)).unwrap();
         let one = crate::memo::weight(&ARM_CELLS);
-        let cells = 256 * size_of::<PatchCell>();
+        let cells = 256 * size_of::<ArmCell>();
         assert!(cells < one && one < cells + 4096, "{one} against {cells}");
         let before = crate::memo::counts(&ARM_CELLS).1;
         ChartArmCells::of(&ruled(0.8_f64.next_up())).unwrap();
@@ -2969,7 +3076,7 @@ mod tests {
         .unwrap();
         let cells = ChartArmCells::at_own_count(&moving).unwrap();
         assert_eq!(cells.cells.len(), 1, "one span, one cell");
-        let cell = &cells.cells[0];
+        let cell = &cells.cells[0].cell;
         for p in [[-0.5, 0.0, 0.0], [0.0, 0.5, 0.0]] {
             let [x, y, z] = p;
             let read = cell_distance(&cells.net, cell, geom_core::Point3::new(x, y, z));

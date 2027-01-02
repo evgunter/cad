@@ -194,6 +194,7 @@ use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
 use crate::stands::{Rungs, Strict};
+use crate::star::ground::Unsaid;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{Answered, AttemptEnd, Ended, checking, read_in_turn_with};
@@ -620,7 +621,7 @@ enum AuxDatum {
 impl SolidJoin {
     /// The plan for joining `halves` in that order, its skip the edge
     /// the segment's locus names ([`ChordJoiner::plan`]).
-    fn plan<T: Decide>(
+    fn plan<T: geom_brep::ScalarLanes>(
         &self,
         body: &Body<T>,
         halves: (HalfEdgeKey, HalfEdgeKey),
@@ -2191,7 +2192,7 @@ struct Along<T: geom_core::Real> {
 /// ([`Self::of`]). A window's floor is never read below that one, so every
 /// floor it hands a metered decision is positive.
 #[derive(Clone, Copy)]
-struct FootSpeed<T: geom_core::Real> {
+pub(super) struct FootSpeed<T: geom_core::Real> {
     carrier: FootCarrier<T>,
     floor: geom_core::InfSpeed<T>,
 }
@@ -2222,7 +2223,11 @@ impl<T: Decide> FootSpeed<T> {
     ///
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
-    fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
+    pub(super) fn of(
+        carrier: &geom::Curve3<T>,
+        (lo, hi): (T, T),
+        band: Band,
+    ) -> Result<Self, BooleanError> {
         let kept = match *carrier {
             geom::Curve3::Line(l) => FootCarrier::Line(l),
             geom::Curve3::Circle(c) => FootCarrier::Circle(c),
@@ -2245,7 +2250,7 @@ impl<T: Decide> FootSpeed<T> {
     /// **A floor on the carrier's speed over every parameter between `a`
     /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
     /// the one held.
-    fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
+    pub(super) fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
             let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
             geom_core::InfSpeed::new(w.get().max(self.floor.get()))
@@ -3323,6 +3328,12 @@ fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
     matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
+/// Whether kinds `a` and `b` are a plane and a cone, either way round.
+pub(super) fn plane_cone(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Cone, Plane};
+    matches!((a, b), (Plane, Cone) | (Cone, Plane))
+}
+
 /// **The section a germ rides, carried**, where the germ lies inside a
 /// face of at least one operand and rides the carried lane
 /// ([`germ_rides_carried`]); `None` otherwise, the germ read on its
@@ -3659,15 +3670,17 @@ fn plane_cone_refused<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
 ) -> bool {
-    use geom::SurfaceKind::{Cone, Plane};
-    matches!(sections.held(a, b), Some(Err(_)))
-        && matches!(
-            (
-                keyed_surface(a.0, a.1).1.kind(),
-                keyed_surface(b.0, b.1).1.kind()
-            ),
-            (Plane, Cone) | (Cone, Plane)
-        )
+    plane_and_cone(a, b) && matches!(sections.held(a, b), Some(Err(_)))
+}
+
+/// **Whether faces `a` and `b` are a plane and a cone** ([`plane_cone`]):
+/// asked before their section where only such a pair's is read.
+pub(super) fn plane_and_cone<T: geom_core::Real>(
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+) -> bool {
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    plane_cone(kind(a), kind(b))
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
@@ -3915,7 +3928,7 @@ enum Faced<T: geom_core::Real> {
 ///
 /// A site's escalation or desync; a germ with no heading along its
 /// component, a desync.
-fn carried_foot<T: crate::props::AtRestPolicy>(
+pub(super) fn carried_foot<T: crate::props::AtRestPolicy>(
     (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
     section: &geom_brep::CarriedSection<T>,
     (germ, p): (&HalfGerm<T>, Point3<T>),
@@ -5666,6 +5679,8 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 ///   graze, whose side is the second order's);
 /// - a point at a corner of `other`, or that no one face or edge holds,
 ///   or any margin in band;
+/// - a chord whose two faces do not decide which way it runs
+///   ([`crate::star::ground::course`]);
 /// - a null edge, a strut's scaffolding, which has no carrier and lies
 ///   on neither boundary;
 /// - a region normal the point's reading refuses (in band of its
@@ -5712,9 +5727,9 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
                 let edge =
                     body.linked_edge(m.edge, crate::entity::EntityId::HalfEdge(mate), "edge");
                 let curve = edge.certified();
-                Ok((edge.record().he_plus, curve))
+                Ok((m.edge, edge.record().he_plus, curve))
             })();
-            let (he_plus, curve) = match resolved {
+            let (e, he_plus, curve) = match resolved {
                 Ok(read) => read,
                 Err(e) => return Rung::Aborts(Err(e)),
             };
@@ -5726,12 +5741,18 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
             let (t0, t1) = curve.params();
             let tm = geom::mid_param(t0, t1);
             let mid = curve.carrier().eval(tm);
-            let d = curve.carrier().deriv(tm);
-            let d = if mate == he_plus { d } else { -d };
             // The chord's extent along its carrier, exact for a line and a
             // circle: the lever its germ is read at. A closed chord, its two
             // ends one point, reads by it as any other.
-            let extent = d.norm() * (t1 - t0).abs();
+            let extent = curve.carrier().deriv(tm).norm() * (t1 - t0).abs();
+            let d = match crate::star::ground::course(body, e, (mid, tm), || Some(extent), band) {
+                Ok(d) if mate == he_plus => d,
+                Ok(d) => -d,
+                Err(Unsaid::Short | Unsaid::BesideASpline | Unsaid::Undecided) => {
+                    return Rung::InBand(());
+                }
+                Err(why) => return Rung::Aborts(Err(super::sectors::direction_unread(why, e))),
+            };
             let n_r = match held_normal(body, region, mid, band, REGION_GONE) {
                 Ok(Ok(n_r)) => n_r,
                 // A region on a spline sheet has no normal arm at a point,
@@ -5765,7 +5786,7 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
                     .map_kept(|_| ());
                 }
             };
-            let into_region = crate::stands::inward(n_r, d.normalize());
+            let into_region = crate::stands::inward(n_r, d);
             let held = match holding_side((other, other_is), mid, band) {
                 Ok(Ok(Some(held))) => held,
                 Ok(Ok(None)) => return Rung::Passes,

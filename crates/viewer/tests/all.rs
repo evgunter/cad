@@ -189,6 +189,8 @@ mod mate_kinds;
 mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
+#[path = "mould_claims.rs"]
+mod mould_claims;
 #[path = "named_press.rs"]
 mod named_press;
 #[path = "named_source.rs"]

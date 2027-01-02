@@ -72,29 +72,59 @@ fn wall(h: f64, round: Round) -> NurbsSurface<f64> {
     }
 }
 
-/// A rim, stated as its image on the wall: the floor runs
-/// counterclockwise about `+z`, the roof clockwise. Each is the wall's
-/// boundary row or column round it, reversed where it runs the other
-/// way (on its symmetric knots, `t ↦ 1 − t`).
+/// `wall`, its roof drawn to the one point `(0, 0, h)`.
+fn pointed(h: f64, round: Round) -> NurbsSurface<f64> {
+    let tube = wall(h, round);
+    let control = (tube.control().iter())
+        .map(|p| {
+            if p.z > 0.0 {
+                Point3::new(0.0, 0.0, h)
+            } else {
+                *p
+            }
+        })
+        .collect();
+    NurbsSurface::new(
+        tube.knot_values_u().clone(),
+        tube.knot_values_v().clone(),
+        control,
+        tube.weights().to_vec(),
+    )
+    .unwrap()
+}
+
+/// A rim, stated as its image on the wall: the floor at the wall's foot runs
+/// counterclockwise about `+z`, a `roof` at its share of the way up clockwise.
+/// Each is the wall's row or column round it, reversed where it runs the other
+/// way (on its symmetric knots, `t ↦ 1 − t`); the wall is ruled up, so one part
+/// way is that share between its two ends.
 fn rim<T: Real>(
     key: topo::SurfaceKey,
     net: &NurbsSurface<f64>,
     round: Round,
-    roof: bool,
+    roof: Option<f64>,
 ) -> EdgeCurveSpec<T> {
-    let (curve, reversed) = match round {
-        Round::U => (geom_brep::boundary_iso_v(net, roof).unwrap(), roof),
-        Round::V => (geom_brep::boundary_iso_u(net, roof).unwrap(), !roof),
+    let share = roof.unwrap_or(0.0);
+    let (ends, reversed) = match round {
+        Round::U => (
+            [false, true].map(|top| geom_brep::boundary_iso_v(net, top).unwrap()),
+            roof.is_some(),
+        ),
+        Round::V => (
+            [false, true].map(|top| geom_brep::boundary_iso_u(net, top).unwrap()),
+            roof.is_none(),
+        ),
     };
-    let curve = if reversed {
-        let control = curve.control().iter().rev().copied().collect();
-        let weights = curve.weights().iter().rev().copied().collect();
-        geom::NurbsCurve3::new(curve.knot_values().clone(), control, weights).unwrap()
-    } else {
-        curve
-    };
+    let mut control: Vec<_> = (ends[0].control().iter().zip(ends[1].control()))
+        .map(|(&foot, &top)| foot + (top - foot) * share)
+        .collect();
+    if reversed {
+        control.reverse();
+    }
+    let weights = vec![1.0; control.len()];
+    let curve = geom::NurbsCurve3::new(ends[0].knot_values().clone(), control, weights).unwrap();
     let f = T::from_f64;
-    let level = f(if roof { 1.0 } else { 0.0 });
+    let level = f(share);
     let along = if reversed {
         (f(1.0), f(0.0))
     } else {
@@ -115,7 +145,18 @@ fn rim<T: Real>(
 /// The tube `h` tall at the scalar `T`, its wall round in `round`,
 /// closed by plane caps, and its wall.
 fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
-    let net = wall(h, round);
+    between(&wall(h, round), round, 1.0, Point3::new(1.0, 0.0, h))
+}
+
+/// The wall `net` from its foot to the share `top` of the way up it, where its
+/// rim starts at `start`, closed by plane caps, and its wall.
+fn between<T: Decide + AtRestPolicy>(
+    net: &NurbsSurface<f64>,
+    round: Round,
+    top: f64,
+    start: Point3<f64>,
+) -> (Body<T>, FaceKey) {
+    let h = start.z;
     let p = |x: f64, y: f64, z: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
     let mut body = Body::<T>::new();
     let seed = body
@@ -135,7 +176,7 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
             MefSite::Lone {
                 r#loop: seed.r#loop,
             },
-            rim(key, &net, round, false),
+            rim(key, net, round, None),
             FaceSurface::Inherit,
             tol(),
         )
@@ -146,7 +187,7 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
                 he1: floor.he_plus,
                 he2: floor.he_plus,
             },
-            p(1.0, 0.0, h),
+            start.map(T::from_f64),
             tol(),
         )
         .unwrap();
@@ -156,7 +197,7 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
                 he1: strut.he_minus,
                 he2: strut.he_minus,
             },
-            rim(key, &net, round, true),
+            rim(key, net, round, Some(top)),
             FaceSurface::Inherit,
             tol(),
         )
@@ -201,16 +242,53 @@ fn tube<T: Decide + AtRestPolicy>(h: f64, round: Round) -> (Body<T>, FaceKey) {
 /// its start moved the wrong way.
 #[test]
 fn a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6() {
-    row::<f64>("f64", Round::U);
-    row::<f64>("f64", Round::V);
+    for round in [Round::U, Round::V] {
+        row(&format!("f64, round in {round:?}"), tube::<f64>(2.0, round));
+    }
 }
 
 /// [`a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6`]
 /// at `Interval`.
 #[test]
 fn at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6() {
-    row::<Interval>("Interval", Round::U);
-    row::<Interval>("Interval", Round::V);
+    for round in [Round::U, Round::V] {
+        row(
+            &format!("Interval, round in {round:?}"),
+            tube::<Interval>(2.0, round),
+        );
+    }
+}
+
+/// **A band of a wall that comes to a point is clear of the point**: the wall
+/// drawn to a point, up to a roof half way. Its loops go round the chart one
+/// each way, so round the side that is the point not at all, and check 6 finds
+/// neither the point in the wall nor its place unread. Its flip is refused for
+/// its sense alone.
+///
+/// *Breaks if* a chart that closes along its collapsed side is taken to hold
+/// the point.
+#[test]
+fn a_band_of_a_pointed_wall_is_clear_of_the_point() {
+    band::<f64>("f64");
+}
+
+/// [`a_band_of_a_pointed_wall_is_clear_of_the_point`] at `Interval`.
+#[test]
+fn at_interval_a_band_of_a_pointed_wall_is_clear_of_the_point() {
+    band::<Interval>("Interval");
+}
+
+fn band<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + CertifiedBounds>(
+    scalar: &str,
+) {
+    for round in [Round::U, Round::V] {
+        let net = pointed(2.0, round);
+        let start = Point3::new(0.5, 0.0, 1.0);
+        let body = between::<T>(&net, round, 0.5, start);
+        let points = geom_brep::chart_singularity::singular_points(&Surface::Nurbs(Arc::new(net)));
+        assert_eq!(points.len(), 1, "{round:?}: its chart has the point");
+        row(&format!("a band, {scalar}, round in {round:?}"), body);
+    }
 }
 
 /// **At a dual the wall reads the side that it reads at the dual's base**,
@@ -232,8 +310,10 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 /// **A cup whose one loop winds its wall is refused at check 6**: the tube
 /// with its roof drawn to a point. Its one loop bounds nothing on the chart
 /// until the side that is a point closes it, and that is not read, so no
-/// side is. No sound body is lost by it: the point is a chart singularity,
-/// and off every vertex, so that is refused as well.
+/// side is. No sound body is lost by it: the point is a chart singularity
+/// that the wall holds with no vertex there, and that is refused as well.
+/// Under the other bit the wall is what its one loop leaves off the point, so
+/// the point is not said to be in it, nor to be off it.
 ///
 /// *Breaks if* a face whose windings do not sum to zero passes check 6, or
 /// the cup's point stops refusing: then a sound cup may exist, and its side
@@ -241,22 +321,31 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 /// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
 #[test]
 fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
+    use geom_brep::chart_singularity::{Singularity, SplineSideUnread, Undecided};
     let (body, wall) = cup(false);
     assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
-    let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
-    assert!(
-        matches!(
-            findings[..],
-            [
-                ValidationError::CurvedSideUnread {
-                    face,
-                    why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
-                },
-                ValidationError::ChartSingularityUndecided { face: at, .. },
-            ] if face == wall && at == wall
-        ),
-        "{findings:?}"
-    );
+    let point = Singularity::Side(geom_brep::ChartSide {
+        fixed: geom_brep::ChartAxis::V,
+        end: geom_brep::ChartEnd::High,
+    });
+    let side = ValidationError::CurvedSideUnread {
+        face: wall,
+        why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+    };
+    let inside = ValidationError::ChartSingularityNotAVertex {
+        face: wall,
+        point,
+        lies: topo::SingularityLies::Interior,
+    };
+    let found = |body| validate_geometric(body, tol()).err().unwrap_or_default();
+    assert_eq!(found(&body), [side.clone(), inside], "the cup");
+    let flipped = body.flipped_face_sense_for_tests(wall, tol()).unwrap();
+    let unread = ValidationError::ChartSingularityUndecided {
+        face: wall,
+        point,
+        reading: Undecided::SplineSide(SplineSideUnread::NoCount),
+    };
+    assert_eq!(found(&flipped), [side, unread], "its flip");
 }
 
 /// The tube with its roof drawn to a point, on a plane floor, and its wall:
@@ -264,23 +353,7 @@ fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
 /// from the rim up to the point, so that a vertex stands at it.
 fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
     let h = 2.0;
-    let tube = wall(h, Round::U);
-    let control = (tube.control().iter())
-        .map(|p| {
-            if p.z > 0.0 {
-                Point3::new(0.0, 0.0, h)
-            } else {
-                *p
-            }
-        })
-        .collect();
-    let net = NurbsSurface::new(
-        tube.knot_values_u().clone(),
-        tube.knot_values_v().clone(),
-        control,
-        tube.weights().to_vec(),
-    )
-    .unwrap();
+    let net = pointed(h, Round::U);
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
@@ -296,7 +369,7 @@ fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
     let floor = body
         .mef(
             site,
-            rim(key, &net, Round::U, false),
+            rim(key, &net, Round::U, None),
             FaceSurface::Inherit,
             tol(),
         )
@@ -344,13 +417,11 @@ fn a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone() {
     );
 }
 
-/// The rows' assertions at the scalar `T`, the wall round in `round`.
+/// The rows' assertions of a body between two rims, and its wall.
 fn row<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + CertifiedBounds>(
-    scalar: &str,
-    round: Round,
+    at: &str,
+    (body, wall): (Body<T>, FaceKey),
 ) {
-    let at = format!("{scalar}, round in {round:?}");
-    let (body, wall) = tube::<T>(2.0, round);
     assert_eq!(validate_closed(&body), Ok(()), "{at}: tiers 1 and 2");
     assert_eq!(
         topo::test_support::spline_chart_side(&body, wall, tol()),

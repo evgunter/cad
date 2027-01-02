@@ -991,7 +991,7 @@ struct CornerFace<T: Decide> {
     wedge: [crate::validate::WedgeSide<T>; 2],
 }
 
-impl<T: Decide> CornerFace<T> {
+impl<T: geom_brep::ScalarLanes> CornerFace<T> {
     /// `face`'s corner `(out, back)` at `vertex`, standing at `p`; `None`
     /// where its normal does not read or escalates, its surface is not
     /// described, or a side of its corner has no departure.
@@ -1007,7 +1007,7 @@ impl<T: Decide> CornerFace<T> {
         let view = body.face(face)?;
         let bend = crate::bound_side::FaceBend::at(view.surface().ok()?, view.sense(), p);
         let wedge = |he| {
-            let (_, _, leaving) = crate::validate::side(body, he)?;
+            let (_, _, leaving) = crate::validate::side(body, he, band)?;
             Some(crate::validate::WedgeSide::of(&leaving?))
         };
         Some(Self {
@@ -1049,7 +1049,7 @@ impl<T: Decide> CornerFace<T> {
         let [a, b] = bounds.as_slice() else {
             return None;
         };
-        let (_, _, leaving) = crate::validate::side(body, d.he)?;
+        let (_, _, leaving) = crate::validate::side(body, d.he, band)?;
         let into = crate::validate::WedgeSide::of(&leaving?);
         let side = match into_corner_side(
             (self.normal, self.bend),

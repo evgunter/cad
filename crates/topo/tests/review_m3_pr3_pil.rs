@@ -11,18 +11,19 @@ use geom_core::Tol;
 use geom_core::{Point3, Vec3};
 use topo::{LoopContainment, PointInLoopError, point_in_loop};
 
-/// The plane square to `n` through the origin, as a frame.
-fn plane(n: Vec3<f64>) -> geom::Frame<f64> {
+/// The plane square to `n` through `at`, as a frame.
+fn plane(at: Point3<f64>, n: Vec3<f64>) -> geom::Frame<f64> {
     let u = if n.x.abs() < 0.5 {
         Vec3::new(1.0, 0.0, 0.0)
     } else {
         Vec3::new(0.0, 1.0, 0.0)
     };
-    geom::Frame::new(Point3::origin(), n, u)
+    geom::Frame::new(at, n, u)
 }
 
+/// The plane of every prism's top.
 fn n_z() -> geom::Frame<f64> {
-    plane(Vec3::new(0.0, 0.0, 1.0))
+    plane(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0))
 }
 
 /// The margin an escalation refused on, for the sign-blindness row.
@@ -447,7 +448,7 @@ fn an_in_band_schedule_arm_takes_the_next_member() {
         .collect();
     let fx = prism::<f64>(&profile, 1.0, Tol::witness());
     let wall = fx.body.get_face(fx.side_faces[1]).unwrap();
-    let n = plane(Vec3::new(c, s, 0.0));
+    let n = plane(Point3::new(c, s, 0.0), Vec3::new(c, s, 0.0));
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     for (y, z, expect) in [
         (0.5, 0.5, LoopContainment::In),
@@ -462,6 +463,35 @@ fn an_in_band_schedule_arm_takes_the_next_member() {
             matches!(got, Ok(v) if v == expect),
             "the wall at (y, z) = ({y}, {z}) reads {expect:?}, got {got:?}"
         );
+    }
+}
+
+/// **The loop and the query are read on the plane that is handed**: a square's
+/// top reads on a plane that it stands 0.9 ε off, the query 0.9 ε off it the
+/// other way. A plane that the top stands past the band off refuses the loop,
+/// and a query past the band off the top's own plane refuses itself.
+#[test]
+fn a_loop_and_a_query_are_read_on_the_plane_that_is_handed() {
+    use topo::OffPlaneCause;
+    let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
+    let fx = prism::<f64>(&square, 1.0, Tol::witness());
+    let top = fx.body.get_face(fx.top_face).unwrap();
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let read = |plane_up: f64, query_up: f64| {
+        let at = |up: f64| Point3::new(1.0, 1.0, 1.0 + up * band.zero());
+        let plane = plane(at(plane_up), Vec3::unit_z());
+        point_in_loop(&fx.body, top.outer, plane, at(query_up), band)
+    };
+    assert_eq!(read(0.9, 1.8), Ok(LoopContainment::In));
+    for up in [20.0, -20.0] {
+        assert!(matches!(
+            read(up, up),
+            Err(PointInLoopError::OffPlane(off)) if matches!(off.cause, OffPlaneCause::Loop { .. })
+        ));
+        assert!(matches!(
+            read(0.0, up),
+            Err(PointInLoopError::OffPlane(off)) if matches!(off.cause, OffPlaneCause::Query)
+        ));
     }
 }
 

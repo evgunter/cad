@@ -158,20 +158,23 @@ pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{
-    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, Leaning, SideWall, extrude,
+    ExtrudeError, ExtrudeSide, Extruded, ExtrudedRegion, Extrusion, ExtrusionRead, Leaning,
+    SideWall, extrude,
 };
 pub use loft::{
     LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
     loft_profiles, sweep_body,
 };
-pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
+pub use path_sweep::{
+    PathLeg, PathSlab, PathSweepError, PathSwept, PathSweptRegion, PathWall, path_sweep,
+};
 pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
 };
 pub use revolve::{
     BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, EllipseOffAxis, PathTurnRead,
-    Revolution, RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError,
-    WedgeFrames, revolve, revolve_admits, revolved_caps,
+    Revolution, RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, RevolvedRegion,
+    WedgeCaps, WedgeCapsError, WedgeFrames, revolve, revolve_admits, revolved_caps,
 };
 pub use screw::{
     RefusalPart, ScrewExtent, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep,

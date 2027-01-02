@@ -316,17 +316,19 @@ fn an_edge_passed_beyond_its_end_leaves_no_gap_undecided() {
         let passed = crate::census::line_passes(
             leaf,
             (
-                Point3::new(from[0], from[1], from[2]),
-                UnitVec3::along(Vec3::new(along[0], along[1], along[2])),
+                &geom::Ray::new(
+                    Point3::new(from[0], from[1], from[2]),
+                    UnitVec3::along(Vec3::new(along[0], along[1], along[2])),
+                ),
                 Boxed::from_f64(8.0),
             ),
             leaf.edges().map(|(edge, _)| edge),
         );
         let straddles = |p: &crate::census::LinePass<Boxed>| {
             use geom_core::test_support::RawEnds;
-            p.gap[0].lo() < kept
-                && p.gap[1].hi() > kept
-                && p.reach.iter().any(|[_, far]| far.hi() < -kept)
+            p.read.gap.lo() < kept
+                && p.read.gap.hi() > kept
+                && p.read.inside.iter().any(|end| end.hi() < -kept)
         };
         assert!(passed.iter().any(straddles), "no gap straddles past an end");
         let read = ray(leaf, (q, d), band);
@@ -355,7 +357,7 @@ fn on_the_edge_row(ask: impl FnOnce() -> bool) -> EndRead {
 
 /// The place an edge waits at whose lines' gap is `gap`, in band of its
 /// end and ahead of the ray's start.
-fn waiting_end<T: Decide>(gap: [T; 2], band: Band) -> Waiting<T> {
+fn waiting_end<T: Decide>(gap: T, band: Band) -> Waiting<T> {
     let read = |m: f64, name: SolidPointRead| {
         let m = Margin::of(T::from_f64(m));
         geom_core::k_stats::one_sided(name, m, band, "a place that waits")
@@ -364,6 +366,7 @@ fn waiting_end<T: Decide>(gap: [T; 2], band: Band) -> Waiting<T> {
     Waiting {
         faces: [FaceKey::default(); 2],
         start: read(1.0, SolidPointRead::Advance),
+        runs: [None; 2],
         what: Place::End {
             short: Box::new([in_band(), in_band()]),
             gap,
@@ -373,34 +376,19 @@ fn waiting_end<T: Decide>(gap: [T; 2], band: Band) -> Waiting<T> {
 
 /// How the place of `gap` reads where it waits, and how an edge met between
 /// its ends reads the same gap.
-fn both_ways<T: Decide>(gap: [T; 2], band: Band) -> [EndRead; 2] {
+fn both_ways<T: Decide>(gap: T, band: Band) -> [EndRead; 2] {
     [
         on_the_edge_row(|| {
             let mark = waiting_end(gap, band).read(T::one(), SCHEDULE_ROWS, band);
             mark.unwrap().is_none()
         }),
-        on_the_edge_row(|| matches!(Reach::of_line(gap, SCHEDULE_ROWS, band), Reach::Past)),
+        on_the_edge_row(|| matches!(Reach::of_gap(gap, SCHEDULE_ROWS, band), Reach::Past)),
     ]
-}
-
-/// **An edge's gap known at its near end alone is not final at an end that
-/// waits**: 2ε to 5ε at the near end, wholly in the sliver, and past the
-/// band at the far one. The ray grazes, and the gap's escalation says that
-/// a narrower box may place it. Red where the near end is asked alone: the
-/// escalation is then a terminal sliver.
-#[test]
-fn a_waiting_ends_gap_known_at_one_end_is_not_a_terminal_sliver() {
-    let band = Band::linear(Tol::witness()).unwrap();
-    let of = |lo: f64, hi: f64| Interval::from_bounds(lo * band.zero(), hi * band.zero());
-    let [(clear, open, _), _] = both_ways([of(2.0, 5.0), of(20.0, 80.0)], band);
-    assert!(!clear, "the ray grazes");
-    assert_eq!(open.len(), 1, "{open:?}");
-    assert!(!open[0].terminal_sliver, "{open:?}");
 }
 
 /// **One gap is read alike whether the edge is met or waits at its end**,
 /// on the record too; and where a box leaves nothing open, each member
-/// leaves nothing open and reads the same. The gaps' ends are every pair
+/// leaves nothing open and reads the same. The gap's ends are every pair
 /// about ε and `Kε`. A member whose gap is undecided beside such a box is
 /// counted as a refusal. Red where a waiting place asks another question.
 #[test]
@@ -408,26 +396,22 @@ fn a_gap_is_read_alike_at_once_and_where_it_waits() {
     let band = Band::linear(Tol::witness()).unwrap();
     let k = band.escalate() / band.zero();
     let ends = [0.0, 0.5, 1.0, 1.5, 0.5 * k, 0.99 * k, k, 1.2 * k, 5.0 * k];
-    let pairs = || (0..ends.len()).flat_map(|i| (i..ends.len()).map(move |j| (i, j)));
     let at = |i: usize| ends[i] * band.zero();
     let (mut settled, mut past, mut refused, mut apart) = (0, 0, 0, 0);
-    for near in pairs() {
-        for far in pairs().filter(|far| near.0 <= far.0 && near.1 <= far.1) {
-            let of = |(lo, hi)| Interval::from_bounds(at(lo), at(hi));
-            let [waits, met] = both_ways([of(near), of(far)], band);
-            assert_eq!(waits, met, "{near:?}, {far:?}");
+    for lo in 0..ends.len() {
+        for hi in lo..ends.len() {
+            let [waits, met] = both_ways(Interval::from_bounds(at(lo), at(hi)), band);
+            assert_eq!(waits, met, "{lo} to {hi}");
             if !waits.1.is_empty() {
                 continue;
             }
             settled += 1;
             past += usize::from(waits.0);
-            for n in near.0..=near.1 {
-                for f in far.0.max(n)..=far.1 {
-                    let [member, read] = both_ways([at(n), at(f)], band);
-                    assert_eq!(member, read, "{n}, {f}");
-                    refused += usize::from(!member.1.is_empty());
-                    apart += usize::from(member.0 != waits.0);
-                }
+            for n in lo..=hi {
+                let [member, read] = both_ways(at(n), band);
+                assert_eq!(member, read, "{n}");
+                refused += usize::from(!member.1.is_empty());
+                apart += usize::from(member.0 != waits.0);
             }
         }
     }

@@ -83,7 +83,12 @@ impl Scene {
             StableName {
                 kind: EntityKind::Face,
                 node: self.bodies[body],
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    self.session.committed_doc(),
+                    self.bodies[body],
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
         )
     }
@@ -94,7 +99,7 @@ impl Scene {
         let name = pncad::select::all_faces(ev, self.bodies[body])
             .into_iter()
             .find(|name| {
-                !matches!(name.path[..], [RoleSeg::Cap(_)])
+                !matches!(name.path[..], [RoleSeg::Cap(..)])
                     && pncad::select::face_carrier_kind(ev, self.bodies[body], name)
                         .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Plane)
             })
@@ -806,7 +811,7 @@ fn a_pattern_members_axis_and_plane_become_one_pivot_mate() {
                 let Some((member, own)) = pncad::select::member_entity(ev, row, name) else {
                     return false;
                 };
-                member == [MEMBER] && matches!(own.path[..], [RoleSeg::Cap(CapEnd::End)])
+                member == [MEMBER] && matches!(own.path[..], [RoleSeg::Cap(CapEnd::End, ..)])
             })
             .expect("the member's top");
         FaceSelection {
@@ -1448,7 +1453,12 @@ fn rv_a_mirrored_copy_is_offered_the_pivot() {
         name: StableName {
             kind: EntityKind::Face,
             node: bodies[RIGHT],
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                bodies[RIGHT],
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: bodies[RIGHT],
         body: 0,

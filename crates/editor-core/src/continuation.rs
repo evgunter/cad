@@ -593,9 +593,17 @@ fn reaches_directly<P>(doc: &Doc<P>, dead: &Dead, var: VarId, sources: &mut Vec<
             }
             direct
         }
-        Some(VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_)) | None => {
-            false
-        }
+        Some(
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Pose2(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
+            | VarDef::Index(_)
+            | VarDef::Text(_)
+            | VarDef::Font(_),
+        )
+        | None => false,
     }
 }
 

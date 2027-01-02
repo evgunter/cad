@@ -257,6 +257,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # with the walk at a cone's apex.
     "ApexSectionReading": ("argued", "non-carriage with its falsifier, beside the declaration "
                            "in crates/topo/src/chord_join.rs"),
+    # `BooleanError::FaceCutApart`'s gap: why a face that its boundary cuts
+    # apart is not divided.
+    "CutApartGap": ("argued", "non-carriage with its falsifier, beside the declaration "
+                    "in crates/topo/src/boolean/cut_apart.rs"),
     # `BooleanError::EdgeInFace`'s gap: why an edge lying in a face is not
     # parted.
     "EdgeInFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
@@ -424,6 +428,11 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
                                  "once, crates/pncad/src/select.rs; the general rule is "
                                  "at the payload-rule header of "
                                  "crates/pncad/src/document.rs"),
+    # A homonym: `ReleaseUnproven` carries `topo::release`'s `Unproven`, and the
+    # sweep, which reads by name, meets the range search's.
+    "Unproven": ("argued", "a release's reason is `pncad::topo::Unproven`, published whole "
+                           "with the kernel's module; the analysis list's is another type of "
+                           "the same name"),
     # The same rule with the two lists swapped, and it decides these the same
     # way: the payload's vocabulary is the DOCUMENT layer's, so it is spelled
     # once on `document` and the analysis list points at it. That split is the

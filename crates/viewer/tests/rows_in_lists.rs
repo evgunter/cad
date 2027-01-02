@@ -1226,13 +1226,13 @@ fn a_bolt_on(session: &mut DocSession, on: RecipeNodeId, at: &[u32]) -> RecipeNo
     let read = session.committed_doc().output(on, 0).expect("a body");
     let start = pncad::select::all_faces(ev, bolt).into_iter();
     let start = { start }
-        .find(|name| cap(name, "Cap(Start)"))
+        .find(|name| cap(name, "Cap(Start,"))
         .expect("its foot");
     let end = pncad::select::all_faces(ev, on)
         .into_iter()
         .find_map(|name| {
             let of = pncad::select::member_entity(ev, read, &name)?;
-            (of.0 == at && cap(&of.1, "Cap(End)")).then_some(of.1)
+            (of.0 == at && cap(&of.1, "Cap(End,")).then_some(of.1)
         });
     let key: Vec<i64> = at.iter().map(|&at| i64::from(at)).collect();
     let member = viewer::combine::member_read(on, &key);

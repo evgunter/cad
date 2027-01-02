@@ -100,6 +100,9 @@ decisions! {
     DirectionNorm => crate::eval::EvalRead::DirectionNorm, LEVER;
     /// Whether a revolve makes a full turn: an angle.
     RevolveFullTurn => crate::eval::EvalRead::RevolveFullTurn, LEVER;
+    /// Whether a length of a thread's size is positive: a length the user
+    /// wrote.
+    ThreadLength => crate::eval::EvalRead::ThreadLength, SIZED;
     /// A point's place along a member edge: a distance in the result.
     OnMemberEdge => crate::names::NameRead::OnMemberEdge, SIZED;
     /// Whether a chord lies on its rim: a distance in the result.

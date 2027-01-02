@@ -966,7 +966,12 @@ fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
     let top = StableName {
         kind: EntityKind::Face,
         node: block,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            block,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, _) = add(
         doc,

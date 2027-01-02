@@ -71,7 +71,7 @@ use std::sync::{Arc, OnceLock};
 
 use pncad::document::{ContentPin, Doc, DocumentId, ProfileProgram};
 use pncad::geom_core::Tol;
-use pncad::workspace::{HistoryArea, HistoryNode, NodeId, Version, WorkspaceError};
+use pncad::workspace::{HistoryArea, HistoryNode, NodeId, Version, WorkspaceError, version_of};
 
 /// **What of a document's history the folder did not read or keep**:
 /// said on the status line, and never a refusal of the open or the
@@ -216,7 +216,7 @@ impl History {
     /// [`WorkspaceError::Save`] for a document the shared validator
     /// refuses.
     pub fn new(doc: Doc<ProfileProgram>, tol: Tol) -> Result<Self, WorkspaceError> {
-        let pin = Version::of(&doc, tol)?.pin();
+        let pin = version_of(&doc, tol)?.pin();
         let mut history = Self::empty(doc.id(), HistoryArea::in_memory(), tol);
         history.current = history.push_root(pin, doc);
         Ok(history)
@@ -242,7 +242,7 @@ impl History {
         tol: Tol,
     ) -> Result<(Self, Option<HistoryNotice>), WorkspaceError> {
         let id = head.id();
-        let pin = Version::of(&head, tol)?.pin();
+        let pin = version_of(&head, tol)?.pin();
         let read = store.and_then(|store| store.attach(id, pin).map(|attached| (store, attached)));
         let (store, attached) = match read {
             Ok(read) => read,
@@ -452,7 +452,7 @@ impl History {
         &mut self,
         doc: Doc<ProfileProgram>,
     ) -> Result<(HistoryId, Option<HistoryNotice>), WorkspaceError> {
-        let version = Version::of(&doc, self.tol)?;
+        let version = version_of(&doc, self.tol)?;
         let parent = self.current;
         let node = HistoryNode {
             id: self.id,
@@ -505,7 +505,7 @@ impl History {
     fn state_of(&self, at: HistoryId) -> Result<Version, WorkspaceError> {
         let entry = self.entry(at);
         match entry.doc.get() {
-            Some(doc) => Version::of(doc, self.tol),
+            Some(doc) => version_of(doc, self.tol),
             None => self.store.state_bytes(self.id, entry.node.pin),
         }
     }

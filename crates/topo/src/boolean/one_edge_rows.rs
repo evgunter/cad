@@ -65,7 +65,12 @@ fn bound(lift: f64) -> BoundCurve<Interval, super::PartnerFace> {
 /// A corner of `z = 0` with one spline bound out along `x`, its start or its
 /// end, and a straight one across it.
 fn corner(lift: f64, above: bool) -> BoolSector<Interval> {
-    let own = Some(bound(lift));
+    corner_by(bound(lift), above)
+}
+
+/// [`corner`] with the spline bound `own`.
+fn corner_by(own: BoundCurve<Interval, super::PartnerFace>, above: bool) -> BoolSector<Interval> {
+    let own = Some(own);
     let (start, end) = if above { (own, None) } else { (None, own) };
     let carried = Some(std::sync::Arc::new(BoundCarriers {
         clear: [false; 2],
@@ -137,12 +142,26 @@ fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
 /// leaning by `lean`: the side it answers, whether as one edge, and how many
 /// questions it leaves on the record.
 fn told(nth: usize, lift: Boxed, lean: f64) -> (Sign, bool, usize) {
+    let own = zeros(lift, |lift| over(lifted(nth, lift), (0.0, 1.0)));
+    told_of(&corner(0.0, true), &own, lean)
+}
+
+/// `made` of the box `lift`, given in zeros.
+fn zeros<R>(lift: Boxed, made: impl FnOnce(Boxed) -> R) -> R {
+    let z = Band::linear(Tol::witness()).unwrap().zero();
+    made((lift.0 * z, lift.1 * z))
+}
+
+/// [`told`] of the copy `own` at `corner`.
+fn told_of(
+    corner: &BoolSector<Interval>,
+    own: &BoundCurve<Interval, super::PartnerFace>,
+    lean: f64,
+) -> (Sign, bool, usize) {
     let band = Band::linear(Tol::witness()).unwrap();
-    let z = band.zero();
-    let own = over(lifted(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
     let (dir, reach) = near(1.0, lean);
-    let edge = (dir, reach, Some(&own));
-    let (read, open) = left(|| within_curve_signs(&corner(0.0, true), edge, band));
+    let edge = (dir, reach, Some(own));
+    let (read, open) = left(|| within_curve_signs(corner, edge, band));
     let [(side, by), _] = read.unwrap().unwrap();
     (side, by == ReadBy::OneEdge, open)
 }
@@ -206,6 +225,71 @@ fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
             assert_eq!(told(nth, lift, lean), want, "{what}, {nth}");
         }
     }
+}
+
+/// [`lifted`] on a net one degree up.
+fn raised(nth: usize, lift: Boxed) -> BoundCurve<Interval, super::PartnerFace> {
+    let geom::Curve3::Nurbs(net) = lifted(nth, lift) else {
+        unreachable!("a cubic is a net")
+    };
+    let net = net.elevate_degree(1).unwrap();
+    over(geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+}
+
+/// The corner's edge as the first half of a cubic that goes on past it, on the
+/// same knots.
+fn first_half() -> BoundCurve<Interval, super::PartnerFace> {
+    let geom::Curve3::Nurbs(net) = spline((0.0, 0.0)) else {
+        unreachable!("a cubic is a net")
+    };
+    let long = [
+        [1.0, 0.0, 0.0, 0.0],
+        [-1.0, 2.0, 0.0, 0.0],
+        [1.0, -4.0, 4.0, 0.0],
+        [-1.0, 6.0, -12.0, 8.0],
+    ]
+    .map(|weights| {
+        let of = |place: fn(&Point3<Interval>) -> Interval| {
+            (net.control().iter().zip(weights)).fold(Interval::from_f64(0.0), |sum, (p, w)| {
+                sum + place(p) * Interval::from_f64(w)
+            })
+        };
+        Point3::new(of(|p| p.x), of(|p| p.y), of(|p| p.z))
+    });
+    over(cubic(long), (0.0, 0.5))
+}
+
+/// [`a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise`],
+/// of a copy on a net one degree up, which `InStep` reads. Red where the
+/// question does not ask by that reading: the box with no such member is told.
+#[test]
+fn a_box_is_told_of_members_that_run_in_step_on_two_nets() {
+    for (what, lift, want) in [
+        ("some in step", (0.0, 20.0), (Sign::Positive, false, 1)),
+        (
+            "none, past the zero",
+            (3.0, 20.0),
+            (Sign::Positive, false, 0),
+        ),
+    ] {
+        let copy = zeros(lift, |lift| raised(BETWEEN, lift));
+        assert_eq!(told_of(&corner(0.0, true), &copy, 0.5), want, "{what}");
+    }
+    let copy = zeros((0.0, 0.5), |lift| raised(BETWEEN, lift));
+    let (side, one, _) = told_of(&corner(0.0, true), &copy, 0.5);
+    assert_eq!((side, one), (Sign::Zero, true), "all in step");
+}
+
+/// **Two nets shown apart are no two curves.** The corner's edge is the first
+/// half of a longer cubic on the copy's knots: `OneSpline` parts the nets at
+/// every member, and `InStep`, which reads such a half at a point, is not read
+/// over a box. Red where the nets' reading is taken to say that no member shows
+/// one edge.
+#[test]
+fn a_box_is_told_where_only_the_nets_are_read_apart() {
+    let copy = zeros((0.0, 20.0), |lift| over(lifted(BETWEEN, lift), (0.0, 1.0)));
+    let got = told_of(&corner_by(first_half(), true), &copy, 0.5);
+    assert_eq!(got, (Sign::Positive, false, 1));
 }
 
 /// [`a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise`],

@@ -678,7 +678,7 @@ mod tests {
             let leaf = StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
             };
             let deep = (0..DEEP).fold(leaf, |n, _| StableName {
                 kind: EntityKind::Face,
@@ -748,7 +748,7 @@ mod tests {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 },
                 node: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                 body: 0,

@@ -413,9 +413,9 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         geom::Surface::Cylinder { .. }
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Torus { .. } => true,
         geom::Surface::Plane { .. }
-        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => false,
@@ -434,14 +434,14 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
 /// face the trace's question does not reach is never walked and none of
 /// its readings can refuse the vertex. Within such a corner it stops at
 /// the first divider across from its edges.
-fn entered_faces<N: geom_core::Decision, T: Decide>(
+fn entered_faces<N: geom_core::Decision, T: geom_brep::ScalarLanes>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: SectionPlane<T>,
     far: &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal<N>>,
     band: Band,
 ) -> Result<Vec<FaceKey>, VertexRefusal<N>> {
-    let orbit = Orbit::of(body, vertex).map_err(VertexRefusal::Star)?;
+    let orbit = Orbit::of(body, vertex, band).map_err(VertexRefusal::Star)?;
     let n = orbit.edges.len();
     let face_of = |i: usize| crate::sector_face::face_of(body, vertex, orbit.edges[i].he);
     let side = |bound: &Bound<T>, face: FaceKey| {

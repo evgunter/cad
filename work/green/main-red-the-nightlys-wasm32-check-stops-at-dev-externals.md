@@ -2,10 +2,11 @@
 id: main-red-the-nightlys-wasm32-check-stops-at-dev-externals
 kind: issue
 title: main red: the nightly's wasm32 check stops at getrandom, which dev-externals brings in
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2027-01-01
 ---
 
 Nightly 51517239357 (main at `b5f71c32d3`, 2026-12-24), job "full suite,
@@ -23,3 +24,7 @@ three, the same command passes on main (2026-12-24). The kernel and
 
 The step is the job's last, so the archive and the shards after it were
 not held up; what is lost is the check.
+
+## Closed (2027-01-01, VIGIL)
+
+The cure above, in a job of the check's own (`nightly.yml`, `wasm32`).

@@ -24,7 +24,7 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide};
+use geom_core::Band;
 use slotmap::SecondaryMap;
 
 use super::rules;
@@ -35,6 +35,7 @@ use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::plane_side::{EntryFault, bound_reading};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
+use crate::star::ground::Unsaid;
 use crate::star::{Around, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
@@ -87,6 +88,16 @@ impl StarFault {
         match self {
             Self::Lone => SplitReduceError::LoneVertex { vertex },
             Self::NoCarrier(edge) => SplitReduceError::NoCarrierAtVertex { vertex, edge },
+            Self::Direction(edge, why) => match why {
+                Unsaid::Short | Unsaid::BesideASpline | Unsaid::Undecided => {
+                    SplitReduceError::EdgeDirectionUnread { edge }
+                }
+                Unsaid::NoCurve => SplitReduceError::NoCarrierAtVertex { vertex, edge },
+                Unsaid::Corrupt | Unsaid::Pending => unreachable!(
+                    "{edge:?} at {vertex:?} is described on surfaces that do not resolve: a \
+                     split's body is at rest"
+                ),
+            },
             Self::Face(e) => e.split_refusal(vertex),
             Self::NearAxis(face) => SplitReduceError::VertexNearConeAxis { vertex, face, band },
             Self::Shape(face, SectorFault::NonFiniteChord) => {
@@ -110,7 +121,7 @@ impl StarFault {
 /// # Errors
 ///
 /// [`StarFault::split_refusal`]'s, and the carrier refusals.
-pub(super) fn split_star<T: Decide>(
+pub(super) fn split_star<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     normal: geom_core::Vec3<T>,
     vertex: VertexKey,
@@ -408,7 +419,13 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(
+            &body,
+            vertex,
+            he,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         let dir = departure.dir().get();
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(

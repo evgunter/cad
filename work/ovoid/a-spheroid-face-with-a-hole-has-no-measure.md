@@ -2,10 +2,12 @@
 id: a-spheroid-face-with-a-hole-has-no-measure
 kind: issue
 title: A spheroid face with a hole has no volume or area, so tier 3 refuses its body where the sphere's is sound
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-27
+pr: 11774
 ---
 
 
@@ -42,3 +44,26 @@ once another of its cycle reads on the face's side. Only the missing
 volume stops that body, so **whoever supplies the volume of such a face
 closes this first**: the reading holds at ε = 1e-6 too, down to `m²/M` of
 100ε, with a row, or the body is refused as undecided.
+
+## Closed
+
+PR 11774 measures a spheroid face of any loops: parallels and meridians by a
+closed form, an edge aslant by a certified quadrature.
+
+**The hole past the rim is refused**, at the small zone too. The point
+readers still find nothing there at ε = 1e-6 on radii 1 by 0.01, as this row
+says. The measure itself asks that no edge of the face meets another but at
+a vertex (`EdgesApart`, `crates/geom-brep/src/props/curved/spheroid/apart.rs`),
+and with it left out that body passes tier 3, from 12 ε to 90 ε past. A face
+of one loop that crosses itself is found by that question alone a few ε past,
+at every ε. Thousands past, or 90 on radii 1 by 0.1, tier 3 refuses it before
+it asks for the measure, as a face with a pole that is no vertex
+(`ChartSingularityNotAVertex`).
+A hole past the rim whole crosses nothing, and the point readers find it.
+
+What holds it at tier 3, at ten and a hundred to one either way, is
+`crates/sweep/tests/a_spheroid_face_whose_hole_leaves_it_is_refused.rs`,
+whose sound twins pass. They are at `f64`. At the other lane scalars the
+measure's own rows hold such faces
+(`crates/geom-brep/tests/a_spheroid_face_measures_its_closed_form.rs`), and no
+row brings a notched zone to rest there.

@@ -418,6 +418,10 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// and the solid count beside it are id-free, which is the half of this
 /// row that is about geometry.
 ///
+/// The digest moved alone when a cap's name came to say its region
+/// (`Cap(end, region)`): with the region left out of the names it is
+/// the one held before.
+///
 /// The digest is pinned per ε: a document's tolerance is part of what
 /// its ids are minted from, so each eps row mints its own (the
 /// msolve14 posture), and every row's volume bits are the same.
@@ -426,9 +430,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// digest its failure prints, with the volume bits and the solid count
 /// unmoved.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 16_827_933_646_221_996_769),
-    ("1e-6", 15_693_627_275_974_797_209),
-    ("least", 903_788_825_551_580_185),
+    ("1e-9", 16_830_830_966_282_009_393),
+    ("1e-6", 10_170_084_455_730_494_037),
+    ("least", 11_271_346_731_793_916_633),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

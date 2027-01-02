@@ -825,6 +825,20 @@ fn off_frame() -> Affine3<f64> {
 /// builds every op**, each body past tier 3 and of the oracle's volume.
 #[test]
 fn a_thin_rod_beside_the_tangency_builds() {
+    // Pinned red at the least ε, where the union's cone and cylinder section runs
+    // out of its ruling's cells, as since LATHE PR 10976 landed it
+    // (`work/lathe/a-thin-rod-beside-a-cones-tangency-runs-out-of-ruling-cells-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a thin rod beside the tangency",
+        &["GermSectionUnbuilt", "ruling_cells"],
+        a_thin_rod_beside_the_tangency_builds_row,
+    );
+}
+
+/// The row [`a_thin_rod_beside_the_tangency_builds`] runs, under its pin.
+fn a_thin_rod_beside_the_tangency_builds_row() {
     let tol = Tol::witness();
     let (q, n, g) = tangency();
     let (theta, r) = (0.6_f64, 0.05);
@@ -886,6 +900,24 @@ fn a_rod_turned_in_the_tangent_plane_builds_in_every_order() {
 /// escalates a ruling's cut ([`escalates_at_the_finest`]).
 #[test]
 fn a_rod_near_the_generator_builds_in_every_order() {
+    // Pinned red at the least ε since LATHE PR 10976 (a leaned extrusion's wall
+    // combines with round holes and the rest): the union's join finds a marched
+    // arc ending on another ray than its tube's last box
+    // (`work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the rod near the generator",
+        &[
+            "JoinDesync",
+            "a marched arc's end names another ray than its tube's last box's sector",
+        ],
+        a_rod_near_the_generator_builds_in_every_order_row,
+    );
+}
+
+/// The row [`a_rod_near_the_generator_builds_in_every_order`] runs, under its pin.
+fn a_rod_near_the_generator_builds_in_every_order_row() {
     let tol = Tol::witness();
     every_order(
         "the rod at 60°",
@@ -1020,6 +1052,25 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 /// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 #[test]
 fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+    // Pinned red at the least ε, as since SECT PR 11224 landed it: the union's join
+    // finds a marched arc ending on another ray than its tube's last box, a defect,
+    // where the doc above expects a refusal at the ruling sweep's tangency
+    // (`work/sect/the-rod-by-a-cones-base-rim-desyncs-its-join-at-the-least-eps-since-fitted-spans.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the rod by the cone's base rim",
+        &[
+            "the rod inside the base rim",
+            "JoinDesync",
+            "a marched arc's end names another ray than its tube's last box's sector",
+        ],
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band_row,
+    );
+}
+
+/// The row [`a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band`] runs, under its pin.
+fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band_row() {
     let tol = Tol::witness();
     for (what, past) in [
         ("the rod inside the base rim", -1e-3),

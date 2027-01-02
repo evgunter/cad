@@ -11,6 +11,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use sweep::test_support::crossed_run::{Cross, Run, crossing};
+use sweep::test_support::keyed_shaft::{Keyway, OUT, Shaft, keyway};
 use sweep::test_support::{finished, prism_at};
 use topo::{AtRestBody, Body, BooleanResult};
 
@@ -80,7 +81,7 @@ fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
     (e.volume, e.surface_area)
 }
 
-fn a_read_back_body_shells(pair: &Pair) -> Option<Body<f64>> {
+fn a_read_back_body_shells(pair: &Pair) -> Body<f64> {
     let made = drawn(pair, 0.0);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
     shells_read_back(pair.label, &made, (pair.wall, want))
@@ -127,8 +128,11 @@ fn loops_wind_once(pair: &Pair, body: &Body<f64>) {
         let end = usize::from(points[128].dot(axis) > 0.0);
         turned[end] += steps.iter().sum::<f64>().abs();
     }
+    // Two edges that meet end within ε of one vertex, so the turns they add up
+    // to miss a whole one by what ε is about the hole.
+    let gap = 1e-6 + 4.0 * Tol::witness().eps() / (pair.thin + pair.wall);
     for turn in turned {
-        assert!((turn - 2.0 * PI).abs() < 1e-6, "{label}: {turned:?}");
+        assert!((turn - 2.0 * PI).abs() < gap, "{label}: {turned:?}");
     }
 }
 
@@ -142,13 +146,9 @@ fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
 
 /// `made`, read back, shells by `t` to a wall of volume `want`, each cell of
 /// its cavity what it is said to be and as many as `made`'s own cavity has.
-fn shells_read_back(
-    label: &str,
-    made: &AtRestBody<f64>,
-    (t, want): (f64, f64),
-) -> Option<Body<f64>> {
+fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) -> Body<f64> {
     let tol = Tol::witness();
-    let back = common::read_back(label, made)?;
+    let back = common::read_back(label, made);
     let shell = |body| {
         topo::shell(body, t, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
@@ -174,7 +174,7 @@ fn shells_read_back(
         .unwrap_or_else(|e| panic!("{label}: the mesh's volume, {e:?}"));
     let cells = |body: &AtRestBody<f64>| (body.faces().count(), body.edges().count());
     assert_eq!(cells(&got), cells(&shell(made).body), "{label}");
-    Some(got.into_body())
+    got.into_body()
 }
 
 /// **Two branches on a run of three arcs, read back.** The surface of each
@@ -337,9 +337,7 @@ fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
             half: 0.080,
             wall,
         };
-        if let Some(shelled) = a_read_back_body_shells(&pair) {
-            loops_wind_once(&pair, &shelled);
-        }
+        loops_wind_once(&pair, &a_read_back_body_shells(&pair));
     }
 }
 
@@ -374,9 +372,7 @@ fn a_read_back_rod_whose_arcs_do_not_join_refuses_by_the_cut() {
         (got - want).abs() <= rel * want,
         "{label}: {got}, want {want}"
     );
-    let Some(back) = common::read_back(label, &made) else {
-        return;
-    };
+    let back = common::read_back(label, &made);
     let got = shell(&back).map(|_| ());
     let Err(topo::ShellError::Face { error, .. }) = got else {
         panic!("{label}: a face of it refuses, got {got:?}")
@@ -391,4 +387,31 @@ fn a_read_back_rod_whose_arcs_do_not_join_refuses_by_the_cut() {
         ),
         "{label}: {error:?}"
     );
+}
+
+/// `shaft`, read back, shells by 1 mm to the drawing's own volume.
+fn a_read_back_shaft_shells(shaft: &Shaft) {
+    let (label, t) = (format!("{shaft:?}"), 0.001);
+    let made = shaft
+        .inset(0.0, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
+    shells_read_back(&label, &made, (t, shaft.volume(0.0) - shaft.volume(t)));
+}
+
+/// **A keyed shaft, read back**: a keyway between two ends and one out of an
+/// end, each with a seam that the inset slides into it, and one that it
+/// leaves clear.
+#[test]
+fn a_read_back_keyed_shaft_shells() {
+    let out = Keyway {
+        span: (0.0, OUT),
+        ..keyway(0.0)
+    };
+    for (slot, seam) in [(keyway(0.0), 20.0), (keyway(0.0), 90.0), (out, 25.0)] {
+        a_read_back_shaft_shells(&Shaft {
+            arcs: 2,
+            seam,
+            slots: &[slot],
+        });
+    }
 }

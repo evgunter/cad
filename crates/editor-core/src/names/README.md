@@ -123,9 +123,6 @@ tells apart only what that variable holds.
     does not hear a tool that is moved so that the parts share nothing that
     the name cites
     (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
-    *Not yet* for a face that a split leaves whole and whose edge lies in
-    its plane: in one facing it is named as a piece of itself
-    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -194,9 +191,9 @@ tells apart only what that variable holds.
 What the author made is named by the id it was minted with. A position
 would rename everything after an insertion.
 
-- **The id.** Every step of a profile, every node and every section of a
-  loft gets an id from the document's mint chain when it is authored,
-  never at a rebuild. The chain is a digest that each minting edit
+- **The id.** Every step of a profile, every node, every section of a
+  loft and every character of a text gets an id from the document's mint
+  chain when it is authored, never at a rebuild. The chain is a digest that each minting edit
   extends by that edit's bytes. An id is its place in the mint log and
   64 bits of the digest.
   - One sequence of edits mints the same ids (D9), and two branches of
@@ -291,6 +288,26 @@ author wrote one thing, the loop, and the body says what is in it.
   since nothing is there. A run is not a `Merged`, but N3's covers and
   offers read both as sets of constituents, so a selection made before a
   station was inserted is offered the run's wall.
+- **The caps of a region.** A profile holds one region or several
+  (`crates/profile/README.md`, V3), and each sweeps a cap at each end.
+  `Cap(end, region)` and `RevolveCap(end, region)` hold the region, by
+  the id and the member of the step that opens its outer loop
+  (`RegionRef`). A tube's section is one region, `Section`. A cap holds
+  its region even where the profile has only one, because NS3 lets no
+  name read how many siblings there are. So:
+  - **A cap is there while its loop opens a region**, which is while an
+    even number of the profile's other loops contain it. Any edit that
+    makes that number odd takes the cap, a value edit included: a loop
+    drawn or moved round this one, this one moved into another, or the
+    hole that an island stands in deleted. The loop bounds a hole then.
+    The old name resolves `Vanished`, and nothing else takes it. An edit
+    that makes the number even again brings the cap back by the same name.
+  - The cap is named by the step that opens its loop. If another step comes
+    to open it, because the first was replaced or one was inserted before
+    it, the cap is named by the new step and the old name vanishes.
+  - No other edit renames it. Drawing another region, or a hole or an
+    island in this one, does not, nor does writing the loops in another
+    order, nor moving a region past another.
 - **Loft walls.** A wall holds a (section id, locator) pair for each
   section it spans, and so do the seams between walls. A wall's locator
   is a piece, or the point where the wall comes to one there: a vertex,

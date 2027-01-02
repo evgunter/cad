@@ -106,7 +106,10 @@ fn a_mirror_is_its_sources_reflection_under_its_sources_names() {
         .collect();
     reflected.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(corners(image), reflected, "the image's corners");
-    let cap = fixture::fname(plate, RoleSeg::Cap(CapEnd::Start));
+    let cap = fixture::fname(
+        plate,
+        editor_core::test_support::cap_role(&doc, plate, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let out = doc.output(mirror, 0).expect("the mirror defines its body");
     assert!(
         ev.table(out)
@@ -167,7 +170,15 @@ fn a_body_and_its_mirror_across_its_own_face_union_to_one_solid() {
     let (doc, plate) = plate();
     let face = Operand::select(
         Operand::output(plate, 0),
-        vec![fixture::fname(plate, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let (doc, mirror) = fixture::insert(
         doc,
@@ -634,7 +645,15 @@ fn a_symmetric_parts_seam_is_its_face_read_twice() {
             coincide::construction(&doc, read, name, Tol::witness()).expect("the cell walks")
         };
         assert_eq!(walk(image, &seam), walk(source, &seam), "across {what}");
-        let off = fixture::fname(plate, RoleSeg::Cap(CapEnd::End));
+        let off = fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        );
         assert_eq!(
             walk(image, &off).maps,
             [coincide::Map::Mirror(mirror)],
@@ -1058,7 +1077,7 @@ fn two_mirrors_across_one_plane_are_two_links() {
         .find(|n| {
             matches!(
                 n.path.as_slice(),
-                [editor_core::RoleSeg::Cap(editor_core::CapEnd::End)]
+                [editor_core::RoleSeg::Cap(editor_core::CapEnd::End, ..)]
             )
         })
         .unwrap();
@@ -1211,7 +1230,10 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         "the two square walls, each against its image"
     );
     for end in [CapEnd::Start, CapEnd::End] {
-        let cap = fixture::fname(plate, RoleSeg::Cap(end));
+        let cap = fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(&doc, plate, end, geom_core::Tol::witness()),
+        );
         assert!(meets(&ev, union, &cap), "the {end:?} cap meets its image");
     }
 

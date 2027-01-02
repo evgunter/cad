@@ -4516,6 +4516,7 @@ mod tests {
         let arc = (
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend: ConicBend::of(&circle, tangent, circle.deriv2(0.0), span),

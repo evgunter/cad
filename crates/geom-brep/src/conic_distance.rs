@@ -13,7 +13,8 @@
 //!
 //! - torus `(o, â, R, r)`: `δ = hypot(ρ − R, z) − r`, `g = hypot(ρ − R, z)`
 //!   the distance from the core circle;
-//! - sphere `(o, r)` and wall `(o, â, r)`: `δ = ρ − r`.
+//! - sphere `(o, r)` and wall `(o, â, r)`: `δ = ρ − r`;
+//! - spheroid: the sphere's, of the conic's image ([`geom::ToSphere`]).
 //!
 //! `δ` is the signed distance from the surface in metres, so a sign, a
 //! root's place and a clear margin are read off it directly.
@@ -206,6 +207,12 @@ const NORM_THIRD: f64 = 1.154_700_538_379_251_6;
 pub(crate) enum Surface<T: geom_core::Real> {
     /// A sphere: its centre and radius.
     Sphere(Point3<T>, T),
+    /// A spheroid, read on the sphere that it maps to, about its centre:
+    /// the conic's offset and its derivatives are mapped, at the conic's own
+    /// parameter, and `δ` is the image's distance from the sphere. It shares
+    /// the zero set and the sign of the point's distance from the spheroid,
+    /// and is at most as long, so a clear margin of it is one there.
+    Spheroid(geom::ToSphere<T>),
     /// A cylinder's wall: its axis and radius.
     Wall(geom::Line<T>, T),
     /// A torus: its axis (through its centre), major and minor radius.
@@ -229,6 +236,7 @@ impl<T: geom_core::Real> Surface<T> {
     fn anchor(&self) -> Point3<T> {
         match *self {
             Self::Sphere(o, _) => o,
+            Self::Spheroid(onto) => onto.centre(),
             Self::Wall(l, _) | Self::Torus(l, _, _) => l.origin,
             Self::Oval(frame, _) => frame.origin(),
         }
@@ -240,16 +248,25 @@ impl<T: geom_core::Real> Surface<T> {
         match *self {
             Self::Torus(_, big, r) => Some(Step::Quartic(big, r)),
             Self::Oval(_, section) => Some(Step::Oval(section.least())),
-            Self::Sphere(..) | Self::Wall(..) => None,
+            Self::Sphere(..) | Self::Spheroid(_) | Self::Wall(..) => None,
         }
     }
 
-    /// The part of a vector off the axis: itself on a sphere, and on an
+    /// A vector as the distance reads it.
+    fn mapped(&self, v: Vec3<T>) -> Vec3<T> {
+        match self {
+            Self::Spheroid(onto) => onto.vector(v),
+            Self::Sphere(..) | Self::Wall(..) | Self::Oval(..) | Self::Torus(..) => v,
+        }
+    }
+
+    /// The part of a vector ([`Self::mapped`]) off the axis: itself on a sphere
+    /// and a spheroid, and on an
     /// elliptic wall its section's unit coordinates (module docs, "The step
     /// on an elliptic wall").
     fn off_axis(&self, x: Vec3<T>) -> Vec3<T> {
         match *self {
-            Self::Sphere(..) => x,
+            Self::Sphere(..) | Self::Spheroid(_) => x,
             Self::Wall(l, _) | Self::Torus(l, _, _) => x - l.dir.get() * x.dot(l.dir.get()),
             Self::Oval(frame, section) => {
                 let (s, t) = section.unit_of(&frame, x);
@@ -261,7 +278,7 @@ impl<T: geom_core::Real> Surface<T> {
     /// The axis, where the surface has one.
     fn axis(&self) -> Option<UnitVec3<T>> {
         match *self {
-            Self::Sphere(..) | Self::Oval(..) => None,
+            Self::Sphere(..) | Self::Spheroid(_) | Self::Oval(..) => None,
             Self::Wall(l, _) | Self::Torus(l, _, _) => Some(l.dir),
         }
     }
@@ -286,7 +303,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// `conic`'s distance from `surface`, with its amplitudes.
     #[must_use]
     pub(crate) fn new(conic: &'a dyn Conic<T>, surface: Surface<T>) -> Self {
-        let perp = |x: Vec3<T>| surface.off_axis(x);
+        let perp = |x: Vec3<T>| surface.off_axis(surface.mapped(x));
         // The conjugate semi-diameters at the parameter's zero and a quarter
         // turn on: the conic is `C₀ + cos θ·first + sin θ·second`.
         let (big_a, big_b) = conic.semi_diameters();
@@ -320,9 +337,10 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     /// point").
     fn offset(&self, theta: T) -> (Vec3<T>, Vec3<T>, Vec3<T>) {
         (
-            self.conic.point_at(theta) - self.surface.anchor(),
-            self.conic.derivative_at(theta),
-            self.conic.second_derivative_at(theta),
+            self.surface
+                .mapped(self.conic.point_at(theta) - self.surface.anchor()),
+            self.surface.mapped(self.conic.derivative_at(theta)),
+            self.surface.mapped(self.conic.second_derivative_at(theta)),
         )
     }
 
@@ -357,6 +375,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
     fn delta_of(&self, rho: T, z: T) -> T {
         match self.surface {
             Surface::Sphere(_, r) | Surface::Wall(_, r) => rho - r,
+            Surface::Spheroid(onto) => rho - onto.radius(),
             Surface::Torus(_, big, r) => hypot(rho - big, z) - r,
             Surface::Oval(..) => rho - T::one(),
         }
@@ -374,7 +393,7 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let (rho, z) = self.rho_z(theta);
         let d0 = self.delta_of(rho[0], z[0]);
         match self.surface {
-            Surface::Sphere(..) | Surface::Wall(..) | Surface::Oval(..) => {
+            Surface::Sphere(..) | Surface::Spheroid(_) | Surface::Wall(..) | Surface::Oval(..) => {
                 [d0, rho[1], rho[2], rho[3]]
             }
             Surface::Torus(_, big, r) => {
@@ -508,7 +527,9 @@ impl<'a, T: Decide> ConicDistance<'a, T> {
         let big = match self.surface {
             Surface::Torus(_, big, _) => big,
             Surface::Oval(..) => return [p[0] - T::one(), p[1], p[2], p[3]],
-            Surface::Sphere(..) | Surface::Wall(..) => return [T::zero(); 4],
+            Surface::Sphere(..) | Surface::Spheroid(_) | Surface::Wall(..) => {
+                return [T::zero(); 4];
+            }
         };
         let zz = product([z0, z1, z2, z3], [z0, z1, z2, z3]);
         // `A = P + z² + R² − r²`; the constant drops from `A`'s derivatives,
@@ -641,6 +662,9 @@ impl<T: geom_core::Real> Surface<T> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 Some(Self::Sphere(frame.origin(), radius.get()))
+            }
+            geom::Surface::Spheroid { frame, radii } => {
+                Some(Self::Spheroid(geom::ToSphere::of(frame, radii)))
             }
             geom::Surface::Cylinder { frame, radius, .. } => {
                 Some(Self::Wall(line(&frame), radius.get()))
@@ -803,6 +827,14 @@ mod tests {
     /// `δ` along `θ₀ + t`, as a series.
     fn delta(d: &ConicDistance<'_, f64>, theta: f64) -> S {
         let q = offset(d.conic, d.surface.anchor(), theta);
+        let q = match d.surface {
+            Surface::Spheroid(onto) => {
+                let rows = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+                    .map(|e| onto.vector(e).to_array().map(S::c));
+                core::array::from_fn(|i| dot(q, [rows[0][i], rows[1][i], rows[2][i]]))
+            }
+            _ => q,
+        };
         let (x, z) = match d.surface.axis() {
             None => (q, S::c(0.0)),
             Some(a) => {
@@ -814,6 +846,7 @@ mod tests {
         let rho = dot(x, x).sqrt();
         match d.surface {
             Surface::Sphere(_, r) | Surface::Wall(_, r) => rho.sub(S::c(r)),
+            Surface::Spheroid(onto) => rho.sub(S::c(onto.radius())),
             Surface::Torus(_, big, r) => {
                 let y = rho.sub(S::c(big));
                 y.mul(y).add(z.mul(z)).sqrt().sub(S::c(r))
@@ -841,9 +874,17 @@ mod tests {
         )
     }
 
+    /// The spheroid of these radii about the rows' centre.
+    fn spheroid(a: f64, c: f64) -> Surface<f64> {
+        Surface::Spheroid(geom::ToSphere::of(
+            geom::Frame::new(Point3::new(0.1, -0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
+            geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        ))
+    }
+
     /// The carriers of every kind against tori about `(0.1, −0.2, 0.3)`
     /// (`R = 1` with `r = 0.25` and `0.9`, and the thin `R = 100`,
-    /// `r = 0.01`), a unit sphere and walls there.
+    /// `r = 0.01`), a unit sphere, walls and spheroids there.
     fn rows() -> Vec<(&'static str, geom::Curve3<f64>, Surface<f64>)> {
         let o = [0.1, -0.2, 0.3];
         let at = |x: f64, y: f64, z: f64| [o[0] + x, o[1] + y, o[2] + z];
@@ -976,6 +1017,33 @@ mod tests {
                     },
                     1.5,
                 ),
+            ),
+            (
+                "an ellipse across a long spheroid",
+                crate::curve_face::conic_oracle::ellipse(
+                    at(0.3, -0.2, 1.0),
+                    [0.3, 0.2, 1.0],
+                    [1.0, 1.0, 0.0],
+                    1.2,
+                    0.5,
+                ),
+                spheroid(1.0, 2.5),
+            ),
+            (
+                "an ellipse across a flat spheroid",
+                crate::curve_face::conic_oracle::ellipse(
+                    at(0.4, 0.1, 0.1),
+                    [1.0, 0.2, 0.1],
+                    [0.0, 1.0, 0.0],
+                    2.0,
+                    0.8,
+                ),
+                spheroid(1.5, 0.3),
+            ),
+            (
+                "a circle through a thin spheroid",
+                circle(at(0.0, 0.0, 0.4), [0.7, 0.0, 1.0], 0.1),
+                spheroid(0.02, 1.0),
             ),
         ]
     }

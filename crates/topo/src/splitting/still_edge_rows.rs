@@ -31,6 +31,7 @@ fn a_straight_edge_leaves_its_corner_as_narrow_as_it_runs() {
         (**halves.below.body().unwrap()).clone()
     }
     let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
     let budget = geom_core::SymBudget {
         max_terms: 4096,
         max_degree: 128,
@@ -45,7 +46,7 @@ fn a_straight_edge_leaves_its_corner_as_narrow_as_it_runs() {
         );
         let mut along = 0;
         for (he, half_edge) in boxed.half_edges() {
-            let departure = Departure::of(&boxed, half_edge.start, he).unwrap();
+            let departure = Departure::of(&boxed, half_edge.start, he, band).unwrap();
             let bound = Dir::of_bound(departure.dir().get(), departure.support());
             for unit in [departure.dir(), bound.unwrap().unit()] {
                 let [x, y, z] = unit.get().to_array().map(|c| c.bracket_read());
@@ -62,7 +63,7 @@ fn a_straight_edge_leaves_its_corner_as_narrow_as_it_runs() {
     });
     let plain = cut(1.9371, tol);
     for (he, half_edge) in plain.half_edges() {
-        let departure = Departure::of(&plain, half_edge.start, he).unwrap();
+        let departure = Departure::of(&plain, half_edge.start, he, band).unwrap();
         let Behind::LineEdge { base, far } = departure.behind() else {
             panic!("a brick's edge is straight")
         };

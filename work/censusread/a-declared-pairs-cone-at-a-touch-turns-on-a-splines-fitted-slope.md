@@ -37,5 +37,5 @@ does answer for is named as unrecorded.
 
 - First, a body: two solids with a confirmed pair of planar faces that meet at a
   corner, one bounded there by a spline whose end slope is off.
-- The direction is `census::ground::spline_direction`'s, and the wedge that reads
+- The direction is `star::ground::edge_direction`'s, and the wedge that reads
   the cone charges its error or refuses.

@@ -103,7 +103,15 @@ fn wired() -> (
     // axis, and a frame at its origin.
     let plane = fixture::plane(editor_core::Operand::select(
         body,
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(
+                &doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     ));
     let axis3 = fixture::axis(editor_core::Operand::select(
         body,

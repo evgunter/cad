@@ -1013,6 +1013,9 @@
 //!   above: the extreme. A leg folded back over its neighbour is this where the
 //!   lens between them is shallow, its far crossing one with the touch, and the
 //!   touch then stands away from the joint;
+//! - **where a line and a conic have both their roots within the escalation of one
+//!   found meeting**, at every member of a box: nothing. A smooth joint is this
+//!   ([`roots_at`]). One root past it, and every root is offered;
 //! - **else** every root.
 //!
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
@@ -3281,13 +3284,18 @@ fn line_clear_of<T: Decide>(k: &dyn Conic<T>, (at, u): (Point3<T>, Vec3<T>), cle
     let (a, b) = k.semi_axes();
     let grown = clear / a.abs().min(b.abs());
     let past = grown * (T::from_f64(2.0) + grown);
-    // The conic's level along the line, `level + 2·half·x + bend·x²`.
-    let (level, (gx, gy)) = k.level_at(at);
-    let (wx, wy) = k.unit_of(u);
-    let bend = wx.powi(2) + wy.powi(2);
-    let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
+    let (level, half, bend) = along_line(k, (at, u));
     let reach = (half.powi(2) + bend * (past - level)).sqrt();
     [(-half - reach) / bend, (reach - half) / bend]
+}
+
+/// **A conic's level along a line in its plane**, `level + 2·half·x + bend·x²` at `x`
+/// metres from the line's point `at` along the unit `u`: the three.
+fn along_line<T: Decide>(k: &dyn Conic<T>, (at, u): (Point3<T>, Vec3<T>)) -> (T, T, T) {
+    let (level, (gx, gy)) = k.level_at(at);
+    let ((wx, wy), (a, b)) = (k.unit_of(u), k.semi_axes());
+    let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
+    (level, half, wx.powi(2) + wy.powi(2))
 }
 
 /// A line `a` and a conic `b` (module docs). Where one plane is `Given`
@@ -3387,6 +3395,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
     let o = line.origin;
     let u = line.dir;
     let unit = geom::Line { origin: o, dir: u };
+    let conic = b.carrier().kind();
     let n = k.axis();
     // The line's cosine with the conic's axis: none in one plane.
     let den = match planes {
@@ -3485,6 +3494,13 @@ fn line_beside_conic<T: geom::StoresFoot>(
         // Ringing drops the one within the band of the found meeting's point.
         Owed::Other(_) if planes == Coplanarity::Read => {
             (Harmonic::Cross(range.roots().to_vec()), Root::Unread)
+        }
+        Owed::Other(_) | Owed::Across
+            if known
+                .iter()
+                .any(|c| roots_at((k, conic), &unit, c.point, band)) =>
+        {
+            return Ok(Pose::Generic(Vec::new()));
         }
         Owed::Other(_) | Owed::Across => {
             let mut roots = Vec::with_capacity(2);
@@ -4418,6 +4434,49 @@ pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
         (Sign::Zero, Sign::Zero) => TwoEnds::Lies(below.margin.worst(above.margin)),
         _ => TwoEnds::Straddle(N::erase(straddle(row, below, above, band))),
     })
+}
+
+/// **Whether a conic has no crossing of a line in its plane but at the meeting `found`
+/// on both** (module docs, "A root at a found meeting"): every one stands within the
+/// escalation of it, at every member of a box. A smooth joint is this. Its two roots
+/// are read by an angle whose cosine is one there, which over a box says little of
+/// where either stands.
+///
+/// From the line's point nearest the meeting the crossings are the roots of
+/// `level + 2·half·x + bend·x²` ([`along_line`]), and none is farther along it
+/// than `(|half| + √(half² + bend·|level|))/bend`. That far either way is as far from the
+/// meeting as the other way, and where it is short of the escalation from it, so is all
+/// between. One past it is read as it is.
+///
+/// A circle's level is stated in metres, `|w|² − r²` at the offset `w` from its centre: no
+/// term of it is over the radius, so over a box of radii a tangent's is zero as a form.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre, which the circle stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn roots_at<T: Decide>(
+    (k, kind): (&dyn Conic<T>, CurveKind),
+    line: &geom::Line<T>,
+    found: Point3<T>,
+    band: Band,
+) -> bool {
+    let u = line.dir.get();
+    let at = line.origin + u * line.param(found);
+    let (level, half, bend) = if kind == CurveKind::Circle {
+        let w = at - k.frame().origin();
+        (w.dot(w) - k.speed_hi().powi(2), w.dot(u), T::one())
+    } else {
+        along_line(k, (at, u))
+    };
+    let reach = (half.abs() + (half.powi(2) + bend * level.abs()).sqrt()) / bend;
+    match super::ring([found], at + u * reach, band) {
+        super::Ring::In(_) => true,
+        super::Ring::Out => false,
+        super::Ring::Open(open) => {
+            open.passed("the roots as the carriers place them are read");
+            false
+        }
+    }
 }
 
 /// Two circles in one plane (module docs): `slant` how far they lie from

@@ -158,7 +158,7 @@ fn a_shell_closed_and_opened_again_has_the_names_it_had() {
         assert!(without.contains(name), "{name:?} is lost with the opening");
     }
 
-    let open = Opening::of([cup::top(blank)], OpeningMode::Flat);
+    let open = Opening::of([cup::top(&doc, blank)], OpeningMode::Flat);
     let opened = write(&closed, shell, ShellOpen::authored(blank, Some(open)));
     assert_eq!(faces_of(&run(&opened, Some(&sealed)), shell), with);
 }
@@ -169,10 +169,13 @@ fn a_shell_closed_and_opened_again_has_the_names_it_had() {
 #[test]
 fn a_mode_not_built_refuses_before_the_faces_and_the_wall_are_read() {
     let (doc, blank, shell) = scene();
-    let ghost = fixture::fname(blank, RoleSeg::Cap(editor_core::CapEnd::End));
+    let ghost = fixture::fname(
+        blank,
+        editor_core::test_support::synthetic_cap(editor_core::CapEnd::End),
+    );
     let ghost = StableName {
         path: vec![RoleSeg::Inner(ghost.into())],
-        ..cup::top(blank)
+        ..cup::top(&doc, blank)
     };
     for mode in OpeningMode::ALL.into_iter().filter(|mode| !mode.is_built()) {
         let open = Opening::of([ghost.clone()], mode);
@@ -378,8 +381,8 @@ fn a_face_that_is_not_there_refuses_the_edit() {
     let (doc, blank, shell) = scene();
     let ev = run(&doc, None);
     let ghost = StableName {
-        path: vec![RoleSeg::Inner(cup::top(blank).into())],
-        ..cup::top(blank)
+        path: vec![RoleSeg::Inner(cup::top(&doc, blank).into())],
+        ..cup::top(&doc, blank)
     };
     let written = |name: &StableName| {
         let open = Opening::of([name.clone()], OpeningMode::Flat);
@@ -390,7 +393,7 @@ fn a_face_that_is_not_there_refuses_the_edit() {
         };
         apply_with_names(&doc, &edit, &ev, Tol::witness()).map(|_| ())
     };
-    assert_eq!(written(&cup::top(blank)), Ok(()));
+    assert_eq!(written(&cup::top(&doc, blank)), Ok(()));
     assert_eq!(
         written(&ghost),
         Err(EditError::NameUnresolvedInEvaluation {

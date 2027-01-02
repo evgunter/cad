@@ -91,9 +91,7 @@ jobs:
       run_sym_instrument: ${{ steps.paths.outputs.sym_instrument }}
       run_filter_selftest: ${{ steps.paths.outputs.filter_selftest }}
       eps_extra: ${{ steps.paths.outputs.eps_extra }}
-      slow_expr: ${{ steps.classify.outputs.SLOW_EXPR }}
-      slow_scope: ${{ steps.classify.outputs.SLOW_SCOPE }}
-      slow_targets: ${{ steps.classify.outputs.SLOW_TARGETS }}
+      slow_parts: ${{ steps.classify.outputs.SLOW_PARTS }}
       base: ${{ steps.base.outputs.sha }}
       carried: ${{ steps.base.outputs.carried }}
       merged_main: ${{ steps.base.outputs.merged_main }}
@@ -179,7 +177,7 @@ jobs:
             echo "$BASE" > base.txt
             git diff --name-only --no-renames "$BASE"...HEAD | tee changed.txt
             # The tokens the test job's 0.25 s bar reads, for the slow job's
-            # selection (SLOW_*), less what a merge of main carries in
+            # selection (SLOW_PARTS), less what a merge of main carries in
             # (check-fast-set-times.py, "WHAT A MERGE CARRIES IN").
             scripts/merged-main.sh "$BASE" "origin/$DEFAULT_BRANCH" > merged-main.txt
             # shellcheck disable=SC2046 # a list of shas
@@ -569,9 +567,10 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
-      # The kernel shard builds the same big test crates as the slow set below, and
-      # its runner is killed the same way (exit 143, mid-`build`): jobs 161250786987
-      # and 161260831065, and both tries of run 52143218429.
+      # These shards build the same big test crates as the slow set below, and
+      # one runner that built them all was killed the same way (exit 143,
+      # mid-`build`): jobs 161250786987 and 161260831065, and both tries of run
+      # 52143218429.
       - name: a 16 GB swap file (several big test crates may compile at once)
         run: |
           if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
@@ -672,7 +671,7 @@ jobs:
         run: |
           set -o pipefail
           # Each shard checks the entries of the packages it built; an entry
-          # naming no workspace member is dead in either. viewer's entries are
+          # naming no workspace member is dead in each. viewer's entries are
           # the viewer job's to check: this listing has no `app` feature, so a
           # test under `app::` is in it as no test at all.
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
@@ -689,18 +688,22 @@ jobs:
   # The `ci` profile skips the slow set. A slow test runs here when the
   # diff's added lines spell it or the diff edits the file it lives in
   # (scripts/slow_set.py, `selected`), in a seed; the nightly runs the whole
-  # set. The filter names the tests (SLOW_EXPR), the packages owning them
-  # (SLOW_SCOPE) and the test targets holding them
-  # (SLOW_TARGETS): this job builds those targets alone, no example, no
-  # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
+  # set. The filter names the tests, the packages owning them and the test
+  # targets holding them (scripts/ci-filter.py, `slow_parts`): this job builds
+  # those targets alone, no example, no other test binary and no doc-test.
+  # A large selection comes in several parts, one runner each.
   # What those targets hold beside the selection, thousands of tests to run a
   # few dozen, is left out of the build (scripts/leave-tests-out.py): the test
   # job builds it. The test job checks that every slow-set name exists.
   slow:
-    name: slow set (the tests this diff adds or edits)
+    name: slow set (${{ matrix.part }})
     runs-on: ubuntu-latest
     needs: filter
-    if: needs.filter.outputs.run_build == 'true' && needs.filter.outputs.slow_scope != ''
+    if: needs.filter.outputs.run_build == 'true' && startsWith(needs.filter.outputs.slow_parts, '[{')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.filter.outputs.slow_parts) }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -736,7 +739,7 @@ jobs:
         run: python3 scripts/cut-self-edges.py
       - name: the tests this job does not run are left out of what it builds
         env:
-          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+          SLOW_EXPR: ${{ matrix.expr }}
         run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
@@ -751,7 +754,7 @@ jobs:
           fi
           free -m
       - name: build
-        run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
+        run: cargo nextest run --no-run --profile ci ${{ matrix.scope }} ${{ matrix.targets }}
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
           built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
@@ -770,14 +773,15 @@ jobs:
           fi
       - name: test (the slow-set tests this diff adds or edits)
         env:
-          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+          SLOW_EXPR: ${{ matrix.expr }}
           TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
         run: |
           echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
           rc=0
           cargo nextest run --profile ci --ignore-default-filter \
-            ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }} \
-            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" --no-fail-fast --no-tests=pass || rc=$?
+            ${{ matrix.scope }} ${{ matrix.targets }} \
+            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" \
+            --partition slice:${{ matrix.slice }} --no-fail-fast --no-tests=pass || rc=$?
           scripts/nextest-failures.py "slow set" "$rc"
           exit $rc
       - name: failing tests (name, panic, seed)

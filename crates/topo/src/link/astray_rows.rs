@@ -250,7 +250,7 @@ fn outside(a: &[V], b: &[V]) -> f64 {
 
 /// The corner over `ring`, of material inside it (`solid`) or outside, as its
 /// faces' planes read, each up to `tilt` off the true one: an edge is the
-/// line that its two planes read share, known as `census::ground` says.
+/// line that its two planes read share, known as `star::ground` says.
 fn corner(
     rng: &mut Rng,
     ring: &[V],

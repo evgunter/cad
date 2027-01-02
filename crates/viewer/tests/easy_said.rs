@@ -423,7 +423,7 @@ mod driven {
             d.step(Vec::new());
             if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
                 && face.node == node
-                && format!("{:?}", face.name).contains("Cap(End)")
+                && format!("{:?}", face.name).contains("Cap(End, ")
             {
                 return at;
             }

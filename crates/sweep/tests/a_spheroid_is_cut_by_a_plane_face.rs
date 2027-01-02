@@ -1,8 +1,8 @@
 //! **A solid spheroid against a plane-faced body, through the public
 //! boolean**: a slab square to its axis over a pole builds under every op,
 //! at ratios from a hundredth to a hundred, and measures its closed form,
-//! as does a brick wholly inside; a cut whose rim is no parallel, a curved
-//! partner, and a blend or a shell of the result refuse typed.
+//! as does a brick wholly inside; a curved partner, and a blend or a shell of
+//! the result, refuse typed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -164,12 +164,12 @@ fn a_thin_cap_comes_off_either_pole() {
     }
 }
 
-/// **A plane that leans by half the tolerance along the wall builds**, at the
-/// equator and near a pole. Near a pole, where the wall is nearly level, a
-/// plane that leans by less than the tolerance over its section meets it many
-/// tolerances from the parallel: that builds, or is undecided, or is an aslant
-/// cut, whose rim's image is not written yet. A cap no deeper than the band is
-/// left out.
+/// **A plane that leans by half the tolerance over its section builds**, at
+/// the equator and near a pole, where the wall is nearly level and such a
+/// plane can meet it many tolerances from the parallel. One that leans by
+/// nearly all of it builds, or is refused as undecided: the rim's certificate
+/// adds the lean to its other bounds. A cap no deeper than the band is left
+/// out.
 ///
 /// Mutant: the lean metered at the section's own radius, which ends in the
 /// refusal of a kernel's fault near a pole.
@@ -184,15 +184,8 @@ fn a_plane_square_within_the_tolerance_builds_or_is_undecided() {
                 continue;
             }
             let rim = a * f64::sqrt(1.0 - part * part);
-            // The wall's radius of curvature about the axis.
-            let along = rim.hypot(part * a * a / c);
-            for (steps, lever, placed) in [
-                (0.5, along, false),
-                (0.5, along, true),
-                (0.5, rim, false),
-                (0.95, rim, true),
-            ] {
-                let lean = steps * tol().eps() / lever;
+            for (steps, placed) in [(0.5, false), (0.95, true)] {
+                let lean = steps * tol().eps() / rim;
                 let turn = Affine3::translation(Vec3::new(0.0, c * part, 0.0))
                     * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), lean);
                 let rigid = geom_core::test_support::rigid(&turn, tol());
@@ -204,18 +197,16 @@ fn a_plane_square_within_the_tolerance_builds_or_is_undecided() {
                 } else {
                     (whole.clone(), half)
                 };
-                let at = format!("{radii:?} at {part}, {steps} ε over {lever}, moved {placed}");
+                let at = format!("{radii:?} at {part}, {steps} ε, moved {placed}");
                 if let Err(e) = topo::subtract(&pair.0, &pair.1, tol()) {
-                    let square = lean * along < 0.6 * tol().eps();
-                    let refused = match &e {
+                    let undecided = match &e {
                         BooleanError::Escalated { .. } => true,
                         BooleanError::ResultInvalid { .. } => {
-                            let e = format!("{e:?}");
-                            e.contains("gap: Unwritten") || e.contains("error: Escalated {")
+                            format!("{e:?}").contains("error: Escalated {")
                         }
                         _ => false,
                     };
-                    if square || !refused {
+                    if steps < 0.9 || !undecided {
                         odd.push(format!("{at}: {e:?}"));
                     }
                 }
@@ -225,7 +216,8 @@ fn a_plane_square_within_the_tolerance_builds_or_is_undecided() {
     assert!(odd.is_empty(), "{}: {odd:#?}", odd.len());
 }
 
-/// **A slab on a fresh cut's face builds**, narrower than the cut.
+/// **A slab on a fresh cut's face builds**, narrower than the cut, and wider,
+/// where the ring that closes it runs on the spheroid.
 #[test]
 fn a_slab_flush_on_a_fresh_cut_builds() {
     for radii in radii() {
@@ -234,30 +226,29 @@ fn a_slab_flush_on_a_fresh_cut_builds() {
         let over = block(radii, [(-3.0, 3.0), (0.6, 3.0), (-3.0, 3.0)]);
         let cut = topo::subtract(&egg(radii), &over, tol()).unwrap();
         let cut = finished("cut", cut.body().unwrap().body.clone(), tol());
-        let slab = block(radii, [(-0.3, 0.3), (0.6, 1.1), (-0.3, 0.3)]);
-        let want = left + 0.18 * unit;
-        measures(
-            &format!("{radii:?}"),
-            topo::union,
-            (&cut, &slab),
-            (want, want),
-        );
+        for wide in [0.3, 3.0] {
+            let slab = block(radii, [(-wide, wide), (0.6, 1.1), (-wide, wide)]);
+            let want = left + 2.0 * wide * wide * unit;
+            let at = format!("{radii:?}, {wide} wide");
+            measures(&at, topo::union, (&cut, &slab), (want, want));
+        }
     }
 }
 
-/// **A brick whose corner is on the wall is cut out, or refused by the face's
-/// kind**: the corner within the tolerance of the spheroid, inside and out,
-/// at ratios to a hundred. The corner is that vertex's own contact, and an
-/// edge's crossing beside it is not a second one. A coarse tolerance is wide
-/// of the bend at a far ratio, and is read at the near one alone.
+/// **A brick whose corner is on the wall is cut out**: the corner within the
+/// tolerance of the spheroid, inside and out, at every ratio. The corner is
+/// that vertex's own contact, and an edge's crossing beside it is not a
+/// second one. At a coarse tolerance the far ratios are left out: an edge that
+/// crosses the wall at a hundredth of a radian is read by the bend there, and
+/// the band holds that.
 ///
-/// Mutant: a line's run on a spheroid unread, which refuses most and ends in
-/// a kernel bug at some of thirty to one.
+/// Mutants: a line's run on a spheroid unread, which refuses most and ends in
+/// a kernel bug at some of thirty to one; a side's lever the least radius
+/// anywhere, which refuses a needle's.
 #[test]
 fn a_brick_with_its_corner_on_the_wall_is_cut_out() {
-    let (mut built, mut refused) = (0, 0);
-    for (a, c) in [(1.0, 1.5), (1.0, 30.0), (1.0, 100.0), (100.0, 1.0)] {
-        if !(1e-10..1e-7).contains(&tol().eps()) && f64::max(a, c) > 10.0 {
+    for (a, c) in radii() {
+        if f64::min(a, c).powi(2) / f64::max(a, c) < 2e4 * tol().eps() {
             continue;
         }
         let (whole, unit) = (egg((a, c)), a * a * c);
@@ -285,22 +276,11 @@ fn a_brick_with_its_corner_on_the_wall_is_cut_out() {
                 );
                 let bite: f64 = sides.iter().map(|(lo, hi)| hi - lo).product();
                 let at = format!("({a}, {c}), ({x}, {y}, {z}), {out} ε out");
-                match topo::subtract(&whole, &brick, tol()) {
-                    Ok(_) => {
-                        let want = 4.0 / 3.0 * PI * unit - bite;
-                        measures(&at, topo::subtract, (&whole, &brick), (want, want));
-                        built += 1;
-                    }
-                    Err(BooleanError::CurvedBooleanUnsupported { kind, .. }) => {
-                        assert_eq!(kind, geom::SurfaceKind::Spheroid, "{at}");
-                        refused += 1;
-                    }
-                    Err(other) => panic!("{at}: {other:?}"),
-                }
+                let want = 4.0 / 3.0 * PI * unit - bite;
+                measures(&at, topo::subtract, (&whole, &brick), (want, want));
             }
         }
     }
-    assert!(built > 6 * refused, "{built} built, {refused} refused");
 }
 
 /// The share of a ball past the height `t` of its radius.
@@ -379,13 +359,9 @@ fn a_slab_and_a_brick_build_at_interval() {
     }
 }
 
-/// **What is not built yet refuses typed**, under every op: a rim that is
-/// no parallel, however slight its slope, and a curved partner.
-///
-/// Mutant: an aslant section read as the parallel beside it, which builds
-/// a rim off the plane.
+/// **A curved partner refuses typed**, under every op.
 #[test]
-fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
+fn a_curved_partner_refuses_typed() {
     let shifted = |b: &AtRestBody<f64>| {
         let by = Affine3::translation(Vec3::new(0.7, 0.1, 0.2));
         let rigid = geom_core::test_support::rigid(&by, tol());
@@ -401,28 +377,11 @@ fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
     let rod = finished("rod", rod, tol());
     for radii in [(1.0, 1.5), (1.5, 1.0)] {
         let whole = egg(radii);
-        let mut poses = Vec::new();
-        for tilt in [0.5, 1e-2, 1e4 * tol().eps()] {
-            let turn = Affine3::rotation_about_axis(
-                Point3::origin(),
-                Vec3::new(1.0, 0.2, 0.7).normalize(),
-                tilt,
-            ) * Affine3::translation(Vec3::new(0.0, 0.3, 0.0));
-            let half = brick::<f64>((-9.0, 9.0), (0.0, 9.0), (-9.0, 9.0), tol());
-            let rigid = geom_core::test_support::rigid(&turn, tol());
-            let half = topo::transform_rigid(&half, &rigid).unwrap();
-            poses.push((
-                format!("half-space tilted {tilt}"),
-                finished("half", half, tol()),
-            ));
-        }
-        for (name, x) in [("off the seam", (-2.0, -0.5)), ("on the seam", (0.5, 2.0))] {
-            let across = block(radii, [x, (-0.3, 0.35), (-0.32, 0.3)]);
-            poses.push((format!("brick through the wall {name}"), across));
-        }
-        poses.push(("a ball".into(), shifted(&egg((1.0, 1.0)))));
-        poses.push(("a rod".into(), shifted(&rod)));
-        poses.push(("a spheroid".into(), shifted(&egg((1.0, 1.5)))));
+        let poses = [
+            ("a ball", shifted(&egg((1.0, 1.0)))),
+            ("a rod", shifted(&rod)),
+            ("a spheroid", shifted(&egg((1.0, 1.5)))),
+        ];
         for (name, other) in &poses {
             for (op, run) in [
                 ("∪", topo::union as Op),
@@ -436,10 +395,6 @@ fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
                         | BooleanError::CurvedPierceUnsupported { .. }
                         | BooleanError::GermFrameUnsupported { .. },
                     ) => {}
-                    // The rim's image, which says that it is not written yet.
-                    Err(e @ BooleanError::ResultInvalid { .. }) => {
-                        assert!(format!("{e:?}").contains("gap: Unwritten"), "{at}: {e:?}");
-                    }
                     other => panic!("{at}: {other:?}"),
                 }
             }

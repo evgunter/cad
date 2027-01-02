@@ -244,6 +244,9 @@ pub struct CornerArm<T: Real> {
     /// The gap between the two reaches' rays
     /// ([`EdgeReach::placed_at`]): none where both leave the vertex.
     gap: Option<T>,
+    /// How far the two rays can stand from the true ones
+    /// ([`EdgeReach::drifting`]): none where both are exact.
+    drift: Option<crate::RayDrift<T>>,
 }
 
 /// A reach a corner's arm is built of: an unplaced one or a placed one
@@ -278,6 +281,7 @@ impl<T: Real> CornerArm<T> {
             finite: a.is_finite() && b.is_finite(),
             underflowed: own.underflowed() || next.underflowed(),
             gap: own.corner_gap(next),
+            drift: own.drift_with(next),
         }
     }
 
@@ -291,6 +295,7 @@ impl<T: Real> CornerArm<T> {
             finite: side.bounds().is_finite(),
             underflowed: side.underflowed(),
             gap: None,
+            drift: None,
         }
     }
 
@@ -303,6 +308,7 @@ impl<T: Real> CornerArm<T> {
             finite: bounds.is_finite(),
             underflowed: false,
             gap: None,
+            drift: None,
         }
     }
 }
@@ -313,7 +319,8 @@ impl<T: Decide> CornerArm<T> {
     /// where it is exact, else at both bounds, a verdict only where they
     /// agree, their straddle under `names.1`; where a reach was placed at
     /// the corner from another point, its gap carried
-    /// ([`EdgeReach::placed_at`]). Private: a caller outside this module
+    /// ([`EdgeReach::placed_at`]), and where a bound's direction is known only
+    /// within an error, that ([`EdgeReach::drifting`]). Private: a caller outside this module
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
@@ -323,7 +330,8 @@ impl<T: Decide> CornerArm<T> {
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, N::Escalation> {
-        crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
+        let off = |l: Lever<T>| crate::RayDrift::past(self.drift, self.gap, l.length());
+        crate::extent::decide_at_lever_astray(names, self.bounds, off, margin, band)
     }
 
     /// **The dimensionless `x` levered at the arm**, decided with the
@@ -553,7 +561,8 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if arm.underflowed {
         return Err(SectorFault::UnderflowedChord);
     }
-    let decided = arm
+    // A length, which no direction's error moves.
+    let decided = CornerArm { drift: None, ..arm }
         .decide(
             (SectorRead::Arm, SectorRead::ArmStraddle),
             |l| Margin::levered(T::one(), l),
@@ -747,6 +756,50 @@ mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **What a bound's direction is known within is charged at the arm**, to
+    /// a sign and to a Zero alike, each of its three parts as it grows with
+    /// the length: a turn past the escalation, and one within the zero, are
+    /// undecided once the drift at the arm could move them out, and the
+    /// lesser of the two bounds' reaches is where it is read.
+    #[test]
+    fn a_bounds_drift_is_charged_at_the_arm() {
+        use geom_core::Point3;
+        let b = band();
+        let (short, long) = (0.5, 3.0);
+        let name = (SectorRead::Reflex, SectorRead::ReflexStraddle);
+        let far = |l: f64| Point3::new(l, 0.0, 0.0);
+        let read = |x: f64, drift: Option<crate::RayDrift<f64>>| {
+            let own = EdgeReach::of_chord(Point3::origin(), far(long)).drifting(drift);
+            let next = EdgeReach::of_chord(Point3::origin(), far(short));
+            [CornerArm::of(own, next), CornerArm::of(next, own)]
+                .map(|arm| arm.decide_levered(name, x / short, b).ok())
+        };
+        let (past, within) = (1.5 * b.escalate(), 0.5 * b.zero());
+        for (x, sign, charge) in [
+            (past, Sign::Positive, b.escalate()),
+            (-past, Sign::Negative, b.escalate()),
+            (within, Sign::Zero, b.zero()),
+        ] {
+            assert_eq!(read(x, None), [Some(sign); 2], "{x:e}, exact");
+            for (part, turn, fixed, area) in [
+                ("turn", 1.0 / short, 0.0, 0.0),
+                ("fixed", 0.0, 1.0, 0.0),
+                ("area", 0.0, 0.0, short),
+            ] {
+                let drift = |by: f64| {
+                    Some(crate::RayDrift {
+                        turn: turn * by,
+                        fixed: fixed * by,
+                        area: area * by,
+                    })
+                };
+                let (less, more) = (drift(0.4 * charge), drift(0.6 * charge));
+                assert_eq!(read(x, less), [Some(sign); 2], "{x:e}, {part}");
+                assert_eq!(read(x, more), [None; 2], "{x:e}, {part}");
+            }
+        }
     }
 
     /// **The arm at the interval scalar reads each chord's prescaled

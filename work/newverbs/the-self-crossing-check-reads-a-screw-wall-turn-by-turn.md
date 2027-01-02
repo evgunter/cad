@@ -2,10 +2,11 @@
 id: the-self-crossing-check-reads-a-screw-wall-turn-by-turn
 kind: issue
 title: The self-crossing check searches a screw's walls turn by turn, though its flat section already answers
-status: open
+status: parked
 opened: 2026-12-24
 priority: P1
 cost: M
+blocked_on: [12202]
 ---
 
 EMBEDGATE is adding a check that a finished body's boundary does not cross
@@ -70,3 +71,15 @@ of a round wire, or a twisted bar left in several pieces). What is left of the
 flank there is a strip as thin as the hair, all the way round, beside a
 cylinder that it leaves at no angle to speak of. The section answers these as it
 does the rest.
+
+## 2027-01-02: it is built, in EMBEDGATE's PR 12202
+
+That draft answers a thread's walls from the section, at any number of turns,
+and moves this row to `work/embedgate`. Nothing is to be built here beside it.
+
+**`validate_pseudomanifold` answers these bodies now**, on main at
+`e5ff1672a73`: a rod and a spring of 1, 2, 10 and 20 turns, at 1e-9, 1e-6 and
+1.37e-12, each `Ok` in 0.9 s at most. So what is said above of a rod of 10
+turns and a spring of 20 no longer holds. Not asked again: the bar whose turns
+stand 40 ε apart, and threads turned or bored within a hair of the crest or the
+root.

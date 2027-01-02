@@ -262,7 +262,8 @@ pub enum OperandSlot {
     Walls,
     /// A draft's neutral plane.
     Neutral,
-    /// The direction a draft's part is pulled in.
+    /// The direction a draft's part is pulled in, or a release or a least
+    /// draft is claimed along.
     Pull,
     /// The face a face frame is read off.
     Face,
@@ -296,6 +297,12 @@ pub enum OperandSlot {
     /// Seat `i` of a clearance assertion ([`crate::Claim::Clearance`]):
     /// a body, or one face.
     Cleared(u8),
+    /// The body a release is claimed of ([`crate::Claim::Releases`]),
+    /// which the claim reads and does not build from.
+    Released,
+    /// The faces of a least draft claim ([`crate::Claim::LeastDraft`]): a
+    /// selection, or a body for all of its faces.
+    Leaning,
     /// A split's plane.
     Tool,
     /// The body a subtract cuts.
@@ -330,6 +337,7 @@ impl OperandSlot {
             Self::Selection => Some(format!("edge {reference}")),
             Self::Open => Some(format!("open face {reference}")),
             Self::Walls => Some(format!("wall {reference}")),
+            Self::Leaning => Some(format!("face {reference}")),
             Self::Face => Some("face".to_owned()),
             Self::Traced(i) => Some(format!("traced face {i}")),
             Self::Measured(_, i) | Self::Cleared(i) => Some(format!("reference {i}")),
@@ -363,6 +371,8 @@ impl OperandSlot {
             Self::About { constraint } => format!("constraint {constraint} axis"),
             Self::Source => "source".to_owned(),
             Self::Measured(_, i) | Self::Cleared(i) => format!("reference {}", u16::from(i) + 1),
+            Self::Released => "body".to_owned(),
+            Self::Leaning => "faces".to_owned(),
             Self::Tool => "tool".to_owned(),
             Self::From => "from".to_owned(),
             Self::Cut(i) => format!("tool {}", ordinal(i)),
@@ -387,9 +397,12 @@ impl OperandSlot {
             Self::AxisLine => SlotKind::Is(VarKind::Axis2),
             Self::Frame => SlotKind::Is(VarKind::Frame),
             Self::Tool | Self::Plane | Self::Neutral => SlotKind::Is(VarKind::Plane),
-            Self::Target | Self::From | Self::Cut(_) | Self::Member(_) | Self::Body => {
-                SlotKind::Is(VarKind::Body)
-            }
+            Self::Target
+            | Self::From
+            | Self::Cut(_)
+            | Self::Member(_)
+            | Self::Body
+            | Self::Released => SlotKind::Is(VarKind::Body),
             Self::Members | Self::Cuts | Self::Of => SlotKind::Is(VarKind::Bodies),
             Self::Space => SlotKind::Is(VarKind::Space),
             Self::Selection => SlotKind::Is(VarKind::Edges),
@@ -402,6 +415,7 @@ impl OperandSlot {
             Self::About { .. } => SlotKind::Is(VarKind::Axis),
             Self::Measured(verb, _) => SlotKind::Measured(verb),
             Self::Cleared(_) => SlotKind::Cleared,
+            Self::Leaning => SlotKind::Leaning,
             // A placement copies one body (D10 `[repetition]`): a family
             // is placed member by member, `{k in xs: place(xs[k])}`.
             Self::Source => SlotKind::Is(VarKind::Body),
@@ -417,7 +431,7 @@ impl OperandSlot {
     #[must_use]
     pub fn agree(self, one: &'static str, many: &'static str) -> &'static str {
         match self {
-            Self::Open | Self::Walls | Self::Cuts | Self::Members => many,
+            Self::Open | Self::Walls | Self::Leaning | Self::Cuts | Self::Members => many,
             _ => one,
         }
     }
@@ -438,7 +452,8 @@ impl core::fmt::Display for OperandSlot {
 /// [`SlotKind::Placeable`] is exactly `{Body, Bodies}` (a placer places
 /// one body or a list of them), and [`SlotKind::Measured`] the kinds
 /// its primitive admits ([`crate::MeasureVerb::admits`]: one entity),
-/// and [`SlotKind::Cleared`] a body or a face. One scalar slot admits
+/// [`SlotKind::Cleared`] a body or a face, and [`SlotKind::Leaning`] a
+/// body or a selection of faces. One scalar slot admits
 /// every scalar kind by its address, [`SlotKind::Number`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum SlotKind {
@@ -451,6 +466,8 @@ pub enum SlotKind {
     Measured(crate::MeasureVerb),
     /// A clearance seat's: a `Body` (all of its faces) or a `Face`.
     Cleared,
+    /// A least draft's faces: a `Body` (all of its faces) or a `Faces`.
+    Leaning,
     /// Any kind an expression reads: a value claim's bound, whose kind
     /// is its value's ([`crate::SlotId::Bound`]).
     Number,
@@ -469,6 +486,7 @@ impl SlotKind {
             Self::Placeable => matches!(kind, VarKind::Body | VarKind::Bodies),
             Self::Measured(verb) => verb.admits(kind),
             Self::Cleared => matches!(kind, VarKind::Body | VarKind::Face),
+            Self::Leaning => matches!(kind, VarKind::Body | VarKind::Faces),
             Self::Number => kind.dimension().is_some(),
             Self::Pose(admits) => admits.kinds().contains(&kind),
         }
@@ -496,6 +514,7 @@ impl SlotKind {
                 E::Vertex => Some(VarKind::Vertex),
                 E::Body => None,
             },
+            Self::Leaning => (entity == E::Face).then_some(VarKind::Faces),
             Self::Placeable | Self::Number => None,
             Self::Pose(admits) => {
                 let kind = match entity {
@@ -517,6 +536,7 @@ impl core::fmt::Display for SlotKind {
             Self::Placeable => f.write_str("a body or a list of bodies"),
             Self::Measured(verb) => f.write_str(&verb.admitted()),
             Self::Cleared => f.write_str("a body or a face"),
+            Self::Leaning => f.write_str("a body or faces"),
             Self::Number => f.write_str("a number"),
             Self::Pose(admits) => {
                 let said: Vec<String> = admits

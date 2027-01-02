@@ -152,3 +152,20 @@ now. Six results with tapered rods still refuse `NegativeVolume`.
   an axis through the centre, with the ball's radius there. Not tried.
 
 **Not done**: a test, the suites, other ε, a wall within the band of the ball's radius.
+
+## `TornComponent` on a tube is this cause (SECTARMS, 2026-12-30)
+
+The tube about `y` of radii 0.3 and 0.8 from `y` = 0.2 to 0.7, and the ball of radius 0.806225774829855 about
+(0, 0.6, 0), at ε 1e-9. The ball crosses the tube's base in the circle of radius 0.7. The tube less the ball and
+their meet:
+
+| the ball | the interior-loop guard | answer |
+|---|---|---|
+| poled on `x`, on `y` or aslant | finds nothing | builds |
+| poled on `z`, its seam through (`r`, 0.6, 0) | holds the ball's face against the base | `TornComponent` |
+| the same, turned a quarter about `z` | the same | `TornComponent` |
+| the same, turned a quarter the other way: the seam crosses the circle | finds nothing | builds, at the volumes of `x` and `y` |
+
+With the tube's base moved down to `y` = −0.5, out of the ball, each of these builds at one volume (aslant not run).
+The torn shell is the whole tube: its base is still one face, and joins the wall's upper part to its lower one
+through the bore. The ring on the ball winds as the join read it, checked against its points in the first torn pose.

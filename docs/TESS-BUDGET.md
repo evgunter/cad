@@ -740,14 +740,21 @@ Delaunay is not stretch-invariant, so the trimmed lane does not run it
 in raw UV: it runs it in the face's lattice metric (`(u/k, v)`, `k` a
 power of two near the bands' mean realized aspect,
 `mesh::nurbs_cert::lattice_metric`), where a ruled wall's strip is near
-square. That is what keeps slivers out on ruled walls.
+square. That is what keeps slivers out on ruled walls. A wall that a
+straight section sweeps along a screw is laid on a chart that leans, and
+its CDT runs in the plane that shows it rolled flat
+(`mesh::nurbs_cert::Lean`), where of a cell's two diagonals the shorter
+one in space is taken.
 
 Bands are not aligned to a shared column count: each keeps its own
 (`NurbsCellGrid::band_schedule`; the measurement that alignment keeps
 no face sound over the metric is `work/tesslane/the-lower-malign-arm-is-unwitnessed`).
 A band whose residual over the metric is large still slivers; such a
-face refuses typed (`CertificateExceeded`). The one aspect bound is
-`mesh::nurbs_cert::ASPECT_CAP`, on 3-D cell shape.
+face refuses typed (`CertificateExceeded`). Two bounds hold a cell's 3-D
+aspect: `mesh::nurbs_cert::ASPECT_CAP`, 16, on every face laid on its
+surface's own chart, and `mesh::nurbs_cert::true_aspect`, `√8`, on a
+leaning wall, whose plane squares no cell, so that the whole of the
+aspect is residual there. Re-tuning the first does not move a thread.
 
 Two live caveats. The cheapest split is a strip at a parameter aspect
 nothing would choose, so `opt_cells` is an UPPER BOUND on a practical

@@ -52,18 +52,22 @@ from pncad import (
     MeasurePrimitive,
     NamePat,
     Node,
+    Pose2Def,
     PoseDef,
+    ScrewStance,
     SideChange,
     VarName,
     Verdict,
     Selector,
     SurfaceKind,
+    SweepMotion,
     circle,
     deg,
     evaluate,
     load,
     m,
     mm,
+    start,
 )
 
 from placing import against, placed, assemble_world_copies
@@ -325,6 +329,94 @@ class TestTheClosedForms(unittest.TestCase):
             measured(doc, node)
         self.assertEqual(refused.exception.kind, "measure_unsupported")
         self.assertIn("a plane face has no diameter", str(refused.exception))
+
+    def test_a_diameter_is_read_on_a_revolves_body(self):
+        """It defines an axis beside its body, so its wall is named in the
+        body's output."""
+        doc = Doc()
+        outline = [(1, 0), (2, 0), (2, 1), (1, 1)]
+        half = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in outline]))
+        washer = doc.insert(Node.revolve(half, Pose2Def.moved("y"), Formula.turn_over(1)))
+        body = doc.output(washer, 0)
+        faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+        walls = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Cylinder)])
+        read = [doc.insert(Node.measure(MeasurePrimitive.diameter((body, wall)))) for wall in walls]
+        self.assertEqual({round(measured(doc, node).value, 12) for node in read}, {2e-3, 4e-3})
+
+    def test_a_screws_wall_is_a_fit_and_has_no_diameter(self):
+        """A crest that runs along the axis is round, and its wall is
+        still built as a fit, so its size is not read off it."""
+        doc = Doc()
+        # A crest a quarter of the climb long, and two flanks.
+        climb = start((3 * mm, 0 * mm)).line_to((3 * mm, 0.25 * mm))
+        climb = climb.line_to((2.5 * mm, 0.625 * mm)).line_to((3 * mm, 1 * mm)).end()
+        screw = SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, 1.5)
+        body = doc.output(doc.insert(Node.sweep(doc.insert(Node.path(climb)), screw)), 0)
+        faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+        walls = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Approx)])
+        self.assertEqual(len(walls), 3)
+        node = doc.insert(Node.measure(MeasurePrimitive.diameter((body, walls[0]))))
+        with self.assertRaises(EvaluationError) as refused:
+            measured(doc, node)
+        self.assertEqual(refused.exception.kind, "measure_unsupported")
+        self.assertIn("a free-form face has no diameter", str(refused.exception))
+
+    def test_a_cell_of_one_of_several_outputs_is_named_in_that_output(self):
+        """A revolve and a screw define their axis beside their body, so
+        their cells are named in the body's output, as the refusal of
+        the node alone says."""
+
+        def washer(doc):
+            half = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in ((1, 0), (2, 0), (2, 1), (1, 1))]))
+            return doc.insert(Node.revolve(half, Pose2Def.moved("y"), Formula.turn_over(1)))
+
+        def rod(doc):
+            climb = start((3 * mm, 0 * mm)).line_to((2.5 * mm, 0.5 * mm)).line_to((3 * mm, 1 * mm)).end()
+            screw = SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, 1.5)
+            return doc.insert(Node.sweep(doc.insert(Node.path(climb)), screw))
+
+        # A revolve charts its two flat faces alike, and a screw its two
+        # ends opposed.
+        planes = Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(SurfaceKind.Plane)]
+        for build, apart, across in ((washer, 1e-3, 0.0), (rod, 1.5e-3, math.pi)):
+            with self.subTest(build.__name__):
+                doc = Doc()
+                node = build(doc)
+                body = doc.output(node, 0)
+                a, b = evaluate(doc).select_where(body, *planes)
+                between = MeasurePrimitive.distance((body, a), (body, b))
+                self.assertEqual(between.refs, ((body, a), (body, b)))
+                read = doc.insert(Node.measure(between))
+                self.assertAlmostEqual(measured(doc, read).value, apart, places=12)
+                turned = doc.insert(Node.measure(MeasurePrimitive.angle((body, a), (body, b))))
+                self.assertAlmostEqual(measured(doc, turned).value, across, places=12)
+                bound = doc.parse_formula("1 mm")
+                doc.insert(Node.clearance((body, a), (body, b), at_least=bound))
+                with self.assertRaises(EditError) as refused:
+                    doc.insert(Node.measure(MeasurePrimitive.distance((node, a), (body, b))))
+                self.assertEqual(refused.exception.variant, "ambiguous_output")
+                self.assertIn("0 for its body, 1 for its axis, 2 for its space", str(refused.exception))
+
+    def test_a_family_of_revolves_is_read_whole(self):
+        doc = Doc()
+        half = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in ((1, 0), (2, 0), (2, 1), (1, 1))]))
+
+        def turned(k):
+            return doc.insert(Node.revolve(half, Pose2Def.moved("y"), doc.parse_formula("90 deg + scalar(k) * 10 deg")))
+
+        family = doc.each(2, turned)
+        ev = evaluate(doc)
+        one = doc.output(family, 0)[1]
+        walls = Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(SurfaceKind.Cylinder)]
+        a, b = ev.select_where(one, *walls)
+        thick = doc.insert(Node.measure(MeasurePrimitive.gap((one, a), (one, b))))
+        self.assertAlmostEqual(abs(measured(doc, thick).value), 1e-3, places=12)
+        faces = ev.all_faces(family)
+        self.assertEqual(len(faces), 12)
+        self.assertEqual(ev.all_faces(doc.output(family, 0)), faces)
+        for beside in (1, 2):
+            self.assertEqual(ev.all_faces(doc.output(family, beside)), [])
+        self.assertEqual(ev.resolve(family, faces[0]).body, ev.resolve(doc.output(family, 0), faces[0]).body)
 
     def test_the_angle_between_opposed_caps_is_a_straight_angle(self):
         """An extruded prism's caps are parallel with OPPOSED chart

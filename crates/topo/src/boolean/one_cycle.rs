@@ -41,14 +41,13 @@
 //! cells are vertices, since the join makes one of two that a record pairs;
 //! a record of two is fused as it stands.
 //!
-//! **A cycle that meets itself is left as it is**: its record names the
-//! touch, and the gate reads it. So where touches close a round (three
-//! rods each on the other two, a rod between two walls), all but one of
-//! them are vertices, and the last is a record. Which one is last hangs
-//! on the order of the records, which is the order the operand's own
-//! records were listed in.
+//! **A cycle that meets itself is left as it is**, with its record. So
+//! where touches close a round (three rods each on the other two, a rod
+//! between two walls), all but one of them are vertices here, and the last
+//! is a record. The boolean's last step reads that one: it cuts a planar
+//! face apart there, and [`super::cut_apart`] makes it a vertex too.
 
-use geom_brep::curve_pair::{Hit, Span, meet};
+use geom_brep::curve_pair::{AsOne, Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
 use super::BooleanError;
@@ -344,7 +343,7 @@ fn vertices_at<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )
             .map_err(|refusal| meet_refused(refusal.fault, unread))?;
-            let ([one], None) = (&met.points[..], met.shared) else {
+            let ([one], AsOne::Two) = (&met.points[..], met.as_one()) else {
                 return Ok(None);
             };
             let (Hit::On { t, .. }, Hit::On { t: u, .. }) = (one.on_a, one.on_b) else {
@@ -414,7 +413,7 @@ fn fuse_at<T: Decide + crate::props::AtRestPolicy>(
             // The corner that holds the way the other cycle leaves.
             _ => {
                 let toward = *passes(1 - k).first().ok_or_else(gone)?;
-                let aim = super::fate::departure(body, toward).map(|d| d.ray());
+                let aim = super::fate::departure(body, toward, band)?.map(|d| d.ray());
                 pass_into(body, face, ends[k], aim, &refused, band)?.ok_or_else(gone)?
             }
         };

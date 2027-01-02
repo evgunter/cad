@@ -33,11 +33,9 @@ cut edges, one in each loft's walls, that run on into one another smoothly.
 The cut's own shape does not matter: a corner brick, a half-space at x = 0
 and a leaning plane give parts that refuse in the same place.
 
-**A creased stack refuses its reunion too, in another place**: the
-interior-loop guard, whose cause is known
-(`work/sectarms/a-corner-two-spline-walls-share-past-a-cut-is-not-handed-to-the-guard.md`).
-The smooth stack cut level, just above or below the rim, refuses there as well,
-so the one cut across may meet that guard once its corner is read.
+A creased stack cut so unites again, and so does the smooth one cut level just
+above or below its rim
+(`crates/sweep/tests/straight_lofts_stacked_on_a_shared_rim.rs`).
 
 ## Where
 

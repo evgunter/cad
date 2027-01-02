@@ -140,7 +140,7 @@ fn var_images(a: &ProfileDoc, b: &ProfileDoc, map: &NodeMap) -> BTreeMap<MintId,
         {
             expr.var_reads(&mut out);
         }
-        out.into_iter().map(|(read, _)| read.0).collect::<Vec<_>>()
+        out.into_iter().map(|read| read.var.0).collect::<Vec<_>>()
     };
     loop {
         let mut found = Vec::new();

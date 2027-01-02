@@ -127,7 +127,7 @@ impl Beside {
 /// clear of, or in a corner too short to be cut clear. A star is placed as
 /// the walk left it, before it is refined: a datum's cut is a direction of
 /// the datum's, and is not to be moved.
-pub(crate) fn place<T: Decide>(
+pub(crate) fn place<T: geom_brep::ScalarLanes>(
     stars: &mut [(&crate::body::Body<T>, &mut super::Star<T>)],
     around: Around,
     band: Band,

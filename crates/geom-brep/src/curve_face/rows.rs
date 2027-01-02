@@ -78,9 +78,7 @@ fn every_kind_pair_routes_to_its_door() {
                 (Line, EllipticCylinder) => (Door::LineRoots, true),
                 (Circle | Ellipse, EllipticCylinder) => (Door::ConicQuadric, true),
                 (_, EllipticCylinder) => (Door::EllipticCylinder, false),
-                (Circle | Ellipse | Spiric | Nurbs | CurveKind::Periodic, Spheroid) => {
-                    (Door::Spheroid, false)
-                }
+                (Spiric | Nurbs | CurveKind::Periodic, Spheroid) => (Door::Spheroid, false),
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),
                 (Spiric, Plane) => (Door::SpiricPlane, true),
@@ -89,7 +87,7 @@ fn every_kind_pair_routes_to_its_door() {
                 (_, Plane) => (Door::PlaneCrossing, true),
                 (Line, _) => (Door::LineRoots, true),
                 (_, Torus) => (Door::ConicTorus, true),
-                (_, Cylinder | Cone | Sphere) => (Door::ConicQuadric, true),
+                (_, Cylinder | Cone | Sphere | Spheroid) => (Door::ConicQuadric, true),
             };
             let got = route(c, s);
             assert_eq!((got.door, got.implemented), want, "{c:?} × {s:?}: {got:?}");

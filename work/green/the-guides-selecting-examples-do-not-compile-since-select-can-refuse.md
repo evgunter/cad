@@ -2,8 +2,10 @@
 id: the-guides-selecting-examples-do-not-compile-since-select-can-refuse
 kind: issue
 title: main red: three examples of docs/guide/selecting.md do not compile, since select answers a Result
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-31
+pr: 12294
 priority: P1
 cost: E
 ---
@@ -23,3 +25,10 @@ By reading only: `cbdda2e685c` (2026-12-29, "one question for a name without one
 bisected.
 
 **Done when** the examples compile and say what a reader does with the refusal.
+
+## Settled (2026-12-31, GREEN lane A)
+
+SHELL's PR 12294 (`d8770b895d0`, "The guide's selections read a Result"), merged after this
+row was filed, mends `docs/guide/selecting.md`. On main `591c24ea531` all six of
+`guide::selecting`'s doc tests compile and pass (`cargo test -p pncad --doc -- guide::selecting`).
+

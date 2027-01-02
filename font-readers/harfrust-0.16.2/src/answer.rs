@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::outline::{Contour, FINEST};
 
-/// Its numbers, like every number outside [`line`], count 2^-32 of a font
+/// Its numbers, like every number outside [`line()`], count 2^-32 of a font
 /// unit.
 pub(crate) struct Line {
     pub(crate) units_per_em: u32,

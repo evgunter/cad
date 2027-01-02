@@ -225,7 +225,10 @@ fn tube_arc<S: Scalar>(spec: ArcSpec<S>, tube: f64, tol: Tol) -> Tube<S> {
         tol,
     )
     .expect("stem tube arc builds");
-    let caps = revolved_caps(&swept).expect("a windowed tube has caps");
+    let [caps]: [_; 1] = revolved_caps(&swept)
+        .expect("a windowed tube has caps")
+        .try_into()
+        .expect("a tube's section is one region");
     Tube {
         body: finished("a stem tube", swept.body, tol),
         caps,
@@ -272,7 +275,7 @@ pub fn stem_tubes<S: Scalar>(tol: Tol) -> StemTubes<S> {
 /// interiors are disjoint, so the union's volume is the parts' sum.
 fn glued<S: Scalar>(what: &str, a: &AtRestBody<S>, b: &AtRestBody<S>, tol: Tol) -> BooleanBody<S> {
     let parts = volume(a, tol) + volume(b, tol);
-    expect_seamed(what, check(try_union(a, b, tol), parts, tol), parts)
+    expect_seamed(what, check(try_union(a, b, tol), parts), parts)
 }
 
 /// `first`, and its copies a third and two thirds of a turn round the

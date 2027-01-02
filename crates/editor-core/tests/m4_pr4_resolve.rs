@@ -204,7 +204,11 @@ fn union_names_resolve_uniquely_and_pass_through_transforms() {
     // the retired constituent name itself now fails typed with the
     // merged row among the OFFERS (N3's loud retirement, pinned in
     // the vanishing tests below).
-    let cap = minted(EntityKind::Face, s.a, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        s.a,
+        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let wrapped = minted(
         EntityKind::Face,
         s.union,
@@ -213,7 +217,11 @@ fn union_names_resolve_uniquely_and_pass_through_transforms() {
             of: cap.clone().into(),
         },
     );
-    let cap_b = minted(EntityKind::Face, s.b0, RoleSeg::Cap(CapEnd::End));
+    let cap_b = minted(
+        EntityKind::Face,
+        s.b0,
+        editor_core::test_support::cap_role(&s.doc, s.b0, CapEnd::End, geom_core::Tol::witness()),
+    );
     let wrapped_b = minted(
         EntityKind::Face,
         s.union,
@@ -325,7 +333,11 @@ fn deleting_a_named_node_strands_names_as_node_gone() {
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, _) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = block(doc, (2.0, 3.0), (0.0, 1.0), 1.0);
-    let cap_b = minted(EntityKind::Face, b, RoleSeg::Cap(CapEnd::End));
+    let cap_b = minted(
+        EntityKind::Face,
+        b,
+        editor_core::test_support::cap_role(&doc, b, CapEnd::End, geom_core::Tol::witness()),
+    );
     // b has no DAG dependents: deletion is allowed and strands cap_b —
     // N5's ratified dangling semantics.
     let (doc2, _) = step(doc, DocEdit::DeleteNode { id: b });
@@ -356,7 +368,7 @@ fn never_minted_node_reports_foreign_not_deleted() {
     let foreign = minted(
         EntityKind::Face,
         RecipeNodeId::new(0, 9999),
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
     );
     match crate::fixture::resolve_at_mint(
         RunCtx {
@@ -586,7 +598,12 @@ fn family_count_shrink_vanishes_the_member_it_drops_without_a_flip() {
     let master_cap = minted(
         EntityKind::Face,
         body,
-        RoleSeg::Cap(editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            body,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let inst2 = fixture::in_copy(pattern, k, 2, master_cap);
     assert!(matches!(
@@ -720,7 +737,7 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
     );
     // Zero the A extrude's distance: A fails, the union poisons.
     let (doc2, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::SetParam {
             node: a,
             slot: SlotId::Distance,
@@ -733,7 +750,11 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
         doc: &doc2,
         eval: &ev,
     };
-    let cap_a = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
+    let cap_a = minted(
+        EntityKind::Face,
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
+    );
     assert_eq!(
         crate::fixture::resolve_at_mint(ctx, &cap_a),
         Resolution::Indeterminate(ResolveIndeterminate {
@@ -758,7 +779,11 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
 fn rebind_suggestions_offer_wrapping_derivations() {
     let s = slide_union(0.5);
     let ev = fixture::run_after(&s.doc, None, &fixture::idealized());
-    let cap = minted(EntityKind::Face, s.a, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        s.a,
+        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let suggestions = rebind_suggestions(&ev, &cap);
     // M4 PR 5 (N3 live): the FromA(cap) wrap retired into the Merged
     // row — the suggestion ladder offers the MERGED name (whose
@@ -936,7 +961,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         }
         // Segments that embed no name.
         RoleSeg::OutputBody
-        | RoleSeg::Cap(_)
+        | RoleSeg::Cap(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
         | RoleSeg::Turn(_)
@@ -950,7 +975,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::BandRim(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
-        | RoleSeg::RevolveCap(_)
+        | RoleSeg::RevolveCap(..)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::SplitBody
@@ -988,7 +1013,10 @@ fn only_wall_mention(hay: &StableName, needle: &StableName) -> bool {
 /// segment reports the opposite.
 #[test]
 fn the_phantom_detector_sees_through_the_whole_vocabulary() {
-    let needle = fixture::fname(RecipeNodeId::new(0, 1), RoleSeg::Cap(CapEnd::End));
+    let needle = fixture::fname(
+        RecipeNodeId::new(0, 1),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
+    );
     let partner_only = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 2),
@@ -1132,7 +1160,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
         (doc, c) = twin_on(doc);
     }
     let (doc1, bl) = insert(
-        doc,
+        doc.clone(),
         Node::Union {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
@@ -1147,7 +1175,12 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
             of: minted(
                 EntityKind::Face,
                 placed_body(&doc1, m),
-                RoleSeg::Cap(CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    placed_body(&doc1, m),
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             )
             .into(),
         }],
@@ -1299,7 +1332,12 @@ fn single_run_vanished_falls_back_to_cause_not_in_evidence() {
     let master_cap = minted(
         EntityKind::Face,
         body,
-        RoleSeg::Cap(editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            body,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let inst5 = fixture::in_copy(pattern, k, 5, master_cap);
     let res = crate::fixture::resolve_at_mint(

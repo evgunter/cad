@@ -100,6 +100,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::{Proven, proven};
 use crate::sector_face::{ConeApex, SectorFaceError};
 use crate::sector_shape::SlitTips;
+use crate::star::ground::Unsaid;
 use crate::star::{Around, Datum, Star, StarFace, StarFault};
 use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
@@ -381,9 +382,9 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// **A divider's span on its face**: the face's section by the plane
 /// through `at` holding the divider `dir` and the face's normal `n`
 /// there, through the section doors (`geom_brep::intersect`'s plane ×
-/// sphere, cylinder of either kind and cone), from `at` along `dir` as far
-/// as the divider reaches (`reach`). `None` where the face is no sphere,
-/// cylinder or cone, its section is no carrier those doors mint (an
+/// sphere, spheroid, cylinder of either kind and cone), from `at` along
+/// `dir` as far as the divider reaches (`reach`). `None` where the face is
+/// no sphere, spheroid, cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
 ///
@@ -398,7 +399,7 @@ fn section_span<T: Decide>(
     band: Band,
 ) -> Option<BoundCurve<T, PartnerFace>> {
     use geom_brep::intersect::{
-        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
+        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection, PlaneSpheroidSection,
     };
     let normal = geom_core::UnitVec3::along(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
@@ -423,6 +424,12 @@ fn section_span<T: Decide>(
         geom::SurfaceKind::Sphere => {
             match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
                 PlaneSphereSection::Circle(c) => c,
+                _ => return None,
+            }
+        }
+        geom::SurfaceKind::Spheroid => {
+            match geom_brep::intersect::plane_spheroid_section(&plane, surface, band).ok()? {
+                PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => c,
                 _ => return None,
             }
         }
@@ -818,6 +825,7 @@ pub(super) fn star_fault(
              one there (`vtxfac::pierced_and_paired` refuses a vertex that pierces two faces, \
              and `classify_vertex_on_face` one that crosses a face it also pairs on)"
         ),
+        StarFault::Direction(edge, why) => direction_unread(why, edge),
         StarFault::Face(e) => e.boolean_refusal(operand, band),
         StarFault::NearAxis(face) => BooleanError::VertexNearConeAxis {
             operand,
@@ -826,6 +834,21 @@ pub(super) fn star_fault(
         },
         StarFault::Shape(face, fault) => sector_fault(fault, vertex, face),
         StarFault::Cut(_, why) => BooleanError::with_read(why, None),
+    }
+}
+
+/// The Boolean's refusal of a spline `edge` whose direction is not read
+/// ([`crate::star::ground::edge_direction`]).
+pub(super) fn direction_unread(why: Unsaid, edge: EdgeKey) -> BooleanError {
+    match why {
+        Unsaid::Short | Unsaid::BesideASpline | Unsaid::Undecided => {
+            BooleanError::EdgeDirectionUnread { edge }
+        }
+        Unsaid::NoCurve | Unsaid::Corrupt | Unsaid::Pending => {
+            BooleanError::ClassificationInvariant {
+                what: "a spline edge's two faces do not resolve where its direction is read",
+            }
+        }
     }
 }
 
@@ -1275,14 +1298,19 @@ pub(super) struct OnReading {
 /// charge reads where that is shorter. It is positive wherever the
 /// pierce normal is, since that door certified `ρ` definitely positive.
 ///
-/// It bounds the bend of the pierced point's own nappe only. The charge
+/// A spheroid's is likewise its bend beside the point
+/// ([`geom_brep::spheroid_radius_beside`]): its least radius anywhere is a
+/// long one's at the poles, whose ratio to the equator's is the radii's.
+///
+/// A cone's bounds the bend of the pierced point's own nappe only. The charge
 /// does not see the other sheet of the double cone, which on a wide
 /// cone (`α` above about 78.7°) comes within `ρ/3` of the pierce.
 /// What reads a crossing onto that sheet is the crossing layer's
 /// far-nappe verdict, not this lever.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::boolean) enum PierceLever<T: geom_core::Real> {
-    /// A bound on every bend the face makes.
+    /// A bound on every bend the face makes, or on a spheroid on every one
+    /// that a charge at it reads ([`geom_brep::spheroid_radius_beside`]).
     Everywhere(T),
     /// A cone's `ρ` at the pierce point.
     ConeAt(T),
@@ -1304,7 +1332,7 @@ impl<T: Decide> PierceLever<T> {
             geom::Surface::EllipticCylinder { frame, section } => {
                 Self::WithinFormed(geom_brep::bend_radius_about(frame, *section, p))
             }
-            _ => Self::Everywhere(at_p),
+            _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
         }
     }
 
@@ -2087,7 +2115,7 @@ pub(super) fn within<T: Decide>(
     within_reaching(s, (dir, None), strict, read, band)
 }
 
-/// [`within`] for a direction that reaches `own` metres from the vertex
+/// [`within`] for a direction that `own` stands behind
 /// where it has a length of its own (a bound of the other sector, an
 /// edge), `None` where it has none.
 ///
@@ -2103,7 +2131,7 @@ pub(super) fn within<T: Decide>(
 /// reads definitely off.
 pub(super) fn within_reaching<T: Decide>(
     s: &BoolSector<T>,
-    (dir, own): (Vec3<T>, Option<Lever<T>>),
+    (dir, own): (Vec3<T>, Option<BoundSupport<T>>),
     strict: bool,
     read: DeclarationRead,
     band: Band,
@@ -2229,11 +2257,11 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
         let (bound, along) = match which {
             Which::Start => (
                 s.carried.as_deref().and_then(|c| c.start.as_ref()),
-                s.start_reach,
+                (s.start, s.start_reach),
             ),
             Which::End => (
                 s.carried.as_deref().and_then(|c| c.end.as_ref()),
-                s.end_reach,
+                (s.end, s.end_reach),
             ),
         };
         if let (Some(curve), Some(bound), Some(carried), StarFace::Tangent(n)) =
@@ -2250,14 +2278,7 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
             };
             return Ok((toward, by));
         }
-        within_side(
-            s,
-            which,
-            (dir, Some(reach.lever())),
-            DeclarationRead::Moot,
-            band,
-        )
-        .map(direction)
+        within_side(s, which, (dir, Some(reach)), DeclarationRead::Moot, band).map(direction)
     };
     let held = [const { core::cell::Cell::new(None) }; 2];
     let not_outside = |k: usize, which| {
@@ -2287,7 +2308,7 @@ fn curve_side<T: geom_brep::ScalarLanes>(
     curve: &BoundCurve<T, PartnerFace>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
     bound: &BoundCurve<T, PartnerFace>,
-    along: BoundSupport<T>,
+    (toward, along): (Vec3<T>, BoundSupport<T>),
     n: Vec3<T>,
     at: Point3<T>,
     band: Band,
@@ -2298,10 +2319,11 @@ fn curve_side<T: geom_brep::ScalarLanes>(
     let along_it = Some((Sign::Zero, ReadBy::OneEdge));
     let same = |read: &Option<(Sign, ReadBy)>| matches!(read, Some((Sign::Zero, _)));
     where_one_edge(Some((curve, bound)), band, (along_it, same), || {
-        if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
+        if let Some(side) = wall_side(curve, bound, n, at, (toward, along.lever()), band)? {
             return Ok(Some((side, ReadBy::Wall)));
         }
-        charged_side(curve, (dir, reach), bound, n, band).map(|side| Some((side, ReadBy::Charged)))
+        charged_side(curve, (dir, reach), (bound, toward, along), n, band)
+            .map(|side| Some((side, ReadBy::Charged)))
     })
 }
 
@@ -2378,6 +2400,7 @@ fn one_edge<T: geom::StoresFoot>(
     use geom_brep::curve_pair::{
         EdgePairPose, MeetRead, PairWalkRead, Sense, Span, meet_with_route,
     };
+    use geom_core::decision::Decision as _;
     let not = Ok(OneEdge::Not(Wanting::default()));
     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
         return not;
@@ -2417,18 +2440,18 @@ fn one_edge<T: geom::StoresFoot>(
     // such reading left is past the zero over the whole box, no member shows it.
     // Two spirics leave one wherever a member may. The answer's own record says
     // none of it, so this reads the meeting's route.
-    let parts = [
-        EdgePairPose::OneCurve.erased(),
-        PairWalkRead::OneSpline.erased(),
-        PairWalkRead::OneSpiric.erased(),
-    ];
-    let decided = route.verdicts.iter();
-    let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
+    let shows = |of| {
+        of == EdgePairPose::OneCurve.erased()
+            || PairWalkRead::of(of).is_some_and(PairWalkRead::shows_one_curve)
+    };
+    // Two nets shown apart do not part their curves, one of which may be cut out
+    // of the other: `InStep` asks that, and where it was not read, no member's
+    // answer is known.
+    let decided = (route.verdicts.iter()).map(|v| (v.predicate, v.sign == Sign::Zero));
+    let decided = decided.filter(|&(of, zero)| zero || of != PairWalkRead::OneSpline.erased());
     let undecided = route.escalations.iter();
     let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
-    let mut read = decided
-        .chain(undecided)
-        .filter(|(of, _)| parts.contains(of));
+    let mut read = decided.chain(undecided).filter(|&(of, _)| shows(of));
     let spirics = [a, b].map(|c| c.carrier.kind()) == [geom::CurveKind::Spiric; 2];
     let first = read.next();
     let no_members = match first {
@@ -2455,24 +2478,14 @@ fn far_end<T: Decide>(
     }
 }
 
-/// The direction a bound leaves the vertex along: its carrier's
-/// derivative at its vertex end, reversed where that is the span's stop.
-fn leaving<T: Decide>(bound: &BoundCurve<T, PartnerFace>) -> (T, Vec3<T>) {
-    use geom_brep::curve_pair::SpanEnd;
-    match bound.from {
-        SpanEnd::Start => (bound.params.0, bound.carrier.deriv(bound.params.0)),
-        SpanEnd::Stop => (bound.params.1, -bound.carrier.deriv(bound.params.1)),
-    }
-}
-
 /// **Which side of `bound` a curve leaving the vertex `at` in the plane
 /// with normal `n` goes, read against the bound's wall**
 /// ([`geom_brep::curve_face::carrier_distance::wall`]): the curve's
 /// [`departure`](geom_brep::curve_face::carrier_distance::departure)
 /// from the wall, up to its first meeting with it past the vertex. The
 /// wall's positive side is the bound's left or right as its normal at the
-/// vertex reads against the bound's left about `n`, a cosine levered at
-/// the bound's `arm`. `None` where the bound has no wall, that sense is
+/// vertex reads against the left about `n` of the bound's direction
+/// `toward`, a cosine levered at the bound's `arm`. `None` where the bound has no wall, that sense is
 /// decided zero, or the departure reads no meeting of the vertex; a
 /// departure in band escalates.
 fn wall_side<T: geom_brep::ScalarLanes>(
@@ -2480,7 +2493,7 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     bound: &BoundCurve<T, PartnerFace>,
     n: Vec3<T>,
     at: Point3<T>,
-    arm: Lever<T>,
+    (toward, arm): (Vec3<T>, Lever<T>),
     band: Band,
 ) -> Result<Option<Sign>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{
@@ -2493,7 +2506,7 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     let Some((_, _, normal)) = distance(&surface, at) else {
         return Ok(None);
     };
-    let left = n.normalize().cross(leaving(bound).1.normalize());
+    let left = n.normalize().cross(toward.normalize());
     let above_is_left = match decide(
         SectorPairRead::Wall,
         Margin::levered(normal.dot(left), arm),
@@ -2522,8 +2535,9 @@ fn wall_side<T: geom_brep::ScalarLanes>(
 const CREASE_LEVER: f64 = f64::MIN_POSITIVE;
 
 /// **A curve's side of a bound where no wall reads it** ([`curve_side`]):
-/// its direction `dir` at its reach against the bound's left about `n`,
-/// charged for the larger curvature either carrier has over its span
+/// its direction `dir` at its reach against the left about `n` of the bound's
+/// own, `toward`, what either is known within charged to it ([`decide_astray`]),
+/// and charged for the larger curvature either carrier has over its span
 /// ([`geom::carrier_speed::curvature_hi_over`]), as [`charged_read`]
 /// charges a face's. A verdict the charge clears stands; one it does not
 /// clear is undecided, the curvature being a bound
@@ -2535,10 +2549,18 @@ const CREASE_LEVER: f64 = f64::MIN_POSITIVE;
 fn charged_side<T: Decide>(
     curve: &BoundCurve<T, PartnerFace>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
-    bound: &BoundCurve<T, PartnerFace>,
+    (bound, toward, along): (&BoundCurve<T, PartnerFace>, Vec3<T>, BoundSupport<T>),
     n: Vec3<T>,
     band: Band,
 ) -> Result<Sign, BooleanError> {
+    let arm = reach.lever();
+    if along.drift(arm.length()).is_some() {
+        // The reading below charges the curve's error alone.
+        let past = toward.normalize().cross(dir.normalize()).dot(n);
+        let behind = [Some(reach), Some(along)];
+        decide_astray(WithinSectorRead::Within, (past, arm), behind, band)
+            .map_err(|why| BooleanError::with_read(why, None))?;
+    }
     let kappa = geom::carrier_speed::curvature_hi_over(&curve.carrier, curve.params).max(
         geom::carrier_speed::curvature_hi_over(&bound.carrier, bound.params),
     );
@@ -2548,7 +2570,7 @@ fn charged_side<T: Decide>(
         T::from_f64(CREASE_LEVER)
     };
     let datum = FaceDatum {
-        reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
+        reference: geom_brep::ReferenceNormal::of_germ(n, toward),
         bend: FaceBend::Plane,
         lever: Some(ChargeLever::Formed(lever)),
     };
@@ -2572,11 +2594,11 @@ fn charged_side<T: Decide>(
 /// the other.
 fn within_signs<T: Decide>(
     s: &BoolSector<T>,
-    (dir, own): (Vec3<T>, Option<Lever<T>>),
+    (dir, own): (Vec3<T>, Option<BoundSupport<T>>),
     read: DeclarationRead,
     band: Band,
 ) -> Result<(Sign, Sign), BooleanError> {
-    let lever = |r: BoundSupport<T>| exact_lever(r.lever(), own);
+    let lever = |r: BoundSupport<T>| exact_lever(r.lever(), own.map(BoundSupport::lever));
     if let Some(apex) = s.apex() {
         return super::fan::fan_within_signs(s, apex, (dir, lever), read, band);
     }
@@ -2588,7 +2610,7 @@ fn within_signs<T: Decide>(
 fn within_side<T: Decide>(
     s: &BoolSector<T>,
     which: Which,
-    (dir, own): (Vec3<T>, Option<Lever<T>>),
+    (dir, own): (Vec3<T>, Option<BoundSupport<T>>),
     read: DeclarationRead,
     band: Band,
 ) -> Result<Sign, BooleanError> {
@@ -2596,9 +2618,33 @@ fn within_side<T: Decide>(
         Which::Start => (s.start.cross(dir), s.start_reach),
         Which::End => (dir.cross(s.end), s.end_reach),
     };
-    let side = Margin::levered(turn.dot(s.tangent().vec()), exact_lever(reach.lever(), own));
-    decide(WithinSectorRead::Within, side, band)
+    let lever = exact_lever(reach.lever(), own.map(BoundSupport::lever));
+    let sine = turn.dot(s.tangent().vec());
+    let behind = [Some(reach), own];
+    decide_astray(WithinSectorRead::Within, (sine, lever), behind, band)
         .map_err(|why| BooleanError::with_read(why, Some(read)))
+}
+
+/// **The sine `x` between two directions levered at `arm`**, decided as `name`
+/// with what each of the bounds `behind` them is known within
+/// ([`BoundSupport::drift`]): a sign, or a Zero, only where it holds with the
+/// distance moved by that.
+fn decide_astray<N: geom_core::Names, T: Decide>(
+    name: N,
+    (x, arm): (T, Lever<T>),
+    behind: [Option<BoundSupport<T>>; 2],
+    band: Band,
+) -> Result<Sign, N::Escalation> {
+    let margin = Margin::levered(x, arm);
+    let drift = behind
+        .into_iter()
+        .flatten()
+        .filter_map(|b| b.drift(arm.length()))
+        .reduce(|a, b| a + b);
+    match drift {
+        None => decide(name, margin, band),
+        Some(drift) => geom_core::k_stats::decide_across([name; 2], margin.value(), drift, band),
+    }
 }
 
 /// **Which rays of `line` lie within every one of `sectors`**:
@@ -2973,7 +3019,7 @@ fn span_of<T: Decide>(edge: &geom_brep::EdgeCurve<T>) -> geom_brep::curve_pair::
 /// curve sharing a run of positive length
 /// ([`geom_brep::curve_pair::Meetings::shares_a_run`]), each end of the
 /// one is at the end of the other that the run brings it to, and they meet
-/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::beside`]).
+/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::as_one`]).
 ///
 /// All three are needed. The run alone may be a part of either edge, whose
 /// ends are then apart. And a curve that crosses itself holds two edges
@@ -3023,7 +3069,7 @@ fn one_run<T: geom::StoresFoot>(
 fn runs_along<T: geom::StoresFoot>(
     met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> Result<Option<geom_brep::curve_pair::Sense>, BooleanError> {
-    use geom_brep::curve_pair::MeetKind;
+    use geom_brep::curve_pair::{AsOne, MeetKind};
     let met = match met {
         Ok(met) => met,
         Err(refusal) => {
@@ -3036,9 +3082,10 @@ fn runs_along<T: geom::StoresFoot>(
             };
         }
     };
-    Ok(met
-        .shared
-        .filter(|_| met.shares_a_run() && met.beside.is_empty()))
+    Ok(match met.as_one() {
+        AsOne::One { sense, beside } if met.shares_a_run() && beside.is_empty() => Some(sense),
+        AsOne::One { .. } | AsOne::Two => None,
+    })
 }
 
 /// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
@@ -3501,8 +3548,7 @@ fn runs_past_the_bounds<T: geom_brep::ScalarLanes>(
         (s.start, s.start_reach, s.start_edge()),
         (s.end, s.end_reach, s.end_edge()),
     ] {
-        let lever = exact_lever(along.lever(), Some(reach.lever()));
-        if !(is_edge && parallel_same_as(dir, bound, lever, BOUNDS_PARALLEL, band)?) {
+        if !(is_edge && bounds_parallel((dir, reach), (bound, along), band)?) {
             continue;
         }
         let (Some((k, l)), Some((kb, lb))) = (bound_bend(reach), bound_bend(along)) else {
@@ -3539,6 +3585,23 @@ pub(super) fn parallel_same_as<T: Decide>(
     every_holds([
         &|| Ok(decide(reading.predicate, sine, band)? == Sign::Zero),
         &|| direction_sense(u, v, arm, band),
+    ])
+}
+
+/// [`parallel_same_as`] of two bounds, at the shorter of their reaches, with
+/// what either's direction is known within ([`decide_astray`]).
+fn bounds_parallel<T: Decide>(
+    (u, ru): (Vec3<T>, BoundSupport<T>),
+    (v, rv): (Vec3<T>, BoundSupport<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let lever = exact_lever(rv.lever(), Some(ru.lever()));
+    let (u, v) = (u.normalize(), v.normalize());
+    let sine = (u.cross(v).norm(), lever);
+    let behind = [Some(ru), Some(rv)];
+    every_holds([
+        &|| Ok(decide_astray(BOUNDS_PARALLEL.predicate, sine, behind, band)? == Sign::Zero),
+        &|| direction_sense(u, v, lever, band),
     ])
 }
 
@@ -3643,8 +3706,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     let mut tied = Vec::new();
     let along = |(u, ru, cu): Bound<'_, T>, (v, rv, cv): Bound<'_, T>| {
         where_one_edge(cu.zip(cv), band, (true, |&along| along), || {
-            let lever = exact_lever(rv.lever(), Some(ru.lever()));
-            parallel_same_as(u, v, lever, BOUNDS_PARALLEL, band)
+            bounds_parallel((u, ru), (v, rv), band)
         })
     };
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
@@ -4073,15 +4135,26 @@ fn cut_ray<T: Decide>(
     };
     let arm = reach.lever();
     let sine = d.cross(m).norm();
+    // What the bound's direction is known within, against the leaned line.
+    let drift = reach.drift(arm.length()).map(|drift| drift * m.norm());
     // Along the line within the band: the bound's sine off it at its reach
     // decided zero. Past the band, within the charge too: the sine less the
     // charge `L/R`, at the reach, not positive. At a lever that is a bound
     // the charge is one from above, so the difference shows a bound off the
     // line and never one along it.
     let along = recorded_on(s, which, other)
-        || k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
-            .is_ok_and(|read| read.sign == Sign::Zero);
+        || match drift {
+            None => k_stats::decide(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band),
+            Some(drift) => k_stats::decide_across(
+                [SectorPairRead::CutOnRay; 2],
+                Margin::levered(sine, arm).value(),
+                drift,
+                band,
+            ),
+        }
+        .is_ok_and(|sign| sign == Sign::Zero);
     if !along {
+        let sine = sine + drift.map_or(T::zero(), |drift| drift / arm.length());
         let arm = arm.projected();
         let charge = Held::read(arm.length()) / charge_lever(other, arm.length())?.held();
         let off = k_stats::decide_reported(
@@ -4103,11 +4176,11 @@ fn cut_ray<T: Decide>(
             .into());
         }
     }
-    match k_stats::decide_nonzero(
-        SectorPairRead::CutOnRay,
-        Margin::levered(d.dot(m), arm),
-        band,
-    )? {
+    let cosine = Margin::levered(d.dot(m), arm);
+    if let Some(drift) = drift {
+        k_stats::decide_across([SectorPairRead::CutOnRay; 2], cosine.value(), drift, band)?;
+    }
+    match k_stats::decide_nonzero(SectorPairRead::CutOnRay, cosine, band)? {
         geom_core::NonzeroSign::Positive => Ok(true),
         geom_core::NonzeroSign::Negative => Ok(false),
     }
@@ -5100,6 +5173,7 @@ pub(super) mod bound_rows {
         reach: geom_brep::LeverBounds<f64>,
     ) -> BoundSupport<f64> {
         BoundSupport::Conic {
+            error: None,
             extent: geom_core::test_support::fixture_lever(extent),
             reach,
             bend: geom_brep::ConicBend {
@@ -5272,6 +5346,7 @@ mod tests {
         let plane = crate::bound_side::FaceBend::Plane;
         let mut a = hand_sector((x, y), z, 1.0, 1, plane);
         a.start_reach = BoundSupport::Conic {
+            error: None,
             extent: geom_core::test_support::fixture_lever(1.0),
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
             bend: ConicBend {
@@ -6263,7 +6338,8 @@ mod tests {
             bounds_overlap(&a, &b_, b).unwrap()
         };
         for r in [0.5, 1.0] {
-            let leaves = leaving(&arc(r)).1.normalize();
+            let arc = arc(r);
+            let leaves = arc.carrier.deriv(arc.params.0).normalize();
             assert!(
                 (leaves - x).norm() < 1e-12,
                 "the arc of radius {r} leaves along +x"
@@ -6391,6 +6467,7 @@ mod tests {
         (
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
@@ -6448,7 +6525,7 @@ mod tests {
     /// plate's face full of holes would be read once a vertex for nothing.
     #[test]
     fn a_divider_asks_for_a_window_only_on_a_cylinder_and_a_cone() {
-        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Spheroid};
         let b = band();
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let frame = geom::Frame::new(Point3::origin(), z, x);
@@ -6462,6 +6539,15 @@ mod tests {
             (
                 Sphere,
                 geom::Surface::Sphere { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Spheroid,
+                geom::Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, 1.5, Tol::witness()),
+                },
                 Point3::new(1.0, 0.0, 0.0),
                 x,
             ),
@@ -6501,7 +6587,7 @@ mod tests {
             assert_eq!(read(Some(ball)), (kind != Plane, takes_one), "{kind:?}");
             assert_eq!(
                 read(None),
-                (kind == Sphere, takes_one),
+                (matches!(kind, Sphere | Spheroid), takes_one),
                 "{kind:?}, no window"
             );
         }
@@ -6753,6 +6839,7 @@ mod tests {
                         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
                         let dir = tangent.normalize() * extent;
                         let reach = BoundSupport::Conic {
+                            error: None,
                             extent: extent_lever,
                             reach: geom_brep::LeverBounds::Exact(extent_lever),
                             bend,
@@ -6849,6 +6936,7 @@ mod tests {
             pierce_side(
                 dir,
                 BoundSupport::Conic {
+                    error: None,
                     extent,
                     reach: geom_brep::LeverBounds::Exact(extent),
                     bend,
@@ -6926,6 +7014,7 @@ mod tests {
         let got = pierce_side(
             dir,
             BoundSupport::Conic {
+                error: None,
                 extent: geom_core::test_support::fixture_lever(short),
                 reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(short)),
                 bend: loose,
@@ -6939,6 +7028,7 @@ mod tests {
         .map(|(code, _)| code);
         assert!(conic_bend(&got), "a lift inside the band: {got:?}");
         let spiric = BoundSupport::Conic {
+            error: None,
             extent,
             reach: geom_brep::LeverBounds::Exact(extent),
             bend: ConicBend {
@@ -8242,7 +8332,13 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(
+            &body,
+            vertex,
+            he,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         let (dir, reach) = (departure.dir().get(), departure.support());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
@@ -8377,8 +8473,9 @@ mod wall_side_rows {
         n: Vec3<f64>,
     ) -> Option<Sign> {
         let at = bound.carrier.eval(bound.params.0);
+        let toward = bound.carrier.deriv(bound.params.0);
         let arm = geom_core::test_support::fixture_lever(1.0);
-        wall_side(&leaving(curve), bound, n, at, arm, band()).unwrap()
+        wall_side(&leaving(curve), bound, n, at, (toward, arm), band()).unwrap()
     }
 
     #[test]
@@ -9008,6 +9105,7 @@ mod edge_on_carrier_rows {
                 far: carrier.eval(t1),
             },
             _ => BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend: geom_brep::ConicBend::of(

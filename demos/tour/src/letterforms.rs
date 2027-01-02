@@ -24,7 +24,6 @@
 use pncad::profile::SketchPlane;
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extrusion, extrude};
-use pncad::topo::LeafBody as _;
 use pncad::topo::{AtRestBody, Body, BooleanBody};
 
 use crate::booleans::{check, expect_seamed, finished, try_intersect};
@@ -40,9 +39,9 @@ fn letter<S: Scalar>(
     outline: &[(f64, f64)],
     depth: f64,
     tol: Tol,
-) -> Body<S> {
+) -> AtRestBody<S> {
     let outline = polygon(outline, tol).expect("letterform outline");
-    extrude(
+    let body = extrude(
         &validated(plane, vec![outline], tol).expect("letterform profile"),
         Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
@@ -53,8 +52,8 @@ fn letter<S: Scalar>(
         tol,
     )
     .expect("extrude letterform")
-    .body
-    .into_body()
+    .body;
+    finished("a letterform prism", body, tol)
 }
 
 /// "H", (x, y) on the xy plane at z = 0: legs 1/2 wide, bar
@@ -102,18 +101,15 @@ const C: [(f64, f64); 8] = [
 ];
 
 fn h_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let body = letter(SketchPlane::xy(), &H, 3.0, tol);
-    finished("the H prism", body, tol)
+    letter(SketchPlane::xy(), &H, 3.0, tol)
 }
 
 fn t_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let body = letter(SketchPlane::yz(), &T, 2.0, tol);
-    finished("the T prism", body, tol)
+    letter(SketchPlane::yz(), &T, 2.0, tol)
 }
 
 fn c_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let body = letter(SketchPlane::zx(), &C, 3.0, tol);
-    finished("the C prism", body, tol)
+    letter(SketchPlane::zx(), &C, 3.0, tol)
 }
 
 /// H × T volume, ∫ len_x(H at y) · len_z(T at y) dy (each prism spans
@@ -140,12 +136,12 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, BooleanBody<S>, AtR
     let (h, t, c) = (h_prism::<S>(tol), t_prism::<S>(tol), c_prism::<S>(tol));
     let two = expect_seamed(
         "H x T intersect",
-        check(try_intersect(&h, &t, tol), V_2WAY, tol),
+        check(try_intersect(&h, &t, tol), V_2WAY),
         V_2WAY,
     );
     let three = expect_seamed(
         "C x (H x T) intersect",
-        check(try_intersect(&c, &two.body, tol), V_3WAY, tol),
+        check(try_intersect(&c, &two.body, tol), V_3WAY),
         V_3WAY,
     );
     (two, three, c)
@@ -201,7 +197,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // is commutative.
     expect_seamed(
         "(H x T) x C intersect",
-        check(try_intersect(&two.body, &c, tol), V_3WAY, tol),
+        check(try_intersect(&two.body, &c, tol), V_3WAY),
         V_3WAY,
     );
     // The shadow PROOF renders (standalone, not montage panels): the
@@ -220,11 +216,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim,
             up: 'z',
         },
-        bodies: vec![SceneBody::seamed(
+        bodies: vec![SceneBody::finished(
             name,
             [0.80, 0.44, 0.30],
-            (*three.body).clone(),
-            three.contacts().clone(),
+            three.body.clone(),
         )],
     };
     let shadows = vec![

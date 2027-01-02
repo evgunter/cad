@@ -292,6 +292,15 @@ impl<T: Real> ReadAbove<T::Value> for TangentFree<'_, T> {
 }
 
 impl<T: Decide> ReachBounds<'_, T> {
+    /// **The length that an error in a direction is charged over**: the bound
+    /// from above, a longer one of which only charges more. It is for asking
+    /// that what the error comes to is no more than the band's zero, and a
+    /// reading is never levered at it. `None` where nothing bounds the reach.
+    #[must_use]
+    pub fn charged_over(self, band: Band) -> Option<T> {
+        self.above(band).map(|l| l.length())
+    }
+
     /// The bound from above: the cover's reach, read on first ask, and
     /// the fold's arm, which bounds the reach whether or not a cover is
     /// read. Where the arm is short of the points' reach

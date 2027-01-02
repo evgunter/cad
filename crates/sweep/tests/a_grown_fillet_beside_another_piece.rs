@@ -238,6 +238,21 @@ fn a_piece_resting_clear_of_a_grown_band_rests_as_it_did() {
 /// the two fills are read against each other. Red where neither is.
 #[test]
 fn two_fills_that_meet_clear_of_every_wall_are_said() {
+    // Pinned red (`work/sectarms/two-fills-that-meet-clear-of-every-wall-escalate-a-second-order-link-at-1e-6-since-pr-12111.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "two fills that meet, at ε 1e-6",
+        &[
+            "BlendRefusal { verb: Fillet, error: Escalated",
+            "decision: ContactSecondOrder",
+        ],
+        two_fills_that_meet_clear_of_every_wall_are_said_row,
+    );
+}
+
+/// The row [`two_fills_that_meet_clear_of_every_wall_are_said`] runs, under its pin.
+fn two_fills_that_meet_clear_of_every_wall_are_said_row() {
     let r = 0.01;
     // Each post's radius and ball's, and the angle down each fill at which the
     // two meet, a little within both.

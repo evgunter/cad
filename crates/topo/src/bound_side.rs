@@ -50,10 +50,13 @@
 //! that does not clear the slack is [`Unresolved::Slack`].
 
 use geom_brep::recourse::{Classified, Refused};
-use geom_brep::{ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, ReferenceNormal};
+use geom_brep::{
+    BendOver, ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, ReferenceNormal,
+};
 use geom_core::decision::{Escalation, Names};
 use geom_core::{Band, Decide, Decided, Held, Indeterminate, Mat3, Point3, Sign, Vec3};
 
+use crate::link::DirError;
 use crate::link::metric::{self, Departure, Distance, Reading, Refusal};
 
 geom_core::decisions! {
@@ -115,6 +118,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// and for a conic only ever read against a plane, whose lift
         /// [`geom_brep::conic_bend_side`] certifies.
         arc: Option<ConicArc<T>>,
+        /// How far the edge's true direction can stand from the tangent, a
+        /// spline's read off its two faces ([`crate::star::ground`]).
+        error: Option<DirError<T>>,
     },
     /// A subdivision bisector: a direction with no point behind it,
     /// levered at its sector's arm, and how its sector's face bends
@@ -199,6 +205,16 @@ impl<T: geom_core::Real> BoundSupport<T> {
         match self {
             Self::Chord { base, far } => geom_brep::ExtentBall::point(far).lever_from(base),
             Self::Extent(l) | Self::Conic { extent: l, .. } | Self::Bisector { arm: l, .. } => l,
+        }
+    }
+
+    /// **How far the bound's point at the length `l` can stand from the true
+    /// edge's**, where its direction is known only within an error
+    /// ([`BoundSupport::Conic`]'s); `None` where it is known as it is read.
+    pub(crate) fn drift(self, l: T) -> Option<T> {
+        match self {
+            Self::Conic { error, .. } => error.map(|e| e.drift().at(l)),
+            Self::Chord { .. } | Self::Extent(_) | Self::Bisector { .. } => None,
         }
     }
 
@@ -898,6 +914,17 @@ fn first_order_as<T: Decide>(
                 departure: rise(dir, n, lever),
             };
             geom_brep::departure_arm(lever, rd.band).map_err(unread)?;
+            // A side that the direction's error could change is neither a side
+            // nor a tie: which of them it is is what the error leaves open.
+            if let Some(drift) = reach.drift(lever.length()) {
+                geom_core::k_stats::decide_across(
+                    [geom_brep::EntersRead::Enters; 2],
+                    rise(dir, n, lever),
+                    drift,
+                    rd.band,
+                )
+                .map_err(|e| unread(LeverEscalation::reading(e.erased())))?;
+            }
             (
                 geom_brep::EntersRead::Enters.erased(),
                 or_tied::<geom_brep::EntersRead>(metric::settle_reported(
@@ -949,7 +976,9 @@ fn first_order_as<T: Decide>(
 ///   within the band of the plane.
 /// - [`BoundSupport::Conic`] (a curved edge): the departure tangent levered at
 ///   the edge's own extent. A definite sign is exact (the sign of
-///   `t̂·n̂`); a Zero is a first-order tangency.
+///   `t̂·n̂`); a Zero is a first-order tangency. A direction known only within
+///   an error ([`BoundSupport::drift`]) gives either only where every
+///   direction within the error does, and is undecided otherwise.
 /// - [`BoundSupport::Extent`] (a probe): the direction levered at its arm.
 /// - [`BoundSupport::Bisector`]: a subdivision direction has no point behind
 ///   it, so it is levered at its sector's arm.
@@ -1034,8 +1063,12 @@ pub(crate) fn read<T: Decide>(
     // here, inside the circle's reach).
     // Over a slack the separation clears it too ([`metric::settle_as`]), or
     // the side is the slack's tie, read one order down; at a lever that is a
-    // bound it escalates as a charge in band.
-    let slope = displacement / length;
+    // bound it escalates as a charge in band. A slope known within an error is
+    // the least that it leaves.
+    let least = reach
+        .drift(length)
+        .map_or(displacement, |drift| displacement - drift);
+    let slope = least / length;
     let charge = metric::Charge::of(slope, lever, arm);
     match metric::settle_charge(BoundSideRead::SectorSideCurved, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
@@ -1182,7 +1215,7 @@ impl<T: Decide> Tie<T> {
     /// certifies is [`Unresolved::Uncertified`].
     ///
     /// A conic against a plane is read by its certified lift
-    /// ([`geom_brep::conic_bend_side`]), whose `Tangent` is the whole
+    /// ([`geom_brep::conic_bend_over`]), whose `Tangent` is the whole
     /// edge within the band of the plane; a line edge or a probe against
     /// a plane rides it.
     ///
@@ -1192,8 +1225,10 @@ impl<T: Decide> Tie<T> {
     /// ([`TiedBy::Slack`]) descends by its rise at the arm and its parting
     /// together ([`Departure::Jet`]), its point's displacement to second
     /// order, and rides nothing, its first order being the band's side.
-    /// The certified lift reads on the band alone, so over a positive
-    /// slack it reads no side ([`Unresolved::Slack`]). A tie the charge
+    /// The certified lift takes the slack off the height that it shows
+    /// ([`geom_brep::conic_bend_over`]): a side not shown past the slack is
+    /// [`Unresolved::Slack`]. That is asked of the band's tie alone, since a
+    /// slack's tie reads no side whatever the lift. A tie the charge
     /// made ([`TiedBy::Charge`]) descends by the same jet: its first
     /// order is decided and too shallow to outlast the face's bend, so
     /// the side at the arm is the rise and the parting together, and a
@@ -1262,28 +1297,26 @@ impl<T: Decide> Tie<T> {
                 true,
             ),
         };
-        // A slack that is not structurally nothing (two vertices at one point).
-        let over_slack = rd.slack.is_some_and(|s| s.point_value() != Some(0.0));
         let own = match (face.bend, reach) {
             (FaceBend::Fitted, _) | (_, BoundSupport::Bisector { bend: None, .. }) => {
                 return uncertified;
             }
             (FaceBend::Plane, BoundSupport::Conic { extent, bend, .. }) => {
-                return match geom_brep::conic_bend_side(
-                    self.dir,
-                    extent.length(),
-                    bend,
-                    face.reference,
-                    band,
-                ) {
-                    Ok(verdict) => Ok(match Side::of(verdict) {
-                        None => flat,
-                        Some(_) if jet => flat,
-                        Some(_) if over_slack => slack,
-                        Some(side) => Descent::Leaves(side),
-                    }),
-                    Err(escalation) => Err(ReadFault::Bend(escalation)),
+                let (dir, extent, n) = (self.dir, extent.length(), face.reference);
+                let side = || geom_brep::conic_bend_side(dir, extent, bend, n, band);
+                // A tie that is not the band's reads no side whatever the lift,
+                // and refuses where the lift does.
+                if jet {
+                    return side().map(|_| flat).map_err(ReadFault::Bend);
+                }
+                let over = match rd.slack {
+                    None => side().map(BendOver::Side),
+                    Some(by) => geom_brep::conic_bend_over(dir, extent, bend, n, by, band),
                 };
+                return Ok(match over.map_err(ReadFault::Bend)? {
+                    BendOver::WithinSlack => slack,
+                    BendOver::Side(side) => Side::of(side).map_or(flat, Descent::Leaves),
+                });
             }
             (FaceBend::Plane, BoundSupport::Chord { .. } | BoundSupport::Extent(_)) => {
                 return Ok(flat);
@@ -1647,12 +1680,71 @@ mod tests {
         (
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
                 arc: ConicArc::on(&carrier, 0.0, span),
             },
         )
+    }
+
+    /// **What a bound's direction is known within is charged to its side of a
+    /// face**: a side and a tie are read only where every direction within the
+    /// error reads them, and are refused in band otherwise, never answered as
+    /// a tie; and the curvature charge is read at the least slope the error
+    /// leaves.
+    #[test]
+    fn a_bounds_error_is_charged_to_its_side() {
+        let b = band();
+        let n = Vec3::unit_z();
+        let bound = |turn: f64| BoundSupport::Conic {
+            extent: fixture_lever(2.0),
+            reach: geom_brep::LeverBounds::Exact(fixture_lever(2.0)),
+            bend: ConicBend {
+                curvature: Vec3::zero(),
+                bounds: geom_brep::BendBounds::Unbounded,
+            },
+            arc: None,
+            error: (turn > 0.0).then_some(DirError::Across { turn, lean: turn }),
+        };
+        // The side at the slope `s`, of a face read at the curvature lever.
+        let side = |s: f64, turn: f64, lever: f64| {
+            let face = FaceDatum::of_face(
+                OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
+                FaceBend::Plane,
+                ChargeLever::Read(lever),
+            );
+            let dir = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
+            read(dir, bound(turn), face, Reading::plain(b))
+        };
+        let flat = f64::INFINITY;
+        for (s, charge) in [
+            (0.75 * b.escalate(), b.escalate()),
+            (0.25 * b.zero(), b.zero()),
+        ] {
+            for turn in [0.0, 0.2 * charge] {
+                let got = side(s, turn, flat);
+                let tied = matches!(got, Ok(FirstOrder::Tied(_)));
+                let off = matches!(got, Ok(FirstOrder::Off(Side::Above)));
+                assert!(if s < b.zero() { tied } else { off }, "{s:e}: {got:?}");
+            }
+            let got = side(s, 0.3 * charge, flat);
+            assert!(
+                matches!(got, Err(BoundSideFault::Read(ReadFault::Departure { .. }))),
+                "{s:e}: {got:?}"
+            );
+        }
+        // `s²·lever/4` past the band at `s`, and within the zero at `s/10`.
+        let s = 1e-3;
+        let lever = 4.0 * 2.0 * b.escalate() / (s * s);
+        assert!(lever < 4.0 / s, "it peaks inside the reach");
+        assert!(matches!(
+            side(s, 0.0, lever),
+            Ok(FirstOrder::Off(Side::Above))
+        ));
+        let got = side(s, 0.95 * s, lever);
+        assert!(!matches!(got, Ok(FirstOrder::Off(_))), "{got:?}");
     }
 
     /// **A charge in band is final only where its lever is read**, over
@@ -1875,12 +1967,12 @@ mod tests {
     /// The reading a side of a face is given on for a cone of one whole
     /// plane about the origin whose apex stands `gap` off it
     /// ([`crate::link::Cone::given_reading`]).
-    fn tied_reading(gap: f64, band: Band) -> Reading<f64> {
-        let cone: crate::link::Cone<f64, crate::link::Dir<f64>> = crate::link::Cone::of(
+    fn tied_reading<T: Decide>(gap: T, band: Band) -> Reading<T> {
+        let cone: crate::link::Cone<T, crate::link::Dir<T>> = crate::link::Cone::of(
             Point3::origin(),
             vec![crate::link::Sector {
-                outward: Vec3::new(0.0, 0.0, 1.0),
-                apex: Point3::new(0.0, gap, 0.0),
+                outward: Vec3::unit_z(),
+                apex: Point3::new(T::zero(), gap, T::zero()),
                 wedges: Vec::new(),
                 closed: true,
             }],
@@ -2076,6 +2168,120 @@ mod tests {
         }
     }
 
+    /// **An arc that leaves a plane tangent to it is read past the cone's
+    /// slack**: a plane moved by the slack to either side still has the arc's
+    /// far end on the side read, and where it may not, no side is read.
+    #[test]
+    fn an_arc_off_a_plane_reads_the_side_the_slack_leaves_it() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let past = band().escalate();
+        for up in [z, -z] {
+            let arc = geom::Curve3::circle(
+                Point3::origin() + up * 0.5,
+                (-up).cross(x),
+                geom_core::Size::fixture(0.5),
+                -up,
+            );
+            let end = arc.eval(0.6).z;
+            let extent = geom_brep::edge_extent_inf(&arc, 0.0, 0.6);
+            let bound = BoundSupport::Conic {
+                error: None,
+                extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
+                bend: ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), 0.6),
+                arc: ConicArc::on(&arc, 0.0, 0.6),
+            };
+            let plane = FaceDatum::of_face(
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+                FaceBend::Plane,
+                ChargeLever::Read(f64::MAX),
+            );
+            for gap in [1e-17, 1e-15, 0.9 * past, 3.0 * past, 1e-3, 0.5, 2.0] {
+                let read = read_side(x, bound, plane, tied_reading(gap, band())).unwrap();
+                let sides = [end - gap, end + gap].map(|off| off > 0.0);
+                let want = match sides {
+                    [true, true] => Descent::Leaves(Side::Above),
+                    [false, false] => Descent::Leaves(Side::Below),
+                    _ => Descent::Unresolved(Unresolved::Slack),
+                };
+                assert_eq!(read, BoundSide::Tied(want), "gap {gap:e}, bent to {up:?}");
+            }
+        }
+    }
+
+    /// What an arc of radius a half that leaves the origin at the slope `slope`
+    /// to a plane, and bends away from it, reads for a cone whose slack is `gap`:
+    /// its tie, its descent, its verdicts, and how many readings it left open.
+    fn arc_at_a_slope<T: Decide>(
+        slope: f64,
+        turn: f64,
+        gap: T,
+    ) -> (TiedBy, Descent, Vec<String>, usize) {
+        let k = T::from_f64;
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let along = (x + z * k(slope)).normalize();
+        let up = (z - x * k(slope)).normalize();
+        let arc = geom::Curve3::circle(
+            Point3::origin() + up * k(0.5),
+            (-up).cross(along),
+            geom_core::Size::fixture(k(0.5)),
+            -up,
+        );
+        let (from, to) = (k(0.0), k(turn));
+        let extent = geom_brep::edge_extent_inf(&arc, from, to);
+        let tangent = arc.deriv(from);
+        let bound = BoundSupport::Conic {
+            error: None,
+            extent,
+            reach: geom_brep::LeverBounds::Exact(extent),
+            bend: ConicBend::of(&arc, tangent, arc.deriv2(from), to),
+            arc: ConicArc::on(&arc, from, to),
+        };
+        let plane = FaceDatum::of_face(
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+            FaceBend::Plane,
+            ChargeLever::Read(T::from_f64(1e9)),
+        );
+        let rd = tied_reading(gap, band());
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = read(tangent.normalize(), bound, plane, rd);
+        let Ok(FirstOrder::Tied(tie)) = read else {
+            panic!("the slope is within the slack");
+        };
+        let descent = tie.descend();
+        let log = bracket.finish();
+        let said = |v: &geom_core::k_stats::Verdict| format!("{} {:?}", v.predicate, v.sign);
+        (
+            tie.by,
+            descent.unwrap_or_else(|_| panic!("the lift clears the band")),
+            log.verdicts.iter().map(said).collect(),
+            log.escalations.len(),
+        )
+    }
+
+    /// **What the slack hides of a slack's tie is not asked**: the arc's slope is
+    /// hidden in the slack, so it reads no side whatever its lift. The lift less
+    /// the slack passes the band at one end of the box of slacks and not at the
+    /// other, and nothing is left open. Red where the slack is taken off this
+    /// tie's lift too.
+    #[test]
+    fn a_slacks_tie_leaves_nothing_open_where_its_lift_straddles_the_slack() {
+        let past = band().escalate();
+        // The arc climbs 60 past its slope, and its slope climbs 20.
+        let turn = 2.0 * (60.0 * past).sqrt().asin();
+        let slope = 20.0 * past / (0.5 * turn);
+        let (lo, hi) = (30.0 * past, 50.0 * past);
+        let boxed = arc_at_a_slope(slope, turn, geom_core::Interval::from_bounds(lo, hi));
+        assert!(matches!(boxed.0, TiedBy::Slack(_)), "{:?}", boxed.0);
+        assert_eq!(boxed.1, Descent::Unresolved(Unresolved::Slack));
+        assert_eq!(boxed.3, 0, "nothing is left open");
+        for gap in [lo, 0.5 * (lo + hi), hi] {
+            let member = arc_at_a_slope(slope, turn, gap);
+            assert!(matches!(member.0, TiedBy::Slack(_)), "{:?}", member.0);
+            assert_eq!((member.1, &member.2, member.3), (boxed.1, &boxed.2, 0));
+        }
+    }
+
     /// **A slope hidden in a cone's tie is no side, at either order**: a
     /// straight bound rising at slope `5e-5` over a reach of `1e-3` m
     /// against a hollow bending `−0.02`/m, read for a cone whose apex is
@@ -2242,6 +2448,7 @@ mod tests {
                         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
                         (
                             BoundSupport::Conic {
+                                error: None,
                                 extent,
                                 reach: geom_brep::LeverBounds::Exact(extent),
                                 bend,
@@ -2358,6 +2565,7 @@ mod tests {
             (
                 tangent.normalize() * extent.length(),
                 BoundSupport::Conic {
+                    error: None,
                     extent,
                     reach: geom_brep::LeverBounds::Exact(extent),
                     bend,
@@ -2574,6 +2782,7 @@ mod tests {
         (
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend,

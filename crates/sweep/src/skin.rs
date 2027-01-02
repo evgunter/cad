@@ -265,6 +265,15 @@ pub enum ProfileRefusal {
     Invalid(ProfileError),
     /// A profile with no loops: the empty region, which sweeps nothing.
     Empty,
+    /// A profile of several regions, or an island in a hole: a skin
+    /// builds one region. Of a loft's sections, nothing says which region
+    /// of one goes with which of the next. A station sweep's one profile
+    /// leaves no such question, and there this is a limit
+    /// (`work/newverbs/a-station-sweep-builds-one-region-of-several.md`).
+    SeveralRegions {
+        /// How many regions the profile holds.
+        regions: usize,
+    },
     /// One of the profile's segments does not convert to a curve.
     Segment(SegmentError),
 }
@@ -274,6 +283,11 @@ impl core::fmt::Display for ProfileRefusal {
         match self {
             Self::Invalid(e) => write!(f, "{e}"),
             Self::Empty => f.write_str(crate::EMPTY_PROFILE),
+            Self::SeveralRegions { regions } => write!(
+                f,
+                "the profile bounds {regions} separate regions, and a skinned body is built of \
+                 one region. Recourse: skin each region from a profile of its own"
+            ),
             Self::Segment(e) => write!(f, "{e}"),
         }
     }
@@ -566,6 +580,44 @@ const COINCIDENT_STATIONS_RECOURSE: &str = "change the station count so consecut
 /// The recourse a path sweep's undecided decision ends with.
 const PATH_UNDECIDED_RECOURSE: &str = "add stations, or smooth the path there";
 
+impl SkinError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**, as [`crate::ExtrudeError::renumbered`]. A wall is of one
+    /// loop of every section, and `at` gives that loop one number.
+    /// A match's refusal is left as it is: it says a loop of one
+    /// section, which its reader looks up in that section's own profile
+    /// ([`crate::MatchSite`]).
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::StrutsShareASlab { loop_index, .. }
+            | Self::CornerRimDegree { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::TooFewSections { .. }
+            | Self::Match(_)
+            | Self::PlacementCount { .. }
+            | Self::NotCompatible { .. }
+            | Self::Section { .. }
+            | Self::Profile(_)
+            | Self::DomainNotUnit { .. }
+            | Self::NoParameterStep { .. }
+            | Self::BadDegree { .. }
+            | Self::PathTangentVanishes { .. }
+            | Self::PathStationsCoincide { .. }
+            | Self::PathFoldsBack { .. }
+            | Self::PathRollAlongTangent { .. }
+            | Self::PathUndecided { .. }
+            | Self::StationNotFinite { .. }
+            | Self::Band(_)
+            | Self::RowMotionUndecided { .. }
+            | Self::ParametersInvalid { .. }
+            | Self::Fit(_)
+            | Self::KnotAlgebra(_)
+            | Self::Structure(_) => {}
+        }
+        self
+    }
+}
+
 impl core::fmt::Display for SkinError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -585,7 +637,7 @@ impl core::fmt::Display for SkinError {
                  Recourse: give the two struts different points on one of those sections, or \
                  write one strut in place of both",
                 geom_core::ordinal(*wall),
-                geom_core::ordinal(*loop_index),
+                loop_index,
                 crate::loft::SlabPair(*slab)
             ),
             Self::CornerRimDegree {
@@ -599,7 +651,7 @@ impl core::fmt::Display for SkinError {
                  Recourse: loft at v-degree 1",
                 geom_core::ordinal(*section),
                 geom_core::ordinal(*wall),
-                geom_core::ordinal(*loop_index)
+                loop_index
             ),
             Self::PlacementCount {
                 sections,
@@ -1888,33 +1940,59 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
     Ok(())
 }
 
+/// **The one region a skin takes of a profile**: what [`sides`]
+/// reads of each loft section and of the station sweep's one profile.
+///
+/// # Errors
+///
+/// [`ProfileRefusal::Empty`] for a profile of no regions,
+/// [`ProfileRefusal::SeveralRegions`] for one of more than one.
+fn sole_region<T: Real>(
+    profile: &ValidatedProfile<T>,
+) -> Result<&profile::ValidatedRegion<T>, ProfileRefusal> {
+    match profile.regions() {
+        [] => Err(ProfileRefusal::Empty),
+        [region] => Ok(region),
+        several => Err(ProfileRefusal::SeveralRegions {
+            regions: several.len(),
+        }),
+    }
+}
+
 /// Loft section `section`'s refusal of its own data.
 const fn section_refusal(section: usize, source: ProfileRefusal) -> SkinError {
     SkinError::Section { section, source }
 }
 
-/// One section's sides `[loop][side]`, as its loops are walked.
+/// One section's sides `[loop][side]`, as its loops are walked: its one
+/// region's outer loop and then the holes, so loops pair outer to outer.
 pub(crate) type Sides<T> = Vec<Vec<SweptSeg<T>>>;
 
 /// A validated section's sides.
-fn sides<T: Real>(section: &ValidatedProfile<T>) -> Result<Sides<T>, EllipseUnbuilt> {
-    let walked = section.loops().iter().map(|lp| swept_segments(lp, false));
-    walked.collect()
+///
+/// # Errors
+///
+/// [`sole_region`]'s, then [`ellipse_refusal`]'s.
+fn sides<T: Real>(section: &ValidatedProfile<T>) -> Result<Sides<T>, ProfileRefusal> {
+    let walked = sole_region(section)?.loops();
+    walked
+        .map(|lp| swept_segments(lp, false).map_err(ellipse_refusal))
+        .collect()
 }
 
 /// Every loft section's sides.
 ///
 /// # Errors
 ///
-/// [`SkinError::Section`] of a section with an ellipse arc, which no
-/// match of the sections would let build.
+/// [`SkinError::Section`] of a section that is no one region or has an
+/// ellipse arc, which no match of the sections would let build.
 pub(crate) fn section_sides<T: Real>(
     sections: &[ValidatedProfile<T>],
 ) -> Result<Vec<Sides<T>>, SkinError> {
     sections
         .iter()
         .enumerate()
-        .map(|(i, s)| sides(s).map_err(|unbuilt| section_refusal(i, ellipse_refusal(unbuilt))))
+        .map(|(i, s)| sides(s).map_err(|refusal| section_refusal(i, refusal)))
         .collect()
 }
 
@@ -1922,12 +2000,13 @@ pub(crate) fn section_sides<T: Real>(
 ///
 /// # Errors
 ///
-/// [`SkinError::Profile`] of a profile with an ellipse arc.
+/// [`SkinError::Profile`] of a profile that is no one region or has an
+/// ellipse arc.
 pub(crate) fn station_sides<T: Real>(
     profile: &ValidatedProfile<T>,
     stations: usize,
 ) -> Result<Vec<Sides<T>>, SkinError> {
-    let one = sides(profile).map_err(|unbuilt| SkinError::Profile(ellipse_refusal(unbuilt)))?;
+    let one = sides(profile).map_err(SkinError::Profile)?;
     Ok(vec![one; stations])
 }
 

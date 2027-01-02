@@ -1494,6 +1494,7 @@ fn reach_of(f: [f64; 3], bound: Option<Bounds>) -> (Vec3<f64>, BoundSupport<f64>
             far: o + v,
         },
         Some(Bounds::Conic) => BoundSupport::Conic {
+            error: None,
             extent: geom_core::test_support::fixture_lever(v.norm()),
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
             bend: flat_bend(),
@@ -3363,15 +3364,14 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
 /// normal by a curvature drawn across two decades. The arc's side of
 /// `k`'s face is read as the boolean reads a sheet's side, through the
 /// one bound-side reading over the distance between the two vertices
-/// ([`Cone::given_reading`]), and must be its bend's
-/// exact side, and at one point a side (off it, a conic's bend on a
-/// plane reads no side over the slack, `conic-bend-side-reads-no-slack`);
-/// that side, taken from the exact oracle, is handed to the cone. The cone reads the arc at its tangent ray's point, on
-/// `k`'s plane, and its material is judged against the exact class of
+/// ([`Cone::given_reading`]), and must be its bend's exact side, at one
+/// point or off it: the arc's height stands clear of the band and the slack.
+/// That side, taken from the exact oracle, is handed to the cone. The cone
+/// reads the arc at its tangent ray's point, on `k`'s plane, and its material is judged against the exact class of
 /// the arc's directions as they leave the point: a point just off the
 /// tangent ray on the bend's side, where the other sectors stand clear
 /// of the ray by more than the band and the slack. It prints, per ε, the
-/// readings, those the bound-side reading gave no side, and those the
+/// readings, those the bound-side reading gave the bend's side, and those the
 /// cone read nothing of.
 ///
 /// The arc's tangent ray's point lies on `k`'s plane, inside its piece:
@@ -3398,7 +3398,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
         let band = Band::linear_at(Tol::witness(), eps).unwrap();
         let o = Point3::new(0.0, 0.0, 0.0);
         let before = wrong.len();
-        let (mut read, mut given, mut ungiven, mut unread, mut near) = (0, 0, 0, 0, 0);
+        let (mut read, mut given, mut unread, mut near) = (0, 0, 0, 0);
         for c in 0..draws {
             let Some(m) = line_material(&mut rng) else {
                 continue;
@@ -3464,6 +3464,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let extent = geom_brep::edge_extent_inf(&circle, 0.0, span);
             let tangent = circle.deriv(0.0);
             let reach = BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend: geom_brep::ConicBend::of(&circle, tangent, circle.deriv2(0.0), span),
@@ -3493,10 +3494,10 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                     continue;
                 }
                 Some(_) => given += 1,
-                None if tie_len > 0.0 => ungiven += 1,
                 None => {
                     wrong.push(format!(
-                        "{what}, sector {k}, κ {kappa:.3e}: at one point the bend reads no side"
+                        "{what}, sector {k}, κ {kappa:.3e}, tie {tie_len:.3e}: the bend reads no \
+                         side"
                     ));
                     continue;
                 }
@@ -3668,8 +3669,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
         );
         println!(
             "[fuzz] link_tied_sheet_fuzz at ε {eps:e}: {} wrong; {read} readings, the bound-side \
-             reading giving {given} the bend's side and {ungiven} off the point none, {near} \
-             with another sector within the band and slack of it, {unread} read nothing",
+             reading giving {given} the bend's side, {near} with another sector within the band and slack of it, {unread} read nothing",
             wrong.len() - before,
         );
     }

@@ -51,7 +51,7 @@ both orders):
   `x = ±0.0617`, its witness `0.206` m from the long arc, whose pad is
   `0.073` m; `L15b` (radius `1.281113734`), cut ends at `x = ±0.0924`, its
   witness `0.194` m from the long arc (pad `0.073` at `1e-9`, `0.070` at
-  `1e-12`). `L15c` refuses typed first (`BranchOpenEnd`).
+  `1e-12`). `L15c` refused typed first (`BranchOpenEnd`, a decision that PR 12424 removed).
 - So on these poses the short arc's middle stands about `2.7` pads off
   its neighbour; no pose built so far reaches the overlap, and no desync
   from `distinct` or the witness loop was met.

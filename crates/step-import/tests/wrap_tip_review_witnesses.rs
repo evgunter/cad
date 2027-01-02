@@ -4,7 +4,7 @@
 //! of it, against the row that owns the gap.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Tol;
+use geom_core::{Band, Tol};
 use step_import::{ImportOptions, StepImport, import_step};
 
 fn fixture(name: &str) -> String {
@@ -84,7 +84,7 @@ const GRAZE: f64 = 1e-6;
 /// edge to the pole is `GRAZE` long, and where that is inside the band's
 /// escalation its pcurve's map residual is too.
 fn graze_in_band(tol: Tol) -> bool {
-    GRAZE < geom_core::Band::linear(tol).unwrap().escalate()
+    GRAZE < Band::linear(tol).unwrap().escalate()
 }
 
 /// Where [`graze_in_band`], the import refuses typed at its at-rest
@@ -146,4 +146,41 @@ fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
     .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("the pole-grazing hole's mesh is closed and wound: {e:?}"));
+}
+
+/// **A face whose edges stand off its surface refuses typed**: the pole or
+/// apex lies inside the face, and the meridian run from it to the bound's
+/// nearest point passes that point by. The sphere, or the cone, is moved
+/// sideways from under the face's one circle: a file can state that, so the
+/// refusal is no broken invariant.
+#[test]
+fn a_cap_whose_rim_is_off_its_surface_refuses_typed() {
+    let tol = Tol::witness();
+    let sphere = (
+        "hole_grazing_the_pole.step",
+        "#101 = CARTESIAN_POINT('',(0.0,0.0,0.0));",
+        "#126",
+    );
+    let cone = (
+        "../rim-only-cap/conecap.step",
+        "#25 = CARTESIAN_POINT('',(0.,0.,0.));",
+        "#33",
+    );
+    for ((name, at, face), by) in [(sphere, "0.01"), (sphere, "3.3"), (cone, "3.3")] {
+        let text = fixture(name);
+        let moved = text.replace(at, &at.replacen("(0.", &format!("({by}"), 1));
+        assert_ne!(moved, text, "{name}: states {at}");
+        let refusal = match import_step(moved, &ImportOptions::default(), tol) {
+            Err(e) => e.render(),
+            Ok(_) => panic!("{name} moved by {by} imports"),
+        };
+        // The 0.01 mm offset is undecided at the coarse row, and refused so.
+        let in_band = by == "0.01" && Band::linear(tol).unwrap().escalate() > 9e-6;
+        assert!(
+            refusal.contains(face)
+                && (in_band || refusal.contains("does not lie on the face's surface"))
+                && !refusal.contains("internal:"),
+            "{name} moved by {by}: {refusal}"
+        );
+    }
 }

@@ -19,10 +19,11 @@ choice under D3 (`docs/DESIGN.md`, `[verdicts.consumers]`).
 `crates/step-import/src/recognize.rs:146` (surface promotion, plane or
 cylinder vs NURBS), consumed at `crates/step-import/src/entities.rs:1343`.
 - The tests are raw `<= eps_in` on f64. They are not `decide`.
-- At the multi-bound curved-face gate, the ill-conditioned arm refuses
-  `RecognitionAmbiguous`, which names no lever, while the definite arm
-  refuses `Topology`. So the in-band and definite arms of one lane
-  choice end differently.
+- At the multi-bound curved-face gate the two arms end alike since
+  2026-12-26: both read the bounds on the spline's own chart. The
+  ill-conditioned arm still refuses `RecognitionAmbiguous`, which names no
+  lever, where that chart has no one place for a bound and the file states
+  none outer (`outer_bound_index`).
 - Curve recognition (`recognize_curve.rs`, `entities.rs:1178`) is
   already a lane choice: StaysNurbs on every arm but Zero.
 
