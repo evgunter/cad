@@ -289,15 +289,15 @@ fn a_cone_on_its_conventions_edge_offers_a_smaller_tolerance() {
     let cone = cone_z(5.0e-7f64.acos());
     let cut = plane(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z());
     let refused = plane_cone_section(&cut, &cone, &at_apex(1.0), band).unwrap_err();
-    assert!(
-        matches!(refused, SectionError::ConeAtTheBand { .. }),
-        "{refused:?}"
-    );
+    let SectionError::ConeAtTheBand { what, at } = refused else {
+        panic!("decided Zero: {refused:?}");
+    };
     let offer = "or, if this half-angle is intended, tighten the tolerance below ";
     let said = refused.to_string();
     assert!(said.contains(offer), "the section: {said}");
-    let said =
-        geom_brep::SsiError::of_cone_section(refused).ending(geom_brep::recourse::Reading::Build);
+    let marched = geom_brep::ConeTorusRefusal::Aperture { what, at };
+    let said = geom_brep::SsiError::of_cone_torus_pose(marched)
+        .ending(geom_brep::recourse::Reading::Build);
     let (_, number) = said
         .split_once(offer)
         .unwrap_or_else(|| panic!("the march: {said}"));
