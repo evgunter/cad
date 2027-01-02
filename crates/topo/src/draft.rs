@@ -62,8 +62,8 @@
 //!   angle no longer crosses it, the draft refuses
 //!   ([`DraftError::LeavesNeighbour`]), as a wall soon does that all but
 //!   runs smoothly into it. Where their section or a
-//!   corner of it is one the kernel makes no edge of, such as a parabola
-//!   on a cone, or runs over a seam of it, the refusal says which
+//!   corner of it is one the kernel makes no edge of, such as a hyperbola
+//!   where the edge went round a cone, or runs over a seam of it, the refusal says which
 //!   ([`DraftError::NeighbourUnserved`]).
 //! - A **curved face that a drafted wall runs smoothly into**, as into a
 //!   fillet, is refused ([`DraftError::NeighbourTangent`]): it would have
@@ -2261,11 +2261,33 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         })
     }
 
-    /// Whether a wall cuts `curved`, a cone, in an open curve.
-    fn cuts_open(&self, curved: FaceKey) -> bool {
-        self.plans.iter().any(|plan| {
-            plan.cuts_open() && crate::edge_faces(self.body, plan.edge).contains(&curved)
-        })
+    /// The open curve that the turned `wall` cuts a cone `curved` in, where it
+    /// does: an edge that went round the cone is not in it, though the two
+    /// still cross. It words a refusal that is made already.
+    fn cut_open(&self, wall: FaceKey, curved: FaceKey) -> Option<geom_brep::OpenConic> {
+        let plane = &self.wall_of(wall)?.surface;
+        let cone = self.body.proven_face(curved).expect_described();
+        if cone.kind() != geom::SurfaceKind::Cone {
+            return None;
+        }
+        let edge = self.body.edge_views().find(|edge| {
+            let sides = crate::edge_faces(self.body, edge.key());
+            sides.contains(&wall) && sides.contains(&curved)
+        })?;
+        // cover-reader: cost — the old edge's region levers a reading that only words a refusal; none reads as no open curve
+        let region = crate::cover::edge_cover_linked(self.body, edge).ok()?;
+        let read = geom_core::k_stats::step(
+            "the refusal is made, and this only words it",
+            || {
+                let reach = geom_brep::Reach::Region(region);
+                geom_brep::plane_cone_section(plane, cone, &reach, self.band)
+            },
+            |_| true,
+        );
+        match read {
+            Ok(geom_brep::PlaneConeSection::OpenConic(open)) => Some(open.conic()),
+            _ => None,
+        }
     }
 
     /// Whether `wall` met `neighbour` at less than the angle it turns by,
@@ -2302,10 +2324,13 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         use ReplaceFaceError as E;
         let cell = refused_edge(&error).map_or(cell, Cell::Edge);
         let (wall, neighbour) = self.named_at(cell);
-        let leaves = DraftError::LeavesNeighbour {
-            wall,
-            neighbour,
-            shallow: self.met_shallowly(wall, neighbour),
+        let leaves = match self.cut_open(wall, neighbour) {
+            Some(conic) => self.unserved(cell, L::Section(S::OpenConic { conic })),
+            None => DraftError::LeavesNeighbour {
+                wall,
+                neighbour,
+                shallow: self.met_shallowly(wall, neighbour),
+            },
         };
         let undecided = |source| DraftError::Undecided {
             wall: Some(wall),
@@ -2336,13 +2361,6 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                     Cell::Edge(edge) if is_seam(self.body, edge) && self.crosses(neighbour) => {
                         self.unserved(cell, L::AcrossSeam)
                     }
-                    _ if self.cuts_open(neighbour) => self.unserved(
-                        cell,
-                        L::Method(
-                            "the wall cuts the cone in an open curve, which does not close round \
-                             the face",
-                        ),
-                    ),
                     _ => leaves,
                 },
                 V::Undecided { source } => undecided(source),

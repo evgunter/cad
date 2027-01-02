@@ -86,6 +86,9 @@ geom_core::decisions! {
         SectionTurn,
         /// Which of two branches is the nearer, the one question of two.
         SectionNearer,
+        /// A moved surface is past the far end of a spline edge, and not past
+        /// the corner's own.
+        EndPassed,
         /// An edge crosses the third face at the corner.
         CornerGraze,
         /// Which way the plane at a corner moves.
@@ -450,7 +453,9 @@ pub enum SplineRoot<T: Real> {
         /// The near end's distance to the surface, in metres, measured at
         /// that end.
         near_gap: T,
-        /// The near end is closer to the surface than the far end.
+        /// The far end is not shown to be closer to the surface than the
+        /// near one. Both ends of an arc can stand on the wall that moved,
+        /// and are then as far from it as each other.
         near: bool,
     },
 }
@@ -3637,10 +3642,19 @@ pub(crate) fn plane_spline_root(
     } else {
         (domain.1, domain.0)
     };
+    let farther = Margin::of(gap(near_end) - gap(far_end));
+    let far_is_closer = geom_core::k_stats::one_sided(
+        OffsetDeriveRead::EndPassed,
+        farther,
+        band,
+        "a proof: no root is on the edge, and this says which end the surface is past",
+    )
+    .prunes(geom_core::SizedPass::Positive)
+    .is_some();
     Ok(Ok(SplineRoot::Short {
         end: near_end,
         near_gap: gap(near_end),
-        near: gap(near_end) <= gap(far_end),
+        near: !far_is_closer,
     }))
 }
 

@@ -2303,15 +2303,6 @@ pub(crate) struct EdgePlan<T: Real> {
     by: Vec3<T>,
 }
 
-impl<T: Real> EdgePlan<T> {
-    /// Whether its section is a plane's open cut of a cone, a parabola or a
-    /// hyperbola: a line pair aside, the one section of the two that is no
-    /// circle or ellipse.
-    pub(crate) fn cuts_open(&self) -> bool {
-        self.plane_cone.is_some() && matches!(*self.spec.carrier, Curve3::Nurbs(_))
-    }
-}
-
 /// **How far an edge's planned carrier follows the curve that it is on.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Follows {

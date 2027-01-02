@@ -15,11 +15,10 @@ with two exceptions that a user can meet (`DraftError::NeighbourUnserved`,
 
 - **an open section of a cone.** A countersink's wall turned past the
   angle of the cone's own side meets the cone in a parabola or a
-  hyperbola, and the reading an offset and a draft share makes an edge of
-  neither (`SectionVerdict::OpenConic`,
-  `crates/topo/src/offset_derive.rs`). The boolean does, as an exact arc
-  over the parts' region (`geom_brep::ConicBranch::arc_over`), so the
-  refusal offers drafting first, and that arc is the way to serve it here;
+  hyperbola (`SectionVerdict::OpenConic`,
+  `crates/topo/src/offset_derive.rs`). The shared reading makes an arc of
+  one, but the rim went round the cone and the arc does not, so the part has
+  other edges and no key can carry over. The refusal offers drafting first;
 - **a pole or an apex that the wall uncovers.** A ball whose pole is on
   the old wall has it inside its face after the draft, where the gate
   asks for a vertex. The draft adds no vertex, since it changes no

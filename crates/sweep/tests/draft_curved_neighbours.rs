@@ -19,7 +19,7 @@ use geom_core::{Interval, Point2, Point3, Vec3};
 use sweep::test_support::{
     ball_poled_y, extruded, finished, lofted_cylinder, revolved_about_y_at, sketch_from_axes,
 };
-use topo::{Body, DraftError, DraftQuestion, FaceKey, NeighbourLimit, draft_faces};
+use topo::{Body, DraftError, DraftQuestion, FaceKey, NeighbourLimit, SectionVerdict, draft_faces};
 
 use super::draft_plane_walls::{TWO, block_volume, keys, normal_of, upright};
 use crate::common::draft_scene::{
@@ -261,13 +261,18 @@ pub(super) fn along_x<T: Lane>(body: &Body<T>, to: [f64; 3]) -> Body<T> {
 /// The cone with its apex 1 inside the `x = 4` wall at mid height, opening
 /// by `slope` to 1 outside it.
 fn cone<T: Lane>(slope: f64) -> Body<T> {
+    cone_at(slope, 1.0)
+}
+
+/// The same cone with its axis at the height `z`.
+fn cone_at<T: Lane>(slope: f64, z: f64) -> Body<T> {
     let at = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
     let raw = revolved_about_y_at(
         vec![at(0.0, 0.0), at(2.0 * slope, 2.0), at(0.0, 2.0)],
         sweep::Revolution::Full,
         tol(),
     );
-    along_x(&raw, [3.0, 1.5, 1.0])
+    along_x(&raw, [3.0, 1.5, z])
 }
 
 /// A conical pocket, its axis square to the pull: the turned wall cuts it
@@ -760,7 +765,7 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
             error,
             DraftError::NeighbourUnserved {
                 kind: geom::SurfaceKind::Cone,
-                why: NeighbourLimit::Method(_),
+                why: NeighbourLimit::Section(SectionVerdict::OpenConic { .. }),
                 ..
             }
         ),
@@ -878,4 +883,43 @@ fn a_window_in_a_boss_is_kept_or_refused() {
     let window = 0.1 * 2.0 * across;
     let want = 24.0 - off_the_ends(1.0, 0.0, angle) + PI * r * r * (6.0 - wall_at) - window;
     drafts_to(body, &[wall], 0.0, angle, want);
+}
+
+/// **A conical groove that breaks out of the top**, whose edge on the top is
+/// an arc of a hyperbola that ends at the wall. A wall that moves in shortens
+/// the arc, and the part is the one that drafting first and cutting after
+/// gives. One that moves out past the arc's end refuses: nothing lengthens the
+/// arc, at any angle, so the refusal offers drafting first.
+#[test]
+fn a_conical_groove_drafts_where_its_arc_gets_shorter() {
+    for (slope, up) in [(0.5, 1.8), (0.7, 1.6), (0.5, 2.1)] {
+        let body = less(block::<f64>(), cone_at(slope, up));
+        let wall = ends(&body)[0];
+        let operand = at_rest(body);
+        let plain = at_rest(block::<f64>());
+        for (z0, degrees) in [(0.0, 0.01), (0.0, 5.0), (1.0, 1.0), (2.0, -5.0), (2.0, 5.0)] {
+            let pull = || from_level(z0, degrees * DEG);
+            let first = draft_faces(&plain, &ends(&plain)[..1], pull(), tol()).unwrap();
+            let first: &Body<f64> = &first.body;
+            let want = at_rest(less(first.clone(), cone_at(slope, up)));
+            let read = |body| {
+                topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+                    .expect("the part measures")
+                    .enclosure
+                    .volume_bracket()
+            };
+            let out = draft_faces(&operand, &[wall], pull(), tol())
+                .unwrap_or_else(|e| panic!("{slope} {up}, {z0}, {degrees}: {e}"));
+            let (got, want) = (read(&out.body), read(&want));
+            assert!(
+                got.lo() <= want.hi() && want.lo() <= got.hi() && got.hi() - got.lo() < 2e-5,
+                "{slope} {up}, {z0}, {degrees}: {got:?}, and cut after {want:?}"
+            );
+            assert_eq!(keys::<f64>(&operand), keys::<f64>(&out.body));
+        }
+        for (z0, degrees) in [(0.0, -0.01), (0.0, -5.0), (1.0, -1.0)] {
+            let error = draft(&operand, wall, z0, degrees).unwrap_err();
+            names(&error, wall, "draft the wall first");
+        }
+    }
 }
