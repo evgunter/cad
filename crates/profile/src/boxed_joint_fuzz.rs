@@ -263,10 +263,8 @@ fn farthest(arc: Leg, other: Leg, sizes: [f64; 2], stops: bool, (zero, most): (f
 ///   past each other cross far down the legs;
 /// - any.
 ///
-/// An arc that its checks refuse, or leave open /// An arc that its checks refuse at a member is none that a profile hands over: the joint
+/// An arc that its checks refuse at a member is none that a profile hands over: the joint
 /// is not counted, another is drawn, and how many is told.
-
-/// over, and the joint is not judged: how many is told, and that most are.
 ///
 /// Red where the reader takes both roots of a line for the joint wherever one is.
 #[test]
