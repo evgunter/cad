@@ -1,0 +1,146 @@
+
+running 1 test
+at 2 0s
+at 6 0s
+at 10 0s
+at 14 0s
+at 18 1s
+at 22 1s
+at 26 1s
+at 30 1s
+at 34 1s
+at 38 1s
+at 42 1s
+WRONG meet 42 round seams 1 bore true sin 1.000 k 1.00 1.00: got 0.617045282110073 want 0.6150263547886022 d 2.018927321470798e-3 pad 5.079430753784919e-7 own 1.7674901605574367e-4
+WRONG union 42 round seams 1 bore true sin 1.000 k 1.00 1.00: got 340.24509093967976 want 340.2471089844531 d 2.018044773365091e-3 pad 3.310179328826676e-5 own 1.7674901605574367e-4
+WRONG cut 42 round seams 1 bore true sin 1.000 k 1.00 1.00: got 329.91239379978026 want 329.9144118445537 d 2.0180447734219342e-3 pad 3.310179325836475e-5 own 1.7674901605574367e-4
+WRONG rcut 42 round seams 1 bore true sin 1.000 k 1.00 1.00: got 9.715651905837358 want 9.717670785110842 d 2.0188792734838756e-3 pad 4.090092057651429e-6 own 1.7674901605574367e-4
+at 46 2s
+WRONG meet 46 round seams 2 bore true sin 1.000 k 1.00 1.00: got 0.6596678894069865 want 0.6647808809821011 d 5.112991575114578e-3 pad 2.3991465806366685e-6 own 6.906021543093255e-5
+WRONG union 46 round seams 2 bore true sin 1.000 k 1.00 1.00: got 394.97016056020817 want 394.96504707409275 d 5.113486115419619e-3 pad 1.942003941864575e-5 own 6.906021543093255e-5
+WRONG cut 46 round seams 2 bore true sin 1.000 k 1.00 1.00: got 382.59435429378726 want 382.5892408076718 d 5.113486115476462e-3 pad 1.9420039395146027e-5 own 6.906021543093255e-5
+WRONG rcut 46 round seams 2 bore true sin 1.000 k 1.00 1.00: got 11.716138377013968 want 11.711025385438855 d 5.112991575112247e-3 pad 2.399146603400867e-6 own 6.906021543093255e-5
+at 50 2s
+at 54 2s
+at 58 2s
+at 62 2s
+REFUSED meet 62 round seams 3 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 62 round seams 3 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 62 round seams 3 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 62 round seams 3 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 66 2s
+at 70 2s
+at 74 2s
+at 78 3s
+at 82 3s
+at 86 3s
+at 90 3s
+at 94 3s
+WRONG meet 94 round seams 3 bore true sin 1.000 k 1.00 1.00: got 1.9829624503028231 want 1.961665850448857 d 2.1296599853966036e-2 pad 2.461257029517938e-6 own 2.990023411950886e-4
+WRONG union 94 round seams 3 bore true sin 1.000 k 1.00 1.00: got 789.0244509049691 want 789.0457434437202 d 2.1292538751140455e-2 pad 1.601843783453442e-4 own 2.990023411950886e-4
+WRONG cut 94 round seams 3 bore true sin 1.000 k 1.00 1.00: got 777.1813455941339 want 777.202638132885 d 2.1292538751140455e-2 pad 1.6018437832062327e-4 own 2.990023411950886e-4
+WRONG rcut 94 round seams 3 bore true sin 1.000 k 1.00 1.00: got 9.860142860532404 want 9.881439460386371 d 2.1296599853966924e-2 pad 2.4612570529806517e-6 own 2.990023411950886e-4
+at 98 3s
+at 102 4s
+at 106 4s
+at 110 4s
+at 114 4s
+at 118 4s
+WRONG meet 118 round seams 1 bore true sin 1.000 k 1.00 1.00: got 4.571224461944194 want 4.560641759694736 d 1.058270224945801e-2 pad 6.610143933105661e-6 own 5.057384187602336e-4
+WRONG union 118 round seams 1 bore true sin 1.000 k 1.00 1.00: got 949.9975760043034 want 950.008148447759 d 1.0572443455657776e-2 pad 4.2954586555128747e-4 own 5.057384187602336e-4
+WRONG cut 118 round seams 1 bore true sin 1.000 k 1.00 1.00: got 936.829808523503 want 936.8403809669587 d 1.0572443455771463e-2 pad 4.2954586554033323e-4 own 5.057384187602336e-4
+WRONG rcut 118 round seams 1 bore true sin 1.000 k 1.00 1.00: got 8.596543018856167 want 8.607125721105541 d 1.058270224937452e-2 pad 6.6118020932333845e-6 own 5.057384187602336e-4
+at 122 4s
+at 126 4s
+at 130 5s
+at 134 5s
+at 138 5s
+at 142 5s
+at 146 5s
+at 150 5s
+at 154 5s
+at 158 5s
+at 162 6s
+at 166 6s
+at 170 6s
+at 174 6s
+at 178 6s
+at 182 6s
+at 186 6s
+at 190 6s
+at 194 7s
+at 198 7s
+at 202 7s
+at 206 7s
+at 210 7s
+at 214 7s
+at 218 8s
+at 222 8s
+at 226 8s
+at 230 8s
+at 234 8s
+at 238 8s
+at 242 8s
+at 246 8s
+at 250 8s
+at 254 9s
+at 258 9s
+at 262 9s
+at 266 9s
+at 270 9s
+REFUSED meet 270 round seams 3 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 270 round seams 3 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 270 round seams 3 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 270 round seams 3 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 274 9s
+at 278 9s
+at 282 9s
+at 286 9s
+at 290 10s
+WRONG meet 290 round seams 2 bore true sin 1.000 k 1.00 1.00: got 8.748907340381516 want 8.744187958066401 d 4.719382315114373e-3 pad 6.613371801892736e-6 own 3.6165481622942985e-4
+WRONG union 290 round seams 2 bore true sin 1.000 k 1.00 1.00: got 790.7705258744935 want 790.7752398546558 d 4.713980162250664e-3 pad 2.415672514173804e-4 own 3.6165481622942985e-4
+WRONG cut 290 round seams 2 bore true sin 1.000 k 1.00 1.00: got 773.3228426664095 want 773.327556646572 d 4.7139801624780375e-3 pad 2.4156725140376167e-4 own 3.6165481622942985e-4
+WRONG rcut 290 round seams 2 bore true sin 1.000 k 1.00 1.00: got 8.698775867743697 want 8.703495250017294 d 4.719382273597361e-3 pad 6.716747080304231e-6 own 3.6165481622942985e-4
+at 294 10s
+at 298 10s
+at 302 10s
+at 306 10s
+at 310 10s
+at 314 10s
+WRONG meet 314 round seams 3 bore true sin 1.000 k 1.00 1.00: got 1.614309270833779 want 1.6259007592666213 d 1.15914884328423e-2 pad 1.048039035093466e-6 own 1.1754283200361972e-4
+WRONG union 314 round seams 3 bore true sin 1.000 k 1.00 1.00: got 993.8774465489004 want 993.8658532737255 d 1.1593275174845985e-2 pad 6.826562905655939e-5 own 1.1754283200361972e-4
+WRONG cut 314 round seams 3 bore true sin 1.000 k 1.00 1.00: got 980.2027645662793 want 980.1911712911041 d 1.1593275175187046e-2 pad 6.826562902906286e-5 own 1.1754283200361972e-4
+WRONG rcut 314 round seams 3 bore true sin 1.000 k 1.00 1.00: got 12.060372808704019 want 12.048781223354807 d 1.1591585349211897e-2 pad 8.437599635443181e-6 own 1.1754283200361972e-4
+at 318 10s
+at 322 10s
+at 326 11s
+at 330 11s
+at 334 11s
+at 338 11s
+at 342 11s
+at 346 11s
+at 350 11s
+at 354 12s
+at 358 12s
+at 362 12s
+at 366 12s
+at 370 12s
+WRONG meet 370 round seams 3 bore true sin 1.000 k 1.00 1.00: got 1.1844149055882847 want 1.1722999026264804 d 1.2115002961804233e-2 pad 1.494837146879628e-6 own 4.667562053183605e-4
+WRONG union 370 round seams 3 bore true sin 1.000 k 1.00 1.00: got 429.00384499306784 want 429.0159574778529 d 1.211248478506377e-2 pad 9.73387586622465e-5 own 4.667562053183605e-4
+WRONG cut 370 round seams 3 bore true sin 1.000 k 1.00 1.00: got 418.512567437012 want 418.52467992179714 d 1.2112484785120614e-2 pad 9.733875863027208e-5 own 4.667562053183605e-4
+WRONG rcut 370 round seams 3 bore true sin 1.000 k 1.00 1.00: got 9.306862786732694 want 9.318977653429293 d 1.2114866696599336e-2 pad 1.2033376674954375e-5 own 4.667562053183605e-4
+at 374 12s
+at 378 12s
+at 382 12s
+at 386 12s
+at 390 13s
+at 394 13s
+at 398 13s
+     28 round bore WRONG
+    116 round bore ok
+    248 round ok
+      8 round refused JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies 
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.06s
+

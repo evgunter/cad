@@ -1,0 +1,70 @@
+
+running 1 test
+at 1 0s
+SLOW op meet 10.434291522s
+SLOW op cut 8.413121913s
+SLOW op meet 8.536736532s
+SLOW op cut 10.980039633s
+SLOW op meet 7.243503872s
+SLOW op cut 7.633561858s
+test pairs has been running for over 60 seconds
+SLOW op meet 6.832796614s
+SLOW op cut 6.450521457s
+at 5 69s
+SLOW op meet 6.235033268s
+SLOW op cut 5.941511683s
+SLOW op meet 8.025758654s
+SLOW op cut 6.339005321s
+SLOW op meet 8.519571477s
+SLOW op cut 7.315499474s
+SLOW op meet 9.717813546s
+SLOW op cut 8.310515285s
+at 9 132s
+at 13 132s
+SLOW op meet 8.537871554s
+SLOW op cut 9.943632299s
+SLOW op meet 9.482351603s
+SLOW op cut 8.10395382s
+SLOW op meet 8.595991874s
+SLOW op cut 9.290746952s
+SLOW op meet 11.262212264s
+SLOW op cut 8.749168202s
+at 17 208s
+SLOW op meet 9.809787671s
+SLOW op cut 9.747695966s
+SLOW op meet 7.646407844s
+SLOW op cut 8.208533546s
+SLOW op meet 9.436626759s
+SLOW op cut 9.122460203s
+SLOW op meet 8.118706176s
+SLOW op cut 7.315216386s
+at 21 280s
+SLOW op meet 8.605291643s
+SLOW op cut 7.962536215s
+SLOW op meet 7.550790403s
+SLOW op cut 7.694866508s
+SLOW op meet 11.227741697s
+SLOW op cut 8.237492698s
+SLOW op meet 7.031514998s
+SLOW op cut 8.9637078s
+at 25 350s
+SLOW op meet 7.559175747s
+SLOW op cut 9.537660635s
+SLOW op meet 9.323349059s
+SLOW op cut 8.809617417s
+SLOW op meet 8.944745361s
+SLOW op cut 8.727030989s
+SLOW op meet 8.684209665s
+SLOW op cut 7.643340375s
+at 29 421s
+SLOW op meet 8.59810016s
+SLOW op cut 10.527189678s
+SLOW op meet 11.273335225s
+SLOW op cut 7.605490402s
+SLOW op meet 6.977994479s
+SLOW op cut 6.064003656s
+SLOW op meet 6.013757262s
+SLOW op cut 5.922221297s
+at 33 486s
+SLOW op meet 5.435288321s
+SLOW op cut 5.350020923s

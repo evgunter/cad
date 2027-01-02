@@ -1,0 +1,99 @@
+
+running 1 test
+at 2 0s
+at 6 0s
+SLOW op meet 9.425291091s
+SLOW op cut 8.56687904s
+SLOW op meet 9.397777582s
+SLOW op cut 7.872059394s
+REFUSED third meet after cut 6 general seams 0 bore false sin 0.783 k 1.17 1.04: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v5), edge: EdgeKey(8v5), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 6 general seams 0 bore false sin 0.783 k 1.17 1.04: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v5), edge: EdgeKey(8v5), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third meet after rcut 6 general seams 0 bore false sin 0.783 k 1.17 1.04: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(17v5), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after rcut 6 general seams 0 bore false sin 0.783 k 1.17 1.04: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(17v5), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 10 38s
+at 14 39s
+at 18 39s
+SLOW op meet 8.2719073s
+SLOW op cut 9.287364154s
+test pairs has been running for over 60 seconds
+SLOW op meet 11.156466046s
+SLOW op cut 8.868533671s
+REFUSED third meet after cut 18 general seams 1 bore false sin 0.783 k 1.00 1.24: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v5), edge: EdgeKey(11v3), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 18 general seams 1 bore false sin 0.783 k 1.00 1.24: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v5), edge: EdgeKey(11v3), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+SLOW op meet 9.401455232s
+SLOW op cut 9.330189145s
+at 22 98s
+at 26 98s
+SLOW op meet 7.819279252s
+SLOW op cut 8.988222569s
+SLOW op meet 8.352749567s
+SLOW op cut 9.021283015s
+SLOW op meet 11.210966715s
+SLOW op cut 10.214509839s
+SLOW op meet 10.341581261s
+SLOW op cut 8.518577054s
+at 30 175s
+SLOW op meet 9.690695243s
+SLOW op cut 9.254370688s
+SLOW op meet 10.976990152s
+SLOW op cut 10.299441321s
+SLOW op meet 9.952887355s
+SLOW op cut 9.583933503s
+SLOW op meet 6.308416003s
+SLOW op cut 8.054490906s
+at 34 252s
+SLOW op meet 6.957163218s
+SLOW op cut 8.113356953s
+SLOW op meet 10.278515295s
+SLOW op cut 9.365666481s
+SLOW op meet 9.941495762s
+SLOW op cut 11.394785528s
+SLOW op meet 8.364637682s
+SLOW op cut 8.014351761s
+at 38 327s
+WRONG meet 38 general seams 1 bore true sin 1.000 k 1.00 2.59: got 36.60693154240506 want 36.6058713070722 d 1.0602353328579284e-3 pad 9.907846593530206e-6 own 4.578875782492779e-5
+WRONG union 38 general seams 1 bore true sin 1.000 k 1.00 2.59: got 1122.8698283415313 want 1122.870888472968 d 1.0601314368159365e-3 pad 7.969471113527157e-5 own 4.578875782492779e-5
+WRONG cut 38 general seams 1 bore true sin 1.000 k 1.00 2.59: got 1067.0077194652804 want 1067.0087795967174 d 1.0601314370433101e-3 pad 7.969471113527157e-5 own 4.578875782492779e-5
+WRONG rcut 38 general seams 1 bore true sin 1.000 k 1.00 2.59: got 19.255177333845662 want 19.256237569178502 d 1.0602353328401648e-3 pad 9.907846592642027e-6 own 4.578875782492779e-5
+at 42 328s
+SLOW op meet 8.096843132s
+SLOW op cut 7.810888019s
+SLOW op meet 12.47987112s
+SLOW op cut 12.289068419s
+SLOW op meet 8.287721658s
+REFUSED third meet after cut 42 drawn seams 3 bore false sin 0.949 k 1.00 1.00: EdgeInFace { edge: EdgeKey(37v1), face: FaceKey(8v3), gap: CarrierUnread }: edge 37v1 of the result lies in face 8v3, whose material parts it into two edges, and the parting is not built where the edge's carrier is not read on or off the face's surface along its length. There
+SLOW op cut 10.106689597s
+SLOW op meet 8.011524714s
+REFUSED third meet after rcut 42 drawn seams 3 bore false sin 0.949 k 1.00 1.00: EdgeInFace { edge: EdgeKey(27v1), face: FaceKey(4v5), gap: CarrierUnread }: edge 27v1 of the result lies in face 4v5, whose material parts it into two edges, and the parting is not built where the edge's carrier is not read on or off the face's surface along its length. There
+SLOW op cut 10.06281426s
+REFUSED third cut after rcut 42 drawn seams 3 bore false sin 0.949 k 1.00 1.00: EdgeInFace { edge: EdgeKey(28v1), face: FaceKey(3v1), gap: CarrierUnread }: edge 28v1 of the result lies in face 3v1, whose material parts it into two edges, and the parting is not built where the edge's carrier is not read on or off the face's surface along its length. There
+      8 drawn bore ok
+      3 drawn cut gives 2 solids
+      3 drawn meet gives 1 solids
+     12 drawn ok
+      3 drawn rcut gives 2 solids
+     24 drawn split ok
+     11 drawn third cut ok
+      1 drawn third cut refused EdgeInFace { edge: EdgeKey(28v1), face: FaceKey(3v1), gap: CarrierUnread }: edge 28v1 of t
+     10 drawn third meet ok
+      1 drawn third meet refused EdgeInFace { edge: EdgeKey(27v1), face: FaceKey(4v5), gap: CarrierUnread }: edge 27v1 of t
+      1 drawn third meet refused EdgeInFace { edge: EdgeKey(37v1), face: FaceKey(8v3), gap: CarrierUnread }: edge 37v1 of t
+      3 drawn union gives 1 solids
+      4 general bore WRONG
+      8 general bore ok
+      1 general cut gives 1 solids
+      2 general cut gives 2 solids
+      3 general meet gives 1 solids
+     12 general ok
+      2 general rcut gives 2 solids
+      1 general rcut gives 4 solids
+     24 general split ok
+      9 general third cut ok
+      3 general third cut refused SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPie
+      9 general third meet ok
+      3 general third meet refused SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPie
+      3 general union gives 1 solids
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 407.08s
+

@@ -1,0 +1,8 @@
+
+running 1 test
+6 op 0 f64 ok true: MappedSource, sample 1.0340173810883565e-10
+6 op 1 f64 ok true: MappedSource, sample 1.0340173810883565e-10
+test walls_as_wide_as_each_other_cross_at_two_nodes::rg_interval_random has been running for over 60 seconds
+12 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Sectors, Moot 1.1568512140190271e-10
+13 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Sectors, Moot 1.3505306409915024e-10
+26 op 0 f64 ok true: SurfaceResidual { su 1.0982449571700614e-10

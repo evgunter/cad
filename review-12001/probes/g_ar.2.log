@@ -1,0 +1,76 @@
+
+running 1 test
+at 2 0s
+SLOW op meet 9.865828683s
+SLOW op cut 9.447928888s
+SLOW op meet 11.678846898s
+SLOW op cut 9.248733112s
+SLOW op meet 9.218415487s
+test pairs has been running for over 60 seconds
+SLOW op cut 10.271318763s
+SLOW op meet 10.55308196s
+SLOW op cut 10.825770066s
+at 6 84s
+SLOW op meet 7.302702997s
+SLOW op cut 7.410912446s
+SLOW op meet 11.185159279s
+SLOW op cut 12.680497786s
+SLOW op meet 10.135875676s
+SLOW op cut 8.410135864s
+SLOW op meet 11.722828137s
+SLOW op cut 9.15889851s
+at 10 165s
+at 14 165s
+at 18 165s
+SLOW op meet 9.371092548s
+SLOW op cut 9.265634064s
+SLOW op meet 12.405575127s
+SLOW op cut 10.320303657s
+SLOW op meet 9.139789324s
+SLOW op cut 10.054337263s
+SLOW op meet 11.029363308s
+SLOW op cut 8.463248128s
+at 22 247s
+at 26 248s
+SLOW op meet 10.384224541s
+SLOW op cut 10.204543569s
+SLOW op meet 8.704461201s
+SLOW op cut 8.65759862s
+SLOW op meet 8.067857627s
+SLOW op cut 7.915348081s
+SLOW op meet 9.840166172s
+SLOW op cut 9.87243432s
+at 30 323s
+SLOW op meet 8.833797868s
+SLOW op cut 7.566138088s
+SLOW op meet 7.663141895s
+SLOW op cut 7.962483362s
+SLOW op meet 9.172960829s
+SLOW op cut 8.36711035s
+SLOW op meet 7.323755091s
+SLOW op cut 6.585332813s
+at 34 389s
+SLOW op meet 7.650557832s
+SLOW op cut 7.42779443s
+SLOW op meet 8.259934038s
+SLOW op cut 7.314970974s
+SLOW op meet 6.813527676s
+SLOW op cut 7.176197254s
+SLOW op meet 10.95037924s
+SLOW op cut 7.910192865s
+at 38 455s
+at 42 455s
+     20 round bore ok
+      6 round cut gives 2 solids
+      6 round meet gives 1 solids
+     24 round ok
+      5 round rcut gives 2 solids
+      1 round rcut gives 3 solids
+     48 round split ok
+     24 round third cut ok
+     24 round third meet ok
+      6 round union gives 1 solids
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 455.83s
+

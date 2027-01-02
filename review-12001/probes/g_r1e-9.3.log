@@ -1,0 +1,88 @@
+
+running 1 test
+at 3 0s
+at 7 0s
+at 11 0s
+at 15 1s
+at 19 1s
+at 23 1s
+at 27 1s
+at 31 1s
+at 35 1s
+at 39 2s
+at 43 2s
+at 47 2s
+at 51 2s
+at 55 2s
+REFUSED meet 55 round seams 0 bore true sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(4.278862417497533e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 4.278862417497533e-9 lies inside the ambiguity band (1e-9, 1e-8)
+REFUSED union 55 round seams 0 bore true sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(4.278862417497533e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 4.278862417497533e-9 lies inside the ambiguity band (1e-9, 1e-8)
+REFUSED cut 55 round seams 0 bore true sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(4.278862417497533e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 4.278862417497533e-9 lies inside the ambiguity band (1e-9, 1e-8)
+REFUSED rcut 55 round seams 0 bore true sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(4.278862417497533e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 4.278862417497533e-9 lies inside the ambiguity band (1e-9, 1e-8)
+at 59 2s
+at 63 3s
+at 67 3s
+at 71 3s
+at 75 3s
+at 79 3s
+at 83 4s
+at 87 4s
+at 91 4s
+at 95 4s
+at 99 4s
+at 103 4s
+at 107 5s
+at 111 5s
+at 115 5s
+at 119 5s
+at 123 5s
+at 127 6s
+at 131 6s
+at 135 6s
+at 139 6s
+at 143 6s
+at 147 6s
+at 151 7s
+at 155 7s
+at 159 7s
+at 163 7s
+at 167 7s
+at 171 7s
+at 175 8s
+at 179 8s
+at 183 8s
+at 187 8s
+at 191 8s
+at 195 8s
+at 199 8s
+at 203 9s
+at 207 9s
+at 211 9s
+at 215 9s
+at 219 9s
+at 223 10s
+at 227 10s
+at 231 10s
+at 235 10s
+at 239 10s
+at 243 10s
+at 247 11s
+at 251 11s
+at 255 11s
+at 259 11s
+at 263 12s
+at 267 12s
+at 271 12s
+at 275 12s
+at 279 12s
+at 283 13s
+at 287 13s
+at 291 13s
+at 295 13s
+at 299 14s
+     88 round bore ok
+      4 round bore refused Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDi
+    208 round ok
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.77s
+

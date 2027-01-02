@@ -1,0 +1,65 @@
+
+running 1 test
+at 0 0s
+at 4 0s
+at 8 0s
+at 12 1s
+at 16 1s
+at 20 1s
+at 24 2s
+at 28 2s
+REFUSED meet 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 32 2s
+at 36 2s
+at 40 3s
+at 44 3s
+at 48 3s
+at 52 3s
+at 56 4s
+at 60 4s
+at 64 4s
+at 68 4s
+REFUSED meet 68 drawn seams 3 bore true sin 0.847 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 5.5142104942983005e-8, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [5.5142104942983005e-8, inf] cannot be classified against the ambiguity band (1e
+REFUSED union 68 drawn seams 3 bore true sin 0.847 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 5.5142104942983005e-8, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [5.5142104942983005e-8, inf] cannot be classified against the ambiguity band (1e
+REFUSED cut 68 drawn seams 3 bore true sin 0.847 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 5.5142104942983005e-8, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [5.5142104942983005e-8, inf] cannot be classified against the ambiguity band (1e
+REFUSED rcut 68 drawn seams 3 bore true sin 0.847 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 5.5142104942949064e-8, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [5.5142104942949064e-8, inf] cannot be classified against the ambiguity band (1e
+at 72 4s
+REFUSED meet 72 general seams 2 bore false sin 0.389 k 1.00 1.22: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 4.4164876522603255e-7, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [4.4164876522603255e-7, inf] cannot be classified against the ambiguity band (1e
+REFUSED union 72 general seams 2 bore false sin 0.389 k 1.00 1.22: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 4.4164876522603255e-7, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [4.4164876522603255e-7, inf] cannot be classified against the ambiguity band (1e
+REFUSED cut 72 general seams 2 bore false sin 0.389 k 1.00 1.22: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 4.4164876522603255e-7, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [4.4164876522603255e-7, inf] cannot be classified against the ambiguity band (1e
+REFUSED rcut 72 general seams 2 bore false sin 0.389 k 1.00 1.22: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 4.4164876522603255e-7, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [4.4164876522603255e-7, inf] cannot be classified against the ambiguity band (1e
+at 76 4s
+at 80 5s
+at 84 5s
+at 88 5s
+at 92 5s
+at 96 5s
+at 100 6s
+at 104 6s
+at 108 6s
+at 112 6s
+at 116 7s
+at 120 7s
+at 124 7s
+at 128 7s
+at 132 7s
+at 136 7s
+at 140 8s
+at 144 8s
+at 148 8s
+at 152 8s
+at 156 8s
+     24 drawn bore ok
+      4 drawn bore refused Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDi
+     84 drawn ok
+     12 general bore ok
+     28 general ok
+      4 general refused Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDi
+      4 general refused JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies 
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.50s
+

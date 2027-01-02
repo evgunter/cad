@@ -1,0 +1,55 @@
+
+running 1 test
+at 0 0s
+at 4 0s
+at 8 1s
+at 12 1s
+at 16 1s
+at 20 1s
+at 24 2s
+at 28 2s
+REFUSED meet 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 28 general seams 3 bore false sin 0.389 k 1.00 3.45: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 32 2s
+at 36 2s
+at 40 3s
+at 44 3s
+at 48 3s
+at 52 3s
+at 56 4s
+at 60 4s
+at 64 4s
+at 68 4s
+at 72 5s
+at 76 5s
+at 80 5s
+at 84 5s
+at 88 6s
+at 92 6s
+at 96 6s
+at 100 6s
+at 104 6s
+at 108 7s
+at 112 7s
+at 116 7s
+at 120 7s
+at 124 7s
+at 128 8s
+at 132 8s
+at 136 8s
+at 140 8s
+at 144 8s
+at 148 9s
+at 152 9s
+at 156 9s
+     28 drawn bore ok
+     84 drawn ok
+     12 general bore ok
+     32 general ok
+      4 general refused JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies 
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.40s
+

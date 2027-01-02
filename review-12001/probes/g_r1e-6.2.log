@@ -1,0 +1,83 @@
+
+running 1 test
+at 2 0s
+at 6 0s
+at 10 0s
+at 14 1s
+at 18 1s
+at 22 1s
+at 26 1s
+at 30 1s
+at 34 2s
+at 38 2s
+at 42 2s
+at 46 2s
+at 50 2s
+at 54 3s
+at 58 3s
+at 62 3s
+at 66 3s
+at 70 3s
+at 74 3s
+at 78 4s
+at 82 4s
+at 86 4s
+at 90 4s
+at 94 4s
+at 98 4s
+at 102 5s
+at 106 5s
+at 110 5s
+at 114 5s
+at 118 5s
+at 122 5s
+at 126 6s
+at 130 6s
+at 134 6s
+at 138 6s
+at 142 6s
+at 146 6s
+at 150 7s
+at 154 7s
+at 158 7s
+at 162 7s
+at 166 8s
+at 170 8s
+at 174 8s
+at 178 8s
+at 182 8s
+at 186 9s
+at 190 9s
+at 194 9s
+at 198 9s
+at 202 9s
+at 206 10s
+at 210 10s
+at 214 10s
+at 218 10s
+at 222 10s
+at 226 10s
+at 230 10s
+at 234 11s
+at 238 11s
+at 242 11s
+at 246 11s
+at 250 11s
+at 254 11s
+at 258 12s
+at 262 12s
+at 266 12s
+at 270 12s
+at 274 12s
+at 278 12s
+at 282 12s
+at 286 13s
+at 290 13s
+at 294 13s
+at 298 13s
+     96 round bore ok
+    204 round ok
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.29s
+

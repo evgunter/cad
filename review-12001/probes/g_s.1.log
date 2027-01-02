@@ -1,0 +1,92 @@
+
+running 1 test
+at 1 0s
+at 5 0s
+WRONG meet 5 general seams 1 bore false sin 1.000 k 1.00 2.67: got 4.891855621074472 want 4.891893553856781 d 3.7932782309013646e-5 pad 1.2429807569140179e-6 own 3.6317220741821643e-6
+WRONG union 5 general seams 1 bore false sin 1.000 k 1.00 2.67: got 71.16798672870695 want 71.16794879592466 d 3.793278229125008e-5 pad 9.978988904091324e-6 own 3.6317220741821643e-6
+WRONG cut 5 general seams 1 bore false sin 1.000 k 1.00 2.67: got 1.7579786992882693 want 1.7579407665059623 d 3.7932782307015245e-5 pad 1.2429807569140179e-6 own 3.6317220741821643e-6
+WRONG rcut 5 general seams 1 bore false sin 1.000 k 1.00 2.67: got 64.5181524083442 want 64.51811447556192 d 3.793278229125008e-5 pad 9.97898891800612e-6 own 3.6317220741821643e-6
+at 9 0s
+at 13 0s
+at 17 1s
+at 21 1s
+WRONG meet 21 general seams 1 bore true sin 1.000 k 1.00 1.05: got 6.353004131316685 want 6.354091424892532 d 1.087293575847248e-3 pad 3.262457711835273e-6 own 5.218407668370874e-5
+WRONG union 21 general seams 1 bore true sin 1.000 k 1.00 1.05: got 1078.3856899335046 want 1078.3846005429966 d 1.089390508013821e-3 pad 9.584679443600902e-5 own 5.218407668370874e-5
+WRONG cut 21 general seams 1 bore true sin 1.000 k 1.00 1.05: got 1059.650573428491 want 1059.6494812353003 d 1.0921931907432736e-3 pad 2.1203423853618142e-4 own 5.218407668370874e-5
+WRONG rcut 21 general seams 1 bore true sin 1.000 k 1.00 1.05: got 12.38211528179282 want 12.38102788280383 d 1.0873989889912394e-3 pad 1.1862191425645228e-5 own 5.218407668370874e-5
+at 25 1s
+at 29 1s
+at 33 1s
+at 37 1s
+at 41 2s
+at 45 2s
+at 49 2s
+at 53 2s
+at 57 2s
+at 61 3s
+at 65 3s
+at 69 3s
+at 73 3s
+at 77 3s
+at 81 3s
+at 85 4s
+at 89 4s
+at 93 4s
+at 97 4s
+at 101 4s
+at 105 4s
+at 109 5s
+WRONG meet 109 drawn seams 3 bore false sin 0.100 k 1.00 1.00: got 1.8540899021579884 want 1.8540962498569131 d 6.347698924713541e-6 pad 5.976722820359254e-11 own 9.185982143833371e-7
+WRONG union 109 drawn seams 3 bore false sin 0.100 k 1.00 1.00: got 7.282615727775092 want 7.282609380076166 d 6.347698925601719e-6 pad 5.977292734845227e-11 own 9.185982143833371e-7
+WRONG cut 109 drawn seams 3 bore false sin 0.100 k 1.00 1.00: got 2.129086685588632 want 2.1290803378897074 d 6.347698924713541e-6 pad 5.977292734845227e-11 own 9.185982143833371e-7
+WRONG rcut 109 drawn seams 3 bore false sin 0.100 k 1.00 1.00: got 3.299439140028472 want 3.2994327923295463 d 6.347698925601719e-6 pad 5.976448965346512e-11 own 9.185982143833371e-7
+at 113 5s
+WRONG meet 113 drawn seams 0 bore false sin 1.000 k 1.00 1.00: got 0.40019640352579583 want 0.4001973673664736 d 9.638406777701114e-7 pad 0e0 own 4.001973673664736e-8
+WRONG union 113 drawn seams 0 bore false sin 1.000 k 1.00 1.00: got 8.46367500996381 want 8.463674046123131 d 9.63840678380734e-7 pad 0e0 own 4.001973673664736e-8
+WRONG cut 113 drawn seams 0 bore false sin 1.000 k 1.00 1.00: got 2.204214007635882 want 2.2042130437952037 d 9.63840678380734e-7 pad 0e0 own 4.001973673664736e-8
+WRONG rcut 113 drawn seams 0 bore false sin 1.000 k 1.00 1.00: got 5.85926459880213 want 5.8592636349614535 d 9.638406766043772e-7 pad 0e0 own 4.001973673664736e-8
+at 117 5s
+REFUSED meet 117 drawn seams 2 bore false sin 0.447 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 117 drawn seams 2 bore false sin 0.447 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 117 drawn seams 2 bore false sin 0.447 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 117 drawn seams 2 bore false sin 0.447 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 121 5s
+at 125 5s
+at 129 5s
+at 133 5s
+at 137 6s
+WRONG meet 137 drawn seams 0 bore false sin 0.193 k 1.00 1.00: got 1.2035076422889155 want 1.203510466624619 d 2.8243357035329097e-6 pad 0e0 own 2.96706685221082e-7
+WRONG union 137 drawn seams 0 bore false sin 0.193 k 1.00 1.00: got 7.5436920584267035 want 7.543689234091 d 2.824335703976999e-6 pad 0e0 own 2.96706685221082e-7
+WRONG cut 137 drawn seams 0 bore false sin 0.193 k 1.00 1.00: got 3.8521675076047246 want 3.8521646832690206 d 2.824335703976999e-6 pad 0e0 own 2.96706685221082e-7
+WRONG rcut 137 drawn seams 0 bore false sin 0.193 k 1.00 1.00: got 2.4880169085330626 want 2.48801408419736 d 2.8243357026447313e-6 pad 0e0 own 2.96706685221082e-7
+at 141 6s
+at 145 6s
+at 149 6s
+at 153 6s
+at 157 6s
+at 161 7s
+at 165 7s
+at 169 7s
+at 173 7s
+REFUSED meet 173 drawn seams 3 bore false sin 0.182 k 1.11 1.11: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 173 drawn seams 3 bore false sin 0.182 k 1.11 1.11: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 173 drawn seams 3 bore false sin 0.182 k 1.11 1.11: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 173 drawn seams 3 bore false sin 0.182 k 1.11 1.11: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 177 7s
+at 181 7s
+at 185 7s
+at 189 8s
+at 193 8s
+at 197 8s
+     12 drawn WRONG
+     16 drawn bore ok
+    100 drawn ok
+      8 drawn refused JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies 
+      4 general WRONG
+      4 general bore WRONG
+     12 general bore ok
+     44 general ok
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.92s
+

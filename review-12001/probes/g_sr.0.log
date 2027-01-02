@@ -1,0 +1,143 @@
+
+running 1 test
+at 0 0s
+at 4 0s
+WRONG meet 4 round seams 1 bore true sin 1.000 k 1.00 1.00: got 0.2977133142234075 want 0.2993398646618154 d 1.62655043840787e-3 pad 1.1552108343214351e-6 own 1.6847476089309608e-5
+WRONG union 4 round seams 1 bore true sin 1.000 k 1.00 1.00: got 461.2728492847127 want 461.2712227342744 d 1.6265504383454754e-3 pad 1.155210909449996e-6 own 1.6847476089309608e-5
+WRONG cut 4 round seams 1 bore true sin 1.000 k 1.00 1.00: got 440.29608655152174 want 440.29446000108345 d 1.626550438288632e-3 pad 1.1552108520144584e-6 own 1.6847476089309608e-5
+WRONG rcut 4 round seams 1 bore true sin 1.000 k 1.00 1.00: got 20.67904941896751 want 20.677422868529096 d 1.626550438412977e-3 pad 1.1552108848412088e-6 own 1.6847476089309608e-5
+at 8 0s
+at 12 1s
+at 16 1s
+at 20 1s
+at 24 1s
+at 28 1s
+WRONG meet 28 round seams 3 bore true sin 1.000 k 1.00 1.00: got 4.0341499794686575 want 4.013805475017437 d 2.0344504451220935e-2 pad 6.610096218828687e-6 own 4.736899784235918e-4
+WRONG union 28 round seams 3 bore true sin 1.000 k 1.00 1.00: got 714.9497152676886 want 714.9700592267756 d 2.0343959086972063e-2 pad 5.3172065721535336e-5 own 4.736899784235918e-4
+WRONG cut 28 round seams 3 bore true sin 1.000 k 1.00 1.00: got 702.2346041715804 want 702.2549481306672 d 2.0343959086858376e-2 pad 5.317206570879538e-5 own 4.736899784235918e-4
+WRONG rcut 28 round seams 3 bore true sin 1.000 k 1.00 1.00: got 8.680961116639713 want 8.701305621090931 d 2.034450445121827e-2 pad 6.610251391444185e-6 own 4.736899784235918e-4
+at 32 1s
+at 36 1s
+at 40 1s
+at 44 2s
+at 48 2s
+at 52 2s
+at 56 2s
+at 60 2s
+at 64 2s
+at 68 2s
+at 72 3s
+at 76 3s
+at 80 3s
+WRONG meet 80 round seams 3 bore false sin 1.000 k 1.00 1.00: got 0.43701264282891 want 0.437083303661073 d 7.066083216300534e-5 pad 1.3272815117491383e-6 own 6.4875768119865285e-6
+WRONG union 80 round seams 3 bore false sin 1.000 k 1.00 1.00: got 18.111327517052327 want 18.111257132252902 d 7.038479942522713e-5 pad 1.0745368518527698e-5 own 6.4875768119865285e-6
+WRONG cut 80 round seams 3 bore false sin 1.000 k 1.00 1.00: got 7.698616379288157 want 7.698545994488734 d 7.03847994225626e-5 pad 1.0745368501171214e-5 own 6.4875768119865285e-6
+WRONG rcut 80 round seams 3 bore false sin 1.000 k 1.00 1.00: got 9.975698218902517 want 9.975627834103095 d 7.038479942167442e-5 pad 1.0745368485285772e-5 own 6.4875768119865285e-6
+at 84 3s
+at 88 3s
+at 92 3s
+at 96 3s
+at 100 4s
+at 104 4s
+at 108 4s
+at 112 4s
+at 116 4s
+at 120 4s
+at 124 4s
+at 128 5s
+WRONG meet 128 round seams 0 bore true sin 1.000 k 1.00 1.00: got 5.669967401644563 want 5.665903227180293 d 4.064174464269321e-3 pad 4.660123615810956e-6 own 2.1429907515250124e-4
+WRONG union 128 round seams 0 bore true sin 1.000 k 1.00 1.00: got 577.106430682357 want 577.1104937487885 d 4.063066431513107e-3 pad 5.761109453968535e-5 own 2.1429907515250124e-4
+WRONG cut 128 round seams 0 bore true sin 1.000 k 1.00 1.00: got 558.4327489182558 want 558.4368119846873 d 4.063066431513107e-3 pad 5.761109448994736e-5 own 2.1429907515250124e-4
+WRONG rcut 128 round seams 0 bore true sin 1.000 k 1.00 1.00: got 13.003714362456577 want 13.007778536920846 d 4.064174464268433e-3 pad 4.660123647859393e-6 own 2.1429907515250124e-4
+at 132 5s
+at 136 5s
+at 140 5s
+WRONG meet 140 round seams 3 bore true sin 1.000 k 1.00 1.00: got 3.9029374964970205 want 3.9136263781503526 d 1.068888165333215e-2 pad 2.603463057767227e-6 own 3.423093865587268e-4
+WRONG union 140 round seams 3 bore true sin 1.000 k 1.00 1.00: got 440.9843292493287 want 440.9736360834301 d 1.0693165898601364e-2 pad 1.6942799616496512e-4 own 3.423093865587268e-4
+WRONG cut 140 round seams 3 bore true sin 1.000 k 1.00 1.00: got 423.3848812231349 want 423.3741880572364 d 1.0693165898544521e-2 pad 1.694279961060493e-4 own 3.423093865587268e-4
+WRONG rcut 140 round seams 3 bore true sin 1.000 k 1.00 1.00: got 13.6965105296967 want 13.685821648043364 d 1.0688881653337035e-2 pad 2.6034630938124676e-6 own 3.423093865587268e-4
+at 144 5s
+at 148 5s
+at 152 5s
+at 156 5s
+at 160 6s
+at 164 6s
+at 168 6s
+at 172 6s
+REFUSED meet 172 round seams 2 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 172 round seams 2 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 172 round seams 2 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 172 round seams 2 bore false sin 0.783 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 176 6s
+at 180 6s
+at 184 6s
+at 188 6s
+at 192 6s
+at 196 7s
+at 200 7s
+at 204 7s
+at 208 7s
+at 212 7s
+at 216 7s
+at 220 7s
+at 224 7s
+at 228 8s
+at 232 8s
+at 236 8s
+at 240 8s
+at 244 8s
+REFUSED meet 244 round seams 2 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 244 round seams 2 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 244 round seams 2 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 244 round seams 2 bore false sin 0.389 k 1.00 1.00: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 248 8s
+at 252 8s
+at 256 8s
+at 260 8s
+at 264 9s
+at 268 9s
+at 272 9s
+at 276 9s
+at 280 9s
+at 284 9s
+at 288 9s
+at 292 10s
+at 296 10s
+at 300 10s
+at 304 10s
+at 308 10s
+at 312 10s
+at 316 10s
+at 320 11s
+at 324 11s
+at 328 11s
+at 332 11s
+at 336 11s
+at 340 11s
+WRONG meet 340 round seams 3 bore true sin 1.000 k 1.00 1.00: got 4.191920243275944 want 4.212279628620394 d 2.03593853444497e-2 pad 4.932966175171435e-6 own 3.8750642794523564e-4
+WRONG union 340 round seams 3 bore true sin 1.000 k 1.00 1.00: got 958.8232793651811 want 958.8029121557016 d 2.036720947944559e-2 pad 3.2073083954387016e-4 own 3.8750642794523564e-4
+WRONG cut 340 round seams 3 bore true sin 1.000 k 1.00 1.00: got 943.8750910401131 want 943.8547238306334 d 2.0367209479786652e-2 pad 3.207308395253665e-4 own 3.8750642794523564e-4
+WRONG rcut 340 round seams 3 bore true sin 1.000 k 1.00 1.00: got 10.756268081792305 want 10.735908696447854 d 2.0359385344450587e-2 pad 4.932966190936602e-6 own 3.8750642794523564e-4
+at 344 11s
+at 348 11s
+at 352 11s
+at 356 12s
+at 360 12s
+at 364 12s
+at 368 12s
+at 372 12s
+at 376 12s
+at 380 12s
+at 384 12s
+at 388 13s
+at 392 13s
+at 396 13s
+      4 round WRONG
+     20 round bore WRONG
+    104 round bore ok
+    264 round ok
+      8 round refused JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies 
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.99s
+

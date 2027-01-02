@@ -1,0 +1,57 @@
+
+running 1 test
+at 3 0s
+REFUSED third meet after cut 3 general seams 3 bore false sin 0.783 k 1.03 1.03: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v1), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 3 general seams 3 bore false sin 0.783 k 1.03 1.03: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v1), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third meet after rcut 3 general seams 3 bore false sin 0.783 k 1.03 1.03: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v1), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after rcut 3 general seams 3 bore false sin 0.783 k 1.03 1.03: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v1), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 7 1s
+at 11 2s
+at 15 3s
+REFUSED third meet after cut 15 general seams 1 bore false sin 0.389 k 1.00 2.11: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v9), edge: EdgeKey(29v1), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 15 general seams 1 bore false sin 0.389 k 1.00 2.11: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v9), edge: EdgeKey(29v1), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 19 4s
+at 23 5s
+at 27 6s
+REFUSED third meet after cut 27 general seams 0 bore false sin 0.675 k 1.00 1.01: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v5), edge: EdgeKey(32v1), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 27 general seams 0 bore false sin 0.675 k 1.00 1.01: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v5), edge: EdgeKey(32v1), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 31 7s
+REFUSED third meet after cut 31 general seams 2 bore false sin 0.100 k 1.00 1.48: SolidsOverlap { operand: A, solids: [SolidKey(2v1), SolidKey(3v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v3), edge: EdgeKey(21v3), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 31 general seams 2 bore false sin 0.100 k 1.00 1.48: SolidsOverlap { operand: A, solids: [SolidKey(2v1), SolidKey(3v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(4v3), edge: EdgeKey(21v3), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 35 8s
+at 39 9s
+REFUSED third meet after union 39 general seams 0 bore false sin 0.783 k 1.00 1.04: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 3.368220888928058e-10, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [3.368220888928058e-10, inf] cannot be classified against the ambiguity band (1e
+REFUSED third cut after union 39 general seams 0 bore false sin 0.783 k 1.00 1.04: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 3.368220888928058e-10, hi: inf, tag: None, zero: ZeroWord(0), open: false, at_a_point: true: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: enclosure [3.368220888928058e-10, inf] cannot be classified against the ambiguity band (1e
+REFUSED third meet after cut 39 general seams 0 bore false sin 0.783 k 1.00 1.04: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v7), edge: EdgeKey(31v1), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 39 general seams 0 bore false sin 0.783 k 1.00 1.04: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v7), edge: EdgeKey(31v1), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 43 10s
+      8 drawn bore ok
+      2 drawn cut gives 2 solids
+      2 drawn meet gives 1 solids
+      8 drawn ok
+      2 drawn rcut gives 2 solids
+     16 drawn split ok
+      8 drawn third cut ok
+      8 drawn third meet ok
+      2 drawn union gives 1 solids
+      8 general bore ok
+      4 general cut gives 2 solids
+      1 general cut gives 3 solids
+      5 general meet gives 1 solids
+     20 general ok
+      1 general rcut gives 1 solids
+      4 general rcut gives 2 solids
+     40 general split ok
+     13 general third cut ok
+      1 general third cut refused Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDi
+      5 general third cut refused SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPie
+      1 general third cut refused SolidsOverlap { operand: A, solids: [SolidKey(2v1), SolidKey(3v1)], unread: Some(CurvedPie
+     13 general third meet ok
+      1 general third meet refused Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDi
+      5 general third meet refused SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPie
+      1 general third meet refused SolidsOverlap { operand: A, solids: [SolidKey(2v1), SolidKey(3v1)], unread: Some(CurvedPie
+      5 general union gives 1 solids
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.95s
+

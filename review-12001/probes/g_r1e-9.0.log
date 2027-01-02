@@ -1,0 +1,88 @@
+
+running 1 test
+at 0 0s
+at 4 0s
+at 8 0s
+at 12 1s
+at 16 1s
+at 20 1s
+at 24 1s
+at 28 1s
+at 32 1s
+at 36 2s
+at 40 2s
+at 44 2s
+at 48 3s
+at 52 3s
+at 56 3s
+at 60 3s
+at 64 3s
+at 68 3s
+at 72 4s
+at 76 4s
+at 80 4s
+at 84 4s
+at 88 4s
+at 92 4s
+at 96 5s
+at 100 5s
+at 104 5s
+at 108 5s
+at 112 5s
+at 116 5s
+at 120 6s
+at 124 6s
+at 128 6s
+at 132 6s
+at 136 6s
+at 140 6s
+at 144 7s
+at 148 7s
+at 152 7s
+at 156 7s
+at 160 7s
+at 164 7s
+at 168 8s
+at 172 8s
+at 176 8s
+at 180 8s
+at 184 8s
+REFUSED meet 184 round seams 2 bore false sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.702379037847853e-9 lies inside the ambiguity band (1e-9, 1e-8)
+REFUSED union 184 round seams 2 bore false sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.702379037847853e-9 lies inside the ambiguity band (1e-9, 1e-8)
+REFUSED cut 184 round seams 2 bore false sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.702379037847853e-9 lies inside the ambiguity band (1e-9, 1e-8)
+REFUSED rcut 184 round seams 2 bore false sin 0.389 k 1.00 1.00: Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate:: whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided: margin 1.702379037847853e-9 lies inside the ambiguity band (1e-9, 1e-8)
+at 188 8s
+at 192 9s
+at 196 9s
+at 200 9s
+at 204 9s
+at 208 9s
+at 212 10s
+at 216 10s
+at 220 10s
+at 224 10s
+at 228 10s
+at 232 11s
+at 236 11s
+at 240 11s
+at 244 11s
+at 248 12s
+at 252 12s
+at 256 12s
+at 260 12s
+at 264 12s
+at 268 13s
+at 272 13s
+at 276 13s
+at 280 13s
+at 284 13s
+at 288 14s
+at 292 14s
+at 296 14s
+     96 round bore ok
+    200 round ok
+      4 round refused Escalated(AskedReading { decision: PierceCurvature, diag: Indeterminate { margin: MarginDi
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.09s
+

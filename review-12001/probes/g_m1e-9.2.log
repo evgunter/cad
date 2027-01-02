@@ -1,0 +1,50 @@
+
+running 1 test
+at 2 0s
+at 6 0s
+at 10 1s
+at 14 1s
+at 18 1s
+at 22 1s
+at 26 1s
+at 30 2s
+at 34 2s
+at 38 2s
+at 42 2s
+at 46 3s
+at 50 3s
+at 54 3s
+at 58 3s
+at 62 4s
+at 66 4s
+at 70 4s
+at 74 4s
+at 78 5s
+at 82 5s
+at 86 5s
+at 90 5s
+at 94 5s
+at 98 6s
+at 102 6s
+at 106 6s
+at 110 6s
+at 114 6s
+at 118 7s
+at 122 7s
+at 126 7s
+at 130 7s
+at 134 7s
+at 138 8s
+at 142 8s
+at 146 8s
+at 150 8s
+at 154 9s
+at 158 9s
+     36 drawn bore ok
+     52 drawn ok
+     16 general bore ok
+     56 general ok
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.23s
+

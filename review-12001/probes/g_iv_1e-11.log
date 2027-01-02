@@ -1,0 +1,72 @@
+
+running 1 test
+0 op 0 f64 ok true: MappedSource, sample 1.0363091494675462e-11
+0 op 1 f64 ok true: MappedSource, sample 1.0363091494675462e-11
+1 op 0 f64 ok true: MappedSource, sample 1.0787820839713682e-11
+1 op 1 f64 ok true: MappedSource, sample 1.0787820839713682e-11
+2 op 0 f64 ok true: MappedSource, sample 1.0025519672970704e-11
+2 op 1 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.1722186879191197e-11
+5 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Sectors, Moot 1.616828213462707e-11
+6 op 0 f64 ok true: EndpointEnd, sample: 2.260811095777429e-11
+6 op 1 f64 ok true: EndpointEnd, sample: 2.260811095777429e-11
+7 op 0 f64 ok true: MappedSource, sample 1.0290638251967461e-11
+7 op 1 f64 ok true: MappedSource, sample 1.0290638251967461e-11
+8 op 0 f64 ok true: Escalated(AskedReading { decision: SeamJet, diag: Indetermin 2.767582228618946e-11
+10 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.828478854065363e-11
+10 op 1 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.828478854065363e-11
+12 op 0 f64 ok true: SurfaceResidual { su 1.354857013831613e-11
+12 op 1 f64 ok true: SurfaceResidual { su 1.354857013831613e-11
+13 op 0 f64 ok true: EndpointEnd, sample: 1.1529838647827785e-11
+13 op 1 f64 ok true: EndpointEnd, sample: 1.1529838647827785e-11
+14 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Sectors, Moot 1.2555906475985109e-11
+14 op 1 f64 ok true: SurfaceResidual { su 1.0446837835026181e-11
+15 op 0 f64 ok true: EndpointEnd, sample: 1.1110265007292898e-11
+15 op 1 f64 ok true: EndpointEnd, sample: 1.1110265007292898e-11
+17 op 0 f64 ok true: MappedSource, sample 1.0582379493050374e-11
+17 op 1 f64 ok true: EndpointEnd, sample: 1.1095657320118855e-11
+18 op 0 f64 ok true: SurfaceResidual { su 1.1336748592022215e-11
+18 op 1 f64 ok true: SurfaceResidual { su 1.1336748592022215e-11
+19 op 0 f64 ok true: MappedSource, sample 1.0133942471310124e-11
+19 op 1 f64 ok true: MappedSource, sample 1.0133942471310124e-11
+20 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.814157564476113e-11
+20 op 1 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.814157564476113e-11
+21 op 0 f64 ok true: SurfaceResidual { su 1.0149301708621839e-11
+21 op 1 f64 ok true: SurfaceResidual { su 1.0149301708621839e-11
+22 op 0 f64 ok true: MappedSource, sample 1.001428461932114e-11
+22 op 1 f64 ok true: MappedSource, sample 1.001428461932114e-11
+23 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.4237720321559702e-11
+23 op 1 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.4237720321559702e-11
+test walls_as_wide_as_each_other_cross_at_two_nodes::rg_interval_random has been running for over 60 seconds
+24 op 0 f64 ok true: SurfaceResidual { su 1.0472038386841643e-11
+24 op 1 f64 ok true: SurfaceResidual { su 1.0080743033000538e-11
+25 op 0 f64 ok true: MappedSource, sample 1.0135526227951867e-11
+25 op 1 f64 ok true: MappedSource, sample 1.0135526227951867e-11
+26 op 0 f64 ok true: EndpointEnd, sample: 1.659354568202784e-11
+26 op 1 f64 ok true: EndpointEnd, sample: 1.659354568202784e-11
+27 op 0 f64 ok true: SurfaceResidual { su 1.0494202193634877e-11
+27 op 1 f64 ok true: SurfaceResidual { su 1.0494202193634877e-11
+28 op 0 f64 ok true: MappedSource, sample 1.0146259922876683e-11
+28 op 1 f64 ok true: MappedSource, sample 1.0475271619228839e-11
+29 op 0 f64 ok true: MappedSource, sample 1.3164931407855792e-11
+29 op 1 f64 ok true: MappedSource, sample 1.3164931407855792e-11
+31 op 0 f64 ok true: SurfaceResidual { su 1.0398242599993628e-11
+31 op 1 f64 ok true: SurfaceResidual { su 1.0398242599993628e-11
+32 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.357487267808504e-11
+32 op 1 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.357487267808504e-11
+33 op 0 f64 ok true: MappedSource, sample 1.0753580147090399e-11
+33 op 1 f64 ok true: MappedSource, sample 1.0753580147090399e-11
+34 op 0 f64 ok true: EndpointEnd, sample: 1.041531847436062e-11
+34 op 1 f64 ok true: EndpointEnd, sample: 1.041531847436062e-11
+35 op 0 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.0271748190994858e-11
+35 op 1 f64 ok true: Escalated(AskedReading { decision: Coincidence(Section, Moot 1.0271748190994858e-11
+36 op 0 f64 ok true: SurfaceResidual { su 1.1902171772334863e-11
+36 op 1 f64 ok true: SurfaceResidual { su 1.1902171772334863e-11
+37 op 0 f64 ok true: EndpointEnd, sample: 1.4482396027521422e-11
+37 op 1 f64 ok true: EndpointEnd, sample: 1.4482396027521422e-11
+39 op 0 f64 ok true: Escalated(AskedReading { decision: SeamWedge, diag: Indeterm 1.0174199332834456e-11
+39 op 1 f64 ok true: SurfaceResidual { su 1.1094810895120325e-11
+TALLY ok 6 refused {"EndpointEnd, sample:": 13, "Escalated(AskedReading { decision: Coincidence(Section, Moot": 11, "Escalated(AskedReading { decision: Coincidence(Sectors, Moot": 2, "Escalated(AskedReading { decision: SeamJet, diag: Indetermin": 1, "Escalated(AskedReading { decision: SeamWedge, diag: Indeterm": 1, "MappedSource, sample": 20, "SurfaceResidual { su": 16}
+test walls_as_wide_as_each_other_cross_at_two_nodes::rg_interval_random ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6094 filtered out; finished in 104.32s
+

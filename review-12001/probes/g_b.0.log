@@ -1,0 +1,43 @@
+
+running 1 test
+at 0 0s
+at 4 0s
+REFUSED third meet after cut 4 general seams 3 bore false sin 0.100 k 1.00 1.01: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(8v3), edge: EdgeKey(6v5), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 4 general seams 3 bore false sin 0.100 k 1.00 1.01: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(8v3), edge: EdgeKey(6v5), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+at 8 1s
+at 12 2s
+at 16 2s
+at 20 4s
+at 24 5s
+at 28 6s
+at 32 7s
+at 36 8s
+at 40 10s
+REFUSED third meet after cut 40 general seams 3 bore false sin 0.675 k 1.00 1.44: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(9v3), edge: EdgeKey(9v3), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 40 general seams 3 bore false sin 0.675 k 1.00 1.44: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(9v3), edge: EdgeKey(9v3), band: Band { zero: 1e-9, escalate: 1e-8 }: whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+      8 drawn bore ok
+      6 drawn cut gives 2 solids
+      6 drawn meet gives 1 solids
+     24 drawn ok
+      6 drawn rcut gives 2 solids
+     48 drawn split ok
+     24 drawn third cut ok
+     24 drawn third meet ok
+      6 drawn union gives 1 solids
+      1 general cut gives 1 solids
+      2 general cut gives 2 solids
+      3 general meet gives 1 solids
+     12 general ok
+      1 general rcut gives 1 solids
+      2 general rcut gives 2 solids
+     24 general split ok
+     10 general third cut ok
+      2 general third cut refused SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPie
+      6 general third meet ok
+      4 general third meet ok empty
+      2 general third meet refused SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPie
+      3 general union gives 1 solids
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.12s
+

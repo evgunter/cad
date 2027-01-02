@@ -1,0 +1,121 @@
+diff --git a/crates/editor-core/tests/atrest_operation_rows_quiet.rs b/crates/editor-core/tests/atrest_operation_rows_quiet.rs
+index 4dd1f079f1b..e0823181494 100644
+--- a/crates/editor-core/tests/atrest_operation_rows_quiet.rs
++++ b/crates/editor-core/tests/atrest_operation_rows_quiet.rs
+@@ -1688,3 +1688,31 @@ fn a_split_by_a_repeated_tool_carries_its_claim() {
+     assert!(!claims.is_empty(), "the split's rows carry claims");
+     assert!(law("a repeated tool", &doc) >= claims.len());
+ }
++
++#[test]
++fn rg_crossing_axes_of_a_leaned_post() {
++    use std::f64::consts::PI;
++    for lean in [0.0, 0.6] {
++        let doc = ProfileDoc::empty_derived("rg-crossing", Tol::witness());
++        let (doc, p) = insert(doc, Node::Profile(ProfileProgram {
++            loops: vec![LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0).unwrap().into()],
++            ids: Vec::new(), on: None }));
++        let (doc, a) = insert(doc, Node::Extrude { profile: p.into(), distance: len(2.4), slide: [len(lean), len(0.0)] });
++        let (doc, b) = rod(doc, (0.0, 0.0), 0.5, 0.0, 3.4);
++        let turn = |axis: [f64; 3], angle: f64| editor_core::rotate_then_translate(axis, angle, [0.0; 3], crate::fixture::band()).unwrap();
++        let (doc, ac) = against(doc, a, a, &editor_core::test_support::shift([-lean / 2.0, 0.0, -1.2]));
++        let (doc, b) = against(doc, a, b, &turn([0.0, 1.0, 0.0], PI / 2.0).compose(editor_core::test_support::shift([0.0, 0.0, -1.7])).unwrap());
++        let (doc, union) = union_over(doc, &[ac, b]);
++        let ev = run(&doc);
++        println!("lean {lean}: {:?}", ev.stand(union));
++        let meet = row_at(&ev, union, DecisionSite::CrossingCylinders, Relation::AxesMeet);
++        for r in rows(&ev, union) { println!("  row {:?} {:?}", r.site, r.relation); }
++        let [wa, wb] = sites(&doc, &meet);
++        let (doc, asr) = measured_by(&doc, MeasurePrimitive::Distance { a: 0, b: 1 }, [crate::fixture::axis(wa), crate::fixture::axis(wb)], AssertionRelation::Equal, 0.0);
++        let ev = run(&doc);
++        println!("  assertion {:?}", ev.value(asr).map(|v| &v.payload));
++        let rep = checks(&doc, None);
++        let f = finding_over(&rep, FindingSubject::Node(union), &meet);
++        println!("  quiet {:?} refuses {} :: {f}", f.quiet, refuses_at_error(&rep, &f));
++    }
++}
+diff --git a/crates/geom-brep/Cargo.toml b/crates/geom-brep/Cargo.toml
+index 69ddfaef699..743cb03f2dd 100644
+--- a/crates/geom-brep/Cargo.toml
++++ b/crates/geom-brep/Cargo.toml
+@@ -80,3 +80,7 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "rg"
++path = "tests/review_g_section.rs"
+diff --git a/crates/step-import/Cargo.toml b/crates/step-import/Cargo.toml
+index ea78ca07ec8..c5c1d4cafcc 100644
+--- a/crates/step-import/Cargo.toml
++++ b/crates/step-import/Cargo.toml
+@@ -92,3 +92,7 @@ slotmap = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "rgstep"
++path = "tests/review_g_step.rs"
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 5a9cd73270b..df9987e8f29 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,11 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "rgb"
++path = "tests/review_g_bodies.rs"
++
++[[test]]
++name = "rgr"
++path = "tests/review_g_round.rs"
+diff --git a/crates/sweep/tests/walls_as_wide_as_each_other_cross_at_two_nodes.rs b/crates/sweep/tests/walls_as_wide_as_each_other_cross_at_two_nodes.rs
+index f5b0e4f7ce0..bdad58ec571 100644
+--- a/crates/sweep/tests/walls_as_wide_as_each_other_cross_at_two_nodes.rs
++++ b/crates/sweep/tests/walls_as_wide_as_each_other_cross_at_two_nodes.rs
+@@ -201,3 +201,40 @@ fn posts_that_stand_on_one_circle_refuse() {
+         }
+     }
+ }
++
++#[test]
++fn rg_interval_widths() {
++    use geom_core::test_support::RawEnds;
++    let wall = |b: &topo::AtRestBody<Interval>, i: usize| b.faces().filter(|(f, _)| !matches!(b.face_surface(*f).unwrap(), geom::Surface::Plane { .. })).nth(i).map(|(f, _)| b.face_surface(f).unwrap().clone()).unwrap();
++    let w = |v: Vec3<Interval>| [v.x, v.y, v.z].map(|x| x.hi() - x.lo()).into_iter().fold(0.0, f64::max);
++    let band = geom_core::Band::linear(tol()).unwrap();
++    let say = |what: &str, s1: &geom::Surface<Interval>, s2: &geom::Surface<Interval>| {
++        for s in [s1, s2] { match s { geom::Surface::EllipticCylinder { frame, section } => println!("  wall origin {:e} axis {:e} u {:e} semi {:e} {:e}", w(frame.origin() - geom_core::Point3::origin()), w(frame.axis()), w(frame.u_ref()), section.semi_u().hi() - section.semi_u().lo(), section.semi_v().hi() - section.semi_v().lo()), geom::Surface::Cylinder { frame, .. } => println!("  round origin {:e} axis {:e}", w(frame.origin() - geom_core::Point3::origin()), w(frame.axis())), _ => {} } }
++        let region = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(geom_core::Point3::new(<Interval as geom_core::Real>::from_f64(0.0), <Interval as geom_core::Real>::from_f64(0.0), <Interval as geom_core::Real>::from_f64(0.0)), <Interval as geom_core::Real>::from_f64(8.0)));
++        match geom_brep::CylinderCylinderPose::decide(s1, s2, &region, band) { Some(Ok(p)) => { let n = p.node_planes().unwrap(); println!("{what}: origin {:e} normals {:e} {:e} up {:e}", w(n.planes[0].origin - geom_core::Point3::origin()), w(n.planes[0].normal), w(n.planes[1].normal), w(n.up)); } x => println!("{what}: {:?}", x.map(|r| r.map(|_| ()))) }
++    };
++    for [one, two] in LEANS { let (a, b) = (&posts::<Interval>(one, 0.7, -1.5)[0], &posts::<Interval>(two, 1.1, -1.5)[0]);
++        say(&format!("{one:?} {two:?}"), &wall(a, 0), &wall(b, 0));
++        for (op, name) in OPS.iter().enumerate() { println!("  {name}: {}", match combine(op, a, b) { Ok(_) => "built".into(), Err(e) => format!("{e:?} :: {e}").chars().take(900).collect::<String>() }); } }
++}
++
++#[test]
++fn rg_interval_random() {
++    let mut s: u64 = 77;
++    let mut next = || { s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (s >> 33) as f64 / (1u64 << 31) as f64 };
++    let n: usize = std::env::var("RG_N").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
++    let (mut ok, mut no) = (0, std::collections::BTreeMap::<String, usize>::new());
++    for i in 0..n {
++        let mut r = |a: f64, b: f64| a + (b - a) * next();
++        let (one, two) = ([r(-0.8, 0.8), r(-0.8, 0.8)], [r(-0.8, 0.8), r(-0.8, 0.8)]);
++        let (t1, t2) = (r(0.0, 3.0), r(0.0, 3.0));
++        if f64::hypot(one[0] - two[0], one[1] - two[1]) < 0.3 { continue; }
++        let (a, b) = (&posts::<Interval>(one, t1, -1.5)[0], &posts::<Interval>(two, t2, -1.5)[0]);
++        let (p, q) = (&posts::<f64>(one, t1, -1.5)[0], &posts::<f64>(two, t2, -1.5)[0]);
++        for op in [0, 1] {
++            let at = combine(op, p, q).is_ok();
++            match combine(op, a, b) { Ok(_) => ok += 1, Err(e) => { let d = format!("{e:?}"); let c = d.split("check: ").nth(1).map_or(d.chars().take(60).collect::<String>(), |x| x.chars().take(20).collect()); let hi = d.split("hi: ").nth(1).map_or("", |x| x.split(',').next().unwrap()); println!("{i} op {op} f64 ok {at}: {c} {hi}"); *no.entry(c).or_default() += 1; } }
++        }
++    }
++    println!("TALLY ok {ok} refused {no:?}");
++}

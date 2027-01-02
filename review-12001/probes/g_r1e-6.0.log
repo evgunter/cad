@@ -1,0 +1,88 @@
+
+running 1 test
+at 0 0s
+at 4 0s
+at 8 1s
+at 12 1s
+at 16 1s
+at 20 1s
+at 24 1s
+at 28 1s
+at 32 2s
+at 36 2s
+at 40 2s
+at 44 2s
+at 48 2s
+at 52 2s
+at 56 3s
+at 60 3s
+at 64 3s
+at 68 3s
+at 72 3s
+at 76 3s
+at 80 3s
+at 84 4s
+at 88 4s
+at 92 4s
+at 96 4s
+at 100 4s
+at 104 4s
+at 108 5s
+at 112 5s
+at 116 5s
+at 120 5s
+at 124 5s
+at 128 5s
+at 132 5s
+at 136 6s
+at 140 6s
+at 144 6s
+at 148 6s
+at 152 7s
+at 156 7s
+at 160 7s
+at 164 7s
+at 168 7s
+at 172 8s
+at 176 8s
+at 180 8s
+at 184 8s
+REFUSED meet 184 round seams 2 bore false sin 0.389 k 1.00 1.00: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "topo: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too shor
+REFUSED union 184 round seams 2 bore false sin 0.389 k 1.00 1.00: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "topo: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too shor
+REFUSED cut 184 round seams 2 bore false sin 0.389 k 1.00 1.00: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "topo: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too shor
+REFUSED rcut 184 round seams 2 bore false sin 0.389 k 1.00 1.00: CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.702379037847853e-9, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "topo: where an edge pierces a curved face, the Boolean cannot be sure which side of the face the material is on: a direction leaving the pierce point runs too close to tangent to the face, or along too shor
+at 188 8s
+at 192 8s
+at 196 8s
+at 200 8s
+at 204 9s
+at 208 9s
+at 212 9s
+at 216 9s
+at 220 9s
+at 224 9s
+at 228 10s
+at 232 10s
+at 236 10s
+at 240 10s
+at 244 10s
+at 248 10s
+at 252 11s
+at 256 11s
+at 260 11s
+at 264 11s
+at 268 11s
+at 272 11s
+at 276 11s
+at 280 12s
+at 284 12s
+at 288 12s
+at 292 12s
+at 296 13s
+     96 round bore ok
+    200 round ok
+      4 round refused CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.702379
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.70s
+

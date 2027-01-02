@@ -1,0 +1,51 @@
+
+running 1 test
+at 3 0s
+at 7 0s
+SLOW op meet 7.760189838s
+SLOW op cut 6.404913613s
+SLOW op meet 8.687426292s
+SLOW op cut 8.787659149s
+SLOW op meet 6.866365753s
+SLOW op cut 7.642240735s
+SLOW op meet 9.546919491s
+test pairs has been running for over 60 seconds
+SLOW op cut 7.084621169s
+at 11 65s
+SLOW op meet 6.014546248s
+SLOW op cut 5.552289854s
+SLOW op meet 5.898404334s
+SLOW op cut 5.865559194s
+SLOW op meet 5.349393364s
+SLOW op cut 5.175126011s
+SLOW op meet 5.67807812s
+SLOW op cut 5.601869098s
+at 15 112s
+at 19 112s
+SLOW op meet 6.07900171s
+SLOW op cut 5.826207666s
+SLOW op meet 7.652797986s
+SLOW op cut 8.034782315s
+SLOW op meet 6.236293514s
+SLOW op cut 7.433640481s
+SLOW op meet 6.735629163s
+SLOW op cut 7.756236821s
+at 23 170s
+at 27 170s
+SLOW op meet 6.092390618s
+SLOW op cut 6.813878012s
+SLOW op meet 7.721932578s
+SLOW op cut 8.130595293s
+REFUSED third meet after cut 27 general seams 2 bore false sin 1.000 k 1.00 1.01: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v5), edge: EdgeKey(14v3), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+REFUSED third cut after cut 27 general seams 2 bore false sin 1.000 k 1.00 1.01: SolidsOverlap { operand: A, solids: [SolidKey(1v1), SolidKey(2v1)], unread: Some(CurvedPierceUnsupported { operand: A, face: FaceKey(6v5), edge: EdgeKey(14v3), band: Band { zero: 1e-9, escalate: 1e-8 : whether two pieces of the first solid overlap where the other reaches them could not be read: an edge of the first operand touches or crosses a face of the other operand away from that face's edges, a
+SLOW op meet 6.931292763s
+SLOW op cut 7.48509254s
+at 31 215s
+at 35 216s
+SLOW op meet 6.370663576s
+SLOW op cut 6.24831501s
+SLOW op meet 7.901434981s
+SLOW op cut 5.998125688s
+SLOW op meet 7.714886492s
+SLOW op cut 8.312147859s
+SLOW op meet 7.308762641s

@@ -1,0 +1,23 @@
+
+running 1 test
+at 0 0s
+at 3 0s
+at 6 1s
+at 9 1s
+at 12 1s
+at 15 1s
+at 18 2s
+at 21 2s
+at 24 2s
+at 27 2s
+at 30 2s
+      8 drawn bore ok
+     24 drawn mesh ok
+     16 drawn ok
+     12 general bore ok
+     20 general mesh ok
+      8 general ok
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.59s
+

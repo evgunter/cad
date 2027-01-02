@@ -1,0 +1,75 @@
+
+running 1 test
+at 3 0s
+at 7 0s
+at 11 0s
+at 15 1s
+at 19 1s
+at 23 1s
+at 27 1s
+at 31 2s
+at 35 2s
+at 39 2s
+at 43 2s
+at 47 3s
+at 51 3s
+at 55 3s
+at 59 3s
+at 63 3s
+at 67 3s
+REFUSED meet 67 general seams 3 bore false sin 0.675 k 1.00 1.17: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 67 general seams 3 bore false sin 0.675 k 1.00 1.17: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 67 general seams 3 bore false sin 0.675 k 1.00 1.17: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 67 general seams 3 bore false sin 0.675 k 1.00 1.17: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 71 3s
+at 75 3s
+REFUSED meet 75 general seams 2 bore false sin 0.100 k 1.00 1.30: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED union 75 general seams 2 bore false sin 0.100 k 1.00 1.30: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED cut 75 general seams 2 bore false sin 0.100 k 1.00 1.30: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+REFUSED rcut 75 general seams 2 bore false sin 0.100 k 1.00 1.30: JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies could not be joined into one: a crossing at a node the section's value does not list
+at 79 3s
+at 83 4s
+at 87 4s
+at 91 4s
+at 95 4s
+at 99 4s
+at 103 5s
+at 107 5s
+at 111 5s
+at 115 5s
+at 119 5s
+at 123 5s
+at 127 5s
+at 131 6s
+at 135 6s
+at 139 6s
+at 143 6s
+at 147 6s
+at 151 6s
+at 155 7s
+at 159 7s
+at 163 7s
+at 167 7s
+at 171 7s
+at 175 7s
+WRONG meet 175 general seams 0 bore true sin 1.000 k 1.00 1.10: got 1.2295421591359408 want 1.2300846276304953 d 5.424684945545266e-4 pad 4.57608638791222e-6 own 8.806810701507323e-6
+WRONG union 175 general seams 0 bore true sin 1.000 k 1.00 1.10: got 262.55537297741654 want 262.55483029382293 d 5.426835936077623e-4 pad 1.662096888447688e-5 own 8.806810701507323e-6
+WRONG cut 175 general seams 0 bore true sin 1.000 k 1.00 1.10: got 251.12577773922712 want 251.12523471739058 d 5.430218365347628e-4 pad 3.620528824270035e-5 own 8.806810701507323e-6
+WRONG rcut 175 general seams 0 bore true sin 1.000 k 1.00 1.10: got 10.200053397495015 want 10.199510948801855 d 5.424486931602246e-4 pad 2.1104067955968198e-6 own 8.806810701507323e-6
+at 179 7s
+at 183 8s
+at 187 8s
+at 191 8s
+at 195 8s
+at 199 8s
+     48 drawn bore ok
+     75 drawn ok
+      1 drawn ok empty
+      4 general bore WRONG
+     24 general bore ok
+     40 general ok
+      8 general refused JoinDesync { what: "a crossing at a node the section's value does not list" }: two bodies 
+test pairs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.33s
+
