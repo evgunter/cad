@@ -277,3 +277,5 @@ PR 12425: R1 (t6) delivered 2027-01-02T04:31Z, APPROVE-WITH-FIXES 0/5/8, 99f0041
 PR 12425: R2 (m2) delivered 2027-01-02T04:46Z, APPROVE-WITH-FIXES 0/4/9, 2472a7c8ce. Coding byte 170: A = t6, B = m2.
 
 PR 12425: coded blind; no tally candidate (no MAJOR in either report).
+
+PR 11910: fix pass frozen at 849dd999e8; one reviewer (n9, opus) reads the fixes alone, from 2027-01-02T04:59Z.
