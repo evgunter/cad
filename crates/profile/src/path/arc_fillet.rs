@@ -1371,8 +1371,11 @@ fn resolve_naming<T: Decide + Bounds>(
                             reason = through_point_off(through, None, None);
                         }
                     }
+                    // A corner that no trim is what refuses draws none.
+                    if matches!(reason, CornerReason::AnchorOutsideTrimmedExtent { .. }) {
+                        overruns.push(overrun);
+                    }
                     build_entries.push((CornerRefusal { at: corner, reason }, radius_key));
-                    overruns.push(overrun);
                 }
                 CornerOutcome::Whole(e) => {
                     if whole_refused.is_none() {

@@ -5566,16 +5566,23 @@ impl Site {
     }
 
     /// **Whether the direction bound here and `shape`'s end say all of
-    /// it**: an `arc_onto`, or an `arc_to` in a mode that fixes its own
-    /// departure, which the tip checks against that direction.
+    /// it**: an `arc_onto`, or an arc leg from the pen in a mode that fixes
+    /// its own departure, which the tip checks against that direction: an
+    /// `arc_to`'s, or the one that a fillet rounds off.
     fn determines(&self, shape: &Step<f64>) -> bool {
+        let arc = match shape {
+            Step::ArcOnto(_) => return self.bound,
+            Step::ArcTo(arc) => *arc,
+            Step::FilletOne(fillet) => match fillet.from() {
+                FilletFrom::Arc(arc) => arc,
+                FilletFrom::Ahead => return false,
+            },
+            _ => return false,
+        };
         self.bound
             && matches!(
-                shape,
-                Step::ArcOnto(_)
-                    | Step::ArcTo(
-                        ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. }
-                    )
+                arc,
+                ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. }
             )
     }
 
@@ -7049,6 +7056,68 @@ mod tests {
             "placed with a new refusal:\n{}",
             refused.join("\n")
         );
+    }
+
+    /// **A fillet's sides are placed where the step builds, in every form**:
+    /// at an open end that heads somewhere, each side it can leave onto each
+    /// it can arrive on; and a row switched from one form to another is
+    /// placed again in the form it was switched to.
+    #[test]
+    fn every_form_of_a_fillet_is_placed_where_it_builds() {
+        use super::{ArcMode, FilletFrom, ReadAs, Rounding, Standing, TargetKind, ToForm};
+        use pncad::profile::ArcSweep;
+        let tol = Tol::witness();
+        let square = test_support::square_path();
+        let before = [&square[..3], &[Step::Tangent]].concat();
+        let state = super::tip_state_at(&before, before.len(), tol).expect("the tip is known");
+        let form = |step: &Step<f64>| match step {
+            Step::FilletOne(fillet) => (
+                matches!(fillet.from(), FilletFrom::Ahead),
+                core::mem::discriminant(&ToForm::from(&fillet.to())),
+            ),
+            other => panic!("{other:?}"),
+        };
+        let at = (Verb::FilletOne, Some(state), ReadAs::Loops);
+        let around: (&[Step<f64>], &[Step<f64>]) = (&before, &[]);
+        let picked = super::placed_step(at, None, around, None, Notation::CANONICAL, tol);
+        let Step::FilletOne(fillet) = picked else {
+            panic!("{picked:?}");
+        };
+        let forms = super::arc_specs_at(Verb::FilletOne, state)[0];
+        let arcs = (ArcMode::ALL.iter())
+            .filter(|&&mode| forms.admits_mode(mode))
+            .map(|&mode| FilletFrom::Arc(super::fresh_arc_in(mode, forms)));
+        let (mut refused, mut tried) = (Vec::new(), 0);
+        for from in core::iter::once(FilletFrom::Ahead).chain(arcs) {
+            for to in [
+                ToForm::Along,
+                ToForm::EndsAt(TargetKind::Point),
+                ToForm::Center(ArcSweep::Ccw, TargetKind::Point),
+                ToForm::Radius(ArcSide::Left),
+                ToForm::Via(TargetKind::Point),
+            ] {
+                let to = super::fresh_fillet_to(to);
+                let now = Rounding::between(from, fillet.radius(), ArcSide::Left, to);
+                let now = Step::FilletOne(now);
+                let was = super::Was::plain(&picked);
+                let now_at = (&now, ReadAs::Loops);
+                let Some(step) =
+                    super::replaced(was, now_at, around, None, Notation::CANONICAL, tol)
+                else {
+                    assert_eq!(form(&now), form(&picked));
+                    continue;
+                };
+                tried += 1;
+                assert_eq!(form(&step), form(&now));
+                let steps = [&before[..], &[step]].concat();
+                let standing = Standing::of(&steps, tol, 1.0e-4);
+                if standing != Standing::Clean {
+                    refused.push(format!("{step:?} ({standing:?})"));
+                }
+            }
+        }
+        assert!(tried > 30, "{tried}");
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
     }
 
     /// **An arc switched to a mode that fixes its own departure leaves

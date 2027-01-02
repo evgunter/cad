@@ -29,6 +29,19 @@ use profile::{
 };
 use test_utils::fuzz::Rng;
 
+/// Whether a trim past a written point is what refused the corner, which
+/// draws its circle.
+fn a_trim_refused(reason: &CornerReason) -> bool {
+    matches!(
+        reason,
+        CornerReason::AnchorOutsideTrimmedExtent { .. }
+            | CornerReason::ThroughPointOffRun {
+                trimmed: Some(_),
+                ..
+            }
+    )
+}
+
 fn pick<T: Copy>(rng: &mut Rng, xs: &[T]) -> T {
     xs[rng.below(xs.len())]
 }
@@ -357,10 +370,7 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
             })
             .flat_map(|(c, overruns)| overruns.iter().map(|o| (o.corner, 1e-7 * scale(c))))
             .collect();
-        for e in corners
-            .iter()
-            .filter(|e| matches!(e.reason, CornerReason::AnchorOutsideTrimmedExtent { .. }))
-        {
+        for e in corners.iter().filter(|e| a_trim_refused(&e.reason)) {
             circles.2 += 1;
             if !recorded.iter().any(|(at, band)| at.distance(e.at) < *band) {
                 out.push(format!(
@@ -395,7 +405,7 @@ fn check_overruns(
     let entries: Vec<Point2<f64>> = match refusal {
         Some(PathError::NoCornerOfPair { corners, .. }) => corners
             .iter()
-            .filter(|e| matches!(e.reason, CornerReason::AnchorOutsideTrimmedExtent { .. }))
+            .filter(|e| a_trim_refused(&e.reason))
             .map(|e| e.at)
             .collect(),
         _ => Vec::new(),
