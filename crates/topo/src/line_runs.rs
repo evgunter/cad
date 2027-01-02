@@ -386,8 +386,14 @@ pub(crate) fn pieces_in_face<T: geom_brep::ScalarLanes>(
     // Whether the face holds the curve at the middle of `run`; `None` where that
     // is not placed, or rests on something undecided.
     let holds = |middle: T| {
+        // The carriers' touch is what holds the point, and may have been read
+        // within the band only: one definitely off this carrier says nothing.
+        let station = crate::held::Held::settled(locus.eval(middle));
+        let surface = body.proven_face(face).surface().ok()?;
+        if station.is_off(surface, band) {
+            return None;
+        }
         let (at, undecided) = geom_core::k_stats::rests_undecided(|| {
-            let station = crate::held::Held::settled(locus.eval(middle));
             let at = crate::contain::placement_on_carrier(body, face, station, band);
             station_place(at.map(|(at, ..)| at))
         });
