@@ -938,3 +938,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: PR 12418 (a document claims release and least draft) goes to one full review on e06df24a1ca. Single, since the verdicts are the kernel's, reviewed with PRs 11414 and 11890, and this unit carries them to the document, Python and the viewer.
 
 - 2027-01-02: PR 11897 merged at 5a83828b1ba: a screw sweep defines the axis it turns about, so a thread is mated by it. `[operations]` says so, with the code. Not rerun after its last merge of main: Python and the viewer, which the closure run covers.
+
+- 2027-01-02: merging PR 11897 cancelled its gate, so the line above is wrong on one point: Python and the viewer are run by its lane on main at 022a13ff2f9, and not by a hosted run.
