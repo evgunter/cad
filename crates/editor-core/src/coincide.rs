@@ -935,6 +935,16 @@ pub enum Recourse {
         /// naming step first.
         to_named: bool,
     },
+    /// Make the two sizes name one row of a table, or assert the
+    /// coincidence where an assertion says it: the residual the replay read
+    /// is a constant times the difference of two rows' lengths, which are
+    /// equal numbers and two lengths. No edit is named, since a size that
+    /// names another row changes whatever else reads it, so which row it is
+    /// to be is the author's to say.
+    OneRow {
+        /// A size that names each of the two rows.
+        sizes: [crate::VarId; 2],
+    },
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
     /// row's residual to read ([`Unreplayed`] other than
@@ -1034,6 +1044,14 @@ impl Recourse {
             Self::OneConstruction => or_assert(crate::sentence!(
                 "Recourse: build them as one construction of the same variables",
                 why(", so the coincidence holds whatever their values")
+            )),
+            &Self::OneRow { sizes: [a, b] } => or_assert(crate::sentence!(
+                "Recourse: make ",
+                by.said_var(a),
+                " and ",
+                by.said_var(b),
+                " name one row of a table",
+                why(", so the two lengths are one and the coincidence holds whatever it is")
             )),
             &Self::OneVariable { from, to, to_named } => {
                 // A second slot reads an anonymous variable only once it

@@ -149,8 +149,7 @@ impl ThreadSize {
 }
 
 /// **What `Doc.thread` wrote**: the body with the thread in it, the
-/// placement of the tap or the die, and the two assertions on the
-/// diameter that it was cut in.
+/// placement of the tap or the die, and the thread's assertions.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Threaded {
@@ -160,9 +159,9 @@ pub(crate) struct Threaded {
     /// The placement, whose spin says where the thread starts.
     #[pyo3(get)]
     pub(crate) placed: NodeId,
-    /// The least that the diameter may be, and the most.
+    /// What is asserted of it (`pncad::thread::Threaded::checks`).
     #[pyo3(get)]
-    pub(crate) checks: (NodeId, NodeId),
+    pub(crate) checks: Vec<NodeId>,
 }
 
 #[pymethods]

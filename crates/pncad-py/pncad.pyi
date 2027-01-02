@@ -4390,9 +4390,15 @@ class Threaded:
         """The placement of the tap or the die. Its spin says where the
         thread starts about its axis."""
     @property
-    def checks(self) -> tuple[NodeId, NodeId]:
-        """The assertions on the diameter that the thread was cut in: the
-        least it may be, and the most."""
+    def checks(self) -> list[NodeId]:
+        """The assertions of the thread, in this order: the least that the
+        diameter of the rim may be, and the most; how far the two corners of
+        the thread's deepest flat stand from the rim's axis, where it meets
+        `end`; and for a shank how long the thread is.
+
+        Those after the first two read the cut body, so a die or a tap that
+        is moved off its place, or does not reach, fails one. How deep a tap
+        went is not checked."""
     def __repr__(self) -> str: ...
 
 class VarDecl:
@@ -5422,8 +5428,8 @@ class Doc:
     ) -> Threaded:
         """Cut a thread in `body`, as one action: all of it lands or none
         does. It writes the die for a shank, or with `hole=True` the tap
-        for a hole, its placement, the subtraction, and two assertions that
-        the diameter suits the size. The thread is right-handed.
+        for a hole, its placement, the subtraction, and the assertions in
+        `Threaded.checks`. The thread is right-handed.
 
         The thread starts at the flat face `end`, about the round edge
         `rim` of it (the shank's, or the hole's mouth), and runs `length`

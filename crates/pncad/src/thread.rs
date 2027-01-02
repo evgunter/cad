@@ -1,7 +1,7 @@
 //! **A thread in one call** (`crates/sweep/README.md` `[sweep.screw]`):
 //! the tap or the die that a size asks for, placed on the end of a shank
-//! or of a hole and subtracted, with two assertions that the diameter
-//! suits the size.
+//! or of a hole and subtracted, with assertions that the diameter suits the
+//! size and that the thread is there.
 //!
 //! [`thread`] writes ordinary nodes and nothing else. Every length in them
 //! is a formula over the size, the length and the fit, so an edit of any
@@ -18,8 +18,8 @@ use editor_core::{
     EntityKind, Formula, FreeVar, LoopProgram, Mate, MateSense, MeasurePrimitive, Node, Operand,
     Placed, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramStep,
     ProgramTarget, RecipeNodeId, Recorded, Recording, RegionRef, RoleSeg, ScrewExtent, ScrewStance,
-    Sensed, SketchAxis, StableName, StepId, SweepMotion, ThreadLength, UnitSym, VarDecl, VarName,
-    VarRef, band, band_rim,
+    Sense, Sensed, SketchAxis, StableName, StepId, SweepMotion, ThreadLength, UnitSym, VarDecl,
+    VarName, VarRef, band, band_rim,
 };
 use geom_core::Tol;
 
@@ -81,9 +81,11 @@ pub struct Threaded {
     /// The placement of the tap or the die, whose spin says where the
     /// thread starts about its axis.
     pub placed: RecipeNodeId,
-    /// The two assertions on the diameter of the rim, the least it may be
-    /// and the most.
-    pub checks: [RecipeNodeId; 2],
+    /// What is asserted of the thread, in this order: the least and the
+    /// most that the diameter of the rim may be; how deep the thread is at
+    /// the two corners of its deepest flat, where it meets the face that it
+    /// starts at; and for a shank how long it is.
+    pub checks: Vec<RecipeNodeId>,
 }
 
 /// The lengths that the thread's formulas are written over.
@@ -147,6 +149,19 @@ impl Lengths {
         }
         Ok(whole.unwrap_or_else(|| Formula::zero(Dimension::Length)))
     }
+}
+
+/// **A tap or a die, drawn**, with what the cut body is read by.
+struct Tool {
+    /// The body to subtract.
+    body: RecipeNodeId,
+    /// The point of its axis that meets the face that the thread starts at.
+    zero: Operand,
+    /// The edges that its deepest flat winds, in its own table.
+    deepest: [StableName; 2],
+    /// The flat face that it leaves where the thread ends, in its own
+    /// table. A tap leaves none where it goes through.
+    foot: Option<StableName>,
 }
 
 /// The action under way.
@@ -225,7 +240,7 @@ impl Cutting<'_> {
     /// **The die**: a ring as far out as a shank of the size wants, less
     /// the thread, which stands past both ends of it. Answers the die and
     /// its zero, the point of its axis that meets the shank's end.
-    fn die(&mut self) -> Result<(RecipeNodeId, Operand), EditError> {
+    fn die(&mut self) -> Result<Tool, EditError> {
         let wide = Sum {
             diameters: RING,
             ..NONE
@@ -254,7 +269,7 @@ impl Cutting<'_> {
             lengths: 1.0,
             ..pitches(PAST + 1.0)
         };
-        let (screw, _) = self.screw(crest, height)?;
+        let (screw, outline) = self.screw(crest, height)?;
         let below = Sum {
             lengths: -1.0,
             ..pitches(-0.5)
@@ -282,13 +297,26 @@ impl Cutting<'_> {
             of: of(band_rim(ring, rim)),
         });
         let zero = self.slid(centre(of(band(ring, top)), axis), -PAST)?;
-        Ok((die, zero))
+        let inside = self.action.doc().outputs(inside)[0];
+        let wound = |at| self.wound(screw, outline, at);
+        let deepest = [wound(3), wound(4)].map(|edge| from(die, inside, edge));
+        let foot = ProfileEdgeRef::Piece {
+            step: self.step(drawn, 1),
+            role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
+        };
+        Ok(Tool {
+            body: die,
+            zero,
+            deepest,
+            foot: Some(band(ring, foot)),
+        })
     }
 
     /// **The tap**: the thread itself, its first end past the face that
     /// the hole opens in. Answers it and its zero, the point of its axis
     /// that meets that face.
-    fn tap(&mut self) -> Result<(RecipeNodeId, Operand), EditError> {
+    fn tap(&mut self) -> Result<Tool, EditError> {
         let crest = Sum {
             diameters: 0.5,
             fits: 0.5,
@@ -314,7 +342,27 @@ impl Cutting<'_> {
         let first = Operand::select(Operand::output(tap, 0), vec![first]);
         let end = centre(first, Operand::output(tap, 1));
         let zero = self.slid(end, -PAST)?;
-        Ok((tap, zero))
+        Ok(Tool {
+            body: tap,
+            zero,
+            deepest: [1, 2].map(|at| self.wound(tap, outline, at)),
+            foot: None,
+        })
+    }
+
+    /// The edge that the corner which leg `at` of `outline` starts at winds,
+    /// in the table of `screw`.
+    fn wound(&self, screw: RecipeNodeId, outline: RecipeNodeId, at: usize) -> StableName {
+        let corner = ProfileVertexRef::Piece {
+            step: self.step(outline, at),
+            role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
+        };
+        StableName {
+            kind: EntityKind::Edge,
+            node: screw,
+            path: vec![RoleSeg::LateralEdge(corner)],
+        }
     }
 
     /// The pivot `of` moved `by` pitches along its own axis.
@@ -370,6 +418,19 @@ impl Cutting<'_> {
     }
 }
 
+/// `name` of the table that `read` holds, as the table of `node`, which cut
+/// with it, has it.
+fn from(node: RecipeNodeId, read: editor_core::VarId, name: StableName) -> StableName {
+    StableName {
+        kind: name.kind,
+        node,
+        path: vec![RoleSeg::From {
+            read,
+            of: name.into(),
+        }],
+    }
+}
+
 /// The y axis of a sketch's plane.
 fn upright() -> Pose2Def<Formula> {
     let origin = [Dimension::Length; 2].map(Formula::zero);
@@ -404,9 +465,15 @@ fn centre(face: Operand, axis: Operand) -> Operand {
 
 /// **Cuts a thread**, as one action: the tap or the die over `cut`'s size,
 /// its placement on the face that the thread starts at, the subtraction,
-/// and two assertions on the rim's diameter. A shank is at most the size's
-/// diameter and no slimmer than its thread; a hole is at least the
-/// thread's minor diameter, and no wider than the size's.
+/// and its assertions ([`Threaded::checks`]).
+///
+/// Two are on the rim's diameter. A shank is at most the size's diameter and
+/// no slimmer than its thread; a hole is at least the thread's minor
+/// diameter, and no wider than the size's.
+///
+/// The others read the cut body, and fail by name where the tool did not cut
+/// what was asked. **How deep a tap went is not among them**: no face of a
+/// body with a hole through it says where the tap stopped.
 ///
 /// The length and the fit are each read in several places, so each is a
 /// variable: one that is a variable's own read is read as it is, and any
@@ -433,17 +500,17 @@ pub fn thread(doc: &ProfileDoc, cut: &Thread, tol: Tol) -> Result<Threaded, Edit
             fit,
         },
     };
-    let (tool, zero) = match cut.of {
+    let tool = match cut.of {
         Threading::Shank => cutting.die()?,
         Threading::Hole => cutting.tap()?,
     };
     let of = |name: &StableName| Operand::select(cut.body.clone(), vec![name.clone()]);
     let start = centre(of(&cut.end), pose(PoseDef::Axis { of: of(&cut.rim) }));
     let placed = cutting.place(
-        tool,
+        tool.body,
         &cut.body,
         Placed {
-            mates: vec![same(zero, start)],
+            mates: vec![same(tool.zero, start)],
             values: vec![still()],
         },
     )?;
@@ -464,20 +531,76 @@ pub fn thread(doc: &ProfileDoc, cut: &Thread, tol: Tol) -> Result<Threaded, Edit
             ..major
         },
     };
-    let across = MeasurePrimitive::Diameter { of: of(&cut.rim) };
-    let across = cutting.action.measure(&[across])?.outputs[0];
-    let mut check = |relation, bound| {
-        let bound = cutting.formula(bound)?;
-        cutting.action.insert(Node::Assertion(Claim::Value {
-            value: Formula::var(across, Dimension::Length),
-            relation,
-            bound,
-        }))
+    // What the cut left, read off the finished body: the corners of the
+    // thread's deepest flat in the face that it starts at, from the axis of
+    // the rim, and where a die stopped.
+    let (sense, deepest) = match cut.of {
+        Threading::Shank => (
+            Sense::Leaves,
+            Sum {
+                diameters: 0.5,
+                pitches: -DEPTH,
+                fits: -0.5,
+                ..NONE
+            },
+        ),
+        Threading::Hole => (
+            Sense::Enters,
+            Sum {
+                diameters: 0.5,
+                fits: 0.5,
+                ..NONE
+            },
+        ),
     };
-    let checks = [
-        check(AssertionRelation::AtLeast, least)?,
-        check(AssertionRelation::AtMost, major)?,
-    ];
+    let tooled = cutting.action.doc().outputs(placed)[0];
+    let left = |name| Operand::select(body, vec![name]);
+    let corner = |edge| MeasurePrimitive::Distance {
+        a: left(StableName {
+            kind: EntityKind::Vertex,
+            node: body,
+            path: vec![RoleSeg::Crossing {
+                edge: from(body, tooled, edge).into(),
+                face: cut.end.clone().into(),
+                sense: sense.clone(),
+            }],
+        }),
+        b: pose(PoseDef::Axis { of: of(&cut.rim) }),
+    };
+    let across = MeasurePrimitive::Diameter { of: of(&cut.rim) };
+    let [one, two] = tool.deepest.map(corner);
+    let long = tool.foot.map(|foot| MeasurePrimitive::Distance {
+        a: left(from(body, tooled, foot)),
+        b: of(&cut.end),
+    });
+    let length = Sum {
+        lengths: 1.0,
+        ..NONE
+    };
+    let mut checks = Vec::new();
+    for (read, bounds) in [
+        (
+            Some(across),
+            vec![
+                (AssertionRelation::AtLeast, least),
+                (AssertionRelation::AtMost, major),
+            ],
+        ),
+        (Some(one), vec![(AssertionRelation::Equal, deepest)]),
+        (Some(two), vec![(AssertionRelation::Equal, deepest)]),
+        (long, vec![(AssertionRelation::Equal, length)]),
+    ] {
+        let Some(read) = read else { continue };
+        let read = cutting.action.measure(&[read])?.outputs[0];
+        for (relation, bound) in bounds {
+            let bound = cutting.formula(bound)?;
+            checks.push(cutting.action.insert(Node::Assertion(Claim::Value {
+                value: Formula::var(read, Dimension::Length),
+                relation,
+                bound,
+            }))?);
+        }
+    }
     Ok(Threaded {
         recorded: cutting.action.finish()?,
         body,

@@ -9833,6 +9833,13 @@ mod a_thread_is_cut_from_its_size {
     use pncad::thread::{DEPTH, Thread, Threaded, Threading, thread};
     use pncad::tolerance::Tol;
 
+    /// Whether the run's tolerance is too coarse for the cut of a tapped
+    /// hole, whose thread's root stands some 15 micrometres off the drilled
+    /// wall.
+    fn coarse() -> bool {
+        Tol::witness().eps() > 1.0e-7
+    }
+
     /// The clearance and the length of every thread here, in millimetres.
     const FIT: f64 = 0.05;
     const LENGTH: f64 = 3.0;
@@ -9939,15 +9946,16 @@ mod a_thread_is_cut_from_its_size {
             .unwrap_or_else(|_| panic!("nothing stops it"))
     }
 
-    /// Whether each of the two assertions on the diameter holds.
-    fn held(ev: &Evaluation<f64>, cut: &Threaded) -> [bool; 2] {
-        cut.checks.map(|check| {
+    /// Whether each assertion of the thread holds.
+    fn held(ev: &Evaluation<f64>, cut: &Threaded) -> Vec<bool> {
+        let read = |&check: &_| {
             let value = ev.value(check).expect("a check is read");
             matches!(
                 value.payload,
                 ValuePayload::Assertion(AssertionVerdict::Holds { .. })
             )
-        })
+        };
+        cut.checks.iter().map(read).collect()
     }
 
     /// The area of a thread cut square to its axis, `crest` its outer radius,
@@ -9977,6 +9985,59 @@ mod a_thread_is_cut_from_its_size {
         props.met().expect("met").volume * 1.0e9
     }
 
+    /// How each assertion of the thread comes out.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Said {
+        Holds,
+        /// Both numbers are read, and differ.
+        Differs,
+        /// What it reads is not on the body.
+        Gone,
+        Undecided,
+        /// The cut is not built.
+        NoBody,
+    }
+
+    fn said(ev: &Evaluation<f64>, cut: &Threaded) -> Vec<Said> {
+        use pncad::document::NodeErrorKind;
+        let read = |&check: &_| match ev.value(check).map(|value| &value.payload) {
+            Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. })) => Said::Holds,
+            Some(ValuePayload::Assertion(AssertionVerdict::Violated { .. })) => Said::Differs,
+            Some(_) => Said::Undecided,
+            None if ev.value(cut.body).is_none() => Said::NoBody,
+            None => match ev.node_error(check).map(|error| &error.kind) {
+                Some(NodeErrorKind::SelectResolve { .. }) => Said::Gone,
+                other => panic!("not read: {other:?}"),
+            },
+        };
+        cut.checks.iter().map(read).collect()
+    }
+
+    /// `doc` with the tool of `cut` put by numbers and not by its mate:
+    /// turned upright, off the axis by `x` and `y`, and `z` above the plane
+    /// of the sketch.
+    fn moved(doc: &ProfileDoc, cut: &Threaded, [x, y, z]: [&str; 3]) -> ProfileDoc {
+        use pncad::document::{Coord, Placed, TargetAxis as A};
+        let still = || Formula::zero(Dimension::Angle);
+        let onto = Placed {
+            mates: Vec::new(),
+            values: vec![
+                (Coord::slide(A::X), f(x)),
+                (Coord::slide(A::Y), f(y)),
+                (Coord::slide(A::Z), f(z)),
+                (Coord::spin(A::X), f("turn / 4")),
+                (Coord::spin(A::Y), still()),
+                (Coord::spin(A::Z), still()),
+            ],
+        };
+        let edit = DocEdit::SetConstraints {
+            placement: cut.placed,
+            constraints: onto.bundle(),
+            fresh: Vec::new(),
+        };
+        super::applied(doc, edit).doc
+    }
+
     /// Cuts a thread in `of` from `cap` and holds the body to `want` of the
     /// diameter and the pitch, as an M6 and then as the M8 that one edit
     /// makes it. A thread has one area at every height, so its volume is
@@ -9990,7 +10051,7 @@ mod a_thread_is_cut_from_its_size {
             let ev = built(&doc);
             let got = volume(&ev, &cut);
             assert!((got - want).abs() < 1.0e-4, "{got} mm3 for {want}");
-            assert_eq!(held(&ev, &cut), [true, true]);
+            assert!(held(&ev, &cut).into_iter().all(|held| held));
         }
     }
 
@@ -10000,12 +10061,99 @@ mod a_thread_is_cut_from_its_size {
         cut_at_two_sizes(Threading::Shank, "screw.diameter", CapEnd::End, want);
     }
 
+    /// At a tolerance of a micrometre the cut of a hole is refused, and
+    /// never a wrong body (`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-of-a-micrometre.md`).
     #[test]
     fn a_hole_is_threaded_from_its_far_face_at_two_sizes() {
         let want =
             |d: f64, p: f64| (4.0 * d * d - area((d + FIT) / 2.0, p, (d - p) / 2.0)) * LENGTH;
         let drilled = "screw.diameter - screw.pitch";
+        if coarse() {
+            let (doc, cut) = blank(Threading::Hole, drilled, CapEnd::Start);
+            let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+            for size in ["M6", "M8"] {
+                let ev = built(&resized(&cut.recorded.doc, size));
+                assert!(ev.node_error(cut.body).is_some());
+                assert_eq!(said(&ev, &cut)[2..], [Said::NoBody; 2]);
+            }
+            return;
+        }
         cut_at_two_sizes(Threading::Hole, drilled, CapEnd::Start, want);
+    }
+
+    /// **A die that does not cut the thread asked for is told.** What it
+    /// leaves is read off the cut body: the two corners of the thread's root
+    /// in the bar's end, each as far from the bar's axis as the root is, and
+    /// the face that the die leaves, as far from the end as the thread is
+    /// long.
+    #[test]
+    fn a_die_off_its_place_fails_by_what_it_does_not_leave() {
+        use Said::{Differs, Gone, Holds, NoBody, Undecided};
+        let (doc, cut) = blank(Threading::Shank, "screw.diameter", CapEnd::End);
+        let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+        // Five micrometres are inside the band at a tolerance of one.
+        let off = if coarse() { Undecided } else { Differs };
+        for (what, at, want) in [
+            ("in its place", ["0 mm", "0 mm", "6 mm"], [Holds; 3]),
+            ("past the end", ["0 mm", "0 mm", "11 mm"], [Gone; 3]),
+            (
+                "inside the bar",
+                ["0 mm", "0 mm", "4.5 mm"],
+                [Gone, Gone, Differs],
+            ),
+            (
+                "a little deep",
+                ["0 mm", "0 mm", "5.9 mm"],
+                [Holds, Holds, Differs],
+            ),
+            (
+                "off its axis one way",
+                ["0.005 mm", "0 mm", "6 mm"],
+                [off, off, Holds],
+            ),
+            (
+                "off its axis the other way",
+                ["0 mm", "0.005 mm", "6 mm"],
+                [off, off, Holds],
+            ),
+            (
+                "off its axis by half a depth",
+                ["0.27 mm", "0 mm", "6 mm"],
+                [NoBody; 3],
+            ),
+        ] {
+            let got = said(&built(&moved(&cut.recorded.doc, &cut, at)), &cut);
+            assert_eq!(got[..2], [Holds; 2], "{what}: the bar is right");
+            assert_eq!(got[2..], want, "{what}");
+        }
+    }
+
+    /// **A tap that misses the hole's mouth is told**, by the corners of its
+    /// crest in the face that the hole opens in. One that goes too deep is
+    /// not: no face of the body says where a tap stopped.
+    #[test]
+    fn a_tap_off_its_place_fails_by_its_corners() {
+        use Said::{Gone, Holds, NoBody};
+        let (doc, cut) = blank(
+            Threading::Hole,
+            "screw.diameter - screw.pitch",
+            CapEnd::Start,
+        );
+        let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+        let right = if coarse() { NoBody } else { Holds };
+        for (what, at, want) in [
+            ("in its place", ["0 mm", "0 mm", "-0.6 mm"], right),
+            ("past the plate", ["0 mm", "0 mm", "4 mm"], Gone),
+            ("a little deep", ["0 mm", "0 mm", "-0.5 mm"], right),
+            (
+                "off its axis by half a depth",
+                ["0.27 mm", "0 mm", "-0.6 mm"],
+                NoBody,
+            ),
+        ] {
+            let got = said(&built(&moved(&cut.recorded.doc, &cut, at)), &cut);
+            assert_eq!(got, [Holds, Holds, want, want], "{what}");
+        }
     }
 
     /// A bar that stays 6 mm wide is too slim once its thread is an M8, and
@@ -10014,9 +10162,9 @@ mod a_thread_is_cut_from_its_size {
     fn a_bar_too_slim_for_its_new_size_fails_the_least_diameter() {
         let (doc, cut) = blank(Threading::Shank, "6 mm", CapEnd::End);
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
-        assert_eq!(held(&built(&cut.recorded.doc), &cut), [true, true]);
+        assert_eq!(held(&built(&cut.recorded.doc), &cut), [true; 5]);
         let doc = resized(&cut.recorded.doc, "M8");
-        assert_eq!(held(&built(&doc), &cut), [false, true]);
+        assert_eq!(held(&built(&doc), &cut)[..2], [false, true]);
     }
 
     /// The length and the fit are each written once, under the size's name,
@@ -10026,12 +10174,14 @@ mod a_thread_is_cut_from_its_size {
         let (doc, cut) = blank(Threading::Shank, "screw.diameter", CapEnd::End);
         let first = thread(&doc, &cut, Tol::witness()).expect("a thread");
         let doc = first.recorded.doc;
-        let named = |name: &str| doc.var_named(name).is_some();
-        assert!(named("screw_length") && named("screw_fit"));
+        let read = |name: &'static str| {
+            let id = doc.var_named(name).expect("a variable by that name");
+            Formula::var(id, Dimension::Length)
+        };
         let again = Thread {
             body: first.body.into(),
-            length: f("screw_length"),
-            fit: f("screw_fit"),
+            length: read("screw_length"),
+            fit: read("screw_fit"),
             ..cut
         };
         let second = thread(&doc, &again, Tol::witness()).expect("a thread");

@@ -2488,8 +2488,9 @@ the refusal lists the nearest threads that it has.
 **`Doc.thread` cuts a thread from a size in one call.** It takes the body,
 the flat face that the thread starts at, the round edge of that face, the
 size, how long the thread is and its clearance on the diameter. It writes
-ordinary nodes over formulas of those, and two assertions that the bar or
-the hole has a diameter that the size can be cut in.
+ordinary nodes over formulas of those, and assertions. Two say that the bar
+or the hole has a diameter that the size can be cut in. The others read the
+cut body, and fail where the thread asked for is not on it.
 
 ```python
 from pncad import *
@@ -2514,6 +2515,11 @@ Make `screw` an M8 and the bar, the thread and its clearance all follow.
 A threaded hole is the same call with `hole=True`, in a hole drilled
 between the thread's two diameters. A thread through a part is written
 longer than the part, so that no end of it lies in a face.
+
+**The depth of a tapped hole is not caught.** If the tap is moved and still
+crosses the face that the hole opens in, every assertion holds, whether it
+went too shallow or too deep. A shank's length is checked. A tapped hole
+also needs a tolerance finer than 1e-6 m: at 1e-6 its cut is refused.
 
 ## 4. The rest of the documentation
 

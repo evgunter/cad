@@ -153,7 +153,7 @@ pub(super) struct Left {
     pub(super) component: Option<Component>,
     /// The two variables whose difference each open Zero of the row is a
     /// constant times ([`gap`]): read as one, they prove it.
-    pub(super) gap: Option<[crate::VarId; 2]>,
+    pub(super) gap: Option<Gap>,
     /// The pose a mate reads off each of the row's two faces
     /// ([`pose_kinds`]).
     pub(super) reads: [Option<crate::VarKind>; 2],
@@ -202,7 +202,7 @@ pub(super) struct FromCells {
     /// The verdict's own open Zeros, as a variable edit reads them
     /// ([`gap`]): `None` where it left none, and the deciding margin's
     /// are read.
-    gap: Option<Option<[crate::VarId; 2]>>,
+    gap: Option<Option<Gap>>,
 }
 
 #[cfg(test)]
@@ -863,14 +863,24 @@ impl<'a> Standing<'a> {
     }
 }
 
-/// **The two variables every open Zero of `rests` is the difference
-/// of**: where each one's form is a constant times the difference of one
+/// **What a row's gap is a constant times the difference of**: two
+/// lengths of equal value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Gap {
+    /// Two free variables of one kind.
+    Variables([crate::VarId; 2]),
+    /// A length each of two rows of a table, by a size that names each.
+    Rows([crate::VarId; 2]),
+}
+
+/// **The two variables, or the two sizes, every open Zero of `rests` is the
+/// difference of**: where each one's form is a constant times the difference of one
 /// pair of symbols ([`deferred::difference_of_two_symbols`]), each a
 /// free variable of `doc` ([`crate::analysis::symbol_in`]), the two of
-/// one kind. Their values are equal: each binds its value plus its
+/// one kind, or each a length of a table's row. Their values are equal: each binds its value plus its
 /// symbol ([`crate::analysis::var_env_symbolic`]), so the two values
 /// cancelled in the form. `None` for any other set.
-fn gap(doc: &crate::doc::Doc<ProfileProgram>, rests: Rests) -> Option<[crate::VarId; 2]> {
+fn gap(doc: &crate::doc::Doc<ProfileProgram>, rests: Rests) -> Option<Gap> {
     let [a, b] = deferred::difference_of_two_symbols(rests)?;
     let scope = crate::analysis::symbol_scope(doc.id(), None);
     let var = |symbol| {
@@ -878,9 +888,21 @@ fn gap(doc: &crate::doc::Doc<ProfileProgram>, rests: Rests) -> Option<[crate::Va
             .map(|(id, _)| id)
             .find(|&id| crate::analysis::symbol_in(scope, id) == symbol)
     };
+    let size = |symbol| {
+        let reads = |def: &crate::SizeDef| {
+            let mut rows = crate::ThreadLength::ALL
+                .into_iter()
+                .filter_map(|which| def.row_length(which));
+            rows.any(|row| row.symbol_in(scope) == symbol)
+        };
+        doc.sizes().find_map(|(id, def)| reads(def).then_some(id))
+    };
+    if let (Some(a), Some(b)) = (size(a), size(b)) {
+        return Some(Gap::Rows([a, b]));
+    }
     let (a, b) = (var(a)?, var(b)?);
     let kind = |v| doc.var(v).map(|held| held.kind());
-    (kind(a)? == kind(b)?).then_some([a, b])
+    (kind(a)? == kind(b)?).then_some(Gap::Variables([a, b]))
 }
 
 /// **The pose a mate reads off each of a row's two faces**: the plane of

@@ -1889,8 +1889,8 @@ impl Doc {
 
     /// **Cut a thread** of the size `size` in `body`, as one action
     /// (`pncad::thread`): the tap or the die, its placement, the
-    /// subtraction, and two assertions that the diameter of `rim` suits
-    /// the size. It starts at the flat face `end` of `body`, about the
+    /// subtraction, and assertions that the diameter of `rim` suits the
+    /// size and that the thread is there. It starts at the flat face `end` of `body`, about the
     /// round edge `rim` of that face, and runs `length` into the body.
     /// `rim` is the edge of a shank, or with `hole=True` a hole's mouth.
     /// `fit` is the clearance on the diameter: a shank's thread is cut that
@@ -1927,7 +1927,7 @@ impl Doc {
         Ok(super::thread::Threaded {
             body: NodeId(done.body),
             placed: NodeId(done.placed),
-            checks: done.checks.map(NodeId).into(),
+            checks: done.checks.into_iter().map(NodeId).collect(),
         })
     }
 
