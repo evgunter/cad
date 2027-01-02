@@ -1002,6 +1002,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_document_claims_release_and_least_draft.rs"]
+mod a_document_claims_release_and_least_draft;
 #[path = "a_draft_is_a_document_node.rs"]
 mod a_draft_is_a_document_node;
 #[path = "a_drive_serves_a_node_result_once.rs"]

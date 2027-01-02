@@ -2169,9 +2169,7 @@ fn size_said(doc: &Doc<ProfileProgram>, var: VarId, def: &pncad::document::SizeD
     let lengths = match evaluated(&read, Dimension::Length, doc.nominal_env()) {
         Err(fault) => {
             let speaker = pncad::document::Speaker::of(doc);
-            pncad::document::Said(&fault, speaker)
-                .sentence()
-                .to_string()
+            crate::nodes::said_in(doc, &pncad::document::Said(&fault, speaker).sentence())
         }
         Ok(_) => held
             .and_then(|table| table.row(row))

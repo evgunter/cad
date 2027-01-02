@@ -7,10 +7,10 @@
 
 use editor_core::{
     AssertionRelation, AssertionVerdict, CapEnd, Claim, Coord, Dimension, DocEdit, DocumentId,
-    EditError, EvalError, Evaluation, Formula, FreeValue, FreeVar, MeasurePrimitive, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, Said, Say, SlotId, Speaker, Stop,
-    TargetAxis, ThreadLength, ThreadName, ThreadSize, ThreadTable, ValuePayload, VarDecl, VarId,
-    VarName, coincide, inline, split,
+    EditError, EvalError, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive,
+    Node, NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, Said, Say, SlotId, Speaker,
+    Stop, TargetAxis, ThreadLength, ThreadName, ThreadSize, ThreadTable, ValuePayload, VarDecl,
+    VarId, VarName, coincide, inline, split,
 };
 use geom_core::Tol;
 
@@ -18,7 +18,7 @@ use crate::a_threads_size_is_a_row_of_its_table::{
     declare, define, height, length, mm, name, near, post, refused, row, written,
 };
 use crate::blocks::{failure, run};
-use crate::fixture::{self, resolver, scl, step};
+use crate::fixture::{self, resolver, run_with_prior, scl, step};
 
 fn coarse(seed: &str) -> (ProfileDoc, VarId) {
     declare(
@@ -134,22 +134,57 @@ fn two_sizes_are_flush_by_proof_where_they_name_one_row() {
         ("M6 twice", sizes(row("M6"), row("M6"), false), one),
         ("M6 of two tables", sizes(row("M6"), row("M6"), true), apart),
         (
-            "M6 and its numbers",
-            sizes(row("M6"), written(6.0, 1.0), false),
-            apart,
-        ),
-        (
-            "one number written twice",
-            sizes(written(6.0, 1.0), written(6.0, 1.0), false),
-            apart,
-        ),
-        (
             "one variable",
             sizes(reads_wide(), reads_wide(), false),
             one,
         ),
     ] {
         assert_eq!(got, want, "{what}");
+    }
+}
+
+/// **Two sizes' pitches are one length where they name one row or read one
+/// variable**, and not where they are one number.
+#[test]
+fn two_pitches_are_one_length_where_they_name_one_row() {
+    let (doc, table) = coarse("two_pitches");
+    let (doc, others) = declare(
+        doc,
+        "others",
+        VarDecl::Threads(ThreadTable::iso_metric_coarse()),
+    );
+    let free = VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0e-3));
+    let (doc, _) = declare(doc, "wide", free);
+    let reads_wide = || ThreadSize::Written {
+        diameter: mm(6.0),
+        pitch: named("wide"),
+    };
+    for (what, one, two, of, alike) in [
+        ("M6 and M7", row("M6"), row("M7"), table, false),
+        ("M6 twice", row("M6"), row("M6"), table, true),
+        ("M6 of two tables", row("M6"), row("M6"), others, false),
+        (
+            "M6 and its numbers",
+            row("M6"),
+            written(6.0, 1.0),
+            table,
+            false,
+        ),
+        (
+            "one number written twice",
+            written(6.0, 1.0),
+            written(6.0, 1.0),
+            table,
+            false,
+        ),
+        ("one variable", reads_wide(), reads_wide(), table, true),
+    ] {
+        let (doc, _) = declare(doc.clone(), "one", VarDecl::size(table, one));
+        let (doc, _) = declare(doc, "two", VarDecl::size(of, two));
+        let pitch = |name| VarDecl::Defined(length(name, ThreadLength::Pitch));
+        let (doc, a) = declare(doc, "a", pitch("one"));
+        let (doc, b) = declare(doc, "b", pitch("two"));
+        assert_eq!(doc.lower_alike(a, b), alike, "{what}");
     }
 }
 
@@ -172,6 +207,38 @@ fn a_rows_diameter_is_not_its_pitch() {
     for size in [size, other] {
         assert_eq!(doc.definition_reads(size), [table]);
     }
+}
+
+/// **A written size is keyed by what it reads**: made to read another
+/// variable of the same value, it rebuilds the circle drawn by it, whose
+/// wall would be proven the same as another's by the length it reads.
+#[test]
+fn a_written_size_that_reads_another_variable_rebuilds_its_reader() {
+    let (mut doc, table) = coarse("a_written_size_is_keyed");
+    for name in ["near", "far"] {
+        let free = VarDecl::Free(FreeVar::continuous(Dimension::Length, 5.0e-3));
+        doc = declare(doc, name, free).0;
+    }
+    let reads = |name| {
+        let (diameter, pitch) = (named(name), mm(1.0));
+        VarDecl::size(table, ThreadSize::Written { diameter, pitch })
+    };
+    let (doc, size) = declare(doc, "screw", reads("near"));
+    let drawn = ProfileProgram {
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [mm(0.0), mm(0.0)],
+                radius: length("screw", ThreadLength::Diameter),
+            }
+            .into(),
+        ],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (doc, _) = fixture::insert(doc, Node::Profile(drawn));
+    let before = run(&doc);
+    let after = run_with_prior(&define(doc, size, reads("far")), &before);
+    assert_eq!(after.recomputed, 1);
 }
 
 /// A block 3 mm high, one 2 mm high, and the height measured off the
