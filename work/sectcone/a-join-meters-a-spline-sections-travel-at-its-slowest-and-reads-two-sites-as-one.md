@@ -31,9 +31,11 @@ the section passes close by the apex.
 taken for a decided coincidence.
 
 **With main of 2027-01-02 merged, the traced pose builds right, and others
-of its family still end here.** At 1e-9, of 912 operations of that block on
-that wall 72 do, among them every operation with the edge 1e-5 into the wall
-and the block rolled by 3.60 about it.
+of its family still refuse here.** At 1e-9, of 912 operations of that block
+on that wall, 72 end in this `JoinDesync`, among them every operation with
+the edge 1e-5 into the wall and the block rolled by 3.60 about it. Each is a
+typed refusal, and none builds a body. Main refuses the same 72, one step
+earlier and as a limit (`CurvedSectorSideUnsupported`, at the corner).
 
 ## Done when
 
