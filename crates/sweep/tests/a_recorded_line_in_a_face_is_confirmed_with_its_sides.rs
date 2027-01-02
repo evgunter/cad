@@ -296,8 +296,8 @@ fn material_overlapping_a_plate_refuses() {
 }
 
 /// A rod a few bands narrower than its bore hugs it all the way round,
-/// and a prism's face leaning a few bands off the plate runs along it: in
-/// neither is the side the material lies on decided.
+/// and a prism's face leaning a few bands into the plate runs along it: in
+/// neither is it decided whether the materials share more than the line.
 #[test]
 fn a_wall_grazing_the_face_in_band_refuses_undecided() {
     let band = Band::linear(tol()).unwrap();
@@ -310,9 +310,9 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
             1.0 + graze,
         ),
         (
-            "a prism's face along a plate",
+            "a prism's face leaning into a plate",
             plate(),
-            prism(&[(0.0, 0.0), (1.0, graze), (0.5, 0.5)]),
+            prism(&[(0.0, 0.0), (1.0, -graze), (0.5, 0.5)]),
             0.0,
         ),
     ] {
@@ -327,6 +327,20 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
             "{what}: {found:?}"
         );
     }
+}
+
+/// **A prism's face that leans a few bands off the plate rests on it**: the
+/// gap is in band, and flush and clear are both a rest.
+#[test]
+fn a_flat_wall_leaving_the_face_by_a_gap_in_band_finishes() {
+    let band = Band::linear(tol()).unwrap();
+    let gap = (band.zero() * band.escalate()).sqrt();
+    rests([(
+        "a prism's face leaning off a plate",
+        plate(),
+        prism(&[(0.0, 0.0), (1.0, gap), (0.5, 0.5)]),
+        0.0,
+    )]);
 }
 
 /// The unit vector at `t`.
@@ -537,10 +551,9 @@ fn read_at<T: Decide + topo::AtRestPolicy>(
     (read.is_ok(), frame.finish())
 }
 
-/// The box `lo` to `hi` of a pose, one of whose ends refuses: whether it
-/// finishes with nothing open, and whether its decisions are then the middle's
-/// too, as a certified leaf's are. It finishes, or it would hide no member.
-macro_rules! box_hides_a_refusal {
+/// What the gate says of the box `lo` to `hi` of a pose, and its record, by the
+/// contact found at `middle`.
+macro_rules! read_box {
     ($pose:ident, $at:expr, $middle:expr, $lo:expr, $hi:expr) => {{
         use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
         use geom_core::{Interval, Sym};
@@ -557,7 +570,20 @@ macro_rules! box_hides_a_refusal {
             let v = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
             read_at($pose(v), contact)
         };
-        let (rests, record) = with_session_rules(budget, SymRules::shipped(), over).0;
+        (
+            with_session_rules(budget, SymRules::shipped(), over).0,
+            contact,
+        )
+    }};
+}
+
+/// The box `lo` to `hi` of a pose, one of whose ends refuses: whether it
+/// finishes with nothing open, and whether its decisions are then the middle's
+/// too, as a certified leaf's are. It finishes, or it would hide no member.
+macro_rules! box_hides_a_refusal {
+    ($pose:ident, $at:expr, $middle:expr, $lo:expr, $hi:expr) => {{
+        let (lo, hi): (f64, f64) = ($lo, $hi);
+        let ((rests, record), contact) = read_box!($pose, $at, $middle, lo, hi);
         let ends = [lo, hi].map(|v| {
             let (rests, own) = read_at($pose::<f64>(v), contact);
             // A number has no other member for a reading to part.
@@ -731,6 +757,18 @@ fn a_box_whose_wall_may_lap_the_bores_leaves_it_undecided() {
     assert!(!clean, "nothing open");
 }
 
+/// **A lap that no member of the box has past the band leaves nothing**: up to
+/// the lip, and over it by less than the band's edge. Red where every
+/// undecided lap is kept.
+#[test]
+fn a_box_whose_wall_laps_the_bores_by_less_than_the_band_finishes() {
+    for (lo, hi) in [(-5.0, 0.0), (1.0, 4.0)] {
+        let ((rests, record), _) = read_box!(lapped, (0.6, 0.8), 0.0, lo, hi);
+        assert!(rests, "{lo} to {hi}");
+        assert!(record.escalations.is_empty(), "{lo} to {hi}: {record:?}");
+    }
+}
+
 /// **A run the wall is shown to hold does not hide one left undecided**: the
 /// wall holds the second meeting in the pocket, where the bore has no wall, and
 /// may hold it above, where it has. Red where the runs read are handed back
@@ -739,6 +777,102 @@ fn a_box_whose_wall_may_lap_the_bores_leaves_it_undecided() {
 fn a_box_whose_wall_holds_one_run_and_may_hold_another_leaves_it_undecided() {
     let (clean, _) = box_hides_a_refusal!(pocketed, (0.6, 0.8), 0.0, 36.0, 46.0);
     assert!(!clean, "nothing open");
+}
+
+/// The bore with a window across the line at `(0.6, 0.8)` over `z` in
+/// `[0.45, 0.6]`, and a plug whose edge there runs from `0.2` to `top` eps past the
+/// window: one run on the bore's wall below it, and another above it where the
+/// top is far enough past.
+fn past_a_window<T: Decide + topo::AtRestPolicy + geom_core::Bounds>(top: T) -> (Body<T>, Body<T>) {
+    use topo::FinishedBody as _;
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, y: f64| Point2::new(c(x), c(y));
+    let on = |z: f64| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z)));
+    let block = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let bore = vec![(at(0.0, 1.0), c(1.0)), (at(0.0, -1.0), c(1.0))];
+    let loops = vec![bulge_loop(corners(&block)), bulge_loop(bore)];
+    let window = corners(&[(0.3, 0.7), (1.6, 0.7), (1.6, 0.9), (0.3, 0.9)]);
+    let [host, window] = [
+        extruded(on(0.0), loops, c(1.0), tol()),
+        extruded(on(0.45), vec![bulge_loop(window)], c(0.15), tol()),
+    ]
+    .map(|b| topo::finish(Built::of(b), tol()).unwrap());
+    let topo::BooleanResult::Body(host) = topo::subtract(&host, &window, tol()).unwrap() else {
+        panic!("a window leaves the block");
+    };
+    let side = corners(&[(0.6, 0.8), (-0.3, 0.8), (-0.3, 0.6), (0.6, 0.6)]);
+    let height = c(0.6) - c(0.2) + zeros(top);
+    let plug = extruded(on(0.2), vec![bulge_loop(side)], height, tol());
+    (host.body.into_body(), plug)
+}
+
+/// **A recorded line confirmed on one run leaves another open where a member
+/// may run along it**: the edge's records hold for its run below the window, and
+/// a member whose edge runs on above the window has a contact there that nothing
+/// records, which refuses. The box may finish on the first run, and keeps what
+/// it was not read for on the second. Red where the runs' record is dropped once
+/// one of them answers.
+#[test]
+fn a_box_whose_edge_may_run_on_past_a_window_leaves_it_open() {
+    use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+    use geom_core::{Interval, Sym};
+    let (host, piece) = past_a_window::<f64>(0.0);
+    let pose = posed_along(&host, &piece, [0.2, 0.6].map(|z| Point3::new(0.6, 0.8, z)));
+    let at = |v| {
+        *pose
+            .body
+            .get_point(pose.body.get_vertex(v).unwrap().point)
+            .unwrap()
+    };
+    let foot = pose.ends.into_iter().find(|&v| at(v).z < 0.3).unwrap();
+    // The window's lower rim, which the edge crosses.
+    let crosses = |&e: &EdgeKey| {
+        let (a, b) = pose.body.edge_vertices(e).unwrap();
+        let (p, q) = (at(a), at(b));
+        let rim = |p: Point3<f64>| (p.z - 0.45).abs() < 1e-9 && (p.x.hypot(p.y) - 1.0).abs() < 1e-9;
+        rim(p) && rim(q) && (p.y - 0.8) * (q.y - 0.8) < 0.0
+    };
+    let rim = pose.body.edges().map(|(e, _)| e).find(crosses).unwrap();
+    let rows = [
+        (Cell::Edge(pose.edge), Cell::Face(pose.face)),
+        (Cell::Vertex(foot), Cell::Face(pose.face)),
+        (
+            Cell::Edge(rim.min(pose.edge)),
+            Cell::Edge(rim.max(pose.edge)),
+        ),
+    ];
+    fn read<T: Decide + topo::AtRestPolicy>(
+        (mut host, piece): (Body<T>, Body<T>),
+        rows: &[(Cell, Cell)],
+    ) -> (bool, usize) {
+        topo::graft_disjoint(&mut host, &piece).unwrap();
+        let records = topo::test_support::records(&host, rows.iter().copied());
+        let frame = geom_core::k_stats::Bracket::open();
+        let read = topo::finish(Built::of(host).recording(records), tol());
+        (read.is_ok(), frame.finish().escalations.len())
+    }
+    let member = |top: f64| read(past_a_window(top), &rows).0;
+    let mut hidden = 0;
+    for (lo, hi) in [(12.0, 40.0), (19.9, 20.1)] {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let over = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("top"));
+            let top = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+            read(past_a_window(top), &rows)
+        };
+        let (rests, open) = with_session_rules(budget, SymRules::shipped(), over).0;
+        let members = [lo, hi].map(member);
+        let refuses = members.contains(&false);
+        assert!(
+            !(rests && open == 0 && refuses),
+            "{lo} to {hi} over {members:?}"
+        );
+        hidden += usize::from(rests && refuses);
+    }
+    assert!(hidden > 0, "no box finishes over a member that refuses");
 }
 
 /// The unit bore, its wall opened by a keyway about `-x` over `z`.

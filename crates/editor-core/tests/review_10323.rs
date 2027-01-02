@@ -195,7 +195,7 @@ fn the_line_of_each_piece_is_the_segment_drawn() {
         assert_eq!(why(&ev, profile), None, "{name}");
         let value = profile_value(&ev, profile);
         let mut straight = 0;
-        for (l, lp) in value.validated.loops().iter().enumerate() {
+        for (l, lp) in value.validated.loops().enumerate() {
             let n = lp.vertices().len();
             for k in 0..n {
                 let piece = value.pieces.edge(l, k).unwrap().drawn().unwrap();
@@ -618,7 +618,7 @@ fn every_state_the_doors_reach_opens_again() {
     let point = |node, slot, read: Operand| DocEdit::SetParam {
         node,
         slot: SlotId::Operand(slot),
-        value: SlotValue::Read(read),
+        value: SlotValue::from(read),
         fresh: Vec::new(),
     };
     let edits = [
@@ -681,7 +681,7 @@ fn a_file_refuses_what_the_door_refuses() {
     let edit = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::AxisLine),
-        value: SlotValue::Read(Pose2Def::along(member.clone()).into()),
+        value: Pose2Def::along(member.clone()).into(),
         fresh: Vec::new(),
     };
     let door = editor_core::apply(&doc, &edit, Tol::witness()).map(|_| ());
@@ -743,7 +743,7 @@ fn a_like_profile_never_takes_the_line() {
     let swap = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::Profile),
-        value: SlotValue::Read(twin.into()),
+        value: twin.into(),
         fresh: Vec::new(),
     };
     let applied = editor_core::apply(&now, &swap, Tol::witness()).expect("re-pointed");
@@ -761,7 +761,7 @@ fn a_like_profile_never_takes_the_line() {
     let swap = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::Profile),
-        value: SlotValue::Read(twin.into()),
+        value: twin.into(),
         fresh: Vec::new(),
     };
     match editor_core::apply(&now, &swap, Tol::witness()) {
@@ -856,6 +856,7 @@ fn a_memo_never_answers_for_another_piece() {
         eval(&applied.doc),
     );
     let shown = |ev: &Evaluation<f64>| {
+        assert_eq!(why(ev, turned), None, "the revolve stands");
         let editor_core::ValuePayload::Body(b) = &ev.usable(turned).unwrap().payload else {
             panic!("a body")
         };

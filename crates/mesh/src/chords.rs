@@ -85,7 +85,7 @@ use geom_core::Bounds;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
-use crate::nurbs_cert::{FaceBounds, RowSteps, face_bound, lattice_budget};
+use crate::nurbs_cert::{FaceBounds, Lean, RowSteps, face_bound, lattice_budget};
 use crate::sizing::{
     ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
 };
@@ -472,7 +472,7 @@ fn carrier_count(
         // rational-walled body's seam edges read back rational,
         // so this gate is what makes the face bound reachable).
         Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
-        // An edge on a periodic cubic is read on its clamped view
+        // An edge on a periodic spline is read on its clamped view
         // over the edge's span (`EdgeCurve::carrier`), the arm
         // above; the loop itself is no edge's reading.
         Curve3::Periodic(_) => {
@@ -581,6 +581,7 @@ fn rule_sides<'a>(
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
+            lean: lattice.lean(),
         });
     }
     Ok((sides, joints, cuts))
@@ -600,6 +601,9 @@ struct Side<'a> {
     span: (f64, f64),
     speeds: (f64, f64),
     image: Option<&'a Pcurve<f64>>,
+    /// The chart that the face is laid on, which the steps are along and
+    /// `speeds` are read on; `image` is on the surface's own.
+    lean: Lean,
 }
 
 /// The lattice steps `(h_u, h_v)` that a chord's image on a side is held
@@ -610,10 +614,11 @@ enum Steps {
     Uniform((f64, f64)),
     /// Each row of a spline chart's cells its own
     /// ([`crate::nurbs_cert::NurbsCellGrid::row_steps`]), and the image
-    /// that says which rows a piece runs beside.
+    /// that says which rows a piece runs beside. It is on the surface's own
+    /// chart. A leaning one is a single row, which every piece runs beside.
     Rows {
         rows: std::rc::Rc<[RowSteps]>,
-        image: geom_brep::LiftedImage<f64>,
+        image: Box<geom_brep::LiftedImage<f64>>,
     },
 }
 
@@ -635,12 +640,12 @@ impl Steps {
     /// steps of the chart it crosses, whatever its path: over a spline
     /// chart's rows, the sum of its share of each. No partition of a piece
     /// from `p` to `q` asks fewer.
-    fn displacement(&self, p: geom_core::Point2<f64>, q: geom_core::Point2<f64>) -> f64 {
-        let (du, dv) = ((q.x - p.x).abs(), (q.y - p.y).abs());
+    fn displacement(&self, p: (f64, f64), q: (f64, f64)) -> f64 {
+        let (du, dv) = ((q.0 - p.0).abs(), (q.1 - p.1).abs());
         match self {
             Self::Uniform((hu, hv)) => share(du, *hu).max(share(dv, *hv)),
             Self::Rows { rows, .. } => {
-                let (lo, hi) = (p.y.min(q.y), p.y.max(q.y));
+                let (lo, hi) = (p.1.min(q.1), p.1.max(q.1));
                 let along = rows
                     .iter()
                     .map(|r| share((hi.min(r.v.1) - lo.max(r.v.0)).max(0.0), r.steps.1))
@@ -672,7 +677,7 @@ impl Side<'_> {
     fn over(&self, a: f64, b: f64) -> SideAsk {
         let speeds = match self.image {
             Some(image) => match image.speed_bound(a, b) {
-                Ok(speeds) => speeds,
+                Ok(speeds) => self.lean.speeds(speeds),
                 Err(_) => return Ok((f64::INFINITY, 0.0)),
             },
             None => self.speeds,
@@ -698,14 +703,17 @@ impl Side<'_> {
         let ask = along(su * (b - a), hu)?.max(along(sv * (b - a), hv)?);
         // An image whose bound is the same over every piece, at steps that
         // are too, asks at least its own `s·Δ/h` of any partition; any
-        // other is floored by its chart displacement across the piece,
-        // which no chord sequence covers in fewer steps.
+        // other is floored by its displacement across the piece on the chart
+        // that the face is laid on, which no chord sequence covers in fewer
+        // steps.
+        let across = |p: geom_core::Point2<f64>, q: geom_core::Point2<f64>| {
+            let laid = |p: geom_core::Point2<f64>| self.lean.laid((p.x, p.y));
+            self.steps.displacement(laid(p), laid(q))
+        };
         let floor = match (&self.steps, self.image) {
             (Steps::Uniform(_), None) => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
-            (Steps::Uniform(_), Some(image)) => {
-                self.steps.displacement(image.eval(a), image.eval(b))
-            }
-            (Steps::Rows { image, .. }, _) => self.steps.displacement(image.eval(a), image.eval(b)),
+            (Steps::Uniform(_), Some(image)) => across(image.eval(a), image.eval(b)),
+            (Steps::Rows { image, .. }, _) => across(image.eval(a), image.eval(b)),
         };
         Ok((ask, floor))
     }
@@ -902,8 +910,12 @@ enum FaceLattice {
     /// no speed bound (`SphereTrimShape { ThroughPole }`).
     Uniform { widths: (f64, f64), singular: bool },
     /// The spline arm's: each row of its cells its own steps
-    /// ([`crate::nurbs_cert::NurbsCellGrid::row_steps`]).
-    Rows(std::rc::Rc<[RowSteps]>),
+    /// ([`crate::nurbs_cert::NurbsCellGrid::row_steps`]), on the chart that
+    /// the face is laid on ([`ChartRow::lean`]).
+    Rows {
+        rows: std::rc::Rc<[RowSteps]>,
+        lean: Lean,
+    },
 }
 
 impl FaceLattice {
@@ -935,10 +947,21 @@ impl FaceLattice {
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             ChartRow::Spline { grid, .. } => {
+                // What a triangle too small to sag is charged: a δ no greater
+                // is met by no lattice, however fine.
+                let least = grid.lean().charged(0.0);
+                if delta <= least {
+                    return Err(TessellateError::CertificateExceeded {
+                        face: fk,
+                        bound: least,
+                        requested: delta,
+                    });
+                }
                 let apex = crate::trimmed::spline_apex(body, fk, surface, bounds, band)?;
-                Some(Self::Rows(
-                    grid.row_steps(lattice_budget(delta), apex).into(),
-                ))
+                Some(Self::Rows {
+                    rows: grid.row_steps(lattice_budget(delta), apex).into(),
+                    lean: grid.lean(),
+                })
             }
             ChartRow::Analytic(row) if row.chorded_to_lattice() => {
                 let (hu, hv) = crate::trimmed::arm_steps(&row, delta);
@@ -949,6 +972,14 @@ impl FaceLattice {
             }
             ChartRow::Analytic(_) => None,
         })
+    }
+
+    /// The chart that the steps are along.
+    fn lean(&self) -> Lean {
+        match self {
+            Self::Uniform { .. } => Lean::default(),
+            Self::Rows { lean, .. } => *lean,
+        }
     }
 
     /// The steps a chord of half-edge `hek` is held to on this face. The
@@ -963,12 +994,12 @@ impl FaceLattice {
     ) -> Result<Steps, TessellateError> {
         Ok(match self {
             Self::Uniform { widths, .. } => Steps::Uniform(*widths),
-            Self::Rows(rows) => Steps::Rows {
+            Self::Rows { rows, .. } => Steps::Rows {
                 rows: rows.clone(),
-                image: match bounds.lifted(hek) {
+                image: Box::new(match bounds.lifted(hek) {
                     Some(image) => image.clone(),
                     None => spline_row(body, hek, ek)?.pcurve().clone().into(),
-                },
+                }),
             },
         })
     }
@@ -997,7 +1028,7 @@ impl FaceLattice {
                 chart_image(cache.pcurve(), ek)?;
                 (cache, 1)
             }
-            Self::Rows(_) => {
+            Self::Rows { .. } => {
                 let cache = spline_row(body, hek, ek)?;
                 let joints = spline_image(cache.pcurve(), (t0, t1), ek)?;
                 (cache, joints)
@@ -1014,7 +1045,9 @@ impl FaceLattice {
             (e, _) => refuse(no_speed_note(e)),
         };
         let image = cache.pcurve();
-        let speeds = image.speed_bound(t0, t1).map_err(unbounded)?;
+        let speeds = self
+            .lean()
+            .speeds(image.speed_bound(t0, t1).map_err(unbounded)?);
         let image = reads_the_span(image).then_some(image);
         Ok(Ask {
             speeds,
@@ -1369,6 +1402,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: None,
+            lean: Lean::default(),
         }
     }
 
@@ -1428,6 +1462,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: None,
+            lean: Lean::default(),
         };
         for step in [f64::NAN, -0.0, -1.0, f64::NEG_INFINITY] {
             for steps in [(step, 1.0), (1.0, step)] {
@@ -1519,7 +1554,7 @@ pub(crate) mod tests {
         let tilt = (0.2 * eps).sqrt() / 0.2;
         let skew = Curve3::line(
             Point3::new(1.0, 0.0, 0.0),
-            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
+            geom_core::UnitVec3::along(geom_core::Vec3::new(0.0, tilt, 1.0)),
         );
         let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
             .expect("a line off a ruling has a projected image");
@@ -1638,25 +1673,28 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (FaceLattice::Uniform { .. }, geom::Surface::Cone { slope, .. }) => (
-                        turn_step(cone_grid_step(
-                            delta,
-                            *slope,
-                            cone_face_rho_max(body, s.face, *slope).unwrap(),
-                        )),
-                        f64::INFINITY,
-                    ),
+                    (FaceLattice::Uniform { .. }, geom::Surface::Cone(cone)) => {
+                        let slope = cone.slope();
+                        (
+                            turn_step(cone_grid_step(
+                                delta,
+                                slope,
+                                cone_face_rho_max(body, s.face, cone).unwrap(),
+                            )),
+                            f64::INFINITY,
+                        )
+                    }
                     (FaceLattice::Uniform { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }
-                    (FaceLattice::Rows(_), _) => (f64::NAN, f64::NAN),
+                    (FaceLattice::Rows { .. }, _) => (f64::NAN, f64::NAN),
                 };
                 match lattice {
                     FaceLattice::Uniform { widths, .. } => {
                         seen[0] += 1;
                         assert!(widths == want, "{ek:?}: widths {widths:?}");
                     }
-                    FaceLattice::Rows(_) => seen[1] += 1,
+                    FaceLattice::Rows { .. } => seen[1] += 1,
                 }
                 let ask = lattice
                     .speeds(body, s.half_edge, s.face, curve, ek)
@@ -1704,7 +1742,7 @@ pub(crate) mod tests {
             let (du, dv) = (u1 - u0, v1 - v0);
             let (hu, hv) = match lattice {
                 FaceLattice::Uniform { widths, .. } => *widths,
-                FaceLattice::Rows(rows) => rows
+                FaceLattice::Rows { rows, .. } => rows
                     .iter()
                     .filter(|r| r.v.0 <= v1 && r.v.1 >= v0)
                     .map(|r| r.steps)
@@ -2132,7 +2170,7 @@ pub(crate) mod tests {
                 matches!(
                     &refused,
                     Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
-                        if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                        if diag.predicate == geom_brep::EndRunRead::Off.erased()
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
@@ -2269,6 +2307,7 @@ pub(crate) mod tests {
             span: (0.0, 1.0),
             speeds,
             image: Some(&image),
+            lean: Lean::default(),
         };
         let past = side.over(0.5, 1.5).unwrap();
         assert!(
@@ -2277,6 +2316,43 @@ pub(crate) mod tests {
         );
         let inside = side.over(0.0, 0.5).unwrap();
         assert!(inside.0.is_finite(), "a piece inside it reads: {inside:?}");
+    }
+
+    /// **A piece's floor is what its image covers of the chart its face is
+    /// laid on.** An image straight along the way that the chart leans moves
+    /// along `u` alone there, a tenth of it a step, however fine the step
+    /// across: ten chords. On the surface's own chart it would ask three
+    /// thousand, which a partition need not. What it asks is bounded by its
+    /// speed on that chart too, `s_v + |slope|·s_u` along `w`: 6 a unit here,
+    /// where its own chart's is 3. *Red where* a piece's floor or its speed is
+    /// read on the surface's chart.
+    #[test]
+    fn a_leaning_faces_floor_is_read_on_its_own_chart() {
+        let slope = 3.0;
+        let line = geom::NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                geom_core::Point2::new(0.0, 0.0),
+                geom_core::Point2::new(1.0, slope),
+            ],
+            vec![1.0, 1.0],
+        )
+        .unwrap();
+        let image = Pcurve::General(std::sync::Arc::new(line));
+        let lean = Lean::fixture(slope);
+        let side = Side {
+            steps: Steps::Uniform((0.1, 1e-3)),
+            span: (0.0, 1.0),
+            speeds: lean.speeds(image.speed_bound(0.0, 1.0).unwrap()),
+            image: Some(&image),
+            lean,
+        };
+        for (a, b, floor) in [(0.0, 1.0, 10.0), (0.25, 0.5, 2.5)] {
+            let (ask, read) = side.over(a, b).unwrap();
+            assert!((read - floor).abs() < 1e-9, "[{a}, {b}]: {read}");
+            let want = 6.0 * (b - a) / 1e-3;
+            assert!((ask - want).abs() <= 1.0, "[{a}, {b}]: {ask} for {want}");
+        }
     }
 
     /// **An edge's total is what `MAX_COUNT` caps.** A side asking

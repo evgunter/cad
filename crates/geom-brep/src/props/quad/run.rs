@@ -390,7 +390,8 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// [`FLOOR_SHARE`] of the width, [`LaneStop::Wall`] when the next round
 /// would take the call's rounds past its budget, and
 /// [`LaneStop::Refinable`] otherwise. `cost` states a round's work
-/// without running it, so the call answers what the round after its last
+/// without running the round (a lane whose work depends on how it cuts its
+/// cells reads them at round 0 first, once a call), so the call answers what the round after its last
 /// one costs ([`LaneRun::next_cost`]), and a caller resuming the face
 /// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
@@ -669,11 +670,16 @@ impl<'c> Run<'c> {
 /// the face's cell order ([`CellsRun::cells`]).
 #[derive(Clone, Copy, Debug)]
 pub enum CellRounds<'a> {
-    /// Every cell at one round.
+    /// Every cell at one round: a face's first reading, which reads its
+    /// area too ([`CellsRun::area`]).
     Every(usize),
     /// Each cell at its own round, `None` for a cell not read; one slot
-    /// per cell.
+    /// per cell. The area is not read: the caller holds the first
+    /// reading's, which no round narrows.
     Each(&'a [Option<usize>]),
+    /// [`Self::Each`], and the face's area read again beside its cells: for
+    /// a caller that answers with this reading alone.
+    Again(&'a [Option<usize>]),
 }
 
 impl CellRounds<'_> {
@@ -682,8 +688,14 @@ impl CellRounds<'_> {
     pub fn of(self, cell: usize) -> Option<usize> {
         match self {
             Self::Every(round) => Some(round),
-            Self::Each(rounds) => rounds.get(cell).copied().flatten(),
+            Self::Each(rounds) | Self::Again(rounds) => rounds.get(cell).copied().flatten(),
         }
+    }
+
+    /// Whether the reading reads the face's area.
+    #[must_use]
+    pub fn read_the_area(self) -> bool {
+        !matches!(self, Self::Each(_))
     }
 }
 
@@ -731,9 +743,9 @@ pub struct CellsRun {
     /// The flux the face adds once, whatever its cells' rounds: the
     /// boundary defect's pad.
     pub rest: Interval,
-    /// The face's area enclosure, read with a read of every cell (a
-    /// walk refining some keeps the area its first reading read), `None`
-    /// otherwise.
+    /// The face's area enclosure where the reading reads it
+    /// ([`CellRounds::read_the_area`]); `None` otherwise, where the caller
+    /// keeps the one that its first reading read.
     pub area: Option<Interval>,
     /// The face's boundary length (m), over which its extent gate meters
     /// the area ([`cell_face_extent`]).
@@ -779,11 +791,12 @@ pub(in crate::props) fn drive_rounds(
 ) -> Result<LaneRun, PropsError> {
     let mut run = Run::enter(window, lane.cost);
     let mut round = run.first();
+    let mut read = (lane.read)(CellRounds::Every(round))?;
+    // The area is the face's, and the first read's stands for every round.
+    let Some(area) = read.area else {
+        unreachable!("a read of every cell at one round reads the area")
+    };
     loop {
-        let read = (lane.read)(CellRounds::Every(round))?;
-        let Some(area) = read.area else {
-            unreachable!("a read of every cell reads the area")
-        };
         let (flux, removable) = read
             .cells
             .iter()
@@ -800,6 +813,7 @@ pub(in crate::props) fn drive_rounds(
             return Ok(out);
         }
         round += 1;
+        read = (lane.read)(CellRounds::Each(&vec![Some(round); read.cells.len()]))?;
     }
 }
 
@@ -949,7 +963,7 @@ mod tests {
 
     use super::super::net::PatchRect;
     use super::super::test_target;
-    use super::super::trimmed::{OuterRule, PolyChart, Quotient};
+    use super::super::trimmed::{AreaReads, OuterRule, PolyChart, Quotient};
     use super::super::{patch, rational, rotational};
     use crate::props::bracket::pt;
     use crate::props::spiric;
@@ -1168,26 +1182,21 @@ mod tests {
         let tilted = test_target::patch(&kv, &kv, &corners, &[1.0, 1.0, 2.0, 2.0]);
         let poly = PolyChart::of(&flat);
         let unit = Interval::from_bounds(0.0, 1.0);
-        let quotient = Quotient::of(&tilted, unit, unit).unwrap();
+        let quotient = Quotient::of(&tilted, unit, unit, AreaReads::Asked).unwrap();
         let exact = OuterRule::Exact(Vec::new(), &poly);
         let composite = OuterRule::Composite(Box::new(poly.integrand()));
         let rational = OuterRule::Rational(Box::new(quotient.integrand()));
         let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
-        let rows: [(&str, Cost<'_>, usize); 14] = [
+        let rows: [(&str, Cost<'_>, usize); 13] = [
             (
                 "rational composite",
-                &|r| rational::round_cost(unit, bare, false, r),
+                &|r| rational::grid_cost(((0.0, 1.0), (0.0, 1.0)), bare, r),
                 7,
             ),
             (
                 "integral composite",
                 &|r| patch::composite_round_cost(unit, bare, r),
                 6,
-            ),
-            (
-                "rational exact-v, its 4 v block cells",
-                &|r| rational::round_cost(unit, bare, true, r),
-                11,
             ),
             ("cylinder, 4 edges", &|r| rotational::round_cost(4, r), 15),
             ("spiric, 1 edge", &|r| spiric::round_cost(1, 0, r), 13),

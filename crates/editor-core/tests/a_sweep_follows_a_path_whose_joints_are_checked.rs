@@ -12,8 +12,8 @@ use core::f64::consts::FRAC_PI_2;
 
 use editor_core::test_support::AnyEvaluate;
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, ValuePayload,
+    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
+    ProgramDirection, ProgramStep, ProgramTarget, RecipeNodeId, SweepMotion, ValuePayload,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Sym, Tol, Vec2};
@@ -142,9 +142,11 @@ fn drawn((far, near): (f64, f64), steps: Steps) -> (ProfileDoc, RecipeNodeId, Re
     let (doc, sweep) = insert(
         doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: ang(0.0),
+            section: profile.into(),
+            motion: SweepMotion::Path {
+                path: path.into(),
+                heading: ang(0.0),
+            },
         },
     );
     (doc, path, sweep)
@@ -160,7 +162,7 @@ fn off<T: AnyEvaluate>(steps: Steps) -> Result<f64, String> {
     let (doc, path, sweep) = drawn((far, near), steps);
     let at_f64 = corpus::eval::<f64>(&doc);
     let chain = match at_f64.usable(path).map(|v| v.payload.clone()) {
-        Ok(ValuePayload::Path(chain)) => chain,
+        Ok(ValuePayload::Path(path)) => path.chain.clone(),
         _ => return Err(format!("the path refuses: {:?}", at_f64.stand(path))),
     };
     let ev = corpus::eval::<T>(&doc);
@@ -346,8 +348,10 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
             "an arc onto a direction that its chord runs along",
             vec![
                 ProgramStep::Start(len2([0.0, 0.0])),
-                ProgramStep::ArcOnto(ProgramTarget::Point(len2([short(), slack()]))),
-                ProgramStep::Angle(ang(0.0)),
+                ProgramStep::ArcOnto(ProgramDirectedTarget::Point {
+                    p: len2([short(), slack()]),
+                    dir: ProgramDirection::Angle(ang(0.0)),
+                }),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(LONG)),
             ],

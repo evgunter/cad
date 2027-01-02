@@ -280,7 +280,9 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
         .flat_map(|read| axis_profiles(doc, read).map(|profile| (read.seat, profile)))
         .map(|(seat, profile)| {
             let Some(stands) = beneath(profile) else {
-                unreachable!("a revolve that stands has its profiles in the results")
+                unreachable!(
+                    "a node with an axis is evaluated after its section, so the results hold it"
+                )
             };
             (seat, profile, stands)
         })
@@ -291,17 +293,18 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **The profiles under a read of a revolve's axis** (its port 1), which
-/// the axis is read off ([`super::pose`]'s `output`): the one it turns,
-/// and the one its line is of where that is another on the same frame.
-/// None for any other read.
+/// **The sections under a read of the axis a revolve or a screw turns
+/// about** ([`crate::Node::axis_port`]), which the axis is read off
+/// ([`super::pose`]'s `output`): the one it turns, and the one its line is
+/// of where that is another on the same frame. None for any other read.
 fn axis_profiles<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     read: &SeenRead<'_, T>,
 ) -> impl Iterator<Item = RecipeNodeId> {
     let (turned, drawing) = match doc.node(read.at) {
-        Some(node @ Node::Revolve { profile, .. }) if read.port == 1 => (
-            crate::eval::read_at(doc, crate::OperandSlot::Profile, *profile).ok(),
+        Some(node) if node.axis_port() == Some(read.port) => (
+            node.axis_section()
+                .and_then(|(seat, section)| crate::eval::read_at(doc, seat, *section).ok()),
             doc.axis_line(node)
                 .and_then(|(_, line)| doc.profile_of_step(line.piece()?.step)),
         ),
@@ -382,7 +385,7 @@ fn whole<T: topo::AtRestPolicy + Decide>(stands: Stand<'_, T>) -> Stand<'_, T> {
 /// its op reads its operands through. Built by [`seen_reads`] alone.
 pub(crate) struct Reads<'v, T: topo::AtRestPolicy + Decide> {
     list: Vec<SeenRead<'v, T>>,
-    /// **The profile under each read of a revolve's axis**, by the
+    /// **The section under each read of a revolve's or a screw's axis**, by the
     /// read's seat: the axis is the lift of a line through its profile's
     /// plane, read off the profile, and the revolve's keys hash its
     /// profile's, so the reader's keys, which hash the revolve's, fix it.
@@ -625,7 +628,11 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     /// The refusal of a read of no family as one; another member than
     /// the one the read picks is no value the view holds, a missing
     /// input.
-    fn holder(&self, at: RecipeNodeId, values: &[i64]) -> Result<&FamilyResult<T>, NodeErrorKind> {
+    pub(super) fn holder(
+        &self,
+        at: RecipeNodeId,
+        values: &[i64],
+    ) -> Result<&FamilyResult<T>, NodeErrorKind> {
         match self.held(at).and_then(|held| held.members.as_ref()) {
             Some((family, None)) => Ok(family),
             Some((family, Some(picked))) if picked == values => Ok(family),
@@ -723,7 +730,7 @@ pub(super) fn member_projected<T: topo::AtRestPolicy + Decide>(
 ) -> Result<(RecipeNodeId, u32, NodeValue<T>), NodeErrorKind> {
     let node = family.node;
     let (index, member) = member_at(node, &family.members, at)?;
-    let place = member_port(node, member, port)?;
+    let place = member_port(family, member, port)?;
     let values: Vec<u32> = family.members.members[index as usize].0.clone();
     let Some(body) = place.body else {
         // An absent member is the empty value, as its one read sees it:

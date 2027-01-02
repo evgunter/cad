@@ -58,17 +58,15 @@ the loop passes twice, as at a seam) decides which. Not folded in PR 8328:
 `corner_cut` reads only lines, so folding it changes no end K reads and
 has nothing to pin.
 
-## 2026-12-05: zero by structure, six spellings (review B of PR 8328)
+## 2026-12-05: zero by structure, five spellings (review B of PR 8328)
 
-The predicate "this coefficient is zero by structure" is spelled six
+The predicate "this coefficient is zero by structure" is spelled five
 ways:
 
 - `geom_brep::Pcurve::coordinate_line` (`pcurve_cache.rs`):
   `plain_constant() == Some(0.0)`, since PR 8328's fix pass;
-- `geom_brep::Pcurve::stretched` (`pcurve_cache.rs`):
+- `topo::cover` (`cover.rs`, the closed run's straight test):
   `structure_bracket() == Some((0.0, 0.0))`;
-- `topo::cover` (`cover.rs`, the closed run's straight test): the same
-  `structure_bracket` reading;
 - `topo::chart_region::exact_zero`: `lo == hi == 0` through `Bounds`;
 - `topo::clearance::monotone_axes`: `injective::exactly(Interval::from_certified(x), 0.0)`;
 - `topo::link` (`link.rs`, the parts sum): `plain_constant() == Some(0.0)`.
@@ -87,8 +85,8 @@ channel that is not zero by structure can still read as held there. It
 is the shared row's crossing reading, not the coordinate line's
 definition, but it answers the same question with another rule. And the
 "moves linearly" half of `coordinate_line` (an angle, or a free channel
-with no `cos` or `sin` term) is spelled again in `clearance::monotone_axes`,
-`chart_region::pcurve_entry`'s harmonic arm and `Pcurve::stretched`.
+with no `cos` or `sin` term) is spelled again in `clearance::monotone_axes`
+and `chart_region::pcurve_entry`'s harmonic arm.
 
 ## Two more spellings (`embedchart/opposite-quadrant`, PR 8336)
 

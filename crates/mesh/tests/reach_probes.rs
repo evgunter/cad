@@ -314,8 +314,9 @@ fn outward(
             let (origin, axis) = (frame.origin(), frame.axis());
             radial(p - origin, axis)
         }
-        S::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        S::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let w = p - apex;
             let r = radial(w, axis);
             // Off the axis on either nappe: the chart's `−(radial(u)·cos α
@@ -357,8 +358,9 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             (split(p - origin, axis).1 - radius.get()).abs()
         }
-        S::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        S::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, rho) = split(p - apex, axis);
             let (s, c) = (slope.sin(), slope.cos());
             // The meridian section is two rays from the apex,
@@ -738,10 +740,10 @@ fn nappes(body: &topo::AtRestBody<f64>) -> Vec<f64> {
     let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
     body.faces()
         .filter_map(|(fk, face)| {
-            let geom::Surface::Cone { frame, .. } = *body.face_surface(fk).ok()? else {
+            let geom::Surface::Cone(cone) = *body.face_surface(fk).ok()? else {
                 return None;
             };
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let topo::LoopBoundary::Cycle { first } = body.get_loop(face.outer)?.boundary else {
                 return None;
             };
@@ -969,7 +971,7 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
 
 /// **A ball across a cylinder's wall meshes.** The first pose of
 /// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
-/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// fitted loop, a periodic spline, on a cylinder face and a sphere face
 /// that store its edges' `Pcurve::Projected` images (the union's one-band
 /// ball face holds it as a ring). The sphere face is the chart lane's
 /// sphere row's, and the chord pass sizes the section edge from its
