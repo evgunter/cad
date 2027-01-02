@@ -444,13 +444,12 @@ fn off_sections<T: Decide>(
 ///   decidedly off every first-pass section's plane on the face. A
 ///   first-pass section is read where the crossing layer met the cut face
 ///   (`events`): a partner plane's own plane, or a partner sphere's
-///   radical plane. A partner settled on the cut face's own sphere
-///   (`coincident`) is read by the planes of its boundary's circles. Any
-///   other partner on a cut face (a cylinder, a cone, a torus), and such a
-///   boundary's edge that is no circle, is not read, and the op does not
-///   cut in. Where no turn clears
-///   and one was read in band, the op escalates as that turn's reading;
-///   only where every turn is decidedly blocked does it go on uncut;
+///   radical plane. A partner settled on the cut face's own surface
+///   (`coincident`) has no section with it, and is passed over. Any other
+///   partner on a cut face (a cylinder, a cone, a torus) is not read, and
+///   the op does not cut in. Where no turn clears and one was read in
+///   band, the op escalates as that turn's reading; only where every turn
+///   is decidedly blocked does it go on uncut;
 /// - **a loop's cut** runs in its own meridian (through its net's sum,
 ///   [`loop_cut_in`]), off every first-pass section's plane on the face
 ///   as above, or the op does not cut in.
@@ -530,17 +529,10 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 Operand::B if fb == cut.face => fa,
                 _ => continue,
             };
-            // A partner face on the cut face's own sphere crosses it nowhere,
-            // and the two centres state no radical plane. It can end a section
-            // on the cut face only along its boundary.
+            // A partner face on the cut face's own surface crosses it nowhere,
+            // and two spheres on one centre state no radical plane. Its edges
+            // lie on the cut face, where a cut may run along one.
             if coincident.iter().any(|s| (s.a, s.b) == (fa, fb)) {
-                for (_, curve) in crate::rim_wedge::face_boundary_arcs(partner, other) {
-                    let Some(circle) = curve.carrier().as_circle() else {
-                        return Ok(None);
-                    };
-                    let rim = crate::rim_wedge::Rim::of_circle(circle);
-                    planes.push((rim.center(), rim.axis().get()));
-                }
                 continue;
             }
             let (at, normal) = match (partner.proven_face(other).expect_described(), radius) {

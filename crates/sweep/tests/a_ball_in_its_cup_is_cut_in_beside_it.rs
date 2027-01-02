@@ -61,6 +61,16 @@ fn assert_volume(label: &str, body: &AtRestBody<f64>, want: f64) {
     assert!((v - want).abs() <= 1e-9 * want, "{label}: {v}, want {want}");
 }
 
+/// `members` united in one operation, in the order given.
+fn united(label: &str, members: [&AtRestBody<f64>; 3]) -> AtRestBody<f64> {
+    let members = members.map(|body| NaryMember::<f64> { body, rank: 0 });
+    let run = topo::nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol());
+    run.result()
+        .unwrap_or_else(|| panic!("{label}: builds, got {:?}", run.end))
+        .body
+        .clone()
+}
+
 /// **The ball, its cup and a plate that overlaps the ball unite in all six
 /// orders**, the ball and the cup on one chart. Where the plate comes before
 /// the ball, one step meets the cup's sphere and cuts the ball in, and the
@@ -82,16 +92,8 @@ fn a_ball_its_cup_and_a_plate_unite_in_every_order() {
             let members = [cup(pole, top), ball(pole), plate];
             for order in ORDERS {
                 let label = format!("cup to {top}, pole {pole:?}, {order:?}");
-                let members = order.map(|m| NaryMember::<f64> {
-                    body: &members[m],
-                    rank: 0,
-                });
-                let run =
-                    topo::nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol());
-                let built = run
-                    .result()
-                    .unwrap_or_else(|| panic!("{label}: builds, got {:?}", run.end));
-                assert_volume(&label, &built.body, want);
+                let built = united(&label, order.map(|m| &members[m]));
+                assert_volume(&label, &built, want);
             }
         }
     }
@@ -119,6 +121,29 @@ fn a_clamp_and_the_ball_in_it_unite() {
                     .unwrap_or_else(|e| panic!("{label}: builds, got {e:?}"));
                 assert_volume(&label, &boolean_body(united).body, want);
             }
+        }
+    }
+}
+
+/// **A step of a fold cuts in either of its operands.** The clamp's two parts
+/// are one member, and a block apart from both makes three, so the step that
+/// joins the ball and the clamp is handed their pair. The ball is the body so
+/// far in one order and the next member in the other.
+#[test]
+fn a_fold_cuts_in_the_body_so_far_and_the_next_member() {
+    let plate = block((-0.9, 0.9), (-0.9, 0.9), (0.8, 1.5));
+    let apart = block((5.0, 6.0), (0.0, 1.0), (0.0, 1.0));
+    let want = 16.0 * 1.7 + above(-0.3) + 0.7 * 3.24 - above(0.8) + 1.0;
+    for pole in POLES {
+        let cup = cup(pole, -0.3);
+        let held = boolean_body(topo::union(&cup, &plate, tol()).expect("the two apart")).body;
+        let ball = ball(pole);
+        for (order, members) in [
+            ("the ball first", [&ball, &held, &apart]),
+            ("the ball second", [&held, &ball, &apart]),
+        ] {
+            let label = format!("pole {pole:?}, {order}");
+            assert_volume(&label, &united(&label, members), want);
         }
     }
 }

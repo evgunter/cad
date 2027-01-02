@@ -22,18 +22,38 @@ positions in that list.
 
 | ball's pole | cup's pole | `t` | refuses |
 |---|---|---|---|
-| z | z | both | nothing |
-| x | x | both | `[0,2,1]`, `[2,0,1]`: `Step … Escalated(Sphere(CutIn), margin Invalid)` |
-| y | y | both | the same two |
-| x | y | -0.3 | `[0,1,2]`, `[0,2,1]`, `[2,0,1]`: `Class … ChartSingularityNotAVertex` |
+| the same axis | | both | nothing |
+| x | y | -0.3 | `[0,1,2]`, `[0,2,1]`, `[2,0,1]` |
 | y | x | -0.3 | the same three |
-| any other pair | | both | all six, mostly by the same `Class` |
+| any other unlike pair | | both | all six |
+
+Every two of the three members unite, in both orders and at every pole.
+
+Poles on one axis refused in `[0,2,1]` and `[2,0,1]` too, by the sphere cut-in. That
+is fixed, and `crates/sweep/tests/a_ball_in_its_cup_is_cut_in_beside_it.rs` holds it.
 
 ## Where
 
-Not traced. By reading only, for the `Class` refusals: `one_description_per_class`
-(`boolean/nary.rs`) moves one sphere onto the other's record, and that record's pole may
-fall inside a face, where no vertex stands.
+Traced by running. Each refusal is `NaryRefusal::Class`, raised before any fold step.
+`one_description_per_class` (`crates/topo/src/boolean/nary.rs`) moves the later
+member's spherical face onto the first listed record (`Across::act_on`,
+`crates/topo/src/one_record.rs`), and the moved member then does not finish. The
+record's pole falls inside the face or inside one of its edges
+(`ChartSingularityNotAVertex`), and the face's own seam now ends at no pole
+(`WrapTipOffChartSingularity`). The three orders that build move the cup's face, whose
+boundary keeps both sets of poles outside it. A union of two members has no such
+step, so a pair never meets this there.
+
+The output's merge does meet it in a pair. A unit ball cut at z = -0.3 into two bodies
+whose poles are on unlike axes refuses to unite, with the same two findings, for the
+twelve unlike pairs of x, y, z and (0.3, 0.8, 0.5). Two equal balls and a rod do so as
+well (`work/borders/two-equal-balls-with-unlike-poles-and-a-rod-refuse-as-a-kernel-defect.md`).
+
+## Tried
+
+A moved face that takes the kept centre and radius and keeps its own poles builds
+every row of the table in all six orders, to the volumes. So does leaving the spheres
+of a class as they are. Neither cures the merge.
 
 ## Done when
 
