@@ -3591,12 +3591,8 @@ mod tests {
         let (read, fresh) = range(&edge());
         assert!(read.0.is_some() && read.1.is_some() && fresh > 0);
         let after = edge();
-        let knots: Vec<f64> = swaying().knots_f64_interim().breakpoints().collect();
-        for w in knots.windows(2) {
-            let _ = (
-                after.span_enclosure(w[0], w[1]),
-                after.span_deriv(w[0], w[1]),
-            );
+        for (lo, hi) in [(0.0, 1.0), (1.0, 2.0)] {
+            let _ = (after.span_enclosure(lo, hi), after.span_deriv(lo, hi));
         }
         let (again, cost) = range(&after);
         assert_eq!(format!("{again:?}"), format!("{read:?}"));
