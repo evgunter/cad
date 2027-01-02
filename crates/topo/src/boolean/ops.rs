@@ -9888,6 +9888,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 half: hd, edge: ed, ..
             } in lp.cycle_loop().edges()
             {
+                // question-mark: not-a-search — the nearest hit on each side is
+                // picked over every arc's hits, so each arc is needed.
                 hits.extend(arc_hits(body, on, (hd, ed), &half, &refuse, band)?);
             }
         }
