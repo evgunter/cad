@@ -1014,8 +1014,6 @@ mod a_mate_on_a_full_turn_bore_names;
 mod a_mirror_is_a_construction;
 #[path = "a_point_argument_is_one_read.rs"]
 mod a_point_argument_is_one_read;
-#[path = "review_u3_b.rs"]
-mod review_u3_b;
 #[path = "a_point_reads_an_earlier_piece.rs"]
 mod a_point_reads_an_earlier_piece;
 #[path = "a_range_stated_is_a_range_that_builds.rs"]
@@ -1192,6 +1190,8 @@ mod review_subtract_bodies;
 mod review_subtract_bodies_a;
 #[path = "review_subtract_delta.rs"]
 mod review_subtract_delta;
+#[path = "review_u3_b.rs"]
+mod review_u3_b;
 #[path = "run_wall_offers.rs"]
 mod run_wall_offers;
 #[path = "source_readers.rs"]
