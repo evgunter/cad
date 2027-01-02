@@ -82,6 +82,12 @@ failure-output = "immediate-final"
 #   40 s  geom-brep ssi::implicit_chart::tests::a_side_near_a_plane_reads_alike_however_the_pair_is_turned
 #   20 s  sweep::all a_loft_set_a_small_gap_off_another_unites_with_it::a_loft_slid_off_another_unites_with_it_turned_off_the_axes
 #   80 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_round_loft_is_cut_aslant_through_its_knot
+# The join of two edges of two shallow planes, in turned frames, and a run of
+# joins that drifts (local, dev, four cores busy):
+#    8.04 s  topo::all one_line_of_two_shallow_planes_is_one_edge::corners_on_either_side_of_the_planes_own_line_stay
+#    6.75 s  topo edge_join::pair_carrier::a_run_joined_outward_by_turns_ends_zeros_off_a_vertex_it_took
+#    5.63 s  topo::all one_line_of_two_shallow_planes_is_one_edge::a_wide_shallow_top_planed_in_two_halves_is_the_top_planed_at_once
+#    4.57 s  topo::all one_line_of_two_shallow_planes_is_one_edge::a_shallow_top_planed_in_two_halves_is_the_top_planed_at_once
 # A section a few eps wide, cut, held at rest and taken through the Booleans
 # (this box, dev, alone):
 #   0.29 to 1.5 s  sweep::all a_section_a_few_eps_wide_is_cut (ten rows)
@@ -7351,6 +7357,8 @@ not (
   (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
   (binary_id(topo) & (test(=pcurves::joint_past_a_seam_rows::a_body_whose_images_part_in_band_past_the_seam_is_not_called_torn) | test(=pcurves::measured_line_rows::a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval) | test(=clearance::extent_rows::a_row_that_ends_past_its_neighbours_line_is_read_up_to_it) | test(=planar_turn_rows::spline_slit_dual))) |
   (binary_id(topo::all) & test(=a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds)) |
+  (binary_id(topo) & test(=edge_join::pair_carrier::a_run_joined_outward_by_turns_ends_zeros_off_a_vertex_it_took)) |
+  (binary_id(topo::all) & (test(=one_line_of_two_shallow_planes_is_one_edge::a_shallow_top_planed_in_two_halves_is_the_top_planed_at_once) | test(=one_line_of_two_shallow_planes_is_one_edge::a_wide_shallow_top_planed_in_two_halves_is_the_top_planed_at_once) | test(=one_line_of_two_shallow_planes_is_one_edge::corners_on_either_side_of_the_planes_own_line_stay))) |
   (binary_id(geom-brep) & (test(=contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box) | test(=edge_nurbs::tests::the_wall_grid_encloses_the_exact_refined_net) | test(=pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam))) |
   (binary_id(geom-brep::all) & (test(=analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net) | test(=an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it))) |
   (binary_id(geom) & test(=curves::periodic_nurbs::tests::a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit)) |
