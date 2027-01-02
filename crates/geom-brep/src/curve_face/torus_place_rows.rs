@@ -2,6 +2,8 @@
 //! ([`super::line_quadric::line_torus_roots`]), against the same distance to
 //! the tube read in double-double arithmetic.
 
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use core::f64::consts::TAU;
 
 use geom::Line;
