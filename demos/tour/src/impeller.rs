@@ -43,15 +43,14 @@
 use std::error::Error;
 
 use pncad::document::{
-    Bodies, BodyRead, BooleanValue, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation,
-    Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId,
-    Recording, Spell, TargetAxis, ValuePayload, VarDecl, VarId, VarName, apply, evaluate,
+    Bodies, BodyRead, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation, Formula,
+    FreeValue, FreeVar, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId, Recording, Spell,
+    TargetAxis, VarDecl, VarId, VarName, apply, evaluate,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{RingAxis, bolt_circle, index_def, yields_edit};
-use pncad::topo::Body;
 
-use crate::world::{prism, seat, slides, with_product};
+use crate::world::{body_of, prism, seat, slides, with_product};
 use crate::{SceneBody, TourStop, View};
 
 /// The hub's radius, metres.
@@ -178,14 +177,6 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
     })
 }
 
-/// The document's own final body, read back.
-fn body_of(ev: &Evaluation<f64>, at: RecipeNodeId) -> Body<f64> {
-    match &ev.value(at).expect("the node evaluated").payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.body().clone(),
-        other => panic!("the impeller's root is a union, got {other:?}"),
-    }
-}
-
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let r = scene_doc(tol);
     let cancel = CancelToken::new();
@@ -250,24 +241,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     evs.iter()
         .map(|(n, ev, caption)| {
-            let body = body_of(ev, r.solid);
-            let vol = pncad::topo::mass_properties(
-                &crate::booleans::at_rest(&body, tol),
-                tol,
-                crate::printed(),
-            )
-            .expect("the impeller has a volume")
-            .enclosure
-            .volume;
+            let body = body_of(ev, r.solid, tol);
+            let vol = crate::booleans::volume(&body);
             let want = volume(*n);
             assert!(
                 (vol - want).abs() < 1e-9,
                 "the impeller at {n} blades measures {vol}, and its closed form is {want}"
-            );
-            assert_eq!(
-                pncad::topo::validate_geometric(&body, tol),
-                Ok(()),
-                "the impeller at {n} blades: tier 3"
             );
             // Literal, not `format!` into a leaked `&'static str`:
             // the roster scan in `crates/pncad/tests/all.rs` reads
@@ -311,7 +290,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     up: 'z',
                 },
                 bodies: vec![
-                    SceneBody::plain(name, [0.66, 0.58, 0.44], body).of_node(ev, r.solid, tol),
+                    SceneBody::finished(name, [0.66, 0.58, 0.44], body).of_node(ev, r.solid, tol),
                 ],
             }
         })

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-08
 priority: P1
 cost: M
-blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, the-four-fillet-verbs-and-their-arrival-states-retire, the-tip-is-five-shapes-and-the-walk-holds-nothing-else]
+blocked_on: [the-four-fillet-verbs-and-their-arrival-states-retire, the-tip-is-five-shapes-and-the-walk-holds-nothing-else]
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 

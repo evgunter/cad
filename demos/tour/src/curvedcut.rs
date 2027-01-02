@@ -35,9 +35,9 @@ use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane, ValidatedProfile};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::splitting::{SplitPart, split};
-use pncad::topo::{AtRestBody, Body, BooleanResult, EdgeDescription};
+use pncad::topo::{AtRestBody, BooleanResult, EdgeDescription};
 
-use crate::booleans::{finished, try_subtract};
+use crate::booleans::{finished, measured, try_subtract};
 use crate::scalar::{Scalar, sketch_frame, split_plane};
 use crate::{SceneBody, TourStop, View};
 
@@ -204,20 +204,20 @@ pub struct Cut<S: Scalar> {
     pub engraved: AtRestBody<S>,
     /// The half on the section normal's side: it carries the
     /// engraved cap.
-    pub above: Body<S>,
+    pub above: AtRestBody<S>,
     /// The half against the section normal, unengraved.
-    pub below: Body<S>,
+    pub below: AtRestBody<S>,
 }
 
 /// `body` split by the plane tilted [`PHI`] through mid-height, as
 /// (above, below).
-fn tilted_cut<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> (Body<S>, Body<S>) {
+fn tilted_cut<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> (AtRestBody<S>, AtRestBody<S>) {
     let plane = split_plane(p3(0.0, 0.0, H / 2.0), v3(PHI.sin(), 0.0, PHI.cos()), tol);
     let result = split(body, &plane, tol).expect("the tilted cut splits the cylinder");
     let (SplitPart::Body(above), SplitPart::Body(below)) = (result.above, result.below) else {
         panic!("the section plane crosses the wall: both sides must be bodies");
     };
-    (above.into_body(), below.into_body())
+    (above, below)
 }
 
 /// Engraves the cap, then cuts the cylinder by the tilted plane
@@ -249,7 +249,7 @@ pub fn build<S: Scalar>(tol: Tol) -> Cut<S> {
 /// their semi-axes against the closed form (a = r/cos φ, b = r), the
 /// worst certificate residual, and the certified volume bracket
 /// against `exact`.
-fn section_narration(label: &str, body: &Body<f64>, exact: f64, tol: Tol) -> String {
+fn section_narration(label: &str, body: &AtRestBody<f64>, exact: f64) -> String {
     let mut arcs = 0usize;
     let mut worst = 0.0f64;
     for (_, edge) in body.edges() {
@@ -279,10 +279,8 @@ fn section_narration(label: &str, body: &Body<f64>, exact: f64, tol: Tol) -> Str
     }
     assert!(arcs > 0, "{label}: the tilted cut must mint ellipse arcs");
 
-    let m =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(body, tol), tol, crate::printed())
-            .expect("the quadrature lane computes");
-    let (v, pad) = (m.enclosure.volume, m.enclosure.volume_pad);
+    let m = measured(body);
+    let (v, pad) = (m.volume, m.volume_pad);
     assert!(
         v - pad <= exact && exact <= v + pad,
         "{label}: certified bracket [{}, {}] must contain the closed form {exact}",
@@ -302,15 +300,13 @@ fn section_narration(label: &str, body: &Body<f64>, exact: f64, tol: Tol) -> Str
 /// from the closed-form cylinder volume is the glyphs' area × [`DEPTH`].
 /// Returns the pockets' closed-form total and the narration.
 fn pocket_narration(cut: &Cut<f64>, tol: Tol) -> (f64, String) {
-    let volume = |b: &Body<f64>| {
-        let m =
-            pncad::topo::mass_properties(&crate::booleans::at_rest(b, tol), tol, crate::printed())
-                .expect("the engraved cylinder measures");
+    let volume = |b: &AtRestBody<f64>| {
+        let m = measured(b);
         assert_eq!(
-            m.enclosure.volume_pad, 0.0,
+            m.volume_pad, 0.0,
             "the engraved cylinder is lines, circles and planes: its volume is closed-form"
         );
-        m.enclosure.volume
+        m.volume
     };
     let glyphs = lettering::<f64>(tol);
     let total = glyphs.iter().map(|g| g.area * DEPTH).sum::<f64>();
@@ -366,38 +362,31 @@ fn walls(cut: &Cut<f64>, tol: Tol) {
             .ok()
             .and_then(|r| r.body().map(|b| b.body.clone()))
             .unwrap_or_else(|| panic!("the {} engraves {at}", glyph.name));
-        pncad::topo::validate_geometric(&engraved, tol).expect("the engraved half is tier-3 valid");
-        let before =
-            pncad::topo::mass_properties(half, tol, crate::printed()).expect("the half measures");
-        let after = pncad::topo::mass_properties(&engraved, tol, crate::printed())
-            .expect("the engraved half measures");
+        let before = measured(half);
+        let after = measured(&engraved);
         assert!(
-            (before.enclosure.volume - after.enclosure.volume - removed).abs()
-                <= before.enclosure.volume_pad + after.enclosure.volume_pad,
+            (before.volume - after.volume - removed).abs() <= before.volume_pad + after.volume_pad,
             "the {} pocket in {at} removed {} m^3, not its area x depth {removed} m^3",
             glyph.name,
-            before.enclosure.volume - after.enclosure.volume
+            before.volume - after.volume
         );
     };
-    let below = &finished("the lower half", cut.below.clone(), tol);
     engrave(
         "the lower half's section face",
-        below,
+        &cut.below,
         section(),
         glyph_c::<f64>(tol),
     );
-    let above = &finished("the upper half", cut.above.clone(), tol);
     engrave(
         "the upper half's section face",
-        above,
+        &cut.above,
         section(),
         glyph_u::<f64>(tol),
     );
     let (bare_above, _) = tilted_cut(&cut.bare, tol);
-    let bare_above = &finished("the bare upper half", bare_above, tol);
     engrave(
         "the upper half's round cap, after the cut",
-        bare_above,
+        &bare_above,
         level(H - DEPTH),
         glyph_c::<f64>(tol),
     );
@@ -409,8 +398,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     walls(&cut, tol);
     let half = PI * R * R * H / 2.0;
     let (pockets, narration_pockets) = pocket_narration(&cut, tol);
-    let narration_above = section_narration("tiltedcut_above", &cut.above, half - pockets, tol);
-    let narration_below = section_narration("tiltedcut_below", &cut.below, half, tol);
+    let narration_above = section_narration("tiltedcut_above", &cut.above, half - pockets);
+    let narration_below = section_narration("tiltedcut_below", &cut.below, half);
     let Cut { above, below, .. } = cut;
     vec![TourStop {
         name: "tiltedcut",
@@ -443,8 +432,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("tiltedcut_above", [0.62, 0.44, 0.80], above),
-            SceneBody::plain("tiltedcut_below", [0.40, 0.62, 0.80], below),
+            SceneBody::finished("tiltedcut_above", [0.62, 0.44, 0.80], above),
+            SceneBody::finished("tiltedcut_below", [0.40, 0.62, 0.80], below),
         ],
     }]
 }
