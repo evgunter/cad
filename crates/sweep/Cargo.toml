@@ -128,3 +128,12 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probes (reviewer v2, PR 12459): targets of their own.
+[[test]]
+name = "review_v2"
+path = "tests/review_v2.rs"
+
+[[test]]
+name = "review_v2_rows"
+path = "tests/review_v2_rows.rs"
