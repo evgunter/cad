@@ -215,7 +215,10 @@ RUN_FLOOR=(
   plain:profile:review_s2_probe:1
   plain:profile:scalar_channels_probe:4
   plain:profile:validate_ok_probe:1
-  plain:sweep:blend_junction_verdict:5
+  # Four: the file has held four tests since this floor was written on
+  # 2026-12-02 (strut), one of them `probe`-gated, and every nightly from
+  # 12-12 that was read found four executed against the five written here.
+  plain:sweep:blend_junction_verdict:4
   plain:sweep:contact_edge_must_carry:6
   plain:sweep:k_report:0
   plain:sweep:must_carry_rule:10

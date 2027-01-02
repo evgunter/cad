@@ -295,24 +295,29 @@ fn stop_keeps_the_proof_and_the_notch_builds_differently_past_undecided_ground()
     let (lo, hi) = after.proven_interval();
     let at = after.absolute(after.hi().different().expect("the difference stands").at());
     let steps = after.steps();
-    assert_eq!(
-        lines(&session),
-        [
-            format!("proven {}…{}", end(lo, 0.375), end(hi, 0.375)),
-            format!("checked to {}…{}", end(0.0, 0.375), end(0.75, 0.375)),
-            format!(
-                "below: not decided past {}: stopped after {steps} replays; more proving may go \
-                 further",
-                end(lo, 0.375)
-            ),
-            format!(
-                "above: not decided past {}: stopped after {steps} replays; more proving may go \
-                 further",
-                end(hi, 0.375)
-            ),
-            format!("above: at {} it builds, differently", point(at, 0.375)),
-        ],
-    );
+    // The low side proves its seed to its end, `h = 0`, so it leaves no
+    // ground below undecided and says nothing; a low side stopped short of
+    // that end says where it stopped, as the high side does.
+    let mut want = vec![
+        format!("proven {}…{}", end(lo, 0.375), end(hi, 0.375)),
+        format!("checked to {}…{}", end(0.0, 0.375), end(0.75, 0.375)),
+    ];
+    if lo > 0.0 {
+        want.push(format!(
+            "below: not decided past {}: stopped after {steps} replays; more proving may go \
+             further",
+            end(lo, 0.375)
+        ));
+    }
+    want.push(format!(
+        "above: not decided past {}: stopped after {steps} replays; more proving may go further",
+        end(hi, 0.375)
+    ));
+    want.push(format!(
+        "above: at {} it builds, differently",
+        point(at, 0.375)
+    ));
+    assert_eq!(lines(&session), want);
     assert!(
         hi < 0.5 && 0.5 < at,
         "the vertex crosses the line at h = 0.5, between the proof and the difference"

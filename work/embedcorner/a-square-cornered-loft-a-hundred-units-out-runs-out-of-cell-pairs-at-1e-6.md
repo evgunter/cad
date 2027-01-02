@@ -40,3 +40,11 @@ It is pinned at 1e-6 (`test_utils::pinned_red::row`), citing this row.
 The row passes at 1e-6 under its budget, or the budget it asks is changed with the
 reason, and the pin comes off.
 
+## It also runs past the nightly's half hour at 1e-6 (2027-01-02, GREEN lane A)
+
+The nightly ends a test at 1800 s. At 1e-6 this row took 1774 s to fail in the 12-29
+nightly, and it timed out in the 12-31 and Jan 2 nightlies (1800 s), so its pin is never
+reached there. At the default ε and the least it passes in 70 to 150 s. Where the time goes was
+not read; the 32 questions that spend the whole budget of 65536 cell pairs before they
+refuse are a likely place. Held here as a timeout beside the refusals.
+
