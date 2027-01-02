@@ -99,7 +99,7 @@ pub(crate) fn die<S: Scalar>(tol: Tol) -> (pncad::topo::BooleanBody<S>, String) 
             let base = acc.as_ref().map_or(&cube, |bb| &bb.body);
             acc = Some(expect_seamed(
                 &format!("die pip {pips} ({label})"),
-                check(crate::booleans::try_subtract(base, &pip, tol), exp, tol),
+                check(crate::booleans::try_subtract(base, &pip, tol), exp),
                 exp,
             ));
         }
@@ -162,13 +162,11 @@ pub(crate) fn table<S: Scalar>(tol: Tol) -> (pncad::topo::BooleanBody<S>, String
     let coplanar = check(
         crate::booleans::try_union(&top, &leg(icx, icy, TOP_Z.0, tol), tol),
         top_vol() + leg_vol(TOP_Z.0),
-        tol,
     );
     // Attempt 2: inset leg overlapping 0.05 into the top.
     let overlap = check(
         crate::booleans::try_union(&top, &leg(icx, icy, TOP_Z.0 + 0.05, tol), tol),
         top_vol() + leg_vol(TOP_Z.0),
-        tol,
     );
     // Attempt 3 (the pre-PR 5 shipping variant, kept as narration):
     // one corner-straddling leg — transversal seams only.
@@ -177,7 +175,6 @@ pub(crate) fn table<S: Scalar>(tol: Tol) -> (pncad::topo::BooleanBody<S>, String
     let straddle = check(
         crate::booleans::try_union(&top, &leg(TOP_X.1, TOP_Y.1, z_top, tol), tol),
         top_vol() + per_straddle_gain,
-        tol,
     );
 
     // SHIPPED (M4 PR 5, the fired table wire): TRUE corner-aligned
@@ -215,7 +212,6 @@ pub(crate) fn table<S: Scalar>(tol: Tol) -> (pncad::topo::BooleanBody<S>, String
             check(
                 crate::booleans::try_union(base, &aligned_leg(cx, cy), tol),
                 expected,
-                tol,
             ),
             expected,
         ));
@@ -271,7 +267,7 @@ pub fn voidbox_narration(tol: Tol) {
 pub(crate) fn voidbox<S: Scalar>(tol: Tol) -> pncad::topo::BooleanBody<S> {
     let outer: AtRestBody<S> = slab((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), tol);
     let inner: AtRestBody<S> = slab((0.5, 1.5), (0.5, 1.5), (0.5, 1.5), tol);
-    match check(crate::booleans::try_subtract(&outer, &inner, tol), 7.0, tol) {
+    match check(crate::booleans::try_subtract(&outer, &inner, tol), 7.0) {
         Verdict::Good(b, _) => {
             assert_eq!(b.kind, BooleanResultKind::Voided);
             assert_eq!(b.body.shells().count(), 2);
