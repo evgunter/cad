@@ -22,12 +22,19 @@ One: a cylinder of radius 0.5 m about z; a cone with its apex at (0.5, 0, 0), ax
 two seeds, each leaving the apex's cube on the same side, or whether two
 arcs that leave the apex close together lie within each other's pads.
 
-**One more, with the apex outside the ball**, at ε 1e-6 alone and in one order of the
-operands of one random pair: the sphere passes 1e-4 m, a hundred ε, short of the
-apex, and the carry answers "a listed cut end lies on no branch the march
-found". The other order refuses typed. Main desyncs on both, and for another reason.
-The listed cut ends stand up to 1e-5 m off the sphere, and an arc that meets the
-sphere at a low angle leaves them farther from its own end than its pad.
+**Two more, with the apex outside the ball.** At ε 1e-6, in one order of the
+operands of one random pair, the sphere passes 1e-4 m short of the apex, a
+hundred ε, and the carry answers "a listed cut end lies on no branch the march
+found". The other order refuses typed. The listed cut ends stand up to 1e-5 m off
+the sphere, and an arc that meets the sphere at a low angle leaves them farther
+from its own end than its pad. At ε 1e-9 the review of PR 12424 found one with the
+apex 6e-7 m outside. Main desyncs on these too, or for another reason.
+
+**Time.** Some poses that main refuses at once, with the apex about 1e-5 m
+outside the ball, are now carried in 7 to 18 s (the same review). The steps beside
+such an apex are held to a quarter of what they leave to it
+(`CUT_GRADE`, `crates/geom-brep/src/ssi/march.rs`), and every one is a span that
+the certificate covers.
 
 ## Done when
 

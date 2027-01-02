@@ -6,9 +6,12 @@ status: open
 opened: 2027-01-02
 ---
 
-Found by the review of PR 12424, by reading. No pose reaches it in the review's
-3,040 random cut pairs, down to grazing ones, nor in
-`cone_pair_section::a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc`.
+Found by the review of PR 12424. Two of its random cut pairs reach it, each grazing
+the sphere by about 1e-6 m or less at ε 1e-9. Both answer `Desync("a listed cut end
+lies on a closed branch")`, in both orders of the operands, and main gives one of
+them the same words. They are `r12424_draw kc 5013 1 1 0 1e-6` and the same with
+5014, by the probe `review/PR-12424/probes/r12424_draw.rs` on
+`importgate/review-region-bounds`. No other of 3,040 cut pairs does.
 
 `BallExit::after_step` (`crates/geom-brep/src/ssi/march.rs`) asks which side of
 the sphere a step's end is on. The chord between two points of a ball lies in
@@ -19,8 +22,8 @@ crossing whose stretch outside is shorter than a step. Then
 - `march_both` may find the loop closed one way round and cut the other, and
   answers a closed branch.
 
-In both, the match of the listed components to the marched branches should
-refuse, as a desync, which names no cause.
+It refuses and is never silent: each cut end that the section lists has to fall
+on a branch's end, and a closed branch has none. But a desync names no cause.
 
 ## Done when
 
