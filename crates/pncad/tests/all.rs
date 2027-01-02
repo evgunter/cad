@@ -5598,7 +5598,7 @@ fn an_inlined_part_keeps_its_text_and_its_font() {
         def: VarDecl::text("R2"),
     };
     let part = apply(&part, &edit, tol).expect("applies").doc;
-    let mut ws = Workspace::in_memory().expect("an empty store");
+    let mut ws = Workspace::in_memory();
     ws.create(&part, &[], Missing::Refuse, tol)
         .expect("creates");
     let (assembly, ids) = asm2a_assembly("ws-lettered-in", ws_ref(&part), 1);
