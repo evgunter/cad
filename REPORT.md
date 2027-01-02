@@ -1,3 +1,69 @@
+# Reread of the mends of findings 1 and 2
+
+Head `63e2b1cab41` (`newverbs/thread-by-size`), merge base with main `34abbac723`. Only the two mends were reread. Probes r1 to r8 are in `crates/editor-core/tests/sz_probes.rs`, and the mutants in `sz_mutants_reread.py.txt`.
+
+## Verdict
+
+**APPROVE-WITH-FIXES.** Both mends are right, and I could not break either. The head is red by its own tests, though: two fail here or on the hosted run, and each has a small cause in the unit (A and B). They must be green before the merge.
+
+## Findings
+
+**A. MAJOR for the merge, trivial to fix: a census test of `editor-core` is red, and the unit did it.** DEMONSTRATED, here and on the hosted run at all three tolerances.
+`crates/editor-core/src/eval/wire.rs:2112` adds the decision `EvalRead::ThreadLength`, and `:2128` gives it words. `decision::census::every_rendered_decision_has_a_row_and_words` (`decision.rs:159`) wants a row in `Decision` for everything worded: "`editor_core::EvalRead::ThreadLength` is worded and has no row". The doc at `wire.rs:2109-2111` says that no refusal ever renders this decision, so its words are never read. It is red on no check run of the merge base.
+
+**B. MAJOR for the merge, trivial to fix: a viewer test is red, and the unit did it.** Seen on the hosted run (`test (app)`, default eps), not run here.
+`nodes::plain_text_tests::no_production_code_spells_a_sentence_by_the_kernels_door` refuses `.sentence().to_string()` in `crates/viewer/src/props.rs:2171-2174`. The merge base does not have that line. It came with the unit (`a2bb753469`) and not with the mends, so the head that I reviewed first had it too. **My first report missed it**: I ran the viewer's `all` binary and not its unit tests, and did not say so.
+
+**C. NOTE: M6 against M7 is told to build "one construction of the same variables".** DEMONSTRATED (r7).
+Two free lengths of one value are told which slot should read which variable. Two rows get only the general sentence, because `gap` (`coincide/replay.rs:874-885`) looks a symbol up among the free variables alone. It is true and less useful. Naming one row in both sizes is the way through, and nothing says so.
+
+**D. NOTE: `observed` now follows an index too.** DEMONSTRATED (r8).
+`Doc::observed` (`doc.rs:2085`) asks `computed().is_some()`, which takes in `Computed::ByCount`. A construction that reads an index counted by a measured count is now refused at the door and on load. Before, the door took it, the file loaded, and the run refused. That is the better answer, and it goes past sizes, so the PR body should say it. A file saved with such a read no longer loads; it could not have built.
+
+**E. NOTE: nothing holds the document's scope in a row's symbol.** DEMONSTRATED by mutant.
+With the scope left out of `RowLength::symbol_in` (`threads.rs:396`), all 25 tests of the two files pass. The code is right as written. It matters for a host that began as a copy of its part, where the two tables have one id. Leaving rows out of the symbols registered first (`coincide/replay.rs:343`) also survives; that affects order alone.
+
+## Mend 1: a row's length is known by its row. HELD
+
+| Input | Proof or key | Result |
+|---|---|---|
+| M6 and M6 of one table | structural | right |
+| M6 and M7, both 1 mm | unproven | right |
+| The same row in two tables | unproven | right |
+| A row's pitch and a free length of 1 mm, or a typed 1 mm | unproven | right |
+| M6's diameter and six times its pitch | unproven | right |
+| `p + d` and `d + p` of M6 | structural | right |
+| A written size that reads `a.pitch`, as its pitch or as its diameter | structural | right |
+| `2 * p` and `p + p` of M6 | unproven | safe; two readers of one free variable do the same |
+
+- Each of these gives the same answer after a save and a load, and after the table is renamed.
+- **No stale answer.** I made 11 edits in a row with one kept proof store and one prior evaluation: M6 to M7, two rows swapping names, a row's number changed, the row removed and put back, and a size moved to another table. After each, the proofs equal a fresh door's, and the coincidences and keys equal a fresh run's.
+- **Circles** drawn by a pitch and a diameter, through six redefinitions: every key equals a fresh run's.
+- **An inlined part**: inlined twice beside a host with its own M6, the three tables stay three, and no two pitches are alike. The unit's own test covers a pinned part. I did not run a proof between a host's face and a pinned part's.
+- **A pattern**: a row cannot read an index, so its length is one for every member. That is by inspection; the unit's test covers a written size in a family.
+- M6 to M7 does rebuild the circle that reads only the pitch, as the author says.
+- **Mutants**: the table, the row's name, which length, the symbols and the key by row are each held by at least one test (6 of 6 killed). The two in E survive.
+
+## Mend 2: what follows a definition follows a size. HELD
+
+- A slot that reads a measured length through a size is refused at the door, as through a definition. So is a block whose height reads a size that measures it.
+- The claim over `s.diameter`, and over a formula of it, now holds.
+- `VarDef::computed` matches every kind with no wildcard, and dropping `Size` from it fails two tests.
+- I read each remaining use of `.defined()` and `VarDef::Defined` in `editor-core`, and the ones in the viewer and Python that ask what a variable is. No other walk skips a size. What is left either asks for a plain definition on purpose (a constant zero, an anonymous formula) or concerns anonymous variables, which a size never is.
+
+## What I ran
+
+- `editor-core`, lib and `all`, per-PR profile: 4006 run, 4004 passed. The failures are A and `every_suite_file_is_aggregated`, which is my own two probe files.
+- The unit's two test files, 25 tests, all passed, the slow proof row among them.
+- Probes r1 to r8, and the first round's p1, p5, q1, q2, q3 and q7 again.
+- 9 mutants, reverted.
+- Hosted, read and not run: lint, the Python suite and the slow set pass; `test (app)` fails on A and B; `viewer app feature` fails on B alone.
+- Not run: the viewer and Python suites here, and the rest of `editor-core`'s slow set.
+
+Reread 12:09 UTC, 2027-01-02.
+
+---
+
 # Review of PR 12432, "A thread's size is a value of a document, read from a table"
 
 Frozen head `5d652b3520dc96e7479e2ca8afa942639f507a48`, unit `5a83828b1ba..5d652b3520d`.

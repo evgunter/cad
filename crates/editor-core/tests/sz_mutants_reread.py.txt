@@ -1,0 +1,22 @@
+S="crates/editor-core/src/"
+def sub(f,a,b):
+    s=open(S+f).read(); assert s.count(a)==1,(f,a,s.count(a)); open(S+f,'w').write(s.replace(a,b))
+M='crate::threads::mutant'
+sub('threads.rs','impl RowLength<'+"'_> {",'''/// Reviewer's: whether the mutant `k` is on.
+pub fn mutant(k: &str) -> bool {
+    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("MUT").ok()).as_deref() == Some(k)
+}
+
+impl RowLength<'_> {''')
+sub('threads.rs','''        out.extend_from_slice(&self.table.0.ordinal().to_be_bytes());
+        out.extend_from_slice(&self.table.0.digest().to_be_bytes());''','''        if !mutant("no_table") { out.extend_from_slice(&self.table.0.ordinal().to_be_bytes());
+        out.extend_from_slice(&self.table.0.digest().to_be_bytes()); }''')
+sub('threads.rs','out.push(match self.which {','out.push(match self.which {\n            _ if mutant("no_which") => 0,')
+sub('threads.rs','let name = self.row.as_str().as_bytes();','let name = if mutant("no_row") { &b"x"[..] } else { self.row.as_str().as_bytes() };')
+sub('threads.rs','.chain_update(scope.to_be_bytes())','.chain_update(if mutant("no_scope") { 0 } else { scope }.to_be_bytes())')
+sub('threads.rs','geom_core::ParamSymbol::new(u64::from_be_bytes(head))','geom_core::ParamSymbol::new(if mutant("one_symbol") { 7 } else { u64::from_be_bytes(head) })')
+sub('analysis.rs','if let (Some(diameter), Some(pitch)) = (diameter, pitch) {','if let (Some(diameter), Some(pitch)) = (diameter, pitch) && !crate::threads::mutant("no_symbols") {')
+sub('param_source.rs','            Known::Row(row) => {','            Known::Row(row) => {\n                if crate::threads::mutant("key_by_size") { out.extend_from_slice(&size.0.digest().to_be_bytes()); }')
+sub('var.rs','            Self::Defined(_) | Self::Size(_) => Some(Computed::ByFormula),','            Self::Size(_) if crate::threads::mutant("not_computed") => None,\n            Self::Defined(_) | Self::Size(_) => Some(Computed::ByFormula),')
+sub('coincide/replay.rs','for row in doc.row_lengths() {','for row in doc.row_lengths().filter(|_| !crate::threads::mutant("not_registered")) {')

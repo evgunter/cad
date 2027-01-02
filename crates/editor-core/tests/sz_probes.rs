@@ -453,3 +453,264 @@ fn q8_family() {
         println!("   recomputed {}", ev.recomputed);
     }
 }
+
+// ---- The reread of the mends.
+
+struct Scene { doc: ProfileDoc, union: RecipeNodeId, x: RecipeNodeId, y: RecipeNodeId }
+fn scene() -> Scene {
+    let cd = crate::corpus::blocks_on_one_floor::document();
+    let ex: Vec<_> = cd.doc.ids().into_iter().filter(|&i| matches!(cd.doc.node(i), Some(Node::Extrude { .. }))).collect();
+    let t = VarDecl::Threads(ThreadTable::iso_metric_coarse());
+    let (doc, a) = decl(cd.doc, "t", t.clone());
+    let (doc, _) = decl(doc, "u", t);
+    let (doc, _) = decl(doc, "wide", VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0e-3)));
+    let (doc, _) = decl(doc, "a", VarDecl::size(a, row("M6")));
+    let (doc, _) = decl(doc, "b", VarDecl::size(a, row("M6")));
+    Scene { doc, union: cd.result.unwrap(), x: ex[1], y: ex[2] }
+}
+fn high(doc: ProfileDoc, n: RecipeNodeId, f: Formula) -> ProfileDoc {
+    step(doc, DocEdit::SetParam { node: n, slot: SlotId::Distance, value: f.into(), fresh: vec![] }).0
+}
+fn caps(s: &Scene, doc: &ProfileDoc, ev: &Evaluation<f64>, kept: &coincide::KeptProofs) -> String {
+    let Ok(v) = ev.usable(s.union) else { return format!("union not built: {:?}", failure(ev, s.union).map(|e| say(doc, e))) };
+    let rows = v.coincidences.to_vec();
+    let asked = [(s.union, &rows[..])];
+    let proofs = coincide::prove_keeping(doc, &asked, None, Tol::witness(), &Stop::default(), kept).unwrap().remove(0);
+    let ends: Vec<_> = rows.iter().zip(&proofs).filter(|(r, _)| { let c = format!("{:?}", r.cells); c.matches("End").count() >= 2 && !c.contains("ertex") })
+        .map(|(_, p)| matches!(p, coincide::Proof::Structural(_))).collect();
+    format!("caps proven {ends:?}, {} of {}", proofs.iter().filter(|p| matches!(p, coincide::Proof::Structural(_))).count(), proofs.len())
+}
+
+#[test]
+fn r1_proofs() {
+    let s = scene();
+    let t = s.doc.var_named("t").unwrap();
+    let u = s.doc.var_named("u").unwrap();
+    let two = || scl(2.0);
+    let (p, d) = (pit as fn(&str) -> Formula, dia as fn(&str) -> Formula);
+    let add = |a, b| Formula::add(a, b).unwrap();
+    let mul = |a, b| Formula::mul(a, b).unwrap();
+    let cases: Vec<(&str, bool, VarDecl, Formula, Formula)> = vec![
+        ("M6 M6", true, VarDecl::size(t, row("M6")), p("a"), p("b")),
+        ("M6 M7", false, VarDecl::size(t, row("M7")), p("a"), p("b")),
+        ("M6 of two tables", false, VarDecl::size(u, row("M6")), p("a"), p("b")),
+        ("pitch and wide", false, VarDecl::size(t, row("M6")), p("a"), named("wide")),
+        ("pitch and 1 mm", false, VarDecl::size(t, row("M6")), p("a"), mm(1.0)),
+        ("2p and p+p, M6 M6", true, VarDecl::size(t, row("M6")), mul(two(), p("a")), add(p("b"), p("b"))),
+        ("2p and p+p, M6 M7", false, VarDecl::size(t, row("M7")), mul(two(), p("a")), add(p("b"), p("b"))),
+        ("d and 6p of M6", false, VarDecl::size(t, row("M6")), d("a"), mul(scl(6.0), p("b"))),
+        ("p+d and d+p, M6 M6", true, VarDecl::size(t, row("M6")), add(p("a"), d("a")), add(d("b"), p("b"))),
+        ("written reading a", true, VarDecl::size(u, wr(d("a"), p("a"))), p("a"), p("b")),
+        ("written reading a's pitch as diameter", true, VarDecl::size(u, wr(p("a"), d("a"))), p("a"), d("b")),
+        ("written 1 mm", false, VarDecl::size(t, wr(mm(6.0), mm(1.0))), p("a"), p("b")),
+    ];
+    let b = s.doc.var_named("b").unwrap();
+    for (what, want, def, x, y) in cases {
+        let doc = define(&s.doc, b, def).unwrap();
+        let doc = high(high(doc, s.x, x), s.y, y);
+        let ev = run(&doc);
+        let got = caps(&s, &doc, &ev, &coincide::KeptProofs::default());
+        let back = load(&save(&doc, Tol::witness()).unwrap(), Tol::witness()).unwrap();
+        let again = caps(&s, &back, &run(&back), &coincide::KeptProofs::default());
+        let (named, _) = step(doc.clone(), DocEdit::RenameVar { var: t.into(), name: Some(vn("other_name")) });
+        let renamed = caps(&s, &named, &run(&named), &coincide::KeptProofs::default());
+        println!("{} {what}: want {want}; {got}; loaded same {}; renamed same {}", if got.contains(&format!("[{want}]")) { "ok  " } else { "BAD " }, again == got, renamed == got);
+    }
+}
+
+/// One store and one prior through a run of edits, against a fresh door and a fresh run each time.
+#[test]
+fn r2_edits_in_a_row() {
+    let s = scene();
+    let t = s.doc.var_named("t").unwrap();
+    let u = s.doc.var_named("u").unwrap();
+    let b = s.doc.var_named("b").unwrap();
+    let table = |f: &dyn Fn(&ThreadRow) -> ThreadRow| VarDecl::Threads(ThreadTable::new("x", ThreadTable::iso_metric_coarse().rows().iter().map(f).collect()).unwrap());
+    let pitch = |n: &'static str, v: f64| table(&move |r: &ThreadRow| if r.name == tn(n) { ThreadRow { pitch: WrittenLength::in_unit(v, MM), ..r.clone() } } else { r.clone() });
+    let swapped = table(&|r: &ThreadRow| if r.name == tn("M6") { ThreadRow { name: tn("M7"), ..r.clone() } } else if r.name == tn("M7") { ThreadRow { name: tn("M6"), ..r.clone() } } else { r.clone() });
+    let gone = VarDecl::Threads(ThreadTable::new("x", ThreadTable::iso_metric_coarse().rows().iter().filter(|r| r.name != tn("M6")).cloned().collect()).unwrap());
+    let all = VarDecl::Threads(ThreadTable::iso_metric_coarse());
+    let kept = coincide::KeptProofs::default();
+    let mut doc = high(high(s.doc.clone(), s.x, pit("a")), s.y, pit("b"));
+    let mut ev = run(&doc);
+    println!("start: {}", caps(&s, &doc, &ev, &kept));
+    let say_ev = |doc: &ProfileDoc, e: &Evaluation<f64>| doc.ids().into_iter().map(|n| match e.usable(n) { Ok(v) => format!("{:?}{:?}", v.coincidences, v.content_key), Err(_) => format!("{:?}", failure(e, n)) }).collect::<Vec<_>>();
+    for (what, var, def) in [
+        ("b to M7", b, VarDecl::size(t, row("M7"))),
+        ("t's M6 and M7 swap", t, swapped),
+        ("t back", t, all.clone()),
+        ("b to M6", b, VarDecl::size(t, row("M6"))),
+        ("t's M6 pitch 1.2", t, pitch("M6", 1.2)),
+        ("t's M6 gone", t, gone),
+        ("t back", t, all.clone()),
+        ("b to u", b, VarDecl::size(u, row("M6"))),
+        ("u's M6 pitch 1.2", u, pitch("M6", 1.2)),
+        ("t's M6 pitch 1.2", t, pitch("M6", 1.2)),
+        ("b to t", b, VarDecl::size(t, row("M6"))),
+    ] {
+        doc = define(&doc, var, def).unwrap();
+        ev = run_with_prior(&doc, &ev);
+        let fresh = run(&doc);
+        let (got, cold) = (caps(&s, &doc, &ev, &kept), caps(&s, &doc, &fresh, &coincide::KeptProofs::default()));
+        println!("{what}: recomputed {}; {got}; fresh door same {}; fresh run same {}", ev.recomputed, got == cold, say_ev(&doc, &ev) == say_ev(&doc, &fresh));
+    }
+}
+
+/// Circles drawn by sizes, whose radii are flow-bearing: one prior through a run of edits.
+#[test]
+fn r3_circles() {
+    let (doc, t) = coarse("r3");
+    let (doc, u) = decl(doc, "u", VarDecl::Threads(ThreadTable::iso_metric_coarse()));
+    let (doc, s) = decl(doc, "s", VarDecl::size(t, row("M6")));
+    let (doc, v) = decl(doc, "v", VarDecl::size(t, row("M6")));
+    let _ = v;
+    let mut doc = doc;
+    let mut ex = vec![];
+    for (f, x) in [(pit("s"), 0.0), (pit("v"), 20.0), (Formula::mul(scl(0.5), dia("s")).unwrap(), 40.0)] {
+        let (d, p) = insert(doc, Node::Profile(ProfileProgram { loops: vec![LoopProgram::Circle { centre: [mm(x), mm(0.0)], radius: f }.into()], ids: vec![], on: None, ..fixture::desc(vec![]) }));
+        let (d, e) = insert(d, Node::Extrude { profile: p.into(), distance: mm(10.0), slide: straight() });
+        doc = d;
+        ex.push(e);
+    }
+    let mut ev = run(&doc);
+    for (what, def) in [
+        ("M6 to M7, pitch alike", VarDecl::size(t, row("M7"))), ("M7 to M7 of u", VarDecl::size(u, row("M7"))),
+        ("to written 7 x 1", VarDecl::size(t, wr(mm(7.0), mm(1.0)))), ("to v's lengths", VarDecl::size(t, wr(dia("v"), pit("v")))),
+        ("to M6", VarDecl::size(t, row("M6"))), ("M6 again", VarDecl::size(t, row("M6"))),
+    ] {
+        doc = define(&doc, s, def).unwrap();
+        ev = run_with_prior(&doc, &ev);
+        let fresh = run(&doc);
+        let key = |e: &Evaluation<f64>| ex.iter().map(|&n| format!("{:?}", e.usable(n).ok().map(|v| v.content_key))).collect::<Vec<_>>();
+        println!("{what}: recomputed {}, keys as a fresh run's {}", ev.recomputed, key(&ev) == key(&fresh));
+    }
+}
+
+/// The spelling: lower_alike over a family, a split part against its host, and back.
+#[test]
+fn r4_parts() {
+    use crate::fixture::resolver::PartStore;
+    let (doc, t) = coarse("r4");
+    let (doc, _) = decl(doc, "s", VarDecl::size(t, row("M6")));
+    let (doc, _) = decl(doc, "h", VarDecl::size(t, row("M6")));
+    let (doc, a) = post(doc, pit("s"));
+    let (doc, b) = post(doc, pit("h"));
+    let (doc, pa) = fixture::place(doc, a);
+    let (doc, _pb) = fixture::place(doc, b);
+    let cut = doc.upstream(a).into_iter().chain([a, pa]).collect();
+    match split(&doc, &cut, DocumentId::derive("r4-part"), Tol::witness(), None, &Stop::default()) {
+        Err(e) => println!("split refused: {e}"),
+        Ok(out) => {
+            let tables = |d: &ProfileDoc| d.var_ids().into_iter().filter(|&v| d.var(v).unwrap().def().threads().is_some()).map(|v| (v, d.var_name(v).map(|n| n.to_string()))).collect::<Vec<_>>();
+            let sizes = |d: &ProfileDoc| d.var_ids().into_iter().filter_map(|v| Some((d.var_name(v)?.to_string(), d.var(v)?.def().size()?.table()))).collect::<Vec<_>>();
+            println!("part {:?} {:?}", tables(&out.part), sizes(&out.part));
+            println!("rest {:?} {:?}", tables(&out.remainder), sizes(&out.remainder));
+            let mut store = PartStore::default();
+            store.insert(out.part.clone(), Tol::witness());
+            let store: std::sync::Arc<dyn PartResolver> = std::sync::Arc::new(store);
+            match inline(&out.remainder, out.instance, &store, Tol::witness()) {
+                Err(e) => println!("inline refused {e}"),
+                Ok(back) => println!("back {:?} {:?}", tables(&back.doc), sizes(&back.doc)),
+            }
+        }
+    }
+}
+
+/// What the door says to do about M6 against M7.
+#[test]
+fn r5_recourse() {
+    let s = scene();
+    let t = s.doc.var_named("t").unwrap();
+    for (what, other, y) in [("M6 and M7", row("M7"), pit("b")), ("M6 and wide", row("M6"), named("wide"))] {
+        let doc = define(&s.doc, s.doc.var_named("b").unwrap(), VarDecl::size(t, other)).unwrap();
+        let doc = high(high(doc, s.x, pit("a")), s.y, y);
+        let ev = run(&doc);
+        let rows = ev.value(s.union).unwrap().coincidences.to_vec();
+        let asked = [(s.union, &rows[..])];
+        let proofs = coincide::prove(&doc, &asked, None, Tol::witness(), &Stop::default()).unwrap().remove(0);
+        for (r, p) in rows.iter().zip(&proofs) {
+            let c = format!("{:?}", r.cells);
+            if c.matches("End").count() >= 2 && !c.contains("ertex") { let p = format!("{p:?}"); println!("{what}: {} … {}", &p[..p.len().min(200)], &p[p.len().saturating_sub(300)..]); }
+        }
+    }
+}
+
+/// A part that holds a table, inlined twice into a host that holds its own.
+#[test]
+fn r6_inlined() {
+    use crate::fixture::resolver::PartStore;
+    let (part, t) = coarse("r6-part");
+    let (part, _) = decl(part, "s", VarDecl::size(t, row("M6")));
+    let (part, block) = post(part, pit("s"));
+    let mut store = PartStore::new();
+    let (pinned, _) = store.insert_part((part, block), Tol::witness());
+    let (host, t) = coarse("r6-host");
+    let (host, _) = decl(host, "own", VarDecl::size(t, row("M6")));
+    let (host, i) = insert(host, fixture::mated_instance(pinned.clone()));
+    let (host, j) = insert(host, fixture::mated_instance(pinned));
+    let store: std::sync::Arc<dyn PartResolver> = std::sync::Arc::new(store);
+    let (host, _) = step(host, DocEdit::RenameVar { var: t.into(), name: Some(vn("host_threads")) });
+    let one = inline(&host, i, &store, Tol::witness()).map_err(|e| e.to_string()).unwrap().doc;
+    let mut one = one;
+    for n in ["threads", "s"] { one = step(one.clone(), DocEdit::RenameVar { var: one.var_named(n).unwrap().into(), name: Some(vn(&format!("{n}_1"))) }).0; }
+    let doc = inline(&one, j, &store, Tol::witness()).map_err(|e| e.to_string()).unwrap().doc;
+    let sizes: Vec<VarId> = doc.var_ids().into_iter().filter(|&v| doc.var(v).unwrap().def().size().is_some()).collect();
+    for &v in &sizes { let d = doc.var(v).unwrap().def().size().unwrap(); println!("{:?} of table {:?}", doc.var_name(v).map(|n| n.to_string()), doc.var_name(d.table()).map(|n| n.to_string())); }
+    let mut doc = doc;
+    let mut p = vec![];
+    for (k, &v) in sizes.iter().enumerate() {
+        let n = doc.var_name(v).unwrap().to_string();
+        let (d, id) = decl(doc, &format!("p{k}"), VarDecl::Defined(Formula::mul(scl(1.0), pit(&n)).unwrap()));
+        doc = d; p.push(id);
+    }
+    for a in 0..p.len() { for b in a + 1..p.len() { println!("{a} {b} alike {}", doc.lower_alike(p[a], p[b])); } }
+}
+
+/// Controls: two free lengths for r1's 2p, and for r5's recourse.
+#[test]
+fn r7_controls() {
+    let s = scene();
+    let show = |what: &str, doc: ProfileDoc| {
+        let ev = run(&doc);
+        let rows = ev.value(s.union).unwrap().coincidences.to_vec();
+        let asked = [(s.union, &rows[..])];
+        let proofs = coincide::prove(&doc, &asked, None, Tol::witness(), &Stop::default()).unwrap().remove(0);
+        for (r, p) in rows.iter().zip(&proofs) {
+            let c = format!("{:?}", r.cells);
+            if c.matches("End").count() >= 2 && !c.contains("ertex") { let p = format!("{p:?}"); println!("{what}: {} … {}", &p[..p.len().min(12)], &p[p.len().saturating_sub(200)..]); }
+        }
+        let cfg = ChecksConfig { connectedness: Advisory::Off, at_rest: Severity::Off, unproven_coincidence: Advisory::Warn, unused: Advisory::Off };
+        let r = run_checks(&doc, &ev, &cfg, &Stop::default(), Tol::witness()).expect("checks");
+        let f: Vec<_> = r.findings.iter().map(|f| say(&doc, f)).filter(|f| f.contains("the end cap of")).collect();
+        println!("   {f:?}");
+    };
+    let w = || named("wide");
+    show("2w and w+w", high(high(s.doc.clone(), s.x, Formula::mul(scl(2.0), w()).unwrap()), s.y, Formula::add(w(), w()).unwrap()));
+    let (doc, _) = decl(s.doc.clone(), "thick", VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0e-3)));
+    show("wide and thick", high(high(doc, s.x, w()), s.y, named("thick")));
+    let doc = define(&s.doc, s.doc.var_named("b").unwrap(), VarDecl::size(s.doc.var_named("t").unwrap(), row("M7"))).unwrap();
+    show("M6 and M7", high(high(doc, s.x, pit("a")), s.y, pit("b")));
+}
+
+/// An index counted by a measured count: who may read it now that `observed` follows an index.
+#[test]
+fn r8_measured_index() {
+    let (doc, _) = coarse("r8");
+    let (doc, a) = post(doc, mm(3.0));
+    let (doc, b) = post(doc, mm(2.0));
+    let (doc, m) = insert(doc, Node::measure(&MeasurePrimitive::Solids { of: Operand::Node(a) }));
+    let n = fixture::value_of(&doc, m);
+    let (doc, i) = fixture::index_of(doc, "i", n, None);
+    println!("observed index {}; outputs {}", doc.observed().contains(&i), doc.observed_outputs(i).len());
+    let wide = Formula::add(mm(5.0), Formula::mul(fixture::scalar_of(i), mm(2.0)).unwrap()).unwrap();
+    let set = DocEdit::SetParam { node: b, slot: SlotId::Distance, value: wide.clone().into(), fresh: vec![] };
+    match doc.apply(&set, Tol::witness()) {
+        Ok(x) => { let t = save(&x.doc, Tol::witness()); println!("construction accepted; loads {}; run {:?}", t.ok().is_some_and(|t| load(&t, Tol::witness()).is_ok()), { let ev = run(&x.doc); failure(&ev, b).map(|e| say(&x.doc, e)) }); }
+        Err(e) => println!("construction refused: {}", say(&doc, &e)),
+    }
+    let claim = Node::Assertion(Claim::Value { value: wide, bound: mm(1.0), relation: AssertionRelation::AtLeast });
+    match doc.apply(&DocEdit::InsertNode { node: Box::new(claim), fresh: vec![] }, Tol::witness()) {
+        Ok(x) => { let id = x.record.minted.unwrap(); let ev = run(&x.doc); println!("claim: {:?}; {:?}", ev.usable(id).is_ok(), failure(&ev, id).map(|e| say(&x.doc, e))); }
+        Err(e) => println!("claim refused: {}", say(&doc, &e)),
+    }
+}
