@@ -1126,7 +1126,9 @@ fn p13_box() {
             ..EvalOptions::default()
         };
         let r = catch_unwind(AssertUnwindSafe(|| {
-            let ev = evaluate::<Interval>(&doc, None, &CancelToken::new(), &o, tol()).unwrap();
+            let ev =
+                evaluate::<geom_core::Sym<Interval>>(&doc, None, &CancelToken::new(), &o, tol())
+                    .unwrap();
             (
                 ev.node_error(p).map(|e| test_support::said_text(&e.kind)),
                 ev.node_error(t).map(|e| test_support::said_text(&e.kind)),
@@ -1134,4 +1136,37 @@ fn p13_box() {
         }));
         println!("P13 box h in 1+[{lo},{hi}]: {r:?}");
     }
+}
+#[test]
+fn p15_keep() {
+    let (doc, p, t) = raised("p15", "R2", Font::straight(), 0.001);
+    let before = names(&doc, t);
+    let Some(Node::Profile(w)) = doc.node(p).map(|x| x.written(&doc)) else {
+        panic!()
+    };
+    let stored = match doc.node(p) {
+        Some(Node::Profile(q)) => q.ids.clone(),
+        _ => panic!(),
+    };
+    println!(
+        "P15 shape of a text {:?}, steps {:?}",
+        w.loops[0].shape(),
+        stored
+    );
+    let grid = keep_grid(&w.loops, &[vec![]]).unwrap();
+    println!("P15 grid {grid:?}");
+    let e = step(
+        &doc,
+        &DocEdit::SetProgram {
+            node: p,
+            loops: w.loops.clone(),
+            ids: grid,
+            fresh: vec![],
+        },
+    );
+    println!(
+        "P15 letter names {} kept {}",
+        letter_names(&before),
+        letter_names(&before.intersection(&names(&e, t)).cloned().collect())
+    );
 }

@@ -1542,7 +1542,7 @@ impl ProfilePartition {
                 .all(|piece| matches!(piece, crate::ProfileEdgeRef::Letter { .. })),
         };
         if letters {
-            return !crate::letters::mu("denotes") && written.steps().iter().all(|step| self.texts.contains(step));
+            return written.steps().iter().all(|step| self.texts.contains(step));
         }
         match &written {
             crate::names::Referent::Piece(piece) => self.pieces.contains(piece),
@@ -3700,22 +3700,20 @@ impl TextEntry {
         let half = T::lit(geom_core::lit!(0.5));
         let origin_along = match self.anchor.along {
             TextAlong::Start => T::zero(),
-            TextAlong::Middle if crate::letters::mu("along_mid") => T::zero(),
             TextAlong::Middle => T::integer(drawing.advance) * half,
             TextAlong::End => T::integer(drawing.advance),
         };
         let origin_across = match self.anchor.across {
             TextAcross::Baseline => T::zero(),
             TextAcross::Middle => T::integer(drawing.capitals) * half,
-            TextAcross::Top if crate::letters::mu("across_top") => T::zero(),
             TextAcross::Top => T::integer(drawing.capitals),
         };
         let place = |[x, y]: [i128; 2]| {
             let x = (T::integer(x) - origin_along) * unit;
             let y = (T::integer(y) - origin_across) * unit;
             geom_core::Point2::new(
-                if crate::letters::mu("flip") { at.x + along.x * x + along.y * y } else { at.x + along.x * x - along.y * y },
-                if crate::letters::mu("flipy") { at.y - along.y * x + along.x * y } else { at.y + along.y * x + along.x * y },
+                at.x + along.x * x - along.y * y,
+                at.y + along.y * x + along.x * y,
             )
         };
         Ok((drawing.outlines.iter())
@@ -4782,7 +4780,7 @@ where
                 && height.bit_eq(&b.height)
                 && (at.iter().zip(&b.at)).all(|(a, b)| a.bit_eq(b))
                 && (along.iter().zip(&b.along)).all(|(a, b)| a.bit_eq(b))
-                && (crate::letters::mu("biteq") || anchor == &b.anchor)
+                && anchor == &b.anchor
         }
         // Spelled by first element, as `loop_bit_eq`'s last arm is.
         (LoopEntry::Drawn(_) | LoopEntry::Each { .. } | LoopEntry::Text(_), _) => false,
