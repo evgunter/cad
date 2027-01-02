@@ -41,22 +41,16 @@ pub(crate) fn boundary_edges<T: Real>(
 /// **The faces that `edges` bound, completed**, where their surface is one
 /// that `of` takes. The rows the faces hold are current and stand.
 ///
-/// What each of `edges` states of a screw's wall is moved first to the slot
-/// that the wall lies in now ([`screw_statement`]): a face reads an edge's
-/// image off a statement of its own slot, and measures it on the whole
-/// chart from any other.
+/// A face reads an edge's image off a statement of its own slot, and
+/// measures it on its whole chart from any other, so a caller whose edges
+/// may state a screw's wall in the slot that it was copied from moves them
+/// first ([`move_screw_statements`]).
 pub(crate) fn complete_faces_beside<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edges: &[EdgeKey],
     of: impl Fn(&geom::Surface<T>) -> bool,
     tol: Tol,
 ) {
-    let mut pass = crate::wedge_reach::Describing::of(body);
-    for &edge in edges {
-        // An edge whose statement does not move keeps the one it has, and
-        // its describer asks again and refuses.
-        let _unmoved = move_screw_statement(&mut pass, edge, tol).err();
-    }
     let faces: BTreeSet<FaceKey> = edges
         .iter()
         .filter_map(|&edge| body.get_edge(edge))
@@ -142,6 +136,26 @@ fn screw_statement<T: Decide>(
         description,
         kind: curve.carrier().kind(),
     }
+}
+
+/// **What each of `edges` states of a screw's wall, moved** to the slot that
+/// the wall lies in now ([`screw_statement`]). An edge that states none, or
+/// states it there already, is left as it is.
+///
+/// # Errors
+///
+/// [`describe_edges`]' of an edge that it cannot resolve, or whose moved
+/// statement is refused.
+pub(crate) fn move_screw_statements<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edges: &[EdgeKey],
+    tol: Tol,
+) -> Result<(), DescribeRefusal> {
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for &edge in edges {
+        move_screw_statement(&mut pass, edge, tol)?;
+    }
+    Ok(())
 }
 
 /// `edge`'s own statement of a screw's wall, kept or moved

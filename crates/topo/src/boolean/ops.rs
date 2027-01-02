@@ -5064,6 +5064,9 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
+    // A cut wall lies in a slot of its own, and its faces are completed off
+    // what the edges state of that slot.
+    crate::describe::move_screw_statements(body, &worklist, tol).map_err(of_describe)?;
     // So that an edge's image on a spline wall is made and proved once: the
     // describer reads the wall beside the edge through it, and the finish
     // keeps the row.
