@@ -90,7 +90,15 @@ impl Wall {
             } else {
                 Along::of_trim(&rule, (ku, kv), &trim)
             };
-            let read = chord_polygon_flux(&rule, ku, kv, &cells, &|_| pieces, &inner, &along);
+            let read = chord_polygon_flux(
+                &rule,
+                ku,
+                kv,
+                &cells,
+                &|_| pieces,
+                &inner,
+                (&along, &super::Arcs::none()),
+            );
             out = Some((read, along.left));
         });
         let (read, left) = out.unwrap();

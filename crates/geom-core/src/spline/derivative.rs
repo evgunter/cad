@@ -803,6 +803,19 @@ pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
     Some(row_product_terms(x, y)?.collect())
 }
 
+/// [`row_product`] of two tensor grids of scalars, each its coefficients row
+/// by row with its count along the second axis; the product's is the two
+/// counts' sum less one. `None` for an empty grid, or one of no whole rows.
+#[must_use]
+pub fn grid_product<T: Real>((x, nx): (&[T], usize), (y, ny): (&[T], usize)) -> Option<Vec<T>> {
+    let grid = |c: &[T], n: usize| {
+        (n > 0 && !c.is_empty() && c.len().is_multiple_of(n))
+            .then(|| Grid::new(n, c.iter().map(|&c| Vector([c])).collect()))?
+    };
+    let c = product(&grid(x, nx)?, &grid(y, ny)?, |[a], [b]| [a * b])?.c;
+    Some(c.into_iter().map(|v| v.0[0]).collect())
+}
+
 /// **[`row_product`]'s coefficients in order, each formed as it is asked
 /// for**, so a caller that keeps a short row outside the heap allocates
 /// nothing. Each is a one-column grid's coefficient (`product`), term by

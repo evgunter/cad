@@ -2,9 +2,10 @@
 id: a-cut-curve-on-a-spline-wall-is-integrated-by-a-second-order-rule
 kind: issue
 title: The volume under a cut curve on a spline wall is integrated by a second-order rule, in rounds
-status: open
+status: closed
 opened: 2026-12-27
-priority: P2
+priority: P1
+closed: 2026-12-27
 cost: M
 ---
 
@@ -37,3 +38,17 @@ the area.
   rows with the image's, so it could be read by its series as a rim is. Its
   degree is the wall's times the image's, and a fitted image has many spans.
 - A higher-order rule on the same pieces, with the same enclosures.
+
+## What was done
+
+A piece of the trim's image is read along the polynomial of its own degree
+through the piece's points (`Arc`, `crates/geom-brep/src/props/quad/curve.rs`),
+by its series, cell by cell of the chart. What lies between the two is a
+bounded area, charged as the lunes are, and it falls with the fourth power of
+the pieces for a cubic. The pieces are still counted by the round and not by
+the image's knots, so that a cut's cost does not follow how finely it was
+fitted (`[tolerance.measure]`). The first way above, one reading for each span
+of the image, was built and dropped for that reason.
+
+It is read where the chart's weights stand still along `v`. A polynomial chart
+under its exact rule, and one whose weights move both ways, keep the chords.

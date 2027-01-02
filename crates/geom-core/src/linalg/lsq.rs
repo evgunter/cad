@@ -275,9 +275,10 @@ pub fn solve_normal(a: &[Vec<f64>], b: &[Vec<f64>]) -> Result<Vec<Vec<f64>>, Lsq
 /// the fixed order is the typed [`LsqError::LsqDegenerate`] refusal,
 /// never a row swap).
 ///
-/// No shipped code calls it: it is the dense reference the fit's banded
-/// collocation solve (`geom`'s `Collocation`) reproduces bit for bit,
-/// and its tests and the review probes call it as that oracle.
+/// The quadrature puts an arc through points with it (`geom-brep`'s
+/// `props::quad::curve`). It is also the dense reference the fit's banded
+/// collocation solve (`geom`'s `Collocation`) reproduces bit for bit, and
+/// its tests and the review probes call it as that oracle.
 ///
 /// `a` is `n × n` as rows; `b` is `n × k`; result `n × k`. Association:
 /// every inner product `Σ_{q<i} Lᵢq·Uqⱼ` ascending `q`; substitutions

@@ -77,6 +77,7 @@
 mod area;
 mod cells;
 mod cover;
+mod curve;
 mod ellipse;
 mod green;
 mod net;

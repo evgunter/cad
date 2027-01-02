@@ -671,24 +671,48 @@ def _least_eps():
 
 _UNMET_RESOLUTION = """
 import json, math, os
-from pncad import Doc, Node, Settle, ValidationError, circle_split, evaluate, m, rad
+from pncad import Doc, Node, PoseDef, RoleRead, Settle, ValidationError, circle_split, evaluate, m, rad
+from pncad import ReadbackError
 from placing import plane_on
 from test_validate import stacked_loft_node
 
-f = 64.0 / 64000.0
-r0, r1 = 11980.8 * f, 5990.4 * f
+r0, r1, lean, up = 11.9808, 5.9904, 0.8, 24.0
 radius = lambda t: r0 * (1 - t) + r1 * t
 doc = Doc()
 tube = stacked_loft_node(
     doc, 2, 64.0, lambda t: circle_split((0.0 * m, 0.0 * m), radius(t) * m, 2, 0.0 * rad)
 )
-cut = doc.insert(Node.split(tube, plane_on(doc, tube, (0, 0, 20), (0, 0, 1))))
+# The plane lean * x + z = up: level through the origin, spun about the y axis
+# of the frame through the lower rim's axis and its vertex on +x, and slid out.
+ev = evaluate(doc)
+near = lambda at, to: max(abs(a.meters - b) for a, b in zip(at, to)) < 1e-9
+seam = next(v for v in sorted(ev.all_vertices(tube)) if near(ev.vertex_position(tube, v), (r0, 0, 0)))
+def rim_up(edge):
+    "Whether the axis of `edge`, an arc of the lower rim, runs up; None for another edge."
+    try:
+        frame = ev.edge_frame(tube, edge)
+    except ReadbackError:
+        return None
+    return frame.axis[2] > 0 if near(frame.origin, (0, 0, 0)) and abs(frame.axis[2]) > 0.5 else None
+rim = next(e for e in sorted(ev.all_edges(tube)) if rim_up(e) is not None)
+axis = PoseDef.axis(tube, rim) if rim_up(rim) else PoseDef.flip(PoseDef.axis(tube, rim))
+across = RoleRead(PoseDef.through(axis, PoseDef.point(tube, seam)), "y")
+plane = PoseDef.spin(plane_on(doc, tube, (0, 0, 0), (0, 0, 1)), across, math.atan(lean) * rad)
+plane = PoseDef.slide(plane, RoleRead(plane, "normal"), up / math.hypot(1, lean) * m)
+cut = doc.insert(Node.split(tube, plane))
 body, _below = evaluate(doc).value(cut).split()
-r0, length = radius(20.0 / 64.0), 44.0
+
+# The cone over the plane, to its apex at 128, less the cone over the tube's top.
+# The section is an ellipse: its ends are on x, and its middle is off the axis.
+slope, tall = r0 / 128.0, 128.0 - up
+ends = slope * tall / (1 - slope * lean), -slope * tall / (1 + slope * lean)
+long, middle = (ends[0] - ends[1]) / 2 * math.hypot(1, lean), sum(ends) / 2
+short = math.sqrt((slope * (tall + lean * middle)) ** 2 - middle ** 2)
+frustum = math.pi * (long * short * tall / math.hypot(1, lean) - r1 ** 2 * 64.0) / 3.0
 meas = body.mass_properties(Settle.resolution(float(os.environ["CAD_TOLERANCE_EPS"]) * m).within(64.0))
 e = meas.enclosure
 said = {
-    "frustum": math.pi * length * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
+    "frustum": frustum,
     "stop": meas.stop,
     "verdict": meas.verdict,
     "bracket": [e.volume - e.volume_pad, e.volume + e.volume_pad],
@@ -806,10 +830,10 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
 
         A body can be tier-3 VALID (its volume's SIGN is definite, which
         is all check 7 reads) and still stop short of a resolution: a CUT
-        rational wall is read in rounds, and stops at the budget with its
-        removable width still dominant. (An uncut one is read once along
-        its strips, to its rounding, and meets any resolution it can.) The
-        body is a 64 m tapered tube split by a plane 20 m up, the part
+        rational wall is read in rounds, along its cut, and stops where its
+        rounding is what is left. (An uncut one is read once along its
+        strips, to its rounding, and meets any resolution it can.) The
+        body is a 64 m tapered tube split by a plane that leans, the part
         above it, asked for the least eps a run admits
         (`.config/least-eps`) as its resolution. That it stops there is a
         property of today's meter: a change to how a cut wall is read
