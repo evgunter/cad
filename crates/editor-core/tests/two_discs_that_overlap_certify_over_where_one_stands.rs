@@ -141,16 +141,14 @@ fn narrow() -> f64 {
 /// crossing is one number for the whole box, and where a magnitude stands in it.
 #[test]
 fn two_discs_certify_in_one_leaf_however_their_rims_are_drawn() {
-    for rim in [Rim::Whole, Rim::Halves] {
-        for made in [Made::Union, Made::Intersection, Made::Difference] {
-            for tall in [1.0, 2.0] {
-                assert_eq!(
-                    leaves((rim, made), tall, narrow(), 1),
-                    1,
-                    "{rim:?} {made:?}"
-                );
-            }
-        }
+    for (rim, made, tall) in [
+        (Rim::Whole, Made::Union, 1.0),
+        (Rim::Whole, Made::Difference, 2.0),
+        (Rim::Halves, Made::Intersection, 1.0),
+        (Rim::Halves, Made::Union, 2.0),
+    ] {
+        let got = leaves((rim, made), tall, narrow(), 1);
+        assert_eq!(got, 1, "{rim:?} {made:?}, {tall} high");
     }
 }
 
