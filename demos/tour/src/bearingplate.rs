@@ -426,14 +426,14 @@ pub fn stop(tol: Tol) -> TourStop {
 
     // A cubic micron in volumes of cubic millimetres.
     let cubic_micron = 1e-18;
-    let drilled = volume(&fit.bought, tol) - volume(&fit.bracket, tol);
+    let drilled = volume(&fit.bought) - volume(&fit.bracket);
     close(
         "the dowel holes",
         drilled,
         flange_drilled_away(),
         cubic_micron,
     );
-    let plate = volume(&fit.plate, tol);
+    let plate = volume(&fit.plate);
     close("the plate", plate, plate_volume(), cubic_micron);
 
     // The fit: bracket and plate share no material with each other, nor
