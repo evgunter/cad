@@ -4,7 +4,7 @@
 //! exact (`demo_tour::klein`); this one keeps the walls a fitted sweep
 //! has, for the rows that need them:
 //!
-//! - they are rational spline walls, cut at their sections' sub-arc joints;
+//! - they are rational spline walls, one a half turn of the section;
 //! - the fit leaves the rim 1.24° off the neck's axis, so a side of a wall
 //!   is tangent to the neck's cylinder at one point of the rim, and touches
 //!   the cylinder's surface again about 5 cm up, past the neck's face.

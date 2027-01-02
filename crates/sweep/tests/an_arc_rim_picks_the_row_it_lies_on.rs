@@ -37,16 +37,18 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// A prism whose profile's second edge is a semicircle (bulge 1), which
-/// the loft cuts into two quarter walls, so each wall's rims are
+/// A prism whose profile runs a semicircle as two quarter arcs, so two
+/// quarter walls: each wall's rims are
 /// quarter arcs of one sub-arc, `breaks` mirror-symmetric and
 /// the wall reversible in `u` bitwise.
 fn semicircle_prism() -> Body<f64> {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
+    let quarter = core::f64::consts::FRAC_PI_8.tan();
     let profile = || {
         vec![bulge_loop(vec![
             v(0.0, 0.0, 0.0),
-            v(2.0, 0.0, 1.0),
+            v(2.0, 0.0, quarter),
+            v(3.0, 1.0, quarter),
             v(2.0, 2.0, 0.0),
             v(0.0, 2.0, 0.0),
         ])]

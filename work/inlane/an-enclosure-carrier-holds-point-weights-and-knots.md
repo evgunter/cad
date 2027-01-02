@@ -328,6 +328,22 @@ checked: whether the door can be lifted for one without the other. LATHE
 looks into that.
 
 
+## What a loft's walls will ask of it (2026-12-25, from LATHE)
+
+`sweep::skin::one_weight` writes a wall's sections over one weight, the
+product of their distinct weights. A section finds its own weights by being
+the one that has them (`firsts_with`), so a wide weight takes the form a point
+has. Two sections of one angle are one weight only where the two are known to
+be one number. At `Sym` they are where they are one symbol, however wide. At
+plain `Interval` two equal brackets are not, and count as two:
+
+- Under the degree limit the surface is the same, at a degree two higher.
+- **At the limit (`EXACT_WALL_DEGREE`) it is not.** A loft whose equal angles
+  keep it under the limit at a point can pass it at plain `Interval`, and past
+  it a wall is another surface. So where the members of a box could stand on
+  both sides of the limit the loft refuses (`SkinError::WallFormUndecided`),
+  and takes neither surface for all.
+
 ## Read 2026-12-26 (nothing run)
 
 Left open above: can the door be lifted for the weights without the knots? At the doors themselves, yes, they are separate:

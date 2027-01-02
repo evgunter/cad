@@ -249,6 +249,8 @@ mod a_keel_tree_in_the_plane;
 mod a_kept_edge_is_laid_along_its_dropped_face;
 #[path = "a_leaning_arcs_wall_across_the_choice_of_form.rs"]
 mod a_leaning_arcs_wall_across_the_choice_of_form;
+#[path = "a_leaning_loft_joins_its_foot_where_the_rim_turns.rs"]
+mod a_leaning_loft_joins_its_foot_where_the_rim_turns;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
@@ -265,6 +267,8 @@ mod a_loft_computes_its_walls_in_t;
 mod a_loft_set_a_small_gap_off_another_unites_with_it;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
+#[path = "a_lofted_arc_is_one_wall_through_its_points.rs"]
+mod a_lofted_arc_is_one_wall_through_its_points;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]

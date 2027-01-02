@@ -24,7 +24,7 @@ use crate::pcurve_cache::FidelityLegs;
 const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name.
-pub(super) const SITES: [&str; 67] = [
+pub(super) const SITES: [&str; 68] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -62,6 +62,7 @@ pub(super) const SITES: [&str; 67] = [
     "sampled-line-incidence",
     "arc-rim-weight-unpaid",
     "arc-rim-span-unpaid",
+    "arc-row-knots-unpaid",
     "arc-rim-tangent-under",
     "closed-image-sampled",
     "stated-station-computed",
@@ -437,6 +438,12 @@ pub(super) fn arc_rim_weight_unpaid() -> bool {
 /// row is `iso_arc_weight_rows::a_span_past_the_arc_pays_its_overshoot`).
 pub(super) fn arc_rim_span_unpaid() -> bool {
     on("arc-rim-span-unpaid")
+}
+
+/// A wide arc row's knots off its arc's joints inside the band left out of
+/// its envelope (its row is `weighted_row_rows`).
+pub(super) fn arc_row_knots_unpaid() -> bool {
+    on("arc-row-knots-unpaid")
 }
 
 /// An arc rim's weight lever read with `12/27` for `16/27`, under-reading

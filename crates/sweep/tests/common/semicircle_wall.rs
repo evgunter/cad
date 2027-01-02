@@ -1,9 +1,10 @@
 //! **The semicircle prism and its arc wall**, shared by the rows that
 //! re-chart that wall and ask what its rows derive: the loft at any lane
-//! scalar of a profile with one semicircular edge (bulge 1), which it cuts at its sub-arc joint
-//! into two quarter walls. Its arc wall, the first of them, is a
+//! scalar of a profile with a semicircle drawn as two quarter arcs: two
+//! quarter walls. Its arc wall, the
+//! first of them, is a
 //! rational-quadratic spline chart whose two seams (one through a
-//! profile vertex, one at the joint) are described as
+//! corner, one at the joint of the two arcs) are described as
 //! `IsoLine` images on the neighbouring walls and whose two rims are its
 //! `IsoArc` rows.
 
@@ -33,10 +34,12 @@ pub fn in_band() -> f64 {
 /// a rational spline wall to read at every scalar.
 pub fn semicircle_prism<T: AtRestPolicy + geom_core::PlaneUnitTarget>() -> Body<T> {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
+    let quarter = core::f64::consts::FRAC_PI_8.tan();
     let profile = || {
         vec![bulge_loop(vec![
             v(0.0, 0.0, 0.0),
-            v(2.0, 0.0, 1.0),
+            v(2.0, 0.0, quarter),
+            v(3.0, 1.0, quarter),
             v(2.0, 2.0, 0.0),
             v(0.0, 2.0, 0.0),
         ])]

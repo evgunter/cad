@@ -232,7 +232,7 @@ fn a_pinched_elbow_is_embedded_however_its_rims_are_cut() {
         ask(&format!("{e:?} in two"), &in_two);
         ask(&format!("{e:?} in three"), &cut(&in_two, e, 0.5, tol));
     }
-    assert_eq!(arcs, 8, "each rim is four arcs");
+    assert_eq!(arcs, 4, "each rim is two arcs");
 }
 
 /// **A seam between two of its walls may be two edges as well**: each of the

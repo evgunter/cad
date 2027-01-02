@@ -20,8 +20,16 @@ weights come out one bit apart.
 
 Each differing angle adds two to the exact wall's degree, so such a loft is
 slower for a reason that nobody drew, and with many sections it passes the
-limit and is built as a fit. It is never wrong: taking equal angles for
-different ones is always right.
+limit and is built as a fit. Up to the limit that is never wrong: taking equal
+angles for different ones is always right.
+
+**Past the limit it was wrong until 2026-12-25.** There is no general fit yet,
+so a loft past the limit gets another surface. Found by the review of PR 10996:
+sections of 60°, 170°, 110° and 60° build the exact wall, and with one more bit
+on the last bulge they built the other one, with a volume of 14.7034 for
+14.6800 and nothing said. Now such sections share one weight, with a certified
+error (`crates/sweep/README.md`, "What a loft's wall is"), so what is left here
+is the cost.
 
 **Owed**: count how often it happens in the kernel, on the tour's lofts and a
 fuzz of tapers, and find a way of computing the sweep that gives scaled

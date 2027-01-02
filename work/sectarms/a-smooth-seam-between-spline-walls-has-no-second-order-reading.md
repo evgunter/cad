@@ -172,3 +172,8 @@ This row keeps the seams that are no such row:
   corner, which no description reaches.
 
 Not run again here: the last two.
+
+**Cured on `lathe/loft-exact-wall`** by neither: the seam turns there from
+convex to concave, so it ends there. The Boolean cuts it before it is
+described (`part_at_turns`, `crates/topo/src/boolean/ops.rs`), and all three
+poses build. This row keeps the seams that are smooth all along.

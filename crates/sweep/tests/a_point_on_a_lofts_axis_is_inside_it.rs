@@ -336,11 +336,11 @@ fn a_ball_on_a_lofted_cylinders_axis_is_absorbed() {
 }
 
 /// **A ball about the centre of a lofted cylinder's cap cuts it through
-/// every wall**: one solid of one shell, its base, its four walls and the
+/// every wall**: one solid of one shell, its base, its two walls and the
 /// ball's. Its volume is
 /// `a_lofted_cylinder_less_a_ball_holds_its_volume`'s.
 #[test]
 fn a_ball_about_a_lofted_cylinders_cap_cuts_it() {
     let (o, b) = cylinder_and_ball(1.5, 2.0);
-    assert_eq!(counts(topo::subtract(&o, &b, Tol::witness())), [1, 1, 6]);
+    assert_eq!(counts(topo::subtract(&o, &b, Tol::witness())), [1, 1, 4]);
 }

@@ -591,26 +591,28 @@ impl<'a> ImplicitSection<'a> {
     /// # Errors
     ///
     /// The march tolerance's refusal, [`SsiError::ChartRow`] where the
-    /// row does not read, and the certificate's refusal.
+    /// row does not read, and the certificate's refusal, on the line in parts
+    /// where limb 3 refused it whole ([`super::boundary::KnownRow::cut`]).
     fn row_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
         use super::boundary::{BoundaryPoint, WALL_CHART};
         let ends = self.lane.ends();
-        let known = super::boundary::KnownRow::of(self.lane.wall.charted().surface(), side)?;
-        let (lo, hi) = known.domain();
+        let known = || super::boundary::KnownRow::of(self.lane.wall.charted().surface(), side);
+        let whole = known()?;
+        let (lo, hi) = whole.domain();
         let end = |t: f64| BoundaryPoint {
             chart: WALL_CHART,
             side,
             t,
         };
         let march_tol = super::seam_tol(ends.ctx.tol, ends.band)?;
-        ends.certified_row(
-            known,
-            super::BranchEnd::Rim {
-                from: end(lo),
-                to: end(hi),
-            },
-            march_tol,
-        )
+        let ends_at = || super::BranchEnd::Rim {
+            from: end(lo),
+            to: end(hi),
+        };
+        match ends.certified_row(whole, ends_at(), march_tol) {
+            Err(e) if tube_refused(&e) => ends.certified_row(known()?.cut()?, ends_at(), march_tol),
+            answered => answered,
+        }
     }
 
     /// **Every branch, and the proof they are all of them** (module
@@ -698,6 +700,21 @@ impl<'a> ImplicitSection<'a> {
             seeds: self.seeds,
         })
     }
+}
+
+/// Whether limb 3's reading of its windows is what refused, which windows
+/// over shorter parts of the carrier may answer.
+fn tube_refused(e: &SsiError) -> bool {
+    matches!(
+        e,
+        SsiError::TubeStraddles { .. }
+            | SsiError::TubeNotOneArc { .. }
+            | SsiError::TubeProbeSilent { .. }
+            | SsiError::CertificateEscalated {
+                limb: super::SsiLimb::Tube,
+                ..
+            }
+    )
 }
 
 #[cfg(test)]
@@ -1011,6 +1028,110 @@ mod tests {
             "the top row stands a metre off the plane, and its on-locus limb refuses it: \
              {refused:?}"
         );
+    }
+
+    /// **A side that turns half round on its partner is a side region.** The
+    /// wall is half of a loft from a circle of radius 1 to one of 1.2, as
+    /// `sweep` writes it, a cubic of two spans round it; the sphere, its
+    /// centre a little below the foot's, holds the foot. The slope across the
+    /// foot is one-signed in pieces along it and not in one box over all of
+    /// it. Red where it is read whole: no strip then decides the foot, and
+    /// its own roots are looked for along a side that is all root.
+    #[test]
+    fn a_foot_half_round_on_a_sphere_is_a_side_region() {
+        let ku = vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0];
+        let ku = KnotVector::clamped(ku, 3).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (y, x) = (0.691_609_371_345_924_2, 0.471_404_520_791_031_84);
+        let half = [
+            (1.0, 0.0),
+            (1.0, y),
+            (x, 1.0),
+            (-x, 1.0),
+            (-1.0, y),
+            (-1.0, 0.0),
+        ];
+        let control = half
+            .into_iter()
+            .flat_map(|(x, y)| [(1.0, 0.0), (1.2, 1.0)].map(|(r, z)| Point3::new(r * x, r * y, z)));
+        let (a, b) = (0.681_605_166_618_322, 0.630_601_937_481_870_8);
+        let weights = [1.0, a, b, b, a, 1.0].into_iter().flat_map(|w| [w, w]);
+        let wall = NurbsSurface::new(ku, kv, control.collect(), weights.collect()).unwrap();
+        let below = 0.018_f64;
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -below),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0_f64.hypot(below), geom_core::Tol::witness()),
+        };
+        let section = ImplicitSection::of(&ball, &wall, domain(), band()).unwrap();
+        let contacts = &section.pass().expect("the pass reads").contacts;
+        let foot = contacts.iter().any(|region| {
+            matches!(region, SsiBoundaryContact::Side { side, .. }
+                if (side.fixed, side.end) == (ChartAxis::V, ChartEnd::Low))
+        });
+        assert!(foot, "the foot is a side region: {contacts:?}");
+    }
+
+    /// **A row that turns half way round is read in parts**: a ball through
+    /// the lower rim of a flared wall that is one half turn, so the section
+    /// runs along the whole side. Read over the whole side at once, the slope
+    /// that the wall leaves the ball with holds zero, and so does limb 3's
+    /// window.
+    ///
+    /// - At the first height no strip beside the side has that slope
+    ///   one-signed whole. Red (the pass spends its cells on the roots of a
+    ///   row that lies on the ball) where the strip is not read in parts.
+    /// - At each the row certifies. Red at the last height, where the ball
+    ///   meets the wall again a quarter of the way up, where the line is not
+    ///   cut.
+    #[test]
+    fn a_half_turns_side_row_certifies_in_parts() {
+        let rounded = core::f64::consts::FRAC_1_SQRT_2;
+        let outline = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
+        let control = outline
+            .iter()
+            .flat_map(|&(x, y)| [(1.0, 0.0), (1.2, 1.0)].map(|(r, z)| Point3::new(r * x, r * y, z)))
+            .collect();
+        let weights = (0..10).map(|i| if (i / 2) % 2 == 0 { 1.0 } else { rounded });
+        let along = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let up = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let wall = NurbsSurface::new(along, up, control, weights.collect()).unwrap();
+        let about = SsiDomain {
+            center: Point3::new(0.0, 0.5, 0.5),
+            half_extent: 2.0,
+            extent: 1.0,
+            floor_scale: 1.0,
+        };
+        for height in [-0.018_f64, 0.32] {
+            let ball = Surface::Sphere {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, height),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1f64.hypot(height), geom_core::Tol::witness()),
+            };
+            let section = ImplicitSection::of(&ball, &wall, about, band()).unwrap();
+            let rows = section.region_rows();
+            let rows = rows.unwrap_or_else(|e| panic!("{height}: the pass reads: {e:?}"));
+            let [row] = rows.as_slice() else {
+                panic!("{height}: one region, the bottom row: {rows:?}");
+            };
+            let branch = row.row.clone().expect("a side region has a row");
+            let branch = branch.unwrap_or_else(|e| panic!("{height}: the row certifies: {e:?}"));
+            let foot = branch.pcurve_b.as_ref().expect("a wall pcurve");
+            for t in [0.0, 0.3, 0.77, 1.0] {
+                let at = foot.eval(t);
+                assert_eq!(
+                    (at.x, at.y),
+                    (t, 0.0),
+                    "{height}: the side's own line at {t}"
+                );
+            }
+        }
     }
 
     /// **A side region's row certifies on either side of the plane**

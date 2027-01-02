@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::{Convexity, MixedStations};
-use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
+use geom_core::{Affine3, Bounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{rectangle_to_split_circle, stacked_at, vertex_struts};
@@ -735,6 +735,54 @@ fn a_crease_that_touches_flat_gets_no_vertex() {
         )),
         "{findings:?}"
     );
+}
+
+/// A square of half-side `half` about the origin, its right side an arc of
+/// `degrees`.
+fn round_sided(half: f64, degrees: f64) -> Vec<ProfileLoop<f64>> {
+    let bulge = (0.25 * degrees.to_radians()).tan();
+    vec![bulge_loop(vec![
+        (Point2::new(half, -half), bulge),
+        (Point2::new(half, half), 0.0),
+        (Point2::new(-half, half), 0.0),
+        (Point2::new(-half, -half), 0.0),
+    ])]
+}
+
+/// **A rim whose wall has a knot inside the rim's own arc is read whole**: a
+/// narrow arc is one piece, and under a wider one, which is written in two or
+/// in three, its row has their joints as knots besides. The rim turns from one
+/// way to the other between its stations, and so does the wide one, and each is
+/// parted there. Red where the reader wants a row to have no knot but its
+/// arc's own joints: the narrow rim is then one edge, with no class and no
+/// word.
+#[test]
+fn a_rim_that_turns_beside_a_wider_arc_is_two_edges() {
+    let tol = Tol::witness();
+    let axis = Vec3::new(1.3834_f64.cos(), 1.3834_f64.sin(), 0.0);
+    let place = Affine3::translation(Vec3::new(0.1251, -0.4898, 0.5671))
+        * Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), axis, 0.4414);
+    let places = [Affine3::identity(), place]
+        .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
+    for wide in [170.06, 215.0] {
+        let sections = [round_sided(1.0, 25.8), round_sided(1.3205, wide)];
+        let built = loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 1, tol)
+            .unwrap_or_else(|e| panic!("under {wide} degrees: {e:?}"));
+        let turns: Vec<Vec<Convexity>> = built
+            .rim_edges
+            .iter()
+            .flatten()
+            .flatten()
+            .flat_map(|rims| rims.iter().flatten())
+            .map(|run| run.turns().map(|turn| turn.to).collect())
+            .collect();
+        let turned: Vec<_> = turns.iter().filter(|t| !t.is_empty()).collect();
+        assert_eq!(
+            turned,
+            [&vec![Convexity::Convex], &vec![Convexity::Concave]],
+            "under {wide} degrees: {turns:?}"
+        );
+    }
 }
 
 /// The oblong, the square turned 80 degrees over it, and the loft between them

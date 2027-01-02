@@ -345,11 +345,11 @@ fn several_walls_meet_at_one_vertex() {
     watertight("antiprism", &l);
 }
 
-/// **An arc wider than one sub-arc runs to one corner in several
-/// pieces**: a half disc under a triangle, the half circle's two quarter
-/// pieces meeting along a joint that ends at the triangle's corner.
+/// **An arc wider than one sub-arc runs to one corner as one wall**: a half
+/// disc under a triangle, the half circle's wall narrowing to the triangle's
+/// corner.
 #[test]
-fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
+fn a_wide_arc_runs_to_one_corner_as_one_wall() {
     let dee = bulge_loop(vec![
         (Point2::new(-2.0, -0.8), 0.0),
         (Point2::new(2.0, -0.8), 1.0),
@@ -370,12 +370,8 @@ fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
     let wide = (0..4)
         .find(|&w| matches!(l.struts.round(0, 0).rim(w), Rim::Side { side: 1, .. }))
         .expect("the half circle's wall");
-    assert_eq!(
-        l.side_faces[0][wide].len(),
-        2,
-        "the half circle's two pieces"
-    );
-    assert_eq!(census(&l), (6, 11, 7), "half disc to a triangle");
+    assert_eq!(l.side_faces[0][wide].len(), 1, "the half circle's wall");
+    assert_eq!(census(&l), (5, 9, 6), "half disc to a triangle");
     let volume = spanned_volume(2, &l.struts, 2048, side);
     holds("half disc", &l, volume, 1e-6);
     watertight("half disc", &l);
@@ -591,6 +587,81 @@ fn struts_that_join_in_one_slab_part_in_another() {
         });
         holds(&what, &l, want, 1e-9);
         watertight(&what, &l);
+    }
+}
+
+/// **A side may be a corner in any run of the sections**: stacks of squares
+/// and triangles, a square's second side at one corner of each triangle, so in
+/// every slab between two triangles that side has no wall. The square's first
+/// side is a line, and then an arc, whose own wall runs through every slab.
+/// Red where a slab with no wall is asked for its sides, or where it is not
+/// written in as many pieces as the slabs beside it.
+#[test]
+fn a_side_is_a_corner_in_any_run_of_the_sections() {
+    let turn = 1.0_f64;
+    let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let triangle = [(-1.0, -1.0), (1.0, 0.0), (-1.0, 1.0)];
+    let radius = 1.0 / (0.5 * turn).sin();
+    for bulge in [0.0, (0.25 * turn).tan()] {
+        for stack in [
+            "QTT", "TTQ", "TQT", "QTQ", "QTTT", "TTTQ", "QTTQ", "TQTT", "TTQT",
+        ] {
+            let what = format!("{stack}, bulge {bulge}");
+            // Each section a little smaller than the one below it.
+            let round: Vec<(bool, f64)> = (stack.chars().enumerate())
+                .map(|(i, c)| (c == 'Q', 1.0 - 0.1 * i as f64))
+                .collect();
+            let sections: Vec<_> = round
+                .iter()
+                .map(|&(four, r)| {
+                    let points: &[(f64, f64)] = if four { &square } else { &triangle };
+                    let corner = |(k, &(x, y)): (usize, &(f64, f64))| {
+                        let b = if four && k == 0 { bulge } else { 0.0 };
+                        (Point2::new(r * x, r * y), b)
+                    };
+                    vec![bulge_loop(points.iter().enumerate().map(corner).collect())]
+                })
+                .collect();
+            let zs: Vec<f64> = (0..round.len()).map(|i| i as f64).collect();
+            let ends = |four: bool| -> (usize, &[usize]) {
+                if four {
+                    (4, &[0, 1, 2, 3])
+                } else {
+                    (3, &[0, 1, 1, 2])
+                }
+            };
+            let through: Vec<_> = round.iter().map(|&(four, _)| ends(four)).collect();
+            let l = built(
+                &what,
+                &sections,
+                &stacked_at(&zs),
+                &vertex_struts(&[&through]),
+            );
+            let arcs = if bulge > 0.0 { 512 } else { 1 };
+            let want = spanned_volume(round.len(), &l.struts, arcs, |i, _, k, t| {
+                let (four, r) = round[i];
+                let outline: Vec<_> = if four { &square[..] } else { &triangle[..] }
+                    .iter()
+                    .map(|&(x, y)| (r * x, r * y))
+                    .collect();
+                if !(four && k == 0 && bulge > 0.0) {
+                    return along(&outline, zs[i], k, t);
+                }
+                // The arc below the square, at the angle its rational
+                // quadratic has at `t`.
+                let from_middle = 2.0 * ((2.0 * t - 1.0) * (0.25 * turn).tan()).atan();
+                let (sin, cos) = from_middle.sin_cos();
+                let centre = radius * (0.5 * turn).cos() - 1.0;
+                Vec3::new(r * radius * sin, r * (centre - radius * cos), zs[i])
+            });
+            holds(&what, &l, want, if bulge > 0.0 { 1e-6 } else { 1e-9 });
+            watertight(&what, &l);
+            let walls: usize = round
+                .windows(2)
+                .map(|w| if w[0].0 || w[1].0 { 4 } else { 3 })
+                .sum();
+            assert_eq!(census(&l).2, walls + 2, "{what}: its walls and two caps");
+        }
     }
 }
 

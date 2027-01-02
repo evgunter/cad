@@ -46,3 +46,17 @@ vanishes into the strand report. Another is to name it by the joints'
 sections and indices. The ruling the cut follows (DESIGN [topology],
 Ev on `[ev]` PR 5913) accepts that the face count follows the ceiling.
 It does not say how the names follow it.
+
+## What is left of it (2026-12-24, `lathe/loft-exact-wall`)
+
+A lofted arc is one wall however wide, so its wall, rims and corners carry the
+segment's own name and no edit to its sweep renames them
+(`loft_section_ids::a_lofted_half_turn_is_named_whole_whatever_its_arc`). The
+piece names remain where a loft still cuts an arc: past the limit of degree,
+until the fit lands
+(`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`), and where
+two sections touch at a joint of an arc
+(`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`).
+A value edit can now also move a loft across the limit, and with it between the
+two kinds of name. With both rows built no loft makes a piece, and the two
+roles can go.

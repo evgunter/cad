@@ -363,9 +363,11 @@ author wrote one thing, the loop, and the body says what is in it.
   does not turn keeps its name, and a reference to it fails once it does,
   with both pieces offered (N5). Two turns the same way along one edge
   tie.
-- **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
-  the whole's name, and an edit that changes a sub-arc count renumbers
-  them.
+- **A loft's sub-arc pieces.** A lofted arc is one wall with the
+  segment's own name. Where a loft still cuts it
+  (`crates/sweep/README.md`, "Where a loft's walls are cut"), its pieces
+  add `SubArc(q)` and `SubArcJoint(q)` to the whole's name, and an edit
+  that changes a sub-arc count renumbers them.
 - **A pattern that names a loft entity's whole matches its pieces.** A
   piece is a part of the same thing, so a pattern may leave out which piece
   a name is, at any depth of the name and whatever follows the piece: a

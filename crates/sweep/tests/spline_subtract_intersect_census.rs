@@ -1163,8 +1163,8 @@ fn a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback() {
 }
 
 /// The union of a lofted solid of revolution standing on a brick, its
-/// rim the join, as every pose of these rows builds it: one solid of 11
-/// faces, 24 edges and 16 vertices. A sliver face, edge or vertex of
+/// rim the join, as every pose of these rows builds it: one solid of 9
+/// faces, 18 edges and 12 vertices. A sliver face, edge or vertex of
 /// ε's scale minted at the rim moves a count.
 fn one_solid_of_the_rim_join(what: &str, body: &topo::Body<f64>) {
     let counts = (
@@ -1175,7 +1175,7 @@ fn one_solid_of_the_rim_join(what: &str, body: &topo::Body<f64>) {
     );
     assert_eq!(
         counts,
-        (1, 11, 24, 16),
+        (1, 9, 18, 12),
         "{what}: (solids, faces, edges, vertices)"
     );
 }
@@ -1350,7 +1350,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
 /// cell, its ends on the rim and the seam about `1.27ε` from the
 /// corner, past ε; the boundary pass answers that arc (`Through`,
 /// `Pass::corner_class`), and the body's certificate of the minted edge
-/// escalates at its end (`EndpointEnd`), where the corner vertex,
+/// escalates at one end (`EndpointStart` or `EndpointEnd`), where the corner vertex,
 /// decided on the face, stands `1.27ε` from the arc's end. Both unions,
 /// every ε.
 #[test]
@@ -1386,7 +1386,8 @@ fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
                 join.error(),
                 JoinError::Euler(EulerOpError::DescriptionUncertified {
                     error: CertifyError::Escalated {
-                        check: CertCheck::EndpointEnd,
+                        // Which end it is follows the way the pass ran it.
+                        check: CertCheck::EndpointStart | CertCheck::EndpointEnd,
                         ..
                     },
                     ..

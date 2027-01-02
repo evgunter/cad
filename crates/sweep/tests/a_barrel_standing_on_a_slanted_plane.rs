@@ -205,13 +205,13 @@ fn a_few_eps_either_side_of_the_touch_is_the_touch_or_refuses_by_name() {
     }
 }
 
-/// **Further off, what is there is built or the pair refuses by name**,
+/// **Past a few ε, what is there is built or the pair refuses by name**,
 /// and which of them it is turns on the offset in metres:
 ///
 /// | the slab stands | the answer |
 /// |---|---|
-/// | under 0.02 mm clear, or 0.1 mm in | the section's search is spent (`work/sectarms/a-plane-standing-just-clear-of-a-spline-wall-refuses-the-operation.md`) |
-/// | further clear | two solids that do not meet |
+/// | clear, past the band | two solids that do not meet |
+/// | in, by under 0.1 mm | the section's search is spent |
 /// | in, by up to 1 cm | a closed loop inside both faces, refused |
 /// | further in | the lens the slab cuts, and the rest of the barrel |
 fn builds_what_is_there_or_refuses_by_name(d: f64) {
@@ -223,7 +223,7 @@ fn builds_what_is_there_or_refuses_by_name(d: f64) {
         topo::subtract(&barrel, &slab, tol()),
     );
     let metres = d * tol().eps();
-    if (-1e-4..2e-5).contains(&metres) {
+    if (-1e-4..0.0).contains(&metres) {
         for e in [run.0.map(|_| ()), run.1.map(|_| ())] {
             assert!(
                 matches!(
@@ -378,8 +378,10 @@ fn findings(
             let Ok(geom::Surface::Nurbs(net)) = body.face_surface(k) else {
                 return false;
             };
-            let p = net.eval(0.5, 0.5);
-            Vec3::new(p.x, p.y, 0.0).normalize().dot(toward) > 0.9
+            (0..=8).any(|k| {
+                let p = net.eval(f64::from(k) / 8.0, 0.5);
+                Vec3::new(p.x, p.y, 0.0).normalize().dot(toward) > 0.95
+            })
         })
         .expect("a wall faces the touch");
     let keys = topo::graft_disjoint_all_keyed(&mut body, slab).unwrap();

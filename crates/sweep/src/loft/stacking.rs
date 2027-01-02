@@ -161,8 +161,8 @@ fn rim_pinned<T: Decide>(
 /// pinned throughout the span its wall covers is one vertex there, and
 /// the skin writes it as one point ([`mod@crate::skin`]'s `pin_strips`), so
 /// each wall beside it has a collapsed side. A one-segment loop's vertex
-/// is pinned the same way: the loft cuts its full turn at its sub-arc
-/// joints, so the vertex is a corner between two quarter walls.
+/// is pinned the same way: its wall is closed in `u`, with no strut, and
+/// both its `u` sides collapse to the vertex.
 ///
 /// Every refusal names the first loop, corner or segment pair within its
 /// slab.

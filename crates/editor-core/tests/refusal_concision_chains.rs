@@ -838,7 +838,7 @@ mod kernel {
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
-            RowMotionUndecided, ParametersInvalid, Fit, KnotAlgebra,
+            RowMotionUndecided, WallFormUndecided, WallAnglesPastExact, ParametersInvalid, Fit, KnotAlgebra,
             Structure,
         ];
     }
@@ -1257,6 +1257,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | E::StationNotFinite { .. }
                 | E::Band(_)
                 | E::RowMotionUndecided { .. }
+                | E::WallFormUndecided
+                | E::WallAnglesPastExact { .. }
                 | E::ParametersInvalid { .. }
                 | E::Fit(_)
                 | E::KnotAlgebra(_)
@@ -4596,6 +4598,8 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         ),
         ("PathTangentVanishes", E::PathTangentVanishes { station: 4 }),
         ("RowMotionUndecided", E::RowMotionUndecided { row: 1 }),
+        ("WallFormUndecided", E::WallFormUndecided),
+        ("WallAnglesPastExact", E::WallAnglesPastExact { limit: 56 }),
         ("NoParameterStep", E::NoParameterStep { section: 2 }),
         (
             "ParametersInvalid",

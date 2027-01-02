@@ -200,6 +200,9 @@ struct Edge<'a, T: Real> {
     /// How far the narrower of its faces goes from it, at most, of those that
     /// say ([`reach_over`]).
     narrower: &'a dyn Fn((T, T)) -> Option<T>,
+    /// Its faces where one is a curved analytic face, whose arm is folded over
+    /// each piece's own stretch ([`super::curved_beside_a_row`]).
+    curved: Option<super::AlongFaces<'a, T>>,
 }
 
 impl<T: Decide> Edge<'_, T> {
@@ -256,6 +259,7 @@ fn turns_along<T: Decide>(
     let edge = Edge {
         along: &along,
         narrower: &narrower,
+        curved: super::curved_beside_a_row([faces[0].0, faces[1].0], carrier, span),
     };
     Some(cover.map(|cover| turns_of(cover, edge, arms, band)))
 }
@@ -268,7 +272,7 @@ fn turns_of<T: Decide>(
 ) -> Turns<T> {
     let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let first_cuts = first.clone();
-    let read = explore(first, arms, None, END_DEPTH, band).into_iter();
+    let read = explore(first, arms, edge.curved, END_DEPTH, band).into_iter();
     let read = read.map(|piece| asked(piece, edge, arms, band)).collect();
     let (pieces, untold) = told(read, edge, arms, band);
     let mut turns = Turns {
@@ -469,7 +473,7 @@ impl<T: Decide> Told<'_, T> {
                         .piece
                         .halves(whole.piece.asks && cause.margin.is_invalid());
                     finer.extend(halves.map(|half| {
-                        let got = aside(&half, self.arms, self.band);
+                        let got = aside(&half, self.edge, self.arms, self.band);
                         asked((half, got), self.edge, self.arms, self.band)
                     }));
                 }
@@ -592,8 +596,13 @@ fn asked<T: Decide>(
     clippy::disallowed_methods,
     reason = "reader door, dropped: the piece is explored aside, as the cover's own are"
 )]
-fn aside<T: Decide>(piece: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> PieceRead {
-    geom_core::k_stats::sealed(|| classify(piece, arms, None, band)).dropped_under("F86")
+fn aside<T: Decide>(
+    piece: &Piece<T>,
+    edge: Edge<'_, T>,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> PieceRead {
+    geom_core::k_stats::sealed(|| classify(piece, arms, edge.curved, band)).dropped_under("F86")
 }
 
 /// **A stretch that may hide a change** ([`told`]): the pieces from one place
@@ -750,11 +759,12 @@ fn signs_past<T: Decide>(
     let width = core::cell::LazyCell::new(|| {
         (edge.narrower)((piece.param(piece.num), piece.param(piece.num + 1)))
     });
+    let touching = super::sine_factor(piece, arms, edge.curved).touching;
     let mut vague = false;
     // Whether a coefficient may pass the band on the side where it is `c`.
     let mut passes = |c: T| {
         let most = norms.magnitude(c.max(T::zero()));
-        let lean = sealed(|| touch(most, None, arms.touching, band)).dropped_under("F86");
+        let lean = sealed(|| touch(most, None, touching, band)).dropped_under("F86");
         if matches!(lean, Ok(Magnitude::Zero)) {
             return false;
         }
@@ -992,6 +1002,10 @@ impl<T: Decide> Directions<T> {
         self.normals.each_ref().map(|normal| match normal {
             &Along::Plane([x, y, z]) => NormalThere {
                 normal: Vec3::new(x, y, z),
+                run: None,
+            },
+            Along::Curved(gradient) => NormalThere {
+                normal: vec_at(gradient, x).normalize(),
                 run: None,
             },
             Along::Chart {

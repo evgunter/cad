@@ -38,12 +38,10 @@ seam, and that sign genuinely changes:
   and `:732` `an_elbow_reads_alike_from_every_spelling`: the rim arc,
   +0.41 → −0.27 → +0.81, where the axis passes close to the circle.
 - `crates/sweep/tests/degree1_loft_slabs.rs`
-  `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`:
-  seams between sub-walls of one smooth arc. These are G1 at every
-  section row and crease up to about 4.7° between rows, a defect of the
-  loft's construction rather than of the input
-  (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`),
-  so this witness leaves the row once that is fixed.
+  `an_arc_whose_end_corners_turn_is_one_wall_between_parted_struts`: the struts at
+  the ends of an arc of 90°, 200° and 120°, whose corners turn from convex to
+  concave and back. The seams that creased inside the arc have gone: a lofted
+  arc is one wall.
 - `crates/sweep/tests/self_intersection_proves_injectivity.rs:544`
   the carvetail loft, whose joint turns +170° in one section and −170°
   in the other. It is built to fold, and is asked on fixture facts.
@@ -227,6 +225,14 @@ is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
 Left: `work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`,
 `work/loftmatch/tier-3-passes-a-fold-once-its-edge-is-cut-there.md` and
 `work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`.
+
+**Which edges turn in the rectangle, circle, hexagon witness**
+(2026-12-24, computed in numpy from the ruled walls through the sections'
+points, not read off the kernel): four of the six arcs of the circle's
+rim, where the two slabs meet, and no strut. Over those arcs the dihedral
+runs from +5.8° to −23.5°, and the other two arcs keep one sign. The
+kernel names four edges. So this one is a rim at an interior section and
+not a seam between neighbouring walls.
 
 ## Closed
 

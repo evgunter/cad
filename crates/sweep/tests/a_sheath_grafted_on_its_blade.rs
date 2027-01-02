@@ -1,5 +1,5 @@
 //! **A sheath grafted on its blade at their shared section**: the
-//! witness that a rim tangent at two points refuses. Two lens lofts
+//! witness that a rim tangent at two points builds, cut at them. Two lens lofts
 //! stand on one base section, in one plane, running away from it in
 //! opposite directions, so each one's base rim arcs ARE the other's, and
 //! each arc rises into a NURBS wall of its own body.
@@ -21,18 +21,17 @@
 //! chart's certified curvature. The rim is the `v = 0` row of both walls,
 //! a curve known in advance, so it is described by that shared row (D2's
 //! structural selector), certified per wall with no uniqueness tube. Its
-//! certificate then bounds the walls' crossing over the whole rim, and on
+//! certificate bounds the walls' crossing over the whole edge, and on
 //! one of the lens's two rims the walls are tangent at two points,
 //! symmetric about the rim's middle: their crossing reading changes sign
-//! across each. The union refuses there. This row is that site's
-//! tripwire: it reds when the rim certifies.
+//! across each. So the union first cuts that rim at the two, and each piece
+//! certifies.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::loft_body;
-use topo::{BooleanError, EdgeDescribeFailure, EulerOpError};
 
 /// The lens on chord `width`, rising `ridge` above it and dropping
 /// `keel` below, run counterclockwise from the `+s` margin.
@@ -103,30 +102,24 @@ fn arc_rim_certificates(recorded: &geom_core::k_stats::Recorded) -> usize {
     ends / 2
 }
 
-/// **Both orders stop where the walls touch on the rim.** Each rim is
-/// each wall's `v = 0` row, recovered as the walls' shared row. On one of
-/// them (rim 1) the walls are tangent at two points symmetric about
-/// `u = ½`, near `u ≈ 0.3024` and `u ≈ 0.6977`, by the walls' own
-/// derivatives, and the crossing reading changes sign across each. The
-/// rim's certificate reads the contact over the whole row, finds the turn
-/// at the first of the two, and refuses definitely (`ContactTurns`). A
-/// certificate that read the crossing at its samples alone would step over
-/// both points and pass the rim.
+/// **The union turns where the walls touch on the rim.** Each rim is each
+/// wall's `v = 0` row, recovered as the walls' shared row. On one of them
+/// (rim 1) the walls are tangent at two points symmetric about `u = ½`, near
+/// `u ≈ 0.3024` and `u ≈ 0.6977` (the PR 5959 re-review's reading off the
+/// walls' own derivatives), and the crease there turns from convex to concave
+/// and back. An edge ends where its crease turns (DESIGN
+/// `[topology.conventions]`), so the union cuts that rim in three and builds,
+/// in both orders: the four walls and the two far caps. The blade and the
+/// sheath share their base cap alone, so the body's volume is the two's sum.
 ///
-/// **Each rim's image on each wall is certified by the two readers that
-/// describe the edge, once by each**: the seam's dihedral, which places its
-/// point through the image, and the shared row's certificate, which bounds
-/// the row. The pick between them hands the row over unchecked. So the
-/// record holds two rims by two walls by two readers. Red where a reader
-/// certifies a rim again or takes its image uncertified.
+/// Red (the rim refused `NotTransverse` at an exact zero) where the union
+/// describes the whole rim as one edge.
 ///
-/// The interior-loop guard certifies each rim on each wall as well, before
-/// it takes the rim as a row handed in, and that is not counted
-/// ([`arc_rim_certificates`]).
-/// [`the_guard_reads_the_walls_with_their_shared_rims_handed_in`] holds
-/// its verdict.
+/// The count of [`arc_rim_certificates`] is a measure of cost, over the
+/// describing of four edges on two walls each and every later check of the
+/// result: it grows where one more reader certifies a rim's image again.
 #[test]
-fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
+fn a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim() {
     let tol = Tol::witness();
     let base = [0.170, 0.028, 0.020];
     let (d, v) = (Vec3::unit_x(), Vec3::unit_z());
@@ -138,49 +131,60 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         tol,
     );
     let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
+    let measured = |body: &topo::AtRestBody<f64>| {
+        topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+            .expect("the body is measured")
+            .enclosure
+    };
+    let [one, other] = [&leaf, &sheath].map(measured);
     for (what, a, b) in [
         ("blade ∪ sheath", &leaf, &sheath),
         ("sheath ∪ blade", &sheath, &leaf),
     ] {
-        let (err, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
+        let (union, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
+        let union = union.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         assert_eq!(
             arc_rim_certificates(read.recorded()),
-            2 * 2 * 2,
-            "{what}: two rims on two walls, certified once by each of two readers"
+            46,
+            "{what}: an arc rim's image certified, over the whole union"
         );
-        let err = err.expect_err(what);
-        let BooleanError::EdgeUndescribed {
-            failure: EdgeDescribeFailure::Intersection,
-            cause: Some(cause),
-            ..
-        } = &err
-        else {
-            panic!("{what}: at the rim's description: {err:?}");
-        };
-        let EulerOpError::DescriptionUncertified {
-            error:
-                geom_brep::CertifyError::ContactTurns {
-                    turn:
-                        geom_brep::MixedStations::Turn {
-                            from,
-                            to,
-                            sign: true,
-                        },
-                },
-            ..
-        } = &**cause
-        else {
-            panic!("{what}: the walls' crossing changes sign along the rim: {err:?}");
-        };
-        // The rim is one sub-arc, so the cover's one piece is the whole row.
-        for end in [from, to] {
-            let u = <f64 as geom_core::Real>::integer(end.num)
-                / <f64 as geom_core::Real>::integer(1_u64 << end.depth);
-            assert!(
-                end.piece == 0 && (u - 0.3024).abs() < 0.005,
-                "{what}: where its walls touch: {err:?}"
-            );
-        }
+        let body = &union.body().expect("a body").body;
+        assert_eq!(
+            (body.faces().count(), body.edges().count()),
+            (6, 12),
+            "{what}: four walls and two caps; four struts, the caps' four arcs, and the \
+             shared rims' two arcs, one of them in three"
+        );
+        assert_eq!(topo::validate_geometric(body, tol), Ok(()), "{what}");
+        // The rim lies in the plane both start on, and runs between the
+        // lens's two corners: what else lies there is the two turns, each
+        // the other's mirror image across the lens's middle.
+        let mut turns: Vec<Point3<f64>> = (body.points().map(|(_, p)| p))
+            .filter(|p| p.x.abs() < 1e-7)
+            .copied()
+            .collect();
+        turns.sort_by(|p, q| p.y.total_cmp(&q.y));
+        assert_eq!(
+            turns.len(),
+            4,
+            "{what}: two corners and two turns: {turns:?}"
+        );
+        let (left, right) = (turns[1], turns[2]);
+        assert!(
+            (left.y + right.y).abs() < 1e-6 && (left.z - right.z).abs() < 1e-6 && right.y > 1e-3,
+            "{what}: the turns stand mirrored: {turns:?}"
+        );
+        let whole = measured(body);
+        let pads = whole.volume_pad + one.volume_pad + other.volume_pad;
+        assert!(
+            (whole.volume - one.volume - other.volume).abs() <= pads
+                && pads < 1e-6 + 20.0 * tol.eps(),
+            "{what}: volume {} ± {} against {} and {}, all ± {pads}",
+            whole.volume,
+            whole.volume_pad,
+            one.volume,
+            other.volume
+        );
         // The cap read on the way: every spline edge of A, against every
         // plane face of B, through the arm the planar lane reads, crosses
         // nothing inside itself.
@@ -230,10 +234,9 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
 /// run on smoothly into one another, which the cover reads as the walls
 /// apart but for the rim (`geom_brep`'s `ssi::apart`). So on both the
 /// section there is the row, a `Side` region on a side of both charts, and
-/// the pair clears by W1′. The union still stops on rim 1, at the
-/// description of its edge
-/// ([`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`]). The walls that share no rim meet at the lens's
-/// tips, corners of both charts handed in as corners
+/// the pair clears by W1′. The union cuts rim 1 at those two points
+/// ([`a_sheath_on_its_blade_turns_where_its_walls_touch_on_the_rim`]). The
+/// walls that share no rim meet at the lens's tips, corners of both charts handed in as corners
 /// (`boolean::spline_known::corners`, read from the loops' lifts), and
 /// clear; so do the plane caps. Red against no corner handed in (the two
 /// pairs that meet at the tips refuse `PairTangency::Boundary`), against no row handed in

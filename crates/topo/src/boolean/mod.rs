@@ -738,6 +738,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
+            R::RowOnCurved => "whether a spline face's edge lies on the curved face it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
             R::ScrewCrossing => {
                 "whether a screw's wall crosses its neighbour one way along an edge"

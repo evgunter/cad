@@ -1220,7 +1220,8 @@ changes their cells, never re-derived at the gate.
   sign, and ends no edge: where such a stretch begins is known only as
   well as the band allows, so it has no place for a vertex. Nor has a
   stretch where the reading is undecided ([edges]). *Not yet:* only a
-  loft's edges are ended so, and from any other door such an edge refuses
+  loft's and a Boolean's edges are ended so, and from any other door such an
+  edge refuses
   (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its

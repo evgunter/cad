@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{LoftError, Lofted, Section, SketchLine, SketchSegment, loft_body};
+use sweep::{Lofted, Section, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -73,44 +73,9 @@ impl Shape {
         }
     }
 
-    /// Walls per slab: one per segment, cut at every sub-arc joint, so
-    /// one per span of each segment's skinned curve
-    /// ([`sweep::segment_curve`]), read off its knots.
+    /// Walls per slab: one a segment, and two for a circle drawn as one arc.
     fn walls(self) -> usize {
-        let p = Point2::new;
-        let arc = |a, b, sweep| SketchSegment::Arc {
-            a,
-            b,
-            arc: Arc2 {
-                centre: p(0.0, 0.0),
-                radius: 1.0,
-                sweep,
-            },
-        };
-        let corners = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
-        let segments: Vec<SketchSegment<f64>> = match self {
-            Self::Square => (0..4)
-                .map(|i| {
-                    SketchSegment::Line(
-                        SketchLine::through(corners[i], corners[(i + 1) % 4])
-                            .expect("two distinct points"),
-                    )
-                })
-                .collect(),
-            Self::Circle => vec![
-                arc(p(1.0, 0.0), p(-1.0, 0.0), PI),
-                arc(p(-1.0, 0.0), p(1.0, 0.0), PI),
-            ],
-            Self::FullTurn => vec![arc(p(1.0, 0.0), p(1.0, 0.0), TAU)],
-        };
-        assert_eq!(segments.len(), self.segments(), "{self:?}'s segments");
-        segments
-            .into_iter()
-            .map(|s| {
-                let curve = sweep::segment_curve(s).expect("the segment converts");
-                curve.knot_values().runs().count() - 1
-            })
-            .sum()
+        self.segments().max(2)
     }
 }
 
@@ -355,7 +320,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(lofted.side_faces[0].len(), segs, "{what}: segments");
         let mut keys = Vec::new();
         let subs: Vec<&Vec<_>> = lofted.side_faces[0].iter().flatten().collect();
-        assert_eq!(subs.len(), shape.walls(), "{what}: the sub-arc walls");
+        assert_eq!(subs.len(), shape.walls(), "{what}: the walls");
         for (j, walls) in subs.iter().enumerate() {
             assert_eq!(walls.len(), slabs, "{what}: wall {j}'s slabs");
             for &w in *walls {
@@ -714,28 +679,14 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
     }
 }
 
-/// **An arc refined at non-uniform breaks lofts at v-degree 2, its seams
-/// creased.** Bulges `tan(π/8)`, `tan 50°` and `tan 30°` put the +x side's
-/// arc at one, three and two sub-arcs, so its wall carries joints at `⅓`,
-/// `½` and `⅔`, and the loft cuts it into four walls. Each wall's rows are
-/// one rational-quadratic span, the narrow arcs' refined at end weights
-/// that are not one value, which the arc rim's image states. Every joint
-/// lies inside one smooth arc in every section, and the walls meet G1 at
-/// the section rows, but not between them: the v-interpolation does not
-/// keep the across-seam derivative ratio, so the seams crease up to about
-/// 4.7° between rows. Where a seam's crease turns there it is parted, so
-/// the body is a legal one, and not the smooth wall its sections ask for,
-/// a defect of the loft's construction
-/// (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
-/// Red the day the seams are smooth: pin that then.
-///
-/// The outer two seams come within some 3e-6 m of flat beside the middle
-/// section and return to their own side, which is no turn. At ε `1e-6` that
-/// is in the band, and tier 3 refuses each whole as a crossing beside a
-/// touch
-/// (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
+/// **An arc written in one, three and two pieces is one smooth wall at
+/// v-degree 2, and the struts at its ends end where they turn.** The +x
+/// side is an arc of 90°, 200° and 120°. The body's 200° section turns
+/// concave at both ends of the arc where the others turn convex, so the
+/// struts there turn, and each is more than one edge. No seam is inside the
+/// arc to crease.
 #[test]
-fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams() {
+fn an_arc_whose_end_corners_turn_is_one_wall_between_parted_struts() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
         let chain = (0..4)
@@ -760,11 +711,7 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams()
         tol(),
     )
     .expect("the varying arc lofts");
-    assert_eq!(
-        built.side_faces[0][1].len(),
-        4,
-        "the arc wall is cut at ⅓, ½ and ⅔"
-    );
+    assert_eq!(built.side_faces[0][1].len(), 1, "the arc is one wall");
     let built = loft_body::<f64>(
         &sections,
         &stacked_at(&[0.0, 1.0, 2.0]),
@@ -772,39 +719,17 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams()
         2,
         tol(),
     );
-    if tol().eps() > 1e-7 {
-        let Err(LoftError::NotFinished { findings }) = built else {
-            panic!("the dip is in the band: {:?}", built.map(|b| b.joint_edges))
-        };
-        assert!(
-            findings.as_slice().iter().all(|f| matches!(
-                f,
-                topo::ValidationError::MixedDihedral {
-                    stations: geom_brep::MixedStations::Turn { sign: false, .. },
-                    ..
-                }
-            )),
-            "{findings:?}"
-        );
-        return;
-    }
-    let built = built.expect("each seam ends where its crease turns");
-    let joints: Vec<_> = built.joint_edges[0][1]
-        .iter()
-        .flatten()
-        .filter_map(sweep::Seam::own)
+    let built = built.expect("each strut ends where its crease turns");
+    assert!(built.joint_edges[0][1].is_empty(), "no seam inside the arc");
+    let pieces: Vec<usize> = (0..4)
+        .map(|j| {
+            let run = built.seam_edges[0][j][0].own().expect("a strut");
+            run.pieces().count()
+        })
         .collect();
-    assert_eq!(joints.len(), 3, "the arc's three seams");
-    let band = geom_core::Band::linear(tol()).unwrap();
-    let creased = |edge| {
-        matches!(
-            topo::edge_wedge(&built.body, edge, band),
-            Some(geom_brep::WedgeVerdict::Crease { .. })
-        )
-    };
     assert!(
-        joints.iter().flat_map(|run| run.pieces()).any(creased),
-        "creased, though the arc is smooth there: {joints:?}"
+        pieces[1] > 1 && pieces[2] > 1 && (pieces[0], pieces[3]) == (1, 1),
+        "the struts at the arc's ends are parted, and no other: {pieces:?}"
     );
 }
 

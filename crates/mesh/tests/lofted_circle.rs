@@ -1,12 +1,11 @@
 //! **A lofted circle meshes** (`work/tesslane/lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`).
 //!
 //! A circle section is two half-turn arcs, and `sweep::skin::segment_curve`
-//! cuts each into two rational quarter arcs joined at a knot of
-//! multiplicity two, at the arc's mid-angle, `x = 0`. The loft cuts each
-//! wall there, so `sweep::test_support`'s `lofted_cylinder` has four
-//! quarter walls and the joint is a seam edge between two of them; the
-//! rows below that name "the crease" read that seam, which no triangle
-//! crosses because no face spans it.
+//! writes each as two rational quarter arcs joined at the arc's mid-angle,
+//! `x = 0`. The loft lays each half turn on one wall that crosses the joint
+//! C¹, so `sweep::test_support`'s `lofted_cylinder` has two walls and no
+//! crease; the rows below that name "the joint" read the two points where a
+//! wall's joint meets its rims.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -23,10 +22,10 @@ fn walls<'m>(body: &topo::AtRestBody<f64>, mesh: &'m mesh::Mesh) -> Vec<&'m mesh
         .collect()
 }
 
-/// Red on `main` before the crease lines: the wall refused at the C¹
-/// gate (`UnsupportedNurbsFace`, "a sharp crease inside it"), and with
-/// the gate open alone, at the certificate (`CertificateExceeded`,
-/// bound `inf`), because uniform grid columns straddle the crease.
+/// Red where a wall is creased at its joint: it refuses at the C¹ gate
+/// (`UnsupportedNurbsFace`, "a sharp crease inside it"), and with the
+/// gate open alone, at the certificate (`CertificateExceeded`, bound
+/// `inf`), because uniform grid columns straddle the crease.
 /// The refusal rows below take it through twenty δ.
 #[test]
 fn a_loft_of_two_circles_tessellates() {
@@ -48,46 +47,12 @@ fn a_loft_of_two_circles_tessellates() {
     }
 }
 
-/// No wall triangle crosses the crease: on both walls it is the line
-/// `x = 0`, so a triangle's corners may touch it but never lie strictly
-/// on both sides of it. The corners on the crease are within rounding
-/// of `x = 0` (the surface evaluated at the crease, or the rim circle at
-/// its joint angle), hence the band.
-#[test]
-fn no_wall_triangle_crosses_the_crease() {
-    let body = lofted_cylinder(1.0, Tol::witness());
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-2,
-        Tol::witness(),
-    )
-    .unwrap();
-    let band = 1e-12;
-    let mut on = 0;
-    for patch in walls(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        &mesh,
-    ) {
-        for t in &patch.triangles {
-            let xs = t.map(|i| mesh.positions[i as usize].x);
-            let (lo, hi) = (xs[0].min(xs[1]).min(xs[2]), xs[0].max(xs[1]).max(xs[2]));
-            assert!(
-                lo >= -band || hi <= band,
-                "face {:?}: triangle {t:?} crosses the crease, x in [{lo:e}, {hi:e}]",
-                patch.face
-            );
-            on += usize::from(xs.iter().any(|x| x.abs() <= band));
-        }
-    }
-    assert!(on > 0, "no wall triangle has a corner on the crease");
-}
-
-/// Watertight AT the crease point: each wall's crease meets each rim at
+/// Watertight AT the joint point: each wall's joint meets each rim at
 /// one point, `(0, ±1, z)`, and the wall and the cap emit the identical
 /// mesh vertex there — the rim's chord point at its joint angle, one id
 /// both faces read.
 #[test]
-fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
+fn wall_and_cap_share_the_vertex_where_a_walls_joint_meets_the_rim() {
     let body = lofted_cylinder(1.0, Tol::witness());
     let mesh = mesh::tessellate(
         &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
@@ -113,7 +78,7 @@ fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
         assert_eq!(
             at.len(),
             1,
-            "({y}, {z}): one mesh vertex at the crease point, got {at:?}"
+            "({y}, {z}): one mesh vertex at the joint point, got {at:?}"
         );
         let users: Vec<bool> = mesh
             .patches
@@ -123,7 +88,7 @@ fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
             .collect();
         assert!(
             users.contains(&true) && users.contains(&false),
-            "({y}, {z}): the crease point is used by a wall and a cap, got wall flags {users:?}"
+            "({y}, {z}): the joint point is used by a wall and a cap, got wall flags {users:?}"
         );
     }
 }
@@ -131,8 +96,8 @@ fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
 /// A straight loft of a circle of radius `r0` at `z = 0` to one of
 /// radius `r1` at `z = 1`, each authored as `arcs` equal arcs (bulge
 /// `tan(π/(2·arcs))`), skinned at degree 1. Two arcs is a semicircle per
-/// wall, which carries a crease (as [`lofted_cylinder`]); four or more
-/// carry none.
+/// wall, which holds a joint (as [`lofted_cylinder`]); four or more
+/// hold none.
 fn lofted_round(r0: f64, r1: f64, arcs: usize) -> topo::AtRestBody<f64> {
     let tau = core::f64::consts::TAU;
     let bulge = (tau / (4.0 * arcs as f64)).tan();
@@ -193,12 +158,12 @@ fn meshes_at_every_review_delta(name: &str, body: &topo::AtRestBody<f64>, volume
 /// In raw UV a ruled wall's strip is about 30 times denser in `u` than
 /// in `v`, so a seam chord point between two rows fanned a sliver
 /// across a dozen columns, and centroid refinement walked it rather
-/// than removing it: the creased frustum refused at 9 of the 10 δ
+/// than removing it: the two-arc frustum, creased then, refused at 9 of the 10 δ
 /// ≤ 3.4e-3, the cylinder at 5 of 20. The chart lane now runs its CDT
 /// in the face's lattice metric (`mesh::nurbs_cert::lattice_metric`),
 /// where the strip is near square.
 #[test]
-fn a_creased_round_loft_meshes_at_every_review_delta() {
+fn a_round_loft_of_two_arcs_meshes_at_every_review_delta() {
     let pi = core::f64::consts::PI;
     meshes_at_every_review_delta(
         "frustum, two arcs",
@@ -216,7 +181,7 @@ fn a_creased_round_loft_meshes_at_every_review_delta() {
     );
 }
 
-/// The controls: the same frustum and cylinder with no crease (four
+/// The controls: the same frustum and cylinder with no joint (four
 /// and eight arcs per circle). Four arcs also refused at some δ in raw
 /// UV, so they are refusal rows of the same class as well.
 #[test]

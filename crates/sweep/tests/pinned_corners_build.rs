@@ -392,9 +392,8 @@ fn turned_dee() -> (Affine3<f64>, f64) {
 }
 
 /// **A half disc turned about its chord**: the chord is a hinge both
-/// caps hold, and the arc's wall a lune cut at its sub-arc joint into two
-/// quarter walls, each with a collapsed side at its end of the chord,
-/// whose volume is `(2/3)·sin 0.8`.
+/// caps hold, and the arc's wall one lune with a collapsed side at each
+/// end of the chord, whose volume is `(2/3)·sin 0.8`.
 #[test]
 fn a_half_disc_turned_about_its_chord_builds_a_lune() {
     let (turned, lune) = turned_dee();
@@ -406,8 +405,8 @@ fn a_half_disc_turned_about_its_chord_builds_a_lune() {
     );
     assert_eq!(
         census(&l),
-        (4, 6, 4),
-        "half disc: two caps and a lune of two quarter walls"
+        (2, 3, 3),
+        "half disc: two caps and a lune of one wall"
     );
     assert_eq!(collapsed_sides(&l), 2, "half disc: the lune's two sides");
     holds("half disc", measured(&l), lune, 1e-9);
@@ -415,8 +414,7 @@ fn a_half_disc_turned_about_its_chord_builds_a_lune() {
 }
 
 /// **The lune in the last slab**: stacked under a lifted half disc, the
-/// hinge is the last slab's and the lune (two quarter walls) its only
-/// walls there.
+/// hinge is the last slab's and the lune its only wall there.
 #[test]
 fn a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab() {
     let (turned, lune) = turned_dee();
@@ -428,7 +426,7 @@ fn a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab() {
     );
     assert_eq!(
         census(&stacked),
-        (7, 12, 7),
+        (4, 7, 5),
         "half disc in the last slab: a straight slab under the lune"
     );
     let cylinder = core::f64::consts::FRAC_PI_2 * 2.0;
@@ -725,16 +723,14 @@ fn a_pinned_sub_arc_joint_builds_as_a_pinned_corner() {
     }
 }
 
-/// **A foreign sub-arc joint on a hinge builds.** The square turned about
+/// **Another section's joint does not cut a hinge.** The square turned about
 /// its edge y = +1 holds that segment flat in the first slab, and a third
-/// section bulges the same segment into a 106° arc, two sub-arcs. The
-/// skin carries that arc's joint into every section's row, so the hinge
-/// line is cut there too: in the first slab the joint is one world point
-/// in both sections, pinned with the hinge (no strut, no wall on either
-/// piece), and in the second it moves (a strut between two walls). A
-/// finished body (tiers 1–3 and the at-rest census).
+/// section bulges the same segment into a 106° arc, which is written in two
+/// pieces. The joint between them is that arc's writing: the hinge stays one
+/// edge with no wall on it, and the slab above is one wall from the line to
+/// the arc. A finished body (tiers 1–3 and the at-rest census).
 #[test]
-fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
+fn another_sections_joint_does_not_cut_a_hinge() {
     let bulged = vec![bulge_loop(vec![
         (Point2::new(-1.0, -1.0), 0.0),
         (Point2::new(1.0, -1.0), 0.0),
@@ -747,28 +743,14 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
         &[Affine3::identity(), about_its_far_edge(), lift(2.0)],
         1,
     );
-    let pieces = &l.side_faces[0][2];
-    assert_eq!(pieces.len(), 2, "the hinge segment is cut at the joint");
-    for walls in pieces {
-        assert_eq!(
-            (walls[0], walls[1].is_some()),
-            (None, true),
-            "no wall in the hinge's slab, a wall above: {pieces:?}"
-        );
-    }
-    assert_eq!(
-        l.joint_edges[0][2],
-        [vec![sweep::Seam::Pinned, l.joint_edges[0][2][0][1].clone()]],
-        "the joint has no strut in the hinge's slab"
-    );
     assert!(
-        l.joint_edges[0][2][0][1].own().is_some(),
-        "and a strut above it"
+        matches!(&l.side_faces[0][2][..], [walls] if matches!(walls[..], [None, Some(_)])),
+        "no wall in the hinge's slab, one above: {:?}",
+        l.side_faces[0][2]
     );
-    // The hinge stack's (10, 17, 9), and the joint: its vertex in the
-    // hinge's slab and in the bulged section, its strut above, the hinge
-    // and the top rim each cut in two, and the wall above in two.
-    assert_eq!(census(&l), (12, 20, 10), "census");
+    assert!(l.joint_edges[0][2].is_empty(), "no joint");
+    // The hinge stack's own census.
+    assert_eq!(census(&l), (10, 17, 9), "census");
 }
 
 /// **Each spline wall of the two-section wedge, its bit flipped alone,

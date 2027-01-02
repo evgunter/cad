@@ -338,10 +338,11 @@ on both sides, as an arc is all along.
 form, and only past that a fit certified to lie within ε of it.** The exact
 form is one rational surface: every section is brought to one common
 weight, which moves none of its points. Its degree around the section grows
-with the sections whose arcs differ in angle, today by two for each, and
-one more where the arc is wide enough to be written in pieces. Past the
+with the sections whose arcs differ in angle, today by two for each, one
+more where the arc is wide enough to be written in pieces, and one more
+where a straight side of one section meets an arc of another. Past the
 degree at which every reader of the finish and of a Boolean meets its own
-target, the wall is an `Approx` surface: it holds the sections as what it
+target (`skin::EXACT_WALL_DEGREE`, today 7), the wall is an `Approx` surface: it holds the sections as what it
 approximates, passes through each strut exactly, and its cap rims lie
 within the certified bound of the sections' curves.
 
@@ -356,11 +357,55 @@ within the certified bound of the sections' curves.
   form that the rule picks runs out, the other must not end well inside its
   budget.
 
-*Not yet*: the kernel interpolates weighted control points, so a wide arc
-creases between its sections
-(`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
-And there is no fit, nor the set of lofts that holds the limit to its rule
-(`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
+**Up to the limit, whether two arcs have one angle is economy and not a
+decision.** Taking equal angles for different ones gives the same surface at a
+higher degree. So they are one only where their weights are the same value,
+with no tolerance, in the value and in every derivative or symbol beside it.
+
+**Past the limit, a rounding in an angle must not change the wall.** Two
+sections often compute one angle apart by its last bits, and that alone can
+take a loft past the limit. So the first fit tried is the least one
+(`skin::one_weight_within`): a section whose arc is nearly a neighbour's is
+written over the neighbour's weight, as the neighbour's arc turned and scaled
+onto its own chord, so that its two ends stay where they are. The wall is then
+off its definition by at most `Σ sup|L_k| · e_k`, where `e_k` bounds how far
+section `k`'s curve moved. It is taken only where that sum is at most half of
+ε. **What it adds up to:** the wall lies within ε/2 of the exact one, and each
+rim within ε of its section's own arc. The rim's certificate measures the
+finished row against the arc, so the half is inside that ε and not beside it.
+
+**The one step there is** stands where that sum passes half of ε: about where
+two arcs stand ε/2 apart, less where a section reaches far along the loft.
+Beyond it they are two angles, and a loft past the limit has another wall
+until the general fit lands.
+
+**Over a box** that leaves open how many angles there are, and with it which
+side of the limit the loft is on, the loft refuses as undecided
+(`SkinError::WallFormUndecided`). A narrower box settles it, or one symbol for
+the angles that are one.
+
+*Not yet*:
+
+- There is no fit, nor the set of lofts that holds the limit to its rule
+  (`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`). Past the
+  limit a wall interpolates the sections' *weighted* control points, which is
+  another surface between them: a wide arc whose angle changes creases there,
+  and the loft refuses.
+- The least fit above is a plain spline surface, not an `Approx` that holds
+  its sections (the same row).
+- Past the limit one loft has two surfaces at two scalars. Where a weight
+  carries a derivative or a symbol, a neighbour's would carry another, so there
+  the wall is the exact one, at the degree it takes. The two lie within ε/2 of
+  each other. Past degree 56, where products stop being exact, there is none,
+  and the loft refuses (`SkinError::WallAnglesPastExact`; the same row).
+- An arc's parameter is still that of the pieces that it is written in, and
+  not one for every angle. So where a section's arc passes the angle at which it
+  takes one piece more, 95.6° for the first, the points that it is joined at
+  jump, and the body with them
+  (`work/lathe/a-lofted-arc-changes-its-parameter-where-it-is-written-in-one-more-piece.md`).
+- The spacing `v` of three sections or more is still read off their control
+  points, so a section written in more pieces moves the body between the
+  sections (`work/lathe/a-lofts-spacing-reads-its-sections-control-points.md`).
 
 ### Where a loft's walls are cut
 
@@ -370,9 +415,21 @@ And there is no fit, nor the set of lofts that holds the limit to its rule
 - **Around a section**, only where a section's own curve has a joint that
   is not smooth by its knots. An arc has none, however wide: it is written
   with one more degree in place of the joints between its rational pieces.
-  So a lofted circle is as many walls as its author drew arcs. *Not yet*
-  (the same row): today an arc wider than about 95.6° is written as several
-  pieces and cut between them, so a lofted circle is four walls.
+  So a lofted circle is as many walls as its author drew arcs. *Not yet*:
+  a circle drawn as one arc is two walls, cut in the middle: two surfaces that
+  are the two halves of the one, smooth across the cut. That is since no join
+  reads a section that runs round a spline wall closed on itself
+  (`work/lathe/a-join-does-not-read-a-spline-wall-that-closes-on-itself.md`).
+  And three kinds of segment are still cut at every such joint
+  (`skin::body_walls`), since as one wall they would lose a body that builds
+  today. Each keeps the wall through its sections' *weighted* control points:
+  - one whose wall is past the limit of degree, above;
+  - one whose two sections touch at a point between an arc's pieces. One
+    wall would pinch to a point inside its chart, and the match has no strut
+    there to cut it at
+    (`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`);
+  - one of a loop to which some section gives one side and corners alone. The
+    side is that section's whole turn, one closed edge between two struts.
 - **Along the loft**, at each interior section when the v-degree is 1:
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.

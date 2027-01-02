@@ -169,6 +169,44 @@ fn a_wall_clear_of_the_plane_or_through_it_or_facing_it_is_none() {
     assert_eq!(read_as(&wall, false, 0.0, -1.0), None, "on the inward side");
 }
 
+/// **A wall that stands past the band off a plane all over is clear of it**,
+/// from either side and however the plane's normal points, near a bulge as
+/// near a wall that does not bend; and one that is within the band
+/// somewhere, touches or crosses is not. A gap far under the wall's size is
+/// clear in a few dozen cells.
+#[test]
+fn a_wall_is_clear_of_a_plane_only_where_it_is_past_the_band_all_over() {
+    let (m, far) = (near_height(band()), band().escalate());
+    let clear = |wall: &NurbsSurface<f64>, level: f64| {
+        let [up, down] = [1.0, -1.0].map(|up| {
+            stands_clear(
+                &wall.included(),
+                Point3::new(0.3, -0.7, level).included(),
+                Vec3::new(0.0, 0.0, up).included(),
+                band(),
+            )
+        });
+        assert_eq!(up, down, "{level:e}: the plane's normal turned");
+        up
+    };
+    let [bowl, dome, flat] = [1.0, -1.0, 0.0].map(|a| graph(quadric(a, a, 0.0), EVEN));
+    for d in [3.0 * far, 1e3 * far, 1e-3, 1.0] {
+        assert!(clear(&bowl, -d), "under a bowl by {d:e}");
+        assert!(clear(&dome, d), "over a dome by {d:e}");
+        assert!(clear(&flat, d) && clear(&flat, -d), "off a flat by {d:e}");
+        assert!(!clear(&bowl, d), "through a bowl by {d:e}");
+        assert!(!clear(&dome, -d), "through a dome by {d:e}");
+    }
+    for d in [0.0, 0.5 * m, 0.9 * m] {
+        assert!(!clear(&bowl, -d), "under a bowl within the band, {d:e}");
+        assert!(!clear(&dome, d), "over a dome within the band, {d:e}");
+        assert!(!clear(&flat, d), "off a flat within the band, {d:e}");
+    }
+    let saddle = graph(quadric(1.0, -1.0, 0.0), EVEN);
+    assert!(!clear(&saddle, 0.0) && !clear(&saddle, 0.5), "a saddle");
+    assert!(clear(&saddle, 1.5), "over a saddle");
+}
+
 /// **A crease is no place to stand, and no matter elsewhere**: the bulge
 /// with a doubled knot at its lowest point, along either way, is none,
 /// and with one beside it is read as without.
