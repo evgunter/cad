@@ -3955,16 +3955,25 @@ fn roots_at<T: Decide>(
         along_line(k, (at, u))
     };
     let reach = (half.abs() + (half.powi(2) + bend * level.abs()).sqrt()) / bend;
-    [reach, T::zero() - reach]
+    // Z6_MUT 9: no pair of roots is the joint.
+    if crate::z6_mut() == 9 {
+        return false;
+    }
+    let mut within = [reach, T::zero() - reach]
         .into_iter()
-        .all(|x| match super::ring([found], at + u * x, band) {
+        .map(|x| match super::ring([found], at + u * x, band) {
             super::Ring::In(_) => true,
             super::Ring::Out => false,
             super::Ring::Open(open) => {
                 open.passed("the roots as the carriers place them are read");
                 false
             }
-        })
+        });
+    // Z6_MUT 2: one root at the meeting is taken for the two.
+    if crate::z6_mut() == 2 {
+        return within.any(|x| x);
+    }
+    within.all(|x| x)
 }
 
 /// Two circles in one plane (module docs): `slant` how far they lie from

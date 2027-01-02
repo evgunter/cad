@@ -96,7 +96,17 @@ impl Landed {
 
     /// The start's and the stop's.
     pub(crate) fn zeros(self) -> [u8; 2] {
-        self.0
+        // Z6_MUT 21 to 26: other figures for an arc, and 27 for a line (the reviewer's).
+        match (geom_brep::z6_mut(), self == Self::ARC) {
+            (21, true) => [0, 0],
+            (22, true) => [1, 1],
+            (23, true) => [2, 1],
+            (24, true) => [0, 2],
+            (25, true) => [1, 0],
+            (26, true) => [9, 9],
+            (27, false) => [3, 3],
+            _ => self.0,
+        }
     }
 
     /// **What the construction of an arc shows of it**: [`Self::ARC`] at an exact
@@ -1077,6 +1087,10 @@ fn check_carrier<T: Decide>(
 /// where that is proved and which way is decided ([`axis_of`]), and otherwise `w` over
 /// its length.
 pub(crate) fn direction_of<T: Decide>(w: Vec2<T>) -> (UnitVec2<T>, T) {
+    // Z6_MUT 28: no axis is taken.
+    if geom_brep::z6_mut() == 28 {
+        return UnitVec2::chord(w);
+    }
     match axis_of(w) {
         Ok(Some(along)) => along,
         Ok(None) | Err(_) => UnitVec2::chord(w),

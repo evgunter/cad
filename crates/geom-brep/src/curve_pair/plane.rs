@@ -310,6 +310,10 @@ impl<T: Decide> SketchSpan<T> {
     /// small lets two spans that cross beside a shared vertex read as apart there.
     #[must_use]
     pub fn landing_within(self, zeros: [u8; 2]) -> Self {
+        // Z6_MUT 10: what the caller says is not heard.
+        if crate::z6_mut() == 10 {
+            return self;
+        }
         Self(InPlane {
             own: zeros.map(OwnEnd::Within),
             ..self.0
@@ -671,9 +675,15 @@ impl<T: Decide> InPlane<T> {
         if self.endless {
             return Ok(whole.endless());
         }
+        // Z6_MUT 5: the start's figure at the stop, and the stop's at the start.
+        let own = if crate::z6_mut() == 5 {
+            [self.own[1], self.own[0]]
+        } else {
+            self.own
+        };
         Ok(whole
-            .named(SpanEnd::Start, start, self.own[0])
-            .named(SpanEnd::Stop, stop, self.own[1]))
+            .named(SpanEnd::Start, start, own[0])
+            .named(SpanEnd::Stop, stop, own[1]))
     }
 }
 

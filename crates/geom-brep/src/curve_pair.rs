@@ -2478,6 +2478,9 @@ mod answered_rows;
 mod arc_held_rows;
 #[cfg(test)]
 mod beside_box_rows;
+// The reviewer's probe (z6), not part of the PR.
+#[cfg(test)]
+mod z6_census;
 #[cfg(test)]
 mod either_way_rows;
 #[cfg(test)]

@@ -54,6 +54,20 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
+/// The reviewer's mutants (z6), not part of the PR: the one that the environment's
+/// `Z6_MUT` names, and none (0) where it is unset. Every use of it is marked `Z6_MUT`.
+#[doc(hidden)]
+#[allow(clippy::disallowed_methods)]
+pub fn z6_mut() -> u32 {
+    static NAMED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *NAMED.get_or_init(|| {
+        std::env::var("Z6_MUT")
+            .ok()
+            .and_then(|raw| raw.trim().parse().ok())
+            .unwrap_or(0)
+    })
+}
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;

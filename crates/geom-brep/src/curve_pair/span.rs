@@ -856,7 +856,12 @@ impl<'a, T: Decide> Span<'a, T> {
             t0: T::zero() - self.t1,
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
-            own: (self.own.1, self.own.0),
+            // Z6_MUT 3: what is known of the ends does not turn round with them.
+            own: if crate::z6_mut() == 3 {
+                self.own
+            } else {
+                (self.own.1, self.own.0)
+            },
             ended: self.ended,
             hi: self.hi,
         }
@@ -926,13 +931,22 @@ impl<'a, T: Decide> Span<'a, T> {
             SpanEnd::Start => Self {
                 t1: at,
                 ends: (self.ends.0, p),
-                own: (self.own.0, OwnEnd::AsRead),
+                // Z6_MUT 4: a cut keeps what was known of the end that it replaced.
+                own: if crate::z6_mut() == 4 {
+                    self.own
+                } else {
+                    (self.own.0, OwnEnd::AsRead)
+                },
                 ..*self
             },
             SpanEnd::Stop => Self {
                 t0: at,
                 ends: (p, self.ends.1),
-                own: (OwnEnd::AsRead, self.own.1),
+                own: if crate::z6_mut() == 4 {
+                    self.own
+                } else {
+                    (OwnEnd::AsRead, self.own.1)
+                },
                 ..*self
             },
         }

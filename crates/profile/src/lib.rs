@@ -173,6 +173,9 @@ mod plane_differential;
 // same reason.
 #[cfg(test)]
 mod boxed_joint_fuzz;
+// The reviewer's probe (z6), not part of the PR.
+#[cfg(test)]
+mod z6_probe;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]

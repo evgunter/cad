@@ -300,7 +300,16 @@ fn way_apart<T: geom::StoresFoot>(
     // more than `m + n`.
     let over = match (a.own_within(on_a), b.own_within(on_b)) {
         (OwnEnd::Within(m), OwnEnd::Within(n)) => over
-            .max(T::zero() - band.zero_width().at::<T>() * T::integer(i64::from(m) + i64::from(n))),
+            .max(
+                T::zero()
+                    - band.zero_width().at::<T>()
+                        * T::integer(if crate::z6_mut() == 1 {
+                            // Z6_MUT 1: the greater of the two, and not their sum.
+                            i64::from(m.max(n))
+                        } else {
+                            i64::from(m) + i64::from(n)
+                        }),
+            ),
         _ => over,
     };
     (d, over)
@@ -311,7 +320,8 @@ fn way_apart<T: geom::StoresFoot>(
 /// two spans are shown to run on from. One that moved with the box would be read wide of
 /// what it is, and take that into every run along it.
 fn held_still<T: geom::StoresFoot>(d: Vec3<T>) -> Vec3<T> {
-    if [d.x, d.y, d.z].iter().all(|x| x.point_value().is_some()) {
+    // Z6_MUT 8: the direction as it is read.
+    if crate::z6_mut() == 8 || [d.x, d.y, d.z].iter().all(|x| x.point_value().is_some()) {
         return d;
     }
     let [Some(x), Some(y), Some(z)] = [d.x, d.y, d.z].map(|x| x.middle()) else {
@@ -372,6 +382,8 @@ fn runs_on<T: geom::StoresFoot>(
         // lengths the two would not be known to be of one.
         let (carrier, run) = (span.carrier(), span.params());
         let rate = rate_along(carrier, run, along) / greatest_speed(span, run).get();
+        // Z6_MUT 6: what the two ends overlap by is left out.
+        let over = if crate::z6_mut() == 6 { T::zero() } else { over };
         shown(
             BesideRead::Joined,
             rate * band.escalate_width().at::<T>() + over,
