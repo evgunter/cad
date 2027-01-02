@@ -2143,6 +2143,8 @@ mod a_spline_face_shows_its_inside;
 mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_wall_bent_by_a_little_moves_with_its_solid.rs"]
+mod a_wall_bent_by_a_little_moves_with_its_solid;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
 mod a_wrap_is_held_to_a_minkowski_oracle;
 #[path = "a_wrapped_loft_over_random_outlines.rs"]

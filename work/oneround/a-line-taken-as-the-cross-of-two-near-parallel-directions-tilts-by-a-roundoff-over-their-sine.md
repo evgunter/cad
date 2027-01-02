@@ -61,7 +61,12 @@ measured. The first is of the shape that was searched for.
 - `topo/src/shell.rs`, `walls_cross`: the line two moved walls' planes share is
   the cross of their normals, and its point a quotient by the squared cross.
   It decides `MovedWallsOverlap` and `MovedWallsBesideJoint`, just past
-  `MovedWallsTransversal`. The next to measure.
+  `MovedWallsTransversal`. Measured on a pair apart by just past the parallel
+  band: the point leaves a wall's plane by 0.23ε at most at 1e-6 and 100 m, 19ε
+  at 1e-9 and 1 m, 2e5 ε at 1e-9 and 100 m, and 1e7 ε at the least ε and 1 m.
+  **Cured** with
+  `a-corner-between-two-near-parallel-walls-is-refused-when-its-body-is-turned`,
+  where a body reaches it.
 - `topo/src/offset_axial.rs`: a sine as `√(1 − cos²)` decides
   `OffsetAxialRead::Azimuth` near tangency.
 - `topo/src/solid_contain.rs`, a planar face's advance along a ray, a quotient by
@@ -81,3 +86,15 @@ normalised in another.
 `axis_distance` and the two-sided pair read the same distance between two lines
 as the cylinders do. The first is over an enclosure's cell and the second has no
 unit directions, so `UnitVec3::cross` does not take them as they stand.
+
+**Quotients by a determinant of directions**, found by a search of `crates/*/src`
+when the planar corner was cured
+(`a-corner-between-two-near-parallel-walls-is-refused-when-its-body-is-turned`),
+and not measured:
+
+- `sweep/src/blend/arms.rs`, `corner_ball`: a ball's centre between three planes.
+- `topo/src/offset_axial.rs`, the crossing of two profile lines: two walls of
+  near one slope.
+- `topo/src/offset_together.rs`, `solve_planar_corner`: the first triple that
+  resolves places the corner, so a fourth plane may be asked against a corner
+  that two near-parallel planes placed, where a wider triple was there.
