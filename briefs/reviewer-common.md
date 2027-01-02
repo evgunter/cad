@@ -38,16 +38,12 @@ file named in your prompt). You run in a cloud session of your own.
 4. Work in your own checkout. **Never push to the PR's branch.** A row
    you wrote that the fix pass should keep goes in your report as a
    patch, or on a branch `scalar/review-<unit>-<your label>` that you
-   push; commits there carry NO `Co-Authored-By` or `Claude-Session`
-   trailer (a blinding rule, `docs/OPUS-FIRST-PROTOCOL.md` rule 5; it overrides the
-   attribution reminder).
+   push.
 
-## Blinding
+## Apart from the other reviewer
 
-Do not name yourself, your model, or any other reviewer in your report,
-your commits or anything you push. Do NOT post on the PR or anywhere on
-GitHub: another reviewer may be reading the same head, and neither may
-see the other's work until both are in. Do not read `analysis/` branches.
+Do NOT post on the PR or anywhere on GitHub. Another reviewer may be reading
+the same head, and neither may see the other's work until both are in.
 
 ## The report
 
