@@ -744,6 +744,58 @@ fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
     }
 }
 
+/// **A rate's enclosure over a box holds each member's rate**, at the box's
+/// ends and not at its middle alone: a cap whose rim's offset is known to a
+/// hundredth of the band, about the spheroid itself and about half the band off
+/// it, in the offset's own three numbers and in the plane's distance.
+///
+/// Mutant: each slope of `Stretch::strip_rests` read at its least over the
+/// box.
+#[test]
+fn an_enclosure_over_a_box_holds_each_members_rate() {
+    for (ratio, lean, off) in [(0.1, 0.0, 0.0), (1.5, 0.7, 0.0), (1.5, 1.4, 4e-10)] {
+        let face = Face {
+            off: [0.0, 0.0, off],
+            ..Face::of(1.0, ratio, vec![plane(lean, 0.3, 0.3)])
+        };
+        let first = face.numbers();
+        for moves in [4, first, first + 1, first + 2] {
+            let way = |i: usize| f64::from(u8::from(i == moves));
+            let boxed = face.lifted(|i, x| {
+                let wide = if i >= first { 1e-11 } else { 0.0 };
+                let x = Interval::from_bounds(x - wide, x + wide);
+                DualInterval::new(x, Interval::from_f64(way(i)))
+            });
+            let boxed = boxed.read(false).unwrap();
+            for corner in 0..8 {
+                let at = |i: usize, x: f64| {
+                    let side = i >= first && corner >> (i - first) & 1 == 1;
+                    let wide = if i < first { 0.0 } else { 1e-11 };
+                    Dual64::new(if side { x + wide } else { x - wide }, way(i))
+                };
+                let moved = face.lifted(at);
+                let on = Face {
+                    off: [Dual64::zero(); 3],
+                    ..moved.clone()
+                };
+                let (on, by) = (on.read(false).unwrap(), strip(&moved));
+                for (want, got) in [
+                    (on.area.deriv + by[0].deriv, boxed.area.deriv),
+                    (on.flux.deriv + by[1].deriv, boxed.flux.deriv),
+                ] {
+                    // The truth is an `f64`'s.
+                    let slack = 2e-11;
+                    assert!(
+                        got.lo() <= want + slack && want - slack <= got.hi(),
+                        "{ratio}, lean {lean}, off {off}, number {moves}, corner {corner}: \
+                         {want} outside {got:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **The rate that a raised parallel's area has in the ratio**, against the
 /// area inside its feet by Newton's foot at 50 digits: the cap of a spheroid
 /// about the origin, its rim raised half the band.

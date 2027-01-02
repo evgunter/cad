@@ -71,7 +71,8 @@ fn a_recording_scalar_proves_nothing_over_a_remainder() {
 /// by the whole line. The remainder's own bound may be nothing. Under `Sym`
 /// too.
 ///
-/// Mutants: a slope taken with its sign; the first number alone; the slope
+/// Mutants: a slope, or how a number moves, read at its middle or its least
+/// over the box; a slope taken with its sign; the first number alone; the slope
 /// times the bound; an unbounded number that stands still read as moving.
 #[test]
 fn a_duals_remainder_has_the_rate_it_is_bounded_by() {
@@ -93,6 +94,11 @@ fn a_duals_remainder_has_the_rate_it_is_bounded_by() {
         assert!(hi <= most * (1.0 + 1e-14) && -lo <= most * (1.0 + 1e-14));
     };
     holds(ends(RestsOn::at_most(c(-2.0), [x, still])), 6.0);
+    // The most that either is over the box.
+    let range = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+    let wide = DualInterval::constant(range(0.0, 2.0));
+    let tilts = DualInterval::new(i(2.0), range(-4.0, 1.0));
+    holds(ends(RestsOn::at_most(wide, [tilts])), 8.0);
     let both = RestsOn::at_most(c(2.0), [x]).and(RestsOn::at_most(c(4.0), [y]));
     holds(ends(both), 8.0);
     assert_eq!(ends(RestsOn::unbounded([still, still])), (0.0, 0.0));
