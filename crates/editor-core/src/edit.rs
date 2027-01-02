@@ -8485,6 +8485,120 @@ fn sketch_number<P>(
     Ok((id, drawn, tolerance))
 }
 
+/// Writes `values` as those that `profile` read when it was drawn.
+fn write_values<P>(
+    new: &mut Doc<P>,
+    profile: RecipeNodeId,
+    values: std::collections::BTreeMap<VarId, FreeValue>,
+) {
+    (new.drawings).insert(profile, crate::drawing::DrawnWith(values));
+}
+
+/// [`DocEdit::Sketch`] on `new`, a copy of `doc`; answers the report of
+/// the tolerance that the number lost.
+fn sketch<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    var: &VarRef,
+    profile: RecipeNodeId,
+) -> Result<Option<Maintenance>, EditError> {
+    let (id, value, tolerance) = sketch_number(new, var, profile, None)?;
+    refuse_drawing(new.drawn_number_fault(profile, id, value))?;
+    refuse_drawing(
+        (!new.read_by_a_step(profile, id)).then(|| crate::DrawingFault::NoStepReads {
+            profile: doc.spoken(profile),
+            var: doc.spoken_var(id),
+        }),
+    )?;
+    let values = new.read_by_profile(profile);
+    write_values(new, profile, values);
+    Ok(tolerance)
+}
+
+/// [`DocEdit::SetHeld`] on `new`, a copy of `doc`; answers whether it
+/// changed the hold.
+fn set_held<P>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    var: &VarRef,
+    held: bool,
+) -> Result<bool, EditError> {
+    let Some(id) = doc.resolve_var(var) else {
+        return Err(EditError::UnknownVar {
+            var: var.clone(),
+            door: CarryForwardDoor::Hold,
+        });
+    };
+    let Some(number) = doc.sketched(id) else {
+        return Err(EditError::NotSketched {
+            var: doc.spoken_var(id),
+        });
+    };
+    let written = WrittenDef::Sketched(crate::Sketched { held, ..*number });
+    new.vars_mut().insert(id, Var::written(written));
+    Ok(number.held != held)
+}
+
+/// [`DocEdit::Redraw`] on `new`, a copy of `doc`.
+fn redraw<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    profile: RecipeNodeId,
+    drawing: &crate::Drawing,
+) -> Result<(), EditError> {
+    let crate::Drawing { numbers, values } = drawing;
+    for (&var, &drawn) in numbers {
+        refuse_drawing(doc.drawn_number_fault(profile, var, drawn))?;
+        let Some(number) = doc.sketched(var).filter(|it| it.profile == profile) else {
+            return Err(not_drawn_here(doc, profile, var));
+        };
+        let written = WrittenDef::Sketched(crate::Sketched { drawn, ..*number });
+        new.vars_mut().insert(var, Var::written(written));
+    }
+    refuse_drawing(doc.drawn_values_fault(profile, values))?;
+    refuse_drawing(doc.values_read_fault(profile, values))?;
+    write_values(new, profile, values.clone());
+    Ok(())
+}
+
+/// [`DocEdit::CarryDrawing`] on `new`, a copy of `doc`; answers the
+/// report of each tolerance that a number lost.
+fn carry_drawing<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    profile: RecipeNodeId,
+    drawing: &crate::Drawing,
+    held: &std::collections::BTreeSet<VarId>,
+) -> Result<Vec<Maintenance>, EditError> {
+    let crate::Drawing { numbers, values } = drawing;
+    let mut reported = Vec::new();
+    for (&var, &drawn) in numbers {
+        refuse_drawing(doc.drawn_number_fault(profile, var, drawn))?;
+        let at = Some((drawn, held.contains(&var)));
+        reported.extend(sketch_number(new, &var.into(), profile, at)?.2);
+    }
+    if let Some(&var) = held.iter().find(|var| !numbers.contains_key(var)) {
+        return Err(not_drawn_here(doc, profile, var));
+    }
+    refuse_drawing(new.drawn_values_fault(profile, values))?;
+    write_values(new, profile, values.clone());
+    Ok(reported)
+}
+
+/// **A number sketched in `profile` made ordinary** by a
+/// [`DocEdit::DefineVar`] that `new` already has: an act on the drawing,
+/// which writes the values beside its numbers, this one now among them
+/// where it was drawn.
+fn made_ordinary<P: Clone + crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    var: VarId,
+    profile: RecipeNodeId,
+) {
+    let values = new.values_as_drawn(doc, var, profile);
+    write_values(new, profile, values);
+}
+
 /// The record of an edit that minted nothing.
 fn unminted(structural: bool) -> EditRecord {
     EditRecord {
@@ -11773,13 +11887,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     unreachable!("a declaration lowers to no selection, pose, line, pick or sketch")
                 }
             };
-            // A sketched number made ordinary: an act on the drawing,
-            // which writes the values beside its numbers, this one now
-            // among them where it was drawn.
             if let Some(number) = doc.sketched(id) {
-                let values = new.values_as_drawn(doc, id, number.profile);
-                new.drawings
-                    .insert(number.profile, crate::drawing::DrawnWith(values));
+                made_ordinary(doc, new, id, number.profile);
             }
             EditRecord {
                 fresh: lowering.finish(new)?,
@@ -11905,53 +12014,12 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             }
         }
         DocEdit::Sketch { var, profile } => {
-            let (id, value, tolerance) = sketch_number(new, var, *profile, None)?;
-            refuse_drawing(new.drawn_number_fault(*profile, id, value))?;
-            refuse_drawing((!new.read_by_a_step(*profile, id)).then(|| {
-                crate::DrawingFault::NoStepReads {
-                    profile: doc.spoken(*profile),
-                    var: doc.spoken_var(id),
-                }
-            }))?;
-            reported.extend(tolerance);
-            let values = new.read_by_profile(*profile);
-            new.drawings
-                .insert(*profile, crate::drawing::DrawnWith(values));
+            reported.extend(sketch(doc, new, var, *profile)?);
             unminted(true)
         }
-        DocEdit::SetHeld { var, held } => {
-            let Some(id) = doc.resolve_var(var) else {
-                return Err(EditError::UnknownVar {
-                    var: var.clone(),
-                    door: CarryForwardDoor::Hold,
-                });
-            };
-            let Some(number) = doc.sketched(id) else {
-                return Err(EditError::NotSketched {
-                    var: doc.spoken_var(id),
-                });
-            };
-            let written = WrittenDef::Sketched(crate::Sketched {
-                held: *held,
-                ..*number
-            });
-            new.vars_mut().insert(id, Var::written(written));
-            unminted(number.held != *held)
-        }
+        DocEdit::SetHeld { var, held } => unminted(set_held(doc, new, var, *held)?),
         DocEdit::Redraw { profile, drawing } => {
-            let crate::Drawing { numbers, values } = drawing;
-            for (&var, &drawn) in numbers {
-                refuse_drawing(doc.drawn_number_fault(*profile, var, drawn))?;
-                let Some(number) = doc.sketched(var).filter(|it| it.profile == *profile) else {
-                    return Err(not_drawn_here(doc, *profile, var));
-                };
-                let written = WrittenDef::Sketched(crate::Sketched { drawn, ..*number });
-                new.vars_mut().insert(var, Var::written(written));
-            }
-            refuse_drawing(doc.drawn_values_fault(*profile, values))?;
-            refuse_drawing(doc.values_read_fault(*profile, values))?;
-            new.drawings
-                .insert(*profile, crate::drawing::DrawnWith(values.clone()));
+            redraw(doc, new, *profile, drawing)?;
             unminted(false)
         }
         DocEdit::CarryDrawing {
@@ -11959,19 +12027,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             drawing,
             held,
         } => {
-            let crate::Drawing { numbers, values } = drawing;
-            for (&var, &drawn) in numbers {
-                refuse_drawing(doc.drawn_number_fault(*profile, var, drawn))?;
-                let at = Some((drawn, held.contains(&var)));
-                let (_, _, tolerance) = sketch_number(new, &var.into(), *profile, at)?;
-                reported.extend(tolerance);
-            }
-            if let Some(&var) = held.iter().find(|var| !numbers.contains_key(var)) {
-                return Err(not_drawn_here(doc, *profile, var));
-            }
-            refuse_drawing(new.drawn_values_fault(*profile, values))?;
-            new.drawings
-                .insert(*profile, crate::drawing::DrawnWith(values.clone()));
+            reported.extend(carry_drawing(doc, new, *profile, drawing, held)?);
             unminted(true)
         }
         DocEdit::DeleteVar { var } => {
