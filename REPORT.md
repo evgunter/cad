@@ -2,7 +2,7 @@
 
 Frozen head `6008656ad24`, with `65e1ec32c4b` read and run as an addendum. Probes:
 `newverbs/review-viewer-screw-njpzul-probes` (`crates/viewer/src/app/drive/screws_probes.rs`, and
-mutants chosen by the environment variable `MUT`). `fuzz` below is `probe_fuzz` there.
+mutants chosen by the environment variable `MUT`).
 
 **Verdict: APPROVE-WITH-FIXES.** The gesture is good, a revolve is unharmed, and the kernel doors share
 one set of questions. But claim 2 is broken: two buttons make a screw that the panel already knows will
@@ -30,7 +30,7 @@ About y, none of those 75 fails. Rectangles, square tubes and triangles build ab
   made true. I do not know the kernel's cause.
 
 **M2. New axis line and Twist in place make a screw that is known to refuse.** DEMONSTRATED through the
-window. Neither button asks `screw_admits`: `crates/viewer/src/pane/create.rs:4385` (Twist) and `:4463`
+window. Neither button asks `screw_admits`: `crates/viewer/src/pane/create.rs:4385` (Twist) and `:4462`
 (`new_axis_line`).
 
 | Section | Button | What the click makes |
@@ -107,7 +107,6 @@ it will not follow" reads as if they covered every number.
   an outline whose x axis is refused.
 
 ## The claims
-
 1. **Held for a spring and a bar, in part for a rod.** From an empty document by the script driver: New
    profile, Add circle loop, Screw…, New axis line makes a spring, with the keyboard in the slide and
    one undo. The bar and the rod were clicked through the window from a section that the test wrote. I
@@ -148,7 +147,6 @@ tall and leaning straight-sided wires about both axes, which I confirm with 150 
 M1, M2, m1 to m4. It brings the change of hand, and its README sentence overreaches (m5).
 
 ## Deviations
-
 - Disclosed: no switch between turns and length (a row, now P1); no diameter in the assertion form (a
   row); turns that meet are left to the built screw.
 - SILENT: an outline is among those, though its climb is no row to change; the two buttons ask the
@@ -158,8 +156,8 @@ M1, M2, m1 to m4. It brings the change of hand, and its README sentence overreac
 
 Questions exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8. Q6 is under Deviations. The first three matter most.
 
-- **`By` is a type whose branches live elsewhere** (`create.rs:4320-4380`, `:4488`, `:4550`, `:4591`,
-  `:4620`, `properties.rs:817`, `session.rs:3035`). The noun, the verb, the prompts, the clearance and
+- **`By` is a type whose branches live elsewhere** (`create.rs:4322`, `:4342`, `:4373`, `:4481`,
+  `:4543`, `:4584`, `:4613`, `properties.rs:817`, `session.rs:3035`). The noun, the verb, the prompts, the clearance and
   the flipped slot are each a match at the place of use. A third motion finds them one by one, and the
   ones written as `== By::Screw` do not fail to compile. (Q7, likely)
 - **Three places decide whether a line will do**: the hover asks the kernel, New axis line asks for an
@@ -185,13 +183,13 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8. Q6 is under Deviations. The fir
 
 ## What I ran
 
-Release build of the viewer's library tests, with the app feature, twice over the same probes.
+Release build of the viewer's library tests, with the app feature, at each of the two commits.
 - **Viewer rows:** everything under `app::drive` but `as_it_settles` and `drag_rate`, and my probes. 57
   of 57 pass at the frozen head: `screws` 7, `axis_pick` 6, `axis_pick_review` 21, `loft_match` 18 and 5
   others. 59 of 59 pass at `65e1ec32c4b`.
 - **Mutants:** 13 at the frozen head, 9 at the addendum, over that filter.
-- **Probes:** 18 named sections and 15 outlines about each axis, and twisted where a profile; 175 random
-  sections; the buttons, camera, drawn axis, re-pick, hollow and round wires through the window.
+- **Probes:** the named sections and outlines of the probes file about each axis; 175 random sections
+  (`probe_fuzz`, at `65e1ec32c4b`); the buttons, camera, drawn axis, re-pick, hollow and round wires through the window.
 - **Script driver:** a spring from an empty document, the empty path, and the start of a rod's outline.
   No pictures of my own: no GPU adapter here.
 
