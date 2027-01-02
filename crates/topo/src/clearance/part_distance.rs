@@ -273,7 +273,10 @@ impl<'a> Piece<'a> {
             std::rc::Rc::new(PieceHull {
                 hull: cover.map_or_else(
                     || stretch.extent().hull(),
-                    |cover| Hull::Chart(Box::new(cover)),
+                    |cover| Hull::Chart {
+                        cover: Box::new(cover),
+                        over: None,
+                    },
                 ),
                 along: stretch.samples(),
             })
@@ -397,20 +400,30 @@ fn past_the_band(d: f64, band: Band) -> bool {
         )
 }
 
-/// **A point of `cell` near `p`**, in its chart: a guess, three steps
+/// The steps [`settle`] takes toward a near place of a cell.
+// work-bound: construction — another place of the cell is taken, and any of them serves
+pub(super) const NEAR_STEPS: u32 = 3;
+
+/// **A point of `cell` near `p`**, in its chart: a guess, [`NEAR_STEPS`] steps
 /// toward the foot of `p` from the cell's centre ([`settle`]). Every
 /// point of a cell decided inside is a point of the face, so the distance
 /// to whatever this returns is a distance to the face; nothing rests on
 /// its being the nearest.
 fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval>) -> (f64, f64) {
-    settle(surface, (cell.u, cell.v), centre(cell.u, cell.v), p, 3)
+    settle(
+        surface,
+        (cell.u, cell.v),
+        centre(cell.u, cell.v),
+        p,
+        NEAR_STEPS,
+    )
 }
 
 /// **Where a search toward the foot of `p` comes to** from `from`: at
 /// most `steps` Gauss–Newton steps, each clamped to the chart rectangle
 /// `within`, ending where one no longer moves the place. A place, and
 /// nothing is certified of it.
-fn settle(
+pub(super) fn settle(
     surface: &geom::Surface<Interval>,
     within: ((f64, f64), (f64, f64)),
     from: (f64, f64),
@@ -1202,11 +1215,11 @@ fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Ce
     let (n, _) = mid(du).cross(mid(dv)).checked_direction().ok()?;
     // from_f64: concrete — a direction the reading chose, an exact f64 per component
     let n = n.map(Interval::from_f64);
-    let step = |(a, b): (f64, f64)| Interval::from_bounds(a, b) - middle((a, b));
     let (cu, cv) = centre(cell.u, cell.v);
     let on = surface.point_jet(cu, cv).point;
     let part = s.mean((s.mid - on).dot(n), s.rate()?.dot(n));
-    let gap = (part - du.dot(n) * step(cell.u) - dv.dot(n) * step(cell.v)) / n.norm();
+    let gap =
+        (part - du.dot(n) * about_middle(cell.u) - dv.dot(n) * about_middle(cell.v)) / n.norm();
     let (low, high) = gap.certified_bracket()?.pair();
     let low = low.max(-high);
     low.is_finite().then_some(low)
@@ -2911,6 +2924,63 @@ fn rate_over(
     }
 }
 
+/// **The mean value's step**: how far a parameter of the range is from its
+/// middle, either way, rounded outward. A form that is `f(tm)` at the middle
+/// and whose derivative lies in `F′` all over the range lies in
+/// `f(tm) + F′ · step`.
+fn about_middle(t: (f64, f64)) -> Interval {
+    Interval::from_bounds(t.0, t.1) - middle(t)
+}
+
+/// **Two enclosures of one value, met**: both where both certify, and the one
+/// that does where one alone does, since each holds the value by itself.
+fn met(a: Interval, b: Interval) -> Interval {
+    match (a.is_certified(), b.is_certified()) {
+        (true, false) => a,
+        (false, true) => b,
+        _ => geom_core::Real::meet_readings(a, || b),
+    }
+}
+
+/// **A closed-form curve's middle over a parameter range, and its box there
+/// enclosed two ways that meet**: by its form over the range, and by its
+/// middle with its rate all over the range ([`about_middle`]).
+///
+/// The first adds up the widths of a sum's terms. At the tip of an ellipse of
+/// half-axis `1e5` held half a unit away, they cancel as numbers alone, and the
+/// box of a piece `1e-8` long is `6e-6` wide. The second is as wide there as the
+/// piece is long, and wider than the first on a long piece, which turns.
+///
+/// **Why the second holds every point.** For one member of the curve and one
+/// coordinate `f` of it, `f(t) = f(tm) + f′(ξ)·(t − tm)` with `ξ` in the range,
+/// by the mean value theorem, and the rate encloses `f′` over the whole range.
+/// The theorem wants `f` smooth there: the curve is a circle, an ellipse or a
+/// spiric, each one formula, and a spline, which has knots, is not read here
+/// ([`Stretch::of`]). Where only one of the two certifies, as where a
+/// spiric's formula divides by zero, it is the one kept ([`met`]).
+///
+/// The curve's cover ([`cover_of`]) would bound it a third way, tighter on
+/// pieces of about `1e-2` and longer. It is not asked: over the pairs this was
+/// counted on it moved no verdict and no split.
+fn about_its_middle(
+    carrier: &geom::Curve3<Interval>,
+    t: (f64, f64),
+) -> (Point3<Interval>, Point3<Interval>) {
+    let over = Interval::from_bounds(t.0, t.1);
+    let (mid, form, rate) = (
+        carrier.eval(middle(t)),
+        carrier.eval(over),
+        carrier.deriv(over),
+    );
+    let mean = mid + rate * about_middle(t);
+    let enc = Point3::new(
+        met(form.x, mean.x),
+        met(form.y, mean.y),
+        met(form.z, mean.z),
+    );
+    (mid, enc)
+}
+
 /// **A stretch of a curve, read for its distances**: the curve over a
 /// parameter range `T`, its middle `c(tm)` and its enclosure `c(T)`; or a
 /// point, a stretch of no length.
@@ -2931,14 +3001,22 @@ impl<'a> Stretch<'a> {
     /// The stretch of `carrier` over `t`; `None` where a spline's
     /// enclosure over it does not evaluate.
     fn of(carrier: &'a geom::Curve3<Interval>, t: (f64, f64)) -> Option<Self> {
-        let enc = match carrier {
-            geom::Curve3::Nurbs(n) => n.span_enclosure(t.0, t.1)?,
-            _ => carrier.eval(Interval::from_bounds(t.0, t.1)),
+        let mid = || carrier.eval(middle(t));
+        let (mid, enc) = match carrier {
+            geom::Curve3::Nurbs(n) => (mid(), n.span_enclosure(t.0, t.1)?),
+            // A line's form names the parameter once, and a periodic spline
+            // has knots: each is read by its form alone.
+            geom::Curve3::Line(_) | geom::Curve3::Periodic(_) => {
+                (mid(), carrier.eval(Interval::from_bounds(t.0, t.1)))
+            }
+            geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) | geom::Curve3::Spiric { .. } => {
+                about_its_middle(carrier, t)
+            }
         };
         Some(Self {
             over: Some((carrier, t)),
             edge: None,
-            mid: carrier.eval(middle(t)),
+            mid,
             enc,
             ends: core::cell::OnceCell::new(),
         })
@@ -3003,16 +3081,15 @@ impl<'a> Stretch<'a> {
 
     /// **The mean value**: a form of the stretch's points that is
     /// `at_mid` at its middle and whose derivative in the parameter lies
-    /// in `rate` all along it lies in `at_mid + rate · (T − tm)`. The
-    /// step `T − tm` is rounded outward, so the range holds the form from
-    /// above and from below.
+    /// in `rate` all along it lies in `at_mid + rate · (T − tm)`
+    /// ([`about_middle`]).
     fn mean<V>(&self, at_mid: V, rate: V) -> V
     where
         V: core::ops::Add<Output = V> + core::ops::Mul<Interval, Output = V>,
     {
         match self.over {
             None => at_mid,
-            Some((_, t)) => at_mid + rate * (Interval::from_bounds(t.0, t.1) - middle(t)),
+            Some((_, t)) => at_mid + rate * about_middle(t),
         }
     }
 }
@@ -3041,14 +3118,7 @@ fn forms_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<Vec
             .enumerate()
             .map(|(k, ((g, _), (_, grad)))| {
                 let mean = s.mean(*g, grad.dot(rate));
-                match by_angle.as_ref().map(|forms| forms[k]) {
-                    Some(form) if !form.is_certified() => mean,
-                    Some(form) if mean.is_certified() => {
-                        geom_core::Real::meet_readings(mean, || form)
-                    }
-                    Some(form) => form,
-                    None => mean,
-                }
+                by_angle.as_ref().map_or(mean, |forms| met(mean, forms[k]))
             })
             .collect(),
     )
@@ -4267,6 +4337,10 @@ mod feet_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod axis_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod about_its_middle_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

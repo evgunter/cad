@@ -50,3 +50,9 @@ holds one roof face where the row asks for two (`both roof faces are in the far
 region`, left 1, right 2). It stops at its premise, so it reads no pad. PR 11180
 is a candidate, since it changed how a region is cut, but that is not bisected.
 If the new cut is right, the row needs a fixture whose region leaves one plane.
+
+## A fifth row, a pinned red that stops elsewhere (SHELL, 2026-12-29)
+
+`a_region_near_its_shells_point_is_read_about_it_bit_for_bit` is red on main at
+`1e0d0553fc1`, at ε 1e-9: it is pinned to stop on pads of 4.25e-6 and 4.21e-6,
+and stops on 1.78e-5 and 1.18e-5. PR 11180 is a candidate, not bisected.

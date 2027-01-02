@@ -1099,7 +1099,7 @@ fn split_face_once(
                      at the file's band",
                 )
             })?;
-        if met.shared.is_some() {
+        if let curve_pair::AsOne::One { .. } = met.as_one() {
             return Err(refuse(
                 "a boundary edge shares a run with the knot's iso line",
             ));

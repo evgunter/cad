@@ -68,6 +68,16 @@ pub(crate) fn section_arm<T: Real>(section: geom::SectionAxes<T>) -> Lever<T> {
     Lever::curvature_radius(section.least())
 }
 
+/// **The lever a turn of a cylinder's rulings is read at**: the least its chart
+/// moves, a round one's radius and an elliptic one's [`section_arm`].
+#[must_use]
+pub(crate) fn cylinder_arm<T: Real>(wall: &Surface<T>) -> Lever<T> {
+    match wall {
+        Surface::EllipticCylinder { section, .. } => section_arm(*section),
+        _ => uniform_curvature_arm(wall),
+    }
+}
+
 /// **A spline chart's curvature arm at a jet of it**, within `extent`:
 /// the radius of its largest principal curvature there
 /// ([`crate::shape_operator::max_principal_curvature`]) folded with the
@@ -218,6 +228,14 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
             Some((arm, arm))
         }
     }
+}
+
+/// **The arm of a ring's bend round its axis** at the distance `off` from
+/// it: `off·√(r/R)`, whose square is one over how fast that bend,
+/// `(R − off)/(off·r)`, changes with `off`.
+#[must_use]
+pub(crate) fn round_a_ring<T: Real>(ring: &geom::RingTorus<T>, off: T) -> Lever<T> {
+    Lever::curvature_radius(off * (ring.minor_radius() / ring.major_radius()).sqrt())
 }
 
 /// An arm over an edge, as one cut of a spline chart's cells bounds it

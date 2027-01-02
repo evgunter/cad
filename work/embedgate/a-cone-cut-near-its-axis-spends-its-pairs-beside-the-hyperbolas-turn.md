@@ -1,0 +1,40 @@
+---
+id: a-cone-cut-near-its-axis-spends-its-pairs-beside-the-hyperbolas-turn
+kind: issue
+title: A cone cut parallel to its axis and near it spends the pair budget beside the hyperbola's turn, where neither face's cell is read at any size
+status: open
+opened: 2026-12-28
+priority: P1
+cost: H
+---
+
+## Finding
+
+`a_cut_near_a_whole_cones_axis_splits_it`
+(`crates/sweep/tests/reach_cone_split.rs`) cuts a 45° cone of height 1 parallel to
+its axis, `d` off it. Its halves were asked for their embedding at 1e-9, on a scratch
+merge of main at `ac81a5ccb3`, the section ellipse's closed form and PRs 10686 and
+12045:
+
+| `d` | Above | Below |
+|---|---|---|
+| 3e-2 | `Embedded`, 4,866 splits | `Embedded`, 3,408 |
+| 1e-2 | 65,536 pairs, 105 s | 65,536 pairs, 109 s |
+| 1e-4 | 65,536 pairs, 104 s | 65,536 pairs, 220 s |
+
+The at-rest gate's merge of main (`embedgate/merge-main-6`) refuses the half above
+at 1e-2 alike. Main alone has not been asked.
+
+**Where they go.** At `d = 1e-2`, 35,311 of the 36,300 pairs printed are of the
+cone's wall and the cut along one of the two arcs that the hyperbola is stored as,
+within 1e-3 of its turn, `d` off the axis and 1.4e-2 up the slant from the apex. In
+each both faces' cells are not presented (`Unpresented::Local`), at cells down to
+8e-6 across. Pairs along the other arc, its mirror image, are presented and parted.
+Why one arc's cells are read and the other's are not was not traced.
+
+It is not `an-open-conics-image-has-no-closed-form-so-no-carrier-signs-a-side-along-it`:
+there one face is presented, and here neither is.
+
+## Close when
+
+Both halves are embedded at 1e-2 and 1e-4 within the walk's budget.

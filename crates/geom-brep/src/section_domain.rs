@@ -307,7 +307,7 @@ mod tests {
         band: Band,
     ) -> Read {
         let march = Some(SsiLane::marched());
-        match crate::pair_section_over(a, b, (region, domain), march, band)? {
+        match crate::pair_section_listed(a, b, (region, domain), march, band)? {
             SectionRead::Built(section) => Ok(section
                 .carry(march, band)
                 .expect("the section is carried")

@@ -33,9 +33,9 @@ geom_core::decisions! {
 }
 
 /// **The closed-form tangent line of two faces' carriers** (DEV-1,
-/// [`geom_brep::tangent_locus`]: plane × cylinder along a ruling,
-/// parallel cylinders) and both faces' extents along it: the one witness
-/// a glued tangency (`boolean::verify_distinct`) and a
+/// [`geom_brep::tangent_locus`]: plane × cylinder of either section along
+/// a ruling, parallel cylinders) and both faces' extents along it: the one
+/// witness a glued tangency (`boolean::verify_distinct`) and a
 /// face–face record on two carriers at rest ([`tangent_pair_at_rest`])
 /// are verified along.
 pub(crate) struct TangentLine<T: Real> {
@@ -89,7 +89,6 @@ pub(crate) enum RestTangent<T: Real> {
     /// walls on parallel axes that meet nowhere
     /// ([`geom_brep::TangentLocusError::NoMeeting`]).
     // The Boolean has another `Apart`, which this is not.
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial

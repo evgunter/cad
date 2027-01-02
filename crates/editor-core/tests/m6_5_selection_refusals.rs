@@ -326,7 +326,11 @@ fn a_tied_selection_name_refuses_ambiguous_with_its_witness() {
     let applied = editor_core::apply(
         &doc,
         &editor_core::DocEdit::InsertNode {
-            node: Box::new(Node::shell(us, len(0.125), vec![tied.clone()])),
+            node: Box::new(Node::shell(
+                us,
+                len(0.125),
+                crate::fixture::flat(vec![tied.clone()]),
+            )),
             fresh: Vec::new(),
         },
         Tol::witness(),

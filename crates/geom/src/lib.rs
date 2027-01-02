@@ -185,14 +185,13 @@ pub use curves::{
     ComposeError, ComposeSeam, Conic, ConicPoly, ConicRead, Curve3, CurveData, CurveDatum,
     CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseFrame, EllipseInvalid,
     FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, FootParam, Line, LinePair, MajorFrame, Nearest,
-    NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
-    PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
-    Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
-    Sought, SpeedsBySpan, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past,
-    compose_chain, conic_period, crest_roots, ellipse_level_clearance, jet_product,
-    level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
-    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
-    spiric_window_rate_bounds, transcendental,
+    NurbsCurve2, NurbsCurve3, OnCarrier, ParamSide, PeriodicError, PeriodicNurbs3,
+    PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal, Position, Projection2, Projection3,
+    ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide, Sought, SpeedsBySpan, SpiricFrame,
+    SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
+    ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup, spiric_f_range,
+    spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
+    spiric_window, spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use ellipse_arc::{EllipseArc, SpeedIntegrals};
@@ -207,9 +206,10 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 #[doc(hidden)]
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, Cone, ConeHold, ConeSlope,
-    ConeSlopeRefusal, CylinderForm, DescribedKind, HalfAngleRefusal, INVERT_FLOOR,
-    INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NotASpheroid, NurbsSurface,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, BlendCertificate, BlendDescription,
+    BlendForm, BlendSupport, Cone, ConeHold, ConeSlope, ConeSlopeRefusal, ConstantAlong,
+    CylinderForm, DescribedKind, FitCertificate, HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT,
+    NormalSide, NotARadius, NotARing, NotARingTorus, NotASheet, NotASpheroid, NurbsSurface,
     OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus,
     RunSide, Screw, ScrewCertificate, SectionAxes, SheetApex, SheetSide, SpanBeside, SpheroidEnd,
     SpheroidMiss, SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular,
