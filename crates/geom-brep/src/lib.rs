@@ -220,7 +220,7 @@ pub use chart_singularity::ChartSingularityRead;
 pub use coaxial_cones::CoaxialConesRead;
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
-pub use conic_distance::ConicDistanceRead;
+pub use conic_distance::{ConicDistanceRead, TurnedRead};
 pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
@@ -303,13 +303,13 @@ pub use geom::surfaces::screw_fit::{
 };
 pub use half_angle::HalfAngleRead;
 pub use implicit::{
-    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
-    cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
-    graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
-    implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
-    implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
-    min_radius_of_curvature_toward, one_sheet_radius,
+    ConicForm, ConicTorusForm, SurfaceSide, cone_elevation, cone_gradient, conic_cone_form,
+    conic_cone_residual, conic_cylinder_form, conic_quadric_residual, conic_sphere_form,
+    conic_torus_form, elliptic_stand_off, graph_acceleration, implicit_gradient,
+    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
+    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
+    one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;

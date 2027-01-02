@@ -88,6 +88,8 @@ geom_core::decisions! {
         SectionNearer,
         /// An edge crosses the third face at the corner.
         CornerGraze,
+        /// A touch is nearer than a crossing to where a Newton ended.
+        TouchNearest,
         /// Which way the plane at a corner moves.
         CornerMove,
         /// Which way along a held edge its corner goes as the plane moves.
@@ -2366,9 +2368,10 @@ pub(crate) fn sine_between<T: Real>(surface: &Surface<T>, p: Point3<T>, d: Vec3<
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,
-/// at the parameter `at`: its pose over the stretch centred there, a
-/// line's `reach` to either side, the one the graze there is levered at,
-/// and any other carrier's whole turn. The stretch is about the Newton's
+/// at the parameter `at`: its pose over the stretch centred there, and where
+/// that is a conic's walk, whether the meeting nearest `at` is a touch. A
+/// line's stretch is its `reach` to either side, the one the graze there is
+/// levered at, and any other carrier's its whole turn. It is about the Newton's
 /// end and not the edge's own span, since a moved surface's touch may
 /// stand past the end of the edge it is sought on.
 ///
@@ -2380,18 +2383,42 @@ fn touches_about<T: geom_brep::ScalarLanes>(
     (at, reach): (T, T),
     band: Band,
 ) -> bool {
-    use geom_brep::curve_face::Pose;
+    use geom_brep::curve_face::{Meeting, MeetingKind, Pose, cross, pose};
     let half = carrier
         .period()
         .map_or(reach, geom_core::period::Period::half);
     let about = geom_brep::curve_pair::Span::new(carrier, (at - half, at + half));
-    let touch = |read: &Result<Pose<T>, _>| matches!(read, Ok(Pose::Tangent(_)));
-    let read = geom_core::k_stats::step(
+    let touches = || match pose(&about, surface, band) {
+        Ok(Pose::Tangent(_)) => true,
+        // A conic's walk finds its touches among its crossings.
+        Ok(Pose::Isolated(_)) if carrier.conic().is_some() => {
+            let Ok(met) = cross(&about, surface, band) else {
+                return false;
+            };
+            let from = |t: T::Value| (t - at.without_tangent()).abs();
+            let (touches, crossings): (Vec<&Meeting<T>>, Vec<&Meeting<T>>) = met
+                .meetings
+                .iter()
+                .partition(|m| matches!(m.kind, MeetingKind::Touch { .. }));
+            touches.iter().any(|touch| {
+                crossings.iter().all(|crossing| {
+                    let nearer = from(crossing.place.value()) - from(touch.place.value());
+                    geom_core::k_stats::proved(
+                        OffsetDeriveRead::TouchNearest,
+                        Margin::sign_of(nearer),
+                        "a touch that is not shown nearer than a crossing leaves the Newton's own \
+                         readings",
+                    )
+                })
+            })
+        }
+        _ => false,
+    };
+    geom_core::k_stats::step(
         "the answer rests on the Newton's own readings where the pose is no touch",
-        || geom_brep::curve_face::pose(&about, surface, band),
-        |read| !touch(read),
-    );
-    touch(&read)
+        touches,
+        |touch| !touch,
+    )
 }
 
 /// **Where a carrier crosses a line**, nearest `seed`: the root along the

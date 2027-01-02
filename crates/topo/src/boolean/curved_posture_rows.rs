@@ -125,12 +125,12 @@ fn an_in_band_pose_refuses_with_its_diagnostics() {
     ));
 }
 
-/// **A meter's refusal keeps the frontier**: a circle of radius 2·10⁵ m
-/// passing 2 m outside a unit sphere (the conic × quadric noise meter's
-/// pose, past the cull). Mutant: a meter read as the zero posture,
+/// **A refusal that read nothing in band keeps the frontier**: a circle of
+/// radius 2·10⁵ m passing 2 m outside a unit sphere, past the reach that the
+/// within-band reader admits. Mutant: such a refusal read as the zero posture,
 /// red.
 #[test]
-fn a_meter_refusal_is_the_frontier() {
+fn a_refusal_past_the_reach_is_the_frontier() {
     let far = 2e5;
     let big = Curve3::circle(
         Point3::origin(),

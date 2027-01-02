@@ -83,8 +83,9 @@ fn a_closed_form_hands_on_no_distance() {
 /// circle about the axis of a cylinder, a sphere's centre, or a torus's
 /// axis through its tube, `d` inside a surface of radius `r = 12ε`, two
 /// above the least the band mints. The residual there, `d(1 − d/2r)`, is
-/// under `ε` at `d = 1.04ε`, so the reader answers *within*, and the bound
-/// is at least `d`. On a plane and a cone the residual is the distance,
+/// under `ε` at `d = 1.04ε`, so the reader answers *within* on the torus, and
+/// every kind's bound is at least `d`. The cylinder's and the sphere's
+/// closed forms read `d` itself. On a plane and a cone the residual is the distance,
 /// and the bound is the band's zero. Red where the zero is taken for the
 /// distance.
 #[test]
@@ -107,13 +108,18 @@ fn what_within_bounds_is_a_distance() {
             geom_core::Size::fixture(about + r - d),
             Vec3::unit_x(),
         );
-        assert!(
-            matches!(
-                super::edge_operand(&circle, (0.0, TAU), &surface, band),
-                Ok(BandReading::Within { .. })
-            ),
-            "{what}: the premise, read within"
-        );
+        if what == "torus" {
+            assert!(
+                matches!(
+                    super::edge_operand(&circle, (0.0, TAU), &surface, band),
+                    Ok(BandReading::Within { .. })
+                ),
+                "{what}: the premise, read within"
+            );
+        } else {
+            let closed = super::closed_form_lies(&Span::new(&circle, (0.0, TAU)), &surface, band);
+            assert!(closed.is_none(), "{what}: {d:e} off is past the band");
+        }
         let bound = super::distance_within(&lift(&surface), eps).unwrap();
         assert!(
             (d..=eps * 12.0 / 11.0 * (1.0 + 1e-12)).contains(&bound),

@@ -91,10 +91,8 @@ fn poses() -> Vec<(String, Curve3<f64>, Surface<f64>)> {
 
 /// Every bisected meeting of `carrier` against `surface` on the turn and
 /// on two arcs, at `band`, that is not proposed within its own bracket, or
-/// whose bracket's two ends the residual reads one side. A circle's on a
-/// sphere, in closed form, is solved.
+/// whose bracket's two ends the residual reads one side.
 fn unheld(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band) -> Vec<String> {
-    let solved = carrier.as_circle().is_some() && matches!(surface, Surface::Sphere { .. });
     let mut bad = Vec::new();
     for span in [(-PI, PI), (0.3, 0.3 + 2.5), (2.0, 2.0 + TAU - 0.4)] {
         let meetings = match cross(&Span::new(carrier, span), surface, band) {
@@ -102,15 +100,9 @@ fn unheld(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band) -> Vec<Stri
             Err(refused) => refused.found,
         };
         for m in meetings {
-            let p = match m.place {
-                Place::Proposed(p) if !solved => p,
-                Place::Solved { .. } if solved => continue,
-                Place::Proposed(_) | Place::Solved { .. } => {
-                    bad.push(format!(
-                        "{span:?}: a crossing in closed form, {solved}, reads the other"
-                    ));
-                    continue;
-                }
+            let Place::Proposed(p) = m.place else {
+                bad.push(format!("{span:?}: a crossing in closed form"));
+                continue;
             };
             let Held::Bisected(bracket) = p.held() else {
                 bad.push(format!("{span:?}: a crossing with no bracket"));

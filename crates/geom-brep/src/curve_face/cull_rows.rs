@@ -169,17 +169,12 @@ fn the_cull_never_decides_apart_where_the_conic_meets_the_band() {
     }
 }
 
-/// **A definite clearance answers `Apart` where the closed rungs refuse.**
+/// **A definite clearance answers `Apart` from any distance.**
 /// A unit circle against a unit sphere and against a unit wall `2·10⁷` m
-/// off: the first-harmonic lane's extremes are products of lengths of
-/// order `2·10⁷`, whose rounding is past every band row, so its noise
-/// meter refuses; the ball cull reads the gap from the circle's own
-/// points and answers `Apart` first.
-///
-/// Mutant: the cull skipped (`culled` answering `false`), red: the pose
-/// refuses on the meter.
+/// off, where squared lengths round by more than every band row: the ball
+/// cull reads the gap from the circle's own points.
 #[test]
-fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
+fn a_definite_clearance_answers_apart_from_any_distance() {
     let far = 2e7;
     let ring = Curve3::circle(
         Point3::origin(),

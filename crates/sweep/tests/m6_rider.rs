@@ -80,9 +80,9 @@ fn overlapping_balls_union_through_their_tilted_section() {
 /// discipline): the gap between the balls sits strictly inside the
 /// band, so neither "miss" nor "meet" may be asserted. The crossing
 /// reading's ball cull hands an in-band gap on rather than deciding it,
-/// and the circle × sphere pose's extreme rung, whose residual is the
-/// same exact quantity, escalates at the edge and the sphere, so the
-/// name on the refusal is the pose's (`geom_brep::EdgeFacePose::Extreme`).
+/// and the circle's distance from the sphere where it turns, which is the
+/// same gap, escalates at the edge and the sphere, so the
+/// name on the refusal is that reading's (`geom_brep::TurnedRead`).
 #[test]
 fn in_band_clearance_escalates_through_the_funnel() {
     let tol = Tol::witness().get();
@@ -95,8 +95,8 @@ fn in_band_clearance_escalates_through_the_funnel() {
         BooleanError::CurvedPierceEscalated { asked: diag, .. } => {
             assert_eq!(
                 diag.predicate,
-                geom_brep::EdgeFacePose::Extreme.erased(),
-                "the escalation names the pose's extreme: {diag:?}"
+                geom_brep::TurnedRead::TurningPoint.erased(),
+                "the escalation names the distance where it turns: {diag:?}"
             );
         }
         other => panic!("expected an escalation, got {other:?}"),

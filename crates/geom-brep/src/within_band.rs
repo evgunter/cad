@@ -10,7 +10,8 @@
 //! 1. **The closed-form shapes the kind pair can show**
 //!    ([`closed_form_lies`]): the coaxial
 //!    constant and the meridian deviation of a circle against a torus, the
-//!    first-harmonic constant of a conic against a quadric, and a conic's
+//!    distance of a conic round its whole turn from a sphere or a round wall,
+//!    the first-harmonic constant of one against a cone, and a conic's
 //!    offset from a plane it is parallel to. Each is the one function the
 //!    pose also reads for its other classes; here it answers *within*
 //!    alone.
@@ -282,8 +283,9 @@ pub(crate) fn as_limb(
 /// whether one of the closed-form shapes the kind pair can show reads
 /// the span on the surface — a circle coaxial with a ring torus at a
 /// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
-/// a conic's first harmonic against a quadric at a constant residual
-/// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
+/// a conic's distance from a sphere or a round wall round its whole turn
+/// ([`pose::round_the_turn_as`]), and its first harmonic against a cone at a
+/// constant residual ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
 /// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
 /// its other classes, and answers the worst of the Zeros the claim rests
 /// on: the constant's two ends, with the coaxial or parallel reading
@@ -332,22 +334,22 @@ fn closed_form_lies<T: Decide>(
                 _ => None,
             }
         }
-        // A conic against a quadric reads its first harmonic, through the
-        // harmonic ladder where the conic's lane carries one. Limb 2
-        // cannot stand in for it on a cylinder: at ε = 1e-12 it refuses
-        // circular edges there at the kernel limit that this constant
-        // reads Lies (`topo`'s `boxes` rows, `sweep`'s
+        // Limb 2 cannot stand in for these on a cylinder: at ε = 1e-12 it
+        // refuses circular edges there at the kernel limit that the whole
+        // turn's distance reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
-        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
-                pose::QuadricHarmonics::First(first) => (first, None),
-                pose::QuadricHarmonics::Lane { h, cone } => {
-                    match pose::lane_first_as(WithinBandRead::SecondHarmonic, &h, band) {
-                        Ok(Some(first)) => (first, cone),
-                        Ok(None) | Err(_) => return None,
-                    }
-                }
-            };
+        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } => {
+            match pose::round_the_turn_as(WithinBandRead::Constant, &conic, surface, band)? {
+                pose::Constant::Lies(margin) => Some(margin),
+                _ => None,
+            }
+        }
+        &geom::Surface::Cone(cone) => {
+            let at = (cone.apex(), cone.axis_unit(), cone.slope());
+            let h = crate::curve_face::conic_quadric::cone_form(&conic, at);
+            let first = pose::lane_first_as(WithinBandRead::SecondHarmonic, &h, band)
+                .ok()
+                .flatten()?;
             match pose::harmonic_constant_as(
                 (
                     WithinBandRead::Noise,
@@ -356,7 +358,7 @@ fn closed_form_lies<T: Decide>(
                     WithinBandRead::ConeOnSurface,
                 ),
                 &first,
-                cone,
+                h.floor,
                 band,
             ) {
                 Ok(Some(pose::Constant::Lies(margin))) => Some(margin),

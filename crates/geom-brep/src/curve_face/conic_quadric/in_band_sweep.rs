@@ -1,6 +1,6 @@
 //! **The half-angle door answers no pose inside the band, and places
 //! every root it certifies within the zero band.** Circles tilted to a
-//! cylinder wall — the poses the ladder arm takes — decided at
+//! cylinder wall, decided at
 //! `ε = 1e-6, 1e-9, 1e-12` against the exact oracle
 //! ([`crate::curve_face::conic_oracle::exact`]):
 //!
@@ -12,12 +12,12 @@
 //!   residual over the span one-signed past `Kε`, a `Miss` of the span),
 //!   and `On` only where it lies on the wall to within the band all
 //!   round;
-//! - a circle within the band of square to the wall's axis, which the
-//!   first-harmonic arm takes, whose extreme is aimed at the zero band's
+//! - a circle within the band of square to the wall's axis, whose nearest
+//!   or farthest point is aimed at the zero band's
 //!   or the gap's edge, is answered only where its residual clears `Kε`,
 //!   and then truly;
-//! - a circle of radius 1500 against a unit wall, whose harmonics' noise
-//!   reads in the band's escalation gap at the default band, has each
+//! - a circle of radius 1500 against a unit wall, whose squared lengths
+//!   round by more than the default band, has each
 //!   certified root within the zero band of a true one, and no `Miss` on
 //!   a true crossing.
 
@@ -100,7 +100,8 @@ fn farthest(c: &geom::Curve3<f64>, r: f64) -> f64 {
 /// circle `c` against the wall of radius `r`, of the pose whose truth is
 /// `truth` (module docs): `Unsettled` or an escalation always, `On`
 /// where the circle lies within `Kε` of the wall all round, and a `Miss`
-/// or a count only on a pose clear of `Kε` in the residual, and true.
+/// or a count only on a pose whose residual is clear of `Kε`, to the rounding
+/// of its points, and true.
 fn permitted(
     got: &Result<Result<CircleRoots<f64>, Unsettled>, ConicQuadricRefusal>,
     truth: &exact::Truth,
@@ -109,23 +110,22 @@ fn permitted(
     eps: f64,
 ) -> bool {
     use crate::curve_face::conic_oracle::{arc_truth, holds_on_arc};
+    // A point of the circle is read to a few roundings of its own size.
+    let clear = 10.0 * eps - 8.0 * f64::EPSILON * (r + 2.0 * farthest(c, 0.0));
     // Judged on the arc alone: a graze off it leaves the arc's own
     // reading to be answered.
-    let on_arc = || {
-        arc_truth(
-            |t| crate::implicit_residual(&wall(r), c.eval(t)),
-            span,
-            &truth.roots,
-            10.0 * eps,
-        )
+    let residual = |t: f64| {
+        let d = truth.distance_at(t);
+        d + d.powi(2) / (2.0 * r)
     };
+    let on_arc = || arc_truth(residual, span, &truth.roots, clear);
     match got {
         Ok(Err(Unsettled::AtApex)) => false,
         Ok(Err(_)) | Err(_) => true,
         Ok(Ok(CircleRoots::On(_))) => farthest(c, r) <= 10.0 * eps,
-        Ok(Ok(CircleRoots::Miss)) => holds_on_arc(&[], &on_arc(), span, 10.0 * eps).unwrap_or(true),
+        Ok(Ok(CircleRoots::Miss)) => holds_on_arc(&[], &on_arc(), span, clear).unwrap_or(true),
         Ok(Ok(CircleRoots::Certified(found))) => {
-            holds_on_arc(found.roots(), &on_arc(), span, 10.0 * eps).unwrap_or(true)
+            holds_on_arc(found.roots(), &on_arc(), span, clear).unwrap_or(true)
         }
     }
 }
@@ -133,9 +133,7 @@ fn permitted(
 /// **No in-band pose is answered** (module docs). Each pose crosses,
 /// grazes or clears the wall by a depth drawn inside the zero band,
 /// inside its escalation gap, or zero (an exact tangency), at a tilt
-/// drawn over the whole turn — from square to the axis, which the
-/// first-harmonic arm takes, through every tilt the ladder arm takes —
-/// and is judged where the exact oracle reads its shallowest extreme
+/// drawn over the whole turn, from square to the axis, and is judged where the exact oracle reads its shallowest extreme
 /// inside `Kε`. The ladder alone certified a `Miss` on crossings up to
 /// `0.41ε` deep and on exact tangencies tilted past `1.01ε`.
 #[test]
@@ -201,10 +199,10 @@ type Pose = ([f64; 3], [f64; 3], f64, [f64; 3], f64);
 
 /// Poses [`no_pose_inside_the_band_is_answered`] drew whose true distance
 /// from the wall is in the gap at `ε = 1e-6`, each answered `Miss`.
-/// The first six take the first-harmonic arm, whose extremes read past
-/// `Kε` only bare of the second harmonic their noise carries; the last
-/// three take the ladder from outside the wall, where the residual
-/// `d + d²/2r` reads past `Kε` though `d` does not.
+/// The first six are within the band of square to the axis, and their first
+/// harmonic's extremes read past `Kε` bare of the second harmonic; the last
+/// three stand outside the wall, where `d + d²/2r` reads past `Kε` though `d`
+/// does not.
 const GAP_WITNESSES: [Pose; 9] = [
     (
         [
@@ -383,11 +381,9 @@ fn the_sweeps_gap_witnesses_are_judged_in_the_residual() {
     );
 }
 
-/// **A first-harmonic extreme at the band's edges is answered truly or
+/// **A near-square circle's extreme at the band's edges is answered truly or
 /// not at all** (module docs). Each pose is a circle tilted off square to
-/// the wall by `α`, `(ρ·sin α)²/4r = A₂` drawn up to `ε`, so the door
-/// drops a second harmonic of up to the zero band and reads the rest on
-/// its extremes; one extreme is the point `θ = 0` of [`tangent_circle`],
+/// the wall by `α`, `(ρ·sin α)²/4r = A₂` drawn up to `ε`; one extreme is the point `θ = 0` of [`tangent_circle`],
 /// placed so the residual there is aimed at `±Kε`, at `±ε`, or at
 /// `±(Kε ± 2A₂)`, where an extreme read bare of `A₂` lands on the far
 /// side of the gap's edge from the true one. Every answer is judged
@@ -460,10 +456,8 @@ fn a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all()
 /// from inside, and crossing its normal section — its plane tilted to
 /// square by an arc `s = ρ·sin α` from just past the zero band
 /// (`1.01ε`, where the ladder alone certified `Miss`) through to a
-/// circle whose plane holds the wall's axis. Square to the axis the
-/// first-harmonic arm escalates it on the exact range; tilted, the
-/// subdivision splits the piece holding the double root down to the
-/// band's width and refuses `Unsettled`.
+/// circle whose plane holds the wall's axis. Each is a touch, which the door's
+/// count of crossings refuses.
 #[test]
 fn an_exact_tangency_is_escalated_at_every_tilt() {
     let mut wrong = Vec::new();

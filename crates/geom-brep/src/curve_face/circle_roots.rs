@@ -14,11 +14,10 @@
 //!
 //! # The first-harmonic core
 //!
-//! A residual `R(θ) = c₀ + A₁ cos(θ − φ)` — a circle against a sphere,
-//! or against a cylinder wall it is square to — has the EXACT range
-//! `[lo, hi] = [c₀ − A₁, c₀ + A₁]`, and its roots are
-//! `θ = φ ± acos(−c₀/A₁)`. Its class is decided on that range by the
-//! pose (`super::pose`, the zero lane's rungs, all in residual metres):
+//! A residual `R(θ) = c₀ + A₁ cos(θ − φ)`, a circle against a cone that it is
+//! square to, has the EXACT range `[lo, hi] = [c₀ − A₁, c₀ + A₁]`. Its class is
+//! decided on that range by the pose (`super::pose`, the zero lane's rungs, all
+//! in the form's metres):
 //!
 //! - **noise** (`EdgeFacePose::Noise`) — the larger of the extremes'
 //!   error bounds definitely past the escalation threshold, or not
@@ -41,15 +40,7 @@
 //!
 //! # The roots of a crossing the pose read
 //!
-//! **A circle against a sphere has its roots in closed form**
-//! ([`sphere_roots`]): its residual is a first harmonic exactly. The
-//! half-chord is measured from the extreme nearer zero,
-//! `2·asin(√(|near|/(hi − lo)))` past it, which reads the near extreme
-//! to its own relative precision: `acos(−c₀/A₁)`, or the same `asin`
-//! read from the far extreme, near a tangency amplifies its argument's
-//! rounding by `1/√(1 − (c₀/A₁)²)`.
-//!
-//! **Every other crossing is placed on its own residual, between the
+//! **A crossing is placed on its own residual, between the
 //! extremes the pose decided** ([`roots_between_extremes`]). There the
 //! harmonic is the residual less a second harmonic in the zero band,
 //! `|A₂| ≤ ε`, so its roots are another curve's: on a shallow crossing
@@ -78,7 +69,6 @@ use crate::half_angle::MAX_DEGREE;
 #[cfg(test)]
 use crate::roots::Unsettled;
 use crate::roots::{OnCarrier, Roots};
-use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Rounded, Sign};
 
 /// **Why a conic root door refused**, in the door's own words: the
@@ -107,7 +97,8 @@ pub type CircleRoots<T> = Roots<T, { 2 * MAX_DEGREE }, OnCarrier>;
 /// **A method's answer in the root doors' shape** (their wrappers): its
 /// roots where no window meets the span, else the first window that does
 /// ([`super::cross::Walked::on_span`]), refused as the door's escalation.
-/// A window off the arc refuses nothing.
+/// A window off the arc refuses nothing. A touch on the arc, which no count of
+/// crossings says, is [`Unsettled::Tangency`], and one off it is no root.
 ///
 /// # Errors
 ///
@@ -122,7 +113,8 @@ pub(super) fn door_shape<T: Decide>(
     use super::cross::WindowOf;
     use crate::curve_pair::MeetFault;
     match walked.on_span(span, band).first() {
-        None => Roots::of(&walked.roots)
+        None if walked.touches(span, band) => Ok(Err(Unsettled::Tangency)),
+        None => Roots::of(&walked.crossings())
             .map(Ok)
             .ok_or(DoorRefusal::Invariant(
                 "a method read more roots than its degree allows",
@@ -184,24 +176,6 @@ impl<T: Decide> FirstHarmonic<T> {
         // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         geom_core::running::widest_bound([self.lo, self.hi])
     }
-}
-
-/// **The two roots of a circle against a sphere the pose read crossing**
-/// (`super::pose`: its extremes definitely on either side of zero), in
-/// closed form (module docs), each within `π` of the midpoint of
-/// `(t0, t1)` ([`Period::near`]): the half-chord from the extreme nearer
-/// zero, about the phase.
-pub fn sphere_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2] {
-    let (lo, hi) = (h.lo.value, h.hi.value);
-    let past = |near: T| crate::roots::arc_past(near.abs() / (hi - lo));
-    let half_chord = (lo + hi).select_le_zero(past(hi), T::pi() - past(lo));
-    // The roots within half a turn of the span's middle, by
-    // `Period::near`'s span argument. Its readers read an end of a
-    // whole-turn span alike.
-    let middle = geom::mid_param(t0, t1);
-    let phi = geom::Azimuth::of(h.sin_part, h.cos_part).near(middle);
-    let turn = Period::angle();
-    [phi - half_chord, phi + half_chord].map(|root| turn.near(root, middle))
 }
 
 /// **The two roots of a conic whose first harmonic the pose read

@@ -1,34 +1,38 @@
-//! **The conic × quadric root door**: the certified crossings of a
-//! CIRCLE or ELLIPSE carrier with a sphere, a cylinder wall or a cone. It
-//! reads the residual as the polynomial along the conic from its one home
-//! and hands it to
-//! one of the shared root cores ([`super::circle_roots`]), whose answer
-//! it gives. Its one root reading of its own is a cone's carrier through
-//! the apex ("Through the apex" below), which the cores cannot certify
-//! and which it reads in closed form before them.
+//! **The conic × quadric root door**: the certified crossings and touches of a
+//! CIRCLE or ELLIPSE carrier with a sphere, a cylinder wall or a cone.
 //!
-//! # The residual is a polynomial of degree two along the conic
+//! A conic's point is of degree one in `cos θ` and `sin θ`, so the implicit of
+//! any of the three, a quadric, is of degree two along it, and there are at most
+//! four crossings per turn. What a band decides is a distance. Against a sphere
+//! or a round wall the door reads that distance itself (the next section);
+//! against a cone it reads the quadric, from its one home
+//! ([`crate::conic_cone_form`]), by the shared root cores
+//! ([`super::circle_roots`]), and a carrier through the apex in closed form
+//! ("Through the apex" below).
 //!
-//! With the conic's position `C(θ) = S + U·κ(θ) + V·σ(θ)` about the point
-//! it stores ([`geom::Position`]) and either surface written as the
-//! quadric `(|⊥(p − o)|² − r²)/2r` (`⊥` the identity on a sphere, the
-//! projection off the axis on a wall), `⊥(C(θ) − o)` is of degree one in
-//! `(κ, σ)`, so the linearized residual is EXACTLY a polynomial of degree
-//! two in them, in metres (`crate::ConicForm`), each value read with the
-//! bound that holds at its point. On a sphere or a wall the noise
-//! meter's floor on `|F|` per metre of residual is therefore `1`, an
-//! identity rather than a neighbourhood bound; a cone's `F` is in its
-//! own units, and its floor is read from the geometry ("Against a cone"
-//! below). There are at most four crossings per turn.
 //! An in-band sign refuses as the surface's arm of
 //! [`ConicQuadricRefusal`] ([`ConicQuadricRefusal::Sphere`],
 //! [`ConicQuadricRefusal::Cylinder`]).
 //!
-//! # Two arms, by the second harmonic
+//! # Against a sphere or a round wall: the distance
+//!
+//! The conic is read by its distance from the surface, `δ = ρ − r`, and by
+//! nothing else ([`crate::conic_distance`]). The pose reads it clear of the
+//! surface round its whole turn, or lying on it over the span, and leaves the
+//! rest to the walk: `δ` stepped itself under the `conic_quadric_sub_*` rows,
+//! its fourth derivative bounded per cell, a cell that may reach the axis or
+//! the centre decided on its value, and a root admitted on its monotone piece
+//! with no test of its steepness; its signs and bisection read the residual at
+//! the point. A stretch that the walk refuses, where the distance turns beside
+//! zero, is settled by the distance at its one turning point ([`settled`]): no
+//! meeting, a touch, or a crossing to either side. So a circle and an ellipse
+//! are read alike, a conic has as many touches as it has near points that
+//! graze, and a touch stands beside the conic's other meetings.
+//!
+//! # Against a cone: two arms, by the second harmonic
 //!
 //! `EdgeFacePose::SecondHarmonic` decides `A₂`, the second harmonic's
-//! amplitude in `F`'s units ([`geom::ConicPoly::split_second`]): metres
-//! on a sphere or a wall, where `F` is the residual, and `Q/R` on a cone.
+//! amplitude in the form's units ([`geom::ConicPoly::split_second`]).
 //!
 //! - **The first-harmonic arm — `A₂` in the zero band**: the residual is
 //!   of degree one to within its second harmonic, whose bound over the
@@ -43,33 +47,8 @@
 //!   an end of that extreme's error interval lies in the gap), where the
 //!   ladder can certify a miss
 //!   (`work/germ/the-half-angle-ladder-certifies-in-band-configurations.md`).
-//!   Its poses:
-//!   - a circle square to a wall's axis, or within `2√(r·zero)` of
-//!     square: on a circle `A₂ = (ρ·sin α)²/4r`, `α` its tilt to the
-//!     axis; a COAXIAL one has a constant residual (a rim circle of the
-//!     same wall, or a miss);
-//!   - an ellipse whose projection off a wall's axis is a circle — the
-//!     tilted section of that wall or of a coaxial one, whose residual is
-//!     constant — or within the band of one;
-//!   - against a sphere, an ellipse whose semi-axes are within about
-//!     `4r·zero/(|a| + |b|)` of each other (`A₂ = |a² − b²|/4r`);
-//!   - **a circle against a sphere, `A₂ ≡ 0`**: no decision is taken.
-//!     Its first harmonic is read in its factored form
-//!     (`crate::circle_sphere_harmonic`): the extremes
-//!     `(D∓ − r)(D∓ + r)/2r`, `D∓` the distances from the sphere's centre
-//!     to the circle's nearest and farthest points, each with a running
-//!     bound on its rounding, so a shallow crossing is placed as well as
-//!     its near extreme is evaluated rather than as well as the
-//!     harmonics' m² terms are. Every circle
-//!     whose axis passes through the sphere's centre has a constant
-//!     residual, and lies ON the sphere when it is zero.
-//! - **The walk — `A₂` definite, or in the band's gap** (the pose's
-//!   "ladder" lane): the conic is walked on its distance from the
-//!   surface ([`crate::conic_distance`]) under the `conic_quadric_sub_*`
-//!   rows, `δ = ρ − r` stepped itself, its fourth derivative bounded per
-//!   cell, a cell that may reach the axis or the centre decided on its
-//!   value, and a root admitted on its monotone piece with no test of its
-//!   steepness; its signs and bisection read the residual at the point.
+//! - **The ladder — `A₂` definite, or in the band's gap**
+//!   ([`crate::half_angle`]).
 //!
 //! # Against a cone
 //!
@@ -78,8 +57,8 @@
 //! `h` a first harmonic, so `Q` is of degree two along a conic, and its
 //! zero set is the DOUBLE cone the residual states. The door reads
 //! `F = Q/R`, `R` the carrier's reach from the apex
-//! ([`crate::conic_cone_form`]), by the wall's two arms under
-//! the same rows and the [`ConicQuadricRefusal::Cone`] arm.
+//! ([`crate::conic_cone_form`]), by the two arms above and the
+//! [`ConicQuadricRefusal::Cone`] arm.
 //! `F` is not the residual, and every reading takes that into account:
 //!
 //! - **`|F| ≤ |res|`, with the same sign** (on the near nappe
@@ -218,6 +197,8 @@ mod circle_sphere_rows;
 mod circle_wall_rows;
 #[cfg(test)]
 mod cone_rows;
+#[cfg(test)]
+mod distance_rows;
 #[cfg(test)]
 mod ellipse_rows;
 #[cfg(test)]
@@ -362,14 +343,12 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 }
 
 /// **The conic × quadric door's method**: the roots of an isolated
-/// conic from what its pose computed. On the first-harmonic lane a
-/// circle against a sphere in closed form
-/// ([`super::circle_roots::sphere_roots`]), and any other conic placed
-/// between its two extremes
-/// ([`super::circle_roots::roots_between_extremes`]); on the ladder lane,
-/// on a sphere or a wall, the walk on the conic's distance read past its
-/// refusals ([`crate::conic_distance`]),
-/// and on a cone its own ladder. On a cone every root's
+/// conic from what its pose computed. On a sphere or a wall, the walk on the
+/// conic's distance read past its refusals ([`crate::conic_distance`]), each
+/// window of a round one settled where the distance turns once over it
+/// ([`settled`]). On a cone, by its lane: a first harmonic placed between its
+/// two extremes ([`super::circle_roots::roots_between_extremes`]), and any other
+/// by the cone's ladder. On a cone every root's
 /// distance from the apex is decided after ([`off_the_apex`]): a root at
 /// the apex refuses the whole span.
 ///
@@ -388,19 +367,14 @@ pub(super) fn conic_quadric_method<T: Decide>(
     let (t0, t1) = span.params();
     let conic = carrier.conic().ok_or(DESYNC)?;
     let walked = match form {
-        Formed::FirstHarmonic(h) => match (carrier, surface) {
-            (geom::Curve3::Circle(..), geom::Surface::Sphere { .. }) => {
-                Walked::closed(super::circle_roots::sphere_roots(&h, (t0, t1)).to_vec())
-            }
-            _ => super::circle_roots::roots_between_extremes(
-                &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
-                &h,
-                (t0, t1),
-                conic.speed_hi(),
-                ConicQuadricRead::SubSide,
-                band,
-            )?,
-        },
+        Formed::FirstHarmonic(h) => super::circle_roots::roots_between_extremes(
+            &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+            &h,
+            (t0, t1),
+            conic.speed_hi(),
+            ConicQuadricRead::SubSide,
+            band,
+        )?,
         Formed::Ladder => match *surface {
             geom::Surface::Cone(cone) => {
                 let (apex, axis) = (cone.apex(), cone.axis_unit());
@@ -420,7 +394,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                         band,
                     ),
                 )?;
-                touches_settled(walked, &conic, surface_of, &residual, (t0, t1), band)?
+                settled(walked, (&conic, surface_of), &residual, (t0, t1), band)?
             }
         },
         _ => return Err("the conic × quadric method was handed a form of another arm"),
@@ -444,89 +418,50 @@ pub(super) fn conic_quadric_method<T: Decide>(
     })
 }
 
-/// The walk's windows, each read at its one turning point where it has one
-/// ([`crate::conic_distance::turned`]).
-fn touches_settled<T: Decide>(
+/// **The walk's windows on a sphere or a round wall, each settled where the
+/// distance turns once over it** ([`crate::conic_distance::turned`]), and left
+/// as the walk refused it where that is not shown.
+fn settled<T: Decide>(
     mut walked: Walked<T>,
-    conic: &dyn geom::Conic<T>,
-    surface: crate::conic_distance::Surface<T>,
+    (conic, surface): (&dyn geom::Conic<T>, crate::conic_distance::Surface<T>),
     residual: &impl Fn(T) -> T,
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Walked<T>, &'static str> {
+    use super::cross::WindowOf;
     use crate::conic_distance::{Turned, turned};
-    let mid = geom::mid_param(t0, t1);
-    let speed = conic.speed_hi();
-    for (window, of, left) in std::mem::take(&mut walked.windows) {
-        let super::cross::WindowOf::Stretch(_) = of else {
-            walked.windows.push((window, of, left));
-            continue;
+    let about = (geom::mid_param(t0, t1), conic.speed_hi());
+    for (window, of, left) in core::mem::take(&mut walked.windows) {
+        let held = match of {
+            WindowOf::Stretch(_) => turned(conic, surface, residual, window, band),
+            _ => None,
         };
-        match turned(conic, surface, residual, window, band) {
+        match held {
             None => walked.windows.push((window, of, left)),
             Some(Turned::Clear) => {}
-            Some(Turned::Gap(diag, window)) => walked.windows.push((
-                window,
-                super::cross::WindowOf::Stretch(MeetFault::Touch(diag)),
-                left,
-            )),
-            Some(Turned::Touch(at, ends, run)) => walked.propose(
+            Some(Turned::Gap { why, run }) => {
+                let gap = WindowOf::Stretch(MeetFault::Touch(why));
+                walked.windows.push((run, gap, left));
+            }
+            Some(Turned::Touch { at, ends, run }) => walked.propose(
                 at,
                 super::composite::Bracket::Touch {
                     ends,
-                    length: speed * (ends.1 - ends.0),
+                    length: about.1 * (ends.1 - ends.0),
                     run,
                 },
             ),
-            Some(Turned::Across(at, sign)) => {
-                // Each half whose end reads the other side holds one crossing.
-                let other = |t| {
-                    decide(ConicQuadricRead::SubSide, Margin::of(residual(t)), band)
-                        .ok()
-                        .filter(|&s| s != sign && s != Sign::Zero)
-                };
-                let mut halves = Vec::new();
-                halves.extend(other(window.0).map(|s| ((window.0, s), at)));
-                halves.extend(other(window.1).map(|_| ((at, sign), window.1)));
-                let two = Walked::between(
-                    residual,
-                    &halves,
-                    (mid, speed),
-                    ConicQuadricRead::SubSide,
-                    band,
-                )?;
-                walked.roots.extend(two.roots);
-                walked.held.extend(two.held);
-                walked.windows.extend(two.windows);
+            Some(Turned::Across(stretches)) => {
+                let stretches: Vec<_> = stretches.into_iter().flatten().collect();
+                let side = ConicQuadricRead::SubSide;
+                let found = Walked::between(residual, &stretches, about, side, band)?;
+                walked.roots.extend(found.roots);
+                walked.held.extend(found.held);
+                walked.windows.extend(found.windows);
             }
         }
     }
     Ok(walked)
-}
-
-/// A conic against a sphere or a wall, read for the pose: its form along
-/// it.
-pub(super) struct QuadricLadder<T: Decide> {
-    pub(super) h: crate::ConicForm<T>,
-}
-
-/// [`QuadricLadder`] for `conic` against `surface` over `[t0, t1]`, or
-/// `None` when `surface` is neither a sphere nor a cylinder.
-pub(super) fn quadric_ladder<T: Decide>(
-    conic: &dyn geom::Conic<T>,
-    surface: &geom::Surface<T>,
-) -> Option<QuadricLadder<T>> {
-    let h = match *surface {
-        geom::Surface::Sphere { frame, radius, .. } => {
-            crate::conic_sphere_form(conic, frame.origin(), radius.get())
-        }
-        geom::Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis_unit());
-            crate::conic_cylinder_form(conic, geom::Line { origin, dir: axis }, radius.get())
-        }
-        _ => return None,
-    };
-    Some(QuadricLadder { h })
 }
 
 /// The ladder's frame for a conic: `F`'s ceiling on `|F|` per metre of
@@ -556,7 +491,7 @@ fn ladder_frame<T: Decide>(
 
 /// The cone's quadric form `F = Q/R` along `conic` (module docs,
 /// "Against a cone").
-pub(super) fn cone_form<T: Decide>(
+pub(crate) fn cone_form<T: Decide>(
     conic: &dyn geom::Conic<T>,
     (apex, axis, slope): (
         geom_core::Point3<T>,

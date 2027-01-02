@@ -204,7 +204,7 @@ fn each_rung_escalates_on_itself() {
             "a rim a gap off its wall",
             rim(1.0 + g, 0.3),
             wall(1.0),
-            PoseRung::Coaxial,
+            PoseRung::WithinBand,
         ),
         (
             "a rim a gap off a torus",

@@ -1669,6 +1669,30 @@ impl<T: Decide> Walked<T> {
         (self, past)
     }
 
+    /// The crossings among the roots, a touch being none.
+    #[cfg(test)]
+    pub(super) fn crossings(&self) -> Vec<T> {
+        let touch = |i: usize| {
+            matches!(
+                self.held.get(i),
+                Some(Held::Composite(super::composite::Bracket::Touch { .. }))
+            )
+        };
+        let roots = self.roots.iter().enumerate();
+        roots.filter(|&(i, _)| !touch(i)).map(|(_, &t)| t).collect()
+    }
+
+    /// Whether a touch's run meets the span.
+    #[cfg(test)]
+    pub(super) fn touches(&self, span: &Span<'_, T>, band: Band) -> bool {
+        self.held.iter().any(|held| match held {
+            &Held::Composite(super::composite::Bracket::Touch { run, .. }) => {
+                !super::on_span(span, run, band).is_empty()
+            }
+            _ => false,
+        })
+    }
+
     /// **The windows that meet the span**, widened, each piece of each
     /// where it meets the span ([`super::on_span`]: W3, at every turn), in
     /// the method's order.

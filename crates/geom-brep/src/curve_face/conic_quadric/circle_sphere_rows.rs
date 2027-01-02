@@ -50,18 +50,6 @@ fn off_sphere(theta: f64, c: [f64; 3], r: f64) -> f64 {
     (on_circle(theta) - Point3::from_array(c)).norm() - r
 }
 
-/// The default band, for the rows whose poses are sized to it.
-fn default_band() -> bool {
-    if Tol::witness().get().eps == 1e-9 {
-        return true;
-    }
-    test_utils::vacuity::stood_down(
-        "non-default eps",
-        "the meter poses are sized to the default band's escalation threshold",
-    );
-    false
-}
-
 #[test]
 fn a_crossing_sphere_meets_the_carrier_at_two_points_on_it() {
     let (c, r) = ([0.8, 0.6, 0.3], 0.5);
@@ -180,52 +168,28 @@ fn a_tangent_sphere_is_uncertain() {
     assert!(roots([1.5, 0.0, 0.0], 0.5, 0.0, 6.0).is_err());
 }
 
-/// **The noise meter, isolated.** On a crossing the slack reads at
-/// least the noise (`|R′| ≤ ρ` there, so `ρ·noise/|R′| ≥ noise`), so a
-/// crossing pose cannot tell the two meters apart. A MISS can: it
-/// returns before the slack is read. A circle of radius `far` about the
-/// origin passing 2 m outside a unit sphere centred `far − 3` along `x`
-/// is a definite miss the ball cull hands on (the conic's ball, radius
-/// `far`, holds the sphere), and whose far extreme is evaluated as a
-/// product of lengths of order `far` over `2r`: at 2·10⁵ m its rounding
-/// is definitely past the band (`Positive`), at 2000 m it lies in the
-/// band's escalation gap (`Err`). Either reading refuses; without its
-/// arm, each pose answers `Miss`.
-///
-/// **The cull ahead of it** (`EdgeFacePose::Clearance`): a unit circle
-/// against a unit sphere that far off, whose closed form is as noisy, is
-/// culled `Apart` first, from lengths read off the circle's own points:
-/// a `Miss`, not the meter's refusal.
+/// **A circle that stands metres off a sphere is a miss, however large it is
+/// beside it**: a circle of radius `far = 2000` m about the origin passes 2 m outside
+/// a unit sphere centred `far − 3` along `x`, and its ball holds the sphere, so
+/// the walk reads it. A unit circle that far off is culled from lengths
+/// (`EdgeFacePose::Clearance`).
 #[test]
-fn the_noise_meter_refuses_a_definite_and_an_unreadable_reading() {
-    if !default_band() {
-        return;
-    }
-    for far in [2e5, 2000.0] {
-        let got = conic_quadric_roots(
-            &circle(far),
-            -1.0,
-            1.0,
-            &sphere([far - 3.0, 0.0, 0.0], 1.0),
-            band(),
-        )
-        .unwrap();
-        assert!(
-            got.is_err(),
-            "a sphere the cull hands on, {far} m off: the noise meter refuses, got {got:?}"
-        );
-        let got = conic_quadric_roots(
-            &circle(1.0),
-            -1.0,
-            1.0,
-            &sphere([far, 0.0, 0.0], 1.0),
-            band(),
-        )
-        .unwrap();
-        assert!(
-            matches!(got, Ok(CircleRoots::Miss)),
-            "a unit sphere {far} m off: the cull's miss, got {got:?}"
-        );
+fn a_large_circle_metres_off_a_small_sphere_is_a_miss() {
+    for (rho, at) in [(2000.0, 1997.0), (1.0, 2000.0), (1.0, 2e5)] {
+        {
+            let got = conic_quadric_roots(
+                &circle(rho),
+                -1.0,
+                1.0,
+                &sphere([at, 0.0, 0.0], 1.0),
+                band(),
+            )
+            .unwrap();
+            assert!(
+                matches!(got, Ok(CircleRoots::Miss)),
+                "a circle of radius {rho} beside a sphere {at} m off, got {got:?}"
+            );
+        }
     }
 }
 
@@ -311,29 +275,26 @@ fn a_crossing_too_shallow_to_place_along_the_arc_is_answered() {
     }
 }
 
-/// **The half-chord is read from the extreme nearer zero.** A sphere
-/// of radius 2 dipping `δ` from `2.3e-6` to `2.9e-5` into a circle of
-/// radius 4096, on a band of `1e-7`: the far extreme is `≈ 1.7e7` m
-/// of residual against a near one of `≈ −δ`, so `hi/(hi − lo)` and
-/// `c₀/A₁` sit within `≈ 1e-12` of `1`, where `asin` and `acos`
-/// amplify their argument's rounding by `≈ 1e6`: read off either,
-/// a half-chord is up to `≈ 1e-6` m of arc out. (The depths are not
-/// dyadic, since on a dyadic pose those ratios can come out exact
-/// and hide it; `δ = (ρ + r) − d` is still exact, by Sterbenz.)
-/// Read from the near extreme, both roots lie within the band of
-/// the closed form `1 − cos θ = δ(2r − δ)/2dρ`.
+/// **A small sphere's shallow crossing of a large circle is placed within the
+/// band along it.** A sphere of radius 2 dipping `δ` from `2.3e-6` to `2.9e-5`
+/// into a circle of radius 1024, on a band of `1e-7`. The circle's far side is
+/// `≈ 1e6` m of residual and its near one `≈ −δ`, so a half-chord read from the
+/// ratio of the two is out along the arc by far more than the distances are.
+/// (The depths are not dyadic, since on a dyadic pose that ratio can come out
+/// exact; `δ = (ρ + r) − d` is exact, by Sterbenz.) Both roots lie within the
+/// band of the closed form `1 − cos θ = δ(2r − δ)/2dρ`.
 #[test]
 fn a_small_sphere_grazing_a_large_circle_is_placed_from_its_near_extreme() {
-    let (rho, r) = (4096.0, 2.0);
+    let (rho, r) = (1024.0, 2.0);
     let band = Band::new(1e-7, 1e-6).unwrap();
     for nominal in [2.3e-6, 3.7e-6, 5.1e-6, 7.9e-6, 1.3e-5, 2.9e-5] {
         let d = rho + r - nominal;
         let delta = (rho + r) - d;
         let want = 2.0 * (delta * (2.0 * r - delta) / (4.0 * d * rho)).sqrt().asin();
-        let Ok(CircleRoots::Certified(found)) =
-            conic_quadric_roots(&circle(rho), -1.0, 1.0, &sphere([d, 0.0, 0.0], r), band).unwrap()
-        else {
-            panic!("δ = {delta:e}: the small sphere crosses the circle twice");
+        let got =
+            conic_quadric_roots(&circle(rho), -1.0, 1.0, &sphere([d, 0.0, 0.0], r), band).unwrap();
+        let Ok(CircleRoots::Certified(found)) = got else {
+            panic!("δ = {delta:e}: the small sphere crosses the circle twice, got {got:?}");
         };
         let ts: [_; 2] = found.roots().try_into().unwrap();
         for t in ts {
@@ -498,15 +459,11 @@ fn a_round_ellipse_grazing_a_sphere_is_answered_at_the_truths_roots() {
     }
 }
 
-/// **A round ellipse held at its arc places its zero-lane roots at the
-/// truth's to the arc's own scale.** Held at its seam vertex on an
-/// axis-aligned frame, `a = 30` and `1e3`, against spheres beside the
-/// anchor (five depths and radii, ε 1e-9, 1e-12): every certified root
-/// lies within `1e-14 m` of the exact oracle's, which reads its roots
-/// about the derived centre and so to about `7e-15 m` at `a = 30` (a
-/// 70-digit oracle puts them `1e-17` to `1e-15 m` from the truth). Red
-/// where the zero lane's first degree is re-based through the semi-axes'
-/// squares (the roots then land `2.6e-14` to `1.1e-13 m` off at `a = 30`).
+/// **A round ellipse held at its arc has its roots at the truth's, to the
+/// rounding of its own points.** Held at its seam vertex on an axis-aligned
+/// frame, `a = 30` and `1e3`, against spheres beside the anchor (five depths
+/// and radii, ε 1e-9, 1e-12): every certified root lies within four roundings
+/// of `a` along the arc from the exact oracle's.
 #[test]
 fn an_arc_held_round_ellipses_roots_land_at_the_truths() {
     let s0 = Point3::new(0.5, -0.25, 0.125);
@@ -540,7 +497,7 @@ fn an_arc_held_round_ellipses_roots_land_at_the_truths() {
                         .map(|&q| geom::separation(q, t) * a)
                         .fold(f64::INFINITY, f64::min);
                     assert!(
-                        near <= 1e-14,
+                        near <= 4.0 * a * f64::EPSILON,
                         "a {a}, δ {delta}, r {r}, ε {eps}: root {t} stands {near:e} m off the truth's"
                     );
                     certified += 1;

@@ -4382,11 +4382,9 @@ fn past_the_window<T: geom_core::Real>(
 /// **A CIRCLE against a SPHERE, a CYLINDER, a TORUS or a CONE takes the
 /// same arms as a line.** A circle or an ellipse against a sphere or a
 /// cylinder wall has a degree-2 trigonometric polynomial for its
-/// residual, in its eccentric anomaly, which one door decides
-/// ([`geom_brep::curve_face::conic_quadric`]): a first harmonic wherever
-/// its second harmonic is in the zero band (a circle against a sphere,
-/// whose roots are in closed form, a circle square to a wall's axis, whose
-/// roots are bisected), a quartic in the tangent half-angle otherwise.
+/// residual, in its eccentric anomaly, and so four roots at most, which one
+/// door finds ([`geom_brep::curve_face::conic_quadric`]) by a walk on its
+/// distance from the surface.
 /// Against a cone the same door reads the cone's quadric form, of degree
 /// two along a conic: a carrier through the apex whole, its apex root
 /// answered as the double root there, and a root beside the apex the band

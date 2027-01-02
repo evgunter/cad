@@ -327,7 +327,7 @@
 //! distance in the escalation gap escalates (a height's, below), and an
 //! extreme in the zero band is a touch there (below). Two definite
 //! crossings are read from the extreme nearer zero
-//! ([`crate::roots::arc_past`]).
+//! ([`geom::arc_past`]).
 //!
 //! **A conic's height above the other's plane is not its distance from
 //! the other**, only a lower bound on it, so an extreme of the height in

@@ -201,11 +201,8 @@ pub enum BooleanDecision {
     /// `geom_brep::EdgeFacePose::Disc`).
     SphereRoots,
     /// Where an arc crosses a sphere: the conic × quadric door's rows
-    /// (`conic_quadric`) — on a circle, or an ellipse whose second
-    /// harmonic is in the zero band, its first-harmonic arm's extremes
-    /// (`geom_brep::EdgeFacePose::Extreme`), read for a constant
-    /// residual and for either end of the range; otherwise the
-    /// half-angle quartic's rows.
+    /// (`conic_quadric`), its walk on the arc's distance from the sphere and
+    /// the distance where it turns (`geom_brep::TurnedRead`).
     ArcSphereRoots,
     /// Where a straight edge crosses a spheroid: the depth of the line
     /// below the tangent plane beside it, and a touch's distance from the
@@ -214,11 +211,8 @@ pub enum BooleanDecision {
     SpheroidRoots,
     /// Where an arc crosses a spheroid.
     ArcSpheroidRoots,
-    /// Where an arc crosses a cylinder wall: the conic × quadric door's
-    /// certified roots (`conic_quadric`), by the same two arms — the
-    /// first-harmonic arm's extremes on a circle square to the wall's
-    /// axis or an ellipse whose projection off it is a circle, otherwise
-    /// the half-angle quartic's rows.
+    /// Where an arc crosses a cylinder wall: the conic × quadric door's rows
+    /// (`conic_quadric`), as against a sphere.
     ArcCylinderRoots,
     /// Where an edge ends on a rim its face and a face of the other
     /// operand both end on (a smooth junction): the order of its touch

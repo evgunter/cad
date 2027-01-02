@@ -1012,5 +1012,3 @@ mod wall_rows;
 mod window_fuzz;
 #[cfg(test)]
 mod window_rows;
-#[cfg(test)]
-mod zz_near;

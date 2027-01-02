@@ -2897,9 +2897,9 @@ fn kept_where<T: geom_core::Real>(
 /// **Whether `carrier` over `(t0, t1)` lies on `surface`, by the curve ×
 /// face pose** ([`carrier_on_surface`]'s reading of a built analytic
 /// pair): `Lies` is on, every other class off; a rung in band is the
-/// edge's coincidence with the face, escalated; a refusal by the noise meter is off where one point
-/// reads off past the noise ([`off_by_a_point`]) and unread otherwise; a
-/// pose with no closed form is unread.
+/// edge's coincidence with the face, escalated; a refusal by a cone's noise
+/// meter is off where one point reads off past the noise ([`off_by_a_point`])
+/// and unread otherwise; a pose with no closed form is unread.
 ///
 /// # Errors
 ///
@@ -2967,30 +2967,28 @@ fn conic_on_elliptic<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **A conic the pose's noise meter refused, read off by one point**
-/// ([`carrier_pose`]'s second reading of a `Meter` refusal on
-/// [`geom_brep::curve_face::PoseRung::Noise`]): five points of the conic's
+/// **A conic that the pose's noise meter refused against a cone, read off by
+/// one point** ([`carrier_pose`]'s second reading of a `Meter` refusal on
+/// [`geom_brep::curve_face::PoseRung::Noise`]; a sphere's or a wall's pose
+/// has no such meter): five points of the conic's
 /// whole turn ([`even_points`]), each point's linearized residual on the
 /// surface ([`geom_brep::implicit::implicit_residual`], metres) read past
 /// the noise the meter measured
-/// ([`geom_brep::curve_face::pose::conic_quadric_noise`], computed as the
+/// ([`geom_brep::curve_face::pose::conic_cone_noise`], computed as the
 /// pose computes it): `|residual| − noise`, decided by `SlitRead::RiderOnCurved`
 /// on the boolean's band.
 ///
 /// One point decided off past that noise proves the conic does not lie on
-/// the quadric along any piece: the residual's error is within the noise
+/// the cone along any piece: the residual's error is within the noise
 /// at every point of the carrier, so the true residual there is off the
-/// band too, and a conic lies on a quadric along a piece only where its
+/// band too, and a conic lies on a cone along a piece only where its
 /// whole carrier does. A residual within the noise proves nothing (the
 /// meter refused because the representation's error swamps the band), so
 /// any other reading, and any meter refusal of another rung, leaves the
 /// refusal standing: unread, never on and never escalated.
 ///
-/// Kept from the sampled reading these pairs had before the pose read
-/// them, as the interim of
-/// `work/germ/the-curve-face-poses-noise-meter-refuses-a-circle-on-a-cylinder-stored-far.md`
-/// (the pose read in a frame local to the carrier), and retired when
-/// that lands.
+/// It goes with the meter, when a cone is read as a distance too
+/// (`work/oneround/site-rounding-charges-owed-a-re-posing.md`, U3).
 fn off_by_a_point<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -3008,7 +3006,7 @@ fn off_by_a_point<T: Decide>(
         return unread;
     }
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let Some(noise) = geom_brep::curve_face::pose::conic_quadric_noise(&span, surface) else {
+    let Some(noise) = geom_brep::curve_face::pose::conic_cone_noise(&span, surface) else {
         return unread;
     };
     let off = even_points(carrier, t0, 5).into_iter().any(|q| {
@@ -7285,22 +7283,9 @@ mod curved_carrier_rows {
         (wall, rim)
     }
 
-    /// Whether the pose refuses `rim` on `wall` by its noise meter: the arm
-    /// [`super::off_by_a_point`] reads.
-    fn meter_refused(rim: &geom::Curve3<f64>, wall: &geom::Surface<f64>) -> bool {
-        let span = geom_brep::curve_pair::Span::new(rim, (0.0, core::f64::consts::TAU));
-        matches!(
-            geom_brep::curve_face::pose(&span, wall, band()).map_err(|u| u.why),
-            Err(geom_brep::curve_face::PoseRefusal::Meter {
-                rung: geom_brep::curve_face::PoseRung::Noise,
-                ..
-            })
-        )
-    }
-
-    /// How far down its axis the wall's origin is stored for its meter to
-    /// refuse a rim at this run's band: `1 km` at ε = 1e-9, scaled with the
-    /// band's zero, whose square the stored offset's rounding meets.
+    /// How far down its axis the wall's origin is stored: `1 km` at ε = 1e-9,
+    /// scaled with the band's zero, whose square the stored offset's rounding
+    /// meets.
     fn far() -> f64 {
         1e3 * (band().zero() / 1e-9).sqrt()
     }
@@ -7308,23 +7293,13 @@ mod curved_carrier_rows {
     /// **A rim crossing a far-stored wall is answered by the pose, and reads
     /// off**: the cut rod's rim, radius `0.2` about `(0.5, 0)`, crosses the
     /// wall at `θ = ±acos(−0.2)` (the tip moves them by its square). The
-    /// pose reads the wall's form along the rim from the rim's own stored
-    /// point, each coefficient bounded by its own operations, and the far
-    /// stored origin projects off the wall's exact axis without rounding,
-    /// so its noise meter does not refuse: the door certifies both
-    /// crossings within the band of the closed form, and `slit` reads the
-    /// rim off. A far-stored wall whose meter does refuse is the witness
-    /// [`super::off_by_a_point`] is owed
-    /// (`work/curve/off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds.md`).
+    /// pose reads the rim's distance from the axis, which no stored offset
+    /// along it moves: the door certifies both crossings within the band of
+    /// the closed form, and `slit` reads the rim off.
     #[test]
     fn a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off() {
         let tip = 0.2 * band().zero();
         let (wall, rim) = far_wall_and_rim(far(), Point3::new(0.5, 0.0, 0.3), 0.2, tip);
-        assert!(
-            !meter_refused(&rim, &wall),
-            "the pose answers past its meter at {:e} m",
-            far()
-        );
         let span =
             geom_brep::curve_pair::Span::new(&rim, (-core::f64::consts::PI, core::f64::consts::PI));
         let met = geom_brep::curve_face::cross(&span, &wall, band())

@@ -508,7 +508,7 @@ pub(crate) mod tests {
 
     /// [`arc_sector_from`] at the witness band. Every sector builds at
     /// every ε: its rims, circles on the cylinder, certify through the
-    /// within-band reader's first-harmonic closed form, where limb 2's
+    /// within-band reader's distance round the whole turn, where limb 2's
     /// enclosure alone read the seam's off-unit rounding at the arc's
     /// extent past ε 1e-12 on a radius-250 sector off the world axes.
     fn sector_at_its_band(r: f64, span: f64, phi_deg: f64) -> Option<(Body<f64>, FaceKey)> {

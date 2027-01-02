@@ -68,7 +68,7 @@ crossing refused.
 
 Other rows floor or pin answers of the same doors on fixed poses, so a
 door that refused everything would very likely go red elsewhere:
-`the_first_harmonic_arm_places_its_roots_along_the_arc` and
+`a_shallow_crossings_roots_are_placed_along_the_arc` and
 `the_near_gap_families_certify_by_their_stored_form` for the conic
 door, for example. A loss of reach confined to the drawn families would
 not. Not checked door by door.

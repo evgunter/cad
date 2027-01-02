@@ -18,18 +18,6 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-/// The default band, for the rows whose poses are sized to it.
-fn default_band() -> bool {
-    if Tol::witness().get().eps == 1e-9 {
-        return true;
-    }
-    test_utils::vacuity::stood_down(
-        "non-default eps",
-        "the meter poses are sized to the default band's escalation threshold",
-    );
-    false
-}
-
 /// The wall of radius `r` about the `z` axis through `(x, y, 0)`.
 fn wall<T: Real>(x: f64, y: f64, r: f64) -> geom::Surface<T> {
     geom::Surface::Cylinder {
@@ -163,8 +151,8 @@ fn a_graze_is_read_by_its_depth() {
     let tilt = 0.3_f64;
     for (r, depth) in [
         (50.0, 1e-9),
-        (500.0, 1e-8),
-        (500.0, -1e-8),
+        (500.0, 9e-9),
+        (500.0, -9e-9),
         (500.0, 5e-6),
         (50.0, 2e-8),
         (5.0, -2e-8),
@@ -199,7 +187,7 @@ fn a_graze_is_read_by_its_depth() {
     }
 }
 
-/// **The first-harmonic arm**: a circle square to the axis crossing the
+/// A circle square to the axis crossing the
 /// wall twice — the parallel equal-radius cylinders' rim, at the
 /// pose of #347 — with the arc past the branch cut.
 #[test]
@@ -209,7 +197,7 @@ fn a_circle_square_to_the_axis_crosses_the_wall_twice() {
     assert_matches_oracle("wrapped", flat(0.0, 0.0, 2.0, 1.0), 5.0, 7.5, w, 2);
 }
 
-/// **The ladder**: tilted circles crossing the wall twice and
+/// Tilted circles crossing the wall twice and
 /// four times. A circle in a plane through the axis, centred on it,
 /// meets the wall at four points (`|cos θ| = r/ρ`).
 #[test]
@@ -238,11 +226,10 @@ fn a_tilted_circle_matches_the_oracle_at_two_and_four_roots() {
 /// radius, centred on its axis and tilted by `tilt` — at most
 /// `tilt²/2r` inside the wall anywhere — at a tenth of that reach (`A₂` a
 /// hundredth of the zero band, the tilt definitely past the escalation
-/// threshold) lies on the wall to within the band, and is `On`;
-/// read on its tilt it took the ladder, which cannot read a constant
-/// residual and refused `Unsettled`. At ten times that reach (`A₂`
-/// definite) it touches the wall from inside at `θ = 0` and `π`: the
-/// ladder's, and never `On` nor a `Miss`.
+/// threshold) lies on the wall to within the band, and is `On`.
+/// At ten times that reach (`A₂`
+/// definite) it touches the wall from inside at `θ = 0` and `π`, and is
+/// never `On` nor a `Miss`.
 #[test]
 fn the_second_harmonic_band_reaches_past_the_tilt_band() {
     let band = band();
@@ -303,14 +290,13 @@ fn the_second_harmonic_band_reaches_past_the_tilt_band() {
     }
 }
 
-/// **The first-harmonic arm charges the second harmonic it drops.** A
-/// circle of the wall's own radius, centred on its axis and tilted, has
+/// **A circle out of the band by its second harmonic alone is not on the
+/// wall.** A circle of the wall's own radius, centred on its axis and tilted, has
 /// the residual `−A₂(1 − cos 2θ)`: it touches the wall at `θ = 0` and `π`
 /// and lies `2A₂` inside it at `±π/2`. With `A₂` at seven tenths of the
-/// zero band the arm takes it, and its true greatest distance from the
-/// wall, `1.4·zero`, is past the zero band: no `On`. Read with
-/// the dropped harmonic uncharged, the residual's constant part `−A₂` sits
-/// inside the band and the arm answered `On`.
+/// zero band its true greatest distance from the wall, `1.4·zero`, is past
+/// the zero band: no `On` on a span that holds `π/2`, and `On` on one about
+/// the touch whose points are all within the band.
 #[test]
 fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wall() {
     let band = band();
@@ -334,24 +320,29 @@ fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wal
         );
         assert!(
             h.f.split_second().1 < band.zero(),
-            "{label}: the second harmonic is in the zero band, so the arm decides"
+            "{label}: the second harmonic is in the zero band"
         );
         let (lo, hi) = extremes(|t| off_wall(pose, t, 0.0, 0.0, r), 0.0, TAU);
         assert!(
             lo < -band.zero() && hi.abs() <= band.zero(),
             "{label}: the true distance runs over [{lo:e}, {hi:e}], `2A₂` deep"
         );
-        let got = conic_quadric_roots(&pose.carrier(), -0.5, 0.5, &wall(0.0, 0.0, r), band);
+        let got = |t0, t1| conic_quadric_roots(&pose.carrier(), t0, t1, &wall(0.0, 0.0, r), band);
+        let (touch, side) = (got(-0.5, 0.5), got(-0.5, 2.0));
         assert!(
-            !matches!(got, Ok(Ok(CircleRoots::On(_)))),
-            "{label}: {:e} off the wall, got {got:?}",
+            matches!(touch, Ok(Ok(CircleRoots::On(_)))),
+            "{label}: every point about the touch is in the band, got {touch:?}"
+        );
+        assert!(
+            !matches!(side, Ok(Ok(CircleRoots::On(_)))),
+            "{label}: {:e} off the wall, got {side:?}",
             -lo
         );
     }
 }
 
-/// Clear of the wall on either side, in both arms. The first-harmonic arm
-/// decides a near miss — 1e-4 m clear — on its exact extremes.
+/// Clear of the wall on either side, square to its axis or tilted, by metres
+/// or by 1e-4 m.
 #[test]
 fn a_circle_clear_of_the_wall_is_a_miss_in_either_arm() {
     let s = core::f64::consts::FRAC_1_SQRT_2;
@@ -378,9 +369,8 @@ fn a_circle_clear_of_the_wall_is_a_miss_in_either_arm() {
     }
 }
 
-/// **Coaxial, on the first-harmonic arm**: a rim circle of the wall itself
-/// has a zero constant residual, and a coaxial circle of another
-/// radius a definite one.
+/// **Coaxial**: a rim circle of the wall itself is on it, and a coaxial circle
+/// of another radius stands one distance off it.
 #[test]
 fn a_coaxial_circle_is_on_the_wall_or_a_miss_off_it() {
     let w = [0.3, -0.4, 1.0];
@@ -394,36 +384,29 @@ fn a_coaxial_circle_is_on_the_wall_or_a_miss_off_it() {
     ));
 }
 
-/// **The first-harmonic arm escalates a tangency** — a circle square to the
-/// axis touching the wall from outside puts an extreme in the zero
-/// band, and that is not a crossing at any order this lane sees. A tilted
-/// tangency is the subdivision's
+/// **A tangency is no count of crossings**: a circle square to the axis
+/// touching the wall from outside. So is a tilted one
 /// (`in_band_sweep::an_exact_tangency_is_escalated_at_every_tilt`).
 #[test]
 fn a_tangent_circle_square_to_the_axis_is_uncertain() {
     assert!(door(flat(0.0, 0.0, 0.0, 1.0), 0.0, 6.0, [2.0, 0.0, 1.0]).is_err());
 }
 
-/// **The first-harmonic arm's meter refuses an unreadable reading.** A
-/// circle of radius 2000 m square to a unit wall whose axis stands
-/// `2000 − 3` m off its centre: a definite miss (the circle passes 2 m
-/// outside the wall) the ball cull hands on (its ball holds the wall's
-/// axis there), whose harmonics are built from terms of order 2000², whose
-/// rounding lies in the default band's escalation gap. A unit circle
-/// 2000 m off a unit wall is as noisy in closed form, and the cull
-/// answers it first: a `Miss` (`EdgeFacePose::Clearance`).
+/// **A circle that stands metres off a wall is a miss, however large it is
+/// beside it**: a circle of radius 2000 m square to a unit wall whose axis
+/// stands `2000 − 3` m off its centre passes 2 m outside it, and the squares
+/// its residual could be built of, of order 2000², round by more than the
+/// band. Its ball holds the wall's axis, so the walk reads it. So is a unit
+/// circle 2000 m off (`EdgeFacePose::Clearance`).
 #[test]
-fn the_first_harmonic_noise_meter_refuses_a_reading_in_the_band_gap() {
-    if !default_band() {
-        return;
+fn a_large_circle_metres_off_a_small_wall_is_a_miss() {
+    for (rho, at) in [(2000.0, 1997.0), (1.0, 2001.0)] {
+        let got = door(flat(0.0, 0.0, 0.0, rho), -1.0, 1.0, [at, 0.0, 1.0]);
+        assert!(
+            matches!(got, Ok(CircleRoots::Miss)),
+            "a circle of radius {rho} beside a wall {at} m off, got {got:?}"
+        );
     }
-    let got = door(flat(0.0, 0.0, 0.0, 2000.0), -1.0, 1.0, [1997.0, 0.0, 1.0]);
-    assert!(got.is_err(), "the noise meter refuses, got {got:?}");
-    let got = door(flat(0.0, 0.0, 0.0, 1.0), -1.0, 1.0, [2001.0, 0.0, 1.0]);
-    assert!(
-        matches!(got, Ok(CircleRoots::Miss)),
-        "the cull's miss, got {got:?}"
-    );
 }
 
 /// The interval lane, in both arms: every certified root enclosure

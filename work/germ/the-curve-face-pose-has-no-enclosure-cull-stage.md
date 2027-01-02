@@ -37,4 +37,4 @@ ball's: the whole conic in the ball of its larger semi-axis about its
 centre, each kind's 1-Lipschitz `g` decided past `L·ℓ`. `conic_clearance`
 and `bool_conic_curved_clearance` are gone; the sweep reads the pose's
 `Apart`. The row the issue asked for is
-`cull_rows::a_definite_clearance_answers_apart_where_the_closed_rungs_refuse`.
+`cull_rows::a_definite_clearance_answers_apart_from_any_distance`.

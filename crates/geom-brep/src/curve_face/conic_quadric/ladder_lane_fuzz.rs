@@ -1,9 +1,10 @@
-//! **The ladder is sound where the lane choice would not send it**
-//! (`[verdicts.consumers]`, C5's conic × quadric lane choice): with the
-//! choice forced to the ladder (`curve_face::pose::ladder_lane::forcing`), a second
-//! harmonic in the zero band or at zero is read by the subdivision, and
-//! no answer it gives contradicts the exact oracle
-//! ([`crate::curve_face::conic_oracle::exact`]):
+//! **The walk and the cone's ladder are sound on a residual that hardly
+//! bends**: a second harmonic in the zero band or at zero. On a sphere or a
+//! wall the walk reads every conic. On a cone the lane choice
+//! (`[verdicts.consumers]`, C5's conic × quadric) would not send such a pose to
+//! the ladder, so it is forced there
+//! (`curve_face::pose::ladder_lane::forcing`). No answer given contradicts the
+//! exact oracle ([`crate::curve_face::conic_oracle::exact`]):
 //!
 //! - a `Miss` or a certified count stands only on a pose whose shallowest
 //!   extreme the oracle reads outside the zero band, and only with the

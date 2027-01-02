@@ -91,8 +91,7 @@ fn refused(
 
 /// **A graze in band on each graze rung answers a local window holding
 /// every meeting** (§2.2's table): a circle's belly on a plane, a line on a
-/// wall and on a sphere, a circle's first-harmonic extreme on a sphere
-/// and on a cone,
+/// wall and on a sphere, a circle's first-harmonic extreme on a cone,
 /// each read in the escalation gap (three zero bands deep or high), and a
 /// line's higher-order contact on a wall (`Kappa`). Red where the window
 /// is widened to the span, or the reach read at `ε` for `Kε` (the points
@@ -146,33 +145,6 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
             );
             holds(&label, (0.0, 4.0), window, |t| distance(s, l.eval(t)), b);
         }
-
-        // A circle inside a sphere, its far point `lift` from it.
-        let c = Curve3::circle(
-            Point3::new(0.3, 0.0, 0.0),
-            Vec3::unit_z(),
-            geom_core::Size::fixture(0.7 + lift),
-            Vec3::unit_y(),
-        );
-        let label = format!("first harmonic, lift {lift:e}");
-        let (window, why) = refused(&label, pose(&Span::new(&c, (-PI, PI)), &sphere, b));
-        assert!(
-            matches!(
-                why,
-                PoseRefusal::InBand {
-                    rung: PoseRung::Extreme,
-                    ..
-                }
-            ),
-            "{label}: {why:?}"
-        );
-        holds(
-            &label,
-            (-PI, PI),
-            window,
-            |t| distance(&sphere, c.eval(t)),
-            b,
-        );
 
         // A circle square to a π/4 cone's axis, its far point `lift`
         // from the cone: the extreme's window is read on the quadric
@@ -1760,10 +1732,11 @@ fn a_span_just_past_a_grazes_reach_is_refused_by_the_arm_and_stands_clear() {
 }
 
 /// **A walk's refused piece holds what the band cannot read, `Kε` of arc
-/// wider** (W2, the walk's own windows): circles touching a torus's tube
-/// (the circle × torus walk) and a unit wall (the conic ladder's walk) at
-/// `θ = 0`, tilted off the touch plane so neither pose's graze rung reads
-/// them, each `0` and `±3ε` off at `ε = 1e-9`. Each refusal is the door's
+/// wider** (W2, the walk's own windows): circles touching a torus's tube and a
+/// unit wall, tilted off the touch plane, and a circle inside a sphere, at
+/// `θ = 0`, each `0` and `±3ε` off at `ε = 1e-9`. On the wall and the sphere
+/// the touch itself is answered, its run holding every point within `ε`
+/// ([`crate::conic_distance`]'s turning point). Each refusal is the door's
 /// method's local window, and every stretch within `Kε` of the surface,
 /// its edges bisected, lies in it. Red where a walk's refused piece is
 /// dropped or narrowed past what the band cannot read. (The `Kε` a method
@@ -1787,6 +1760,10 @@ fn a_walks_refused_piece_holds_what_the_band_cannot_read() {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
+    let ball = Surface::Sphere {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
     let cases = [
         (
             "torus walk",
@@ -1797,11 +1774,19 @@ fn a_walks_refused_piece_holds_what_the_band_cannot_read() {
             super::Door::ConicTorus,
         ),
         (
-            "wall ladder",
+            "wall",
             &wall,
             Point3::new(1.0, 0.0, 0.0),
             0.3,
             0.5,
+            super::Door::ConicQuadric,
+        ),
+        (
+            "sphere",
+            &ball,
+            Point3::new(1.0, 0.0, 0.0),
+            0.0,
+            0.7,
             super::Door::ConicQuadric,
         ),
     ];
@@ -1811,8 +1796,32 @@ fn a_walks_refused_piece_holds_what_the_band_cannot_read() {
             let c = graze(on, Vec3::unit_x(), tangent, (rho, lift, 0.4));
             let label = format!("{name}, lift {lift:e}");
             let span = (-1.0, 1.0);
-            let Err(r) = cross(&Span::new(&c, span), s, b) else {
-                panic!("{label}: the touch refuses")
+            let got = cross(&Span::new(&c, span), s, b);
+            if lift == 0.0 && door == super::Door::ConicQuadric {
+                let met = got.unwrap_or_else(|r| panic!("{label}: {:?}", r.windows));
+                let [
+                    super::Meeting {
+                        kind: super::MeetingKind::Touch { arc },
+                        ..
+                    },
+                ] = met.meetings[..]
+                else {
+                    panic!("{label}: one touch, {:?}", met.meetings)
+                };
+                let off = |t: f64| distance(s, c.eval(t)).abs();
+                assert!(
+                    off(arc.0) <= 2.0 * eps && off(arc.1) <= 2.0 * eps,
+                    "{label}: {arc:?}"
+                );
+                let past = |t: f64| off(t) >= eps * (1.0 - 1e-6);
+                assert!(
+                    past(arc.0) && past(arc.1),
+                    "{label}: short of the run, {arc:?}"
+                );
+                continue;
+            }
+            let Err(r) = got else {
+                panic!("{label}: the touch refuses, got {got:?}")
             };
             assert!(
                 r.windows.iter().all(

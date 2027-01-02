@@ -2708,11 +2708,11 @@ pub(super) fn ladder<T: Real>() -> Pose<T> {
     Pose::Isolated(Form(Formed::Ladder))
 }
 
-/// **The conic × quadric arm** ([`Door::ConicQuadric`]): its lane choice
-/// and the zero lane's rungs (`super::conic_quadric`'s module docs).
-/// A circle against a sphere has `A₂ ≡ 0` by kind and takes the zero lane
-/// with no decision; a cone reads its apex first, whole. An elliptic
-/// cylinder has a reading of its own ([`super::conic_elliptic`]).
+/// **The conic × quadric arm** ([`Door::ConicQuadric`]): against a sphere or
+/// a round wall the conic's distance ([`conic_round`]), and against a cone its
+/// apex first, whole, then the lane choice and the zero lane's rungs
+/// (`super::conic_quadric`'s module docs). An elliptic cylinder has a reading
+/// of its own ([`super::conic_elliptic`]).
 fn conic_quadric<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -2723,96 +2723,57 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
-    if let geom::Surface::EllipticCylinder { .. } = surface {
-        return super::conic_elliptic::read(span, surface, band);
-    }
-    match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
-        QuadricHarmonics::First(_) if ladder_lane::forced() => {
-            Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder))))
-        }
-        QuadricHarmonics::First(first) => {
-            first_harmonic(span, on, &conic, first, None, surface, band)
-        }
-        QuadricHarmonics::Lane { h, cone } => {
-            if let &geom::Surface::Cone(cone) = surface {
-                let (apex, axis) = (cone.apex(), cone.axis_unit());
-                if let Some(through) =
-                    conic_apex(span, &conic, (apex, axis, cone.slope()), &h, band)?
-                {
-                    return Ok(through);
-                }
+    match *surface {
+        geom::Surface::EllipticCylinder { .. } => super::conic_elliptic::read(span, surface, band),
+        geom::Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let at = (apex, axis, cone.slope());
+            let h = door::cone_form(&conic, at);
+            if let Some(through) = conic_apex(span, &conic, at, &h, band)? {
+                return Ok(through);
             }
-            lane(span, on, &conic, surface, &h, cone, band)
+            lane(span, on, &conic, surface, &h, band)
         }
+        _ => Ok(conic_round(span, &conic, surface, band)?),
     }
 }
 
-/// **What the conic × quadric arm reads its lanes from**
-/// ([`quadric_harmonics`]).
-pub(crate) enum QuadricHarmonics<T: Real> {
-    /// The first harmonic itself: a circle against a sphere, whose
-    /// second harmonic is zero by kind.
-    First(super::circle_roots::FirstHarmonic<T>),
-    /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|F|/|res|`.
-    Lane {
-        h: crate::ConicForm<T>,
-        cone: Option<T>,
-    },
-}
-
-/// **A conic's residual against a quadric for the lane choice**: a circle
-/// against a sphere by its closed form, a cone's form, any
-/// other pair through its ladder (`super::conic_quadric`'s module docs).
-/// `None` where the pair has no ladder.
-pub(crate) fn quadric_harmonics<T: Decide>(
+/// **A conic against a sphere or a round wall**: clear of it round the whole
+/// turn ([`round_the_turn_as`]), lying on it over the span, or the walk's,
+/// which finds its crossings and its touches alike
+/// (`super::conic_quadric::settled`).
+fn conic_round<T: ScalarLanes>(
     span: &Span<'_, T>,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
-) -> Option<QuadricHarmonics<T>> {
-    use super::conic_quadric as door;
-    Some(match (span.carrier(), surface) {
-        (
-            &geom::Curve3::Circle(circle),
-            &geom::Surface::Sphere {
-                frame: sphere_frame,
-                radius: s_radius,
-                ..
-            },
-        ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
-        (_, &geom::Surface::Cone(cone)) => {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, cone.slope()));
-            let floor = h.floor;
-            QuadricHarmonics::Lane {
-                h,
-                cone: Some(floor),
-            }
-        }
-        _ => {
-            let ladder = door::quadric_ladder(conic, surface)?;
-            QuadricHarmonics::Lane {
-                h: ladder.h,
-                cone: None,
-            }
-        }
-    })
+    band: Band,
+) -> Result<Pose<T>, PoseRefusal> {
+    if let Some(Constant::Apart) = round_the_turn_as(EdgeFacePose::Constant, conic, surface, band) {
+        return Ok(Pose::Apart);
+    }
+    Ok(unless_lies(span, surface, band)?.unwrap_or_else(ladder))
 }
 
-/// A circle against a sphere's first harmonic: [`conic_quadric`]'s zero
-/// lane there.
-fn sphere_first<T: Decide>(
-    circle: &geom::Circle<T>,
-    center: Point3<T>,
-    radius: T,
-) -> super::circle_roots::FirstHarmonic<T> {
-    let h = crate::circle_sphere_harmonic(circle, center, radius);
-    super::circle_roots::FirstHarmonic {
-        lo: h.lo,
-        hi: h.hi,
-        cos_part: h.e_u,
-        sin_part: h.e_v,
-    }
+/// **A conic's distance from a sphere or a round wall read as one value round
+/// its whole turn** ([`crate::conic_distance::ConicDistance::round_the_turn`]):
+/// clear of it, or on it, and `None` for any other reading, which says nothing
+/// of the conic.
+pub(crate) fn round_the_turn_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    conic: &dyn geom::Conic<T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<Constant> {
+    let of = crate::conic_distance::Surface::of(surface)?;
+    let ends = crate::conic_distance::ConicDistance::new(conic, of).round_the_turn()?;
+    k_stats::step(
+        "the answer rests on the readings behind the whole turn's, where that says nothing",
+        || match crate::curve_pair::pose::ends_as(name, ends, band) {
+            Ok(Constant::Straddle(_)) | Err(_) => None,
+            Ok(one) => Some(one),
+        },
+        Option::is_none,
+    )
 }
 
 /// [`lane`]'s noise on the zero lane: the wider of the first degree's
@@ -2824,61 +2785,41 @@ fn lane_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
     lo.error.max(hi.error) + rest
 }
 
-/// **The noise the conic × quadric arm's meter reads**
-/// (`EdgeFacePose::Noise`) for `span` against `surface`, computed as the
-/// arm computes it ([`sphere_first`], [`lane_noise`],
-/// [`super::circle_roots::FirstHarmonic::noise`]): a bound on the error of
-/// the residual, in metres, at every point of the carrier. `None` where
-/// the carrier is not a conic or the surface is not a quadric the arm
-/// reads. A reader of a refusal by that meter compares a residual with
-/// this, never with the band alone: past it, the residual's sign is the
-/// representation's, not its noise.
+/// **The noise the conic × cone arm's meter reads** (`EdgeFacePose::Noise`)
+/// for `span` against `surface`, computed as the arm computes it
+/// ([`lane_noise`]): a bound on the error of the cone's form, in metres, at
+/// every point of the carrier. `None` where the carrier is not a conic or the
+/// surface is not a cone. A reader of a refusal by that meter compares a
+/// residual with this, never with the band alone: past it, the residual's sign
+/// is the representation's, not its noise.
 #[must_use]
-pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
-    use super::conic_quadric as door;
-    let carrier = span.carrier();
-    let conic = carrier.conic()?;
-    match (carrier, surface) {
-        (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
-            Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
-        }
-        (_, &geom::Surface::Cone(cone)) => {
-            let h = door::cone_form(&conic, (cone.apex(), cone.axis_unit(), cone.slope()));
-            Some(lane_noise(&h))
-        }
-        (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
-            let ladder = door::quadric_ladder(&conic, surface)?;
-            Some(lane_noise(&ladder.h))
-        }
-        _ => None,
-    }
+pub fn conic_cone_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> Option<T> {
+    let conic = span.carrier().conic()?;
+    let &geom::Surface::Cone(cone) = surface else {
+        return None;
+    };
+    let at = (cone.apex(), cone.axis_unit(), cone.slope());
+    Some(lane_noise(&super::conic_quadric::cone_form(&conic, at)))
 }
 
-/// **The lane choice** (`[verdicts.consumers]`, C5's conic × quadric
-/// rule): `A₂ = |(c₂, s₂)|` in the zero band takes the first-harmonic
+/// **The lane choice against a cone** (`[verdicts.consumers]`, C5's conic ×
+/// quadric rule): `A₂ = |(c₂, s₂)|` in the zero band takes the first-harmonic
 /// lane, with `A₂` charged to the extremes' noise; definite takes the
 /// ladder, `Lies` excluded by it; in the gap takes the ladder once
 /// the within-band reader has excluded `Lies` ([`unless_lies`]). It
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
-/// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|F|/|res|` where `F` is a cone's form.
+/// `conic_quadric::ladder_lane_fuzz`).
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
     h: &crate::ConicForm<T>,
-    cone: Option<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    if ladder_lane::forced() {
-        return Ok(
-            unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder)))
-        );
-    }
     match lane_first_as(EdgeFacePose::SecondHarmonic, h, band) {
-        Ok(Some(first)) => first_harmonic(span, on, conic, first, cone, surface, band),
+        Ok(Some(first)) => first_harmonic(span, on, conic, first, h.floor, surface, band),
         Ok(None) => Ok(Pose::Isolated(Form(Formed::Ladder))),
         Err(_) => {
             Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::Ladder))))
@@ -2902,7 +2843,7 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<Option<super::circle_roots::FirstHarmonic<T>>, N::Escalation> {
     let (first, second, rest) = h.f.split_second();
     Ok(match decide(second_harmonic, Margin::of(second), band)? {
-        Sign::Zero => {
+        Sign::Zero if !ladder_lane::forced() => {
             let (lo, hi) = first.extremes_rounded();
             let (cos_part, sin_part) = first.pair();
             Some(super::circle_roots::FirstHarmonic {
@@ -2913,7 +2854,7 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
                 sin_part,
             })
         }
-        Sign::Positive | Sign::Negative => None,
+        Sign::Zero | Sign::Positive | Sign::Negative => None,
     })
 }
 
@@ -2934,7 +2875,7 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
 pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
     names: (N, N, N, N),
     h: &super::circle_roots::FirstHarmonic<T>,
-    cone: Option<T>,
+    floor: T,
     band: Band,
 ) -> Result<Option<Constant>, PoseRefusal> {
     let (noise_row, coaxial, constant, reach_row) = names;
@@ -2961,9 +2902,6 @@ pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
         Constant::Apart => Ok(Some(Constant::Apart)),
         Constant::Lies(ends) => {
             let lies = ends.worst(coaxial);
-            let Some(floor) = cone else {
-                return Ok(Some(Constant::Lies(lies)));
-            };
             // `|res| ≤ |F| / floor`: a constant `F` in the band is the
             // carrier on the cone once its reach, read through the
             // floor, is in the band too.
@@ -3004,7 +2942,7 @@ fn first_harmonic<T: ScalarLanes>(
     on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     h: super::circle_roots::FirstHarmonic<T>,
-    cone: Option<T>,
+    floor: T,
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
@@ -3016,7 +2954,7 @@ fn first_harmonic<T: ScalarLanes>(
             EdgeFacePose::ConeOnSurface,
         ),
         &h,
-        cone,
+        floor,
         band,
     ) {
         Ok(Some(constant)) => return Ok(constant.pose(PoseRung::Coaxial, span, surface, band)?),
@@ -3089,25 +3027,23 @@ fn first_harmonic<T: ScalarLanes>(
         // (`EdgeFacePose::ConeGraze`). Past it the residual's extreme
         // is undecided, a crossing or a miss: the extreme's zero reading
         // is rejected, as any extreme the class needs definite.
-        let confirm = cone.map_or(Ok(()), |floor| {
-            match decide(
-                EdgeFacePose::ConeGraze,
-                Margin::of(extreme.magnitude() / floor),
+        let confirm = match decide(
+            EdgeFacePose::ConeGraze,
+            Margin::of(extreme.magnitude() / floor),
+            band,
+        ) {
+            Ok(Sign::Zero) => Ok(()),
+            Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
+                PoseRung::Extreme,
+                EdgeFacePose::Extreme,
+                read,
                 band,
-            ) {
-                Ok(Sign::Zero) => Ok(()),
-                Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
-                    PoseRung::Extreme,
-                    EdgeFacePose::Extreme,
-                    read,
-                    band,
-                )),
-                Err(diag) => Err(PoseRefusal::InBand {
-                    rung: PoseRung::Extreme,
-                    diag: PoseMargin::of(diag.erased()),
-                }),
-            }
-        });
+            )),
+            Err(diag) => Err(PoseRefusal::InBand {
+                rung: PoseRung::Extreme,
+                diag: PoseMargin::of(diag.erased()),
+            }),
+        };
         let g = at_extreme(at, extreme, confirm);
         kappa(span, on, g, band)
     };

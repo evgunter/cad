@@ -122,5 +122,5 @@ Built as decided on 2026-11-20, without the slack: the arm decides on the
 extremes, and each root is bisected on the surface's own residual between
 them (`circle_roots::roots_between_extremes`). DL5.2 has since settled that
 the band meters no root's place, so no slack is asked. Rows:
-`conic_quadric::ellipse_rows::the_first_harmonic_arm_places_its_roots_along_the_arc`
+`conic_quadric::ellipse_rows::a_shallow_crossings_roots_are_placed_along_the_arc`
 (every depth certified) and `bracket_rows`.

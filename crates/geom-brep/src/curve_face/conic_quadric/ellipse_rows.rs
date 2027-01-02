@@ -125,8 +125,7 @@ fn a_clear_carrier_is_a_miss() {
 /// **The tilted section of a wall lies on it.** The plane through the
 /// wall's axis point at tilt `φ` cuts the wall of radius `r` in the
 /// ellipse of semi-axes `r/cos φ` and `r`, whose residual against
-/// that wall is identically zero: the first-harmonic arm reads it
-/// `On` (the ladder could not read a constant). Against a
+/// that wall is identically zero: it is `On`. Against a
 /// coaxial wall of another radius the residual is a definite constant,
 /// a `Miss`.
 #[test]
@@ -153,14 +152,12 @@ fn a_wall_s_own_tilted_section_is_on_it() {
     );
 }
 
-/// **An ellipse whose projection off a wall's axis is a circle takes the
-/// first-harmonic arm.** The section of a wall of radius `ρ` by a plane
+/// **An ellipse whose projection off a wall's axis is a circle is read as
+/// that circle is.** The section of a wall of radius `ρ` by a plane
 /// tilted `φ = 0.3` (semi-axes `ρ/cos φ` and `ρ`) projects onto the
 /// circle of radius `ρ` about that wall's axis, so against any wall
-/// parallel to it the second harmonic vanishes and the residual is the
-/// first harmonic of two circles in the cross-section — which no tilt
-/// predicate sees: the plane's tilt to the axis is definite, and read on
-/// it the coaxial poses below took the ladder and refused `Unsettled`.
+/// parallel to it its distance is that of two circles in the cross-section,
+/// which no tilt predicate sees: the plane's tilt to the axis is definite.
 /// Against a
 /// wall of radius `r` whose axis is `offset` off the section's, by the
 /// true distance:
@@ -170,10 +167,9 @@ fn a_wall_s_own_tilted_section_is_on_it() {
 /// - tangent inside (`offset = r − ρ`): not a crossing at any order the
 ///   door sees, and neither a `Miss` nor certified roots over the whole
 ///   turn; over an arc clear of the touch, the arc's `Miss`;
-/// - coaxial (`offset = 0`): its own wall `On` (a constant zero
-///   residual, which the ladder cannot read), a wider one a `Miss`.
+/// - coaxial (`offset = 0`): its own wall `On`, a wider one a `Miss`.
 #[test]
-fn a_section_whose_projection_is_a_circle_is_a_first_harmonic() {
+fn a_section_whose_projection_is_a_circle_is_read_as_the_circle() {
     let band = band();
     let phi = 0.3_f64;
     let rho = 0.5;
@@ -348,20 +344,19 @@ fn the_subdivision_reads_its_pieces_at_the_top_speed() {
     }
 }
 
-/// **The first-harmonic arm places its roots within the band along
-/// the arc.** The section of a unit wall by a plane tilted
+/// **A shallow crossing's roots are placed within the band along the
+/// arc.** The section of a unit wall by a plane tilted
 /// `acos(1/20)` (semi-axes 20 and 1), its `y` semi-axis lengthened by
 /// `8e-11` so the second harmonic against the test wall is about
-/// 2e-11 m (in the zero band, so the pose takes this arm), crosses a wall
+/// 2e-11 m, in the zero band, crosses a wall
 /// of radius `2 − h` centred at `(0, −1)` by `h`, its roots nearest
 /// `θ = π/2` where the carrier runs at 20 m/rad. Each depth from 1e-6 m to
 /// 0.5 m is certified, and every root lies within the escalation
-/// threshold, as arc length, of the TRUE crossing. The first harmonic
-/// alone would move a root by `A₂/|R′|` radians, up to twice the threshold
-/// at a shallow one, so the arm places its roots on the surface's own
-/// residual.
+/// threshold, as arc length, of the TRUE crossing. The first harmonic's
+/// own roots stand `A₂/|R′|` radians from them, up to twice the threshold at a
+/// shallow one: a root is placed on the surface's own residual.
 #[test]
-fn the_first_harmonic_arm_places_its_roots_along_the_arc() {
+fn a_shallow_crossings_roots_are_placed_along_the_arc() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     let phi = (1.0_f64 / 20.0).acos();
     let section = ellipse(

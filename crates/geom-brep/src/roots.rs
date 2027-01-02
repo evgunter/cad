@@ -394,7 +394,3 @@ pub fn rounded_readings<N: geom_core::decision::Names, T: Decide>(
     let above = geom_core::k_stats::decide_reported(row, Margin::of(read.upper_end()), band)?;
     Ok((below, above))
 }
-
-/// The angle from an extreme of a first harmonic to its roots: geom's
-/// [`geom::arc_past`], its one home.
-pub use geom::arc_past;
