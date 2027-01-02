@@ -1,7 +1,7 @@
 ---
 id: a-placed-ellipse-cuts-interval-area-is-an-ulp-of-its-axis-at-the-apexs-distance
 kind: issue
-title: A placed ellipse cut's Interval area is as wide as an ulp of its axis at the apex's distance
+title: A placed cone face's Interval area is as wide as an ulp of its axis at the apex's distance
 status: open
 opened: 2026-12-24
 priority: P3
@@ -27,6 +27,12 @@ the area:
 |---|---|---|---|
 | 1e-3 | 1 km | 3.1e-14 | 5.5e-12 |
 | 1e-5 | 100 km | 3.0e-14 | 6.6e-10 |
+
+A wall between two rims is as wide since a cone face reads its strip: a
+ruling sweeps the area its stand turns it by, where it counted none before.
+At `k·(p × q)` its swing is read off the same foot: 1.9e-12 of the area with
+the apex at 100 m, 1.7e-10 at 100 km, and 3e-9 on a needle a metre long and a
+millimetre across at its rim.
 
 The enclosures hold their references and the `f64` readings miss by under
 4e-16, so nothing is decided wrongly by it: P3.

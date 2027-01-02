@@ -1,7 +1,7 @@
 ---
 id: the-cone-cap-lane-charges-no-pad-for-a-fitted-edge-off-the-cone
 kind: issue
-title: The cone cap quadrature lane reads a fitted edge as lying on the cone and charges nothing for its distance from it; a periodic edge has no vector area
+title: The cone cap quadrature lane decides no fitted edge's distance from the cone; a periodic edge has no vector area
 status: open
 opened: 2026-11-24
 priority: P2
@@ -29,21 +29,18 @@ a spiric's by its extent).
 
 ## The residue
 
-- **No pad for the fit.** The cap lane reads a cone face's flux about the
-  apex as `A·A⃗`, `A⃗ = ½∮(x − A) × dx`, and its area as `|â·A⃗|/sin α`. Both
-  hold only for edges that lie on the cone. A marched section curve lies on
-  the cone only to within its fit's envelope, and the lane charges nothing
-  for that distance, where the NURBS-patch lane pads its pcurves by their
-  envelopes (`quad_lane.rs`, `Σ L·e`). `require_cone_cap` decides no
-  spline's or spiric's incidence. So the bracket the lane certifies for
-  such a face is not proved to hold the face's true flux.
+- **No incidence is decided.** The cap lane reads the face that
+  `[geom-brep.face-anchored.strip]` defines, its cone out to its edges' feet
+  and the strip that joins the two (`spiric.rs` `ConeCapQ`), and encloses its
+  flux and its area however far an edge stands off. But `require_cone_cap`
+  decides no spline's or spiric's incidence, so an edge that is off the cone
+  by more than the band is measured and not refused.
 - **A periodic edge.** A cone face trimmed by a `Curve3::Periodic` carrier
   takes the cap lane and refuses `Unimplemented` there: `cap_about` reads it
   through `loop_area.rs` `loop_vector_area`, which refuses `Periodic`.
 
 ## What a fix supplies
 
-Pad the cone cap's flux and area by each fitted edge's certified distance
-from the cone (its record's envelope) times its length bound and the apex
-lever. Read a periodic edge's vector area by its clamped pieces, as
+Refuse a fitted edge whose certified distance from the cone (its record's
+envelope) is over the band. Read a periodic edge's vector area by its clamped pieces, as
 `SegmentQ::of` does.

@@ -41,8 +41,8 @@
 //!   anchor's offset from its record times the projected area, and its
 //!   strip's flux ([`planar_face_about`]). A cylinder's, a cone's and a
 //!   sphere's are read at their anchor: the curvature term and the
-//!   anchor's offset term (`curved::cylinder_shape`, `cone_shape`,
-//!   `curved::sphere_face`). A torus's is read loop by loop, each about a
+//!   anchor's offset term, and on a cone its strip's
+//!   (`curved::cylinder_shape`, `cone_shape`, `curved::sphere_face`). A torus's is read loop by loop, each about a
 //!   point of the torus beside one of its own: the curvature term there
 //!   and that point's offset from the anchor (`curved::torus_loop`). A
 //!   sphere face as wide as its radius is read against its centre `c_f`,
@@ -173,8 +173,8 @@ use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 
 pub use bracket::exact_point;
 pub use curved::{
-    ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
-    boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
+    ClosedSurface, ConeCapStrip, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
+    boundary_material_sign_holding, boundary_material_sign_loops, closed_surface, cone_cap_strip,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     is_rest_of_torus, iso_rectangle_sides, reads_by_quadrature, require_cone_cap,
     require_iso_rectangle, require_one_chart_branch, seam_loops, sphere_face_at_offset,

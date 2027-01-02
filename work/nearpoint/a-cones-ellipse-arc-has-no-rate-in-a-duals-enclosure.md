@@ -1,20 +1,23 @@
 ---
 id: a-cones-ellipse-arc-has-no-rate-in-a-duals-enclosure
 kind: issue
-title: A cone face with an ellipse arc has no rate in a dual's enclosure: its remainders' slopes are not bounded
+title: A cone face has no rate in a dual's enclosure: its remainders' slopes are not bounded
 status: open
 opened: 2027-01-02
 priority: P2
 cost: H
 ---
 
-A cone face reads an ellipse arc's two Green sums by a quadrature where its
-bound is proved and by a closed form elsewhere, and charges each what it
-leaves out (`ellipse_far`, `ellipse_near`,
-`crates/geom-brep/src/props/cone_shape.rs`). Neither remainder's rate is
-bounded, and the code says so (`arc_rests`): at `DualInterval` the face's area
-and flux have the whole line for a rate in any slot where a number of the cone,
-of the anchor or of the arc moves. That holds the truth and says nothing.
+A cone face reads its rims, its rulings and the junctions between its edges
+to first order in how far they stand off the cone, and an ellipse arc by a
+quadrature where its bound is proved and by a closed form elsewhere. Each sum
+is charged what its reading leaves out (`rim`, `segment`, `ellipse_far`,
+`ellipse_near`, `crates/geom-brep/src/props/cone_shape.rs`). No such
+remainder's rate is bounded, and the code says so (`rests`): at `DualInterval`
+the face's area and flux have the whole line for a rate in any slot where a
+number of the cone, of the anchor or of an edge moves. That holds the truth and
+says nothing. Before the face read its strip a rim and a ruling were read
+exactly as if they stood on the cone, and only the ellipse arc had no rate.
 `Dual64` is not touched, and no value is.
 
 **Why it is not the rule's own rate.** It was, before `Real::left_out` took
@@ -37,6 +40,8 @@ rounding.
 
 **What each wants.**
 
+- *A rim's and a segment's* is of the second order in the edge's offsets, each
+  read off the stored record, so its rate is their size times theirs.
 - *The closed form's* is the arc's offset from the face's own slant, by height
   and by radius. Its rate in that offset is of order one, and in everything
   else is the offset's size. The offset is read off the stored record, so its
@@ -48,6 +53,6 @@ rounding.
 
 Nothing reads such a rate today (ERROR-DESIGN E7's pruning is not built).
 
-**True when done.** `arc_rests` bounds both, and a row holds a cone face's rate
-at `DualInterval` to the truth in every number, with the arc on its cone and
+**True when done.** `rests` bounds them all, and a row holds a cone face's rate
+at `DualInterval` to the truth in every number, with its edges on the cone and
 off it, and the exact one narrow.
