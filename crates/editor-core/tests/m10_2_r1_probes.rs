@@ -82,7 +82,7 @@ fn faces_of_kind(
 fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
     match ev.usable(id) {
         Ok(v) => match &v.payload {
-            ValuePayload::Measure { value, dim } => (*value, *dim),
+            ValuePayload::Measure { value, dim, .. } => (*value, *dim),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
         other => panic!("node {id:?} did not evaluate: {other:?}"),
@@ -809,11 +809,20 @@ fn r1_skew_cylinder_axes_refuse_typed() {
     );
     let (doc, d) = fixture::measure_node(
         &doc,
-        MeasurePrimitive::Distance { a: 0, b: 1 },
-        at_mint([b_wall, p_wall]),
+        crate::fixture::AXES_APART,
+        crate::fixture::axes_apart(
+            &crate::fixture::sited_ref(b_wall),
+            &crate::fixture::sited_ref(p_wall),
+        ),
     );
     let ev = eval(&doc);
-    for id in [g, d] {
+    for (id, read) in [
+        (g, geom_brep::PoseRead::AxesParallel.erased()),
+        (
+            d,
+            editor_core::eval::measure::MeasureRead::StretchAlongAxis.erased(),
+        ),
+    ] {
         let err = failed_kind(&ev, id);
         // The fix pass sharpened this refusal (review MINOR-3). Skew
         // cylinders are a pair the v1 table DOES have an arm for; what
@@ -825,7 +834,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         let NodeErrorKind::MeasureNotParallel { predicate, .. } = err else {
             panic!("skew axes must refuse NotParallel, got {err:?}");
         };
-        assert_eq!(*predicate, geom_brep::PoseRead::AxesParallel.erased());
+        assert_eq!(*predicate, read);
         let rendered = ev.node_error(id).map(|e| e.to_string()).unwrap_or_default();
         assert!(
             rendered.contains("parallel"),
@@ -1253,8 +1262,11 @@ fn r1_own_document_web_and_flip() {
     let ev = eval(&d5);
     let (d6, measured) = fixture::measure(
         d5,
-        &[MeasurePrimitive::Distance { a: 0, b: 1 }],
-        &at_mint([wall(&ev, e1), wall(&ev, e2)]),
+        &[crate::fixture::AXES_APART],
+        &crate::fixture::axes_apart(
+            &crate::fixture::sited_ref(wall(&ev, e1)),
+            &crate::fixture::sited_ref(wall(&ev, e2)),
+        ),
     );
     let r = || Formula::named(VarName::from_static("r"), Dimension::Length);
     let web = Formula::sub(

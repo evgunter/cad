@@ -443,6 +443,24 @@ pub fn entity_measure<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(crate::eval::measure_between(measure, cells, tol))
 }
 
+/// **How far apart do the axes of the two round faces I selected stand?**,
+/// beside the first: the number a [`crate::MeasurePrimitive::axes_apart`]
+/// over them evaluates to, by the evaluator's own read, as
+/// [`entity_measure`] asks a measure of two cells.
+///
+/// # Errors
+///
+/// As [`entity_measure`]'s: a name's, and inside it the measure's.
+#[allow(clippy::type_complexity)]
+pub fn entity_axes_apart<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    ev: &Evaluation<T>,
+    [(of, of_name), (from, from_name)]: [(crate::At, &StableName); 2],
+    tol: geom_core::Tol,
+) -> Result<Result<T, crate::NodeErrorKind>, InterrogateError> {
+    let cells = [entity_in(ev, of, of_name)?, entity_in(ev, from, from_name)?];
+    Ok(crate::eval::axes_apart_between(cells, tol))
+}
+
 /// **Whether two faces I selected would share area, once the body of the
 /// first is moved by `motion`**: asked of two that then lie on one carrier,
 /// whether they face one way, as two sides brought level do, or each other,

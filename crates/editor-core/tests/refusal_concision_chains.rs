@@ -749,7 +749,7 @@ test_utils::f6_variants! {
         Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported, LeastDraft,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
-        MeasureNotParallel, MeasureUnsupported, PayloadExpr,
+        MeasureNotParallel, MeasurePassesTooFar, MeasureUnsupported, PayloadExpr,
         AssertionDimension,
     ];
 }
@@ -1386,6 +1386,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::LeastDraft { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
+        | NodeErrorKind::MeasurePassesTooFar { .. }
         | NodeErrorKind::MeasureUnsupported(_)
         | NodeErrorKind::AssertionDimension { .. }
         | NodeErrorKind::PastSessionBox { .. } => Forward::Own,
@@ -2271,6 +2272,13 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                 a: "plane",
                 b: "plane",
                 predicate: geom_core::test_support::StandIn::Reading.erased(),
+            },
+        ),
+        row(
+            "MeasurePassesTooFar",
+            NodeErrorKind::MeasurePassesTooFar {
+                away: 1e7,
+                reach: 2.5e6,
             },
         ),
         row(

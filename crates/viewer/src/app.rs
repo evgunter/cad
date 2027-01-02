@@ -36537,7 +36537,7 @@ mod lead_tests {
         // own references, outer then inner.
         let bound = len(-0.001);
         let claim = crate::session::AssertedClaim::Value {
-            measure: pncad::document::PairMeasure::Gap,
+            measure: pncad::document::PairMeasure::Gap.into(),
             relation: pncad::document::AssertionRelation::AtMost,
             bound: bound.clone(),
         };

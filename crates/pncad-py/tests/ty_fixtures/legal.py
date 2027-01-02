@@ -1017,6 +1017,11 @@ table: dict[VarName, FreeVar] = doc.params
 # solids — and its arithmetic is an ordinary formula over the measures'
 # outputs.
 reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (upright, cap_name))
+upright_axis: PoseDef = PoseDef.axis(upright, cap_name)
+for upright_part in (upright, (upright, cap_name), (upright, [cap_name])):
+    reach = MeasurePrimitive.offset(upright_part, upright_axis, onto=upright_axis)
+reach = MeasurePrimitive.offset(PoseDef.point(upright, cap_name), from_=upright_axis)
+reach = MeasurePrimitive.min_distance(upright_axis, upright_axis)
 which_verb: str = reach.verb
 which_refs: (
     tuple[

@@ -351,19 +351,15 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         SitedRef::new(at, faces.remove(0))
     };
 
-    // web = distance(wall_a, wall_b) − r_a − r_b. The distance between
-    // two parallel cylinder faces is their AXIS distance (the closed
-    // form's own contract), so the subtraction of the radii is the
+    // web = (how far hole a's axis stands from hole b's) − r_a − r_b.
+    // The measure reads axes, so the subtraction of the radii is the
     // author's arithmetic and not a hidden convention.
     // The two references are read BEFORE the insert borrows the
     // document mutably — the borrow checker's way of saying that a
     // measure's references are resolved against a document that
     // already exists, which is exactly the E3 contract.
     let [site_a, site_b] = sites;
-    let primitive = MeasurePrimitive::Distance {
-        a: wall(site_a),
-        b: wall(site_b),
-    };
+    let primitive = MeasurePrimitive::axes_apart(wall(site_a), wall(site_b));
     let measure = insert(&mut doc, Node::measure(&primitive), tol);
     let distance = doc.output(measure, 0).expect("a measure defines its value");
     let web = Formula::sub(

@@ -67,8 +67,8 @@
 //!    flips the start cap onto the world's `+z` and `joint_1` is written
 //!    as it is.
 //! 2. **The measure cannot reach the tip end face's centre.** The
-//!    closed form that gives a CENTRE exactly is cylinder × cylinder
-//!    (`eval::measure`'s `distance`, the axis distance); a planar end
+//!    measure that reads a CENTRE exactly is the offset of a pin's axis
+//!    (`MeasurePrimitive::axes_apart`); a planar end
 //!    face arrives as a plane carrier, whose point-plane distance is
 //!    the chain's REACH — second order in the joint errors, so it
 //!    barely disperses — and the face's own corner vertices have no
@@ -607,19 +607,18 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         SitedRef::new(node, faces.remove(0))
     };
 
-    // The tip's TRUE POSITION: the distance between the tip pin's axis
-    // and the target's. The closed form for two cylinder faces is
-    // their AXIS distance (its own contract), and both axes are `+z`,
-    // so this is the tip pin's in-plane deviation from where the
+    // The tip's TRUE POSITION: how far the tip pin's axis stands from
+    // the target's, beside the pin. Both axes are `+z`, so this is the
+    // tip pin's in-plane deviation from where the
     // drawing says it goes — no author's arithmetic on top of it.
     // The two references are read BEFORE the insert borrows the
     // document mutably — the borrow checker's way of saying that a
     // measure's references are resolved against a document that
     // already exists.
-    let position = MeasurePrimitive::Distance {
-        a: wall(*pins.last().expect("a chain has a tip pin")),
-        b: wall(target),
-    };
+    let position = MeasurePrimitive::axes_apart(
+        wall(*pins.last().expect("a chain has a tip pin")),
+        wall(target),
+    );
     let measure = insert(&mut doc, Node::measure(&position), tol);
     let position = doc.output(measure, 0).expect("a measure defines its value");
     let assertion = insert(

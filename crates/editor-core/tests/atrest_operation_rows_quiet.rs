@@ -98,11 +98,11 @@ fn gap_by(
 fn measured_by(
     doc: &ProfileDoc,
     primitive: MeasurePrimitive<u32>,
-    refs: [Operand; 2],
+    refs: impl Into<Vec<Operand>>,
     relation: AssertionRelation,
     bound: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, measure) = crate::fixture::measure_node(doc, primitive, refs.to_vec());
+    let (doc, measure) = crate::fixture::measure_node(doc, primitive, refs.into());
     let value = crate::fixture::value_of(&doc, measure);
     insert(
         doc,
@@ -129,13 +129,16 @@ fn quiet_only_under_its_gap_zero(
         subject,
         row,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
-        [a.into(), b.into()],
+        [
+            vec![a.clone().into(), b.clone().into()],
+            vec![b.into(), a.into()],
+        ],
         what,
     );
 }
 
-/// **`primitive = 0` over `refs` quiets the finding over `row`, in
-/// either order, and a holding `≥ 0` or `≤ 0.01` does not**: only a
+/// **`primitive = 0` over each of `written` quiets the finding over `row`,
+/// and a holding `≥ 0` or `≤ 0.01` does not**: only a
 /// relation against zero says the row, and a bound is a tolerance
 /// (`[assertions.quiet]`). The finding, of `subject`, is loud and
 /// refuses at `Error` with nothing asserted, and quiet and refusing
@@ -145,7 +148,7 @@ fn quiet_only_under(
     subject: FindingSubject,
     row: &NamedCoincidence,
     primitive: MeasurePrimitive<u32>,
-    [a, b]: [Operand; 2],
+    written: [Vec<Operand>; 2],
     what: &str,
 ) {
     let loud = checks(doc, None);
@@ -155,10 +158,8 @@ fn quiet_only_under(
         refuses_at_error(&loud, &found),
         "{what}: an assertion could quiet it, so loud it refuses at Error: {found}"
     );
-    for (refs, order) in [
-        ([a.clone(), b.clone()], "in the row's order"),
-        ([b.clone(), a.clone()], "swapped"),
-    ] {
+    let [first, _] = written.clone();
+    for (refs, order) in written.into_iter().zip(["in the row's order", "swapped"]) {
         let (doc, assertion) = measured_by(doc, primitive, refs, AssertionRelation::Equal, 0.0);
         let report = checks(&doc, Some(assertion));
         let found = finding_over(&report, subject.clone(), row);
@@ -172,7 +173,7 @@ fn quiet_only_under(
         (AssertionRelation::AtLeast, 0.0, "the opposite sense, ≥ 0"),
         (AssertionRelation::AtMost, 0.01, "a tolerance, ≤ 0.01"),
     ] {
-        let (doc, assertion) = measured_by(doc, primitive, [a.clone(), b.clone()], relation, bound);
+        let (doc, assertion) = measured_by(doc, primitive, first.clone(), relation, bound);
         let report = checks(&doc, Some(assertion));
         let found = finding_over(&report, subject.clone(), row);
         assert_eq!(
@@ -599,7 +600,10 @@ fn a_splits_on_row_is_quiet_under_its_tool_gap() {
             FindingSubject::Node(split),
             row,
             MeasurePrimitive::Gap { outer: 0, inner: 1 },
-            [Operand::Var(*tool), vertex.clone().into()],
+            [
+                vec![Operand::Var(*tool), vertex.clone().into()],
+                vec![vertex.clone().into(), Operand::Var(*tool)],
+            ],
             id,
         );
         let (doc, assertion) = measured_by(
@@ -800,7 +804,7 @@ fn two_rods_side_by_side_read_a_gap_of_zero() {
 /// A rod of radius `r` about `(cx, cy)` on its own xy, `h` up its own
 /// z, its circle's two seam vertices at `start` and half a turn on: a
 /// construction.
-fn rod(
+pub(crate) fn rod(
     doc: ProfileDoc,
     (cx, cy): (f64, f64),
     r: f64,
@@ -992,15 +996,18 @@ fn row_over(
     }
 }
 
-/// **A coincidence of poses is quiet under a `Distance = 0` between the
-/// poses read off its two cells, and only there** (`[assertions.quiet]`):
+/// **A coincidence of poses is quiet under the offset that says it, held to
+/// zero, and only there** (`[assertions.quiet]`): a centre's offset from an
+/// axis, one cell's stretch of its own axis from the other's axis, and the
+/// distance of two centres:
 /// a sphere's centre on a cylinder's or a torus's axis, a cylinder's or
 /// a torus's axis on a torus's, and a blend's supports on one axis (a
 /// ball's support by its centre, against a wall's axis or another
 /// ball's centre), each asserted with the pose each cell's carrier has:
-/// the centre off a ball, the axis off a wall or a ring. A `Distance ≥ 0` or `≤ 0.01` over the same poses says
-/// nothing; and with the ball moved off the axis, the `Distance = 0`
-/// fails and no assertion could quiet the row.
+/// the centre off a ball, the axis off a wall or a ring, in either order. A
+/// bound of `≥ 0` or `≤ 0.01` on the same measure says nothing; and with
+/// the ball moved off the axis, the measure's `= 0` fails and no assertion
+/// could quiet the row.
 ///
 /// The kernel's boolean refuses these curved pairs today, so no document
 /// reaches the rows: each is the row the kernel records over the two
@@ -1010,7 +1017,7 @@ fn row_over(
 /// *Breaks if* a measure cannot read a pose, the rule does not see a
 /// pose as the cell it was read off, or a pose of the wrong kind quiets.
 #[test]
-fn a_coincidence_of_poses_is_quiet_under_its_distance() {
+fn a_coincidence_of_poses_is_quiet_under_its_offset() {
     use editor_core::test_support::{quiet_row, quieting};
     use geom::SurfaceKind as S;
     let ring = |doc, major: f64, minor: f64| {
@@ -1048,56 +1055,86 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
         let sphere = (ball, face_of_kind(&ev, ball, S::Sphere));
         let small = (bead, face_of_kind(&ev, bead, S::Sphere));
         let sited = |(copy, name): &(RecipeNodeId, StableName)| SitedRef::new(*copy, name.clone());
-        use crate::fixture::{axis, point_of};
+        use crate::fixture::{AXES_APART, axes_apart, axis, point_of};
+        let offset = MeasurePrimitive::Offset {
+            of: editor_core::OffsetOf::Cell(0),
+            from: 1,
+        };
+        let least = MeasurePrimitive::MinDistance { a: 0, b: 1 };
+        // A centre on an axis, by its offset and by their least distance,
+        // which is the one number.
+        let centred = |line: &(RecipeNodeId, StableName), centre: &(RecipeNodeId, StableName)| {
+            let (line, centre) = (axis(sited(line)), point_of(sited(centre)));
+            [
+                (offset, vec![centre.clone(), line.clone()]),
+                (least, vec![line, centre]),
+            ]
+        };
+        // One axis beside its own face, from the other's, in each order.
+        let one_line = |a: &(RecipeNodeId, StableName), b: &(RecipeNodeId, StableName)| {
+            let (a, b) = (sited(a), sited(b));
+            [
+                (AXES_APART, axes_apart(&a, &b)),
+                (AXES_APART, axes_apart(&b, &a)),
+            ]
+        };
+        let centres = |a: &(RecipeNodeId, StableName), b: &(RecipeNodeId, StableName)| {
+            let (a, b) = (point_of(sited(a)), point_of(sited(b)));
+            let distance = MeasurePrimitive::Distance { a: 0, b: 1 };
+            [
+                (distance, vec![a.clone(), b.clone()]),
+                (distance, vec![b, a]),
+            ]
+        };
         let on_axis = off == 0.0;
-        for (site, relation, cells, refs, poses) in [
+        for (site, relation, cells, written, poses) in [
             (
                 DecisionSite::CoaxialSphere,
                 Relation::OnCarrier,
                 [wall.clone(), sphere.clone()],
-                [axis(sited(&wall)), point_of(sited(&sphere))],
+                centred(&wall, &sphere),
                 "a centre on a cylinder's axis",
             ),
             (
                 DecisionSite::SphereOnTorusAxis,
                 Relation::OnCarrier,
                 [torus_a.clone(), sphere.clone()],
-                [axis(sited(&torus_a)), point_of(sited(&sphere))],
+                centred(&torus_a, &sphere),
                 "a centre on a torus's axis",
             ),
             (
                 DecisionSite::CoaxialCylinderTorus,
                 Relation::Coaxial,
                 [wall.clone(), torus_a.clone()],
-                [axis(sited(&wall)), axis(sited(&torus_a))],
+                one_line(&wall, &torus_a),
                 "a cylinder's axis on a torus's",
             ),
             (
                 DecisionSite::CoaxialTori,
                 Relation::Coaxial,
                 [torus_a.clone(), torus_b.clone()],
-                [axis(sited(&torus_a)), axis(sited(&torus_b))],
+                one_line(&torus_a, &torus_b),
                 "two tori on one axis",
             ),
             (
                 DecisionSite::BatterySupportAxis,
                 Relation::Coaxial,
                 [wall.clone(), torus_b.clone()],
-                [axis(sited(&wall)), axis(sited(&torus_b))],
+                one_line(&wall, &torus_b),
                 "a blend's supports on one axis",
             ),
             (
                 DecisionSite::BatterySupportAxis,
                 Relation::Coaxial,
                 [wall.clone(), sphere.clone()],
-                [axis(sited(&wall)), point_of(sited(&sphere))],
+                centred(&wall, &sphere),
                 "a blend's ball support centred on its wall's axis",
             ),
             (
                 DecisionSite::BatterySupportAxis,
                 Relation::Coaxial,
                 [small.clone(), sphere.clone()],
-                [point_of(sited(&small)), point_of(sited(&sphere))],
+                centres(&small, &sphere),
                 "a blend's two ball supports about one centre",
             ),
         ] {
@@ -1111,7 +1148,7 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
             assert_eq!(
                 offered.is_some(),
                 on_axis,
-                "{what}: whether a Distance = 0 over its poses could hold"
+                "{what}: whether an assertion over its poses could hold"
             );
             // The law, on a row no document reaches: the offered
             // assertion, authored, quiets it.
@@ -1126,14 +1163,10 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
                     "{what}: the offered assertion quiets the row: {offered:?}"
                 );
             }
-            let [a, b] = refs;
-            let distance = MeasurePrimitive::Distance { a: 0, b: 1 };
-            for (refs, order) in [
-                ([a.clone(), b.clone()], "in order"),
-                ([b.clone(), a.clone()], "swapped"),
-            ] {
+            let [(primitive, first), _] = written.clone();
+            for ((primitive, refs), order) in written.into_iter().zip(["in order", "swapped"]) {
                 let (doc, assertion) =
-                    measured_by(&doc, distance, refs, AssertionRelation::Equal, 0.0);
+                    measured_by(&doc, primitive, refs, AssertionRelation::Equal, 0.0);
                 let ev = run(&doc);
                 let quiet = quiet_row(&doc, &ev, &row, Tol::witness());
                 assert_eq!(
@@ -1147,7 +1180,7 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
                 (AssertionRelation::AtLeast, 0.0),
                 (AssertionRelation::AtMost, 0.01),
             ] {
-                let (doc, _) = measured_by(&doc, distance, [a.clone(), b.clone()], relation, bound);
+                let (doc, _) = measured_by(&doc, primitive, first.clone(), relation, bound);
                 let ev = run(&doc);
                 assert_eq!(
                     quiet_row(&doc, &ev, &row, Tol::witness()),
@@ -1191,18 +1224,18 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
 }
 
 /// **Two crossing cylinders: their meeting axes are quiet under a
-/// `Distance = 0` between the axes, and their one radius is quiet under
+/// `min distance = 0` between the axes, and their one radius is quiet under
 /// nothing.** Two rods of radius 0.5 each written apart, crossing at
 /// right angles, both spun about their own axes off the section's
-/// nodes, unioned. `AxesMeet` reads the skew arm of the axes'
-/// distance; `SameRadius` is two written values, which the construction
+/// nodes, unioned. `AxesMeet` reads how near the two endless lines
+/// pass; `SameRadius` is two written values, which the construction
 /// says (one variable for both) and no assertion does: loud, never
 /// refusing, its recourse the construction.
 ///
-/// *Breaks if* the skew arm is no arm, or a radius row asks for an
+/// *Breaks if* two skew axes have no least distance, or a radius row asks for an
 /// assertion.
 #[test]
-fn crossing_axes_are_quiet_under_their_distance_and_a_radius_is_not() {
+fn crossing_axes_are_quiet_under_their_least_distance_and_a_radius_is_not() {
     use std::f64::consts::PI;
     let turn = |axis: [f64; 3], angle: f64| {
         editor_core::rotate_then_translate(axis, angle, [0.0; 3], crate::fixture::band())
@@ -1250,16 +1283,13 @@ fn crossing_axes_are_quiet_under_their_distance_and_a_radius_is_not() {
         &doc,
         FindingSubject::Node(union),
         &meet,
-        MeasurePrimitive::Distance { a: 0, b: 1 },
-        [
-            crate::fixture::axis(wa.clone()),
-            crate::fixture::axis(wb.clone()),
-        ],
+        MeasurePrimitive::MinDistance { a: 0, b: 1 },
+        [[&wa, &wb], [&wb, &wa]].map(|pair| pair.map(|w| crate::fixture::axis(w.clone())).to_vec()),
         "crossing axes",
     );
     let (doc, assertion) = measured_by(
         &doc,
-        MeasurePrimitive::Distance { a: 0, b: 1 },
+        MeasurePrimitive::MinDistance { a: 0, b: 1 },
         [crate::fixture::axis(wa), crate::fixture::axis(wb)],
         AssertionRelation::Equal,
         0.0,
@@ -1440,12 +1470,14 @@ fn gap_zero_var(
     )
 }
 
-/// **R2 probe: a Coaxial row is quieted by a `Distance = 0` between
-/// two axes that only meet.** Two rings about axes at right angles
-/// through one point: the `Distance` between their axes reads the skew
-/// arm, zero, and holds. A `CoaxialTori` row over the two torus faces
-/// (the row the kernel records, as `a_coincidence_of_poses_...` asks
-/// it) should not be said by it: red if it quiets.
+/// **Two axes that only meet are not one, and nothing says they are.** Two
+/// rings about axes at right angles through one point: the `min distance`
+/// of their axes is zero, and holds, and neither ring's stretch of its own
+/// axis has an offset from the other's. A `CoaxialTori` row over the two
+/// torus faces (the row the kernel records, as `a_coincidence_of_poses_...`
+/// asks it) is offered no assertion, and is not said by the one that holds.
+/// Nor is the row over two rings that are on one axis, whose `min distance`
+/// is zero as well. Red if either quiets.
 #[test]
 fn r2_probe_meeting_axes_do_not_say_coaxial() {
     use editor_core::test_support::{quiet_row, quieting};
@@ -1488,7 +1520,7 @@ fn r2_probe_meeting_axes_do_not_say_coaxial() {
     let offered = quieting(&doc, &ev, &row, Tol::witness());
     let (doc, assertion) = measured_by(
         &doc,
-        MeasurePrimitive::Distance { a: 0, b: 1 },
+        MeasurePrimitive::MinDistance { a: 0, b: 1 },
         [
             crate::fixture::axis(sited(&torus_a)),
             crate::fixture::axis(sited(&torus_b)),
@@ -1498,11 +1530,97 @@ fn r2_probe_meeting_axes_do_not_say_coaxial() {
     );
     let ev = run(&doc);
     let verdict = ev.value(assertion).map(|v| v.payload.clone());
+    assert!(
+        matches!(
+            verdict,
+            Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. }))
+        ),
+        "the premise, two axes that meet: {verdict:?}"
+    );
     let quiet = quiet_row(&doc, &ev, &row, Tol::witness());
     assert!(
         quiet.is_none() && offered.is_none(),
         "axes at right angles quiet a Coaxial row: offered {offered:?}, verdict {verdict:?}"
     );
+}
+
+/// **A row that two axes are one is said in the order that reads.** A rod
+/// 20 m long and a ring 0.2 m through lean by 2.5ε against each other about
+/// the ring's middle, so the rod's stretch of its own axis leaves the ring's
+/// by 50ε and has no offset from it, and the ring's stretch stays within ε
+/// of the rod's. What the row offers holds, and the other order refuses and
+/// quiets nothing.
+///
+/// *Breaks if* the offer is minted in a fixed order, or only the offered
+/// order is tried against a row.
+#[test]
+fn a_row_of_one_axis_is_said_in_the_one_order_that_reads() {
+    use editor_core::test_support::{quiet_row, quieting};
+    use geom::SurfaceKind as S;
+    let doc = ProfileDoc::empty_derived("atrest-op-one-order", Tol::witness());
+    let (doc, post) = revolved(
+        doc,
+        LoopProgram::polygon([(0.0, -10.0), (0.4, -10.0), (0.4, 10.0), (0.0, 10.0)])
+            .expect("finite corners"),
+    );
+    let (doc, ring) = revolved(
+        doc,
+        LoopProgram::Circle {
+            centre: crate::fixture::len2([0.9, 0.0]),
+            radius: len(0.1),
+        },
+    );
+    let lean = editor_core::rotate_then_translate(
+        [1.0, 0.0, 0.0],
+        2.5 * Tol::witness().eps(),
+        [0.0; 3],
+        crate::fixture::band(),
+    )
+    .expect("a literal axis");
+    let (doc, post) = crate::fixture::in_world(doc, post, &geom_core::RigidMotion::identity());
+    let (doc, ring) = crate::fixture::in_world(doc, ring, &lean);
+    let ev = run(&doc);
+    let wall = (post, face_of_kind(&ev, post, S::Cylinder));
+    let torus = (ring, face_of_kind(&ev, ring, S::Torus));
+    for (k, cells) in [[wall.clone(), torus.clone()], [torus.clone(), wall.clone()]]
+        .into_iter()
+        .enumerate()
+    {
+        let row = row_over(
+            &doc,
+            DecisionSite::CoaxialCylinderTorus,
+            Relation::Coaxial,
+            cells,
+        );
+        let offered = quieting(&doc, &ev, &row, Tol::witness()).expect("one order reads");
+        let (said, assertion) = crate::a_check_carries_the_assertion_that_quiets_it::authored(
+            "one order",
+            &doc,
+            &offered,
+        );
+        assert_eq!(
+            quiet_row(&said, &run(&said), &row, Tol::witness()),
+            Some(assertion),
+            "row {k}: {offered:?}"
+        );
+        let sited = |(copy, name): &(RecipeNodeId, StableName)| SitedRef::new(*copy, name.clone());
+        for (of, from, reads) in [(&torus, &wall, true), (&wall, &torus, false)] {
+            let (doc, assertion) = measured_by(
+                &doc,
+                crate::fixture::AXES_APART,
+                crate::fixture::axes_apart(&sited(of), &sited(from)),
+                AssertionRelation::Equal,
+                0.0,
+            );
+            let ev = run(&doc);
+            assert_eq!(
+                quiet_row(&doc, &ev, &row, Tol::witness()),
+                reads.then_some(assertion),
+                "row {k}: {:?}",
+                ev.value(assertion).map(|v| &v.payload)
+            );
+        }
+    }
 }
 
 /// The claim the loud findings over `split`'s rows carry, one per row.

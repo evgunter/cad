@@ -156,6 +156,7 @@ fn read(
         Some(ValuePayload::Measure {
             value,
             dim: Dimension::Count,
+            ..
         }) => *value,
         _ => panic!("solids is a count: {:?}", ev.stand(measure)),
     };
@@ -227,7 +228,7 @@ fn solids_holds_over_a_body_and_is_violated_over_the_empty_value() {
 #[test]
 fn solids_reads_a_body_and_says_so() {
     assert_eq!(MeasureVerb::Solids.verb(), "solids");
-    assert_eq!(MeasureVerb::Solids.admitted(), "a body");
+    assert_eq!(MeasureVerb::Solids.admitted(0), "a body");
     let primitive = MeasurePrimitive::Solids { of: 0 };
     assert_eq!(primitive.dim(), Dimension::Count);
     assert_eq!(primitive.refs(), [&0]);
@@ -629,6 +630,7 @@ fn solids_of_a_member_counts_each_member_inside_a_binder() {
             ValuePayload::Measure {
                 value,
                 dim: Dimension::Count,
+                ..
             } => value,
             other => panic!("a count: {other:?}"),
         })

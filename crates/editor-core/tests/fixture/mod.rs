@@ -318,6 +318,22 @@ pub fn axis(of: impl Into<editor_core::Operand>) -> editor_core::Operand {
     editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Axis { of: of.into() }))
 }
 
+/// **The offset of a part's stretch of an axis from another axis**, over
+/// [`axes_apart`]'s references.
+pub const AXES_APART: editor_core::MeasurePrimitive<u32> = editor_core::MeasurePrimitive::Offset {
+    of: editor_core::OffsetOf::Project { of: 0, onto: 1 },
+    from: 2,
+};
+
+/// [`AXES_APART`]'s references for two round faces: `of`, its axis, and
+/// the axis of `from`.
+pub fn axes_apart<R: Clone + Into<editor_core::Operand>>(
+    of: &R,
+    from: &R,
+) -> Vec<editor_core::Operand> {
+    vec![of.clone().into(), axis(of.clone()), axis(from.clone())]
+}
+
 /// **A point read off a face, an edge or a vertex** (a carrier's centre,
 /// a vertex's point).
 pub fn point_of(of: impl Into<editor_core::Operand>) -> editor_core::Operand {

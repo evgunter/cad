@@ -3164,7 +3164,7 @@ impl DocSession {
         })
     }
 
-    /// **What a gap and a distance read over the two faces `tool`
+    /// **What each measure reads over the two faces `tool`
     /// holds**, off the run landed ([`combine::PairRead`]): what greys the
     /// assertion form's choices and withholds its commit
     /// ([`combine::AssertionTool::unmeasured`]).
@@ -7132,7 +7132,7 @@ impl DocSession {
 
     /// **Add an assertion** ([`SessionOp::AddAssertion`]): the claim
     /// between the two seats, through the document's own insert door —
-    /// a clearance as its one node, a `Gap` or a `Distance` as the
+    /// a clearance as its one node, a measure between the two as the
     /// measure and the assertion over its output, in one action.
     ///
     /// **Each seat is read where it is drawn**: a requirement between

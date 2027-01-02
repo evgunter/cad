@@ -1454,10 +1454,8 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
         faces.sort();
         SitedRef::new(node, faces.remove(0))
     };
-    let refs = vec![wall(hole_a), wall(hole_b)];
-    let distance = r
-        .measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs)
-        .outputs[0];
+    let refs = crate::fixture::axes_apart(&wall(hole_a), &wall(hole_b));
+    let distance = r.measure(&[crate::fixture::AXES_APART], &refs).outputs[0];
     let radius_of = |n: &'static str| Formula::named(name(n), Dimension::Length);
     let web = Formula::sub(
         r.len_of(distance),

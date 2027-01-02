@@ -2524,13 +2524,19 @@ one output, one of several outputs (`Doc.output(node, port)`), or one
 member of a family (`xs[i]`)."""
 
 _MeasureRef: TypeAlias = _CellRef | PoseDef | Var
+# A part whose stretch of an axis an `offset` measures: a face, several
+# faces of one body, or a body.
+_PartRef: TypeAlias = (
+    _CellRef | tuple[NodeId | Var | IndexedRead, list[str]] | NodeId | Var | IndexedRead
+)
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
     references.
 
-    Five verbs: `distance` and `angle` are the geometric readings,
-    `gap` is CONTACT-DESIGN C5's signed mating gap, `diameter` is how
+    Seven verbs: `distance` and `angle` are the geometric readings,
+    `offset` is how far a point, or a part's stretch of an axis, stands
+    from an axis, `min distance` is how near two axes pass, `gap` is CONTACT-DESIGN C5's signed mating gap, `diameter` is how
     wide one round face or edge is, and `solids` counts a body's
     solids. A clearance is not a measure but a requirement,
     `Node.clearance`.
@@ -2547,13 +2553,45 @@ class MeasurePrimitive:
     def distance(a: _MeasureRef, b: _MeasureRef) -> MeasurePrimitive:
         """The distance between two referenced entities — a length.
         Each reference names a face, an edge or a vertex, or is a pose:
-        a point, an axis or a plane read off a cell (`PoseDef.point`,
-        `PoseDef.axis`, `PoseDef.plane`), or a pose `Var` such as a
-        split's tool (another kind refuses `slot_var_kind` at insert).
-        Two axes read as one scalar, zero where they are one line or
-        meet. Two flat faces read as their `gap`, without its sign. A
+        a point or a plane read off a cell (`PoseDef.point`,
+        `PoseDef.plane`), or a pose `Var` such as a split's tool
+        (another kind refuses `slot_var_kind` at insert, an axis among
+        them, which has an `offset` and a `min_distance` instead). Two
+        round faces have no distance. Two flat faces read as their `gap`, without its sign. A
         carrier pair the v1 closed forms have no arm for refuses
         at `evaluate` (`measure_unsupported`), naming the pair."""
+
+    @staticmethod
+    def offset(
+        of: _MeasureRef | _PartRef,
+        from_: _MeasureRef,
+        *,
+        onto: Optional[_MeasureRef] = None,
+    ) -> MeasurePrimitive:
+        """How far `of` stands from the axis `from_` — a length.
+
+        `of` is a point: a vertex, or a pose such as
+        `PoseDef.point(ball, face)`. With `onto`, an axis, it is a part
+        instead (a face, several faces of one body as `(node, [names])`,
+        or a body), and the stretch of that axis beside the part is
+        measured: how far apart two bores are is
+        `offset((b, wall_b), PoseDef.axis(a, wall_a),
+        onto=PoseDef.axis(b, wall_b))`. It goes one way: a stretch that
+        leans by more than the tolerance over its own length has no one
+        offset and refuses at `evaluate` (`measure_not_parallel`), where
+        the other part's shorter one may have one. An axis as `of`
+        refuses `slot_var_kind` at insert, since it is endless."""
+
+    @staticmethod
+    def min_distance(a: _MeasureRef, b: _MeasureRef) -> MeasurePrimitive:
+        """How near two axes pass, each as the endless line it is, or a
+        point and an axis — a length. It is zero where the lines meet,
+        however far that is from the parts, so for two pins that lean a
+        little write `offset` with `onto`. Lines so nearly parallel that
+        they pass closest past the run's rounding reach refuse at
+        `evaluate` (`measure_passes_too_far`), and a reference that is
+        neither a point nor an axis refuses `slot_var_kind` at insert or
+        `measure_unsupported` at `evaluate`."""
 
     @staticmethod
     def angle(
@@ -2606,8 +2644,8 @@ class MeasurePrimitive:
 
     @property
     def verb(self) -> str:
-        """`distance`, `angle`, `gap`, `solids` or `diameter` — the same
-        word this primitive's refusals name themselves with."""
+        """`distance`, `offset`, `min distance`, `angle`, `gap`, `solids`
+        or `diameter` — the same word this primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
@@ -2617,13 +2655,16 @@ class MeasurePrimitive:
     def refs(
         self,
     ) -> (
-        tuple[_MeasureRef, _MeasureRef]
+        tuple[_MeasureRef | _PartRef, _MeasureRef]
+        | tuple[_PartRef, _MeasureRef, _MeasureRef]
         | tuple[NodeId | Var | IndexedRead]
         | tuple[_CellRef | Var]
     ):
         """The references, in ARGUMENT order and as they were passed
         — a gap's pair reads `(outer, inner)` and is not re-sorted, a
-        `solids` its one body, and a `diameter` its one cell."""
+        `solids` its one body, a `diameter` its one cell, and an `offset`
+        with `onto` its part, the axis projected onto and the axis it is
+        measured from."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -3173,7 +3214,8 @@ class Node:
         reader's.
 
         What each primitive reads is checked at insert: `distance` a
-        face, an edge or a vertex, `angle` a face or an edge, `gap` a
+        face, an edge or a vertex, `offset` and `min distance` a point
+        and an axis, or two axes, `angle` a face or an edge, `gap` a
         face, an edge or a vertex; any other refuses `slot_var_kind`. The rest are the kernel's own typed
         refusals at `evaluate`: a name that no longer resolves
         (`select_resolve`), a carrier pair with no v1 closed form
@@ -7052,6 +7094,11 @@ class Measurement:
     def value(self) -> float: ...
     @property
     def length(self) -> Optional[Length]: ...
+    @property
+    def off_parts(self) -> Optional[Length]:
+        """Of a `min distance` of two axes that are not parallel, how
+        far off both parts the place they pass closest stands, and 0
+        where it is beside either. None for any other measure."""
 
 class SideChange:
     """Where a face passes through another, and from which side to

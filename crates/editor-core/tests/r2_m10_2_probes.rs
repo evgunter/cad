@@ -701,10 +701,13 @@ fn r2_the_parallelism_arm_is_clamped_below_one_metre() {
         let f1 = faces(&ev, c1, geom::SurfaceKind::Cylinder);
         let f2 = faces(&ev, c2, geom::SurfaceKind::Cylinder);
         assert!(!f1.is_empty() && !f2.is_empty());
-        let (d3, id) = with_measure(
+        let (d3, id) = crate::fixture::measure_node(
             &d2,
-            MeasurePrimitive::Distance { a: 0, b: 1 },
-            vec![f1[0].clone(), f2[0].clone()],
+            crate::fixture::AXES_APART,
+            crate::fixture::axes_apart(
+                &crate::fixture::sited_ref(f1[0].clone()),
+                &crate::fixture::sited_ref(f2[0].clone()),
+            ),
         );
         let v = measured(&eval(&d3), id);
         assert!(
@@ -782,10 +785,13 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
         eprintln!("R2/tilt: the tilted extrude produced no cylinder face; row is inconclusive");
         return;
     }
-    let (d4, id) = with_measure(
+    let (d4, id) = crate::fixture::measure_node(
         &d3,
-        MeasurePrimitive::Distance { a: 0, b: 1 },
-        vec![f1[0].clone(), f2[0].clone()],
+        crate::fixture::AXES_APART,
+        crate::fixture::axes_apart(
+            &crate::fixture::sited_ref(f1[0].clone()),
+            &crate::fixture::sited_ref(f2[0].clone()),
+        ),
     );
     match outcome(&eval(&d4), id) {
         Ok(v) => eprintln!("R2/tilt: theta = {theta} measured {v} (the arm let it through)"),

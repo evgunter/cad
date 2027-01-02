@@ -318,7 +318,7 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                 // The measured quantity IS a lane value, so it is
                 // digested through the same value-channel bracket
                 // every coordinate takes.
-                ValuePayload::Measure { value, dim } => {
+                ValuePayload::Measure { value, dim, .. } => {
                     d.u64(21);
                     d.u64(match dim {
                         Dimension::Length => 1,

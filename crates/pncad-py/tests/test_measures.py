@@ -163,6 +163,12 @@ def two_faces():
     return (node, face_at_height(ev, node, 0.0)), (node, face_at_height(ev, node, 1.0))
 
 
+def apart(ev, left, right):
+    """How far `right`'s axis stands from `left`'s, beside `right`."""
+    here, there = (left, wall(ev, left)), (right, wall(ev, right))
+    return MeasurePrimitive.offset(there, PoseDef.axis(*here), onto=PoseDef.axis(*there))
+
+
 class TestTheVerbVocabulary(unittest.TestCase):
     """The three primitives as VALUES: what each one says about itself
     before it is a node."""
@@ -265,14 +271,14 @@ class TestTheArithmeticIsAFormula(unittest.TestCase):
 class TestTheClosedForms(unittest.TestCase):
     """The verbs against oracles the authoring fixes."""
 
-    def test_the_distance_between_two_walls_is_the_axis_separation(self):
+    def test_the_offset_between_two_walls_axes_is_their_separation(self):
         doc = Doc()
         offset = 0.30
         left = cylinder(doc, -offset, 0.2)
         right = cylinder(doc, offset, 0.2)
         ev = evaluate(doc)
         node = doc.insert(
-            Node.measure(MeasurePrimitive.distance((left, wall(ev, left)), (right, wall(ev, right))))
+            Node.measure(apart(ev, left, right))
         )
         answer = measured(doc, node)
         self.assertEqual(answer.dimension, "Length")
@@ -282,11 +288,11 @@ class TestTheClosedForms(unittest.TestCase):
         # A Length measure answers through the typed quantity too.
         self.assertAlmostEqual(answer.length.meters, 2 * offset, places=12)
 
-    def test_a_distance_reads_two_axes_read_off_the_walls(self):
+    def test_two_axes_pass_at_their_separation_and_have_no_distance(self):
         """A reference may be a pose read off a cell: the axes of two
-        parallel walls read their separation, which is what an
-        assertion `= 0` over an unproven coaxiality says. The
-        references come back as they were passed."""
+        parallel walls pass at their separation. The references come
+        back as they were passed. A `distance` refuses them, and says
+        what to write."""
         doc = Doc()
         offset = 0.30
         left = cylinder(doc, -offset, 0.2)
@@ -294,10 +300,37 @@ class TestTheClosedForms(unittest.TestCase):
         ev = evaluate(doc)
         a = PoseDef.axis(left, wall(ev, left))
         b = PoseDef.axis(right, wall(ev, right))
-        primitive = MeasurePrimitive.distance(a, b)
+        primitive = MeasurePrimitive.min_distance(a, b)
         self.assertIsInstance(primitive.refs[0], PoseDef)
+        self.assertEqual(repr(primitive), "MeasurePrimitive.min_distance(…)")
         node = doc.insert(Node.measure(primitive))
         self.assertAlmostEqual(measured(doc, node).value, 2 * offset, places=12)
+        with self.assertRaises(EditError) as refused:
+            doc.insert(Node.measure(MeasurePrimitive.distance(a, b)))
+        self.assertEqual(refused.exception.variant, "slot_var_kind")
+        self.assertIn("offset(project(", str(refused.exception))
+
+    def test_a_part_is_projected_onto_its_axis_as_a_face_as_faces_or_whole(self):
+        """One number however the part is named, and a point's offset is
+        its distance from the line."""
+        doc = Doc()
+        left = cylinder(doc, -0.30, 0.2)
+        right = cylinder(doc, 0.30, 0.2)
+        ev = evaluate(doc)
+        face = wall(ev, right)
+        onto, from_ = PoseDef.axis(right, face), PoseDef.axis(left, wall(ev, left))
+        for part in [(right, face), (right, [face]), right]:
+            primitive = MeasurePrimitive.offset(part, from_, onto=onto)
+            self.assertEqual((primitive.verb, primitive.dimension), ("offset", "length"))
+            self.assertEqual(len(primitive.refs), 3)
+            self.assertEqual(primitive.refs[0], part)
+            node = doc.insert(Node.measure(primitive))
+            self.assertAlmostEqual(measured(doc, node).value, 0.6, places=12)
+        corner = ev.select(right, Selector.of(NamePat.of_kind(EntityKind.Vertex)))[0]
+        primitive = MeasurePrimitive.offset((right, corner), onto)
+        self.assertEqual(len(primitive.refs), 2)
+        node = doc.insert(Node.measure(primitive))
+        self.assertAlmostEqual(measured(doc, node).value, 0.2, places=12)
 
     def test_a_diameter_is_twice_the_drawn_radius(self):
         """Read off the wall or off a rim, held by an assertion, and
@@ -488,7 +521,7 @@ class TestTheClosedForms(unittest.TestCase):
         right = cylinder(doc, offset, radius)
         ev = evaluate(doc)
         recorded = doc.measure(
-            [MeasurePrimitive.distance((left, wall(ev, left)), (right, wall(ev, right)))]
+            [apart(ev, left, right)]
         )
         doc.apply(DocEdit.rename_var(recorded.outputs[0], VarName("span")))
         web = doc.parse_formula("span - (hole_r + hole_r)")
@@ -680,7 +713,7 @@ class TestTheAssertion(unittest.TestCase):
         right = cylinder(doc, 0.30, 0.2)
         ev = evaluate(doc)
         measure = doc.insert(
-            Node.measure(MeasurePrimitive.distance((left, wall(ev, left)), (right, wall(ev, right))))
+            Node.measure(apart(ev, left, right))
         )
         return doc, measure
 
@@ -1022,7 +1055,7 @@ class TestTheDocumentCarriesIt(unittest.TestCase):
         right = cylinder(doc, 0.30, 0.2)
         ev = evaluate(doc)
         recorded = doc.measure(
-            [MeasurePrimitive.distance((left, wall(ev, left)), (right, wall(ev, right)))]
+            [apart(ev, left, right)]
         )
         doc.apply(DocEdit.rename_var(recorded.outputs[0], VarName("span")))
         assertion = doc.insert(
@@ -1080,7 +1113,7 @@ class TestTheDocumentCarriesIt(unittest.TestCase):
         before = pinned(pncad.product(doc, evaluate(doc))).volume
         ev = evaluate(doc)
         doc.insert(
-            Node.measure(MeasurePrimitive.distance((left, wall(ev, left)), (right, wall(ev, right))))
+            Node.measure(apart(ev, left, right))
         )
         self.assertEqual(doc.placements(), placements)
         self.assertAlmostEqual(
@@ -1103,7 +1136,7 @@ class TestTheDocumentCarriesIt(unittest.TestCase):
         self.assertGreater(before, 0.0)
         ev = evaluate(doc)
         doc.insert(
-            Node.measure(MeasurePrimitive.distance((left, wall(ev, left)), (right, wall(ev, right))))
+            Node.measure(apart(ev, left, right))
         )
         self.assertEqual(doc.placements(), placed)
         self.assertEqual(

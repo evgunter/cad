@@ -241,6 +241,26 @@ impl<R> TryFrom<MeasurePrimitiveWire<R>> for MeasurePrimitive<R> {
     }
 }
 
+impl MeasurePrimitive<crate::Operand> {
+    /// **How far the axis of the round face `of` stands from the axis of the
+    /// round face `from`**, along the stretch of it beside `of`:
+    /// `offset(project(of, onto axis of of), from axis of from)`. What the
+    /// two faces of a pair of holes or pins are asked for the distance
+    /// between their centres by.
+    #[must_use]
+    pub fn axes_apart(of: impl Into<crate::Operand>, from: impl Into<crate::Operand>) -> Self {
+        let axis = |of| crate::Operand::Pose(Box::new(crate::pose::PoseDef::Axis { of }));
+        let of = of.into();
+        Self::Offset {
+            of: OffsetOf::Project {
+                of: of.clone(),
+                onto: axis(of),
+            },
+            from: axis(from.into()),
+        }
+    }
+}
+
 impl<R> MeasurePrimitive<R> {
     /// The F1 dimension this primitive yields, fixed per primitive.
     pub fn dim(&self) -> Dimension {

@@ -25,8 +25,8 @@
 //! `(Var, str)` where the node has several outputs. The
 //! type itself never crosses: a name is opaque text by the ordinal-28
 //! contract, and a read site is a node id, so a class wrapping the two
-//! would add ceremony and no reach. A `distance` or a `gap` reference
-//! may instead be a pose (D10 `[assertions.quiet]`): a `PoseDef` read
+//! would add ceremony and no reach. A reference may instead be a pose
+//! where the verb reads one (D10 `[assertions.quiet]`): a `PoseDef` read
 //! off a cell, or a pose `Var`, such as a split's tool.
 //!
 //! **The read site is what makes a measure report PLACED geometry.**
@@ -48,7 +48,9 @@ use pncad::document as d;
 
 /// **Which measurement a measure computes**, and of which references.
 ///
-/// Five verbs. `distance` and `angle` are the two geometric readings,
+/// Seven verbs. `distance` and `angle` are the two geometric readings,
+/// `offset` is how far a point or a part's stretch of an axis stands from
+/// an axis, `min distance` is how near two axes pass,
 /// `gap` is C5's SIGNED mating gap, `diameter` is how wide one round face
 /// or edge is, and `solids` counts a body's solids.
 ///
@@ -64,16 +66,53 @@ pub(crate) struct MeasurePrimitive {
     /// The primitive, each reference the operand it is read as.
     pub(crate) inner: d::MeasurePrimitive<d::Operand>,
     /// The references as they were passed, in argument order.
-    refs: Refs,
+    refs: Vec<PartRef>,
 }
 
-/// A primitive's references as they were passed: two cells or poses, the
-/// one body a count reads, or the one cell a diameter does.
-#[derive(Clone)]
-enum Refs {
-    Two([MeasureRef; 2]),
+/// **What a seat reads, as it was passed**: a cell or a pose, a whole
+/// body, or several faces of one body. The part that an `offset`
+/// projects onto an axis is any of these but a pose.
+#[derive(FromPyObject, Clone)]
+pub(crate) enum PartRef {
+    /// A cell, a pose, or a variable read as itself.
+    One(MeasureRef),
+    /// Several faces of one body, by name.
+    Faces((CellAt, Vec<String>)),
+    /// A whole body.
     Body(super::doc::SelectAt),
-    Cell(MeasureRef),
+}
+
+impl PartRef {
+    /// The operand the kernel reads.
+    fn operand(&self) -> PyResult<d::Operand> {
+        Ok(match self {
+            Self::One(one) => one.operand()?,
+            Self::Faces((at, names)) => {
+                let names = names
+                    .iter()
+                    .map(|name| super::doc::name_from_text(name))
+                    .collect::<PyResult<Vec<_>>>()?;
+                match at {
+                    CellAt::Plain(at) => d::Operand::select(at.read(), names),
+                    CellAt::Member(read) => d::Operand::select(read.body(), names),
+                }
+            }
+            Self::Body(super::doc::MemberOr::Member(member)) => d::Operand::source(member.body()),
+            Self::Body(super::doc::MemberOr::Plain(at)) => at.read(),
+        })
+    }
+
+    /// The reference as it was passed.
+    fn object(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        Ok(match self {
+            Self::One(one) => one.object(py)?,
+            Self::Faces((at, names)) => (body_object(py, at)?, names.clone())
+                .into_pyobject(py)?
+                .into_any()
+                .unbind(),
+            Self::Body(of) => body_object(py, of)?,
+        })
+    }
 }
 
 /// **Where a cell is read**: a node at its one output, a variable (one of
@@ -93,7 +132,7 @@ pub(crate) fn sited((at, name): (CellAt, String)) -> PyResult<d::Operand> {
 
 /// **One reference of a measure**: a `(node, name)` pair naming a cell
 /// (`(output, name)` where the node has several outputs),
-/// or, for a `distance` or a `gap`, a pose: one defined where it is read
+/// or, where the verb reads one, a pose: one defined where it is read
 /// (`PoseDef`, such as `PoseDef.axis(...)` off a face), or a pose `Var`.
 #[derive(FromPyObject, Clone)]
 pub(crate) enum MeasureRef {
@@ -138,7 +177,7 @@ impl MeasurePrimitive {
     ) -> PyResult<Self> {
         Ok(Self {
             inner: make(a.operand()?, b.operand()?),
-            refs: Refs::Two([a, b]),
+            refs: vec![PartRef::One(a), PartRef::One(b)],
         })
     }
 }
@@ -151,15 +190,54 @@ impl MeasurePrimitive {
     /// closed form has no arm for refuses at `evaluate`
     /// (`measure_unsupported`), naming the pair, and never guesses.
     ///
-    /// A reference may be a pose instead: a point, an axis or a plane
-    /// read off a cell (`PoseDef.point`, `PoseDef.axis`,
-    /// `PoseDef.plane`), or a split's tool. Two axes read as one
-    /// scalar, zero where they are one line or meet; an assertion
-    /// `= 0` over the poses read off an unproven coincidence's cells
-    /// quiets it.
+    /// A reference may be a pose instead: a point or a plane read off a
+    /// cell (`PoseDef.point`, `PoseDef.plane`), or a split's tool. An axis
+    /// is endless and has no one distance from anything: write
+    /// [`Self::offset`] or [`Self::min_distance`].
     #[staticmethod]
     fn distance(a: MeasureRef, b: MeasureRef) -> PyResult<Self> {
         Self::of(a, b, |a, b| d::MeasurePrimitive::Distance { a, b })
+    }
+
+    /// **How far `of` stands from the axis `from_`** — a `Length`.
+    ///
+    /// `of` is a point, unless `onto` names an axis: then it is a part (a
+    /// face, several faces of one body, or a body), and what is measured is
+    /// the stretch of that axis beside the part, `offset(project(of, onto
+    /// axis), from axis)`. A stretch that leans by more than the tolerance
+    /// over its length has no one offset and refuses at `evaluate`
+    /// (`measure_not_parallel`).
+    #[staticmethod]
+    #[pyo3(signature = (of, from_, *, onto = None))]
+    fn offset(of: PartRef, from_: MeasureRef, onto: Option<MeasureRef>) -> PyResult<Self> {
+        let from = from_.operand()?;
+        let (of, refs) = match onto {
+            None => (
+                d::OffsetOf::Cell(of.operand()?),
+                vec![of, PartRef::One(from_)],
+            ),
+            Some(onto) => (
+                d::OffsetOf::Project {
+                    of: of.operand()?,
+                    onto: onto.operand()?,
+                },
+                vec![of, PartRef::One(onto), PartRef::One(from_)],
+            ),
+        };
+        Ok(Self {
+            inner: d::MeasurePrimitive::Offset { of, from },
+            refs,
+        })
+    }
+
+    /// **How near two axes pass**, each as the endless line it is, or a
+    /// point and an axis — a `Length`. It is zero where the lines meet,
+    /// however far that is from the parts. Lines so nearly parallel that
+    /// they pass closest past the run's rounding reach refuse at `evaluate`
+    /// (`measure_passes_too_far`).
+    #[staticmethod]
+    fn min_distance(a: MeasureRef, b: MeasureRef) -> PyResult<Self> {
+        Self::of(a, b, |a, b| d::MeasurePrimitive::MinDistance { a, b })
     }
 
     /// The angle between two referenced entities — an `Angle`.
@@ -201,15 +279,12 @@ impl MeasurePrimitive {
     /// is a node, a variable, or one member of a family, `xs[k]`, so
     /// inside a binder `solids(xs[k])` counts each member in turn.
     #[staticmethod]
-    fn solids(of: super::doc::SelectAt) -> Self {
-        let read = match &of {
-            super::doc::MemberOr::Member(member) => d::Operand::source(member.body()),
-            super::doc::MemberOr::Plain(at) => at.read(),
-        };
-        Self {
-            inner: d::MeasurePrimitive::Solids { of: read },
-            refs: Refs::Body(of),
-        }
+    fn solids(of: super::doc::SelectAt) -> PyResult<Self> {
+        let of = PartRef::Body(of);
+        Ok(Self {
+            inner: d::MeasurePrimitive::Solids { of: of.operand()? },
+            refs: vec![of],
+        })
     }
 
     /// **The diameter of what is round** — a `Length`: twice the radius
@@ -221,12 +296,12 @@ impl MeasurePrimitive {
     fn diameter(of: MeasureRef) -> PyResult<Self> {
         Ok(Self {
             inner: d::MeasurePrimitive::Diameter { of: of.operand()? },
-            refs: Refs::Cell(of),
+            refs: vec![PartRef::One(of)],
         })
     }
 
-    /// The verb, as the one stable word: `"distance"`, `"angle"`,
-    /// `"gap"`, `"solids"` or `"diameter"` — the kernel's own `verb()`, which
+    /// The verb, as the one stable word: `"distance"`, `"offset"`,
+    /// `"min distance"`, `"angle"`, `"gap"`, `"solids"` or `"diameter"` — the kernel's own `verb()`, which
     /// is also what its refusals name themselves with.
     #[getter]
     fn verb(&self) -> &'static str {
@@ -244,17 +319,16 @@ impl MeasurePrimitive {
     /// The references, in ARGUMENT order, as they were passed (a
     /// `(node, name)` pair, a `PoseDef` or a `Var`): a `gap`'s pair
     /// reads `(outer, inner)` and not a re-sorted one, a `solids` reads
-    /// its one body, and a `diameter` its one cell.
+    /// its one body, a `diameter` its one cell, and an `offset` what it
+    /// measures, the axis that is projected onto where there is one, and
+    /// the axis it is measured from.
     #[getter]
     fn refs<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
-        let objects = match &self.refs {
-            Refs::Two(refs) => refs
-                .iter()
-                .map(|r| r.object(py))
-                .collect::<PyResult<Vec<_>>>()?,
-            Refs::Body(of) => vec![body_object(py, of)?],
-            Refs::Cell(of) => vec![of.object(py)?],
-        };
+        let objects = self
+            .refs
+            .iter()
+            .map(|r| r.object(py))
+            .collect::<PyResult<Vec<_>>>()?;
         pyo3::types::PyTuple::new(py, objects)
     }
 
@@ -277,7 +351,8 @@ impl MeasurePrimitive {
     }
 
     fn __repr__(&self) -> String {
-        format!("MeasurePrimitive.{}(…)", self.inner.verb())
+        let verb = self.inner.verb().replace(' ', "_");
+        format!("MeasurePrimitive.{verb}(…)")
     }
 }
 

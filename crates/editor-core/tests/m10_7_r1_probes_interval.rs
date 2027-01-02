@@ -16,8 +16,8 @@ use editor_core::stackup::stackup;
 use editor_core::test_support::evaluate;
 use editor_core::{
     Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar, GeomPred,
-    LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
+    LoopProgram, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Selector, SitedRef,
+    SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
@@ -300,10 +300,10 @@ fn bracket_with(
             faces.sort();
             SitedRef::new(node, faces.remove(0))
         };
-        vec![wall(hole_a), wall(hole_b)]
+        crate::fixture::axes_apart(&wall(hole_a), &wall(hole_b))
     };
     // web = distance(axes) − 2·(w/16) = w/2 − w/8 = 3w/8 = 7.5 mm nominal.
-    let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
+    let measured = r.measure(&[crate::fixture::AXES_APART], &refs);
     let web = Formula::sub(r.len_of(measured.outputs[0]), div(w(), 8.0)).unwrap();
 
     let assertion = r.insert(Node::Assertion(editor_core::Claim::Value {

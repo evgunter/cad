@@ -245,6 +245,9 @@ impl Offer {
                         MeasureVerb::Distance
                         | MeasureVerb::Angle
                         | MeasureVerb::Gap
+                        | MeasureVerb::Offset
+                        | MeasureVerb::OffsetOfProjection
+                        | MeasureVerb::MinDistance
                         | MeasureVerb::Diameter => "Assert that this holds",
                     });
                 }

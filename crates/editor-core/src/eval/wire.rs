@@ -4218,18 +4218,28 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                     ValuePayload::Measure {
                         value: T::integer(count),
                         dim,
+                        off: None,
                     },
                     names::empty(),
                 )
             });
         }
         crate::measure::MeasureReads::Diameter { of } => {
-            return diameter_of(doc, results_at(0), *of, params, tol)
-                .map(|value| OpOut::plain(ValuePayload::Measure { value, dim }, names::empty()));
+            return diameter_of(doc, results_at(0), *of, params, tol).map(|value| {
+                OpOut::plain(
+                    ValuePayload::Measure {
+                        value,
+                        dim,
+                        off: None,
+                    },
+                    names::empty(),
+                )
+            });
         }
-        crate::measure::MeasureReads::Pair { measure, refs } => {
-            (Some(measure), refs.into_iter().enumerate().collect::<Vec<_>>())
-        }
+        crate::measure::MeasureReads::Pair { measure, refs } => (
+            Some(measure),
+            refs.into_iter().enumerate().collect::<Vec<_>>(),
+        ),
         crate::measure::MeasureReads::Stretch { of, onto, from } => {
             part = part_of(doc, results_at(0), *of, params)?;
             (None, vec![(1, onto), (2, from)])
@@ -4380,7 +4390,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     let [(_, ca), (_, cb)] = carriers.as_slice() else {
         unreachable!("a primitive reads two references")
     };
-    let value = match (measure, computing) {
+    let read = match (measure, computing) {
         (Some(measure), _) => measured(measure, ca, cb, b)?,
         (None, Some(computing)) => {
             let part = part
@@ -4388,12 +4398,18 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                 .map(|(_, framed, faces)| Ok((computing.seat(framed)?, faces)))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(NodeErrorKind::Motion)?;
-            super::measure::offset_of_projection(&part, ca, cb, b).map_err(unmeasured)?
+            super::measure::offset_of_projection(&part, ca, cb, b)
+                .map_err(unmeasured)?
+                .into()
         }
         (None, None) => unreachable!("a part gives the computing frame"),
     };
     Ok(OpOut::plain(
-        ValuePayload::Measure { value, dim },
+        ValuePayload::Measure {
+            value: read.value,
+            dim,
+            off: read.off,
+        },
         names::empty(),
     ))
 }
@@ -4407,7 +4423,14 @@ fn part_of<'r, T: topo::AtRestPolicy + Decide>(
     results: &'r View<'_, T>,
     of: crate::VarId,
     params: &crate::expr::VarEnv<T>,
-) -> Result<Vec<(RecipeNodeId, &'r super::Framed<T>, Vec<topo::entity::FaceKey>)>, NodeErrorKind> {
+) -> Result<
+    Vec<(
+        RecipeNodeId,
+        &'r super::Framed<T>,
+        Vec<topo::entity::FaceKey>,
+    )>,
+    NodeErrorKind,
+> {
     let slot = crate::OperandSlot::Measured(crate::MeasureVerb::OffsetOfProjection, 0);
     let body = |at, body| {
         let key = names::EntityKey::Body;
@@ -4433,14 +4456,19 @@ fn part_of<'r, T: topo::AtRestPolicy + Decide>(
 /// **The number `measure` reads over two carriers**, finite, or the
 /// refusal its node fails with: the one mapping a measure's evaluation
 /// and a measure asked of two entities ([`measure_between`]) share.
-fn measured<T: geom_brep::ScalarLanes>(
+fn measured<T: geom_brep::ScalarLanes + crate::mate::SolveScalar>(
     measure: crate::measure::PairMeasure,
     a: &super::measure::Carrier<'_, T>,
     b: &super::measure::Carrier<'_, T>,
     band: geom_core::Band,
-) -> Result<T, NodeErrorKind> {
+) -> Result<super::measure::Read<T>, NodeErrorKind> {
     super::measure::primitive(measure, a, b, band)
-        .and_then(super::measure::finite)
+        .and_then(|read| {
+            Ok(super::measure::Read {
+                value: super::measure::finite(read.value)?,
+                off: read.off,
+            })
+        })
         .map_err(unmeasured)
 }
 
@@ -4515,6 +4543,34 @@ pub(crate) fn measure_between<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         &super::measure::carrier_of(second, b, at),
         at,
     )
+    .map(|read| read.value)
+}
+
+/// **What [`crate::MeasurePrimitive::axes_apart`] reads over two cells**,
+/// the first one's stretch of its axis from the second's axis, as
+/// [`wire_measure`] reads it. The two bodies stand in one space.
+///
+/// # Errors
+///
+/// What that measure over the two fails with.
+pub(crate) fn axes_apart_between<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    cells: [(&super::Framed<T>, names::EntityRef); 2],
+    tol: Tol,
+) -> Result<T, NodeErrorKind> {
+    let at = band(tol)?;
+    let computing = super::Framed::computing_among(cells.iter().map(|(framed, _)| *framed))
+        .unwrap_or_else(|| unreachable!("two cells"));
+    let [(first, of), (second, from)] = cells;
+    let first = computing.seat(first).map_err(NodeErrorKind::Motion)?;
+    let second = computing.seat(second).map_err(NodeErrorKind::Motion)?;
+    let onto = pose::read_off_cell(first, of, crate::VarKind::Axis, at)?;
+    let from = pose::read_off_cell(second, from, crate::VarKind::Axis, at)?;
+    let faces = match of.key {
+        names::EntityKey::Face(face) => vec![face],
+        names::EntityKey::Body => first.body().faces().map(|(face, _)| face).collect(),
+        names::EntityKey::Edge(_) | names::EntityKey::Vertex(_) => Vec::new(),
+    };
+    super::measure::offset_of_projection(&[(first, faces)], &onto, &from, at).map_err(unmeasured)
 }
 
 /// **How many solids the body `of` reads holds**

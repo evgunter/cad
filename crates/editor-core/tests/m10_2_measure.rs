@@ -23,7 +23,7 @@ use editor_core::{
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, SlotId,
     SplitHalf, StableName, ValuePayload, VarName, apply,
 };
-use fixture::{ang, len};
+use fixture::{AXES_APART, ang, axes_apart, len};
 use geom_core::{Point3, Tol};
 
 /// The plate's hole radius, as a document parameter — the thing the
@@ -346,7 +346,7 @@ fn last(doc: &ProfileDoc) -> RecipeNodeId {
 fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
     match ev.usable(id) {
         Ok(v) => match &v.payload {
-            ValuePayload::Measure { value, dim } => (*value, *dim),
+            ValuePayload::Measure { value, dim, .. } => (*value, *dim),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
         other => panic!("node {id:?} did not evaluate: {other:?}"),
@@ -374,15 +374,14 @@ fn failed_kind(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
 }
 
 /// The plate with a measure of the wall distance and an assertion on
-/// the web, `distance(wall, wall) - 2 * hole_r`: the axis separation
+/// the web, the axes' offset less `2 * hole_r`: the axis separation
 /// less both radii, the author's own arithmetic, which the assertion's
 /// value defines.
 fn plate_with_web() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, _, holes) = plate();
     let walls = hole_walls(&eval(&doc), holes);
     assert_eq!(walls.len(), 2, "two holes, one wall reference each");
-    let (doc, web) =
-        crate::fixture::measure(doc, &[MeasurePrimitive::Distance { a: 0, b: 1 }], &walls);
+    let (doc, web) = crate::fixture::measure(doc, &[AXES_APART], &axes_apart(&walls[0], &walls[1]));
     let r = || Formula::named(VarName::from_static(HOLE_R), Dimension::Length);
     let value = Formula::sub(
         crate::fixture::read_var(&doc, web.outputs[0]),
@@ -539,14 +538,13 @@ fn a_document_without_measures_is_untouched() {
 
 // ---- Review claim 4: closed-form honesty ----
 
-/// `distance` between the two hole walls IS the axis separation — the
+/// The `offset` of one hole's axis from the other's IS their separation — the
 /// number the author wrote into the two circle centres.
 #[test]
-fn cylinder_distance_is_the_axis_separation() {
+fn the_offset_of_two_holes_axes_is_their_separation() {
     let (doc, _, holes) = plate();
     let walls = hole_walls(&eval(&doc), holes);
-    let doc =
-        crate::fixture::measure_node(&doc, MeasurePrimitive::Distance { a: 0, b: 1 }, walls).0;
+    let doc = crate::fixture::measure_node(&doc, AXES_APART, axes_apart(&walls[0], &walls[1])).0;
     let (d, dim) = measured(&eval(&doc), last(&doc));
     assert_eq!(dim, Dimension::Length);
     assert!(
@@ -964,8 +962,7 @@ fn a_reference_that_stops_resolving_refuses_typed() {
             path: vec![RoleSeg::OutputBody],
         },
     );
-    let doc =
-        crate::fixture::measure_node(&doc, MeasurePrimitive::Distance { a: 0, b: 1 }, walls).0;
+    let doc = crate::fixture::measure_node(&doc, AXES_APART, axes_apart(&walls[0], &walls[1])).0;
     let ev = eval(&doc);
     let err = failed_kind(&ev, last(&doc));
     assert!(
@@ -983,8 +980,7 @@ fn a_reference_that_stops_resolving_refuses_typed() {
 fn deleting_a_referenced_node_leaves_the_measure_refusing() {
     let (doc, _, holes) = plate();
     let walls = hole_walls(&eval(&doc), holes);
-    let doc =
-        crate::fixture::measure_node(&doc, MeasurePrimitive::Distance { a: 0, b: 1 }, walls).0;
+    let doc = crate::fixture::measure_node(&doc, AXES_APART, axes_apart(&walls[0], &walls[1])).0;
     let measure = last(&doc);
     assert!(
         doc.upstream(measure).contains(&holes[0]),
@@ -1114,7 +1110,7 @@ fn a_diameter_is_read_off_a_round_face_or_a_circular_edge() {
         assert!(sentence.contains(said), "{sentence}");
         assert!(sentence.contains("circular edge"), "{sentence}");
     }
-    assert_eq!(MeasureVerb::Diameter.admitted(), "a face or an edge");
+    assert_eq!(MeasureVerb::Diameter.admitted(0), "a face or an edge");
     let refused = editor_core::measure(
         &doc,
         &[MeasurePrimitive::Diameter {

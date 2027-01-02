@@ -27,9 +27,9 @@ use std::sync::Arc;
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, SymbolicDials, drive};
 use editor_core::{
-    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
+    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram, NamePat,
+    Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SitedRef,
+    SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use geom_core::Tol;
 
@@ -180,10 +180,10 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
             assert!(!faces.is_empty(), "a bore extrude has a cylindrical wall");
             SitedRef::new(node, faces.remove(0))
         };
-        vec![wall(bore_a), wall(bore_b)]
+        crate::fixture::axes_apart(&wall(bore_a), &wall(bore_b))
     };
 
-    let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
+    let measured = r.measure(&[crate::fixture::AXES_APART], &refs);
     let web = Formula::sub(
         r.len_of(measured.outputs[0]),
         Formula::add(plen("bore_a"), plen("bore_b")).expect("Length + Length"),

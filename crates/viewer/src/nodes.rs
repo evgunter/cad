@@ -671,6 +671,14 @@ pub enum Readout {
     /// ([`Computed::spelled`]), in the working notation in force then,
     /// so a notation changed after the run re-spells it.
     Value(Computed),
+    /// How near two axes pass, at a place beside neither part, and how far
+    /// off both of them it is ([`ValuePayload::Measure`]).
+    Passes {
+        /// The value.
+        value: Computed,
+        /// How far off.
+        off: Computed,
+    },
     /// An assertion's verdict.
     Asserted(Asserted),
     /// A clearance requirement, as its equation and its answer.
@@ -701,7 +709,7 @@ impl Readout {
                 owed: true,
                 ..moulded
             })),
-            Self::Value(_) | Self::Empty(_) => None,
+            Self::Value(_) | Self::Passes { .. } | Self::Empty(_) => None,
         }
     }
 
@@ -711,7 +719,7 @@ impl Readout {
             Self::Asserted(asserted) => Some(Requirement::Value(asserted)),
             Self::Clearance(cleared) => Some(Requirement::Clearance(cleared)),
             Self::Mould(moulded) => Some(Requirement::Mould(moulded)),
-            Self::Value(_) | Self::Empty(_) => None,
+            Self::Value(_) | Self::Passes { .. } | Self::Empty(_) => None,
         }
     }
 }
@@ -2521,10 +2529,19 @@ fn readout_of(
         }
     };
     match &value.payload {
-        ValuePayload::Measure { value, dim } => Some(Readout::Value(Computed {
-            canonical: *value,
-            dimension: *dim,
-        })),
+        ValuePayload::Measure { value, dim, off } => {
+            let said = |canonical| Computed {
+                canonical,
+                dimension: *dim,
+            };
+            Some(match off {
+                Some(off) if *off > 0.0 => Readout::Passes {
+                    value: said(*value),
+                    off: said(*off),
+                },
+                _ => Readout::Value(said(*value)),
+            })
+        }
         ValuePayload::Boolean(BooleanValue::Empty) => {
             Some(Readout::Empty(emptiness(doc, id, node, evaluation)))
         }
@@ -2785,6 +2802,8 @@ pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad
                     editor_core::MeasureReads::Pair { refs, .. } => {
                         refs.into_iter().copied().collect()
                     }
+                    // The axis projected onto is the part's own.
+                    editor_core::MeasureReads::Stretch { of, from, .. } => vec![*of, *from],
                     editor_core::MeasureReads::Solids { of }
                     | editor_core::MeasureReads::Diameter { of } => vec![*of],
                 })

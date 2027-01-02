@@ -23,9 +23,9 @@
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, SymbolicDials, drive};
 use editor_core::{
-    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
+    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram, NamePat,
+    Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SitedRef,
+    SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use geom_core::{SymRules, Tol};
 
@@ -215,11 +215,11 @@ fn pad_built(
             SitedRef::new(node, faces.remove(0))
         };
         // Index 0: a CORNER ARC wall of the pad. Index 1: the bore wall.
-        vec![wall(body), wall(bore)]
+        crate::fixture::axes_apart(&wall(body), &wall(bore))
     };
 
     // web = distance(corner wall, bore wall) − corner_r − bore_r.
-    let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
+    let measured = r.measure(&[crate::fixture::AXES_APART], &refs);
     let web = Formula::sub(
         r.len_of(measured.outputs[0]),
         Formula::add(plen("corner_r"), plen("bore_r")).expect("Length + Length"),

@@ -558,7 +558,7 @@ fn a_screw_of_a_section_on_a_frame_turns_about_an_axis_in_it() {
             .filter(|n| matches!(n.path.as_slice(), [RoleSeg::CapVertex(..)]));
         let (mut doc, mut measures) = (doc, Vec::new());
         for corner in corners {
-            let primitive = MeasurePrimitive::Distance {
+            let primitive = MeasurePrimitive::MinDistance {
                 a: Operand::output(at, 1),
                 b: Operand::select(Operand::output(at, 0), vec![corner.clone()]),
             };

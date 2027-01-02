@@ -1980,7 +1980,8 @@ impl ViewerBehavior<'_> {
                 AssertionMeasure::Solids => bounded("1"),
                 AssertionMeasure::Clearance
                 | AssertionMeasure::Gap
-                | AssertionMeasure::Distance => bounded("contact"),
+                | AssertionMeasure::Distance
+                | AssertionMeasure::AxesApart => bounded("contact"),
                 AssertionMeasure::Releases => {
                     "inserted for the whole body; its pull is then a row of the requirement"
                         .to_owned()

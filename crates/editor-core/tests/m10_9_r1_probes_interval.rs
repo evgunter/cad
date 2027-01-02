@@ -17,9 +17,9 @@ use std::time::Instant;
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Selector, SitedRef,
-    SurfaceKindSet, UnitSym, VarName, select_where,
+    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram, NamePat,
+    Node, ProfileDoc, ProfileProgram, RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym,
+    VarName, select_where,
 };
 use geom_core::{SymRules, Tol};
 
@@ -253,9 +253,9 @@ pub(crate) fn split_bore_disc(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId
             assert!(!faces.is_empty(), "an arc wall is cylindrical: {node:?}");
             SitedRef::new(node, faces.remove(0))
         };
-        vec![wall(disc), wall(bore)]
+        crate::fixture::axes_apart(&wall(disc), &wall(bore))
     };
-    let web = MeasurePrimitive::Distance { a: 0, b: 1 };
+    let web = crate::fixture::AXES_APART;
     let measured = r.measure(&[web], &refs);
     let (measure, measure_value) = (measured.measures[0], measured.outputs[0]);
     let assertion = r.insert(Node::Assertion(editor_core::Claim::Value {

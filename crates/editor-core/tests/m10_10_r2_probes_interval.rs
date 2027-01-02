@@ -22,10 +22,9 @@ use editor_core::analysis::{
 use editor_core::drive::{DriveConfig, RefusalReason, drive};
 use editor_core::stackup::stackup;
 use editor_core::{
-    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName,
-    select_where,
+    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram, NamePat,
+    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use geom_core::{SymRules, Tol};
 
@@ -395,9 +394,9 @@ pub(crate) fn d_tab_at(
             assert!(!faces.is_empty(), "a cylindrical wall on node {}", node.0);
             SitedRef::new(node, faces.remove(0))
         };
-        vec![wall(hole), wall(tab)]
+        crate::fixture::axes_apart(&wall(hole), &wall(tab))
     };
-    let gap = MeasurePrimitive::Distance { a: 0, b: 1 };
+    let gap = crate::fixture::AXES_APART;
     let measured = r.measure(&[gap], &refs);
     let (measure, measure_value) = (measured.measures[0], measured.outputs[0]);
     let assertion = r.insert(Node::Assertion(editor_core::Claim::Value {

@@ -303,8 +303,8 @@ fn plate_spaced(
     let ev = eval(&r.doc);
     let wall_of = |node| cyl_wall(&ev, &r.doc, node);
     let measured = r.measure(
-        &[MeasurePrimitive::Distance { a: 0, b: 1 }],
-        &[wall_of(holes[0]), wall_of(holes[1])],
+        &[crate::fixture::AXES_APART],
+        &crate::fixture::axes_apart(&wall_of(holes[0]), &wall_of(holes[1])),
     );
     let radius = || param("hole_r", Dimension::Length);
     let web = Formula::sub(

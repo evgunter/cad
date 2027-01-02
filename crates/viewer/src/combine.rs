@@ -2516,6 +2516,9 @@ vocabulary! {
         Gap,
         /// The `Distance(a, b)`.
         Distance,
+        /// How far the second face's axis stands from the first's, beside
+        /// the second ([`SeatMeasure::AxesApart`]).
+        AxesApart,
         /// `solids(a)`, the count of a body's solids: `≥ 1` states that
         /// the body exists.
         Solids,
@@ -2539,6 +2542,7 @@ impl AssertionMeasure {
             Self::Clearance | Self::Releases | Self::LeastDraft => None,
             Self::Gap => Some(V::Gap),
             Self::Distance => Some(V::Distance),
+            Self::AxesApart => Some(V::OffsetOfProjection),
             Self::Solids => Some(V::Solids),
         }
     }
@@ -2548,7 +2552,7 @@ impl AssertionMeasure {
     pub fn is_of_a_mould(self) -> bool {
         match self {
             Self::Releases | Self::LeastDraft => true,
-            Self::Clearance | Self::Gap | Self::Distance | Self::Solids => false,
+            Self::Clearance | Self::Gap | Self::Distance | Self::AxesApart | Self::Solids => false,
         }
     }
 
@@ -2563,7 +2567,9 @@ impl AssertionMeasure {
             AssertedKind::Other => return false,
         };
         match self.verb() {
-            Some(verb) => verb.admits(kind),
+            // Both axes are read off the picked faces themselves.
+            Some(_) if self == Self::AxesApart => kind == VarKind::Face,
+            Some(verb) => verb.admits(0, kind),
             None if self.is_of_a_mould() => false,
             None => matches!(kind, VarKind::Body | VarKind::Face),
         }
@@ -2575,7 +2581,7 @@ impl AssertionMeasure {
         match self {
             Self::Solids => 1,
             Self::Releases | Self::LeastDraft => 0,
-            Self::Clearance | Self::Gap | Self::Distance => 2,
+            Self::Clearance | Self::Gap | Self::Distance | Self::AxesApart => 2,
         }
     }
 
@@ -2588,15 +2594,19 @@ impl AssertionMeasure {
         match self {
             Self::Solids => Formula::count(1),
             Self::LeastDraft => draft,
-            Self::Clearance | Self::Gap | Self::Distance | Self::Releases => contact,
+            Self::Clearance | Self::Gap | Self::Distance | Self::AxesApart | Self::Releases => {
+                contact
+            }
         }
     }
 
-    /// The choice's word: the kernel's name for its measure.
+    /// The choice's word: the kernel's name for its measure, and what the
+    /// form's two faces are read as where that is not the faces.
     pub fn label(self) -> &'static str {
         match self {
             Self::Releases => "releases",
             Self::LeastDraft => "least draft",
+            Self::AxesApart => "offset of axes",
             Self::Clearance | Self::Gap | Self::Distance | Self::Solids => self
                 .verb()
                 .map_or("clearance", pncad::document::MeasureVerb::verb),
@@ -2616,8 +2626,12 @@ impl AssertionMeasure {
                  for the play in a fit, which reads 2 mm where a 2 mm wall reads -2 mm."
             }
             Self::Distance => {
-                "How far apart two faces are, or the axes of two round ones, never negative, \
-                 whatever is between them: for the thickness of a wall or the width of a slot."
+                "How far apart two flat faces are, never negative, whatever is between them: \
+                 for the thickness of a wall or the width of a slot."
+            }
+            Self::AxesApart => {
+                "How far the axis of the second round face is from the axis of the first, \
+                 measured beside the second: for the spacing of two holes or two pins."
             }
             Self::Solids => {
                 "How many separate pieces a body is made of: \
@@ -2642,6 +2656,7 @@ impl AssertionMeasure {
     /// ([`Self::at`]); the bound is then a slot row of the assertion,
     /// and its shape the assertion's bound shape row.
     pub fn claim(self, relation: pncad::document::AssertionRelation, at: Formula) -> Asserting {
+        use SeatMeasure as S;
         use pncad::document::{ClearanceBounds as B, PairMeasure as P};
         let between = |measure| AssertedClaim::Value {
             measure,
@@ -2653,8 +2668,9 @@ impl AssertionMeasure {
                 relation.into(),
                 |_| at.clone(),
             ))),
-            Self::Gap => Asserting::Between(between(P::Gap)),
-            Self::Distance => Asserting::Between(between(P::Distance)),
+            Self::Gap => Asserting::Between(between(S::Cells(P::Gap))),
+            Self::Distance => Asserting::Between(between(S::Cells(P::Distance))),
+            Self::AxesApart => Asserting::Between(between(S::AxesApart)),
             Self::Solids => Asserting::Solids {
                 relation,
                 bound: at,
@@ -2662,6 +2678,35 @@ impl AssertionMeasure {
             Self::Releases => Asserting::Releases,
             Self::LeastDraft => Asserting::LeastDraft { angle: at },
         }
+    }
+}
+
+/// **What a value claim measures between its two seats**: one of the
+/// kernel's measures of the two cells themselves, or how far apart their
+/// axes stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatMeasure {
+    /// A measure of the two cells, in the seats' order.
+    Cells(pncad::document::PairMeasure),
+    /// The offset of the second seat's stretch of its own axis from the
+    /// first seat's axis ([`pncad::document::MeasurePrimitive::axes_apart`]).
+    /// The first is what the second is measured from, as a gap's is.
+    AxesApart,
+}
+
+impl SeatMeasure {
+    /// The primitive this measures `a` and `b` by.
+    pub(crate) fn over(self, a: Operand, b: Operand) -> pncad::document::MeasurePrimitive<Operand> {
+        match self {
+            Self::Cells(measure) => measure.over(a, b),
+            Self::AxesApart => pncad::document::MeasurePrimitive::axes_apart(b, a),
+        }
+    }
+}
+
+impl From<pncad::document::PairMeasure> for SeatMeasure {
+    fn from(measure: pncad::document::PairMeasure) -> Self {
+        Self::Cells(measure)
     }
 }
 
@@ -2696,7 +2741,7 @@ enum AssertedPick {
 
 /// **The assertion tool**: a claim's two seats, a body or a face each,
 /// committing one [`SessionOp::AddAssertion`] with the claim the form
-/// holds — a clearance, a `Gap` or a `Distance`.
+/// holds: a clearance, or a measure between the two.
 ///
 /// A pick fills the first open seat; with both full it replaces the
 /// second, the seats' pick rule ([`Seats::pick`]). A face picked in the
@@ -3176,21 +3221,24 @@ pub(crate) fn face_pair(
     (doc.space_of(a.0)? == doc.space_of(b.0)?).then_some([a, b])
 }
 
-/// **What the two measures of a pair of faces read**, asked of the
-/// kernel's own door ([`pncad::select::entity_measure`]): the answer the
-/// measure's node would have, before there is one.
+/// **What the measures of a pair of faces read**, asked of the kernel's own
+/// doors ([`pncad::select::entity_measure`],
+/// [`pncad::select::entity_axes_apart`]): the answer the measure's node
+/// would have, before there is one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PairRead {
     /// The gap, first face to second.
     gap: Result<f64, String>,
     /// The distance.
     distance: Result<f64, String>,
+    /// The offset of the second's axis from the first's.
+    axes: Result<f64, String>,
     /// Whether the two look away from each other ([`look_away`]).
     away: bool,
 }
 
 impl PairRead {
-    /// The two measures over `pair`, bodies of one space, as `eval`
+    /// The measures over `pair`, bodies of one space, as `eval`
     /// answers them for `doc`; `None` where it does not hold both faces.
     pub(crate) fn of(
         doc: &Doc<ProfileProgram>,
@@ -3206,8 +3254,9 @@ impl PairRead {
             }))
         };
         Some(Self {
-            gap: read(pncad::document::PairMeasure::Gap)?,
-            distance: read(pncad::document::PairMeasure::Distance)?,
+            gap: read(pncad::document::PairMeasure::Gap.into())?,
+            distance: read(pncad::document::PairMeasure::Distance.into())?,
+            axes: read(SeatMeasure::AxesApart)?,
             away: look_away(eval, pair, tol),
         })
     }
@@ -3217,7 +3266,8 @@ impl PairRead {
         let read = match measure {
             AssertionMeasure::Gap => &self.gap,
             AssertionMeasure::Distance => &self.distance,
-            // Neither is a closed form of two faces.
+            AssertionMeasure::AxesApart => &self.axes,
+            // None is a closed form of two faces.
             AssertionMeasure::Clearance
             | AssertionMeasure::Solids
             | AssertionMeasure::Releases
@@ -3234,12 +3284,17 @@ impl PairRead {
 /// ([`AssertionTool::reconcile_faces`]).
 fn pair_measured(
     eval: &Evaluation<f64>,
-    measure: pncad::document::PairMeasure,
+    measure: SeatMeasure,
     [a, b]: [&(VarId, pncad::prelude::StableName); 2],
     tol: Tol,
 ) -> Option<Result<f64, pncad::document::NodeErrorKind>> {
     let at = |(read, name)| (pncad::select::At::Read(read), name);
-    pncad::select::entity_measure(eval, measure, [at((a.0, &a.1)), at((b.0, &b.1))], tol).ok()
+    let (a, b) = (at((a.0, &a.1)), at((b.0, &b.1)));
+    match measure {
+        SeatMeasure::Cells(measure) => pncad::select::entity_measure(eval, measure, [a, b], tol),
+        SeatMeasure::AxesApart => pncad::select::entity_axes_apart(eval, [b, a], tol),
+    }
+    .ok()
 }
 
 /// **Whether `pair` is two faces of one body that look away from each
@@ -3250,8 +3305,7 @@ fn pair_measured(
 /// of what lies between them, material or air.
 ///
 /// Two bodies that overlap also read a negative gap, and there the
-/// number is the overlap. Two round faces read the distance between their
-/// axes, which is not how far apart the faces are.
+/// number is the overlap. Two round faces have no distance.
 pub(crate) fn look_away(eval: &Evaluation<f64>, pair: &FacePair, tol: Tol) -> bool {
     use pncad::document::PairMeasure as P;
     let [a, b] = pair;
@@ -3261,7 +3315,8 @@ pub(crate) fn look_away(eval: &Evaluation<f64>, pair: &FacePair, tol: Tol) -> bo
     if a.0 != b.0 || member(a) != member(b) {
         return false;
     }
-    let read = |measure, pair| pair_measured(eval, measure, pair, tol).and_then(Result::ok);
+    let read =
+        |measure: P, pair| pair_measured(eval, measure.into(), pair, tol).and_then(Result::ok);
     let (Some(gap), Some(back), Some(distance)) = (
         read(P::Gap, [a, b]),
         read(P::Gap, [b, a]),
@@ -3375,9 +3430,10 @@ impl Asserting {
             Self::LeastDraft { .. } => Some(AssertionMeasure::LeastDraft),
             Self::Between(AssertedClaim::Clearance(_)) => Some(AssertionMeasure::Clearance),
             Self::Between(AssertedClaim::Value { measure, .. }) => match measure {
-                P::Gap => Some(AssertionMeasure::Gap),
-                P::Distance => Some(AssertionMeasure::Distance),
-                P::Angle => None,
+                SeatMeasure::AxesApart => Some(AssertionMeasure::AxesApart),
+                SeatMeasure::Cells(P::Gap) => Some(AssertionMeasure::Gap),
+                SeatMeasure::Cells(P::Distance) => Some(AssertionMeasure::Distance),
+                SeatMeasure::Cells(P::Angle | P::Offset | P::MinDistance) => None,
             },
         }
     }

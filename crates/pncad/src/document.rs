@@ -209,8 +209,8 @@ pub use editor_core::{Label, LabelFault};
 pub use editor_core::{
     AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
-    Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
-    UnevaluatedReason, measure,
+    Measured, NotAFaceName, ObservedRefusal, OffsetOf, PairMeasure, ReshapedEnd, SitedFace,
+    SitedRef, UnevaluatedReason, measure,
 };
 
 // Expressions and their text door.

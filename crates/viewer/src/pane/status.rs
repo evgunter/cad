@@ -358,6 +358,11 @@ pub(crate) fn readout_said(
 ) -> egui::RichText {
     match readout {
         Readout::Value(value) => egui::RichText::new(value.spelled(notation)),
+        Readout::Passes { value, off } => egui::RichText::new(format!(
+            "{}, {} off the parts",
+            value.spelled(notation),
+            off.spelled(notation)
+        )),
         Readout::Empty(emptiness) => egui::RichText::new(emptiness.to_string()),
         Readout::Asserted(_) | Readout::Clearance(_) | Readout::Mould(_) => {
             toned(row.status_word(), theme, row.tone())

@@ -200,8 +200,8 @@ pub use mc::{
 };
 pub use measure::{
     AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
-    ClearanceBounds, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure, ReshapedEnd,
-    UnevaluatedReason,
+    ClearanceBounds, MeasurePrimitive, MeasureReads, MeasureVerb, OffsetOf, PairMeasure,
+    ReshapedEnd, UnevaluatedReason,
 };
 pub use meta::MetaVersionError;
 pub use mint::MintId;
@@ -217,9 +217,10 @@ pub use names::{
     Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, TurnUnread,
     UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band,
     band_rim, boundary_corners, carried, denotation, edge_carrier_kind, edge_facing, edge_frame,
-    entity_measure, entity_pose, entity_pose_beside, face_carrier_kind, face_frame,
-    faces_share_area, family_entity, leaf_role, member_entity, member_table, meridian_vertex,
-    one_body, role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    entity_axes_apart, entity_measure, entity_pose, entity_pose_beside, face_carrier_kind,
+    face_frame, faces_share_area, family_entity, leaf_role, member_entity, member_table,
+    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
+    vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,

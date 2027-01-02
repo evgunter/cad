@@ -329,8 +329,8 @@ fn distributed_plate() -> ProfileDoc {
         faces.sort();
         SitedRef::new(node, faces.remove(0))
     };
-    let refs = vec![wall(hole_a), wall(hole_b)];
-    let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
+    let refs = crate::fixture::axes_apart(&wall(hole_a), &wall(hole_b));
+    let measured = r.measure(&[crate::fixture::AXES_APART], &refs);
     let radius_of = |n: &'static str| Formula::named(name(n), Dimension::Length);
     let web = Formula::sub(
         r.len_of(measured.outputs[0]),

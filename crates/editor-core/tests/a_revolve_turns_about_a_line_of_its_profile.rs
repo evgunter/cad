@@ -781,7 +781,7 @@ fn toleranced() -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
     let (doc, measured) = insert(
         doc,
         Node::Measure {
-            primitive: MeasurePrimitive::Distance {
+            primitive: MeasurePrimitive::MinDistance {
                 a: Operand::output(turned, 1),
                 b: Operand::Pose(Box::new(origin)),
             },

@@ -59,7 +59,7 @@ pub(crate) use wire::projected_table;
 pub use wire::{loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
-pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
+pub(crate) use wire::{View, axes_apart_between, measure_between, reference_body_in, resolve_name};
 
 pub use anchor::{
     CanonicalSegment, LoopAnchor, PathValue, ProfileNaming, ProfilePieces, ProfileValue,
@@ -2004,6 +2004,11 @@ pub enum ValuePayload<T: topo::AtRestPolicy + Decide> {
         /// re-derived: the quantity kind rides the expression (E3), so
         /// a reader never has to reconstruct it from the number.
         dim: crate::expr::Dimension,
+        /// Of a `min distance` of two axes that are not parallel, how far
+        /// along them the place they pass closest stands off both of the
+        /// parts they were read off: the lesser of the two lengths, and 0
+        /// where that place is beside either. `None` for any other measure.
+        off: Option<T>,
     },
     /// An `Assertion` node's verdict (E10). REPORT-ONLY: no op in the
     /// vocabulary takes a verdict as an operand, so this payload is
@@ -10710,7 +10715,7 @@ where
                 crate::verbs::draft::DRAFT_SLOTS,
             );
         }
-        // A measure's PRIMITIVE is payload; its two references are
+        // A measure's PRIMITIVE is payload; its references are
         // reads, whose bodies the upstream keys carry in argument order,
         // and a reference that is a selection feeds its name, as a
         // blend's selection does. No body is fed by id (D8): two
@@ -10727,6 +10732,15 @@ where
                 // an identity, so it retired with it and is not reused.
                 P::Solids { .. } => 5,
                 P::Diameter { .. } => 6,
+                P::Offset {
+                    of: crate::measure::OffsetOf::Cell(_),
+                    ..
+                } => 7,
+                P::Offset {
+                    of: crate::measure::OffsetOf::Project { .. },
+                    ..
+                } => 8,
+                P::MinDistance { .. } => 9,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);

@@ -1195,7 +1195,9 @@ fn beside_the_cell<T: geom_brep::ScalarLanes>(
         }
         names::EntityKey::Edge(edge) => body.get_edge(edge).and_then(|edge| {
             let end = |he| body.half_edge_start_point(he).map(|p| line.foot_of(p));
-            end(edge.he_plus).zip(end(edge.he_minus)).map(|(a, b)| [a, b])
+            end(edge.he_plus)
+                .zip(end(edge.he_minus))
+                .map(|(a, b)| [a, b])
         }),
         names::EntityKey::Vertex(_) | names::EntityKey::Body => None,
     })

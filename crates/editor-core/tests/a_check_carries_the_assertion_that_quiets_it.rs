@@ -18,9 +18,9 @@ use crate::corpus;
 use crate::fixture::{self, insert};
 use editor_core::{
     AssertionRelation, AssertionVerdict, BodyRead, CheckEvidence, CheckFinding, CheckId,
-    ChecksConfig, Coord, Evaluation, Formula, NamedCell, NamedCoincidence, Node, Operand,
-    PairMeasure, ProfileDoc, Quieting, RecipeNodeId, RoleSeg, Severity, Speaker, StableName,
-    TargetAxis, ValuePayload, VarKind, enforce_checks,
+    ChecksConfig, Coord, Evaluation, Formula, MeasurePrimitive, NamedCell, NamedCoincidence, Node,
+    Operand, ProfileDoc, Quieting, RecipeNodeId, RoleSeg, Severity, Speaker, StableName,
+    TargetAxis, ValuePayload, VarId, VarKind, enforce_checks,
 };
 use geom_core::Tol;
 
@@ -135,21 +135,15 @@ pub(crate) fn verdicts(ev: &Evaluation<f64>, assertion: RecipeNodeId) -> Vec<boo
 
 /// **Every assertion over `row` written in the rule's language**
 /// ([`editor_core::test_support::saying`]): each measure that says the
-/// row, over its two cells in either order, each cell written as a
+/// row where its cells' poses are axes or centres, each cell written as a
 /// selection of one of the names a person could read it by (its own, the
 /// arrival's without the `⊔`'s key, a family member's by the name it
-/// wraps), read as an axis or a centre where the row is one of poses; a
-/// tool as its read. What the completeness half of the law authors.
-fn written_in_the_rules_language(row: &NamedCoincidence) -> Vec<(PairMeasure, [Operand; 2])> {
-    let Some((verbs, poses)) = editor_core::test_support::saying(row) else {
-        return Vec::new();
-    };
-    let [a, b] = row.cells.as_slice() else {
-        return Vec::new();
-    };
-    let operands = |cell: &NamedCell| -> Vec<Operand> {
+/// wraps), or the pose the measure reads off it; a tool as its read. What
+/// the completeness half of the law authors.
+fn written_in_the_rules_language(row: &NamedCoincidence) -> Vec<MeasurePrimitive<Operand>> {
+    let names = |cell: &NamedCell| -> Vec<(VarId, Option<StableName>)> {
         let (input, name) = match cell {
-            NamedCell::Tool { input, .. } => return vec![Operand::Var(*input)],
+            NamedCell::Tool { input, .. } => return vec![(*input, None)],
             NamedCell::Entity { input, name } => (*input, name),
             _ => return Vec::new(),
         };
@@ -165,55 +159,56 @@ fn written_in_the_rules_language(row: &NamedCoincidence) -> Vec<(PairMeasure, [O
             }
         }
         names.dedup();
-        let kinds: &[Option<VarKind>] = if poses {
-            &[Some(VarKind::Axis), Some(VarKind::Point)]
-        } else {
-            &[None]
-        };
-        names
-            .iter()
-            .flat_map(|name| {
-                kinds.iter().map(move |kind| {
-                    let of = Operand::Select {
-                        body: Box::new(BodyRead::plain(Operand::Var(input))),
-                        names: vec![name.clone()],
-                    };
-                    match kind {
-                        None => of,
-                        Some(VarKind::Axis) => {
-                            Operand::Pose(Box::new(editor_core::pose::PoseDef::Axis { of }))
-                        }
-                        Some(_) => {
-                            Operand::Pose(Box::new(editor_core::pose::PoseDef::Point { of }))
-                        }
-                    }
-                })
-            })
-            .collect()
+        names.into_iter().map(|name| (input, Some(name))).collect()
     };
-    let (xs, ys) = (operands(a), operands(b));
+    let [a, b] = row.cells.as_slice() else {
+        return Vec::new();
+    };
+    let mut forms = Vec::new();
+    for a in [VarKind::Axis, VarKind::Point] {
+        for b in [VarKind::Axis, VarKind::Point] {
+            for form in editor_core::test_support::saying(row, [a, b]) {
+                if !forms.contains(&form) {
+                    forms.push(form);
+                }
+            }
+        }
+    }
+    let operand = |(input, name): &(VarId, Option<StableName>), kind: Option<VarKind>| {
+        let Some(name) = name else {
+            return Operand::Var(*input);
+        };
+        let of = Operand::Select {
+            body: Box::new(BodyRead::plain(Operand::Var(*input))),
+            names: vec![name.clone()],
+        };
+        match kind {
+            None => of,
+            Some(VarKind::Axis) => Operand::Pose(Box::new(editor_core::pose::PoseDef::Axis { of })),
+            Some(_) => Operand::Pose(Box::new(editor_core::pose::PoseDef::Point { of })),
+        }
+    };
+    let (xs, ys) = (names(a), names(b));
     let mut out = Vec::new();
-    for &verb in verbs {
-        for x in &xs {
-            for y in &ys {
-                out.push((verb, [x.clone(), y.clone()]));
-                out.push((verb, [y.clone(), x.clone()]));
+    for x in &xs {
+        for y in &ys {
+            for form in &forms {
+                out.push(form.map(|&(cell, kind)| operand([x, y][cell], kind)));
             }
         }
     }
     out
 }
 
-/// `verb(a, b) = 0` authored in `doc` as one action, a variable read as
+/// `primitive = 0` authored in `doc` as one action, a variable read as
 /// it is named first where it is unnamed; `None` where a door refuses
 /// it (a pose its cell does not have, a read the door does not take).
 fn author_written(
     doc: &ProfileDoc,
-    verb: PairMeasure,
-    [a, b]: [Operand; 2],
+    primitive: &MeasurePrimitive<Operand>,
 ) -> Option<(ProfileDoc, RecipeNodeId)> {
     let mut action = editor_core::Recording::start(doc, Tol::witness());
-    for operand in [&a, &b] {
+    for operand in primitive.refs() {
         let Operand::Var(var) = operand else {
             continue;
         };
@@ -231,8 +226,7 @@ fn author_written(
                 .ok()?;
         }
     }
-    let primitive = verb.over(a, b);
-    let measured = action.measure(&[primitive]).ok()?;
+    let measured = action.measure(std::slice::from_ref(primitive)).ok()?;
     let assertion = action
         .insert(Node::Assertion(editor_core::Claim::Value {
             value: Formula::var(measured.outputs[0], editor_core::Dimension::Length),
@@ -294,8 +288,8 @@ pub(crate) fn every_offered_assertion_quiets(what: &str, doc: &ProfileDoc) -> us
     }
     let mut written = 0;
     for (_, row) in &unoffered {
-        for (verb, operands) in written_in_the_rules_language(row) {
-            if let Some((next, _)) = author_written(&after, verb, operands) {
+        for primitive in written_in_the_rules_language(row) {
+            if let Some((next, _)) = author_written(&after, &primitive) {
                 after = next;
                 written += 1;
             }

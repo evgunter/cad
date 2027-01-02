@@ -1073,7 +1073,7 @@ fn a_reader_of_a_datum(
             }));
             fixture::measure_node(
                 &doc,
-                editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
+                editor_core::MeasurePrimitive::MinDistance { a: 0, b: 1 },
                 vec![corner, x],
             )
         }

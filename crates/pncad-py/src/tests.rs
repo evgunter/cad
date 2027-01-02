@@ -229,7 +229,10 @@ fn slot_kind_tags_are_stable() {
         "placeable"
     );
     assert_eq!(
-        crate::errors::slot_kind_tag(SlotKind::Measured(pncad::document::MeasureVerb::Distance)),
+        crate::errors::slot_kind_tag(SlotKind::Measured(
+            pncad::document::MeasureVerb::Distance,
+            0
+        )),
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");

@@ -351,7 +351,7 @@ fn the_at_rest_badge_counts_each_bin_of_its_census() {
         a: AssertedSeat::Minted(outer),
         b: AssertedSeat::Minted(inner),
         claim: AssertedClaim::Value {
-            measure: PairMeasure::Gap,
+            measure: PairMeasure::Gap.into(),
             relation: AssertionRelation::AtMost,
             bound: common::len(-0.001),
         },

@@ -2785,7 +2785,7 @@ pub enum AssertedClaim {
     /// seat and is [`SessionOp::AssertSolids`].
     Value {
         /// The measure between the two seats.
-        measure: pncad::document::PairMeasure,
+        measure: crate::combine::SeatMeasure,
         /// How the output must relate to the bound.
         relation: pncad::document::AssertionRelation,
         /// The bound, in the output's dimension.

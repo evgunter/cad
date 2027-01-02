@@ -470,13 +470,14 @@ where
 {
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
-    let forms = match said.by {
-        SaidBy::Gap | SaidBy::OnTool => said.forms::<T>(None)?,
+    let kinds = match said.by {
+        SaidBy::Gap | SaidBy::OnTool => None,
         SaidBy::PosesOne | SaidBy::AxesMeet => {
             let whole = crate::eval::View::of_evaluation(evaluation);
-            said.forms(Some(&said.read(doc, evaluation, &whole)?))?
+            Saying::pose_kinds(&said.read(doc, evaluation, &whole)?)
         }
     };
+    let forms = said.forms(kinds)?;
     holding_measures(doc, evaluation).find_map(|held| {
         if held.relation != Quieting::RELATION
             || decide(AtRestRead::QuietContactBound, Margin::of(*held.bound), band)
@@ -492,7 +493,12 @@ where
         (forms.iter())
             .any(|form| {
                 form.kind() == held.primitive.kind()
-                    && held.primitive.refs().into_iter().zip(form.refs()).all(reads)
+                    && held
+                        .primitive
+                        .refs()
+                        .into_iter()
+                        .zip(form.refs())
+                        .all(reads)
             })
             .then_some(held.id)
     })
@@ -534,7 +540,7 @@ where
     let tool = said.cells.iter().any(|c| matches!(c, RowCell::Tool(_)));
     let forms = match said.zeros(doc, evaluation, &evaluation.env, band, tol) {
         Some(read) => read,
-        None if tool => said.forms::<T>(None)?,
+        None if tool => said.forms(None)?,
         None => return None,
     };
     forms
@@ -663,10 +669,7 @@ impl Saying {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
-            let slot = crate::OperandSlot::Measured(
-                crate::MeasureVerb::Gap,
-                u8::try_from(i).ok()?,
-            );
+            let slot = crate::OperandSlot::Measured(crate::MeasureVerb::Gap, u8::try_from(i).ok()?);
             let at = crate::eval::resolve_name(doc, whole, slot, *read, name, |error| {
                 crate::eval::NodeErrorKind::SelectResolve {
                     slot,
@@ -694,13 +697,10 @@ impl Saying {
     /// Two axes that are one line are said by the offset of the stretch of
     /// one beside its own cell from the other, so a pair that only meet, or
     /// lean apart along the cell, do not say it. A centre on an axis is said
-    /// by its offset, which is also the two's `min distance`. `read` is the
-    /// cells read, and is asked only for the poses their carriers have
-    /// ([`pose_kind`]); `None` where a pose the row needs is not there.
-    fn forms<T: Decide + topo::AtRestPolicy>(
-        &self,
-        read: Option<&ReadCells<'_, T>>,
-    ) -> Option<Vec<Form>> {
+    /// by its offset, which is also the two's `min distance`. `kinds` are the
+    /// poses the two cells' carriers have ([`Self::pose_kinds`]); `None` for
+    /// a row said of poses without them.
+    fn forms(&self, kinds: Option<[crate::VarKind; 2]>) -> Option<Vec<Form>> {
         use crate::VarKind as K;
         use crate::measure::{OffsetOf, PairMeasure as M};
         let whole = |cell| CellRead { cell, pose: None };
@@ -711,8 +711,7 @@ impl Saying {
                 .collect()
         };
         let posed = || {
-            let cells = &read?.cells;
-            let kinds = [pose_kind::<T>(cells.first()?)?, pose_kind::<T>(cells.get(1)?)?];
+            let kinds = kinds?;
             Some([0, 1].map(|cell| CellRead {
                 cell,
                 pose: Some(kinds[cell]),
@@ -754,6 +753,17 @@ impl Saying {
                 forms
             }
         })
+    }
+
+    /// **The pose each of the row's two cells has** ([`pose_kind`]); `None`
+    /// where one has none, as a split's tool.
+    fn pose_kinds<T: Decide + topo::AtRestPolicy>(
+        read: &ReadCells<'_, T>,
+    ) -> Option<[crate::VarKind; 2]> {
+        let [a, b] = read.cells.as_slice() else {
+            return None;
+        };
+        Some([pose_kind::<T>(a)?, pose_kind::<T>(b)?])
     }
 
     /// **The one test both halves of the rule read**: whether the
@@ -806,7 +816,7 @@ impl Saying {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
         });
-        let forms = self.forms(Some(&read))?;
+        let forms = self.forms(Self::pose_kinds(&read))?;
         // A split's row: its cell, and its tool's plane.
         let on_tool: Option<[Carrier<'_, T>; 2]> = if let Some((t, tool)) = tool {
             let [(seat, ent)] = read.cells.as_slice() else {
@@ -818,7 +828,7 @@ impl Saying {
             let cell = match crate::eval::measure::carrier_of(*seat, *ent, band) {
                 Carrier::Point { at, .. } => Carrier::Pose {
                     pose: Pose::Point(read.computing.point_in_space(at)),
-                    reach: None,
+                    beside: None,
                 },
                 Carrier::Line {
                     dir,
@@ -838,7 +848,7 @@ impl Saying {
             let plane = crate::eval::read_pose(P::evaluable(doc)?, &whole, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
-                reach: None,
+                beside: None,
             };
             Some(if t == 0 { [plane, cell] } else { [cell, plane] })
         } else {
@@ -1132,13 +1142,18 @@ fn saying(row: &crate::coincide::NamedCoincidence) -> Option<Saying> {
     })
 }
 
-/// [`saying`]'s measures and whether it reads poses, for a test that
-/// writes assertions in the rule's language.
+/// [`Saying::forms`] of `row`, its cells' poses being `kinds`: each
+/// reference as the cell and the pose it reads, for a test that writes
+/// assertions in the rule's language.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn saying_of(
+pub(crate) fn forms_of(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
-    saying(row).map(|said| (said.verbs, said.poses))
+    kinds: [crate::VarKind; 2],
+) -> Vec<MeasurePrimitive<(usize, Option<crate::VarKind>)>> {
+    let forms = saying(row).and_then(|said| said.forms(Some(kinds)));
+    (forms.into_iter().flatten())
+        .map(|form| form.map(|read| (read.cell, read.pose)))
+        .collect()
 }
 
 /// **An assertion that relates one measure's output to a bound**, read as
@@ -1274,9 +1289,11 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
     let says = |held: &Related<'_>| {
         let primitive = held.primitive;
         let bounded = match primitive.reads() {
-            MeasureReads::Pair { .. } | MeasureReads::Stretch { .. } => doc.var(held.bound).is_some_and(
-                |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
-            ),
+            MeasureReads::Pair { .. } | MeasureReads::Stretch { .. } => {
+                doc.var(held.bound).is_some_and(
+                    |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
+                )
+            }
             // A claim is over a pair or a count, and never a diameter.
             MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => {
@@ -1285,7 +1302,9 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
             }
         };
         let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
-            MeasureReads::Pair { .. } | MeasureReads::Stretch { .. } => reference(doc, var).contains(r),
+            MeasureReads::Pair { .. } | MeasureReads::Stretch { .. } => {
+                reference(doc, var).contains(r)
+            }
             MeasureReads::Diameter { .. } => false,
             MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
                 .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
@@ -1765,14 +1784,14 @@ pub(crate) fn gap_assertions<P: crate::program::ProfilePayload, T: Decide + topo
             continue;
         };
         if !matches!(
-                gap.relation,
-                AssertionRelation::AtMost | AssertionRelation::Equal
-            )
-            || decide(AtRestRead::QuietBound, Margin::of(*gap.bound), band) != Ok(Sign::Negative)
+            gap.relation,
+            AssertionRelation::AtMost | AssertionRelation::Equal
+        ) || decide(AtRestRead::QuietBound, Margin::of(*gap.bound), band) != Ok(Sign::Negative)
         {
             continue;
         }
-        let (Some(outer), Some(inner)) = (face_of(*outer, &gap.at), face_of(*inner, &gap.at)) else {
+        let (Some(outer), Some(inner)) = (face_of(*outer, &gap.at), face_of(*inner, &gap.at))
+        else {
             continue;
         };
         if !pair_takes(aggregate, outer, inner, band) {
@@ -1905,7 +1924,7 @@ fn written_pair<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolic
         ))
     };
     let references = [written(outer)?, written(inner)?];
-    let members: Vec<_> = members_of::<P, f64>(doc, &references)?
+    let members: Vec<_> = members_of::<P, f64>(doc, &references.each_ref())?
         .into_iter()
         .map(|(at, _)| at)
         .collect();

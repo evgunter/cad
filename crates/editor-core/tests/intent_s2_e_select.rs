@@ -302,7 +302,7 @@ fn each_primitive_admits_its_kinds_at_the_edit_door() {
                     assert_eq!(found, *kind, "{verb:?} at a {kind}");
                     assert_eq!(
                         expected,
-                        SlotKind::Measured(verb.kind()),
+                        SlotKind::Measured(verb.kind(), 0),
                         "{verb:?} at a {kind}"
                     );
                 }

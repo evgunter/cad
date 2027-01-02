@@ -77,9 +77,12 @@ fn walls(session: &DocSession, copies: [RecipeNodeId; 2]) -> [AssertedSeat; 2] {
 }
 
 /// `value relation 0` over `measure`.
-fn valued(measure: PairMeasure, relation: AssertionRelation) -> AssertedClaim {
+fn valued(
+    measure: impl Into<viewer::combine::SeatMeasure>,
+    relation: AssertionRelation,
+) -> AssertedClaim {
     AssertedClaim::Value {
-        measure,
+        measure: measure.into(),
         relation,
         bound: len(0.0),
     }
@@ -284,7 +287,7 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
                 a: AssertedSeat::Minted(ra.clone()),
                 b: AssertedSeat::Minted(rb.clone()),
                 claim: AssertedClaim::Value {
-                    measure,
+                    measure: measure.into(),
                     relation,
                     bound: len(0.003),
                 },
@@ -618,6 +621,119 @@ fn solids_over_one_block_asserts_that_it_exists() {
             )) if (*measured, *bound) == (1.0, 1.0)
         ),
         "one block is one solid, which exists: {:?}",
+        eval.stand(made)
+    );
+}
+
+/// **Two round faces are offered how far apart their axes are, and two flat
+/// ones are not**: over the walls of two pins 30 mm apart the form takes
+/// `offset of axes` and no `distance`, and over the blocks' touching walls
+/// the other way round. The claim it writes measures the second pin's
+/// stretch of its own axis from the first pin's, and reads 30 mm.
+///
+/// Red if a round pair has no choice that says its spacing, a choice is
+/// offered that its node refuses, or the two picks are written in the other
+/// order.
+#[test]
+fn two_pins_are_asserted_by_how_far_apart_their_axes_are() {
+    use viewer::combine::{AssertionMeasure as M, AssertionTool};
+    let tol = Tol::witness();
+    let holding = |session: &DocSession, faces: [FaceSelection; 2]| {
+        let mut tool = AssertionTool::new();
+        for face in faces {
+            tool.seat_face(session.committed_doc(), face);
+        }
+        tool
+    };
+    let ruled_out = |session: &DocSession, tool: &AssertionTool, measure| {
+        tool.unmeasured(measure, &session.pair_reads(tool))
+            .is_some_and(|why| why.rules_out())
+    };
+
+    let (flat, copies) = touching(tol);
+    let tool = holding(&flat, copies.map(|copy| wall(&flat, copy)));
+    assert!(!ruled_out(&flat, &tool, M::Distance), "two flat walls");
+    assert!(
+        ruled_out(&flat, &tool, M::AxesApart),
+        "a flat wall has no axis"
+    );
+
+    let mut doc = Doc::<ProfileProgram>::empty_derived("two-pins-apart", tol);
+    let mut copies = [RecipeNodeId::WORLD; 2];
+    for (copy, x) in copies.iter_mut().zip([0.0, 0.03]) {
+        let disc = Node::Profile(ProfileProgram {
+            loops: vec![
+                pncad::document::LoopProgram::Circle {
+                    centre: [len(x), len(0.0)],
+                    radius: len(0.005),
+                }
+                .into(),
+            ],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (with, profile) = inserted(&doc, disc, tol);
+        let pin = Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.01),
+            slide: pncad::document::straight(),
+        };
+        let (with, pin) = inserted(&with, pin, tol);
+        (doc, *copy) = placed(&with, pin, tol);
+    }
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let walls = copies.map(|copy| {
+        let (_, eval) = session.landed_pair().expect("the scene landed");
+        let lateral = pncad::select::Selector::of(
+            pncad::select::NamePat::of_kind(pncad::select::EntityKind::Face)
+                .seg(pncad::select::SegPat::tag(pncad::select::SegTag::Lateral)),
+        );
+        let name = editor_core::test_support::selected(eval, copy, &lateral).remove(0);
+        FaceSelection {
+            name,
+            node: copy,
+            body: 0,
+        }
+    });
+    let tool = holding(&session, walls.clone());
+    assert!(ruled_out(&session, &tool, M::Distance), "round walls");
+    assert!(!ruled_out(&session, &tool, M::AxesApart), "two axes");
+    let op = tool
+        .op(M::AxesApart.claim(AssertionRelation::Equal, len(0.03)))
+        .expect("both seats are held");
+    let made = add(&mut session, op);
+    let doc = session.committed_doc();
+    let Some(Node::Assertion(Claim::Value { value, .. })) = doc.node(made) else {
+        panic!("a value claim");
+    };
+    let Some(Node::Measure {
+        primitive:
+            pncad::document::MeasurePrimitive::Offset {
+                of: pncad::document::OffsetOf::Project { of, .. },
+                ..
+            },
+    }) = doc
+        .var(*value)
+        .and_then(|var| var.def().output())
+        .and_then(|(measure, _)| doc.node(measure))
+    else {
+        panic!("the offset of a projection");
+    };
+    assert_eq!(
+        doc.selection(*of).map(|s| s.names.clone()),
+        Some(vec![walls[1].name.clone()]),
+        "the second pick is what is measured"
+    );
+    let (_, eval) = session.landed_pair().expect("the scene landed");
+    assert!(
+        matches!(
+            eval.value(made).map(|v| &v.payload),
+            Some(pncad::document::ValuePayload::Assertion(
+                pncad::analysis::AssertionVerdict::Holds { .. }
+            ))
+        ),
+        "{:?}",
         eval.stand(made)
     );
 }

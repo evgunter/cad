@@ -538,7 +538,7 @@ impl core::fmt::Display for SlotKind {
         match self {
             Self::Is(kind) => write!(f, "{} {kind}", crate::sentence::article(&kind.to_string())),
             Self::Placeable => f.write_str("a body or a list of bodies"),
-            Self::Measured(verb, seat) => f.write_str(&verb.admitted(seat)),
+            Self::Measured(verb, seat) => f.write_str(&verb.admitted(*seat)),
             Self::Cleared => f.write_str("a body or a face"),
             Self::Leaning => f.write_str("a body or faces"),
             Self::Number => f.write_str("a number"),

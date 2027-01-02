@@ -1602,21 +1602,27 @@ fn frame_at(doc: ProfileDoc, at: [f64; 3]) -> (ProfileDoc, editor_core::VarId) {
     (doc, own)
 }
 
-/// `def` held as a pose variable (a measure's reference, beside a point
+/// `def`, `role` of `frame` moved, held as a pose variable (a measure's reference, beside a point
 /// `1` up `frame`'s `z`), and whether the unobservable-value report names
 /// it as a move that moves nothing.
-fn moves_nothing(doc: ProfileDoc, frame: editor_core::VarId, def: Operand) -> bool {
+fn moves_nothing(
+    doc: ProfileDoc,
+    frame: editor_core::VarId,
+    role: editor_core::pose::PoseRole,
+    def: Operand,
+) -> bool {
     use editor_core::pose::PoseRole;
+    // An axis is endless, and has no `distance`.
+    let between = match role {
+        PoseRole::X => editor_core::MeasurePrimitive::MinDistance { a: 0, b: 1 },
+        _ => editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
+    };
     let point = pose(PoseDef::Slide {
         pose: RoleRead::through(Operand::Var(frame), PoseRole::Origin),
         along: RoleRead::through(Operand::Var(frame), PoseRole::Z),
         by: len(1.0),
     });
-    let (doc, measure) = fixture::measure_node(
-        &doc,
-        editor_core::MeasurePrimitive::Distance { a: 0, b: 1 },
-        vec![def, point],
-    );
+    let (doc, measure) = fixture::measure_node(&doc, between, vec![def, point]);
     let Some(Node::Measure { primitive }) = doc.node(measure) else {
         unreachable!("a measure was inserted")
     };
@@ -1671,6 +1677,7 @@ fn a_spin_about_a_slightly_tilted_line_is_decided_over_the_box_wherever_it_stand
         moves_nothing(
             doc,
             frame,
+            PoseRole::X,
             pose(PoseDef::Spin {
                 pose: RoleRead::through(Operand::Var(frame), PoseRole::X),
                 about: RoleRead::plain(about),
@@ -1735,7 +1742,7 @@ fn a_spin_about_a_parallel_line_moves_its_pose_by_twice_the_offset() {
             by: ang(core::f64::consts::PI),
         });
         assert_eq!(
-            moves_nothing(doc, frame, spin),
+            moves_nothing(doc, frame, PoseRole::X, spin),
             named,
             "an axis spun about a line {across:e} across: named {named}"
         );
@@ -1769,7 +1776,7 @@ fn a_slide_along_a_tilted_direction_is_decided_over_the_box() {
                     by: len(0.25),
                 });
                 assert_eq!(
-                    moves_nothing(doc, frame, slid),
+                    moves_nothing(doc, frame, role, slid),
                     named,
                     "at {at:?}: {role:?} slid along a direction {tilt:e} out of it: named {named}"
                 );

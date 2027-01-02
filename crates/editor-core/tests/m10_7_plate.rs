@@ -18,9 +18,9 @@
 use crate::fixture;
 
 use editor_core::{
-    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Selector, SitedRef,
-    SurfaceKindSet, UnitSym, VarName, select_where,
+    Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram, NamePat,
+    Node, ProfileDoc, ProfileProgram, RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym,
+    VarName, select_where,
 };
 use geom_core::Tol;
 
@@ -168,11 +168,11 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
             assert!(!faces.is_empty(), "a hole extrude has a cylindrical wall");
             SitedRef::new(node, faces.remove(0))
         };
-        vec![wall(hole_a), wall(hole_b)]
+        crate::fixture::axes_apart(&wall(hole_a), &wall(hole_b))
     };
 
     // web = distance(wall_a, wall_b) - r_a - r_b.
-    let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
+    let measured = r.measure(&[crate::fixture::AXES_APART], &refs);
     let radius_of = |n: &'static str| param(n);
     let web = Formula::sub(
         r.len_of(measured.outputs[0]),

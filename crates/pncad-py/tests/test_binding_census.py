@@ -727,6 +727,7 @@ BOUND_AS = {
     # writes the measure and reads its output, and the number is the
     # same one, since the two ask the kernel by one door.
     "entity_measure": ("Doc.measure", "Evaluation.reading"),
+    "entity_axes_apart": ("Doc.measure", "Evaluation.reading"),
     # A measured value outside an assertion is read through
     # `Evaluation.reading`, which raises the refusal rather than
     # answering it.
@@ -1207,7 +1208,10 @@ BOUND_AS = {
     # A measure between two references, the verbs but the count of
     # solids: Python reads it as the primitive's verb word too.
     "PairMeasure": "MeasurePrimitive.verb",
-    # What a primitive reads, two references or one body: Python reads
+    # What an offset measures, a point or a projection: Python writes the
+    # two as one constructor, whose `onto` is the projection's axis.
+    "OffsetOf": "MeasurePrimitive.offset",
+    # What a primitive reads, one to three references: Python reads
     # it as the primitive's references, as they were passed.
     "MeasureReads": "MeasurePrimitive.refs",
     # `SelectionFault` is what `EditError::SelectionShape` carries, and

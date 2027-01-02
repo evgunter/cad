@@ -1338,6 +1338,11 @@ pub(crate) struct Measurement {
     /// dimension, because a `Length` is what a length is.
     #[pyo3(get)]
     length: Option<Length>,
+    /// Of a `min distance` of two axes that are not parallel, how far off
+    /// both of the parts they were read off the place they pass closest
+    /// stands: 0 where it is beside either. `None` for any other measure.
+    #[pyo3(get)]
+    off_parts: Option<Length>,
 }
 
 #[pymethods]
@@ -1846,8 +1851,9 @@ impl Value {
     /// The quantity a `Measure` node evaluated to (E3).
     fn measure(&self, py: Python<'_>) -> PyResult<Measurement> {
         match self.held.one() {
-            Some(d::ValuePayload::Measure { value, dim }) => Ok(Measurement {
+            Some(d::ValuePayload::Measure { value, dim, off }) => Ok(Measurement {
                 dimension: measurement_dimension_tag(*dim),
+                off_parts: off.map(|off| Length(pncad::quantity::Length::from_meters(off))),
                 value: *value,
                 length: (*dim == d::Dimension::Length)
                     .then(|| Length(pncad::quantity::Length::from_meters(*value))),
@@ -2239,6 +2245,7 @@ impl Evaluation {
         match self.settled().reading_formula(&self.doc, &formula) {
             Ok(value) => Ok(Measurement {
                 dimension: measurement_dimension_tag(dim),
+                off_parts: None,
                 value,
                 length: (dim == d::Dimension::Length)
                     .then(|| Length(pncad::quantity::Length::from_meters(value))),

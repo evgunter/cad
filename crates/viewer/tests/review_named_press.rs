@@ -164,7 +164,7 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
                     a: AssertedSeat::Body(b.into()),
                     b: AssertedSeat::Body(c.into()),
                     claim: AssertedClaim::Value {
-                        measure: PairMeasure::Gap,
+                        measure: PairMeasure::Gap.into(),
                         relation: AssertionRelation::AtMost,
                         bound: common::len(1.0),
                     },

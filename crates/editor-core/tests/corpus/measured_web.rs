@@ -24,8 +24,8 @@
 use super::PlacePart;
 use editor_core::UnitSym;
 use editor_core::{
-    AssertionRelation, Dimension, DocEdit, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    ProfileProgram, SitedRef, VarName,
+    AssertionRelation, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
+    SitedRef, VarName,
 };
 use geom_core::Tol;
 
@@ -134,8 +134,8 @@ pub fn document() -> CorpusDoc {
         SitedRef::new(node, faces.remove(0))
     };
     let measured = r.measure(
-        &[MeasurePrimitive::Distance { a: 0, b: 1 }],
-        &[wall(hole_a), wall(hole_b)],
+        &[crate::fixture::AXES_APART],
+        &crate::fixture::axes_apart(&wall(hole_a), &wall(hole_b)),
     );
     let radius = || Formula::named(VarName::from_static(HOLE_R), Dimension::Length);
     let web = Formula::sub(

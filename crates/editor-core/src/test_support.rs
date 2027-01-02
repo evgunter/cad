@@ -1914,14 +1914,16 @@ pub fn quieting(
 }
 
 /// **The language an assertion quieting `row` is written in**
-/// (`checks::at_rest::saying`): the measures that say the row, and
-/// whether its cells are read as poses. `None` for a row no assertion
+/// (`checks::at_rest::saying`): the measures that say the row where its
+/// cells' poses are of `kinds`, each reference as the cell it reads and the
+/// pose of it, `None` for the cell itself. Empty for a row no assertion
 /// says.
 #[must_use]
 pub fn saying(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
-    crate::checks::at_rest::saying_of(row)
+    kinds: [crate::VarKind; 2],
+) -> Vec<crate::MeasurePrimitive<(usize, Option<crate::VarKind>)>> {
+    crate::checks::at_rest::forms_of(row, kinds)
 }
 
 /// **A dual evaluation bound to a build of record built here**: the
