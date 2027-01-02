@@ -8009,7 +8009,7 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
         }
     };
     let vertices = body.loop_vertices(ring).ok_or_else(|| corrupt_loop(ring))?;
-    match loop_side::side_every_vertex_agrees_on::<T, _, _>(vertices, read) {
+    match loop_side::side_every_vertex_agrees_on::<T, _, _, _>(vertices, read) {
         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
         Ok(Climb::Passed) => Ok(None),
         Ok(Climb::Undecided(e)) => Err(e),
@@ -8028,16 +8028,14 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
 /// decided to be on the run: a strut has no edge with a middle, and one joined
 /// along the run's own line has its middles on it. A kept refusal refuses only
 /// where no point decides; the premise's residual is [`paths_rung`]'s.
-fn ring_side<T: geom_brep::ScalarLanes>(
+pub(crate) fn ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ring: LoopKey,
     run: LoopKey,
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<RingSide, JoinError> {
-    let points = loop_points(body, ring)?
-        .into_iter()
-        .chain(ring_middles(body, ring)?);
+    let points = ring_points(body, ring)?;
     let place = side_of_run(body, run, plane, band);
     let asked = ChordJoinRead::RingSide;
     match loop_side::side_of_a_loop_the_division_does_not_cross(asked, points, place) {
@@ -8046,6 +8044,43 @@ fn ring_side<T: geom_brep::ScalarLanes>(
         Ok(DivisionSide::Unsaid) => Ok(RingSide::Unsaid),
         Err(e) => Err(JoinError::RingHoming(e)),
     }
+}
+
+/// Which side of `run` every point of `ring` that is placed lies on, where
+/// nothing shows that `ring` does not cross `run`
+/// ([`loop_side::side_every_vertex_agrees_on`]), at the points that
+/// [`ring_side`] reads. [`RingSide::Unsaid`] where no point is placed, and
+/// where two are placed on two sides.
+///
+/// # Errors
+///
+/// [`JoinError::RingHoming`] where a point left open could say another side.
+pub(crate) fn ring_side_agreed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    ring: LoopKey,
+    run: LoopKey,
+    plane: geom::Frame<T>,
+    band: Band,
+) -> Result<RingSide, JoinError> {
+    let place = side_of_run(body, run, plane, band);
+    let points = ring_points(body, ring)?;
+    match loop_side::side_every_vertex_agrees_on::<T, _, _, _>(points, place) {
+        Ok(Climb::Answered { answer, .. }) => match answer {
+            Ok(true) => Ok(RingSide::In),
+            Ok(false) => Ok(RingSide::Out),
+            Err(e) => Err(JoinError::RingHoming(e)),
+        },
+        Ok(Climb::Passed) | Err(_) => Ok(RingSide::Unsaid),
+        Ok(Climb::Undecided(e)) => Err(JoinError::RingHoming(e)),
+    }
+}
+
+/// The points that place a ring: its vertices, and then the middles of its
+/// edges.
+fn ring_points<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<Vec<Point3<T>>, JoinError> {
+    let mut points = loop_points(body, ring)?;
+    points.extend(ring_middles(body, ring)?);
+    Ok(points)
 }
 
 /// How a point of a face reads against `run`, a loop of its plane
@@ -8216,7 +8251,7 @@ struct Pending {
 
 /// Where ring re-homing puts a bystander ring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RingSide {
+pub(crate) enum RingSide {
     /// Inside the run: it moves to the new face.
     In,
     /// Outside the run: it stays.

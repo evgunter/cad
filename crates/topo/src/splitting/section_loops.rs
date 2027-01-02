@@ -18,8 +18,7 @@ use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::PlaneSide;
 use crate::body::Body;
-use crate::chord_join::ring_representative;
-use crate::containment::{LoopContainment, point_in_loop};
+use crate::chord_join::{JoinError, RingSide, ring_side, ring_side_agreed};
 use crate::entity::{EntityId, LoopBoundary, LoopKey};
 use crate::live::{CycleLoop, EdgeMember, NoCycle};
 use crate::unresolved::Unresolved;
@@ -212,21 +211,30 @@ impl<H> From<Torn> for NestFault<H> {
 /// plane and is read about `normal`; the `O` and `H` values ride along
 /// with their loops.
 ///
-/// An outline encloses the hole when the two are decided disjoint
-/// ([`outlines_disjoint`]) and the hole's anchor vertex is certified
-/// inside the outline on the loops' own carriers
-/// ([`point_in_loop`]). Disjoint outlines nest or are apart
+/// An outline encloses the hole when the two are decided to meet nowhere
+/// but at stored points that both pass ([`loops_meet`]) and the hole is
+/// certified inside the outline on the loops' own carriers
+/// ([`holds`]). Such outlines nest or are apart
 /// (Jordan), so among several enclosing outlines — an island in a hole
 /// in a face — exactly one is enclosed by all the others, and the hole
 /// goes to it; two such would be two outlines each enclosing the other,
-/// which disjoint outlines cannot be ([`NestFault::Contradiction`]).
+/// which they cannot be ([`NestFault::Contradiction`]).
 ///
 /// An outline holds no hole of another of the operand's `solids`
 /// ([`may_hold`]).
 ///
-/// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: a
-/// containment or contact reading in the band, or one no reader answers. A
-/// clockwise polygon touching the outline around it would land here
+/// **A hole can touch its outline at a pinch**: the cones there are
+/// several vertices on one stored point, and the section closes each
+/// alone, so a gap between two of them that is a hole and the gap outside
+/// them are two loops through the point. `section_cones` makes them one
+/// after the hole is placed.
+///
+/// **What decides nothing leaves a hole [`Nesting::unplaced`]**: a
+/// containment or contact reading in the band, or one no reader answers,
+/// against any outline that may hold it. The outlines that do read then
+/// say nothing, since the one that does not may lie inside them. A
+/// clockwise polygon touching the outline around it anywhere but at such a
+/// point lands here
 /// too: that is what a chord run outside the face it divides makes, and
 /// the join pairs a face's crossings along the face's own section line
 /// or conic so that none does. A face the join leaves to the sweep's
@@ -244,37 +252,29 @@ pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
     band: geom_core::Band,
     solids: Option<&super::OperandSolids>,
 ) -> Result<Nesting<O, H>, NestFault<H>> {
-    // Disjointness is proved first, so the two loops are nested or apart
-    // and one point of `inner` reads which: not a containment reading
-    // ([`crate::loop_side`]'s module docs).
-    let encloses = |outer: LoopKey, inner: LoopKey| -> Result<bool, Torn> {
-        if !may_hold(body, solids, outer, inner)?
-            || !outlines_disjoint(body, outer, inner, plane.axis(), band)?
-        {
-            return Ok(false);
-        }
-        let q = ring_representative(body, inner).map_err(Torn)?;
-        Ok(matches!(
-            point_in_loop(body, outer, plane, q, band),
-            Ok(LoopContainment::In)
-        ))
-    };
+    let encloses = |outer, inner| holds(body, solids, (outer, inner), plane, band);
     let loops: Vec<LoopKey> = outlines.iter().map(|&(_, l)| l).collect();
     let mut regions: Vec<(O, Vec<H>)> =
         outlines.into_iter().map(|(o, _)| (o, Vec::new())).collect();
     let mut unplaced = Vec::new();
     for (hole, hole_loop) in holes {
-        let mut enclosing = Vec::new();
+        let (mut enclosing, mut unread) = (Vec::new(), false);
         for (i, &outline) in loops.iter().enumerate() {
-            if encloses(outline, hole_loop)? {
-                enclosing.push(i);
+            match encloses(outline, hole_loop)? {
+                Some(true) => enclosing.push(i),
+                Some(false) => {}
+                None => unread = true,
             }
+        }
+        if unread {
+            unplaced.push(hole);
+            continue;
         }
         let mut innermost = Vec::new();
         for &i in &enclosing {
             let mut inside_all = true;
             for &j in &enclosing {
-                if j != i && !encloses(loops[j], loops[i])? {
+                if j != i && encloses(loops[j], loops[i])? != Some(true) {
                     inside_all = false;
                 }
             }
@@ -289,6 +289,46 @@ pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
         }
     }
     Ok(Nesting { regions, unplaced })
+}
+
+/// **Whether section outline `outer` holds loop `inner`**, each loop in
+/// the section plane `plane`; `None` where that is not decided.
+///
+/// It does where the two meet nowhere but at stored points that both pass
+/// ([`loops_meet`]), and a point of `inner` off `outer` lies inside it. It
+/// does not where such a point lies outside it, however the two meet. Two
+/// loops that meet nowhere are nested or apart, so one point says which
+/// ([`ring_side`]); otherwise every point is asked, and they have to agree
+/// ([`ring_side_agreed`]).
+///
+/// # Errors
+///
+/// [`Torn`] where a loop or its face does not resolve.
+fn holds<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    solids: Option<&super::OperandSolids>,
+    (outer, inner): (LoopKey, LoopKey),
+    plane: geom::Frame<T>,
+    band: geom_core::Band,
+) -> Result<Option<bool>, Torn> {
+    if !may_hold(body, solids, outer, inner)? {
+        return Ok(Some(false));
+    }
+    let meet = loops_meet(body, outer, inner, plane.axis(), band)?;
+    let side = match meet {
+        LoopsMeet::Nowhere => ring_side(body, inner, outer, plane, band),
+        LoopsMeet::AtSharedPoints | LoopsMeet::Elsewhere => {
+            ring_side_agreed(body, inner, outer, plane, band)
+        }
+    };
+    match side {
+        Ok(RingSide::Out) => Ok(Some(false)),
+        Ok(RingSide::In) if meet != LoopsMeet::Elsewhere => Ok(Some(true)),
+        Ok(RingSide::In | RingSide::Unsaid | RingSide::Tied) => Ok(None),
+        Err(JoinError::Corrupt(unresolved)) => Err(Torn(unresolved)),
+        // A reading left open at every point that could say.
+        Err(_) => Ok(None),
+    }
 }
 
 /// **Whether section outline `outer` may hold loop `inner`**, a hole or
@@ -318,7 +358,7 @@ pub(super) fn may_hold<T: Real>(
 /// ([`nest`]) places it in no outline (`beside` `None`), or it is not
 /// decided apart from a hole the outline around it already holds
 /// (`beside`, that hole) — a contact between the loops too close to call,
-/// or two holes that meet. A region list cannot state such a hole, and a
+/// or two holes that meet elsewhere than at a pinch ([`loops_meet`]). A region list cannot state such a hole, and a
 /// hole left on a face of its own would lie over the face around it, two
 /// faces of opposite sense on one area of the plane. `K` names a hole as
 /// the refusing door does: the split by its section face, the section by
@@ -347,6 +387,87 @@ impl<K> UnplacedHole<K> {
     }
 }
 
+/// Where two loops of one section are decided to meet ([`loops_meet`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LoopsMeet {
+    /// Nowhere.
+    Nowhere,
+    /// At stored points that both pass, and nowhere else.
+    AtSharedPoints,
+    /// Elsewhere, or it is not decided that they do not.
+    Elsewhere,
+}
+
+/// **Where loops `a` and `b` of the section plane, with `normal`, meet.**
+/// Two loops share a point where a vertex of each stands on one point key
+/// (a pinch, one vertex per cone): the body states it, and no distance is
+/// read. Two loops that share none are read by [`outlines_disjoint`]. Two
+/// that share one are read edge by edge, by the reader that tells a
+/// meeting at a stored point both edges end on from any other
+/// ([`crate::census::meet_off_joints`]).
+///
+/// # Errors
+///
+/// [`Torn`] where a loop does not resolve.
+pub(super) fn loops_meet<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: LoopKey,
+    b: LoopKey,
+    normal: Vec3<T>,
+    band: geom_core::Band,
+) -> Result<LoopsMeet, Torn> {
+    let points = |l: LoopKey| {
+        let vertices = body
+            .loop_vertices(l)
+            .ok_or(Torn(Unresolved::Walk(EntityId::Loop(l))))?;
+        Ok(vertices
+            .into_iter()
+            .filter_map(|v| body.get_vertex(v).map(|v| v.point))
+            .collect::<std::collections::BTreeSet<_>>())
+    };
+    if points(a)?.is_disjoint(&points(b)?) {
+        return Ok(if outlines_disjoint(body, a, b, normal, band)? {
+            LoopsMeet::Nowhere
+        } else {
+            LoopsMeet::Elsewhere
+        });
+    }
+    let (Some(a), Some(b)) = (section_cycle(body, a)?, section_cycle(body, b)?) else {
+        return Ok(LoopsMeet::Elsewhere);
+    };
+    for x in a.edges() {
+        for y in b.edges() {
+            let read = x.edge.certified().is_some()
+                && y.edge.certified().is_some()
+                && matches!(
+                    crate::census::meet_off_joints(
+                        body,
+                        x.half.edge,
+                        y.half.edge,
+                        Some(normal),
+                        band
+                    ),
+                    crate::census::OffJoints::OnlyJoined
+                );
+            if !read {
+                return Ok(LoopsMeet::Elsewhere);
+            }
+        }
+    }
+    Ok(LoopsMeet::AtSharedPoints)
+}
+
+/// The cycle of section loop `l`; `None` of a lone vertex, which bounds
+/// nothing.
+fn section_cycle<T: Real>(body: &Body<T>, l: LoopKey) -> Result<Option<CycleLoop<'_, T>>, Torn> {
+    match body.cycle_loop(l) {
+        Ok(lp) => Ok(Some(lp)),
+        Err(NoCycle::Lone(_)) => Ok(None),
+        Err(NoCycle::Stale) => Err(Torn(Unresolved::Record(EntityId::Loop(l)))),
+        Err(NoCycle::Torn) => Err(Torn(Unresolved::Walk(EntityId::Loop(l)))),
+    }
+}
+
 /// Whether two loops in the section plane, with `normal`, are DECIDED
 /// disjoint: `true` only where every pair of their edges is.
 ///
@@ -362,7 +483,7 @@ impl<K> UnplacedHole<K> {
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
-pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
+fn outlines_disjoint<T: geom::StoresFoot>(
     body: &Body<T>,
     a: LoopKey,
     b: LoopKey,
@@ -376,13 +497,7 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
         return Ok(false);
     }
     // A lone-vertex loop bounds nothing a contact reading could clear.
-    let cycle = |l: LoopKey| match body.cycle_loop(l) {
-        Ok(lp) => Ok(Some(lp)),
-        Err(NoCycle::Lone(_)) => Ok(None),
-        Err(NoCycle::Stale) => Err(Torn(Unresolved::Record(EntityId::Loop(l)))),
-        Err(NoCycle::Torn) => Err(Torn(Unresolved::Walk(EntityId::Loop(l)))),
-    };
-    let (Some(a), Some(b)) = (cycle(a)?, cycle(b)?) else {
+    let (Some(a), Some(b)) = (section_cycle(body, a)?, section_cycle(body, b)?) else {
         return Ok(false);
     };
     let (ea, eb) = (loop_edges(a), loop_edges(b));
@@ -905,5 +1020,37 @@ mod operand_solids_row {
             );
         }
         assert!(super::may_hold(&body, None, outer, inner).ok().unwrap());
+    }
+
+    /// **A hole whose reading against one outline is refused has no place**,
+    /// though another outline holds it: the tops of three bricks, `b` in `a`
+    /// and `h` in `b`, with a side of `h` in the band of a side of `b`. With
+    /// `h` clear of `b` its place is `b`. Red where the refused reading counts
+    /// as `b` not holding `h`, which puts `h` in `a`.
+    #[test]
+    fn a_hole_not_read_against_the_inner_outline_is_not_placed_in_the_outer() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        for (gap, want) in [
+            (1.0, (vec![('a', vec![]), ('b', vec!['h'])], vec![])),
+            (in_band, (vec![('a', vec![]), ('b', vec![])], vec!['h'])),
+        ] {
+            let mut body = Body::<f64>::new();
+            for [x, y] in [
+                [(0.0, 9.0), (0.0, 9.0)],
+                [(1.0, 8.0), (1.0, 8.0)],
+                [(1.0 + gap, 4.0), (3.0, 4.0)],
+            ] {
+                crate::graft_disjoint_all_keyed(&mut body, &brick(x, y, (0.0, 4.0), tol)).unwrap();
+            }
+            let tops: Vec<LoopKey> = body.solids().map(|(k, _)| top(&body, k, 4.0)).collect();
+            let plane =
+                geom::Frame::new(Point3::new(0.0, 0.0, 4.0), Vec3::unit_z(), Vec3::unit_x());
+            let outlines = vec![('a', tops[0]), ('b', tops[1])];
+            let nesting = nest(&body, outlines, vec![('h', tops[2])], plane, band, None)
+                .unwrap_or_else(|_| panic!("the nesting reads"));
+            assert_eq!((nesting.regions, nesting.unplaced), want, "{gap:e} m apart");
+        }
     }
 }

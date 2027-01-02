@@ -342,7 +342,8 @@ pub(crate) type Agreed<A, E> = Result<Climb<A, E>, Disagree<A>>;
 
 /// **The side every vertex of a loop that places agrees on**:
 /// [`side_of_a_loop_the_division_does_not_cross`] with its premise read.
-/// Every vertex is read, `read` giving its rung as there, and two decided
+/// Every vertex is read, or every point where the caller hands points in,
+/// `read` giving its rung as there, and two decided
 /// sides that differ are a [`Disagree`]: a loop the division does cross,
 /// or a reading that is wrong at one of them. What stands for a boundary
 /// vertex, a kept refusal and an abort is the same.
@@ -350,9 +351,9 @@ pub(crate) type Agreed<A, E> = Result<Climb<A, E>, Disagree<A>>;
 /// # Errors
 ///
 /// [`Disagree`] where two vertices place on different sides.
-pub(crate) fn side_every_vertex_agrees_on<T: geom_core::Decide, X, E>(
-    vertices: impl IntoIterator<Item = VertexKey>,
-    read: impl FnMut(VertexKey) -> Rung<Result<bool, X>, E>,
+pub(crate) fn side_every_vertex_agrees_on<T: geom_core::Decide, P, X, E>(
+    vertices: impl IntoIterator<Item = P>,
+    read: impl FnMut(P) -> Rung<Result<bool, X>, E>,
 ) -> Agreed<Result<bool, X>, E> {
     // any-climb: pin — a_ring_on_both_sides_of_the_run_is_refused_and_one_in_band_is_read_past
     ladder::climb_agreeing::<T, _, _, _>(

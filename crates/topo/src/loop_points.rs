@@ -11,8 +11,7 @@
 //! - **two distinct vertices on one point**: a **pinch** of the loop,
 //!   one vertex per cone of the solid there. On an at-rest body this is
 //!   a slit's parted end (`crates/topo/README.md`, tier 3, "a slit of
-//!   that loop"), and a section loop's pinch is what the split's
-//!   [`crate::splitting`] fusion reads.
+//!   that loop").
 //!
 //! The point key is the body's statement and no distance is read. Two
 //! vertices at one position on two point keys are not read as one point
@@ -22,7 +21,9 @@
 //! defect"). So on a valid body a positional reading of ONE LOOP agrees
 //! with this one. A face's loops are read one at a time here: a ring
 //! touching its face's outer loop passes one point in two loops, which no
-//! per-loop reading sees, and a reader whose question is positional over
+//! per-loop reading sees. So the split's fusion of a pinch's cones
+//! ([`crate::splitting`]'s `section_cones`) groups its face's corners over
+//! all of its loops, and a reader whose question is positional over
 //! the whole face by necessity (a triangulator that merges equal
 //! positions, `mesh::planar::Pinches`) keeps its own reading.
 

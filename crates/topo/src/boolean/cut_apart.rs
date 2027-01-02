@@ -43,7 +43,7 @@
 use std::collections::BTreeSet;
 
 use geom_brep::curve_pair::{Hit, Span, meet};
-use geom_core::{Band, NonzeroSign, Tol, Vec3};
+use geom_core::{Band, Tol, Vec3};
 
 use super::ops::{ReadBack, Unspelled};
 use super::slit::{on_span, read_on_pieces, span_of};
@@ -57,7 +57,6 @@ use crate::fuse::Joint;
 use crate::lineage::{Fusions, LineageRows};
 use crate::live::proven;
 use crate::loop_crossing::{Pass, SelfMeetingUnread, boundary_passes, cuts_apart, meeting_open};
-use crate::loop_winding::{LoopWinding, RunClosing};
 use crate::split::SplitEdgeCreated;
 
 /// Why a face that its boundary cuts apart at a point is not divided there
@@ -653,30 +652,20 @@ fn join<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     let keep = if minted.contains(&v) { w } else { v };
     let mut joint = Joint::between(body, passes[0], passes[1]).ok_or_else(desync)?;
     let mut cycle = None;
-    if let Joint::Chord { he1, he2 } = joint {
+    if let Joint::Chord { he1, .. } = joint {
         let r#loop = proven(&body.half_edges, he1, EntityId::HalfEdge).parent_loop;
         cycle = Some(r#loop);
-        // The run from the first half-edge becomes the new face's outline:
-        // either region's of an outline, and of a hole the island's.
+        // Of an outline either piece is a region's.
         if r#loop != proven(&body.faces, face, EntityId::Face).outer {
             let gap = BooleanError::FaceCutApart {
                 face,
                 gap: CutApartGap::Island,
             };
             let normal = plane_normal(body, face).ok_or_else(desync)?;
-            let last = proven(&body.half_edges, he2, EntityId::HalfEdge).prev;
-            let turn = body
-                .planar_run_winding((he1, last), RunClosing::Straight, normal, band)
-                .map_err(|_| desync())?;
-            joint = match turn {
-                LoopWinding::Wound(Ok(NonzeroSign::Positive)) => joint,
-                LoopWinding::Wound(Ok(NonzeroSign::Negative)) => {
-                    Joint::Chord { he1: he2, he2: he1 }
-                }
-                LoopWinding::Wound(Err(_))
-                | LoopWinding::EnclosesNothing
-                | LoopWinding::Unsupported(_) => return Err(gap),
-            };
+            joint = joint
+                .dividing_off_the_island(body, normal, band)
+                .map_err(|_| desync())?
+                .ok_or(gap)?;
         }
     }
     let fused = zip::fuse_by_joint(

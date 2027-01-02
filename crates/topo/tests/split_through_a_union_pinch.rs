@@ -373,37 +373,217 @@ fn a_hole_of_the_section_goes_to_the_piece_it_lies_in() {
     }
 }
 
-/// **A hole of the section that touches its outline at the pinch refuses by
-/// name.** A bar joins the prism to the cube round the pinch, so the section
-/// of `x ≥ 1` is one region, with a triangular hole whose one corner is the
-/// pinch, on the region's outline too. The meet with a box beyond x = 1
-/// builds that side
-/// (`work/splitdoor/a-section-whose-hole-touches-its-outline-at-a-pinch-refuses-to-split.md`).
-#[test]
-fn a_hole_that_touches_the_outline_at_the_pinch_refuses_the_split() {
-    let bar = common::brick::<f64>((0.5, 1.5), (0.8, 1.8), (0.1, 0.3), t());
-    let two = united(&ell(), &cube()).body;
-    let body = united(&two, &finished("the bar", bar, t())).body;
-    for up in [1.0, -1.0] {
-        let plane = split_plane(Point3::new(1.0, 0.0, 0.0), Vec3::new(up, 0.0, 0.0), t());
-        let r = split(&body, &plane, t());
-        assert!(
-            matches!(
-                &r,
-                Err(topo::SplitError::Finish(
-                    topo::SplitFinishError::UnplacedHole(hole)
-                )) if hole.beside.is_none()
-            ),
-            "the normal {up:+}x: {:?}",
-            r.err()
-        );
+/// A box, by its range along each axis.
+type Ranges = [(f64, f64); 3];
+
+/// The two-cone union with `bars` joined on and `voids` cut out of it.
+struct Joined {
+    label: &'static str,
+    bars: &'static [Ranges],
+    voids: &'static [Ranges],
+}
+
+/// Round the pinch in `y`, above the prism's leg and below the cube: it
+/// closes the gap that the L's notch leaves.
+const BESIDE: Ranges = [(0.5, 1.5), (0.8, 1.8), (0.1, 0.3)];
+/// Round the pinch in `z`: it closes the gap over the prism.
+const OVER: Ranges = [(0.5, 1.5), (0.1, 0.3), (0.8, 2.6)];
+const IN_PRISM: Ranges = [(0.7, 1.3), (0.3, 0.6), (0.3, 0.6)];
+const IN_CUBE: Ranges = [(0.7, 1.3), (1.8, 2.1), (1.2, 1.5)];
+/// A frame clear of the cube all round it, and a link from it to the prism.
+const FRAME: [Ranges; 5] = [
+    [(0.5, 1.5), (-3.0, -2.5), (-4.0, 7.0)],
+    [(0.5, 1.5), (7.0, 7.5), (-4.0, 7.0)],
+    [(0.5, 1.5), (-3.0, 7.5), (-4.0, -3.5)],
+    [(0.5, 1.5), (-3.0, 7.5), (6.5, 7.0)],
+    [(0.5, 1.5), (-2.7, 0.5), (0.1, 0.3)],
+];
+
+impl Joined {
+    fn body(&self) -> AtRestBody<f64> {
+        let brick = |[x, y, z]: Ranges| finished(self.label, common::brick(x, y, z, t()), t());
+        let bars = (self.bars.iter()).fold(united(&ell(), &cube()).body, |body, &bar| {
+            united(&body, &brick(bar)).body
+        });
+        (self.voids.iter()).fold(bars, |body, &void| {
+            match topo::subtract(&body, &brick(void), t()) {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => panic!("{}: the void {void:?}: {other:?}", self.label),
+            }
+        })
     }
-    let beyond = common::brick::<f64>((1.0, 20.0), (-20.0, 20.0), (-20.0, 20.0), t());
-    match topo::intersect(&body, &finished("the box", beyond, t()), t()) {
-        Ok(topo::BooleanResult::Body(b)) => {
-            assert_eq!(validate_geometric(&b.body, t()), Ok(()));
+
+    /// Its volume on each side of x = 1, `[x ≥ 1, x ≤ 1]`: the volume of a
+    /// union of convex pieces, by inclusion and exclusion, less the voids'.
+    fn volumes(&self) -> [f64; 2] {
+        let halves = |r: Ranges| box_halves(r.map(|(lo, _)| lo), r.map(|(_, hi)| hi));
+        let mut pieces = vec![
+            box_halves([0.0, 0.0, 0.0], [2.0, 1.0, 1.0]),
+            box_halves([0.0, 1.0, 0.0], [1.0, 2.0, 1.0]),
+            cube_halves(),
+        ];
+        pieces.extend(self.bars.iter().map(|&bar| halves(bar)));
+        [([-1.0, 0.0, 0.0], -1.0), ([1.0, 0.0, 0.0], 1.0)].map(|cut: Half| {
+            let mut total = 0.0;
+            for some in 1..1_u32 << pieces.len() {
+                let mut all = vec![cut];
+                for (i, piece) in pieces.iter().enumerate() {
+                    if some & (1 << i) != 0 {
+                        all.extend_from_slice(piece);
+                    }
+                }
+                let sign = if some.count_ones() % 2 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                total += sign * convex_volume(&all);
+            }
+            let void = |&void: &Ranges| {
+                let mut all = halves(void);
+                all.push(cut);
+                convex_volume(&all)
+            };
+            total - self.voids.iter().map(void).sum::<f64>()
+        })
+    }
+}
+
+/// Splits `joined` by x = 1, either way up, as it stands, turned out of the
+/// axes, and mirrored. Each side has its closed-form volume, one vertex at
+/// the corner, and passes tier 3 and tier 3′ on its own records.
+fn splits_whole(joined: &Joined) {
+    let (body, volumes) = (joined.body(), joined.volumes());
+    let turn = geom_core::RigidMotion::rotation_about_normalized_axis(
+        Point3::new(0.4, -0.3, 0.2),
+        Vec3::new(0.3, -0.8, 0.5),
+        0.7,
+    )
+    .unwrap();
+    let mirror =
+        topo::Reflection::across(Point3::new(0.2, 0.1, 0.0), Vec3::new(0.48, 0.6, 0.64), t())
+            .unwrap();
+    let poses = [
+        (
+            "as it stands",
+            topo::Isometry::Proper(geom_core::RigidMotion::identity()),
+        ),
+        ("turned", topo::Isometry::Proper(turn)),
+        ("mirrored", topo::Isometry::Improper(mirror)),
+    ];
+    let mut wrong = Vec::new();
+    for (pose, iso) in poses {
+        let map = iso.to_affine();
+        let body = body.moved_by(&iso, t()).unwrap();
+        let [x, y, z] = PINCH_AT;
+        let corner = map.transform_point(Point3::new(x, y, z));
+        for up in [1.0, -1.0] {
+            let what = format!("{}, {pose}, the normal {up:+}x", joined.label);
+            let plane = split_plane(corner, map.transform_vector(Vec3::new(up, 0.0, 0.0)), t());
+            let r = match split(&body, &plane, t()) {
+                Ok(r) => r,
+                Err(e) => {
+                    wrong.push(format!("{what}: refused {e:?}"));
+                    continue;
+                }
+            };
+            let parts = if up > 0.0 {
+                [&r.above, &r.below]
+            } else {
+                [&r.below, &r.above]
+            };
+            for ((part, want), side) in parts.into_iter().zip(volumes).zip(["≥", "≤"]) {
+                let what = format!("{what}, x {side} 1");
+                let SplitPart::Body(b) = part else {
+                    wrong.push(format!("{what}: empty"));
+                    continue;
+                };
+                let v = topo::test_support::pinned_volume("the side", b, t()).volume;
+                if (v - want).abs() >= 1e-9 * want + t().eps() {
+                    wrong.push(format!("{what}: volume {v}, closed form {want}"));
+                }
+                let at_corner = b
+                    .vertex_points()
+                    .filter(|(_, p)| (*p - corner).norm() < 1e-9)
+                    .count();
+                if at_corner != 1 {
+                    wrong.push(format!("{what}: {at_corner} vertices at the corner"));
+                }
+                let tiers = [
+                    ("3", validate_geometric(b, t())),
+                    ("3′", validate_pseudomanifold(b, b.records(), t())),
+                ];
+                for (tier, found) in tiers {
+                    if found.is_err() {
+                        wrong.push(format!("{what}: tier {tier}: {found:?}"));
+                    }
+                }
+            }
         }
-        other => panic!("the meet builds: {other:?}"),
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **A hole of the section that touches its outline at the pinch is made one
+/// loop with it.** A bar joins the prism to the cube round the pinch, and
+/// closes one of the two gaps between them, so the section of `x ≥ 1` is one
+/// region, with a triangular hole whose one corner is the pinch, on the
+/// region's outline too.
+///
+/// Red where the contact leaves the hole unplaced (the split refuses
+/// `UnplacedHole`), and where the two loops are not joined (`RingMeetsOuter`).
+#[test]
+fn a_hole_that_touches_the_outline_at_the_pinch_splits() {
+    for (label, bars, voids) in [
+        ("a bar beside", &[BESIDE][..], &[][..]),
+        ("a bar over", &[OVER], &[]),
+        (
+            "a bar beside and a void in each",
+            &[BESIDE],
+            &[IN_PRISM, IN_CUBE],
+        ),
+    ] {
+        splits_whole(&Joined { label, bars, voids });
+    }
+}
+
+/// **Two holes of the section that touch each other at the pinch are made one
+/// loop.** A bar closes each of the two gaps.
+///
+/// Red where the two holes are not decided apart (`UnplacedHole` beside the
+/// other), and where they are not joined (`RingMeetsRing`).
+#[test]
+fn two_holes_that_touch_each_other_at_the_pinch_split() {
+    splits_whole(&Joined {
+        label: "both bars",
+        bars: &[BESIDE, OVER],
+        voids: &[],
+    });
+}
+
+/// **A hole's rim that passes the pinch twice parts into the hole and the
+/// island in it.** A frame round the cube is linked to the prism, so both gaps
+/// are one hole of the section of `x ≥ 1`, and the cube's part of it is an
+/// island that the pinch alone joined to the rest. The void in the cube is the
+/// island's own hole.
+///
+/// Red where the rim is not parted (`UnplacedHole`), where the hole is made
+/// the face and the island kept as the rim, and where the island's hole stays
+/// with the frame.
+#[test]
+fn a_hole_whose_rim_passes_the_pinch_twice_leaves_an_island() {
+    for (label, voids) in [
+        ("a frame round the cube", &[][..]),
+        (
+            "a frame round the cube, a void in each",
+            &[IN_PRISM, IN_CUBE],
+        ),
+    ] {
+        splits_whole(&Joined {
+            label,
+            bars: &FRAME,
+            voids,
+        });
     }
 }
 

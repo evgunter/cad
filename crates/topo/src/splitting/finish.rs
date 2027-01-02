@@ -1390,7 +1390,7 @@ pub enum SplitFinishError {
         failure: crate::EdgeDescribeFailure,
     },
     /// Whether a section corner at a pinch holds another side of its
-    /// loop, read to fuse the pinch's cones on a side
+    /// face, read to fuse the pinch's cones on a side
     /// ([`super::section_cones`]), escalated. No input is known to reach
     /// it: two sides of different cones within the band of one line at
     /// the pinch refuse earlier, in the boolean that made the pinch
@@ -2377,10 +2377,10 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
 /// chart first, its boundary restated with it, so the ring rides the
 /// chart of the face that keeps it.
 ///
-/// A hole joins a face only where it is decided disjoint from every
-/// hole that face took before it, in section order: tier 3 compares a
-/// ring with its face's outer loop only, so a ring that met another
-/// ring would pass it.
+/// A hole joins a face only where it is decided to meet no
+/// hole that face took before it, in section order, but at stored points
+/// that both pass ([`section_loops::loops_meet`]): a pinch, whose loops
+/// [`super::section_cones`] makes one.
 ///
 /// # Errors
 ///
@@ -2433,16 +2433,12 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             let mut rings: Vec<(FaceKey, crate::entity::LoopKey)> = Vec::new();
             for (hole, hole_loop) in holes {
                 for &(ring, r) in &rings {
-                    if !section_loops::outlines_disjoint(
-                        body,
-                        r,
-                        hole_loop,
-                        side_plane.axis(),
-                        band,
-                    )
-                    .map_err(|section_loops::Torn(key)| {
-                        SplitFinishError::Desync(FinishDesync::Unresolved(key))
-                    })? {
+                    let meet =
+                        section_loops::loops_meet(body, r, hole_loop, side_plane.axis(), band)
+                            .map_err(|section_loops::Torn(key)| {
+                                SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                            })?;
+                    if meet == section_loops::LoopsMeet::Elsewhere {
                         return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
                             hole,
                             beside: Some(ring),

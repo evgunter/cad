@@ -129,7 +129,8 @@ pub struct SectionRegion<T: Real> {
     /// The region's outer boundary.
     pub outline: SectionPolygon<T>,
     /// The holes the outline immediately encloses (an island inside a
-    /// hole is a region of its own).
+    /// hole is a region of its own). A hole can touch the outline, or
+    /// another hole, at a point where the solid is pinched.
     pub holes: Vec<SectionPolygon<T>>,
 }
 

@@ -10,19 +10,31 @@
 //! the other's sides, a crossed corner (tier 3, check 9).
 //!
 //! On each side, after the join and before the side's merges and joins,
-//! every section loop that passes a point at corners of two vertices is
+//! every section face that passes a point at corners of two vertices is
 //! read through check 9's own reading
-//! ([`crate::loop_points::loop_corners`],
-//! [`crate::validate::point_corners`], the wedge about
-//! [`crate::validate::corner_normal`]). Where corner `i` holds another
-//! side of the loop at the point, and the wedge from `i`'s leaving side
+//! ([`crate::validate::point_corners`], the wedge about
+//! [`crate::validate::corner_normal`]), over all of its loops there.
+//! Where corner `i` holds another
+//! side of the face at the point, and the wedge from `i`'s leaving side
 //! round to the arriving side of corner `j`, at another vertex, holds
-//! none, the two vertices fuse by a zero-length chord across the face
-//! from `i` to `j` ([`crate::fuse::fuse`]). The chord swaps the two
-//! corners' arriving sides, so `i` then runs to `j`'s and `j` to `i`'s;
-//! it divides the face, and the face it makes is a section face of the
-//! side, with the holes of the divided face that lie in it. Each fusion
+//! none, the two vertices fuse by a zero-length joint across the face
+//! from `i` to `j` ([`crate::fuse::fuse`]). The joint swaps the two
+//! corners' arriving sides, so `i` then runs to `j`'s and `j` to `i`'s.
+//! Each fusion
 //! leaves one vertex fewer at the point, so the reading ends.
+//!
+//! **What the joint does to the face is which of the gaps between the
+//! cones it joins**, since each corner goes round one gap and the joint
+//! makes the two one:
+//!
+//! - *One loop goes round both.* The joint divides the face, and the face
+//!   it makes is a section face of the side, with the holes of the divided
+//!   face that lie in it. Of the outline, the two pieces are two outlines.
+//!   Of a hole's rim, they are the hole and the island in it, and the face
+//!   made is the island ([`Joint::dividing_off_the_island`]).
+//! - *Two loops do*: a hole touches its outline at the point, or another
+//!   hole. The joint makes them one loop, which passes the point twice, and
+//!   the face is one still.
 //!
 //! A corner fused this way is the one corner its leaving side has in
 //! the section (the wedge to the next arriving side round the point,
@@ -34,6 +46,8 @@
 //! dead vertex as the vertex that survives it, so a record or a name
 //! citing either cone lands on the one vertex.
 
+use std::collections::BTreeMap;
+
 use geom_core::{Band, Decide, Tol};
 
 use super::SplitError;
@@ -41,8 +55,10 @@ use super::finish::{FinishDesync, SplitFinishError, SplitNaming};
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::chord_join::ChordJoiner;
-use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::fuse::{Joint, fuse};
+use crate::geometry::PointKey;
+use crate::live::{FaceView, proven};
 use crate::unresolved::Unresolved;
 use crate::validate::{
     CornerSide, PointCorner, WedgeNames, WedgeSide, corner_normal, point_corners, wedge_holds_named,
@@ -52,7 +68,7 @@ use crate::validate::{
 const CONE_CORNER: WedgeNames<crate::rows::SplitRuleRead> = crate::rows::CONE_CORNER;
 
 /// A fusion read: the leaving half-edges of two corners, at two
-/// vertices of one point, of a loop of `face`.
+/// vertices of one point, of `face`.
 struct Fusion {
     face: FaceKey,
     from: HalfEdgeKey,
@@ -69,10 +85,8 @@ struct Fusion {
 ///   two vertices has a side with no departure read, or the face no
 ///   normal there;
 /// - [`SplitFinishError::UnplacedHole`] where the loop that the fusion
-///   divides is a hole's rim. No input is known to reach it: a hole that
-///   touches its outline at a pinch refuses so before, in the finish's
-///   placing of the holes
-///   (`work/splitdoor/a-section-whose-hole-touches-its-outline-at-a-pinch-refuses-to-split.md`);
+///   divides is a hole's rim, and which of its two pieces is the island
+///   does not read;
 /// - [`SplitError::Join`] where a hole's place in the two pieces is not read;
 /// - [`SplitFinishError::LineageRow`] or
 ///   [`SplitFinishError::Euler`] where the fusion refuses;
@@ -96,28 +110,15 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
         } else {
             b
         };
-        // The outline divided leaves each hole in one of its two pieces. A
-        // hole's own rim divided leaves holes, and a piece that is one is no
-        // face, which nothing here reads.
-        let outer = body
-            .get_face(face)
-            .ok_or(desync(Unresolved::Record(EntityId::Face(face))))?
-            .outer;
-        if body.get_half_edge(from).map(|h| h.parent_loop) != Some(outer) {
-            return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
-                hole: face,
-                beside: None,
-            })
-            .into());
-        }
-        let fused = fuse(body, Joint::Chord { he1: from, he2: to }, keep, desync, tol)?;
+        let (joint, parted) = joint_across(body, face, [from, to], a, band)?;
+        let fused = fuse(body, joint, keep, desync, tol)?;
         let fusion = fused.homing(|made| {
             naming.sections.push((made, side));
             naming
                 .face_fragments
                 .push((made, face))
                 .map_err(SplitFinishError::LineageRow)?;
-            ChordJoiner::home_whole(body, (face, outer), made, band, tol)?;
+            ChordJoiner::home_whole(body, (face, parted), made, band, tol)?;
             Ok::<_, SplitError>(())
         })?;
         naming
@@ -128,13 +129,52 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// The joint across `face` between its corners at `ends`, the first at
+/// `vertex`, and the loop of the first, which a joint across one loop
+/// parts: a hole's rim into the hole, which keeps the loop, and the island.
+fn joint_across<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    ends: [HalfEdgeKey; 2],
+    vertex: VertexKey,
+    band: Band,
+) -> Result<(Joint, LoopKey), SplitFinishError> {
+    let lost = || desync(Unresolved::Record(EntityId::Face(face)));
+    let joint = Joint::between(body, ends[0], ends[1]).ok_or_else(lost)?;
+    let parted = body.get_half_edge(ends[0]).ok_or_else(lost)?.parent_loop;
+    if body.get_face(face).ok_or_else(lost)?.outer == parted {
+        return Ok((joint, parted));
+    }
+    let normal = normal_at(body, face, vertex, band)?;
+    let joint = joint
+        .dividing_off_the_island(body, normal, band)
+        .map_err(desync)?
+        .ok_or(SplitFinishError::UnplacedHole(super::UnplacedHole {
+            hole: face,
+            beside: None,
+        }))?;
+    Ok((joint, parted))
+}
+
+/// The normal that the wedges of `face` at `vertex` are read about.
+fn normal_at<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    vertex: VertexKey,
+    band: Band,
+) -> Result<geom_core::Vec3<T>, SplitFinishError> {
+    corner_normal(body, face, vertex, band)
+        .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
+        .ok_or(SplitFinishError::ConeCornerUnread { vertex })
+}
+
 /// The finish's refusal for a key that does not resolve.
 fn desync(unresolved: Unresolved) -> SplitFinishError {
     SplitFinishError::Desync(FinishDesync::Unresolved(unresolved))
 }
 
-/// The first fusion `side`'s section faces call for, in section order
-/// and check 9's order.
+/// The first fusion `side`'s section faces call for, in section order,
+/// then in the order of the points.
 fn next_fusion<T: Decide>(
     body: &Body<T>,
     side: PlaneSide,
@@ -148,29 +188,54 @@ fn next_fusion<T: Decide>(
         let Some(f) = body.face(face) else {
             continue;
         };
-        // A lone loop has no corner.
-        for (lp, _) in f.cycle_loops() {
-            let loop_corners = crate::loop_points::loop_corners(lp);
-            for group in loop_corners.groups().iter().filter(|g| g.pinches()) {
-                let at = group.corners();
-                let corners = point_corners(body, loop_corners.cycle(), at);
-                if corners.len() < at.len() {
-                    return Err(SplitFinishError::ConeCornerUnread {
-                        vertex: group.vertices()[0],
-                    });
-                }
-                // question-mark: which — next_fusion names which section fuses.
-                if let Some((i, j)) = fusion_at(body, face, &corners, band)? {
-                    return Ok(Some(Fusion {
-                        face,
-                        from: corners[i].1[0].0,
-                        to: corners[j].1[0].0,
-                    }));
-                }
+        for corners in pinches(body, f)? {
+            // question-mark: which — next_fusion names which section fuses.
+            if let Some((i, j)) = fusion_at(body, face, &corners, band)? {
+                return Ok(Some(Fusion {
+                    face,
+                    from: corners[i].1[0].0,
+                    to: corners[j].1[0].0,
+                }));
             }
         }
     }
     Ok(None)
+}
+
+/// The corners of `face` at each stored point that it passes at two
+/// vertices or more, whichever of its loops they are on.
+///
+/// # Errors
+///
+/// [`SplitFinishError::ConeCornerUnread`] where a corner there does not read.
+fn pinches<T: Decide>(
+    body: &Body<T>,
+    face: FaceView<'_, T>,
+) -> Result<Vec<Vec<PointCorner<T>>>, SplitFinishError> {
+    // A lone loop has no corner.
+    let cycles: Vec<Vec<HalfEdgeKey>> = face.cycle_loops().map(|(lp, _)| lp.cycle()).collect();
+    let mut at: BTreeMap<PointKey, Vec<(VertexKey, usize, usize)>> = BTreeMap::new();
+    for (l, cycle) in cycles.iter().enumerate() {
+        for (i, &he) in cycle.iter().enumerate() {
+            let vertex = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+            let point = proven(&body.vertices, vertex, EntityId::Vertex).point;
+            at.entry(point).or_default().push((vertex, l, i));
+        }
+    }
+    at.into_values()
+        .filter(|corners| corners.iter().any(|c| c.0 != corners[0].0))
+        .map(|corners| {
+            let read: Vec<PointCorner<T>> = corners
+                .iter()
+                .flat_map(|&(_, l, i)| point_corners(body, &cycles[l], &[i]))
+                .collect();
+            if read.len() < corners.len() {
+                let vertex = corners[0].0;
+                return Err(SplitFinishError::ConeCornerUnread { vertex });
+            }
+            Ok(read)
+        })
+        .collect()
 }
 
 /// The first `(i, j)`, corners at two vertices, where `i`'s wedge holds
@@ -182,13 +247,7 @@ fn fusion_at<T: Decide>(
     corners: &[PointCorner<T>],
     band: Band,
 ) -> Result<Option<(usize, usize)>, SplitFinishError> {
-    let first = corners[0].0;
-    let n = corner_normal(body, face, first, band)
-        .map_err(|source| SplitFinishError::ConeCornerEscalated {
-            vertex: first,
-            source,
-        })?
-        .ok_or(SplitFinishError::ConeCornerUnread { vertex: first })?;
+    let n = normal_at(body, face, corners[0].0, band)?;
     // Whether the wedge from `leaving` to `arriving` holds a side of the
     // point other than those two.
     let holds = |vertex: VertexKey,

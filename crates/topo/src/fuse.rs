@@ -4,12 +4,13 @@
 //! one by a move onto one stored point, then a null joint between them
 //! and its kill.
 
-use geom_core::{Decide, Tol};
+use geom_core::{Decide, NonzeroSign, Tol};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface, MefSite, NewCurve};
 use crate::euler_ring::MekrSite;
+use crate::loop_winding::{LoopWinding, RunClosing};
 use crate::unresolved::Unresolved;
 
 /// The order the loopglue zip fuses a seam's `n` vertex pairs in:
@@ -68,6 +69,43 @@ impl Joint {
                 target: he1,
                 ring: he2,
             }
+        })
+    }
+}
+
+impl Joint {
+    /// **This joint, turned so that the face a chord across a hole's rim
+    /// divides off is the island**: the two pieces of the rim are the hole
+    /// and the island in it, and only the island's is the outline of a face.
+    /// The run from the first half-edge becomes the new face's outline
+    /// ([`fuse`]), and about the face's outward `normal` the island's turns
+    /// counter-clockwise. `None` where that turn does not read. A joint
+    /// across two loops divides nothing, and is itself.
+    ///
+    /// # Errors
+    ///
+    /// The half-edge that the run from the first never reaches.
+    pub(crate) fn dividing_off_the_island<T: Decide>(
+        self,
+        body: &Body<T>,
+        normal: geom_core::Vec3<T>,
+        band: geom_core::Band,
+    ) -> Result<Option<Self>, Unresolved> {
+        let Self::Chord { he1, he2 } = self else {
+            return Ok(Some(self));
+        };
+        let last = crate::live::proven(&body.half_edges, he2, EntityId::HalfEdge).prev;
+        let turn = body
+            .planar_run_winding((he1, last), RunClosing::Straight, normal, band)
+            .map_err(|_| Unresolved::Walk(EntityId::HalfEdge(he2)))?;
+        Ok(match turn {
+            LoopWinding::Wound(Ok(NonzeroSign::Positive)) => Some(self),
+            LoopWinding::Wound(Ok(NonzeroSign::Negative)) => {
+                Some(Self::Chord { he1: he2, he2: he1 })
+            }
+            LoopWinding::Wound(Err(_))
+            | LoopWinding::EnclosesNothing
+            | LoopWinding::Unsupported(_) => None,
         })
     }
 }
