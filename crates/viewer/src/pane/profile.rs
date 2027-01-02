@@ -6,7 +6,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
+use pncad::document::{Doc, Formula, ProfileProgram, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
 use pncad::profile::{ArcData, DirectedTarget, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
@@ -18,7 +18,7 @@ use crate::frame;
 use crate::pane::properties::slot_showing;
 use crate::props::{self, Notation, SlotRow, SlotValue};
 use crate::session::{DocSession, SessionOp};
-use crate::sketch::{self, PreviewError, ProfilePreview, ReadAs};
+use crate::sketch::{self, HeldStep, PreviewError, ProfilePreview, ReadAs};
 use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
@@ -662,9 +662,7 @@ pub(crate) fn edit_door_ui(
             None => (
                 preview.map_or(Place::Loops, preview_place),
                 match preview {
-                    Some(preview) => {
-                        StepsSaid::of(preview, told, sketch::no_loops(landed, node))
-                    }
+                    Some(preview) => StepsSaid::of(preview, told, sketch::no_loops(landed, node)),
                     // No run has said where the profile is drawn.
                     None if sketch::drawn_plane(landed, session.evaluation(), node).is_none() => {
                         StepsSaid::before_a_run(edit, landed)
@@ -3709,25 +3707,30 @@ mod tests {
     /// are not refused; two that cross are, by their written places.
     #[test]
     fn loops_beside_a_loop_of_the_face_are_previewed() {
-        use crate::sketch::{PreviewLoop, PreviewSource, ReadAs};
+        use crate::sketch::{LoopShape, PreviewLoop, ReadAs};
         let circle = |x: f64| {
             let centre = Point2::new(x, 0.0);
-            PreviewSource::Steps(vec![Step::Circle {
+            LoopShape::Steps(vec![Step::Circle {
                 centre,
                 radius: 0.01,
             }])
         };
+        // Any step: what a run drew is given here.
+        let (session, node) = square_session();
+        let Some(Node::Profile(program)) = session.committed_doc().node(node) else {
+            panic!("a profile")
+        };
+        let step = program.ids[0][0];
         let beside = |face: Option<PreviewLoop>, apart: f64| {
             let of = (SketchPlane::xy(), ReadAs::Loops);
-            let loops = vec![PreviewSource::OfFace(face), circle(0.0), circle(apart)];
-            sketch::drawn_beside_face_loops(of, loops, Tol::witness(), CHORD).0
+            let loops = [LoopShape::OfFace(Some(step)), circle(0.0), circle(apart)];
+            let as_run = |at| face.clone().filter(|_| at == step);
+            sketch::drawn_beside_face_loops(of, &loops, as_run, (Tol::witness(), CHORD)).0
         };
         let unread = beside(None, 0.05);
         let drawn_loops = &unread.as_ref().expect("the circles draw").loops;
-        let points: Vec<bool> = (drawn_loops.iter())
-            .map(|lp| lp.points.is_empty())
-            .collect();
-        assert_eq!(points, [true, false, false]);
+        let undrawn: Vec<bool> = drawn_loops.iter().map(Option::is_none).collect();
+        assert_eq!(undrawn, [true, false, false]);
         let (painted, voices) = drawn(&unread);
         let said = format!(
             "2 loop(s), drawn in the viewport; loop 0 {}",
@@ -3739,7 +3742,7 @@ mod tests {
         let outline = PreviewLoop::unmapped(square.clone(), vec![0, 1, 2, 3], LoopEnd::Closed);
         let read = beside(Some(outline), 0.05);
         let drawn_loops = &read.as_ref().expect("all three draw").loops;
-        assert_eq!(drawn_loops[0].points, square);
+        assert_eq!(drawn_loops[0].as_ref().expect("drawn").points, square);
         find(&drawn(&read).0, "3 loop(s), drawn in the viewport");
 
         let crossing = beside(None, 0.015).expect("the circles draw").invalid;
@@ -3748,6 +3751,69 @@ mod tests {
             crossing.contains("loop 1") && crossing.contains("loop 2"),
             "{crossing}"
         );
+
+        // A chain refused at its replay, and one refused as it lowers.
+        for radius in [-0.01, f64::MAX] {
+            let centre = Point2::origin();
+            let wrong = LoopShape::Steps(vec![Step::Circle { centre, radius }]);
+            let loops = [LoopShape::OfFace(None), circle(0.0), wrong];
+            let of = (SketchPlane::xy(), ReadAs::Loops);
+            let tol = (Tol::witness(), CHORD);
+            let refused = sketch::drawn_beside_face_loops(of, &loops, |_| None, tol).0;
+            let refused = refused.expect_err("no circle").to_string();
+            assert!(refused.contains("loop 2"), "{radius}: {refused}");
+        }
+    }
+
+    /// **Before any run has said where a profile on a face is drawn**, the
+    /// editor says what it holds: that its loop of the face is not read yet,
+    /// or, of an empty one, how a loop is added. A run that has it draws it,
+    /// and neither is said.
+    #[test]
+    fn a_loop_of_the_face_is_said_before_any_run_draws_it() {
+        use pncad::document::{
+            BodyRead, CancelToken, EvalOptions, FaceLoop, OnFace, Operand, draw_on_face,
+        };
+        let tol = Tol::witness();
+        let (session, square) = square_session();
+        let solid = Node::Extrude {
+            profile: square.into(),
+            distance: test_support::len(0.01),
+            slide: pncad::document::straight(),
+        };
+        let (doc, solid) = inserted(session.committed_doc(), solid, tol);
+        let mut session = crate::session::DocSession::inline(doc.clone(), tol);
+        session.pump();
+        let ev = session.evaluation().expect("landed");
+        let face = pncad::select::all_faces(ev, solid).remove(0);
+        let outline = super::FACE_UNDRAWN;
+        for (held, said) in [
+            (vec![FaceLoop::Outline.into()], outline),
+            (Vec::new(), sketch::NO_LOOPS_ON_A_FACE),
+        ] {
+            let drawn = draw_on_face(
+                &doc,
+                BodyRead::plain(Operand::output(solid, 0)),
+                face.clone(),
+                held,
+                OnFace::nearest(),
+                &EvalOptions::default(),
+                &CancelToken::new(),
+                tol,
+            )
+            .expect("drawn on the face");
+            let mut session = crate::session::DocSession::inline(drawn.doc, tol);
+            let mut says = || {
+                let (painted, _) =
+                    click_door_in(&session, &mut Drafts::default(), drawn.profile, &[]);
+                session.pump();
+                painted
+            };
+            let before = says();
+            assert!(before.contains(said), "{before}");
+            let after = says();
+            assert!(!after.contains(said), "{after}");
+        }
     }
 
     /// **A drawn preview that does not validate is loud**, and a valid
@@ -5938,9 +6004,7 @@ mod tests {
         match sketch::preview(SketchPlane::xy(), &[steps.to_vec()], tol, 1.0e-4) {
             Err(error) => at(&error),
             Ok(drawn) => match &drawn.loops[0].end {
-                LoopEnd::Closed | LoopEnd::Open | LoopEnd::Unfinished(None) => {
-                    Some(len)
-                }
+                LoopEnd::Closed | LoopEnd::Open | LoopEnd::Unfinished(None) => Some(len),
                 LoopEnd::Unfinished(Some(cut)) | LoopEnd::Refused(cut) => at(&cut.refusal),
             },
         }

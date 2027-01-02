@@ -112,8 +112,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame,
-    LoopAdded, PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
+    GestureName, Kept, LoopAdded, MouldClaim, NamingEntry, OpOutcome, PlaceTarget, PlacementBase,
+    ProbeFrame, PullSense, Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed,
     ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};

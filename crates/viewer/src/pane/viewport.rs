@@ -456,9 +456,9 @@ fn push_step_marks(
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
-            sketch::LoopEnd::Closed
-            | sketch::LoopEnd::Open
-            | sketch::LoopEnd::Unfinished(_) => None,
+            sketch::LoopEnd::Closed | sketch::LoopEnd::Open | sketch::LoopEnd::Unfinished(_) => {
+                None
+            }
         };
         for &at in &polyline.vertices {
             let here = points[at];

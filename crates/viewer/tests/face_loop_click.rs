@@ -200,7 +200,8 @@ fn a_pipes_two_rims_make_an_elbow_in_either_order() {
     let [outer, bore] = on_the_end.as_slice() else {
         panic!("an outline and a hole: {on_the_end:?}")
     };
-    let elsewhere = rims(&session, &cap(session.committed_doc(), pipe, CapEnd::Start))[0][0].clone();
+    let elsewhere =
+        rims(&session, &cap(session.committed_doc(), pipe, CapEnd::Start))[0][0].clone();
     let (outline, hole) = (FaceLoopKind::Outline, FaceLoopKind::Hole);
     for (clicks, holds) in [
         ([outer, bore], [outline, hole]),
@@ -294,7 +295,11 @@ fn any_edge_of_a_loop_takes_it_once() {
         (0, "added the face's outline to "),
         (2, "added a hole of the face to "),
     ]) {
-        assert!(rims.concat().iter().all(|e| session.takes_loop_at(profile, e)));
+        assert!(
+            rims.concat()
+                .iter()
+                .all(|e| session.takes_loop_at(profile, e))
+        );
         assert!(!below.iter().any(|e| session.takes_loop_at(profile, e)));
         let taken = session.perform(take(profile, &rims[at][at + 1]));
         assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
@@ -310,10 +315,7 @@ fn any_edge_of_a_loop_takes_it_once() {
     }
     session.pump();
     stands(&session, profile);
-    for (step, left) in [
-        (SessionOp::Undo, [2, 1, 0]),
-        (SessionOp::Redo, [1, 2, 3]),
-    ] {
+    for (step, left) in [(SessionOp::Undo, [2, 1, 0]), (SessionOp::Redo, [1, 2, 3])] {
         for left in left {
             session.perform(step.clone());
             assert_eq!(program(&session, profile).loops.len(), left);
@@ -506,7 +508,10 @@ fn an_edge_of_no_one_loop_is_refused_and_says_why() {
     let doc = session.committed_doc().clone();
     let (doc, whole) = common::placed_read(&doc, Operand::output(pipe, 0), tol);
     let slot = LoopProgram::Rectangle {
-        centre: [Formula::zero(Dimension::Length), Formula::zero(Dimension::Length)],
+        centre: [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ],
         width: len(SLOT[0]),
         height: len(SLOT[1]),
     };
@@ -780,7 +785,11 @@ mod driven {
         let steps = d.session().history().len();
         let outer = facing(&d, RADII[0], LONG);
         click_point(&mut d, outer);
-        assert!(program(d.session(), profile).loops.is_empty(), "{}", d.dump());
+        assert!(
+            program(d.session(), profile).loops.is_empty(),
+            "{}",
+            d.dump()
+        );
         assert_eq!(d.session().history().len(), steps);
     }
 
@@ -824,7 +833,11 @@ mod driven {
             [FaceLoopKind::Outline, FaceLoopKind::Hole]
         );
 
-        assert!(d.dump().contains("added a hole of the face to "), "{}", d.dump());
+        assert!(
+            d.dump().contains("added a hole of the face to "),
+            "{}",
+            d.dump()
+        );
 
         // The editor previews both, as the run drew them.
         let previewed = d.shows("2 loop(s), drawn in the viewport");

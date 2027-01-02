@@ -15,9 +15,9 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, FaceLoopKind, LoopAtEdgeError, Node,
-    Operand, ParseError, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId,
-    SlotKind, Speaker, SpokenNode, SpokenVar, VarId, VarKind, VarName, say,
+    Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, FaceLoopKind,
+    LoopAtEdgeError, Node, Operand, ParseError, ProfileProgram, RecipeNodeId, Said, Sentence,
+    SlotId, SlotKind, Speaker, SpokenNode, SpokenVar, VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
 

@@ -1142,8 +1142,9 @@ impl StepsEdit {
                     let step = self.loaded_as[loop_].first().copied().flatten();
                     Some(sketch::LoopShape::OfFace(step))
                 }
-                _ => (steps.into_iter().collect::<Result<_, _>>().ok())
-                    .map(sketch::LoopShape::Steps),
+                _ => {
+                    (steps.into_iter().collect::<Result<_, _>>().ok()).map(sketch::LoopShape::Steps)
+                }
             })
             .collect::<Option<_>>()?;
         Some(DoorLoops {

@@ -1205,7 +1205,7 @@ pub(crate) fn corner_arcs(
     let own = (profile_plane(), ReadAs::Path);
     let (picture, _) = self::drawn(own, std::slice::from_ref(&steps), tol, LEG_MAP_CHORD);
     let picture = picture.ok()?;
-    let owners = picture.loops.first()?.legs()?;
+    let owners = picture.loops.first()?.as_ref()?.legs()?;
     let unit = |arg| authored_unit(&held, arg, notation);
     let written_in = Notation {
         length: (unit(StepArg::TargetX).and_then(UnitDef::as_length)).unwrap_or(notation.length),

@@ -18,12 +18,12 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    FaceLoop, FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopAtEdge,
-    LoopAtEdgeError, LoopProgram, Node, NodeErrorKind,
-    OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, ResolveError, RoleSeg,
-    RunCtx, ScrewStance, SketchAxis, StableName, StepId, SweepMotion, Took,
+    Bodies, BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, FaceLoop,
+    FaceLoopFault, FaceLoopKind, Formula, LoftMatch, LoftSection, LoopAtEdge, LoopAtEdgeError,
+    LoopProgram, Node, NodeErrorKind, OnFace, Operand, Pose2Def, ProfileDoc, ProfileEdgeRef,
+    ProfileProgram, ProfileVertexRef, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, ScrewStance, SketchAxis, StableName, StepId,
+    SweepMotion, Took,
 };
 use geom_core::{Decide, Point3, Real, Tol};
 use topo::AtRestPolicy;

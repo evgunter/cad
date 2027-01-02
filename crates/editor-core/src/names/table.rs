@@ -977,9 +977,7 @@ impl NameTable {
     /// `None` where nothing is left of it that a record says.
     pub(crate) fn all_left_of(&self, name: &StableName) -> Option<LeftOf> {
         let named = self.lookup(name).map_or(&[][..], Entry::entities).to_vec();
-        let edges: BTreeSet<EntityRef> = (self.stretches_of(name).chain(&named))
-            .copied()
-            .collect();
+        let edges: BTreeSet<EntityRef> = (self.stretches_of(name).chain(&named)).copied().collect();
         let unfollowed = self.left.get(name).is_some_and(|left| left.unfollowed);
         (unfollowed || !edges.is_empty()).then(|| LeftOf {
             named,
