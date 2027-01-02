@@ -659,13 +659,18 @@ axis and how the section stands to it:
   twisted bar.
 
 The axis is a line in the section's own coordinates, written as a
-revolve's is.
+revolve's is. It is also the sweep's second output, `doc.output(rod, 1)`,
+which a mate reads to set a nut on a rod, so a read of the body names it:
+`doc.output(rod, 0)`. A face, an edge or a vertex of the body is named the
+same way: a revolve or a screw takes `(doc.output(rod, 0), name)` wherever
+a node with one output takes `(node, name)`.
 
 ```python
 import math
 
-from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
-from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+from pncad import Doc, DocEdit, EntityKind, EvaluationError, GeomPred, MeasurePrimitive
+from pncad import NamePat, Node, Pose2Def, ScrewStance, Selector, Settle, SurfaceKind
+from pncad import SweepMotion, evaluate, mm, start
 
 doc = Doc()
 axis = Pose2Def.moved("y")
@@ -697,6 +702,13 @@ climb = (
 thread = doc.insert(Node.path(climb))
 rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Its two ends, named in its body, are as far apart as it is long.
+body = doc.output(rod, 0)
+faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+ends = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Plane)])
+long = doc.insert(Node.measure(MeasurePrimitive.distance(*((body, end) for end in ends))))
+assert abs(evaluate(doc).value(long).measure().value - 5e-3) < 1e-9
 
 # Climbing no more than the wire is tall, one turn runs into the next.
 doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
