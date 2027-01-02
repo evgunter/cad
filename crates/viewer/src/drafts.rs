@@ -426,7 +426,9 @@ impl DoorLoops {
         (self.loops.iter())
             .map(|each| match each {
                 sketch::LoopShape::Steps(steps) => steps.clone(),
-                sketch::LoopShape::OfFace(step) => panic!("a loop of the face: {step:?}"),
+                sketch::LoopShape::OfFace(step) => {
+                    unreachable!("a test of drawn loops holds a loop of the face: {step:?}")
+                }
             })
             .collect()
     }
