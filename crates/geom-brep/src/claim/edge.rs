@@ -542,7 +542,12 @@ fn foot_on<V: StoresFoot<Value = V>>(
     band: Band,
 ) -> Foot<V> {
     let (lo, hi) = edge.params;
-    let t = edge.carrier.foot_within(q, edge.params, near, band).seed();
+    let foot = edge.carrier.foot_within(q, edge.params, near, band);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a foot's seed: a place on the edge near the point, and `along` holds how far from it the point's true foot lies"
+    )]
+    let t = foot.seed();
     // A closed edge's ends are one point: the copy beside `near`.
     let t = edge.carrier.period().map_or(t, |p| p.near(t, near));
     let t = t.max(lo).min(hi);
