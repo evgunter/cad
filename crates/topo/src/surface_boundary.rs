@@ -114,7 +114,7 @@ pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<Cha
 /// stores no element, which leaves [`chart_image`] the mates alone.
 fn spline_decks<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<(Vec<Deck>, Deck)> {
     let face = body.face_of_half_edge(*cycle.first()?)?;
-    body.face_surface(face).ok()?.spline_chart()?;
+    body.face(face)?.surface().ok()?.spline_chart()?;
     let mut at = Deck::IDENTITY;
     let mut decks = Vec::with_capacity(cycle.len());
     for &he in &cycle[1..] {
