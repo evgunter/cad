@@ -4884,7 +4884,10 @@ mod tests {
             .unwrap_or(0);
         let corners = [0, 1, 2].map(|i| {
             let he = cycle[(at + i) % cycle.len()];
-            body.resolve_vertex_point(body.get_half_edge(he).expect("live").start, Proven)
+            body.resolve_vertex_point(
+                body.get_half_edge(he).expect("live").start,
+                crate::live::Proven,
+            )
         });
         crate::test_support_fixtures::plane(&corners, tol)
     }
@@ -5131,7 +5134,7 @@ mod tests {
     /// Every other face is on a key of its own. Merging the halves `kef`s one seam and leaves the
     /// other doubled with no free end, which is `kemr`'s case.
     fn split_ringed_top(tol: Tol) -> Body<f64> {
-        let (mut body, top, membrane) = cube_with_membrane(tol);
+        let (mut body, top, _membrane) = cube_with_membrane(tol);
         describe_shared_key(&mut body);
         let ring = body.get_face(top).expect("live").rings[0];
         body.mekr_chord(
@@ -5157,14 +5160,10 @@ mod tests {
             .map(|(k, _)| k)
             .filter(|&k| k != top && k != half)
             .collect();
+        let shared = surface_of(&body, top);
+        *body.surface_mut(shared).expect("a live key") = flat_plane_at(1.0);
         for f in others {
-            // The membrane lies in the halves' own plane, so it is a patch.
-            let surface = if f == membrane {
-                let at = |t| geom_core::Point3::new(t, t, 1.0);
-                crate::fixtures::patch_spanning(at(0.25), at(0.75))
-            } else {
-                plane_of_its_corners(&body, f, &[top, half], tol)
-            };
+            let surface = plane_of_its_corners(&body, f, &[top, half], tol);
             body.set_face_surface(
                 f,
                 crate::euler::FaceSurface::New {

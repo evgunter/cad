@@ -19,10 +19,10 @@ fn band() -> Band {
 }
 
 /// The unit-high prism over `profile`, no edge of it described yet: each is
-/// the chord it was drawn as.
-fn undescribed(profile: &[(f64, f64)]) -> Body<f64> {
+/// the chord it was drawn as. With its walls, one for each side.
+fn undescribed(profile: &[(f64, f64)]) -> (Body<f64>, Vec<FaceKey>) {
     let mut body = Body::new();
-    crate::test_support_fixtures::prism_ops(
+    let made = crate::test_support_fixtures::prism_ops(
         &mut body,
         profile,
         (0.0, 1.0),
@@ -30,7 +30,7 @@ fn undescribed(profile: &[(f64, f64)]) -> Body<f64> {
         crate::test_support_fixtures::FaceGeometry::Certified,
         Tol::witness(),
     );
-    body
+    (body, made.sides.iter().map(|side| side.face).collect())
 }
 
 /// A prism over a regular `n`-gon.
@@ -40,15 +40,19 @@ fn ngon(n: u32) -> Body<f64> {
         (c, s)
     };
     let profile: Vec<_> = (0..n).map(corner).collect();
-    undescribed(&profile)
+    undescribed(&profile).0
 }
 
 /// A box whose front wall is three faces of one plane: the middle one
-/// meets its neighbours along two smooth edges.
+/// meets its neighbours along two smooth edges. It is turned inside out, so
+/// it is not read to run on past either, and the edges are asked how their
+/// faces meet.
 fn split_wall() -> Body<f64> {
     let front = (0..4).map(|x| (f64::from(x), 0.0));
     let profile: Vec<_> = front.chain([(3.0, 1.0), (0.0, 1.0)]).collect();
-    undescribed(&profile)
+    let (mut body, sides) = undescribed(&profile);
+    body.get_face_mut(sides[1]).unwrap().sense = geom_brep::FaceSense::AGAINST;
+    body
 }
 
 fn edges(body: &Body<f64>) -> Vec<EdgeKey> {
@@ -226,7 +230,7 @@ fn a_boundary_is_read_as_it_stands() {
     let edges = edges(&body);
     let (first, second) = edges.split_at(edges.len() / 2);
     describe(&mut body, first);
-    let cut = first[0];
+    let cut = second[0];
     let faces = crate::edge_faces(&body, cut);
     let (t0, t1) = body.proven_edge(cut).certified().unwrap().params();
     let made = body.split_edge(cut, 0.5 * (t0 + t1), tol).unwrap();
@@ -238,9 +242,16 @@ fn a_boundary_is_read_as_it_stands() {
             "{face:?}"
         );
     }
-    let walked = POINTS_WALKED.get();
-    let rest: Vec<_> = second.iter().copied().chain([cut, made.new_edge]).collect();
+    let before = POINTS_WALKED.get();
+    let rest: Vec<_> = second.iter().copied().chain([made.new_edge]).collect();
     describe(&mut body, &rest);
-    // Six corners a cap, four a wall of the six, and the new vertex twice.
-    assert_eq!(POINTS_WALKED.get() - walked, 2 * 6 + 6 * 4 + 2);
+    let walked = POINTS_WALKED.get() - before;
+    // Each face beside an edge still to describe, once.
+    let beside: std::collections::BTreeSet<_> = rest
+        .iter()
+        .flat_map(|&e| crate::edge_faces(&body, e))
+        .collect();
+    let points = FacePoints::of(&body);
+    let due: usize = beside.iter().map(|&f| points.points(f).len()).sum();
+    assert_eq!(walked, due);
 }

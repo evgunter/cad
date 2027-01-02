@@ -5184,6 +5184,28 @@ mod spline_face {
                 *body.surface_mut(key).unwrap() = surface.fixture_at(geom_core::lift::Embed);
             }
         }
+        // The two halves state the line in the planes that were there. Beside
+        // a spline wall each is the pair's curve through its middle.
+        if [s1, s2]
+            .iter()
+            .any(|&s| body.get_surface(s).unwrap().spline_chart().is_some())
+        {
+            let halves: Vec<_> = body
+                .edges()
+                .filter(|&(e, _)| body.edge_vertices(e).is_some_and(|(a, b)| a == w || b == w))
+                .map(|(_, e)| e.curve)
+                .collect();
+            for curve in halves {
+                let held = body.get_curve_geom(curve).unwrap().certified().unwrap();
+                let through = geom_brep::EdgeDescription::Intersection {
+                    pair: geom_brep::SurfacePair::new(s1, s2),
+                    selector: geom_brep::CurveSelector::Witness(held.mid_point()),
+                };
+                let carrier = held.stored_carrier().clone();
+                let restated = held.carried(carrier, through, held.authority());
+                body.curves[curve] = crate::CurveGeom::Certified(restated);
+            }
+        }
         (body, w)
     }
 
