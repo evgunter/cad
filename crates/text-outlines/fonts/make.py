@@ -35,7 +35,7 @@ SHORT = 12
 # the letter is cut at ends beyond it.
 CAPITALS = {
     "A": ["0,-150 260,700 520,-150", "100,205 420,205"],
-    "B": ["45,45 45,655 315,655 405,565 405,455 315,365 45,365", "315,365 415,265 415,145 315,45 45,45"],
+    "B": ["45,45 45,655 315,655 405,565 405,455 315,365 45,365", "315,365 415,265 415,145 315,45 45,45 45,365"],
     "C": ["460,655 165,655 45,535 45,165 165,45 460,45"],
     "D": ["45,45 45,655 315,655 435,535 435,165 315,45 45,45 o"],
     "E": ["420,655 45,655 45,45 420,45", "45,365 360,365"],
@@ -151,21 +151,36 @@ CUT = {
     }
 
 
+def drawn(middle):
+    """What a stroke along `middle` covers."""
+    return LineString(middle).buffer(
+        WIDE / 2, cap_style="flat", join_style="mitre", mitre_limit=6
+    )
+
+
 def outlines(letter, strokes):
     """The letter's outlines in whole units, each once round, and the holes
     the other way."""
-    drawn = []
+    middles = []
     for stroke in strokes:
         points = [tuple(map(float, p.split(","))) for p in stroke.split() if p != "o"]
         if stroke.endswith("o"):
             # Closed by a second lap of its first side, so that every corner
             # is one.
             points += points[:2]
-        drawn.append(
-            LineString(points).buffer(WIDE / 2, cap_style="flat", join_style="mitre", mitre_limit=6)
-        )
+        middles.append(points)
     foot, top = CUT.get(letter, (-1000, 2000))
-    whole = unary_union(drawn).intersection(box(-1000, foot, 3000, top))
+    cut = box(-1000, foot, 3000, top)
+    whole = unary_union([drawn(middle) for middle in middles]).intersection(cut)
+    # Two flat ends at one point leave the corner between them out, which a
+    # stroke that runs on through the point draws.
+    ends = [end for middle in middles for end in (middle[:2], middle[:-3:-1])]
+    for i, (at, come) in enumerate(ends):
+        for other, go in ends[:i]:
+            if at == other:
+                corner = drawn([come, at, go]).intersection(cut)
+                left_out = corner.difference(whole).area
+                assert left_out < 1, f"{letter}: a corner at {at} is left out"
     parts = getattr(whole, "geoms", [whole])
     rings = []
     for part in parts:

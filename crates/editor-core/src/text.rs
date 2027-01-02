@@ -265,6 +265,15 @@ impl File {
     pub fn bytes(&self) -> &Arc<[u8]> {
         &self.bytes
     }
+
+    /// `bytes` under the name `hash`, whether or not they hash to it.
+    #[cfg(test)]
+    pub(crate) fn named(hash: FileHash, bytes: &[u8]) -> Self {
+        Self {
+            hash,
+            bytes: bytes.into(),
+        }
+    }
 }
 
 impl PartialEq for File {
@@ -379,8 +388,8 @@ impl<P> crate::Doc<P> {
     pub fn files(&self) -> BTreeMap<FileHash, File> {
         self.vars
             .values()
-            .filter_map(|var| var.def().font())
-            .map(|font| (font.file.hash, font.file.clone()))
+            .filter_map(|var| var.def().file())
+            .map(|file| (file.hash, file.clone()))
             .collect()
     }
 }

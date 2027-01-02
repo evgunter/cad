@@ -39,7 +39,16 @@ impl SavedVar {
     pub(super) fn file(&self) -> Option<FileHash> {
         match &self.def {
             SavedDef::Font(font) => Some(font.file),
-            _ => None,
+            SavedDef::Free(_)
+            | SavedDef::Defined(_)
+            | SavedDef::Output { .. }
+            | SavedDef::Select(_)
+            | SavedDef::Pose(_)
+            | SavedDef::Pose2(_)
+            | SavedDef::Pick(_)
+            | SavedDef::Source(_)
+            | SavedDef::Index(_)
+            | SavedDef::Text(_) => None,
         }
     }
 

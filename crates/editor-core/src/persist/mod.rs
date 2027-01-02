@@ -390,6 +390,12 @@ pub enum PersistError {
         /// The file.
         file: FileHash,
     },
+    /// The bytes given for a file are not the ones that its name is the hash
+    /// of. Nothing is saved with them, so no good file is written over.
+    FileMismatched {
+        /// The file.
+        file: FileHash,
+    },
     /// A saved file carries a file that its document does not name, which no
     /// save writes.
     FileUnnamed {
@@ -612,11 +618,22 @@ impl PersistError {
             Self::Snapshot(e) => say!(f, "invalid snapshot: ", Said(&e, by)),
             Self::FileMissing { file } => write!(
                 f,
-                "the document names the file {file}, and its bytes are not with the document"
+                "the document names the file {file}, and its bytes are not with the document. {}",
+                crate::sentence::Recourse(
+                    "take the document again, whole, from where it was saved"
+                )
+            ),
+            Self::FileMismatched { file } => write!(
+                f,
+                "the bytes of the file {file} are not the ones that it is named by. {}",
+                crate::sentence::Recourse("read the font again from its own file")
             ),
             Self::FileUnnamed { file } => write!(
                 f,
-                "the file carries the bytes of {file}, which its document does not name"
+                "the saved document carries the bytes of {file}, which it does not name. {}",
+                crate::sentence::Recourse(
+                    "take the document again, whole, from where it was saved"
+                )
             ),
             Self::ToleranceConflict { process, document } => write!(
                 f,
@@ -645,13 +662,14 @@ impl core::error::Error for PersistError {}
 /// NaN/inf in the document (D2), [`PersistError::ProfileProgram`], and
 /// [`PersistError::Snapshot`] for a document whose structural
 /// invariants are broken (an unloadable file, refused before it
-/// exists). Plus [`PersistError::Serialize`] if the JSON writer itself
-/// fails.
+/// exists). Plus [`PersistError::FileMismatched`] for a file whose bytes
+/// are not its own, and [`PersistError::Serialize`] if the JSON writer
+/// itself fails.
 pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
     check::validate_document(doc)?;
     let body = SerBody {
         snapshot: doc,
-        files: doc.files(),
+        files: whole_files(doc.files())?,
     };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
@@ -667,6 +685,14 @@ pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
     // so a workspace scan reads identity without parsing the body;
     // load verifies the two agree.
     Ok(format!("id: {}\n{json}\n", doc.id()))
+}
+
+/// `files`, each of which is the bytes that its name is the hash of.
+fn whole_files(files: BTreeMap<FileHash, File>) -> Result<BTreeMap<FileHash, File>, PersistError> {
+    match (files.iter()).find(|(name, file)| FileHash::of_bytes(file.bytes()) != **name) {
+        Some((&file, _)) => Err(PersistError::FileMismatched { file }),
+        None => Ok(files),
+    }
 }
 
 /// The body as save writes it, borrowing; [`FileBody`] is the body as

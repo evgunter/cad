@@ -157,11 +157,25 @@ impl<'de> Deserialize<'de> for MintId {
     }
 }
 
-/// **One entry of the mint log**: an id, and whether it was minted for
-/// a node or for a profile step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Minted {
+/// The kinds of id, written once: the log's entry and the list of them.
+macro_rules! minted {
+    ($($(#[$doc:meta])* $kind:ident($id:path),)*) => {
+        /// **One entry of the mint log**: an id, and what it was minted for.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum Minted {
+            $($(#[$doc])* $kind($id),)*
+        }
+
+        impl Minted {
+            /// Every kind, as what makes an entry of it.
+            pub(crate) const KINDS: &[fn(MintId) -> Self] =
+                &[$(|id| Self::$kind($id(id)),)*];
+        }
+    };
+}
+
+minted! {
     /// A node's id, minted by `InsertNode`.
     Node(RecipeNodeId),
     /// A profile step's id, minted by `InsertNode` or `SetProgram`.
@@ -1008,6 +1022,19 @@ mod tests {
 
     fn flat(ids: Vec<Vec<StepId>>) -> Vec<StepId> {
         ids.into_iter().flatten().collect()
+    }
+
+    /// **What a text's ids are, as saved files hold them for ever**: their
+    /// spelling, their tag, and what they are drawn from, which is the
+    /// variable, the string and the ids kept. A later version that draws or
+    /// spells them otherwise gives one letter two names.
+    #[test]
+    fn the_ids_of_a_text_are_pinned() {
+        let mut m = Mint::empty();
+        let var = m.declare(VarKind::Text);
+        let ab = m.write_text(var, "AB", &[None, None]);
+        m.write_text(var, "ACB", &[Some(ab[0]), None, Some(ab[1])]);
+        assert_eq!(serde_json::to_string(m.log()).unwrap(), "PINNED");
     }
 
     #[test]

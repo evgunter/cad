@@ -2432,10 +2432,11 @@ impl Doc {
         Ok(out)
     }
 
-    /// **The document's free variables**, by identity, in declaration
-    /// order — the named ones and the anonymous ones (whose identity is
-    /// all an edit can address them by). A defined variable's
-    /// definition is [`Self::definition`].
+    /// **The document's free variables that hold a number**, by identity,
+    /// in declaration order — the named ones and the anonymous ones (whose
+    /// identity is all an edit can address them by). A text and a font are
+    /// free too, and are not among them. A defined variable's definition
+    /// is [`Self::definition`].
     ///
     /// A snapshot, not a view: the map is built here and mutating it
     /// changes no document.
