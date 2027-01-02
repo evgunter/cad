@@ -367,14 +367,23 @@ impl<T: Decide> FlatFace<'_, T> {
     /// apart from zero (an enclosure wider than the face, a sliver) it is a
     /// number known only to lie in [`Self::range`].
     fn mean(&self, from: Point3<T>, dir: geom_core::Vec3<T>) -> Result<T, PrimitiveRefusal> {
-        let beyond = self.seat.vec(self.mean.offset).dot(dir);
+        // Where the planes are parallel the heights' slope is the tilt's own
+        // over the centroid's place, whatever the slope of that place. It
+        // can be unknown: a circle that stands in for an ellipse gives none
+        // for its points.
+        let along = |v: geom_core::Vec3<T>| {
+            v.x.weighed_by(dir.x) * dir.x
+                + v.y.weighed_by(dir.y) * dir.y
+                + v.z.weighed_by(dir.z) * dir.z
+        };
+        let beyond = along(self.seat.vec(self.mean.offset));
         let beyond = if beyond.is_bounded() {
             beyond
         } else {
             let (lo, hi) = self.range(dir)?;
             T::between(lo, hi)
         };
-        Ok((self.seat.point(self.mean.at) - from).dot(dir) + beyond)
+        Ok(along(self.seat.point(self.mean.at) - from) + beyond)
     }
 }
 

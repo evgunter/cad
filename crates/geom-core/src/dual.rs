@@ -1650,6 +1650,16 @@ where
             deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
         }
     }
+
+    fn weighed_by(self, weight: Self) -> Self {
+        if !crate::is_exact_zero(weight.value) {
+            return self;
+        }
+        Self {
+            value: self.value,
+            deriv: self.deriv.map(|_| T::zero()),
+        }
+    }
 }
 
 /// **A dual's value part is not asked** by the read door
