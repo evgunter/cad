@@ -834,7 +834,12 @@ fn a_cubic_prism_with_a_hair_of_a_knot_span_finishes() {
 /// is square to it and to the ridge.
 fn bar(start: Vec3<f64>, e: Vec3<f64>, section: [(f64, f64); 3], length: f64) -> Body<f64> {
     use crate::test_support_fixtures as fixtures;
-    let level = Vec3::new(0.0, 0.0, 1.0).cross(e).normalize();
+    let level = Vec3::new(0.0, 0.0, 1.0).cross(e);
+    let level = if level.norm() < 1e-9 {
+        Vec3::new(1.0, 0.0, 0.0)
+    } else {
+        level.normalize()
+    };
     let up = e.cross(level);
     let mut body = Body::<f64>::new();
     fixtures::prism_ops(
@@ -1098,14 +1103,13 @@ fn with_a_record_of_its_ridge(
     beside_with_a_record_of_its_ridge(brick, ridge)
 }
 
-/// `body` beside a bar whose ridge goes `long` from `start`, `along`, with a
-/// record that the ridge lies in `body`'s one top, finished.
-fn beside_with_a_record_of_its_ridge(
+/// `body` beside a bar whose ridge goes `long` from `start`, `along`, and the
+/// pair of that ridge and `body`'s one top.
+fn beside_a_ridge(
     mut body: Body<f64>,
     (start, along, long): (Vec3<f64>, Vec3<f64>, f64),
-) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
+) -> (Body<f64>, crate::Contact) {
     use crate::boolean::Cell;
-    let tol = Tol::witness();
     let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], long);
     let top = crate::test_support_fixtures::face_facing(&body, 1.0);
     crate::graft_disjoint_all_keyed(&mut body, &bar).unwrap();
@@ -1119,6 +1123,17 @@ fn beside_with_a_record_of_its_ridge(
         at(a, start) && at(b, stop) || at(b, start) && at(a, stop)
     });
     let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
+    (body, pair)
+}
+
+/// `body` beside a bar with a record that the bar's ridge lies in `body`'s one
+/// top ([`beside_a_ridge`]), finished.
+fn beside_with_a_record_of_its_ridge(
+    body: Body<f64>,
+    ridge: (Vec3<f64>, Vec3<f64>, f64),
+) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
+    let tol = Tol::witness();
+    let (body, pair) = beside_a_ridge(body, ridge);
     let record = crate::Cited::new(pair, crate::Cites::decided(0));
     let records: crate::ContactRecords = [record].into_iter().collect();
     crate::finish(crate::Built::of(body).recording(records), tol)
@@ -1815,4 +1830,56 @@ fn refused_by_the_ridges_record(orders: &[[usize; 3]]) -> Vec<[usize; 3]> {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     stale
+}
+
+/// **An edge that leaves a face's plane lies in no part of the face, whatever
+/// its slope**: a ridge starts at a corner of a brick's top, on its side, or
+/// inside it, and goes on at every bearing, up and down; and one passes that
+/// point from `0.2` m the other side of the plane. Within a few zero bands of
+/// the point it is in band of the plane and of the face's boundary, and the
+/// record is read all the same.
+///
+/// The carry asks it of an edge that runs past the corner of a face that a
+/// merge made (`crates/sweep/tests/a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs`).
+/// Red, `CensusEscalated` on the boundary's vertex, where whether the edge goes
+/// into the face is asked before whether any of it lies there.
+#[test]
+fn an_edge_that_leaves_a_faces_plane_lies_in_none_of_the_face() {
+    use crate::boolean::Cell;
+    let read = |start: Vec3<f64>, slope: f64, bearing: f64, back: f64| {
+        let (sin, cos) = slope.to_radians().sin_cos();
+        let (y, x) = bearing.to_radians().sin_cos();
+        let along = Vec3::new(x * cos, y * cos, sin);
+        let unit = (0.0, 1.0);
+        let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+        let (body, pair) = beside_a_ridge(brick, (start - along * back, along, 0.4));
+        let [Cell::Edge(edge), Cell::Face(face)] = pair.cells() else {
+            panic!("an edge and a face, got {pair:?}")
+        };
+        crate::census::RecordConfirm::of(&body, band(), None)
+            .edge_face_meets((edge, face), &crate::census::TouchingFaces::new())
+    };
+    let mut wrong = Vec::new();
+    for (name, start) in [
+        ("corner", Vec3::new(1.0, 1.0, 1.0)),
+        ("side", Vec3::new(1.0, 0.5, 1.0)),
+        ("inside", Vec3::new(0.5, 0.5, 1.0)),
+    ] {
+        for slope in [90.0_f64, 60.0, 32.0, 15.0, 5.0, 1.0] {
+            for slope in [slope, -slope] {
+                for bearing in [0.0, 45.0, 100.0, 180.0, 225.0, 270.0, 300.0] {
+                    for back in [0.0, 0.2] {
+                        let got = read(start, slope, bearing, back);
+                        if got != Ok(false) {
+                            wrong.push(format!(
+                                "{name}, {slope}° at {bearing}°, {back} m back: {got:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(read(start, 0.0, 225.0, 0.0), Ok(true), "{name}, level");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

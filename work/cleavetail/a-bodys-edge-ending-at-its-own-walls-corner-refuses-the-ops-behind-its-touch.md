@@ -2,10 +2,12 @@
 id: a-bodys-edge-ending-at-its-own-walls-corner-refuses-the-ops-behind-its-touch
 kind: issue
 title: A body's edge that ends at a corner of its own wall refuses some ops at the carry, in one operand order
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
+branch: cleavetail/edge-at-own-wall-corner
 ---
 
 Found while closing
@@ -38,3 +40,38 @@ the slab, are `work/parting/the-boolean-parting-refuses-its-rarer-configurations
 the other order and in the cut and the meet
 (`work/tang/a-slab-on-a-bores-rulings-from-inside-refuses-at-the-join-in-every-op.md`
 has the same error on a bore; whether it is one fault is not known).
+
+## Closed, 2027-01-02
+
+**What went unread.** The record is of two *edges*: the post's edge crosses the
+rim of the slab's wall, which has no vertex there. The tool's top and the slab's
+become one face, which takes in the stretch of rim between them, so one image of
+the rim is that face, and the carry asks whether the post's edge lies in it. The
+edge is whole, `z` 1 to 1.4, and runs upright past the face's corner. The answer
+is no.
+
+`run_in_plane_face` (`crates/topo/src/census.rs`) asked first whether the edge
+*goes into the face's material* (`dives_in`), by the middle of the edge's first few
+zero bands off the plane. That point is 5.5 ε from the corner, in band of it, so the pair was
+refused. The question can only take back a run found in the face, and here there
+is none.
+
+**Why the order decided it** (the images printed, both orders). With the body
+first, the stretch of rim is merged into the face, and the lineage names the face
+as its image. With a straddling tool first, that stretch is dropped and has no
+image, so no pair with the face is read. Where the tool is flush with the wall, both
+orders name the face, and both refused.
+
+**Main fixed it first, at the same place.** `topo: an edge rests in a planar face only
+from cut to cut, on the plane at both` (`79672fa0e75`) and `topo: an edge that rests
+on one part of a face and dives into another rests on none of it` (`ae2fe5fbd6e`)
+have `rests_in_planar_face` find a run first and ask about the dive after. This row
+traced the fault apart from them and came to the same change, which is dropped for
+theirs. Theirs also answers the edges that this row's version left in band, those
+that rise at a slope over the face.
+
+Two rows pin this row's own scenes, which main's rows do not draw: in both orders, a
+tool flush with the slab that a post stands against
+(`crates/sweep/tests/a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs`), and the
+reading at every slope and bearing (`planar_lane_rows.rs`). Both are red where the dive
+is asked first, and so are three of main's.
