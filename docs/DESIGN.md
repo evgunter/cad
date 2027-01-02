@@ -1395,30 +1395,61 @@ an assembly is read at its own (today the
 `uncertainty_measure_with_unit` of the part's representation context),
 and a call can set one for every part. No question between two parts
 reads it: their contacts are decided at ε, which the whole body shares. **ε governs
-what gets built.** Healing may move geometry by up to O(ε_in) to make
+what gets built.** Healing may move a surface by up to O(ε_in) to make
 the chosen interpretation true. That is a reported model change, never a
 loosened certification. Data ambiguous at ε_in's scale fails typed
 rather than guessing.
+
+**A file states its topology exactly and its numbers to ε_in.** Which
+faces meet at an edge or a vertex is not rounded; where each face lies
+is. So the body built has the file's topology, each of its faces lies on
+the surface printed for it to O(ε_in), and its edges and vertices are
+where those surfaces meet. A printed curve or point between surfaces
+says which piece of their intersection is meant, and not where the
+intersection lies.
 
 1. **Surface recognition**: an imported NURBS within ε_in of an analytic
    surface is promoted to it. Every placement is built by ISO 10303-42's
    own axis construction from the file's ratio vectors.
 2. **Edge adoption**: an edge recovers the description a native edge
    would hold ([edges]), having verified that the file's curve lies
-   within ε_in of it. Every cache (carrier, vertex point, parameter) is
-   then built from the description by the kernel's own constructions and
-   certified at ε; no value the file printed becomes a cache.
-3. **Healing**: a relation between surfaces that reads Zero at the
-   file's band (tangent, coaxial, axis-normal, two records of one locus)
-   is made exact by one construction from a closed catalogue, solving
-   each connected class of such relations jointly. Each move is
-   reported.
-   - Where nothing in the geometry prefers one record, the file's order
-     does: a symmetric construction keeps the earlier record, and of
-     several records of one locus the earliest that holds the class of
-     faces moving onto it stays (`[topo.one-record.kept]`). A net side
-     whose control points read one point is made exactly the first of
-     them.
+   within ε_in of each surface that the file puts it on, and picks out
+   one piece of what that description gives. A vertex is read the same
+   way: its point lies within ε_in of each surface around it, and picks
+   out one corner of theirs. Every cache (carrier, vertex point,
+   parameter) is then built from the description by the kernel's own
+   constructions and certified at ε; no value the file printed becomes a
+   cache.
+   - How far the built edge or vertex stands from its print is reported
+     and decides nothing, since it grows without limit as the surfaces
+     near tangency. *Not yet:* a vertex is held to ε_in of the corner
+     built, and some edges to ten times that
+     (`work/importgate/a-vertex-near-every-surface-refuses-past-the-files-band-from-their-corner.md`).
+   - Surfaces that the file's band does not tell apart over the faces
+     that meet there do not say where they meet, and a print may answer
+     to two pieces or two corners. Both are the file's ambiguity, and
+     refuse.
+   - Where the surfaces leave a vertex free along a curve, its print is
+     all that places it.
+3. **Healing**: a relation between surfaces that the topology states
+   (those around a vertex share its point), or that reads Zero at the
+   file's band (tangent, coaxial, axis-normal, two records of one
+   locus), is made exact. The surfaces of each connected class of such
+   relations move together and least: by the smallest movement of their
+   faces that makes every relation of the class true and keeps each that
+   already held at ε. So the file's order decides neither whether a
+   class heals nor where it goes. Each move is reported.
+   - *Today's means:* one construction for each relation, from a closed
+     catalogue, which moves the later record. *Not yet:* the joint
+     solve, for the planes around a vertex first
+     (`work/importgate/a-corner-of-four-faces-printed-coarser-than-eps-has-no-point.md`),
+     then for the catalogue's relations
+     (`work/importgate/a-snap-class-whose-solve-moves-a-surface-twice-refuses.md`).
+   - Which of several records of one locus is kept is no movement, and
+     nothing in the geometry prefers one. So the file's order does: the
+     earliest that holds the class of faces moving onto it stays
+     (`[topo.one-record.kept]`). A net side whose control points read
+     one point is made exactly the first of them.
    - Two records that read *undecided* as one locus, over faces that
      share no edge, stay two records: nothing import builds stands on
      that reading.
