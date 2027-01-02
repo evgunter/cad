@@ -77,7 +77,7 @@ fn main() {
                 let started = std::time::Instant::now();
                 // The question takes tier 3's facts: a body tier 3's
                 // local battery refuses is not asked.
-                let geometric = match pncad::topo::geometric(&sb.body, tol) {
+                let geometric = match pncad::topo::geometric(sb.body(), tol) {
                     Ok(geometric) => geometric,
                     Err(findings) => {
                         println!(
@@ -87,7 +87,7 @@ fn main() {
                         continue;
                     }
                 };
-                let faces = sb.body.faces().map(|(k, _)| k).collect();
+                let faces = sb.body().faces().map(|(k, _)| k).collect();
                 let report = embedded(&geometric, faces, band, BUDGETS);
                 let verdict = match &report.verdict {
                     Embedding::Embedded => {

@@ -29,7 +29,7 @@ use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::{AtRestBody, BooleanBody, BooleanResult, Curve3};
 
 use crate::bool_bodies::slab;
-use crate::booleans::finished;
+use crate::booleans::{finished, volume};
 
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
@@ -127,10 +127,7 @@ fn assert_seam_chords_shared(body: &AtRestBody<f64>, delta: f64, tol: Tol) -> us
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let bb = build::<f64>(tol);
     let expect = 16.0 + core::f64::consts::PI * 0.25 * 0.6;
-    let vol = pncad::topo::mass_properties(&bb.body, tol, crate::printed())
-        .unwrap()
-        .enclosure
-        .volume;
+    let vol = volume(&bb.body);
     assert!(
         (vol - expect).abs() < 1e-6,
         "vol(plate∪boss) = {vol}, closed form {expect}"
@@ -167,12 +164,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: -55.0,
             up: 'z',
         },
-        // Routed by `crate::declares_no_contacts`; this transverse
-        // union declares none and passes plain tier 3 in full.
-        bodies: vec![if crate::declares_no_contacts(bb.contacts()) {
-            SceneBody::plain("bossplate", [0.85, 0.55, 0.25], bb.body.into_body())
-        } else {
-            SceneBody::finished("bossplate", [0.85, 0.55, 0.25], bb.body)
-        }],
+        bodies: vec![SceneBody::finished(
+            "bossplate",
+            [0.85, 0.55, 0.25],
+            bb.body,
+        )],
     }]
 }
