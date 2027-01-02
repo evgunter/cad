@@ -75,6 +75,8 @@ mod a_folded_printed_edge_reads_back;
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_grooved_block_read_back_shells.rs"]
 mod a_grooved_block_read_back_shells;
+#[path = "a_hyperbola_is_read_between_its_edges_ends.rs"]
+mod a_hyperbola_is_read_between_its_edges_ends;
 #[path = "a_joint_a_hair_off_tangent_round_trips.rs"]
 mod a_joint_a_hair_off_tangent_round_trips;
 #[path = "a_leaning_round_body_crosses_the_wire.rs"]
@@ -85,6 +87,8 @@ mod a_line_beside_a_straight_spline_joins;
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
 mod a_lofts_cap_rim_is_its_walls_row;
+#[path = "a_marched_edge_reads_back.rs"]
+mod a_marched_edge_reads_back;
 #[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
 mod a_moved_spline_edge_that_crosses_itself_refuses;
 #[path = "a_pipe_is_cut_across_its_joint.rs"]
@@ -125,6 +129,8 @@ mod a_screw_round_trips;
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
 mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
+#[path = "a_short_piece_of_a_bowed_wall_stays_a_spline.rs"]
+mod a_short_piece_of_a_bowed_wall_stays_a_spline;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
 #[path = "a_smooth_joint_read_back_shells.rs"]
