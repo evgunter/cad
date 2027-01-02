@@ -293,3 +293,5 @@ PR 11910: the fixes read (n9) 2027-01-02T07:10Z: APPROVE-WITH-FIXES 1/4/6, 70a6a
 PR 12425: the fixes read (b5) 2027-01-02T07:48Z: APPROVE-WITH-FIXES 0/4/10, 1fd64e80f8.
 
 PR 11943: fix pass at 8f46a32e47; one reviewer (g7, opus) reads the mends alone, from 2027-01-02T08:03Z.
+
+PR 11952: the rework read (d8) 2027-01-02T08:28Z: NOT-MERGEABLE-AS-IS 1/5/5, 3767d8345b (a cost on long splines).
