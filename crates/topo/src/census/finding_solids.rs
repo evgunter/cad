@@ -107,6 +107,9 @@ pub fn census_finding_solids<T: Real>(
         | E::PlanarBoundaryEscalated { .. }
         | E::SliverDihedral { .. }
         | E::TransverseNotIntrinsic { .. }
+        | E::EdgeTurnFolds { .. }
+        | E::TurnFolds { .. }
+        | E::TurnUndecidedAtRest { .. }
         | E::MixedDihedral { .. }
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }
@@ -158,6 +161,7 @@ pub fn census_finding_solids<T: Real>(
         | E::LoopCrossesItself { .. }
         | E::LoopSelfMeetingUndecided { .. }
         | E::TiedVertexUnread { .. }
+        | E::EdgeIntoCornerUnparted { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }

@@ -16,10 +16,11 @@
 //! the face's, 100. On the pit every pose but the four in the band at
 //! that reach refuses as a knife edge.
 //!
+//! The convex cone is nowhere past any of these planes by more than `ε`, so
+//! it is whole on its one side at every pose, and no graze of it is read.
+//!
 //! The table is what the split returns for each pose at ε = 1e-9 and
-//! 1e-12, by the refusal's arm. It pins the door's outcomes, not their
-//! merit: the convex cone's refusals off `c = 0` are of bodies with an
-//! answer.
+//! 1e-12, by the refusal's arm.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -112,16 +113,8 @@ fn arm(got: &Result<topo::splitting::SplitResult<f64>, topo::splitting::SplitErr
 fn tabled(body: &str, how: &str, c: f64, s: f64) -> &'static str {
     let in_band = c.abs() == 0.05;
     match (body, how) {
-        ("cone", _) if c == 0.0 => {
-            if s > 0.0 {
-                "whole below"
-            } else {
-                "whole above"
-            }
-        }
-        ("cone", "along") => "Reduce(SliverSector",
-        ("cone", _) if in_band => "Reduce(SliverSector",
-        ("cone", _) => "Join(UnpairedCrossings",
+        ("cone", _) if s > 0.0 => "whole below",
+        ("cone", _) => "whole above",
         ("pit", "about") if in_band => "Reduce(SliverSector",
         _ => "Reduce(KnifeEdge(KnifeEdge",
     }
@@ -171,7 +164,7 @@ fn reads_its_table(
 }
 
 #[test]
-fn a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling() {
+fn a_plane_grazing_a_convex_cones_short_ruling_leaves_it_whole() {
     reads_its_table(
         "cone",
         oblique_cone(),

@@ -771,6 +771,20 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 /// rounding of the band.
 #[test]
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish() {
+    // Pinned red since BOXFINISH's PR 11827: at 1e-6 the slab extrudes and its
+    // finish finds no refusal on its walls
+    // (`work/boxfinish/a-slab-turned-at-the-bands-edge-finds-no-refusal-at-its-finish-since-pr-11827.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "a slab extruded turned at the bands edge refuses at its finish",
+        &["[]"],
+        a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish_row,
+    );
+}
+
+/// The row [`a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish`] runs, under its pin.
+fn a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish_row() {
     let slab = SLABS[0];
     let faces = Slab::of(slab);
     let built = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::ExtrudedTurned);

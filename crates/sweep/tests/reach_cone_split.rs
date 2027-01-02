@@ -31,20 +31,20 @@ use topo::splitting::{SplitError, SplitFinishError, SplitPart, SplitPlane, Split
 use topo::{Body, JoinError, ValidationError, validate, validate_closed, validate_geometric};
 
 /// The cone's half-angle: the radius changes by 1/2 per unit height.
-fn alpha() -> f64 {
+pub(crate) fn alpha() -> f64 {
     0.5f64.atan()
 }
 
 /// One frustum of height 1 between radii 1 and 1/2 about `+y`.
-struct Frustum {
-    body: Body<f64>,
+pub(crate) struct Frustum {
+    pub(crate) body: Body<f64>,
     /// The radius at height `y`.
-    r: fn(f64) -> f64,
+    pub(crate) r: fn(f64) -> f64,
     /// The cone's apex height.
     apex_y: f64,
 }
 
-fn revolved(pts: &[(f64, f64)]) -> Body<f64> {
+pub(crate) fn revolved(pts: &[(f64, f64)]) -> Body<f64> {
     let lp = ProfileLoop::polygon(pts.iter().map(|&(x, y)| Point2::new(x, y)));
     revolve(
         &validated(vec![lp]),
@@ -58,7 +58,7 @@ fn revolved(pts: &[(f64, f64)]) -> Body<f64> {
 }
 
 /// Narrowing upward: apex at `y = 2`, the face on the mirror nappe.
-fn narrowing() -> Frustum {
+pub(crate) fn narrowing() -> Frustum {
     Frustum {
         body: revolved(&[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.0, 1.0)]),
         r: |y| 1.0 - y / 2.0,
@@ -67,7 +67,7 @@ fn narrowing() -> Frustum {
 }
 
 /// Widening upward: apex at `y = −1`, the face on the `v > 0` nappe.
-fn widening() -> Frustum {
+pub(crate) fn widening() -> Frustum {
     Frustum {
         body: revolved(&[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0), (0.0, 1.0)]),
         r: |y| 0.5 + y / 2.0,
@@ -76,10 +76,10 @@ fn widening() -> Frustum {
 }
 
 /// `π·h/3·(R² + R·r + r²)` at `h = 1`, `R = 1`, `r = 1/2`.
-const FRUSTUM_VOLUME: f64 = 7.0 * PI / 12.0;
+pub(crate) const FRUSTUM_VOLUME: f64 = 7.0 * PI / 12.0;
 
 /// A cut normal minted the way a caller holding a direction mints one.
-fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
+pub(crate) fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
     UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a cut normal has a length")
 }
@@ -111,7 +111,7 @@ fn slice_oracle(r_of: fn(f64) -> f64, phi: f64, qy: f64) -> f64 {
 
 /// The volume of the solid of revolution `r(y)`, `y ∈ [0, 1]`, past the
 /// line `x = d(y)` of each slice.
-fn past_line(r_of: fn(f64) -> f64, d_of: impl Fn(f64) -> f64) -> f64 {
+pub(crate) fn past_line(r_of: fn(f64) -> f64, d_of: impl Fn(f64) -> f64) -> f64 {
     let n = 200_000;
     let h = 1.0 / f64::from(n);
     let segment = |y: f64| {
@@ -150,7 +150,7 @@ fn apex_side_closed_form(f: &Frustum, phi: f64, qy: f64) -> f64 {
 }
 
 /// Both halves exist and are valid at every tier.
-fn halves(result: &SplitResult<f64>, what: &str) -> (Body<f64>, Body<f64>) {
+pub(crate) fn halves(result: &SplitResult<f64>, what: &str) -> (Body<f64>, Body<f64>) {
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&result.above, &result.below) else {
         panic!("{what}: both sides carry material");
     };
@@ -296,7 +296,11 @@ fn cuts_through_a_cap_and_the_apex_region() {
 /// here has (a frustum's is `9.2`, and a half's is under its whole's). Such
 /// a half's faces are bounded by a spline, so its volume is an enclosure
 /// and not a closed form.
-fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), wants: (f64, f64)) {
+pub(crate) fn spline_halves_hold(
+    what: &str,
+    (above, below): (&Body<f64>, &Body<f64>),
+    wants: (f64, f64),
+) {
     for (side, half, want) in [("above", above, wants.0), ("below", below, wants.1)] {
         spline_half_holds(&format!("{what}, {side}"), half, want);
     }
@@ -365,7 +369,7 @@ fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
 }
 
 /// A turn about an axis askew to all three and a step off the origin.
-fn askew() -> geom_core::Affine3<f64> {
+pub(crate) fn askew() -> geom_core::Affine3<f64> {
     geom_core::Affine3::translation(Vec3::new(3.1, -1.7, 2.3))
         * geom_core::Affine3::rotation_about_axis(
             Point3::origin(),

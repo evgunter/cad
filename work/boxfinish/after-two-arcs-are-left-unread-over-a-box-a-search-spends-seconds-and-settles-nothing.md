@@ -19,7 +19,7 @@ that and still answer nothing, and the check refuses as it would have at once.
 `0.25 ± 0.24` m and its extrude, driven with one leaf allowed. The leaf refuses after 8.5 s and 109,422 numeric decisions;
 with the box at `± 0.235`, which certifies, it takes 0.6 s. Stopped in a debugger, the stack inside the finish was each time
 
-    loop_self_meetings → meet_unlogged_past → stands_open → apart_past_ends → past_ends → bisect
+    loop_self_meetings → meet_or_apart_unlogged → stands_open → apart_past_ends → past_ends → bisect
       → clear_of / point_clear → bisect → read_in_turn → the symbolic read
 
 What the walk refused there was which way the hole's two arcs run, over a quotient of the radius by itself, and that is

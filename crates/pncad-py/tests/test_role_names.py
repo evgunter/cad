@@ -20,9 +20,8 @@ EVERY DOOR TAKES A PIECE. A profile's segments are named by the
 pieces that draw them — the step that authored the segment, by the id
 the document minted for it, and its role in that step — and a piece is
 spelled from the handle the step's verb returned:
-`doc.piece(profile, loop, h.leg)`, with `loop` the loop the author
-states (0 the outer one, then the holes in the order the profile
-describes them). A rim or meridian vertex is spelled by the piece that
+`doc.piece(profile, loop, h.leg)`, with `loop` the loop's place
+in the list the author wrote. A rim or meridian vertex is spelled by the piece that
 starts at it. No loop is privileged, which is why the third scene
 below has a hole and names its bands the same way the first scene
 names the outer ones.
@@ -43,6 +42,8 @@ import sys
 import unittest
 
 from pncad import (
+    Opening,
+    OpeningMode,
     Doc,
     EntityKind,
     Formula,
@@ -286,7 +287,7 @@ class TestTheDoorAnswersTheKernelsOwnText(unittest.TestCase):
         scene, node = ring(doc)
         # The top annulus opened: the other three bands survive the
         # hollowing, each under its own name.
-        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), Opening([band(node, scene.piece(0, 2))], OpeningMode.Flat)))
         ev = evaluate(doc)
         kept = {band(node, scene.piece(0, seg)) for seg in (0, 1, 3)}
         self.assertEqual(set(ev.all_faces(hollow)) & set(ev.all_faces(node)), kept)
@@ -331,7 +332,7 @@ class TestASelectionAuthoredBeforeAnyEvaluation(unittest.TestCase):
         scene, node = ring(doc)
         # Authored against the recipe alone — nothing is evaluated
         # until the assertion below.
-        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), Opening([band(node, scene.piece(0, 2))], OpeningMode.Flat)))
         ev = evaluate(doc)
         body = ev.value(hollow).body()
         body.validate()

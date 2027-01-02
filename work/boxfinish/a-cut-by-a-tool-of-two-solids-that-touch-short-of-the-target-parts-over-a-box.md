@@ -38,8 +38,23 @@ something through one side, 7 tools, 2 orders, 7 targets each: **main builds 90 
 Main has the same limit once the target's box reaches the overlap
 (`a-cut-by-joined-solids-refuses-on-a-face-of-theirs-that-it-could-read-before`).
 
-Drawn tools of 3 to 5 solids, as the PR's review counted them: with rods and balls on whole and half numbers 185 of 4,639 cuts
-were lost, nearly all because the union itself refuses. One cut took 13.9 s where main takes no time.
+What the PR's review measured beside that, at `f64`, against main a0439cad325 (tools of 3 to 5 solids, 4 targets each):
+
+| Drawn from | Cuts that main builds | Lost | Tools that lose one |
+|---|---|---|---|
+| bricks and wedges, whole and half numbers | 5,926 | 11 | 3 of 1,500 |
+| the same, general position | 4,800 | 0 | 0 of 1,200 |
+| with rods and balls, whole and half numbers | 4,639 | 185 | 58 of 1,200 |
+| with rods and balls, general position | 4,796 | 11 | 5 of 1,200 |
+
+- All but five say `ToolFuseRefused`: the union itself refuses. Most often `CurvedPierceUnsupported` (91 cuts) or
+  `ClassificationInvariant` (21) stands under it. Not compared: how many of these main refuses with the target near.
+- Two solids of which no reading says how they stand refuse the cut too, where a third joins them out of the target's reach
+  (2 tools).
+- The wrong name reaches plainer tools than the prism above, 2 of 51 names each: two bars of one section over [0, 3] and
+  [2, 5], three such bars in a row, and two flush wedge-like prisms.
+- A ball and three rods, 3 clear of the target, took 13.9 s, where main takes no time, and 15.3 s with the target near.
+- 11,356 cuts of 25 other kinds came out alike, and no body was wrong in about 32,000.
 
 ## What cures the names
 

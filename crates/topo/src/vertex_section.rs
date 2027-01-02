@@ -46,6 +46,7 @@ use geom_core::{
 };
 
 use crate::PlaneSide;
+use crate::SplitReduceError;
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::corner_pass::{CornerStand, sides_passed};
@@ -56,8 +57,7 @@ use crate::link::forms::{OffPlane, off_plane};
 use crate::live::Proven;
 use crate::plane_side::{EdgeSide, EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::SplitReduceError;
-use crate::star::{Bound, Orbit, StarFace, StarFault};
+use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
@@ -435,9 +435,9 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         geom::Surface::Cylinder { .. }
         | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Torus { .. } => true,
         geom::Surface::Plane { .. }
-        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => false,

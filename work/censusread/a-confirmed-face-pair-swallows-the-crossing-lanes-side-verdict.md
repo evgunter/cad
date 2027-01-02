@@ -2,8 +2,9 @@
 id: a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict
 kind: issue
 title: A confirmed face pair answers for a side verdict the census reads under Declared::confine, not only for the touch's record
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-25
 priority: P2
 cost: M
 refs: [tier-3-prime-reads-no-side-between-coincident-curved-edges]
@@ -78,3 +79,19 @@ only.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-12-25: built (CENSUSREAD, `censusread/record-sides`)
+
+`Declared::confine` hands back the lane's reading and no findings, and
+`Declared::answer` sorts what the lane found by kind. A record the pair
+answers for becomes a site in `Declared::vouched`, which the touch analysis
+reads; whatever else the lane decided stands. So a lane cannot drop a side
+verdict by running under the pair. The vertex, edge–face and both
+edge–edge lanes go through it. The vertex–face and edge–face skips that
+asked the pair before running the lane now also ask that a seat parts the
+two (`Declared::parted_by_a_seat`): every face beside the pair's two, at
+the touch, is behind them.
+
+The I-profile through a slab, seated by four confirmed pairs, passed the
+census and is refused:
+`sweep a_recorded_point_touch_is_read_for_sides::a_confirmed_seat_does_not_answer_for_the_web_through_it`.

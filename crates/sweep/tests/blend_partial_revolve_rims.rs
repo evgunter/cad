@@ -24,19 +24,19 @@ use sweep::test_support::{RevolvedBody, assert_naming_totality, at_rest, keyed};
 use topo::{Body, EdgeKey, validate_geometric};
 
 /// The scalars a row runs at.
-trait Scalar: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy {}
+pub(crate) trait Scalar: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy {}
 impl<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy> Scalar for T {}
 
 /// A meridian outline's `(radius, height, bulge)` vertices.
-type Meridian = &'static [(f64, f64, f64)];
+type Meridian<'a> = &'a [(f64, f64, f64)];
 
 #[derive(Clone, Copy, Debug)]
-enum Verb {
+pub(crate) enum Verb {
     Fillet,
     Chamfer,
 }
 
-fn revolved<T: Scalar>(m: Meridian, rev: Revolution<T>) -> RevolvedBody<T> {
+fn revolved<T: Scalar>(m: Meridian<'_>, rev: Revolution<T>) -> RevolvedBody<T> {
     keyed::revolved_about_y_at(
         m.iter()
             .map(|&(x, y, q)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(q)))
@@ -96,10 +96,10 @@ fn carved<T: Scalar>(
 /// The rims through `corners` of the meridian `m`, blended on the full
 /// revolve and on the partial one through each angle of `sweeps`: the
 /// partial holds its share of the full.
-fn row<T: Scalar>(
+pub(crate) fn row<T: Scalar>(
     what: &str,
     verb: Verb,
-    m: Meridian,
+    m: Meridian<'_>,
     corners: &[usize],
     size: f64,
     sweeps: &[f64],
@@ -136,7 +136,7 @@ const SWEEPS: [f64; 3] = [1.0, -4.0, 6.0];
 /// A neck (cylinder) opening into a flare (cone) below it, closed by
 /// planes: `NECK` is concave, `LIP` convex between cone and plane, `TOP`
 /// convex between cylinder and plane, `BORE` the bore's mouth.
-const FLARED: Meridian = &[
+const FLARED: Meridian<'static> = &[
     (0.2, 0.0, 0.0),
     (1.5, 0.0, 0.0),
     (1.0, 0.6, 0.0),
@@ -151,7 +151,7 @@ const BORE: usize = 4;
 /// A barrel tapering to a plane top: `SHOULDER` is convex between
 /// cylinder and cone. It reaches its axis, so its cut faces share an
 /// edge there.
-const BULLET: Meridian = &[
+const BULLET: Meridian<'static> = &[
     (0.0, 0.0, 0.0),
     (1.0, 0.0, 0.0),
     (1.0, 0.6, 0.0),
@@ -161,7 +161,7 @@ const BULLET: Meridian = &[
 const SHOULDER: usize = 2;
 
 /// A boss on a plate: `ROOT` is concave between plane and cylinder.
-const BOSS: Meridian = &[
+const BOSS: Meridian<'static> = &[
     (0.2, 0.0, 0.0),
     (2.0, 0.0, 0.0),
     (2.0, 0.5, 0.0),
@@ -172,7 +172,7 @@ const BOSS: Meridian = &[
 const ROOT: usize = 3;
 
 /// Two cones meeting at a waist (concave) and at a belt (convex).
-const CONES: Meridian = &[
+const CONES: Meridian<'static> = &[
     (0.2, 0.0, 0.0),
     (1.4, 0.0, 0.0),
     (0.9, 0.7, 0.0),
@@ -184,7 +184,7 @@ const WAIST: usize = 2;
 const BELT: usize = 3;
 
 /// A quarter ball on its equator plane.
-const DOME: Meridian = &[
+const DOME: Meridian<'static> = &[
     (0.2, 0.0, 0.0),
     (1.0, 0.0, 0.35639395869260065),
     (0.2, 0.9797958971132712, 0.0),
@@ -192,7 +192,7 @@ const DOME: Meridian = &[
 const EQUATOR: usize = 1;
 
 /// A drum under a dome: `BROW` is convex between cylinder and sphere.
-const DRUM: Meridian = &[
+const DRUM: Meridian<'static> = &[
     (0.2, 0.0, 0.0),
     (0.8, 0.0, 0.0),
     (0.8, 0.6, 0.183503419072274),
@@ -201,7 +201,7 @@ const DRUM: Meridian = &[
 const BROW: usize = 2;
 
 /// A ball with a stem: `COLLAR` is concave between sphere and cylinder.
-const STEMMED: Meridian = &[
+const STEMMED: Meridian<'static> = &[
     (0.2, -0.9797958971132712, 0.7324581443993798),
     (0.4, 0.916515138991168, 0.0),
     (0.4, 2.0, 0.0),
@@ -210,7 +210,7 @@ const STEMMED: Meridian = &[
 const COLLAR: usize = 1;
 
 /// A ball under a cone: `THROAT` is concave between them.
-const FUNNELED: Meridian = &[
+const FUNNELED: Meridian<'static> = &[
     (0.2, -0.9797958971132712, 0.6468865743941347),
     (0.6, 0.8, 0.0),
     (0.4, 2.0, 0.0),
@@ -219,7 +219,7 @@ const FUNNELED: Meridian = &[
 const THROAT: usize = 1;
 
 /// Two balls: `NAPE` is concave between them.
-const SNOWMAN: Meridian = &[
+const SNOWMAN: Meridian<'static> = &[
     (0.2, -0.9797958971132712, 0.550510257216822),
     (0.8, 0.6, 0.550510257216822),
     (0.2, 2.179795897113271, 0.0),
@@ -435,7 +435,7 @@ fn cuboid(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
 #[test]
 fn a_pie_pockets_floor_arc_blends_into_its_walls() {
     let sweep = 2.0;
-    let pie: Meridian = &[
+    let pie: Meridian<'static> = &[
         (0.0, 0.5, 0.0),
         (1.0, 0.5, 0.0),
         (1.0, 1.5, 0.0),
@@ -830,10 +830,13 @@ fn a_tongues_round_tip_in_a_hole_blends() {
 }
 
 /// **A sound body is never called unsound**: every edge of a pie-shaped
-/// plate, and the three edges at one end of its arc, are requests the
-/// blend does not build, and the refusal is of the request.
+/// plate, and the three edges at one end of its arc, take a fillet
+/// (`band_round_patch` holds what it leaves), and are requests that a
+/// chamfer does not build
+/// (`work/band/chamfer-over-an-upright-edge-of-a-round-wall-has-no-strip.md`),
+/// where the refusal is of the request.
 #[test]
-fn a_pies_every_edge_refuses_the_request_and_not_the_body() {
+fn a_pies_every_edge_fillets_and_its_chamfer_refuses_the_request() {
     let body = sector((0.0, 1.0), (0.0, FRAC_PI_2), 0.0, 0.5);
     let (at, _) = body.edge_vertices(arcs(&body, 0.5, 1.0)[0]).unwrap();
     let every = topo::query::all_edges(&body);
@@ -847,9 +850,10 @@ fn a_pies_every_edge_refuses_the_request_and_not_the_body() {
         .collect();
     assert_eq!(fan.len(), 3, "the arc's end is a corner of three edges");
     for (what, edges) in [("every edge", every), ("one corner", fan)] {
-        let got = blend(Verb::Fillet, &body, &edges, 0.05).map(|_| ());
+        blend(Verb::Fillet, &body, &edges, 0.05).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let got = blend(Verb::Chamfer, &body, &edges, 0.05).map(|_| ());
         assert!(
-            matches!(got, Err(BlendError::UnsupportedChain { .. })),
+            matches!(got, Err(BlendError::ChamferArmUnsupported { .. })),
             "{what}: got {got:?}"
         );
     }

@@ -1,11 +1,12 @@
 ---
 id: a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6
 kind: issue
-title: A plane through a cone's apex that holds its seam ruling a milliradian off tangency refuses at 1e-6, since the crossing at the seam's foot reads the side of a stretch that is in the band
-status: open
+title: a plane through a cone's apex holding its seam ruling a milliradian off tangency refuses ConsecutiveOnSectors at 1e-6, where off the seam it lands whole
+status: closed
 opened: 2026-10-28
 priority: P1
 cost: M
+closed: 2026-12-31
 ---
 
 
@@ -50,21 +51,6 @@ and on `a433ff83d6`. `a_plane_through_a_cones_apex.rs` pins the crossing
 refusal now. This row's question (two consecutive Ons read as one contact)
 has no witness on main until the crossing settles the in-plane edge.
 
-## 2026-12-28: where it comes from (BOXFINISH, PR 11970)
+## 2026-12-31: the seam pose lands since PR 12122, so the row closes
 
-The apex is no longer in the way: its corner is read whole, and at 1e-6 it lies on
-the material's side. The join then finds a lone crossing at the
-seam's foot, and the split names that vertex (`SliverSector`), whose fault this is.
-
-The base circle leaves that foot by a tangent that rises off the plane, and it bends
-back under it. At the top of that rise it stands about 3e-7 off, in the band.
-`classify::edge_roots` finds the second meeting and joins it to the start
-(`OnSpan::Joined`), so the circle has no crossing there. The vertex's reading takes
-the circle's side by its tangent and says Above, and so the plane leaves the foot by
-the wall with nothing at the other end.
-
-One of the two has to follow the other. An edge that has a crossing joined to its
-end is on the side that it keeps past that crossing, and the vertex's reading and the
-crossings' should take that from one reader. The seam poses, both normals,
-at half-angles 30° and 45° are pinned as refusals in
-`crates/sweep/tests/a_plane_through_a_cones_apex.rs`.
+(GREEN lane B, round 16.) Since SECTARMS's PR 12122 (`ee28c070384`, "A plane that a body only touches leaves it whole on its one side") the split asks first whether the body is all on one side of the plane, nowhere past it by more than the band's zero. At ε 1e-6 the 30° and 45° cones held at the seam with the plane a milliradian off are, so each lands whole on its material side, along the seam as off it. That turned `a_plane_through_a_cones_apex::a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` and its 45° row red in the 12-30 nightly (first parent `6dfd6902d66` passes); `near_tangent` is re-blessed to land there, and each side is held to its closed form and tier 3′. Neither the crossing refusal nor rule (b) is reached by any pose now, so this row has no witness left and closes; a body that is not all on one side and meets two consecutive Ons would open a new one.

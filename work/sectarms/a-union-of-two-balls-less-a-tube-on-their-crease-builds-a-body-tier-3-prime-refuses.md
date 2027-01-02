@@ -2,8 +2,9 @@
 id: a-union-of-two-balls-less-a-tube-on-their-crease-builds-a-body-tier-3-prime-refuses
 kind: issue
 title: Two balls united, less a tube whose rim is their crease, builds a body that tier 3' refuses
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P0
 ---
 
@@ -38,3 +39,15 @@ touches what is left above it along the circle and nowhere else.
 
 The boolean records the touch, or refuses typed, at every pole and at the
 three ε.
+
+## Closed
+
+It refuses typed. Four sheets meet along the crease, the join pairs each operand's two with the other's, and
+the material pairs them otherwise, so a record of the touch would not have made the body right: its edges'
+wedges overlap. The result gate now reads the wedges of two edges along one curve as it reads those on one
+line, and refuses `LineWedges` with the curve named, at every pole that gets that far (on `z` the first pose still refuses
+`SectionInvariant`), in both orders of the meet and at the three ε. `sweep`'s
+`the_result_gate_reads_a_curves_wedges` holds both poses.
+
+Building the answer, two solids that touch along the crease, is
+`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`.
