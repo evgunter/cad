@@ -8275,10 +8275,7 @@ fn torus_loop<T: Decide>(
                     normal,
                     (circle.radius, rim.du),
                     w - axis * w.dot(axis),
-                    [
-                        circle.arms.0 * circle.radius,
-                        circle.arms.1 * circle.radius,
-                    ],
+                    [circle.arms.0 * circle.radius, circle.arms.1 * circle.radius],
                 );
                 let (x1, y1) = (x + *reach, y + *rise);
                 let wide = (x1.powi(2) + y1.powi(2)).sqrt();
@@ -8319,8 +8316,7 @@ fn torus_loop<T: Decide>(
                 let off = grown * turned + reach * rise - plane.up * out;
                 let lean = plane.lean * minor;
                 area = area + minor * (plane.aside * turned + lean * out);
-                bend =
-                    bend + minor * (plane.aside * by_one - lean * by_sine - rho * sin_u * off);
+                bend = bend + minor * (plane.aside * by_one - lean * by_sine - rho * sin_u * off);
                 stands = stands
                     + plane.aside.abs()
                     + lean.abs()

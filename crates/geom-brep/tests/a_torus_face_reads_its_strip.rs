@@ -65,7 +65,11 @@ impl Pose {
     }
 
     fn at(self, x: f64, y: f64, z: f64) -> Point3<f64> {
-        let far = if matches!(self, Self::Away) { 600.0 } else { 0.0 };
+        let far = if matches!(self, Self::Away) {
+            600.0
+        } else {
+            0.0
+        };
         p3(far, 0.0, 0.0) + self.dir(v3(x, y, z))
     }
 }
@@ -259,16 +263,16 @@ fn faces() -> Vec<Face> {
     let mut out = Vec::new();
     for (pose, far) in [(Pose::Home, 0), (Pose::Away, 1)] {
         let ring = |major, minor| Ring { major, minor, pose };
-        let (round, tight) = (ring(3.0, 1.0), ring(3.0, 1.0));
+        let round = ring(3.0, 1.0);
         out.push(round.face(
             "patch",
             vec![closed(round.patch((0.2, 1.2), (0.3, 1.3)), &SQUARE, 2.0)],
             [1e-9, 1e-9][far],
         ));
-        out.push(tight.face(
+        out.push(round.face(
             "throat, half round",
             vec![closed(
-                tight.patch((0.2, 0.2 + PI), (FRAC_PI_2, 1.5 * PI)),
+                round.patch((0.2, 0.2 + PI), (FRAC_PI_2, 1.5 * PI)),
                 &SQUARE,
                 -1.0,
             )],
@@ -581,7 +585,10 @@ fn an_edge_slid_off_its_torus_moves_the_strips_term_alone() {
         let strip: f64 = (0..n)
             .map(|i| {
                 let at = |i: f64| from + (to - from) * i / f64::from(n);
-                let (a, b) = (e.carrier.eval(at(f64::from(i))), e.carrier.eval(at(f64::from(i) + 1.0)));
+                let (a, b) = (
+                    e.carrier.eval(at(f64::from(i))),
+                    e.carrier.eval(at(f64::from(i) + 1.0)),
+                );
                 let x = e.carrier.eval(at(f64::from(i) + 0.5));
                 let core = v3(x.x, x.y, 0.0);
                 let out = x - p3(0.0, 0.0, 0.0) - core * (3.0 / core.norm());
