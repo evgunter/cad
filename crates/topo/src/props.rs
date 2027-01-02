@@ -61,7 +61,7 @@ use crate::body::Body;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
-use crate::shell::{ShellError, Shelled};
+use crate::shell::{Opening, ShellError, Shelled};
 use crate::validate::ValidationError;
 
 /// A volume and the surface area beside it: of a walk's closed-form faces,
@@ -431,6 +431,8 @@ impl MassPropsError {
                                 "an approximating surface the base fits no offset of",
                             geom::DescribedKind::Screw =>
                                 "a screw's wall, which the base does not certify",
+                            geom::DescribedKind::Blend =>
+                                "a blend's surface, which the base does not certify",
                         },
                         geom_core::NOT_YET_ENDING
                     ),
@@ -2657,7 +2659,7 @@ fn rederive_faces<T: geom_core::Certifies>(
                             &flat,
                             band,
                             tol,
-                            CellRounds::Each(&rounds),
+                            CellRounds::Again(&rounds),
                             about,
                         )
                         .and_then(|read| {
@@ -5344,6 +5346,39 @@ pub fn mass_properties_with_face_terms(
     tol: Tol,
     question: Question<f64>,
 ) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
+    measured_by_face(body, tol, question, |run| {
+        let told = run.terms().told();
+        (run.face, told.flux, told.flux_pad)
+    })
+}
+
+/// [`mass_properties`] with each face's area and its half-width, keyed by the
+/// face as a [`FaceTerm`] is.
+///
+/// # Errors
+///
+/// As [`mass_properties`].
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn mass_properties_with_face_areas(
+    body: &Body<f64>,
+    tol: Tol,
+    question: Question<f64>,
+) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
+    measured_by_face(body, tol, question, |run| {
+        let told = run.terms().told();
+        (run.face, told.area, told.area_pad)
+    })
+}
+
+/// [`mass_properties`] and what `read` takes of each face's run.
+#[cfg(any(test, feature = "test-support"))]
+fn measured_by_face(
+    body: &Body<f64>,
+    tol: Tol,
+    question: Question<f64>,
+    read: impl Fn(&FaceRun<f64>) -> FaceTerm,
+) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
@@ -5351,14 +5386,7 @@ pub fn mass_properties_with_face_terms(
         enclosure: certificate.props(),
         stop,
     };
-    let terms = certificate
-        .runs
-        .iter()
-        .map(|run| {
-            let told = run.terms().told();
-            (run.face, told.flux, told.flux_pad)
-        })
-        .collect();
+    let terms = certificate.runs.iter().map(read).collect();
     Ok((props, terms))
 }
 
@@ -7748,7 +7776,7 @@ fn cover_by_area<T: AtRestPolicy>(
 fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Band) -> bool {
     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
     use crate::{entity::EntityId, live::proven};
-    use geom_brep::curve_pair::Sense;
+    use geom_brep::curve_pair::{AsOne, Sense};
     let read = |&he: &HalfEdgeKey| {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
         let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
@@ -7764,7 +7792,12 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Ba
             let (a, b) = own.joined_with(theirs, band);
             match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
                 Ok(met) if !met.shares_a_run() => {}
-                Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
+                // What they meet at beside the run is no part of how they lie
+                // along each other, which is all that is asked.
+                Ok(met)
+                    if matches!(met.as_one(), AsOne::One { sense, .. }
+                        if (forward == runs) == (sense == Sense::Opposite)) =>
+                {
                     back[i].push(*other);
                     back[k].push(*edge);
                 }
@@ -8055,11 +8088,13 @@ pub(crate) fn seam_region<T: Decide>(
 /// area enclosed), an elliptic cylinder likewise, whose closed form reads
 /// its rulings and every plane section of it, any other curved face
 /// trimmed by an ellipse, a spiric or a spline ([`trims`]), and a described
-/// spline face whatever bounds it. A spheroid's never is: its meridians are
-/// ellipses that its closed form reads, and no quadrature reads its chart.
-/// Structural, on the surface and carrier kinds,
-/// never a runtime fallback: [`face_flux_about`] dispatches on it and
-/// [`shell_reference`] reads it.
+/// spline face whatever bounds it. A spheroid's is not by its carriers'
+/// kinds, since its meridians are ellipses that its closed form reads:
+/// [`face_flux_about`] asks its edges' places besides
+/// ([`geom_brep::props::reads_by_quadrature`]), and [`shell_reference`]
+/// reads it about its shell's vertex by either method. Never a runtime
+/// fallback: this is structural, on the surface and carrier kinds, and a
+/// spheroid's edges' places are decided before either is run.
 fn takes_quadrature<'a, T: Decide + 'a>(
     surface: &Surface<T>,
     carriers: impl Iterator<Item = &'a geom::Curve3<T>> + Clone,
@@ -8084,7 +8119,7 @@ fn curved_rim<T: Decide>(carrier: &geom::Curve3<T>) -> bool {
     match carrier {
         geom::Curve3::Spiric { .. } => true,
         geom::Curve3::Nurbs(c) => geom_brep::props::is_rational(c),
-        // A periodic cubic is polynomial.
+        // A periodic spline is polynomial.
         geom::Curve3::Line(_)
         | geom::Curve3::Circle(..)
         | geom::Curve3::Ellipse(..)
@@ -8288,7 +8323,8 @@ fn face_flux_about<T: Decide>(
                 | Surface::EllipticCylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                // A spheroid is read by its closed form alone.
+                // A spheroid's closed form and its quadrature both sum over
+                // its loops.
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
@@ -8312,6 +8348,10 @@ fn face_flux_about<T: Decide>(
                     .iter()
                     .flat_map(|(edges, _)| edges)
                     .map(|e| &e.carrier),
+            ) || geom_brep::props::reads_by_quadrature(
+                surface,
+                loops.iter().flat_map(|(edges, _)| edges),
+                band,
             ) {
                 quad(
                     body,
@@ -8873,7 +8913,7 @@ pub enum ShellClassifyError {
         shell: ShellKey,
         /// The ray's pair: the face it was aimed at, the two faces it
         /// met, and their gap along it.
-        pair: Box<crate::boolean::AimedPair>,
+        pair: Box<crate::AimedPair>,
     },
     /// No aimed ray read the shell's side, one was set aside at a mark in
     /// band (a corner, a wedge or an unordered crossing,
@@ -10290,7 +10330,13 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
 pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     /// [`ShellDoor::open`]'s body — `crate::shell_open`, and nothing
     /// else can be written here (`wiring_rows` pins the pointer).
-    open: fn(&T::Finished, T, &[FaceKey], Tol, WorkAllowance) -> Result<Shelled<T>, ShellError<T>>,
+    open: fn(
+        &T::Finished,
+        T,
+        Option<&Opening>,
+        Tol,
+        WorkAllowance,
+    ) -> Result<Shelled<T>, ShellError<T>>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
@@ -10298,8 +10344,8 @@ pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
 impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ShellDoor<T> {
     /// The certified hollowing door — the whole inventory of this
     /// door, and the only constructor there is. Its body is
-    /// [`crate::shell_open`], so the sealed hollow ([`crate::shell()`],
-    /// an empty designation) is reached through the same door.
+    /// [`crate::shell_open`]'s, so the sealed hollow ([`crate::shell()`],
+    /// no opening) is reached through the same door.
     #[must_use]
     pub const fn certified() -> Self {
         Self {
@@ -10325,7 +10371,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///
 /// ```compile_fail,E0277
 /// use geom_core::{Tol, WorkAllowance};
-/// use topo::{AtRestBody, FaceKey, ShellError, Shelled};
+/// use topo::{AtRestBody, Opening, ShellError, Shelled};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl topo::ShellDoorOf<f64> for Mine {
@@ -10333,7 +10379,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///         self,
 ///         _body: &AtRestBody<f64>,
 ///         _thickness: f64,
-///         _open: &[FaceKey],
+///         _opening: Option<&Opening>,
 ///         _tol: Tol,
 ///         _allowance: WorkAllowance,
 ///     ) -> Result<Shelled<f64>, ShellError<f64>> {
@@ -10351,7 +10397,7 @@ pub trait ShellDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         self,
         body: &T::Finished,
         thickness: T,
-        open_faces: &[FaceKey],
+        opening: Option<&Opening>,
         tol: Tol,
         allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>>;
@@ -10362,11 +10408,11 @@ impl<T: geom_core::Certifies + AtRestPolicy> ShellDoorOf<T> for ShellDoor<T> {
         self,
         body: &T::Finished,
         thickness: T,
-        open_faces: &[FaceKey],
+        opening: Option<&Opening>,
         tol: Tol,
         allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
-        (self.open)(body, thickness, open_faces, tol, allowance)
+        (self.open)(body, thickness, opening, tol, allowance)
     }
 }
 
@@ -10375,7 +10421,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
         self,
         _body: &T::Finished,
         _thickness: T,
-        _open_faces: &[FaceKey],
+        _opening: Option<&Opening>,
         _tol: Tol,
         _allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
@@ -11056,7 +11102,7 @@ pub trait AtRestPolicy:
     /// door's type: there the anchor is the value itself, read whole, so
     /// at `Dual<Interval>` the slid datum carries the anchor's whole width
     /// levered along the orbit. No production site asks for it
-    /// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`);
+    /// (`work/leafrecord/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`);
     /// the `Bounds` ledger's `anchor_place` entry and `clippy.toml`'s
     /// `disallowed-methods` hold any use to the slide.
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;
@@ -11140,7 +11186,6 @@ pub trait AtRestPolicy:
     /// As [`AtRestPolicy::finish_made`], completion's aside.
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11440,7 +11485,6 @@ mod certifying {
     // the bound to call the validator's door
     pub(super) fn census<T>(
         body: &AtRestBody<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         contacts: &crate::ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError>
@@ -11574,7 +11618,6 @@ impl AtRestPolicy for f64 {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11753,7 +11796,6 @@ impl AtRestPolicy for geom_core::Probe {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11931,7 +11973,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12129,7 +12170,6 @@ where
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12369,7 +12409,6 @@ where
     /// gate, whose keys the copy keeps.
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,

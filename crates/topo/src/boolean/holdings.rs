@@ -39,6 +39,12 @@
 //! accumulation face holds lies under it, and under every piece of it.
 //! Which pieces a fold makes does, and so where an in-band reading can
 //! refuse.
+//!
+//! **A cut by a tool whose solids were united** states the pair door's reading
+//! in the tool's own faces (`Through::read_regions`, `super::material`). Where a
+//! face of the united tool holds one of them, a region holds that one; where it
+//! holds several, the region is read against each, as the n-ary door reads a
+//! fragment of an accumulation face.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -100,11 +106,13 @@ pub enum HeldRefusal {
         member_face: MemberFace,
     },
     /// The region an [`UncutFace`](super::UncutFace) row's dropped face
-    /// lost is no face the fold step cut, so where the dropped face held
+    /// lost is no face the step cut, so where the dropped face held
     /// several member faces, which of them that region held is not read:
-    /// the dropped face, in the accumulation's keys.
+    /// the dropped face, in the accumulation's keys. A cut by a tool whose
+    /// solids were united has the like, the dropped face in the tool's keys,
+    /// the first of those that it held.
     UncutRemainder {
-        /// The accumulation face.
+        /// The dropped face.
         face: FaceKey,
     },
 }
@@ -173,6 +181,17 @@ fn member_faces(held: BTreeSet<FaceSource>) -> BTreeSet<MemberFace> {
 }
 
 impl HeldRefusal {
+    /// **The reading in band that left this unread**, where one did: a margin
+    /// that the tolerance cannot decide, whose text ends in its own way out.
+    /// `None` for every other reason.
+    #[must_use]
+    pub fn in_band(&self) -> Option<&OverlapRefusal> {
+        let (Self::Overlap { refusal, .. } | Self::Accumulation { refusal, .. }) = self else {
+            return None;
+        };
+        refusal.in_band().then_some(refusal)
+    }
+
     /// It with the member face it names, if any, read by `read`.
     pub(super) fn with_member_face(&self, read: impl FnOnce(MemberFace) -> MemberFace) -> Self {
         let mut out = self.clone();
@@ -245,7 +264,7 @@ impl Holdings {
     }
 
     /// The holdings of member `member`'s own body: each face its own.
-    pub(crate) fn of_member<T: geom_core::Real>(member: usize, body: &Body<T>) -> Self {
+    pub(in crate::boolean) fn of_member<T: geom_core::Real>(member: usize, body: &Body<T>) -> Self {
         Self {
             faces: body
                 .faces()
@@ -258,7 +277,7 @@ impl Holdings {
 
     /// A body's holdings before the door reads them: what a result
     /// carries until it leaves the door ([`Self::of_records`]).
-    pub(crate) fn unread() -> Self {
+    pub(in crate::boolean) fn unread() -> Self {
         Self::default()
     }
 
@@ -284,7 +303,7 @@ impl Holdings {
         Self::of_records(op, naming, body, operands, band)
     }
 
-    pub(crate) fn from_parts(
+    pub(in crate::boolean) fn from_parts(
         faces: BTreeMap<FaceKey, Held>,
         lost: Vec<Held>,
         uncut: Vec<Held>,
@@ -293,7 +312,7 @@ impl Holdings {
     }
 
     /// Every member face these holdings name, each once.
-    pub(crate) fn named(&self) -> BTreeSet<MemberFace> {
+    pub(in crate::boolean) fn named(&self) -> BTreeSet<MemberFace> {
         let mut out = BTreeSet::new();
         for held in self.faces.values().chain(&self.lost).chain(&self.uncut) {
             if let Held::Faces(f) = held {
@@ -314,7 +333,7 @@ impl Holdings {
     /// the result holds, or a finished face holds no operand face: the
     /// boolean keeps every kept face, and every finished face is a piece
     /// of one.
-    pub(crate) fn of_records<T: geom_brep::ScalarLanes>(
+    pub(in crate::boolean) fn of_records<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         naming: &BooleanNaming,
         body: &Body<T>,

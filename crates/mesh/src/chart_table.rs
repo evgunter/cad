@@ -40,7 +40,8 @@
 //! # Singular points and the rows they are
 //!
 //! A chart's singular point is one point `S(u, v_s)` for every `u`: a
-//! sphere's and a spheroid's poles at `v = ±π/2`, a cone's apex at `v = 0`, a spindle
+//! sphere's and a spheroid's poles at `v = ±π/2`, a cone's apex at the `v` it stands from the circle the cone is
+//! held at (`geom::Cone::apex_v`), a spindle
 //! sheet's apexes at `v = ±v*` (a horn's one cusp, at both copies). The
 //! row reads them from `topo::chart::Chart::poles`, their one home
 //! beneath which is `geom_brep::chart_singularity`, and adds what is the
@@ -112,12 +113,9 @@ pub(crate) enum Analytic {
     /// An elliptic cylinder: `u` the eccentric anomaly, `v` axial metres,
     /// ruled in `v`, with its section's longer semi-axis.
     EllipticCylinder { greatest: f64 },
-    /// A cone: `v` slant metres from the apex, ruled in `v`, with the
-    /// face's largest radius.
-    Cone {
-        slope: geom::ConeSlope<f64>,
-        rho_max: f64,
-    },
+    /// A cone: `v` slant metres from the circle it is held at, ruled in
+    /// `v`, with the face's largest radius.
+    Cone { cone: geom::Cone<f64>, rho_max: f64 },
     /// A sphere: `v` latitude, with the cosine of the face's latitude
     /// nearest the equator.
     Sphere { radius: f64, widest: f64 },
@@ -141,6 +139,38 @@ pub(crate) enum RowEnd {
     Top,
     Bottom,
     Inside,
+}
+
+/// **Where a chart's slant lengths are measured from**: the `v` of a
+/// cone's apex, or of the collapsed row a spline face is a cone about. A
+/// cone's `v` runs from the circle it is held at, and what reads a
+/// length from the apex (a triangle's certificate, the rows' spacing, the
+/// development) takes it from here.
+///
+/// On a cone it is [`geom::Cone::slant_from_apex`], which says how good
+/// the difference is. A row laid back at `v` stands a rounding of the
+/// apex's `v` off, along its ruling.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Apex {
+    /// The apex's `v`.
+    pub v: f64,
+}
+
+impl Apex {
+    /// `cone`'s apex.
+    fn of(cone: &geom::Cone<f64>) -> Self {
+        Self { v: cone.apex_v() }
+    }
+
+    /// The signed slant from the apex at chart `v`.
+    pub(crate) fn slant(self, v: f64) -> f64 {
+        v - self.v
+    }
+
+    /// The chart `v` at the signed slant `w`, [`Self::slant`] undone.
+    pub(crate) fn at_slant(self, w: f64) -> f64 {
+        self.v + w
+    }
 }
 
 /// One singular point of a chart (module docs).
@@ -293,13 +323,10 @@ impl<'a> AnalyticRow<'a> {
         surface: &'a Surface<f64>,
     ) -> Result<Self, TessellateError> {
         let kind = match *surface {
-            Surface::Cone(cone) => {
-                let slope = cone.slope();
-                Analytic::Cone {
-                    slope,
-                    rho_max: crate::sizing::cone_face_rho_max(body, fk, slope)?,
-                }
-            }
+            Surface::Cone(cone) => Analytic::Cone {
+                cone,
+                rho_max: crate::sizing::cone_face_rho_max(body, fk, &cone)?,
+            },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
                 radius: radius.get(),
                 widest: crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
@@ -349,13 +376,10 @@ impl<'a> AnalyticRow<'a> {
     #[cfg(test)]
     pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
         let kind = match *surface {
-            Surface::Cone(cone) => {
-                let slope = cone.slope();
-                Analytic::Cone {
-                    slope,
-                    rho_max: window,
-                }
-            }
+            Surface::Cone(cone) => Analytic::Cone {
+                cone,
+                rho_max: window,
+            },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
                 radius: radius.get(),
                 widest: window,
@@ -382,7 +406,11 @@ impl<'a> AnalyticRow<'a> {
             .map(|(point, v)| SingularPoint {
                 point,
                 v,
-                end: if v > 0.0 {
+                // A cone's apex is between its nappes, wherever along them
+                // `v` is measured from.
+                end: if matches!(kind, Analytic::Cone { .. }) {
+                    RowEnd::Inside
+                } else if v > 0.0 {
                     RowEnd::Top
                 } else if v < 0.0 {
                     RowEnd::Bottom
@@ -411,8 +439,8 @@ impl<'a> AnalyticRow<'a> {
             Analytic::Cylinder { radius } | Analytic::EllipticCylinder { greatest: radius } => {
                 (sagitta_step(target, radius), f64::INFINITY)
             }
-            Analytic::Cone { slope, rho_max } => {
-                (cone_grid_step(target, slope, rho_max), f64::INFINITY)
+            Analytic::Cone { cone, rho_max } => {
+                (cone_grid_step(target, cone.slope(), rho_max), f64::INFINITY)
             }
             Analytic::Sphere { radius, widest } => sphere_grid_steps(target, radius, widest),
             Analytic::Spheroid { radii, latitudes } => {
@@ -486,7 +514,8 @@ impl<'a> AnalyticRow<'a> {
     /// The sphere, the spheroid, the torus and the spindle sheet: uniform, `v1 − v0`
     /// counted at `hv` on its axis ([`Self::axis_count`]) gaps.
     ///
-    /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
+    /// **The cone: uniform in `√|w|`**, `w` the slant from the apex
+    /// ([`Apex`]), in `⌈2·(√w₁ − √w₀)·√v_w/hv⌉`
     /// gaps, `v_w = hv/(hu·sin α)` the slant the row step was laid at (the
     /// face's widest). Two rows at roots `s` and `s + Δs` then stand
     /// `Δs·(2s + Δs) ≤ hv·√(v_m/v_w)` apart, `v_m` the slant midway
@@ -558,14 +587,15 @@ impl<'a> AnalyticRow<'a> {
         let lerp = |a: f64, b: f64, j: usize, n: usize| a + (b - a) * (j as f64 / n as f64);
         match self.kind() {
             Analytic::Cone {
-                slope,
+                cone,
                 rho_max: lever,
             } => {
+                let (slope, apex) = (cone.slope(), Apex::of(&cone));
                 let hv = lever * hu;
-                // `√|v|` signed: one formula for a window on either nappe
+                // `√|w|` signed: one formula for a window on either nappe
                 // (a face lies on one, and its window may end at the apex).
-                let root = |v: f64| v.signum() * v.abs().sqrt();
-                let (s0, s1) = (root(v0), root(v1));
+                let root = |w: f64| w.signum() * w.abs().sqrt();
+                let (s0, s1) = (root(apex.slant(v0)), root(apex.slant(v1)));
                 let widest = hv / (hu * slope.sin());
                 let n = ceil_count(2.0 * (s1 - s0) * widest.sqrt(), hv)?;
                 // `2·cos α·ρ ≤ cos α·ρ_max·(1 − cos(hu/2))`, in slants.
@@ -575,7 +605,8 @@ impl<'a> AnalyticRow<'a> {
                         let s = lerp(s0, s1, j, n);
                         s * s.abs()
                     })
-                    .filter(|v| v.abs() > certified)
+                    .filter(|w| w.abs() > certified)
+                    .map(|w| apex.at_slant(w))
                     .collect())
             }
             Analytic::Cylinder { .. } | Analytic::EllipticCylinder { .. } => Ok(Vec::new()),
@@ -693,8 +724,9 @@ impl<'a> AnalyticRow<'a> {
             }
             Surface::Spheroid { frame, radii } => cert::cert_spheroid(frame, radii, tri),
             Surface::Cone(cone) => {
-                let slope = cone.slope();
-                cert::cert_cone(slope, uv, singular)
+                let apex = Apex::of(&cone);
+                let slants = uv.map(|[u, v]| [u, apex.slant(v)]);
+                cert::cert_cone(cone.slope(), slants, singular)
             }
             Surface::Torus { ring, .. } => {
                 cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
@@ -791,21 +823,21 @@ impl<'a> AnalyticRow<'a> {
     /// **The plane the chart lane's triangulation runs in, where it is
     /// not the chart**: on the cone, its development, answered as
     /// `sin α`, the factor that turns the chart's azimuth `u` into the
-    /// development's angle (`v` is already the slant length, the
-    /// development's radius). The cone is the one row whose surface is
+    /// development's angle, and the [`Apex`] its radius, the slant length,
+    /// is measured from. The cone is the one row whose surface is
     /// developable with a singular point the chart spreads over a row: a
     /// ruling is a straight line of the surface, so the apex and two
     /// points of one ruling are one line in 3-D, while the chart puts
-    /// the apex copy anywhere along `v = 0` and a Delaunay triangulation
+    /// the apex copy anywhere along its row and a Delaunay triangulation
     /// of the chart can join them into a triangle of zero area. In the
     /// development the apex is one point and the ruling a ray from it,
     /// so the triangulation never can (`crate::trimmed`, "The
     /// development"). The sphere's and the spheroid's meridians are arcs, the
     /// cylinder has no singular point, and the torus and spindle are not developable:
     /// none of them, nor the spline row, answers.
-    pub(crate) fn development(&self) -> Option<f64> {
+    pub(crate) fn development(&self) -> Option<(f64, Apex)> {
         match self.kind() {
-            Analytic::Cone { slope, .. } => Some(slope.sin()),
+            Analytic::Cone { cone, .. } => Some((cone.slope().sin(), Apex::of(&cone))),
             Analytic::Cylinder { .. }
             | Analytic::EllipticCylinder { .. }
             | Analytic::Sphere { .. }
@@ -923,6 +955,87 @@ mod tests {
                 want,
                 "{what}: a whole turn on each axis"
             );
+        }
+    }
+
+    /// One cone of slope `k` whose radius is `1` at the origin, held at its
+    /// apex and at the circles `0` and `0.5` up its wall, each with the `v`
+    /// it reads the origin's circle at.
+    fn held_three_ways(k: f64) -> [(Surface<f64>, f64); 3] {
+        let slope = geom::ConeSlope::fixture(k);
+        let frame = |h: f64| {
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, h),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let circle = |h: f64| {
+            let r = geom::Radius::fixture(1.0 + k * h, geom_core::Tol::witness());
+            (geom::Cone::at_circle(frame(h), r, slope), h)
+        };
+        let up = (1.0 / k, geom::Cone::at_apex(frame(-1.0 / k), slope));
+        [(up.1, -up.0), circle(0.0), circle(0.5)]
+            .map(|(cone, h)| (Surface::Cone(cone), -h / slope.cos()))
+    }
+
+    /// The slopes the rows below read, a slender wall's among them.
+    const SLOPES: [f64; 4] = [0.4, 1e-2, 1e-5, 1.2e-7];
+
+    /// **A cone's certificate is one answer wherever the cone is held**:
+    /// on a rim's chord with its third corner up the narrowing wall, the
+    /// chord's own sag, `cos α·(1 − cos(Δu/2))` at the unit rim, from the
+    /// apex and from two circles alike. A certificate that takes `v` for
+    /// the slant from the apex reads the unit rim's chord as one at the
+    /// apex, whose sag is zero.
+    #[test]
+    fn a_cones_certificate_is_one_answer_wherever_it_is_held() {
+        for k in SLOPES {
+            for (surface, rim) in held_three_ways(k) {
+                let Surface::Cone(cone) = surface else {
+                    unreachable!("the rows hold cones")
+                };
+                let row = AnalyticRow::new(&surface, 1.0).unwrap();
+                for du in [1e-2, 0.3, 1.1] {
+                    let uv = [[0.2, rim], [0.2 + du, rim], [0.2 + 0.5 * du, rim - 0.5]];
+                    let tri = uv.map(|[u, v]| surface.eval(u, v));
+                    let sag = cone.slope().cos() * 2.0 * (0.25 * du).sin().powi(2);
+                    let bound = row.cert(tri, uv, [false; 3]);
+                    assert!(
+                        (bound - sag).abs() <= 1e-9 * sag,
+                        "k = {k:e}, {:?}, Δu = {du}: {bound:e} for a sag of {sag:e}",
+                        cone.hold()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A cone's lattice rows stand where they stand wherever it is
+    /// held**, and its apex's row is inside the chart's `v` domain.
+    #[test]
+    fn a_cones_rows_stand_at_one_place_wherever_it_is_held() {
+        for k in SLOPES {
+            let mut first: Option<Vec<f64>> = None;
+            for (surface, rim) in held_three_ways(k) {
+                let row = AnalyticRow::new(&surface, 1.0).unwrap();
+                assert_eq!(row.singular_points()[0].end, super::RowEnd::Inside);
+                let rows: Vec<f64> = row
+                    .lattice_rows((rim - 1.0, rim), (0.1, 0.1), false)
+                    .unwrap()
+                    .into_iter()
+                    .map(|v| v - rim)
+                    .collect();
+                assert!(rows.len() > 5, "k = {k:e}: {} rows", rows.len());
+                // A row of the slender wall is laid back from its apex,
+                // `1/k` away, to a rounding of that.
+                let off = 1e-13 + 4.0 * f64::EPSILON / k;
+                let want = first.get_or_insert_with(|| rows.clone());
+                assert_eq!(rows.len(), want.len(), "k = {k:e}");
+                for (got, want) in rows.iter().zip(want) {
+                    assert!((*got - *want).abs() <= off, "k = {k:e}: {got} for {want}");
+                }
+            }
         }
     }
 

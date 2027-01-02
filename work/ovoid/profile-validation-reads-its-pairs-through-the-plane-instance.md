@@ -165,6 +165,10 @@ today. `seg` and *spared* are of one run, and the reader's column of an earlier 
   as it is (the ruled text is already in C5 and the Layering row).
 - The documents under "Three documents that wait on it" in
   `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root` certify at ± 1e-3 m.
+- The rounded rectangles and slots typed to 0.01 mm pass the pair pass at ε = 1e-9,
+  by a bulge, by three points and by the tangent arc ("Half of the rounded shapes" in
+  `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`: main refuses 25% to 86%
+  of each).
 
 ## Pairs that would stop validating
 

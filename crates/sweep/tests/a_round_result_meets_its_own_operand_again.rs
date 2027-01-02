@@ -201,7 +201,7 @@ fn a_moving_drill_is_read_over_a_box_as_at_its_members() {
 /// rounded over.** The plate's top leaves the grooved one's at each rim along
 /// the rounding's own tangent, so to first order it runs along the boundary,
 /// and the union refuses typed
-/// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+/// (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 #[test]
 fn a_plate_that_leaves_a_groove_by_a_rounded_rim_refuses_typed() {
     // A quarter turn's bulge.

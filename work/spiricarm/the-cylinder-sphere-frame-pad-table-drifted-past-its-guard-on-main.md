@@ -72,3 +72,13 @@ pose reads pad 8.79e-7 on those three runs, and its six neighbours
 the same three runs, each held but for the guard (4 × `MEASURED_PAD[8]`
 = 4.8e-7); their other three runs hold. So the rim pose's entry, not one
 pose's knife edge, is what drifted. At 1e-6 all 42 runs hold.
+
+## 2026-12-25: the table is gone (`sect/fitted-spans`)
+
+`MEASURED_PAD` and its four-times guard are deleted, and so is the r 0.1
+rim pose's pin, which held only that guard. The volume reader stops once
+the asked resolution is met, so where a pad lands below it turns on how
+finely the section's edges are stored, and is no property of these poses.
+Each run now holds the closed form and tells it from a body one part of the
+pair off. Which change moved the pads between `795dc76fab` and `9550b98e39`
+is still not known.

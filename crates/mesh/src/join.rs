@@ -1412,7 +1412,7 @@ mod tests {
                 dir: geom_core::Vec2::new(0.0, 1.0),
             },
         };
-        let rod = sweep::screw_sweep(section, climb, 1.0, tol).unwrap();
+        let rod = sweep::screw_sweep(section, climb, sweep::ScrewExtent::Turns(1.0), tol).unwrap();
         MADE.with(|n| n.set(0));
         let (_, mesh) = forced(&rod.body, 1.0e-4);
         assert!(MADE.with(core::cell::Cell::get) > 0, "a wall's side splits");

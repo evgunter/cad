@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use geom_core::{Point2, Point3, Tol, Vec2};
 use mesh::Mesh;
 use profile::{End, PlanarChain, SketchPlane, start};
-use sweep::{RevolveAxis, ScrewSection, ScrewSwept, screw_sweep};
+use sweep::{RevolveAxis, ScrewExtent, ScrewSection, ScrewSwept, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
 const R: f64 = 3.0e-3;
@@ -45,7 +45,7 @@ fn swept(outline: &PlanarChain<f64>, climb: f64, turns: f64) -> ScrewSwept<f64> 
             dir: Vec2::new(0.0, 1.0),
         },
     };
-    screw_sweep(section, climb, turns, tol()).unwrap()
+    screw_sweep(section, climb, ScrewExtent::Turns(turns), tol()).unwrap()
 }
 
 /// A rod of M6's depth and any climb.
@@ -183,6 +183,36 @@ fn a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost() {
     closed("twenty turns", &mesh);
     let n = count(&mesh);
     assert!(n <= 43_000, "{n} triangles");
+}
+
+/// **A square wire's spring is meshed along its walls too**: four turns of a
+/// 20 mm wire 50 mm from the axis, climbing 40 mm a turn, take 15,518 triangles
+/// at a millimetre. On its fits' charts they take 210,038. *Red where* a wall of it is
+/// laid there.
+#[test]
+fn a_square_wires_spring_is_meshed_along_its_walls() {
+    let p = |x: f64, y: f64| p2(50.0e-3 + 10.0e-3 * x, 10.0e-3 * y);
+    let square = start(p(-1.0, -1.0))
+        .line_to(p(1.0, -1.0), tol())
+        .and_then(|o| o.line_to(p(1.0, 1.0), tol()))
+        .and_then(|o| o.line_to(p(-1.0, 1.0), tol()))
+        .and_then(|o| o.line_to(profile::Start, tol()))
+        .unwrap();
+    let profile = profile::ConstructedProfile::new(SketchPlane::zx(), vec![square.into()])
+        .validate(tol())
+        .unwrap();
+    let section = ScrewSection::Beside {
+        profile: &profile,
+        axis: RevolveAxis {
+            origin: p2(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        },
+    };
+    let spring = screw_sweep(section, 40.0e-3, ScrewExtent::Turns(4.0), tol()).unwrap();
+    let mesh = meshed(&spring, 1.0e-3);
+    closed("a spring", &mesh);
+    let n = count(&mesh);
+    assert!(n <= 23_000, "{n} triangles");
 }
 
 /// **The mesh is within δ of the thread, and no finer for that than it need

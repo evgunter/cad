@@ -2,10 +2,12 @@
 id: a-second-pair-of-picks-makes-the-mate-finer
 kind: unit
 title: In the placement editor, a second pair of picks makes the mate finer instead of being refused
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: H
+pr: 11297
 ---
 
 
@@ -35,24 +37,14 @@ footing", and `[variables.poses]`).
   whole bundle", says so in place of "a mate that repeats an equation is
   refused where it is written".
 
-## What PR 11087 has done of it (2026-12-25)
+## What it became (2026-12-25)
 
-- `one_mate.rs` holds no table: it asks the kernel's `mate::finer_mate`, and
-  offers a flag for two planes, a frame for that flag and a third, and a
-  pivot for an axis and a plane, which leaves the spin a value.
-- It is still a button under a refusal, for a draft of two mates, and only
-  where the copy then holds both. The rest of the list above is owed: the
-  second pair taken as it is picked, the row that lists every pair, the last
-  pair's removal, the angle said where the two bodies' differ, and the
-  README.
-- A flag or a frame made from a mate with an offset keeps the number inside its
-  cut, where the row neither shows it nor edits it. The button says so on hover.
-  Still so with PR 11086, whose flag rows have an offset of their own, off the
-  whole flag along its plane's normal: a number inside the cut is not read into
-  it. Owed: the row shows it.
-- The flag that the button writes turns a face that looks at the other over
-  inside its cut, which is not the form that PR 11086's row reads seat by seat
-  (`parts_of`), so such a row is shown whole and its faces are not picked again
-  one at a time. Owed with the list of pairs.
-- `finer_mate` holds the mate it is given first, so the picks' order is the
-  caller's to pass.
+The design is in `crates/viewer/README.md`, "The placement editor commits a
+placement's whole bundle", and the kernel's side in
+`crates/editor-core/ASSEMBLY.md` (`finer_mate`, `said_apart`). What it leaves:
+
+- A pivot with a pair of flats beside it, or a flag with an axis, is still
+  refused, since no cut makes a pose of the two:
+  `a-pivot-and-a-flat-make-no-finer-pose`.
+- Of two edges picked on a rested part, a flag holds the one way round that
+  sets both faces on one side of the line.
