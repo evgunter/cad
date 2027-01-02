@@ -56,6 +56,7 @@ class ThreadCall(unittest.TestCase):
         cut = doc.thread(bar, end, rim, SCREW, length=5 * mm, fit=0.05 * mm)
         length, fit = doc.var(VarName("screw_length")), doc.var(VarName("screw_fit"))
         self.assertEqual((length.kind, fit.kind), ("length", "length"))
+        self.assertEqual(len(cut.checks), 5)
         again = doc.thread(cut.body, end, rim, SCREW, length=length, fit=fit)
         self.assertNotEqual(again.body, cut.body)
         self.assertIsNone(doc.var(VarName("screw_length_2")))

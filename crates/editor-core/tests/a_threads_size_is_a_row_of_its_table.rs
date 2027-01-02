@@ -8,10 +8,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    Dimension, DimensionError, DocEdit, EditError, EvalError, Evaluation, Formula, FreeVar, Node,
-    NodeErrorKind, ParseError, PersistError, ProfileDoc, RecipeNodeId, SlotId, SnapshotError,
-    Speaker, ThreadLength, ThreadName, ThreadRow, ThreadSize, ThreadTable, ThreadTableFault,
-    VarDecl, VarId, VarKind, VarName, load, parse_formula, save,
+    Dimension, DimensionError, DocEdit, EditError, EvalError, Evaluation, Formula, FreeVar,
+    FreshEntry, Node, NodeErrorKind, ParseError, PersistError, ProfileDoc, RecipeNodeId, SlotId,
+    SnapshotError, Speaker, ThreadLength, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    ThreadTableFault, VarDecl, VarId, VarKind, VarName, load, parse_formula, save,
 };
 use geom_core::Tol;
 use quantity::{MM, WrittenLength};
@@ -381,6 +381,17 @@ fn the_door_refuses_what_is_no_size() {
             found: Dimension::Scalar,
         })
     ));
+    let wide = ThreadSize::Written {
+        diameter: scl(6.0),
+        pitch: mm(1.0),
+    };
+    assert!(matches!(
+        refused(&doc, declare_size(table, wide)),
+        EditError::Dimension(DimensionError::ThreadLengthOther {
+            which: ThreadLength::Diameter,
+            found: Dimension::Scalar,
+        })
+    ));
     // A pitch that reads its own size.
     let looped = ThreadSize::Written {
         diameter: mm(6.0),
@@ -421,6 +432,86 @@ fn the_door_refuses_what_is_no_size() {
             EditError::ThreadsUnnamed { .. }
         ));
     }
+    let third = VarDecl::Defined(length("screw", ThreadLength::Pitch));
+    let (doc, third) = declare(doc, "third", third);
+    let unnamed = DocEdit::DefineVar {
+        var: third.into(),
+        def: VarDecl::Defined(mm(1.0)),
+        fresh: vec![FreshEntry {
+            name: None,
+            decl: VarDecl::size(table, row("M6")),
+        }],
+    };
+    assert!(matches!(
+        refused(&doc, unnamed),
+        EditError::ThreadsUnnamed { .. }
+    ));
+}
+
+/// **A count that a written size reads is told not to be written back**, as
+/// one that any definition reads is: written there it reads as a constant.
+#[test]
+fn a_count_a_written_size_reads_does_not_reproduce() {
+    let Three {
+        doc, table, screw, ..
+    } = three();
+    assert_eq!(doc.written_would_not_reproduce(), []);
+    let turns = Formula::count_to_scalar(Formula::fresh(0, Dimension::Count)).expect("a number");
+    let counted = ThreadSize::Written {
+        diameter: mm(6.0),
+        pitch: Formula::mul(mm(0.5), turns).expect("a length"),
+    };
+    let edit = DocEdit::DefineVar {
+        var: screw.into(),
+        def: VarDecl::size(table, counted),
+        fresh: vec![VarDecl::Free(FreeVar::Count { value: 2 }).into()],
+    };
+    let done = doc.apply(&edit, Tol::witness()).expect("the edit");
+    let [count] = done.record.fresh[..] else {
+        panic!("one entry: {:?}", done.record.fresh)
+    };
+    assert_eq!(done.doc.written_would_not_reproduce(), [count]);
+}
+
+/// A size that an edit mints is bounded as one that it declares.
+#[test]
+fn a_fresh_size_past_the_expansion_bound_refuses() {
+    let Three { mut doc, table, .. } = three();
+    let named = |text: &str| Formula::named(VarName::new(text).expect("a name"), Dimension::Length);
+    let twice = |text: &str| Formula::add(named(text), named(text)).expect("a length");
+    doc = declare(
+        doc,
+        "h0",
+        VarDecl::Free(FreeVar::continuous(Dimension::Length, MM_M)),
+    )
+    .0;
+    for k in 0..11 {
+        let def = VarDecl::Defined(twice(&format!("h{k}")));
+        let name = VarName::new(&format!("h{}", k + 1)).expect("a name");
+        doc = step(doc, DocEdit::DeclareVar { name, def }).0;
+    }
+    let side = 4.0 * MM_M;
+    let corners = vec![(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+    let (doc, section) = insert(doc, Node::Profile(fixture::desc(vec![corners])));
+    let size = ThreadSize::Written {
+        diameter: twice("h11"),
+        pitch: mm(1.0),
+    };
+    let edit = DocEdit::InsertNode {
+        node: Box::new(Node::Extrude {
+            profile: section.into(),
+            distance: length("fresh", ThreadLength::Diameter),
+            slide: editor_core::straight(),
+        }),
+        fresh: vec![FreshEntry {
+            name: Some(VarName::from_static("fresh")),
+            decl: VarDecl::size(table, size),
+        }],
+    };
+    assert!(matches!(
+        refused(&doc, edit),
+        EditError::DefinitionTooLarge { .. }
+    ));
 }
 
 /// The text of a size's length parses to what it prints.
@@ -567,6 +658,17 @@ fn a_file_keeps_a_rows_unit_and_checks_a_sizes_table() {
         (declared, referenced),
         (VarKind::ThreadSize, VarKind::ThreadTable)
     );
+    // Neither loads without its name.
+    for var in [table, screw] {
+        let unnamed = crate::wire::doctored(&text, |wire| {
+            let names = wire["snapshot"]["var_names"].as_object_mut();
+            names.expect("the names").remove(&var.0.to_string());
+        });
+        assert!(matches!(
+            load(&unnamed, Tol::witness()),
+            Err(PersistError::Snapshot(SnapshotError::ThreadsUnnamed { .. }))
+        ));
+    }
 }
 
 /// **A size named where a number belongs is told how it is read.** The
