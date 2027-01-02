@@ -91,12 +91,12 @@ use crate::document::{
     PersistError, ProfileDoc, Recourse, ResolveFailure, ResolveFault, Speaker, Staged, content_pin,
     header_document_id, load, save,
 };
-use editor_core::File;
 /// The recourse a [`WorkspaceError::NotHeld`] ends on at the store's
 /// own door, after its `Recourse:` label; a part's failure states it
 /// after the store's diagnosis.
 pub use editor_core::part::NOT_HELD_RECOURSE;
 use editor_core::persist::files_named;
+use editor_core::{File, FileHash};
 use geom_core::Tol;
 
 /// Mints a fresh random [`DocumentId`] from OS randomness — the
@@ -628,10 +628,13 @@ fn with_files(
 }
 
 /// **Writes `version` into `area`**, after each file that it names and the
-/// store does not hold, so a version held is held whole.
+/// store does not hold, so a version held is held whole. A file that is
+/// there and whole is never written over, and a [`Version`] holds no bytes
+/// but the ones that their name is the hash of.
 fn write_version(store: &dyn Backend, area: Area, version: &Version) -> Result<(), WorkspaceError> {
     for (&name, file) in version.files() {
-        if store.file(name)?.as_deref() != Some(file.bytes()) {
+        let whole = |bytes: Vec<u8>| FileHash::of_bytes(&bytes) == name;
+        if !store.file(name)?.is_some_and(whole) {
             store.write_file(name, file.bytes())?;
         }
     }
@@ -1617,6 +1620,7 @@ fn load_fault(error: &PersistError) -> ResolveFault {
         | PersistError::HeaderId { .. }
         | PersistError::IdMismatch { .. }
         | PersistError::FileMissing { .. }
+        | PersistError::FileMismatched { .. }
         | PersistError::FileUnnamed { .. }
         | PersistError::Parse { .. }
         | PersistError::Unreadable { .. }

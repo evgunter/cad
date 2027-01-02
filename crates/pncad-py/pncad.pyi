@@ -559,11 +559,12 @@ class PersistError(PncadError):
 
     `variant` is the refusing arm's tag — `non_finite`,
     `profile_program`, `distribution`, `display_unit`, `serialize`,
-    `header_id`, `id_mismatch`, `file_missing`, `file_unnamed`, `parse`,
-    `unreadable`, `dimension`, `index_before_binders`, `snapshot`,
-    `tolerance_conflict` or `tolerance_invalid`. `file_missing` is a font
-    that the document names and the file does not carry, and
-    `file_unnamed` the other way round.
+    `header_id`, `id_mismatch`, `file_missing`, `file_mismatched`,
+    `file_unnamed`, `parse`, `unreadable`, `dimension`,
+    `index_before_binders`, `snapshot`, `tolerance_conflict` or
+    `tolerance_invalid`. `file_missing` is a font that the document names
+    and the file does not carry, `file_unnamed` the other way round, and
+    `file_mismatched` one whose bytes are not its own.
 
     Four arms wrap a refusal of their own, and its word rides beside
     the carrier's on `inner_variant`: a profile-program fault, a
@@ -5479,9 +5480,11 @@ class Doc:
         lists every named variable once. A snapshot, not a view."""
     @property
     def vars(self) -> dict[Var, FreeVar]:
-        """The document's free variables, by identity, in declaration
-        order — the named ones and the anonymous ones. A snapshot, not
-        a view. A defined variable's definition is `Doc.definition`."""
+        """The document's free variables that hold a number, by identity,
+        in declaration order — the named ones and the anonymous ones. A
+        text and a font are free too, and are not among them. A snapshot,
+        not a view. A defined variable's definition is
+        `Doc.definition`."""
     def definition(self, var: Var) -> Expr | None:
         """The expression `var` is defined by, reading variables by id,
         or None for a free variable or one the document does not

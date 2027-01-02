@@ -5585,6 +5585,38 @@ fn a_stored_version_keeps_the_font_that_it_names() {
     assert_eq!(ws.resolve(&doc_ref, tol).expect("resolves"), old);
 }
 
+/// **A part put in its assembly's place keeps its words and its font**,
+/// the font byte for byte.
+#[test]
+fn an_inlined_part_keeps_its_text_and_its_font() {
+    use pncad::document::{DocEdit, FileHash, VarDecl, VarName, apply, inline};
+    use pncad::workspace::{Missing, Workspace};
+    let tol = Tol::witness();
+    let part = ws_with_font(&ws_part_at("ws-lettered", 1.0), b"one font");
+    let edit = DocEdit::DeclareVar {
+        name: VarName::from_static("word"),
+        def: VarDecl::text("R2"),
+    };
+    let part = apply(&part, &edit, tol).expect("applies").doc;
+    let mut ws = Workspace::in_memory();
+    ws.create(&part, &[], Missing::Refuse, tol)
+        .expect("creates");
+    let (assembly, ids) = asm2a_assembly("ws-lettered-in", ws_ref(&part), 1);
+    let parts: std::sync::Arc<dyn pncad::document::PartResolver> = std::sync::Arc::new(ws);
+    let inlined = inline(&assembly, ids[0], &parts, tol).expect("inlines").doc;
+    let words: Vec<_> = (inlined.vars().values())
+        .filter_map(|var| var.def().text())
+        .map(pncad::document::Text::as_str)
+        .collect();
+    assert_eq!(words, ["R2"]);
+    let files = inlined.files();
+    let held: Vec<_> = files
+        .iter()
+        .map(|(name, file)| (*name, &**file.bytes()))
+        .collect();
+    assert_eq!(held, [(FileHash::of_bytes(b"one font"), &b"one font"[..])]);
+}
+
 /// **An undo state is held with its files too**, though no saved head has
 /// named them.
 #[test]
@@ -5608,6 +5640,33 @@ fn a_history_state_keeps_the_font_that_it_names() {
         area.state_bytes(doc.id(), version.pin()).expect("reads"),
         version
     );
+}
+
+/// An undo state whose font has gone bad refuses by the file's name, and not
+/// as a state that is nowhere.
+#[test]
+fn a_history_state_whose_font_went_bad_names_it() {
+    use pncad::document::{FileHash, PersistError};
+    use pncad::workspace::{HistoryArea, HistoryNode, WorkspaceError, store, version_of};
+    let tol = Tol::witness();
+    let dir = WsDir::new("hist-bad-font");
+    let area = HistoryArea::open(&dir.0).expect("opens");
+    let doc = ws_with_font(&ws_part_at("hist-bad-font", 1.0), b"one font");
+    let version = version_of(&doc, tol).expect("pins");
+    let node = HistoryNode {
+        id: doc.id(),
+        parent: None,
+        pin: version.pin(),
+    };
+    area.write(&node, &version).expect("writes");
+    let file = FileHash::of_bytes(b"one font");
+    std::fs::write(store::file_path(&dir.0, file), b"other bytes").expect("writes");
+    match area.state(doc.id(), version.pin(), tol) {
+        Err(WorkspaceError::Load { error, .. }) => {
+            assert_eq!(*error, PersistError::FileMissing { file });
+        }
+        other => panic!("not refused: {other:?}"),
+    }
 }
 
 // ---- The history area: nodes, states and the cursor ----

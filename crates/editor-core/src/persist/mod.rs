@@ -157,6 +157,7 @@ pub(crate) mod pairs;
 /// this module, and the module's own docs name every recorder.
 pub(crate) mod refusal;
 pub(crate) mod strict;
+mod vars;
 mod version;
 pub(crate) mod wire;
 
@@ -196,24 +197,7 @@ struct FileBody {
 impl FileBody {
     /// The document with its files in it, which no check has judged yet.
     fn into_unchecked(self) -> Result<ProfileDoc, PersistError> {
-        let mut doc = self.snapshot.into_unchecked();
-        fill(&mut doc, &self.files)?;
-        Ok(doc)
-    }
-}
-
-/// Puts `files` in `doc`, which has them by their hashes alone: every one it
-/// names, and no other.
-fn fill(doc: &mut ProfileDoc, files: &BTreeMap<FileHash, File>) -> Result<(), PersistError> {
-    let mut named = std::collections::BTreeSet::new();
-    for font in doc.vars_mut().values_mut().filter_map(Var::font_mut) {
-        font.fill(files)
-            .map_err(|file| PersistError::FileMissing { file })?;
-        named.insert(font.file.hash());
-    }
-    match files.keys().find(|file| !named.contains(file)) {
-        Some(&file) => Err(PersistError::FileUnnamed { file }),
-        None => Ok(()),
+        self.snapshot.into_unchecked(&self.files)
     }
 }
 
@@ -234,7 +218,7 @@ struct SnapshotWire {
     #[serde(with = "strict::nodes")]
     nodes: BTreeMap<RecipeNodeId, Node<ProfileProgram>>,
     #[serde(with = "strict::vars")]
-    vars: BTreeMap<VarId, Var>,
+    vars: BTreeMap<VarId, vars::SavedVar>,
     #[serde(default, with = "strict::var_names")]
     var_names: BTreeMap<VarId, crate::doc::VarName>,
     epsilon: f64,
@@ -251,10 +235,17 @@ struct SnapshotWire {
 }
 
 impl SnapshotWire {
-    /// The parsed fields as a document no check has judged yet. Two
-    /// callers: [`load`], which validates it before anything else sees
-    /// it, and [`snapshot_unchecked`], the test fixture's.
-    fn into_unchecked(self) -> ProfileDoc {
+    /// The parsed fields, and the files that they name from `files`, as a
+    /// document no check has judged yet: [`load`]'s and
+    /// [`Version::load`]'s, which validate it before anything else sees
+    /// it, [`load_refusal_said`]'s, which only looks ids up, and
+    /// [`snapshot_unchecked`]'s, the test fixture's.
+    ///
+    /// # Errors
+    ///
+    /// [`PersistError::FileMissing`] for a file that `files` lacks, and
+    /// [`PersistError::FileUnnamed`] for one that the fields do not name.
+    fn into_unchecked(self, files: &BTreeMap<FileHash, File>) -> Result<ProfileDoc, PersistError> {
         let Self {
             id,
             mint,
@@ -268,7 +259,18 @@ impl SnapshotWire {
             labels,
             product,
         } = self;
-        crate::Doc {
+        let named: std::collections::BTreeSet<_> =
+            vars.values().filter_map(vars::SavedVar::file).collect();
+        let mut vars = (vars.into_iter())
+            .map(|(id, var)| Ok((id, var.with(files)?)))
+            .collect::<Result<BTreeMap<VarId, Var>, _>>()
+            .map_err(|file| PersistError::FileMissing { file })?;
+        if let Some(&file) = files.keys().find(|file| !named.contains(file)) {
+            return Err(PersistError::FileUnnamed { file });
+        }
+        // The file leaves the world out ([`strict::vars`]).
+        vars.insert(VarId::WORLD, Var::world());
+        Ok(crate::Doc {
             id,
             mint,
             nodes: nodes.into(),
@@ -281,7 +283,7 @@ impl SnapshotWire {
             labels: labels.into(),
             product,
             kept: crate::kept::Kept::default(),
-        }
+        })
     }
 }
 
@@ -385,6 +387,12 @@ pub enum PersistError {
     /// The document names a file whose bytes are not with it: not in the
     /// saved file, or not in the store that keeps the version.
     FileMissing {
+        /// The file.
+        file: FileHash,
+    },
+    /// The bytes given for a file are not the ones that its name is the hash
+    /// of. Nothing is saved with them, so no good file is written over.
+    FileMismatched {
         /// The file.
         file: FileHash,
     },
@@ -610,11 +618,22 @@ impl PersistError {
             Self::Snapshot(e) => say!(f, "invalid snapshot: ", Said(&e, by)),
             Self::FileMissing { file } => write!(
                 f,
-                "the document names the file {file}, and its bytes are not with the document"
+                "the document names the file {file}, and its bytes are not with the document. {}",
+                crate::sentence::Recourse(
+                    "take the document again, whole, from where it was saved"
+                )
+            ),
+            Self::FileMismatched { file } => write!(
+                f,
+                "the bytes of the file {file} are not the ones that it is named by. {}",
+                crate::sentence::Recourse("read the font again from its own file")
             ),
             Self::FileUnnamed { file } => write!(
                 f,
-                "the file carries the bytes of {file}, which its document does not name"
+                "the saved document carries the bytes of {file}, which it does not name. {}",
+                crate::sentence::Recourse(
+                    "take the document again, whole, from where it was saved"
+                )
             ),
             Self::ToleranceConflict { process, document } => write!(
                 f,
@@ -643,13 +662,14 @@ impl core::error::Error for PersistError {}
 /// NaN/inf in the document (D2), [`PersistError::ProfileProgram`], and
 /// [`PersistError::Snapshot`] for a document whose structural
 /// invariants are broken (an unloadable file, refused before it
-/// exists). Plus [`PersistError::Serialize`] if the JSON writer itself
-/// fails.
+/// exists). Plus [`PersistError::FileMismatched`] for a file whose bytes
+/// are not its own, and [`PersistError::Serialize`] if the JSON writer
+/// itself fails.
 pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
     check::validate_document(doc)?;
     let body = SerBody {
         snapshot: doc,
-        files: doc.files(),
+        files: whole_files(doc.files())?,
     };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
@@ -665,6 +685,14 @@ pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
     // so a workspace scan reads identity without parsing the body;
     // load verifies the two agree.
     Ok(format!("id: {}\n{json}\n", doc.id()))
+}
+
+/// `files`, each of which is the bytes that its name is the hash of.
+fn whole_files(files: BTreeMap<FileHash, File>) -> Result<BTreeMap<FileHash, File>, PersistError> {
+    match (files.iter()).find(|(name, file)| FileHash::of_bytes(file.bytes()) != **name) {
+        Some((&file, _)) => Err(PersistError::FileMismatched { file }),
+        None => Ok(files),
+    }
 }
 
 /// The body as save writes it, borrowing; [`FileBody`] is the body as
@@ -779,8 +807,8 @@ pub fn header_document_id(text: &str) -> Result<DocumentId, PersistError> {
 /// **A load refusal, said by the document the file spells**: `error`,
 /// which [`load`] answered for `text`, its nodes and variables named as
 /// the file's own snapshot holds them where the body parses, by their
-/// tags where it does not (a refusal of the header or of the body's
-/// syntax, which names none). The snapshot is read as written, unchecked:
+/// tags where it does not (a refusal of the header, of the body's syntax or
+/// of its files, which names none). The snapshot is read as written, unchecked:
 /// a speaker only looks its ids up, so a snapshot the validator refuses
 /// still names what it holds. Drawn at `labels`, as [`crate::Staged`]
 /// says.
@@ -793,7 +821,7 @@ pub fn load_refusal_said(
     let spelled = parse_id_line(text)
         .ok()
         .and_then(|(_, body)| parse_body(body).ok())
-        .map(|body| body.snapshot.into_unchecked());
+        .and_then(|body| body.into_unchecked().ok());
     let by = spelled
         .as_ref()
         .map_or(crate::Speaker::TAG, crate::Speaker::of);

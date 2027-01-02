@@ -2625,6 +2625,7 @@ pub fn persist_error_tag(err: &PersistError) -> &'static str {
         PersistError::HeaderId { .. } => "header_id",
         PersistError::IdMismatch { .. } => "id_mismatch",
         PersistError::FileMissing { .. } => "file_missing",
+        PersistError::FileMismatched { .. } => "file_mismatched",
         PersistError::FileUnnamed { .. } => "file_unnamed",
         PersistError::Parse { .. } => "parse",
         PersistError::Unreadable { .. } => "unreadable",

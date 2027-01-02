@@ -2,10 +2,10 @@
 //! ([`crate::sphere_region`]).
 //!
 //! [`geom::ToSphere`] maps a spheroid onto the sphere of its lesser radius
-//! about its centre. A boundary edge is a plane's section of the spheroid, so
-//! its image is a plane's section of the sphere, a circle, at the edge's own
-//! parameter; and a point is on the face's side of an edge exactly where its
-//! image is on the image's side. So the side is the sphere reader's, of the
+//! about its centre. A boundary edge is a plane's section of the spheroid to
+//! within the band, so its image is a circle of the sphere to within it, at the
+//! edge's own parameter ([`ConicImage::miss`]); and a point is on the face's
+//! side of an edge exactly where its image is on the image's side. So the side is the sphere reader's, of the
 //! images.
 //!
 //! **No margin read on the images is more than the body's own**, since the
@@ -26,7 +26,7 @@ use std::sync::OnceLock;
 use geom::Curve3;
 use geom_brep::curve_pair::on_surface::Charted;
 use geom_core::k_stats::decide_positive;
-use geom_core::{Band, Decide, Margin, Point3, Size, UnitVec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, Size, UnitVec3};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -39,16 +39,20 @@ use crate::sphere_region::{SphereFaceRegion, SphereRegionRead};
 /// parameter: a plane's section of the spheroid goes to the sphere's by the
 /// mapped plane, and one semi-diameter's image is a radius of it. `None` for
 /// a carrier that is no conic. A conic that is no section of the spheroid by
-/// a plane has no circle for an image, and none is on a face's boundary at
-/// rest.
+/// a plane has no circle for an image; what the circle given for one misses it
+/// by is stated with it ([`ConicImage::miss`]), and is the caller's to decide.
 ///
 /// # Panics
 ///
 /// Where the image's radius is no size, which a size scaled by a quotient of
 /// two sizes is.
-fn conic_image<T: Decide>(onto: &geom::ToSphere<T>, carrier: &Curve3<T>) -> Option<Curve3<T>> {
+pub(crate) fn conic_image<T: Decide>(
+    onto: &geom::ToSphere<T>,
+    carrier: &Curve3<T>,
+) -> Option<ConicImage<T>> {
     let conic = carrier.conic()?;
-    let toward_start = onto.vector(conic.semi_diameters().0);
+    let (start, quarter) = conic.semi_diameters();
+    let toward_start = onto.vector(start);
     let centre = onto.point(conic.point_at(T::zero())) - toward_start;
     let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         centre,
@@ -58,16 +62,39 @@ fn conic_image<T: Decide>(onto: &geom::ToSphere<T>, carrier: &Curve3<T>) -> Opti
     let Ok(radius) = Size::new(toward_start.norm()) else {
         unreachable!("a semi-axis scaled by a quotient of two sizes is a size")
     };
-    Some(Curve3::Circle(geom::Circle::new(frame, radius)))
+    // The circle's own radius a quarter turn on.
+    let turned = frame.v_ref() * radius.get();
+    Some(ConicImage {
+        circle: Curve3::Circle(geom::Circle::new(frame, radius)),
+        miss: (onto.vector(quarter) - turned).norm(),
+    })
 }
 
-/// `edge` on its image ([`conic_image`]).
-fn edge_image<T: Decide>(onto: &geom::ToSphere<T>, edge: &RegionEdge<T>) -> Option<RegionEdge<T>> {
-    Some(RegionEdge {
-        carrier: conic_image(onto, &edge.carrier)?,
+/// [`conic_image`]'s circle.
+pub(crate) struct ConicImage<T: geom_core::Real> {
+    pub(crate) circle: Curve3<T>,
+    /// The most that the circle is from the image of the conic at one
+    /// parameter: what it misses the image of the conic's other
+    /// semi-diameter by, at a quarter turn from the one that it is built on.
+    /// Zero for a section of the spheroid. A conic that stands off the
+    /// spheroid by `δ` misses by about `δ·r/ρ`, `r` the sphere's radius and
+    /// `ρ` the circle's, so an edge in band of its face near a pole or a
+    /// touch may miss by more than the band.
+    pub(crate) miss: T,
+}
+
+/// `edge` on its image, and what that misses it by ([`conic_image`]).
+fn edge_image<T: Decide>(
+    onto: &geom::ToSphere<T>,
+    edge: &RegionEdge<T>,
+) -> Option<(RegionEdge<T>, T)> {
+    let ConicImage { circle, miss } = conic_image(onto, &edge.carrier)?;
+    let edge = RegionEdge {
+        carrier: circle,
         covered: OnceLock::new(),
         ..edge.clone()
-    })
+    };
+    Some((edge, miss))
 }
 
 /// A trimmed spheroid face's boundary, and its image's region (module docs).
@@ -80,8 +107,10 @@ pub(crate) struct SpheroidFaceRegion<T: geom_core::Real> {
     sense: geom_brep::FaceSense,
     /// The boundary on the body's own carriers.
     edges: Vec<RegionEdge<T>>,
-    /// The region the edges' images bound on the sphere.
+    /// The region the edges' images bound on the sphere, and the most that
+    /// one of them misses its edge's by.
     image: SphereFaceRegion<T>,
+    miss: T,
 }
 
 /// `face`'s region on its own spheroid, or `None` where an edge of it is no
@@ -147,13 +176,15 @@ impl<T: Decide> SpheroidFaceRegion<T> {
         // sections, mapped with it.
         let sphere = Charted::held(key, onto.sphere());
         let images: Option<Vec<_>> = edges.iter().map(|e| edge_image(&onto, e)).collect();
+        let (images, misses): (Vec<_>, Vec<_>) = images?.into_iter().unzip();
         Some(Self {
             onto,
             surface: geom::Surface::Spheroid { frame, radii },
             bend: radii.least_curvature_radius(),
             sense,
             edges,
-            image: SphereFaceRegion::on(sphere, sense, images?),
+            image: SphereFaceRegion::on(sphere, sense, images),
+            miss: misses.into_iter().reduce(T::max).unwrap_or_else(T::zero),
         })
     }
 
@@ -177,7 +208,9 @@ impl<T: Decide> SpheroidFaceRegion<T> {
     ///
     /// As [`SphereFaceRegion::contains`]; and [`RegionRefusal::Escalated`]
     /// for a point clear of every edge that the image reader places on the
-    /// images of one (module docs).
+    /// images of one (module docs), or that would be read by an image that
+    /// is its edge's only in the band, and [`RegionRefusal::RayExhausted`]
+    /// where one is decided not to be.
     pub(crate) fn contains_beside(
         &self,
         p: Point3<T>,
@@ -193,6 +226,7 @@ impl<T: Decide> SpheroidFaceRegion<T> {
         if let Some(inside) = self.beside_an_edge(p, band) {
             return Ok(Some(inside));
         }
+        self.images_are_the_edges(band)?;
         let placed: Vec<_> = placed.iter().map(|&p| self.placed_image(p)).collect();
         let q = self.onto.point(p);
         match self.image.contains_beside(q, &placed, band)? {
@@ -269,6 +303,17 @@ impl<T: Decide> SpheroidFaceRegion<T> {
             }
             positive(T::zero() - x - off).then_some(false)
         })
+    }
+
+    /// The images read the point only where each is its edge's to within the
+    /// band ([`ConicImage::miss`]).
+    fn images_are_the_edges(&self, band: Band) -> Result<(), RegionRefusal> {
+        let miss = Margin::of(self.miss);
+        match crate::validate::decide(SphereRegionRead::ImageRound, miss, band) {
+            Ok(Sign::Zero) => Ok(()),
+            Ok(_) => Err(RegionRefusal::RayExhausted),
+            Err(escalation) => Err(RegionRefusal::Escalated(escalation.erased())),
+        }
     }
 
     /// The refusal of a point clear of every edge whose image `q` is read on
@@ -610,6 +655,60 @@ mod tests {
                 }
             }
             assert!(2 * joined > pairs, "{radii:?}: {joined} of {pairs}");
+        }
+    }
+
+    /// **An edge that is no plane section places a point only where its image
+    /// is a circle to within the band**: a section with one semi-axis longer
+    /// by `δ` has an image that misses a circle by `δ` shortened, and a point
+    /// far from it is placed below `ε`, undecided between `ε` and `Kε`, and
+    /// refused past that.
+    ///
+    /// Mutant: the miss not asked.
+    #[test]
+    fn a_point_is_placed_by_no_image_that_misses_its_edge() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for (a, c) in RADII {
+            let on = Fixture::new((a, c));
+            // About the axis, so its semi-axes are level and up a meridian.
+            let (n, k) = (Vec3::new(0.6, 0.0, 0.8), 0.3);
+            let far = on.at(Vec3::new(-0.6, 0.0, -0.8));
+            let read = |miss: f64| {
+                let edge = on.section(n, k, true);
+                let onto = geom::ToSphere::of(
+                    on.frame,
+                    geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+                );
+                let conic = edge.carrier.conic().unwrap();
+                let (p, q) = conic.semi_diameters();
+                let longer = q.normalize() * (miss / onto.vector(q.normalize()).norm());
+                let carrier = Curve3::ellipse(
+                    conic.point_at(0.0) - p,
+                    p.cross(q).normalize(),
+                    Size::fixture(p.norm()),
+                    Size::fixture((q + longer).norm()),
+                    p.normalize(),
+                )
+                .unwrap();
+                on.bounded(vec![RegionEdge { carrier, ..edge }])
+                    .contains_beside(far, &[], band)
+            };
+            for miss in [0.0, 0.5e-9] {
+                assert!(
+                    matches!(read(miss), Ok(Some(false))),
+                    "({a}, {c}), {miss:e}"
+                );
+            }
+            let got = read(4e-9);
+            assert!(
+                matches!(got, Err(RegionRefusal::Escalated(_))),
+                "({a}, {c}): {got:?}"
+            );
+            let got = read(1e-7);
+            assert!(
+                matches!(got, Err(RegionRefusal::RayExhausted)),
+                "({a}, {c}): {got:?}"
+            );
         }
     }
 }
