@@ -11,7 +11,7 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` and the shapes of §5 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` as the only entry and the shapes of §5 | an entry side that is a filleted arc is `Open.arc_fillet(…)`, whose arc names the entry point; four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
 | every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
 | a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |

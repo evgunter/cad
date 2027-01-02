@@ -146,7 +146,7 @@
 //! [`decide`](crate::swept::decide) funnel, which delegates to the
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
-mod axis;
+pub(crate) mod axis;
 mod full;
 pub(crate) mod leg;
 mod partial;
@@ -831,8 +831,8 @@ pub enum RevolveError {
         escalation: geom_brep::WedgeEscalation,
     },
     /// Two neighbouring stations of a latitude join's or a cap rim's
-    /// whole wedge disagree ([`geom_brep::WedgeVerdict::Mixed`]): a
-    /// corner beside a smooth join or two corners of opposite turn
+    /// whole wedge disagree ([`geom_brep::WedgeVerdict::Mixed`]): two
+    /// corners of opposite turn
     /// bracket a point in the band no station read; two smooth stations
     /// whose material pairings or ends differ name a material verdict no
     /// station established.

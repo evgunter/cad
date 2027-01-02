@@ -47,7 +47,8 @@ use geom_core::k_stats::{Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Held, Margin, Real};
 
-use crate::contact::{Contact, ContactArms, Ends, LazyArm};
+use crate::contact::fold::{Ends, Folded, folds_open_over};
+use crate::contact::{Contact, ContactArms, LazyArm};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
@@ -99,9 +100,12 @@ pub enum WedgeVerdict {
     Crease {
         /// Its sign.
         convexity: Convexity,
-        /// The margin its sign was decided on (`WedgeRead::Sign`): the most
-        /// its faces part over the edge, or, where the turn bound carries it
-        /// between its stations, what they part at the first.
+        /// The margin its sign was decided on (`WedgeRead::Sign`): a bound
+        /// from below of the most its faces part over the edge, or, where the
+        /// turn bound carries it between its stations, what they part at the
+        /// first. **It says that they part past the band, and not how far**:
+        /// it is read off the coarsest cut of the edge and of the faces'
+        /// arms that decides, so it can be a hundredth of the most.
         margin: geom_core::MarginDiag,
         /// Whether its faces come short of the band along some of it: then
         /// the crease does not say that they part there, and a reader that
@@ -1145,7 +1149,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// ([`WedgeVerdict::Crease`]'s `short`). Its class does not say so there.
     /// Where the faces lie flat they run on to opposite sides; where they do
     /// not, the stretch has to run from an end of the edge, with the faces
-    /// opening steadily from it (`crate::contact`'s `opens_from_ends`).
+    /// opening steadily from it (`crate::contact::fold`).
     ///
     /// A crease of an edge that no identity means reaches is carried by the
     /// turn bound, which holds its sine off zero all along it.
@@ -1165,16 +1169,15 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .into_iter()
             .find(|&sign| self.convexity_of(sign) == convexity);
         let sign = sign.unwrap_or_else(|| unreachable!("a crossing has one of two convexities"));
-        let outward = self.plus.sense == self.minus.sense;
+        let crease = Folded {
+            sign,
+            senses_agree: self.plus.sense == self.minus.sense,
+            ends,
+        };
         let edge = self.contact();
         edge.on_ladder(
             reach,
-            |arms| {
-                let crease = (sign, outward);
-                let (carrier, span) = (self.carrier, self.span);
-                let ends = (arms, ends);
-                crate::contact::folds_open_over(edge.faces, carrier, span, crease, ends, band)
-            },
+            |arms| folds_open_over(edge.faces, edge.carrier, edge.span, crease, arms, band),
             |read| !matches!(read, Some(Err(_))),
         )
         .unwrap_or(Ok(()))
@@ -1864,12 +1867,12 @@ pub(crate) fn class_pass<'f, T: Decide>(
                 reach,
                 band,
             )
-            .map(|(dihedral, margin)| ClassRead {
+            .map(|(dihedral, decided)| ClassRead {
                 sample,
                 station,
                 faces: [f1, f2],
                 dihedral,
-                margin,
+                margin: decided.margin,
             })
             .map_err(|e| (sample, e))
         })
@@ -3675,6 +3678,12 @@ mod tests {
     /// between, so the wall is tangent to the floor at `x = i/8` and
     /// leans off it either way between, with no crease knot.
     fn wavy_wall(a: f64, c: f64) -> Surface<f64> {
+        wavy_wall_out(1.0, a, c)
+    }
+
+    /// [`wavy_wall`] carried on to `out` from the edge: `(u, y, y·f(u) + c·y²)`
+    /// over `y ∈ [0, out]`.
+    fn wavy_wall_out(out: f64, a: f64, c: f64) -> Surface<f64> {
         let mut ku = vec![0.0; 3];
         ku.extend((1..8).map(|i| f64::from(i) / 8.0));
         ku.extend([1.0; 3]);
@@ -3694,8 +3703,8 @@ mod tests {
                 let (x, f) = (greville[i], f[i]);
                 [
                     Point3::new(x, 0.0, 0.0),
-                    Point3::new(x, 0.5, f / 2.0),
-                    Point3::new(x, 1.0, f + c),
+                    Point3::new(x, 0.5 * out, 0.5 * out * f),
+                    Point3::new(x, out, out * f + c * out * out),
                 ]
             })
             .collect();
@@ -3818,10 +3827,10 @@ mod tests {
         ));
     }
 
-    /// The floor `z = 0` as a spline chart `(u, −v, 0)` holding the wavy
+    /// The floor `z = 0` as a spline chart `(u, −out·v, 0)` holding the wavy
     /// wall's row `v = 0` ([`wavy_wall`]) exactly: the same knots in `u`,
     /// the same controls along it, one linear span across.
-    fn wavy_floor() -> Surface<f64> {
+    fn wavy_floor(out: f64) -> Surface<f64> {
         let mut ku = vec![0.0; 3];
         ku.extend((1..8).map(|i| f64::from(i) / 8.0));
         ku.extend([1.0; 3]);
@@ -3830,7 +3839,7 @@ mod tests {
         let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let control = greville
             .iter()
-            .flat_map(|&x| [Point3::new(x, 0.0, 0.0), Point3::new(x, -1.0, 0.0)])
+            .flat_map(|&x| [Point3::new(x, 0.0, 0.0), Point3::new(x, -out, 0.0)])
             .collect();
         Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(ku, kv, control, vec![1.0; 20]).unwrap(),
@@ -3849,7 +3858,7 @@ mod tests {
     /// left unread ([`a_tangency_beside_a_spline_face_is_never_carried`]).
     #[test]
     fn the_wavy_wall_on_its_rows_spline_floor_turns_at_a_knot() {
-        let floor = wavy_floor();
+        let floor = wavy_floor(1.0);
         let edge = line(0.0, 1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
         let image = || crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
@@ -4532,18 +4541,18 @@ mod tests {
 
     /// **A touch is decided at the reach's bound from above** (C7, D1),
     /// as a station's is. The wavy wall leaning by half the zero band on
-    /// its row's spline floor reads a sine of zero at every station. With
-    /// the reach known exactly at `10³`, the sine between the stations is
+    /// its row's spline floor, both `10³` wide, reads a sine of zero at every
+    /// station. With the reach known exactly at `10³`, the sine between the stations is
     /// a crossing there and the edge turns. With the reach known from
     /// below at `1` and from above at `10³`, the same sine is within the
     /// band at the bound from below and past it at the bound from above: a
     /// straddle, refused as a station's straddle is, and never a seam.
     #[test]
     fn a_touch_is_decided_at_the_reachs_bound_from_above() {
-        let floor = wavy_floor();
+        let floor = wavy_floor(1e3);
         let edge = line(0.0, 1.0);
         let image = || crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
-        let wall = wavy_wall(0.5 * band().zero(), 1e-3);
+        let wall = wavy_wall_out(1e3, 0.5 * band().zero(), 1e-3);
         let walk = WedgeWalk::along_edge(
             face(&wall, crate::FaceSense::of_same_sense(true)),
             face(&floor, crate::FaceSense::of_same_sense(false)),
@@ -5242,6 +5251,9 @@ mod a_crease_within_a_bracketed_reach {
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+mod narrow_wall_rows;
 #[cfg(test)]
 mod rational_arm_rows;
 

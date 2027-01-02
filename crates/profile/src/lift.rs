@@ -42,7 +42,7 @@
 //!
 //! # The seam
 //!
-//! A chain binds its entry with `.at(p)`, which constructs nothing.
+//! A chain begins with `start(p)`, which constructs nothing.
 //! Since a loop is cyclic and the seam is authoring freedom, the lift
 //! ROTATES to the first joint that is not tangent and reports the
 //! rotation it used; the
@@ -62,8 +62,8 @@
 //!
 //! # Directors
 //!
-//! The lift emits **no director at all** in the chain form: `.at(p)`
-//! lands on a plain point, from which `line_to`/`arc_to` bind position
+//! The lift emits **no director at all** in the chain form: `start(p)`
+//! is a plain point, from which `line_to`/`arc_to` bind position
 //! and direction together from AUTHORED points. That is VQ4/W1's
 //! "prefer chord-derived spellings" taken to its limit — no `.angle(θ)`
 //! is ever minted, so the `sin_cos` quantization class cannot enter a
@@ -519,7 +519,7 @@ fn chain_form(
     let at = |k: usize| loop_.vertices[(rotation + k) % n];
     // Which SOURCE segment each step belongs to, for refusal reporting.
     let mut origin = vec![rotation];
-    let mut program = vec![Step::At(at(0))];
+    let mut program = vec![Step::Start(at(0))];
 
     for k in 0..n {
         let src = (rotation + k) % n;

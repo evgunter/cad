@@ -25,7 +25,7 @@ fn prism(doc: ProfileDoc, lp: LoopProgram<Formula>, h: f64) -> (ProfileDoc, Reci
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -368,7 +368,7 @@ fn fillets_and_a_ball() {
     });
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(-0.3)]),
+        ProgramStep::Start([len(0.0), len(-0.3)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(0.3)]),
             b: scl(1.0),
@@ -378,7 +378,7 @@ fn fillets_and_a_ball() {
     let (d, p) = insert(
         doc(),
         Node::Profile(ProfileProgram {
-            loops: vec![half],
+            loops: vec![half.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -417,7 +417,7 @@ fn stack(
         let (next, p) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![lp],
+                loops: vec![lp.into()],
                 ids: Vec::new(),
                 on: None,
             }),

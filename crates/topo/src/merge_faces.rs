@@ -718,14 +718,12 @@ pub enum MergeCoplanarError {
     /// A face of a run has a boundary that does not certify on the
     /// record the run is left on ([`Body::class_token`]): the class
     /// reading held every cell of every moved face within ε of that
-    /// record, read with the gate's own instruments, so this is a kernel
-    /// defect: the two disagreeing, or a reading of the gate's the class
-    /// does not take ([`Body::one_record`] lists them). Refused under both
-    /// failure regimes.
-    ///
-    /// Where the error is [`EulerOpError::OutlivesMerge`] it is a limit and
-    /// no defect: the surgery left an edge between two faces of one spline
-    /// record, and nothing describes it there.
+    /// record, read with the gate's own instruments, so where the two
+    /// disagree this is a kernel defect. Where the gate refused by a
+    /// reading the class does not take ([`Body::one_record`] lists them) it
+    /// is a limit and no defect, as where the surgery left an edge between
+    /// two faces of one spline record ([`EulerOpError::OutlivesMerge`]).
+    /// Refused under both failure regimes.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,
@@ -957,10 +955,9 @@ pub(crate) enum DescribeRefusal {
     /// Its line chord reads within the band of one of its two faces'
     /// surfaces, and not clearly on it ([`edge_on_faces_reading`]).
     OffFace { edge: EdgeKey, diag: Indeterminate },
-    /// Read smooth at its witness, its faces meet at a corner at one
-    /// station and smoothly at its neighbour
-    /// ([`geom_brep::MustCarryVerdict::Mixed`]), or as a crease along the
-    /// whole of it (`None`, [`geom_brep::MustCarryVerdict::Transverse`]).
+    /// Read smooth at its witness, its readings along it disagree
+    /// ([`geom_brep::MustCarryVerdict::Mixed`]), or it is a crease as a
+    /// whole (`None`, [`geom_brep::MustCarryVerdict::Transverse`]).
     Mixed {
         edge: EdgeKey,
         stations: Option<geom_brep::MixedStations>,
@@ -1668,15 +1665,20 @@ impl MergeCoplanarError {
             Self::OneRecordUncertified {
                 error: error @ EulerOpError::OutlivesMerge { .. },
             } => write!(f, "merge_coplanar_faces: {error}{}", not_yet()),
-            Self::OneRecordUncertified { error } => write!(
-                f,
-                "merge_coplanar_faces: a face the merge decided one carrier with its run does \
-                 not certify on the record the run was left on: {error}{}",
-                geom_brep::recourse::defect_after(
+            Self::OneRecordUncertified { error } => {
+                write!(
+                    f,
+                    "merge_coplanar_faces: a face the merge decided one carrier with its run \
+                     does not certify on the record the run was left on: {error}"
+                )?;
+                if error.past_the_class_reading() {
+                    write!(f, "{}", not_yet())
+                } else {
                     // reads-at: build — the merge built the record, at a build
-                    geom_brep::recourse::at_build(at)
-                )
-            ),
+                    let at = geom_brep::recourse::at_build(at);
+                    write!(f, "{}", geom_brep::recourse::defect_after(at))
+                }
+            }
             Self::ClassUnheld { refusal } => write!(f, "merge_coplanar_faces: {refusal}"),
             Self::PairExtentUnread { face } => write!(
                 f,

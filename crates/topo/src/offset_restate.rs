@@ -186,8 +186,8 @@ pub(crate) fn repin<T: geom_core::SpanLocate>(
 ///
 /// # Errors
 ///
-/// [`ReplaceFaceError::MixedEdge`] where the moved edge reads a corner
-/// at one station and smooth at its neighbour;
+/// [`ReplaceFaceError::MixedEdge`] where the readings of the moved
+/// edge disagree;
 /// [`ReplaceFaceError::Escalated`] where a station is in band; and
 /// whatever `declared` refuses, where the reading keeps it.
 pub(crate) fn re_ask_on_pair<T: Decide>(

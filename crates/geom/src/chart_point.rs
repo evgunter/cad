@@ -58,10 +58,12 @@
 //!
 //! **Where an angle names nothing.** A point within the band of the
 //! axis (a sphere's pole, a cone's apex), or of a torus's tube circle,
-//! has an angle that every value names alike, and a point within the
+//! lies within it of points of every angle, so its own says nothing of
+//! where it stands, and a point within the
 //! band of a cone's apex plane (`h` undecided) lies within it of both
 //! its generators, whose azimuths are half a turn apart; the reading answers the
-//! value [`Azimuth::principal`] reads there and says so
+//! value [`Azimuth::principal`] reads there (`0` at the axis itself, and a
+//! whole turn over an enclosure that reaches it) and says so
 //! ([`ChartPoint::singular`]). A consumer that needs a unique preimage
 //! refuses on that answer; one that only needs a preimage reads `uv`.
 
